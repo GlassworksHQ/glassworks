@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactRow
+import dev.glassworks.engine.vitro.ui.RowPlacer
 import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** A cell in a row of [LayoutCardView]: its params carry the fraction of its left edge and its exact width. */
@@ -34,23 +35,13 @@ internal data class LayoutCells(val hostPx: Double, val left: Double, val right:
     /** Puts [cells], in reading order, where they fall in [row], a horizontal row over the whole px box of [host], [measuredPx] wide. */
     fun place(host: View, measuredPx: Int, row: View, cells: List<Cell>) {
         val rowWidth = measuredPx - host.paddingLeft - host.paddingRight
-        var at = 0
+        val placer = RowPlacer(row, rowWidth, rtl)
         for (c in cells) {
             val x0 = (if (rtl) right - c.end else left + c.start) + c.ml
             val x1 = maxOf(x0, (if (rtl) right - c.start else left + c.end) - c.mr)
             val from = ExactOrigin.roundHalfUp(origin + x0) - host.paddingLeft
             val to = ExactOrigin.roundHalfUp(origin + x1) - host.paddingLeft
-            // The row lays its cells out in reading order and is mirrored after: from its right edge then.
-            val start = if (rtl) rowWidth - to else from
-            (c.view.layoutParams as LayoutCellParams).apply {
-                width = to - from
-                weight = 0f
-                marginStart = start - at
-                marginEnd = 0
-                // Android reads them only as left and right margins, which it works out when the params are set.
-                resolveLayoutDirection(row.layoutDirection)
-            }
-            at = start + to - from
+            placer.put(c.view, from, to)
             ExactOrigin.give(c.view, ExactOrigin.fraction(origin + x0), (x1 - x0).toFloat(), known)
         }
         row.forceLayout()

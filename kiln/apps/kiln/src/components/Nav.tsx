@@ -4,9 +4,10 @@
 // screen's other actions as ghost buttons, the one ember button on the right. Leaving the path (Start over) is a
 // dialog that says what starts again and what stays.
 import * as Dialog from '@radix-ui/react-dialog';
-import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import { Children, Fragment, createContext, isValidElement, useContext, type ComponentType, type ReactNode } from 'react';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
+import d from './DialogSheet.module.css';
 
 /** Where a step or Back goes: a route (the picker, a set-up step) or something the session does. */
 export type Go = { href: string } | { run: () => void };
@@ -17,6 +18,10 @@ export interface NavValue {
   back?: Go;
   /** No way back, and why (something is written to the device). */
   lock?: string;
+  /** True inside Kiln's Uplight shell so footers put ember first, secondary second, Back last in DOM order. */
+  uplight?: boolean;
+  /** Localized default eyebrows for Uplight Outcome headings (supplied by Kiln's Shell without pulling kiln i18n into LAN setup). */
+  outcomeLabels?: { complete: string; stopped: string };
 }
 
 export const NavContext = createContext<NavValue>({});
@@ -50,25 +55,67 @@ export function GoControl({ go, className, children, onDone, ...rest }: { go: Go
 }
 
 /** Back, as a button: always in the same place, the left of the foot. */
-export function BackButton({ go, label, disabled }: { go: Go; label?: string; disabled?: boolean }) {
+export function BackButton({ go, label, disabled, onDone }: { go: Go; label?: string; disabled?: boolean; onDone?: () => void }) {
   const t = useSetupT();
-  return <GoControl go={go} className="btn back" disabled={disabled}><Chevron />{label ?? t('nav.back')}</GoControl>;
+  return <GoControl go={go} className="btn back" disabled={disabled} onDone={onDone}><Chevron />{label ?? t('nav.back')}</GoControl>;
+}
+
+function isEmberNode(node: ReactNode): boolean {
+  if (!isValidElement<{ className?: string }>(node)) return false;
+  const cls = node.props.className;
+  return typeof cls === 'string' && /\bember\b/.test(cls);
+}
+
+/** Drop legacy empty `<span />` spacers used to right-align buttons in the pre-Uplight foot. */
+function isEmptySpacer(node: ReactNode): boolean {
+  if (!isValidElement<{ className?: string; children?: ReactNode }>(node)) return false;
+  return node.type === 'span' && !node.props.className && Children.count(node.props.children) === 0;
+}
+
+/** Recursively flatten React.Fragment children so fragment-wrapped foot actions (e.g. Undo Remove) still reorder cleanly. */
+function flattenFootNodes(nodes: ReactNode): ReactNode[] {
+  const out: ReactNode[] = [];
+  for (const child of Children.toArray(nodes)) {
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      out.push(...flattenFootNodes(child.props.children));
+    } else if (!isEmptySpacer(child)) {
+      out.push(child);
+    }
+  }
+  return out;
 }
 
 /**
  * Every screen's foot. `back`: this screen's own way back (inside its step), in place of the rail's; `null`: none here,
- * even if the rail has one. `children`: the other actions, the ember one last.
+ * even if the rail has one. `children`: the other actions, the ember one last (on Uplight, ember leads on the left,
+ * secondary sits beside it, and Back sits on its own row below; LAN /setup keeps its original order).
  */
-export function Foot({ back, backLabel, children, busy }: { back?: Go | null; backLabel?: string; children?: ReactNode; busy?: boolean }) {
+export function Foot({ back, backLabel, children, busy, keepOrder = false }: { back?: Go | null; backLabel?: string; children?: ReactNode; busy?: boolean; keepOrder?: boolean }) {
   const nav = useContext(NavContext);
   // the lock may be a session's made text (i18n/made.ts), as on the rail
   const tx = useText();
   const to = back === null ? undefined : back ?? nav.back;
+  const backNode = to ? <BackButton go={to} label={backLabel} disabled={busy} />
+    : back === undefined && nav.lock ? <span className="foot-lock"><LockGlyph />{tx(nav.lock)}</span>
+    : null;
+
+  // On Uplight (desktop and phone), keep DOM and visual order identical to Connect/Choice/Undo: ember first, secondary
+  // beside it, then Back on its own row below. LAN /setup has uplight=false and keeps its existing layout untouched.
+  if (nav.uplight && !keepOrder) {
+    const flat = flattenFootNodes(children);
+    const primary = flat.filter(isEmberNode);
+    const rest = flat.filter((n) => !isEmberNode(n));
+    return (
+      <div className="foot">
+        {(primary.length > 0 || rest.length > 0) && <div className="foot-main">{primary}{rest}</div>}
+        {backNode}
+      </div>
+    );
+  }
+
   return (
     <div className="foot">
-      {to ? <BackButton go={to} label={backLabel} disabled={busy} />
-        : back === undefined && nav.lock ? <span className="foot-lock"><LockGlyph />{tx(nav.lock)}</span>
-        : null}
+      {backNode}
       <div className="foot-main">{children}</div>
     </div>
   );
@@ -92,7 +139,7 @@ export function StartOverDialog({ open, onOpenChange, onConfirm, resets, keeps, 
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet dialog">
+        <Dialog.Content className={`sheet dialog ${d.sheet}`}>
           <Dialog.Title asChild><h3>{t('nav.startOver.title')}</h3></Dialog.Title>
           <Dialog.Description>{t('nav.startOver.body', { the })}</Dialog.Description>
           <div className="dlg-cols">

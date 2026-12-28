@@ -37,8 +37,8 @@ describe('the set-up forms', () => {
     const s = demoSession(s1Demo, 'connect');
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     act(() => s.store.dispatch({ type: 'setup', setup: { phase: 'settings', update: false, installing: [{ step: 'apk', apk: 'kiosk', stage: 'copy', pct: 42 }] } }));
-    expect(document.querySelector('.prow.now .pnote')?.textContent).toBe('Copying the app to the panel · 42%');
-    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Copying the app to the panel · 42%');
+    expect(document.querySelector('.prow.now .pnote')?.textContent).toBe('Copying the app to your panel · 42%');
+    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Copying the app to your panel · 42%');
     s.close();
   });
 
@@ -73,7 +73,7 @@ describe('the set-up forms', () => {
     const s = demoSession(s1Demo, 'radio');
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => s.route('radio'));
-    const skip = () => screen.getByRole('button', { name: 'Skip, leave it as it is' }) as HTMLButtonElement;
+    const skip = () => screen.getByRole('button', { name: 'Skip for now' }) as HTMLButtonElement;
     const finish = () => screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement;
     expect(skip().disabled).toBe(false);
     const setup = s.store.state.setup;
@@ -159,7 +159,7 @@ describe('the set-up forms', () => {
     await act(() => s.route('wifi'));
     expect(screen.getByRole('heading').textContent).toBe('Connect to Wi-Fi');
     expect(screen.getByRole('radio', { name: /Home Net 5G/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Skip, do it on the panel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Do it on the panel' })).toBeTruthy();
     s.close();
   }, 20_000);
 
@@ -172,15 +172,15 @@ describe('the set-up forms', () => {
     const going = s.installApp({ clock24: true, keyboard: true });
     await act(() => new Promise((r) => setTimeout(r, 1200))); // Glassworks' pm install (the demo holds it 2.5 s)
     expect(screen.getByRole('heading').textContent).toBe('Installing Glassworks');
-    expect(rows()).toEqual(['cur Install Glassworks', '- Set it as the home screen', '- Install the on-screen keyboard', '- Apply your language, time zone, and clock', '- Start Glassworks']);
-    expect(document.querySelector('.prow.now .pnote')?.textContent).toBe('Android is installing and optimizing it for this panel');
-    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Android is installing and optimizing it for this panel'); // what a screen reader hears
+    expect(rows()).toEqual(['cur Install Glassworks', '- Make it your home screen', '- Install the on-screen keyboard', '- Set your language, time zone, and clock', '- Start Glassworks']);
+    expect(document.querySelector('.prow.now .pnote')?.textContent).toBe('Android is installing and setting it up for your panel');
+    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Android is installing and setting it up for your panel'); // what a screen reader hears
     expect(document.body.textContent).not.toMatch(/restart/); // no app runs yet, so nothing restarts
     await act(async () => { // the keyboard's turn
       for (let i = 0; i < 300 && !document.querySelector('.prow.now .plabel')?.textContent?.startsWith('Install the on-screen keyboard'); i++) await new Promise((r) => setTimeout(r, 10));
     });
-    expect(rows()).toEqual(['done Install Glassworks', 'done Set it as the home screen', 'cur Install the on-screen keyboard', '- Apply your language, time zone, and clock', '- Start Glassworks']);
-    expect(screen.getByRole('status').textContent).toMatch(/^Install the on-screen keyboard\. (Copying the app to the panel|Android is installing it)$/); // each step is announced
+    expect(rows()).toEqual(['done Install Glassworks', 'done Make it your home screen', 'cur Install the on-screen keyboard', '- Set your language, time zone, and clock', '- Start Glassworks']);
+    expect(screen.getByRole('status').textContent).toMatch(/^Install the on-screen keyboard\. (Copying the app to your panel|Android is installing it)$/); // each step is announced
     const phases = (s.store.state.setup as { installing?: { step: string; apk?: string; stage?: string }[] }).installing!.map((p) => p.apk ? `${p.apk} ${p.stage}` : p.step);
     expect(phases.slice(0, 4)).toEqual(['kiosk copy', 'kiosk install', 'home', 'keyboard copy']);
     await act(() => going);
@@ -196,7 +196,7 @@ describe('the set-up forms', () => {
     const going = s.installApp({ clock24: true, keyboard: false });
     await act(() => new Promise((r) => setTimeout(r, 1200))); // Glassworks' pm install
     expect(screen.getByRole('heading').textContent).toBe('Updating Glassworks');
-    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Android is installing and optimizing it for this panel. The app restarts briefly while it updates — that\'s normal.');
+    expect(screen.getByRole('status').textContent).toBe('Install Glassworks. Android is installing and setting it up for your panel. The app restarts briefly while it updates — that\'s normal.');
     expect([...document.querySelectorAll('.plist .plabel')].map((li) => li.textContent)).not.toContain('Install the on-screen keyboard'); // not asked for
     await act(() => going);
     s.close();

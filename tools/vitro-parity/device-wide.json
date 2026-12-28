@@ -16,6 +16,7 @@
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PixelShift.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/WebPx.kt",
-  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt"
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/StrayColor.kt"
  ]
 }

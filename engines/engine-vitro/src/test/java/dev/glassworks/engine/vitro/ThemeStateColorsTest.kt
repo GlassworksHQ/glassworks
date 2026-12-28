@@ -90,6 +90,23 @@ class ThemeStateColorsTest {
         assertEquals("a climate's own", "ff2196f3", dial(mapOf("state-climate-on-color" to "#123456"), "on") { humidifier = true })
     }
 
+    /** `stateColorCss` for a state that isn't an active one; a range's two ends ask for "off" whatever the state is. */
+    @Test fun offHasAColorOfItsOwn() {
+        fun ends(vars: Map<String, String>, mode: String) = ThermostatDialView(context(vars), "°C").apply { bind(0.0, 100.0, 1.0, 50.0, null, mode, null, low = 30.0, high = 70.0) }
+            .let { listOf(thumb(it, 0.3f), thumb(it, 0.7f)) }
+        val vars = mapOf("state-climate-off-color" to "#111111", "state-climate-inactive-color" to "#222222", "state-inactive-color" to "#333333")
+        for ((set, color) in listOf(vars to "ff111111", vars - "state-climate-off-color" to "ff222222", mapOf("state-inactive-color" to "#333333") to "ff333333", emptyMap<String, String>() to "ff9e9e9e")) {
+            assertEquals("$set", color, dial(set, "off"))
+            assertEquals("$set", listOf(color, color), ends(set, "off"))
+        }
+        assertEquals("one that's on isn't", "ffff6f22", dial(vars, "heat"))
+        assertEquals("ff222222", dial(vars, "unknown"))
+        assertEquals(listOf("ff111111", "ff111111"), ends(vars, "unknown"))
+        assertEquals("a climate's own", "ff333333", dial(vars, "off") { waterHeater = true })
+        assertEquals("ff123456", dial(mapOf("state-water_heater-off-color" to "#123456"), "off") { waterHeater = true })
+        assertEquals("ff123456", dial(mapOf("state-humidifier-dehumidifier-off-color" to "#123456"), "off") { humidifier = true; deviceClass = "dehumidifier" })
+    }
+
     @Test fun aRangesEndsAreHeatsAndCools() {
         val vars = mapOf("state-climate-heat-color" to "#aa0000", "state-climate-cool-color" to "#0000aa")
         fun range(mode: String) = ThermostatDialView(context(vars), "°C").apply { bind(0.0, 100.0, 1.0, 50.0, null, mode, null, low = 30.0, high = 70.0) }

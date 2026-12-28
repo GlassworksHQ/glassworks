@@ -83,13 +83,14 @@ class DeviceParityReportTest {
         /** How much further one side's ink runs past the card than the other's, past the crop's margin, device px ([CardOverflow]). */
         val overflow: Double? = null,
         val overflowSide: String? = null,
-        /** How far the worst fill's color is from any the other side has near it ([StrayColor]): in the report, not judged. */
+        /** How far the worst fill's color is from any the other side has near it ([StrayColor]). */
         val stray: Double = 0.0,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
             if (ssim < ParityGates.MIN_SSIM) add("shape SSIM ${f2(ssim)}")
             if (region > ParityGates.MAX_REGION) add("region color Δ${f2(region)}")
+            if (strayAlone()) add("stray color Δ${f2(stray)}")
             if (weight != null && abs(weight) > weightTol) add("weight ${signed(weight)} (“${weightText?.take(30)}”)" + if (weightTol > ParityGates.MAX_WEIGHT) ", past its ±${pct(weightTol)}" else "")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width ${signed(width)} (“${widthText?.take(30)}”)")
             if (textProblems.isNotEmpty()) add("text: ${textProblems.size}")
@@ -104,6 +105,12 @@ class DeviceParityReportTest {
         }
 
         /**
+         * Whether a fill's color is one the other side lacks, where the region color doesn't say so already: `stray` sees
+         * what a 16 px square's mean can't, and one wrong color is one check, under one name in device-known.json.
+         */
+        private fun strayAlone(margin: Double = 1.0): Boolean = stray > StrayColor.LIMIT * margin && region <= ParityGates.MAX_REGION
+
+        /**
          * The failing checks by name ([DeviceKnown]'s and report_issues.py's): one per gate, text by kind. With [clear],
          * only a gate passed by [CLEAR_MARGIN] (used as the ceiling for `"level": "borderline"` entries in
          * device-known.json, and to word regression failures); the text checks are exact either way.
@@ -113,6 +120,7 @@ class DeviceParityReportTest {
             if (ink > ParityGates.MAX_INK_SHARE * m) add("ink")
             if (ssim < ParityGates.MIN_SSIM - (m - 1) * (1 - ParityGates.MIN_SSIM)) add("shape")
             if (region > ParityGates.MAX_REGION * m) add("region")
+            if (strayAlone(m)) add("stray")
             if (weight != null && abs(weight) > weightTol * m) add("weight")
             if (width != null && abs(width) > ParityGates.MAX_WIDTH * m) add("width")
             val size = this@Gates.size
@@ -125,7 +133,7 @@ class DeviceParityReportTest {
 
         /**
          * Whether [check] passes by a clear margin ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region
-         * under Δ 0.077, weight and width within their gate over 1.3, size under 1.54 px, chrome-pos under 1.54 px,
+         * under Δ 0.038, weight and width within their gate over 1.3, size under 1.54 px, chrome-pos under 1.54 px,
          * chrome-color under Δ 0.038), so a known entry dropped for it can't fail the next run by landing on the gate's
          * other side. Text is exact: it passes when the card shows none of that kind. A weight or width no run measured
          * passes only when the texts match (else the runs weren't compared at all), and never on a capture that left
@@ -135,6 +143,7 @@ class DeviceParityReportTest {
             "ink" -> ink <= ParityGates.MAX_INK_SHARE / CLEAR_MARGIN
             "shape" -> ssim >= ParityGates.MIN_SSIM + (CLEAR_MARGIN - 1) * (1 - ParityGates.MIN_SSIM)
             "region" -> region <= ParityGates.MAX_REGION / CLEAR_MARGIN
+            "stray" -> stray <= StrayColor.LIMIT / CLEAR_MARGIN
             "weight" -> !unmeasured && (weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "width" -> !unmeasured && (width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
@@ -589,7 +598,7 @@ class DeviceParityReportTest {
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
-                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second, stray = pixel.stray)
+                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second, stray = pixel.stray.delta)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
                         PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
@@ -870,7 +879,7 @@ class DeviceParityReportTest {
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
-        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact (a cut within ${ParityGates.CUT_SLACK_CHARS} characters), size ≤ 2 px, chrome pos ≤ ${f1(ParityGates.MAX_CHROME_POS)} px, chrome color Δ ≤ ${f2(ParityGates.MAX_CHROME_COLOR)}. " +
+        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, stray color Δ ≤ ${f2(StrayColor.LIMIT)}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact (a cut within ${ParityGates.CUT_SLACK_CHARS} characters), size ≤ 2 px, chrome pos ≤ ${f1(ParityGates.MAX_CHROME_POS)} px, chrome color Δ ≤ ${f2(ParityGates.MAX_CHROME_COLOR)}. " +
             "Widths ${WIDTHS.joinToString("/")} CSS px; viewports ${VIEWPORT_UNITS.joinToString("/")}."
         File(dir, "report.md").writeText(buildString {
             appendLine("# Vitro device parity")
@@ -950,6 +959,13 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 
         fun entry(key: String): Map<String, String> =
             json.optJSONObject(key)?.let { o -> o.keys().asSequence().filter { it != LEVEL }.associateWith { o.optString(it) } }.orEmpty()
+
+        /**
+         * The issue that names [case]'s color as different, at any width (`region`, or `stray`, which is finer), or null. The
+         * host's color check reads it ([ColorCheck]). Only a plain entry's: a borderline one excuses little, a pending one nothing.
+         */
+        fun colorIssue(case: String): String? = keys.filter { it.substringAfter('/', "") == case && isScoped(it) }.sorted()
+            .firstNotNullOfOrNull { k -> entry(k).let { e -> listOf("region", "stray").firstNotNullOfOrNull { c -> e[c]?.takeIf(Regex("^#\\d+$")::matches) } } }
 
         /** The raw `"level"` metadata string when the key is present on [key] (even if blank or invalid), or null when omitted. */
         fun level(key: String): String? = json.optJSONObject(key)?.takeIf { it.has(LEVEL) }?.optString(LEVEL)
@@ -1373,13 +1389,14 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val ink = g.ink / ParityGates.MAX_INK_SHARE
             val shape = (1.0 - g.ssim) / (1.0 - ParityGates.MIN_SSIM)
             val region = g.region / ParityGates.MAX_REGION
+            val stray = g.stray / StrayColor.LIMIT
             val weight = g.weight?.let { abs(it) / g.weightTol } ?: 0.0
             val width = g.width?.let { abs(it) / ParityGates.MAX_WIDTH } ?: 0.0
             val size = g.size?.let { it / 2.0 } ?: 0.0
             val chromePos = if (g.chromeMissing.isNotEmpty()) 2.0 else (g.chromePos?.let { it / ParityGates.MAX_CHROME_POS } ?: 0.0)
             val chromeColor = g.chromeColor?.let { it / ParityGates.MAX_CHROME_COLOR } ?: 0.0
             val text = if (g.textProblems.isNotEmpty()) 1.0 + g.textProblems.size else 0.0
-            return maxOf(ink, shape, region, weight, width, size, chromePos, chromeColor, text)
+            return maxOf(ink, shape, region, stray, weight, width, size, chromePos, chromeColor, text)
         }
 
         /** Whether [candidate] is a worse card than [current]: clear fail > any fail > highest [slotSeverity]. */
@@ -1431,19 +1448,24 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * drew what HA draws, so its capture is the card's look. Or black to its bottom on both sides (#1442's test,
          * IslandComposite): HA's card is that black too, so the island drew it, and its capture is judged.
          *
-         * For a card holding several islands ([islands], their rects in [vitro]), the run looks at each island too
-         * (#1599: a stack of two, the gap between them lit). Each one black to its bottom is matched with the same place
-         * in HA's card, at its offset in the slot: black there too for every one of them, and the islands drew what HA
-         * draws.
+         * For a card holding one or more islands ([islands], their rects in [vitro]), the run checks each island on its
+         * own (#1599, #4840: a stack with a native sibling or a lit gap between two islands). Every island black to its
+         * bottom or filled with one flat color must match the same place in HA's card, at its offset in the slot.
          */
-        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int, islands: List<IntArray> = emptyList()): Boolean =
-            sameFlatFill(flatFill(web.px, web.w, web.h, wr, inset), flatFill(vitro.px, vitro.w, vitro.h, vr, inset)) ||
-                blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset) ||
-                islands.filter { blackBottom(vitro.px, vitro.w, vitro.h, it, inset) }.let { black ->
-                    black.isNotEmpty() && black.all { ir ->
-                        blackBottom(web.px, web.w, web.h, intArrayOf(wr[0] + ir[0] - vr[0], wr[1] + ir[1] - vr[1], ir[2], ir[3]), inset)
-                    }
-                }
+        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int, islands: List<IntArray> = emptyList()): Boolean {
+            if (islands.isEmpty()) {
+                return sameFlatFill(flatFill(web.px, web.w, web.h, wr, inset), flatFill(vitro.px, vitro.w, vitro.h, vr, inset)) ||
+                    blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset)
+            }
+            fun offset(ir: IntArray) = intArrayOf(wr[0] + ir[0] - vr[0], wr[1] + ir[1] - vr[1], ir[2], ir[3])
+            val black = islands.filter { blackBottom(vitro.px, vitro.w, vitro.h, it, inset) }
+            val flat = islands.mapNotNull { ir -> flatFill(vitro.px, vitro.w, vitro.h, ir, inset)?.let { ir to it } }
+            if (black.isEmpty() && flat.isEmpty()) {
+                return blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset)
+            }
+            return black.all { ir -> blackBottom(web.px, web.w, web.h, offset(ir), inset) } &&
+                flat.all { (ir, fill) -> sameFlatFill(flatFill(web.px, web.w, web.h, offset(ir), inset), fill) }
+        }
 
         private fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewLikeHa: (wi: Int, vi: Int, inset: Int) -> Boolean): IslandMiss.Outcome {
             fun ints(key: String) = vit.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }.orEmpty()
@@ -1487,9 +1509,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /** The one color a slot's inside ([r] less [inset] on every side) is filled with, or null when it holds more (DeviceParityRun's `flat`). */
         private fun flatFill(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Int? {
             val x = r[0] + inset; val y = r[1] + inset; val rw = r[2] - 2 * inset; val rh = r[3] - 2 * inset
-            if (rw <= 0 || rh <= 0) return null
-            val x0 = x.coerceIn(0, w - 1); val y0 = y.coerceIn(0, h - 1)
-            val x1 = (x + rw).coerceIn(x0 + 1, w); val y1 = (y + rh).coerceIn(y0 + 1, h)
+            if (rw <= 0 || rh <= 0 || w <= 0 || h <= 0) return null
+            val x0 = maxOf(x, 0); val y0 = maxOf(y, 0)
+            val x1 = minOf(x + rw, w); val y1 = minOf(y + rh, h)
+            if (x1 <= x0 || y1 <= y0) return null
             val first = px[y0 * w + x0]
             for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (!near(px[yy * w + xx], first)) return null
             return first
@@ -1512,10 +1535,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val WIDTHS = listOf(150, 324, 498, 672)
 
         /** Every check a card can fail, as device-known.json and report_issues.py name them. */
-        val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
+        val CHECKS = listOf("cards", "ink", "shape", "region", "stray", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide", "phone-tall", "wide-tall")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 

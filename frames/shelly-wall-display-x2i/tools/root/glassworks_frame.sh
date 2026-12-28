@@ -1,7 +1,7 @@
 # shellcheck shell=sh disable=SC2034
 # Frame configuration and hooks for Shelly Wall Display X2i (Jenna), sourced by frame-agent scripts.
 FRAME_ID=shelly-wall-display-x2i
-BOOT_FRAME_VERSION=0.1.0
+BOOT_FRAME_VERSION=1.0.0
 PKG=dev.glassworks.shelly_x2i
 ACTIVITY=$PKG/dev.glassworks.shellyx2i.Launcher
 # Stock X2i keeps its boot animation on /odm (verified live 2026-12-25).

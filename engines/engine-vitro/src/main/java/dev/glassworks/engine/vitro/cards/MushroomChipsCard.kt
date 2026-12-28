@@ -26,6 +26,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -46,6 +49,7 @@ import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, alarm-control-panel, action,
@@ -55,7 +59,7 @@ import dev.glassworks.engine.vitro.ui.FollowsViewport
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
  * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
-class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges, FollowsViewport {
+class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges, FollowsViewport, ExactHeight, LaysOutFromOriginY {
     private val subscriptions = ArrayList<() -> Unit>()
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
@@ -105,8 +109,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      */
     private fun chipStyle(c: JSONObject): ChipStyle {
         val mod = c.optJSONObject("card_mod") ?: return style
-        val outer = (if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars) + cardOwnVars
-        val own = ThemeResolver.parseCardMod(mod, outer, ctx.theme).customProperties
+        val own = ThemeResolver.parseCardMod(mod, ctx.styleVars(cardOwnVars), ctx.theme).declarations
             .filterKeys { it.startsWith("chip-") && it != "chip-spacing" }
         return if (own.isEmpty()) style else ChipStyle.resolve(ctx, cardOwnVars + own)
     }
@@ -121,6 +124,13 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      */
     private val spacingF = style.spacing * ctx.dp
     private val spacers = HashSet<View>()
+
+    /** The paddings over and under the rows, uncut, device px. */
+    private var padF = 0f to 0f
+
+    /** The rows, their gaps and the paddings, uncut (#3493): two rows of chips on a phone lost 1 to 2 px. */
+    override var exactHeightPx = Float.NaN
+        private set
 
     /**
      * Chips hidden because their entity doesn't exist ([buildChip]), and conditional chips whose conditions fail.
@@ -138,6 +148,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
         ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars, ctx.theme).paddingInsets?.let { p ->
             setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
+            padF = p.top * ctx.dp to p.bottom * ctx.dp
         }
         val chips = config.raw.optJSONArray("chips")
         if (chips != null) {
@@ -150,11 +161,9 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * and the card's other declarations (a second pass, so `--a: var(--b)` on the same card works).
      */
     private fun ownVars(ctx: VitroCardContext, config: CardConfig): Map<String, String> {
-        // The same scopes as `theme + card vars` and `+ its own`, reusing a map when there's nothing to add, so a
-        // parse already made (by the card's surface, or the first pass) is reused.
-        val outer = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val first = ThemeResolver.cardStyleForLayout(config.raw, outer, ctx.theme).customProperties
-        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, outer + first, ctx.theme).customProperties
+        // Only repeat the lookup when the card adds declarations of its own.
+        val first = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme).declarations
+        return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(first), ctx.theme).declarations
     }
 
     /**
@@ -209,6 +218,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         v is ChipView -> v.exactWidth
         else -> v.measuredWidth.toFloat()
     }
+
+    private fun heightOf(v: View): Float = if (v in spacers || v in missingChips) 0f else (v as? ChipView)?.exactHeight ?: v.measuredHeight.toFloat()
 
     /** The visible children split into flex lines, as `flex-wrap: wrap` breaks them for [innerWidth]. */
     private fun lines(innerWidth: Float): List<List<View>> {
@@ -266,19 +277,23 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         var maxW = 0f
         ls.forEachIndexed { i, line ->
             if (i > 0) h += spacingF
-            h += line.maxOf { if (it in spacers) 0 else it.measuredHeight }
+            h += line.maxOf(::heightOf)
             maxW = maxOf(maxW, line.fold(0f) { sum, v -> sum + widthOf(v) } + spacingF * (line.size - 1))
         }
         val w = if (unbounded) Math.round(maxW) + paddingLeft + paddingRight else width
-        setMeasuredDimension(w, resolveSize(Math.round(h) + paddingTop + paddingBottom, heightMeasureSpec))
+        exactHeightPx = padF.first + h + padF.second
+        setMeasuredDimension(w, resolveSize(Math.round(exactHeightPx), heightMeasureSpec))
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = layOutFromOriginY()
+
+    override fun layOutFromOriginY() {
+        val fy = ExactOrigin.ofY(this)
+        val inner = (width - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
         val rtl = pageRtl(this)
-        var y = paddingTop.toFloat()
+        var y = padF.first
         for (line in lines(inner)) {
-            val lineH = line.maxOf { if (it in spacers) 0 else it.measuredHeight }
+            val lineH = line.maxOf(::heightOf)
             val content = line.fold(0f) { sum, v -> sum + widthOf(v) } + spacingF * (line.size - 1)
             val free = (inner - content).coerceAtLeast(0f)
             val nSpacers = line.count { it in spacers }
@@ -290,13 +305,13 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 else -> 0f
             }
             val between = if (nSpacers == 0 && alignment == "justify" && line.size > 1) free / (line.size - 1) else 0f
-            val top = Math.round(y)
+            val top = ExactOrigin.snap(fy, y.toDouble())
             for (v in line) {
                 val w = if (v in spacers) free / nSpacers else widthOf(v)
                 // Both edges snapped to the device pixel they fall on, as GeckoView snaps a box laid out at fractions.
                 val start = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
                 // align-items: flex-start: chips sit at the top of the line.
-                v.layout(Math.round(start), top, Math.round(start + w), top + when (v) { in spacers -> 1; in missingChips -> 0; else -> v.measuredHeight })
+                v.layout(Math.round(start), top, Math.round(start + w), if (v in spacers) top + 1 else ExactOrigin.snap(fy, (y + heightOf(v)).toDouble()))
                 x += w + spacingF + between
             }
             y += lineH + spacingF
@@ -370,6 +385,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             }
 
         private val outerHeight = chipPx(st.height) + 2 * border
+        val exactHeight = st.height * ctx.dp + 2 * border
         private val stroke: GradientDrawable? = if (border > 0) {
             GradientDrawable().apply {
                 cornerRadius = radiusPx
@@ -737,7 +753,7 @@ internal class ChipStyle(
 
         fun resolve(ctx: VitroCardContext, own: Map<String, String>): ChipStyle {
             val theme = ctx.theme
-            val vars = theme.vars + ctx.cardVars + own
+            val vars = ctx.styleVars(own)
             fun raw(name: String): String? = (vars["chip-$name"] ?: vars["mush-chip-$name"])
                 ?.let { ThemeResolver.resolveValue(it, vars, 0) }?.trim()?.takeIf { it.isNotEmpty() }
             fun len(v: String?, em: Float): Float? {

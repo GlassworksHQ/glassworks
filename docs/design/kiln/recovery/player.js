@@ -1,6 +1,3 @@
-// The recovery-mode player for these prototype pages, generated from the typed player Kiln ships:
-//   npx esbuild kiln/apps/kiln/src/recovery/player.ts --bundle --format=iife --global-name=KilnRecovery --target=chrome110 --legal-comments=none --outfile=docs/design/kiln/recovery/player.js
-// Keep it generated: a hand edit here drifts from Kiln. The API is `KilnRecovery.mount(svg, labels, frameData)`.
 "use strict";
 var KilnRecovery = (() => {
   var __defProp = Object.defineProperty;
@@ -476,21 +473,4 @@ ${callouts}
     return { draw, play, stop: () => cancelAnimationFrame(raf), duration: tl.T, beat };
   }
   return __toCommonJS(player_exports);
-})();
-// These prototype pages pass the step-chip element as the second argument (the typed player renders chips in React):
-// adapt them to Kiln's `mount(svg, frameData)` and fill the chips here.
-;(() => {
-  const typed = KilnRecovery;
-  window.KilnRecovery = {
-    ...typed,
-    mount: (svg, labelsEl, f) => {
-      // DOM nodes and textContent, so a label is always text, never markup
-      if (labelsEl) labelsEl.replaceChildren(...f.steps.map((st, i) => {
-        const chip = document.createElement('span');
-        chip.textContent = `${i + 1} · ${(f.labels && f.labels[st]) || typed.LABELS[st] || st}`;
-        return chip;
-      }));
-      return typed.mount(svg, f);
-    },
-  };
 })();

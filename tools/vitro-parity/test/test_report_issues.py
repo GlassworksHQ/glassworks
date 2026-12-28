@@ -149,6 +149,20 @@ class FamilyTest(unittest.TestCase):
         # How a card looks is the device run's: a host result past every old pixel and region threshold is no finding.
         self.assertEqual(self.fams([host("tile-a", pixel=0.9, region=0.9)]), {})
 
+    def test_a_color_one_side_lacks_is_the_hosts_one_finding_about_looks(self):
+        what = "a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), where Home Assistant has #00c853; its nearest is #1c1c1c, Δ0.48 > 0.10"
+        r = dict(host("tile-a"), stray=0.48, strayColor=what)
+        self.assertEqual(self.fams([r]), {"host · native · tile · stray · clear": ["s1/tile-a"]})
+        self.assertEqual(R.host_checks(r, {})[1]["stray"], what)
+        # The number alone is in every result: only a color that failed is named.
+        self.assertEqual(self.fams([dict(host("tile-a"), stray=0.41)]), {})
+
+    def test_a_wrong_text_color_files_its_own_host_family(self):
+        what = "“Desk lamp”: drawn color #f4f4f5 in Vitro against #ff5252 in Home Assistant (Δ163 > 16)"
+        r = dict(host("tile-a"), textColor=what, textColorDelta=163)
+        self.assertEqual(self.fams([r]), {"host · native · tile · text-color · far": ["s1/tile-a"]})
+        self.assertEqual(R.host_checks(r, {})[1]["text-color"], what)
+
     def test_a_missing_text_or_card_outranks_the_bounds(self):
         fams = self.fams([host("tile-a", bounds=30.0, missing=["On"]), host("tile-b", bounds=30.0, slots=(1, 0))])
         self.assertIn("host · native · tile · texts · one", fams)
@@ -1302,6 +1316,7 @@ class KotlinConstantsTest(unittest.TestCase):
 
     def test_device_gates(self):
         gates = self.src("ParityGates.kt")
+        self.assertEqual(float(re.search(r"const val LIMIT = ([\d.]+)", self.src("StrayColor.kt")).group(1)), R.DEVICE_GATES["stray"])
         for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width"), ("MAX_OVERFLOW_PX", "overflow")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", gates).group(1)), R.DEVICE_GATES[check], name)
         # device-known.json's check names and clear margin are the reporter's.
@@ -1381,6 +1396,12 @@ class ChromeAndPanelTest(unittest.TestCase):
         self.assertEqual(checks["chrome-color"], 0.19)
         self.assertIn("search", shown["chrome-pos"])
         self.assertIn("handle", shown["chrome-color"])
+        # One wrong color is one check: the finer one only where the region color passes.
+        self.assertEqual(R.device_checks({"device": {**card["device"], "stray": 0.2}}, [])[0]["stray"], 0.2)
+        self.assertNotIn("stray", R.device_checks({"device": {**card["device"], "stray": 0.1}}, [])[0])
+        both = R.device_checks({"device": {**card["device"], "stray": 0.8, "region": 0.7}}, [])[0]
+        self.assertIn("region", both)
+        self.assertNotIn("stray", both)
         # A card's own overflow past its margin, against HA's (#3043): past 1 device px fails; 1 is two engines rounding
         # the same half-pixel edge (#3082), and passes.
         over, over_shown = R.device_checks({"device": {**card["device"], "overflow": 2.0, "overflowSide": "right"}}, [])
@@ -1604,7 +1625,7 @@ class BorderlineGateTest(unittest.TestCase):
             self.assertEqual([c["args"][2] for c in fx2.calls("reopen")], ["1309"])
 
     def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
-        for unit in ("dialog", "handset", "phone", "square", "narrow", "compact", "wide"):
+        for unit in ("dialog", "handset", "phone", "square", "narrow", "compact", "wide", "phone-tall", "wide-tall"):
             with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:
                 key = f"{unit}/tile-a"
                 issue = reporter_issue(2210, "device · native · tile", [key])

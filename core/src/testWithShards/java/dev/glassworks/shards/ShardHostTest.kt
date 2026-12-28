@@ -77,7 +77,7 @@ class ShardHostTest {
         fun start(apiVersion: Int): Set<String> {
             val dir = File(app.filesDir, "${ShardHost.ROOT}/hello/1.0.0-x").apply { mkdirs() }
             File(dir, ShardPackage.MANIFEST).writeText(
-                ShardManifest("hello", "Hello", "1.0.0", "Example", "com.example.Hello", apiVersion, "1.2.0", 26, emptyList(), emptyList()).toJson(),
+                ShardManifest("hello", "Hello", "1.0.0", "Example", "com.example.Hello", apiVersion, 26, emptyList(), emptyList()).toJson(),
             )
             app.getSharedPreferences(ShardHost.STATE, 0).edit().putStringSet("installed", setOf("hello")).putString("hello.current", "1.0.0-x")
                 .putBoolean("hello.enabled", true).putString("hello.key", ShardSigningKey.generate().publicKey.toString()).commit()

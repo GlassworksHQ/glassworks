@@ -17,6 +17,7 @@ at-rules, border images and animations only. The site checker and panel report c
 import argparse
 import json
 import math
+import os
 import re
 import string
 import sys
@@ -112,6 +113,7 @@ NATIVE_HACS_TYPES = {
     "custom:bubble-card",
     "custom:mini-graph-card",
     "custom:clock-weather-card",
+    "custom:horizon-card",
     "custom:modern-circular-gauge",
     "custom:bar-card",
     "custom:mushroom-media-player-card",
@@ -136,17 +138,22 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-NATIVE_OPTIONS_FILE = (Path(__file__).resolve().parents[4]
-                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json")
+_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+NATIVE_OPTIONS_FILE = (
+    (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
+)
 NATIVE_OPTIONS = json.loads(NATIVE_OPTIONS_FILE.read_text(encoding="utf-8"))
 # What HA's code reads from each built-in card's config and a view's: a key HA never reads passes, as HA ignores it.
-HA_READS = json.loads((Path(__file__).resolve().parents[4]
-                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").read_text(encoding="utf-8"))
+HA_READS_FILE = (
+    (_COMPAT_DIR / "ha-reads.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json"
+)
+HA_READS = json.loads(HA_READS_FILE.read_text(encoding="utf-8"))
 
 # Values a reason may name: a key, a type, an enum value. Never a path, a URL or an entity id.
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
 
-# A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`).
 # A number written as text, as the panel (NativeOptions.kt, Java's ASCII `\s` and `\d`) and the site read one: ASCII
 # digits and whitespace only. Python's own `\s` and `\d` would take a no-break space and other scripts' digits.
 NUMBER = re.compile(r"^[ \t\n\v\f\r]*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?[ \t\n\v\f\r]*$")
@@ -954,32 +961,55 @@ def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if not card_objs:
         return None
     allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
-    layouts = [layout]
-    mq = layout.get("mediaquery")
-    if isinstance(mq, dict):
-        for over in mq.values():
-            if not isinstance(over, dict):
-                continue
-            merged = dict(layout)
-            for k, v in over.items():
-                if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content")):
-                    merged[k] = v
-            layouts.append(merged)
-    for eff in layouts:
-        areas = _parse_area_info(eff.get("grid-template-areas"))
-        col_tokens = _expand_column_tokens(eff.get("grid-template-columns"))
-        area_cols = areas[0] if areas else 0
-        total_cols = max(len(col_tokens), area_cols)
-        multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
-        if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
-            return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
-        names = areas[1] if areas else set()
-        for c in card_objs:
-            vl = c.get("view_layout")
-            ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
-            if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
-                return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    areas = _parse_area_info(layout.get("grid-template-areas"))
+    col_tokens = _expand_column_tokens(layout.get("grid-template-columns"))
+    area_cols = areas[0] if areas else 0
+    total_cols = max(len(col_tokens), area_cols)
+    multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
+    if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
+        return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+    names = areas[1] if areas else set()
+    for c in card_objs:
+        vl = c.get("view_layout")
+        ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
+        if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+            return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
     return None
+
+
+# What a layout-card grid with a `mediaquery` is native on (the engine's LayoutGridRoute.kt decides as the view opens).
+GRID_QUERY_NOTE = ("layout-card: while a `mediaquery` of the grid matches that puts a card Vitro can't measure in a column as wide as "
+                   "the card, the view opens in Home Assistant's frontend")
+
+
+# What a layout-card grid whose `grid-gap` has a `var()` is native on.
+GRID_GAP_NOTE = ("layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in "
+                 "Home Assistant's frontend")
+
+
+def grid_notes(layout, cards) -> list[str]:
+    """What a native grid is native on: GRID_QUERY_NOTE when one of its queries sends it to HA's frontend, GRID_GAP_NOTE."""
+    if not isinstance(layout, dict):
+        return []
+    queries = layout.get("mediaquery")
+    queries = [over for over in queries.values() if isinstance(over, dict)] if isinstance(queries, dict) else []
+    notes = []
+    for over in queries:
+        now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
+        if _auto_grid_column_reason("", now, cards):
+            notes.append(GRID_QUERY_NOTE)
+            break
+    if any("var(" in gap for gap in (part.get("grid-gap") for part in [layout, *queries]) if isinstance(gap, str)):
+        notes.append(GRID_GAP_NOTE)
+    return notes
+
+
+def _card_layout(card: dict) -> dict | None:
+    """A layout-card card's `layout || layout_options`."""
+    layout = card.get("layout")
+    if not layout and not isinstance(layout, dict):
+        layout = card.get("layout_options")
+    return layout if isinstance(layout, dict) else None
 
 
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
@@ -993,9 +1023,7 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     if not w.reasons and ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
-        raw_l = card.get("layout")
-        l = raw_l if isinstance(raw_l, dict) else (card.get("layout_options") if not raw_l and isinstance(card.get("layout_options"), dict) else None)
-        r = _auto_grid_column_reason(f"`{ctype}`", l, card.get("cards"))
+        r = _auto_grid_column_reason(f"`{ctype}`", _card_layout(card), card.get("cards"))
         if r:
             w.reasons.append(r)
     return w.reasons
@@ -1030,7 +1058,6 @@ UNDRAWN_MARKDOWN_TAGS = {
     "summary",
     "input",
     "area",
-    "ha-alert",
     "ha-qr-code",
     "ha-svg-icon",
 }
@@ -1824,7 +1851,11 @@ def css_parts(css: str, delimiters: str = "{};"):
 
 # The site tests verify this manifest against VitroSupport.kt. A mod-card draws side
 # borders, has no Markdown cascade and only takes card fonts if listed in fontSizeTypes.
-COMPAT = json.loads((Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json").read_text(encoding="utf-8"))
+COMPAT_FILE = (
+    (_COMPAT_DIR / "vitro-compat.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json"
+)
+COMPAT = json.loads(COMPAT_FILE.read_text(encoding="utf-8"))
 MOD_PROPERTIES = set(COMPAT["cardProperties"]) | set(COMPAT["cardSideBorderProperties"])
 if "custom:mod-card" in COMPAT["fontSizeTypes"]:
     MOD_PROPERTIES.update(COMPAT["cardFontProperties"])
@@ -1861,6 +1892,109 @@ def unread_side_border(prop: str, value: str) -> bool:
             and not readable_side_border(prop, value))
 
 
+_SHADOW_NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?"
+_SHADOW_TOKEN = re.compile(rf"(?<![\w.)])[+-]?({_SHADOW_NUMBER})([a-z]*)(?![\w.])|[a-z-]+")
+_SHADOW_UNITS = {"px", "em", "rem", "in", "cm", "mm", "q", "pt", "pc"}
+_BROWSER_UNITS = re.compile(r"[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max)")
+_SHADOW_MATH = re.compile(r"\b(?:min|max|clamp|round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(")
+_SYSTEM_COLORS = set(
+    "canvas canvastext linktext visitedtext activetext buttonface buttontext buttonborder field fieldtext highlight highlighttext "
+    "selecteditem selecteditemtext mark marktext graytext accentcolor accentcolortext".split())
+
+
+def _shadow_length(word: str) -> str:
+    """What a word of a box-shadow is as a length: "read", "browser", or "" when it's none."""
+    if "%" in word:
+        return ""
+    if re.match(r"[a-z-]+\(", word) and _SHADOW_MATH.search(word):
+        return "browser" if re.match(r"(?:calc|min|max|clamp|round|mod|rem|abs|hypot|env)\(", word) else ""
+    calc = word.startswith("calc(")
+    seen = set()
+
+    def token(m) -> str:
+        if m.group(1) is None:
+            name = m.group(0)
+            if name == "calc":
+                return ""
+            if not re.search("[a-z]", name):
+                return name
+            seen.add({"pi": "read", "e": "read", "infinity": "browser", "nan": "browser"}.get(name, "bad"))
+            return "N"
+        zero, unit = float(m.group(1)) == 0, m.group(2)
+        if not unit:
+            return "L" if zero and not calc else "N"
+        if _BROWSER_UNITS.fullmatch(unit):
+            seen.add("read" if zero else "browser")
+        elif unit not in _SHADOW_UNITS:
+            seen.add("bad")
+        return "L"
+
+    # Each number a N, each length an L: `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign.
+    text, before = _SHADOW_TOKEN.sub(token, word), None
+    while before != text:
+        before = text
+        text = re.sub(r"\(\s*([LN])\s*\)", r"\1", text)
+        text = re.sub(r"N\s*[*/]\s*N", "N", text, count=1)
+        text = re.sub(r"N\s*\*\s*L|L\s*[*/]\s*N", "L", text, count=1)
+        if text == before:
+            text = re.sub(r"(\(\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+    if text != "L" or "bad" in seen:
+        return ""
+    return "browser" if "browser" in seen else "read"
+
+
+def _shadow_color(word: str) -> str:
+    if word in ("currentcolor", "transparent") or css_paint(word, "color"):
+        return "read"
+    name, bracket, inner = word.partition("(")
+    if not bracket:
+        return "browser" if word in _SYSTEM_COLORS else "invalid"
+    inner = inner.removesuffix(")").strip()
+    parts = [p for p, _ in css_parts(inner, ",")]
+    channels = len([c for c in re.split(r"[\s/]+", inner) if c])
+    if name in ("rgb", "rgba", "hsl", "hsla", "hwb"):
+        takes = bool(re.search(r"^from\s|\b(?:calc|min|max|clamp|round|abs|env|attr)\(", inner))
+    elif name in ("lab", "lch", "oklab", "oklch"):
+        takes = len(parts) == 1 and channels >= 3
+    elif name == "color":
+        takes = channels >= 4
+    elif name == "light-dark":
+        takes = len(parts) == 2 and all(_shadow_color(p) != "invalid" for p in parts)
+    elif name == "color-mix":
+        share = r"^\d+(?:\.\d+)?%\s+|\s+\d+(?:\.\d+)?%$"
+        colors = [re.sub(share, "", p, count=1).strip() for p in parts if not p.startswith("in ")]
+        takes = len(colors) >= 2 and all(_shadow_color(c) != "invalid" for c in colors)
+    else:
+        takes = name in ("contrast-color", "attr", "env", "if") and bool(inner)
+    return "browser" if takes else "invalid"
+
+
+def shadow_kind(css: str) -> str:
+    """What a box-shadow is to Vitro, as CssShadow says it: "read", "browser" (only a browser works it out), or "invalid" (no browser takes it, so it's dropped)."""
+    value = css.strip().lower()
+    if value in ("", "none", "initial", "inherit", "unset", "revert", "revert-layer") or "var(" in value:
+        return "read"
+    if value.endswith(","):
+        return "invalid"
+    kind = "read"
+    for layer, _ in css_parts(value, ","):
+        words = [w for w, _ in css_parts(" ".join(layer.split()), " ") if w]
+        lengths = [_shadow_length(w) for w in words]
+        at = [i for i, length in enumerate(lengths) if length]
+        colors = [w for w, length in zip(words, lengths) if not length and w != "inset"]
+        if not 2 <= len(at) <= 4 or at[-1] - at[0] != len(at) - 1 or words.count("inset") > 1 or len(colors) > 1:
+            return "invalid"
+        # A blur can't be below zero; a calculation that comes to less counts as zero.
+        if len(at) > 2 and re.match(r"-(?![0.]+(?![\d.]))", words[at[2]]):
+            return "invalid"
+        color = _shadow_color(colors[0]) if colors else "read"
+        if color == "invalid":
+            return "invalid"
+        if color == "browser" or "browser" in lengths:
+            kind = "browser"
+    return kind
+
+
 def unsupported_mod_value(prop: str, value: str) -> bool:
     """CardCompat.checkDeclarations and checkCardValue for a mod-card's own surface."""
     if prop.startswith("--"):
@@ -1878,7 +2012,7 @@ def unsupported_mod_value(prop: str, value: str) -> bool:
     if prop in COMPAT["cardSideBorderProperties"]:
         return unread_side_border(prop, value)
     if prop == "box-shadow":
-        return "inset" in value
+        return shadow_kind(value) == "browser"
     if prop == "height":
         return value not in UNSET | {"100%", "inherit", "fit-content"}
     return False
@@ -2115,7 +2249,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
-                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)):
+                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
+                  or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
     return mod and unsupported_mod_placement(placement)
 
@@ -2223,7 +2358,8 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     if ctype == "entity-filter":
         inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
         inner.setdefault("type", "entities")
-        if isinstance(card.get("entities"), list):
+        # One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+        if isinstance(card.get("entities"), list) and inner["type"] not in NATIVE_OPTIONS.get("filterSingleCards", ()):
             inner["entities"] = [
                 {k: v for k, v in e.items() if k not in ("state_filter", "conditions")}
                 if isinstance(e, dict) and ("state_filter" in e or "conditions" in e) else e
@@ -2811,7 +2947,6 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
-MD_ALERT = re.compile(r"\[!(?:caution|important|note|tip|warning)\]", re.IGNORECASE)
 MD_QUOTE = re.compile(r" {0,3}> ?")
 MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
 MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
@@ -2835,11 +2970,11 @@ def _md_spaces(rest):
 
 def _md_enter(boxes, rest):
     """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
-    for inside, box in enumerate(boxes):
-        quote = MD_QUOTE.match(rest) if box["width"] == 0 else None
-        if quote is None and (box["width"] == 0 or (rest and _md_spaces(rest) < box["width"])):
+    for inside, width in enumerate(boxes):
+        quote = MD_QUOTE.match(rest) if width == 0 else None
+        if quote is None and (width == 0 or (rest and _md_spaces(rest) < width)):
             return inside, rest
-        rest = rest[quote.end() if quote else box["width"]:]
+        rest = rest[quote.end() if quote else width:]
     return len(boxes), rest
 
 
@@ -2851,14 +2986,12 @@ def _md_open(boxes, rest, paragraph):
         item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
         if not quote and not item:
             break
-        for box in boxes:
-            box["first"] = False
         paragraph = False
         width = 0
         if item:
             spacing = len(item.group(2))
             width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
-        boxes.append({"width": width, "first": not item})
+        boxes.append(width)
         rest = rest[quote.end() if quote else width:]
         if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
             task = True
@@ -2866,11 +2999,10 @@ def _md_open(boxes, rest, paragraph):
 
 
 def markdown_form_reasons(content):
-    """GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
-    the site's markdownFormReasons). An alert is a quote whose first line says so."""
-    alert = task = paragraph = False
+    """Task lists outside code blocks, as in MarkdownForms and the site's markdownFormReasons."""
+    task = paragraph = False
     fence = None
-    boxes = []  # the quotes (width 0) and list items the line is in, and whether each still waits for its first line
+    boxes = []  # A quote has width 0, an item its marker and spacing.
     for raw in content.split("\n"):
         inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
         if fence and inside < fence["depth"]:
@@ -2879,8 +3011,6 @@ def markdown_form_reasons(content):
             code = rest.lstrip(" ")
             if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
                 fence = None
-            elif fence["first"] and MD_ALERT.search(rest):
-                alert = True
             continue
         if inside < len(boxes):
             # A paragraph goes on without its quote's or item's marks.
@@ -2893,17 +3023,11 @@ def markdown_form_reasons(content):
         if not rest:
             paragraph = False
             continue
-        first = bool(boxes) and boxes[-1]["first"]
-        if boxes:
-            boxes[-1]["first"] = False
         opened = MD_FENCE.match(rest)
         if opened:
-            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes), "first": first}
-        elif first and MD_ALERT.search(rest):
-            alert = True
+            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes)}
         paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
-    return (["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] if alert else []) + (
-        ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else [])
+    return ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else []
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -3007,8 +3131,10 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     # The engine expands a button-card's templates before it looks.
     if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
-    if names_theme(card):
+    if ctype in NATIVE_OPTIONS["themedCards"] and names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
+    if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
+        warnings += [f"  WARN  {loc}: {note}" for note in grid_notes(_card_layout(card), card.get("cards"))]
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -3018,10 +3144,14 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         entries = sum(isinstance(e, (str, dict)) for e in as_list(card.get("entities"))) if param == "cards" else 0
         # Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
         found: list[str] = []
+        grids: list[str] = []
         for label, _, gen in produced_cards(card, ctype, True)[len(children) + entries:]:
             sub_triggers: list[str] = []
-            walk_card(gen, f"{loc}.generated", {"tier1": 0, "tier2": 0, "tier3": 0}, sub_triggers, [])
+            sub_warnings: list[str] = []
+            walk_card(gen, f"{loc}.generated", {"tier1": 0, "tier2": 0, "tier3": 0}, sub_triggers, sub_warnings)
             found += sub_triggers
+            grids += [note for note in (GRID_QUERY_NOTE, GRID_GAP_NOTE) if note not in grids and any(w.endswith(note) for w in sub_warnings)]
+        warnings += [f"  WARN  {loc}.generated: {note}" for note in grids]
         frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
         if frontend:
             # The whole view goes to HA's frontend: nothing else in the card changes that.
@@ -3166,6 +3296,8 @@ def audit(data: dict) -> int:
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
+        elif view.get("type") == "custom:grid-layout":
+            vwarnings += [f"  WARN  {vname}: {note}" for note in grid_notes(view.get("layout"), view.get("cards"))]
         roots = view_roots(view, vname)
         for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)

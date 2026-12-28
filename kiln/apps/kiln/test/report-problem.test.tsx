@@ -54,10 +54,10 @@ describe('Report a problem', () => {
     const s = await androidDemo('find', true);
     render(<Screens session={s} />);
     await until(() => !!document.querySelector('h2'));
-    // under the rail, and under the card for a phone: both there, the stylesheet shows one
-    expect(document.querySelector('.rail .rail-report .report-problem')).toBeTruthy();
-    expect(document.querySelector('.main .report-under.phone-only .report-problem')).toBeTruthy();
-    fireEvent.click(document.querySelector('.rail .rail-report .report-problem')!);
+    // On Uplight, a single Report a problem button stays mounted in the utility footer across desktop and phone.
+    const reportBtn = screen.getByRole('button', { name: 'Report a problem' });
+    expect(reportBtn).toBeTruthy();
+    fireEvent.click(reportBtn);
     await screen.findByRole('heading', { name: 'Report a problem' });
     expect(input('Where in Kiln').value).toBe(`${document.title.replace(/ · Kiln$/, '')} · Device`);
     // jsdom's user agent is no browser Kiln names: the field is there to fill in, never the raw user agent
@@ -158,7 +158,7 @@ describe('across the phone breakpoint', () => {
       const s = await androidDemo('find', true);
       render(<Screens session={s} />);
       await until(() => !!document.querySelector('h2'));
-      fireEvent.click(document.querySelector('.rail .rail-report .report-problem')!);
+      fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
       await screen.findByRole('heading', { name: 'Report a problem' });
       type('What happened', 'It stopped at Connect.');
       phone = true;

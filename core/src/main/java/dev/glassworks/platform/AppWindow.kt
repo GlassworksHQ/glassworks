@@ -24,6 +24,9 @@ internal object AppWindow {
         return true
     }
 
+    /** Android's launch picture has the app's icon in its middle (Android 12), and isn't only the window's background. */
+    val launchesWithIcon: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     /** The radius of the screen's own corners in pixels, 0 where Android doesn't say (before 12). */
     fun corner(view: View): Float {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
@@ -32,12 +35,21 @@ internal object AppWindow {
 
     /**
      * Animations run in this process now. A battery saver may end them all while the setting says they're on: Android 8's
-     * own does ([dev.glassworks.ui.Motion] reads only the setting). Cheap enough for every frame.
+     * own does. Cheap enough for every frame.
      */
     val animates: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
+    /** The process's animator duration scale on Android 13+, or 1f before that (read from Settings instead). */
+    val durationScale: Float get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Api33.durationScale() else 1f
+
     /** ComposeShader checks for new native children after a local matrix change from Android 8 on. */
     val movingShaders: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    /** Android 8's window renderer dithers gradients even where a path has zero coverage (#4709). */
+    val dithersOutsidePaths: Boolean get() = Build.VERSION.SDK_INT in Build.VERSION_CODES.O..Build.VERSION_CODES.O_MR1
+
+    /** The old window renderer can move a path mask by part of a pixel. Skia can snap it to a whole pixel (#4726). */
+    val subpixelPathMasks: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.P
 
     /** [turn] can move a view: Android 10 and later. */
     val turns: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
@@ -56,5 +68,10 @@ internal object AppWindow {
         }
 
         fun corner(view: View): Float = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+    }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private object Api33 {
+        fun durationScale(): Float = ValueAnimator.getDurationScale()
     }
 }

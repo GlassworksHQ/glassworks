@@ -37,6 +37,8 @@ class ManageFixture(
     var monoMs = 0L
     val log = ManageLog(File(dir, "log"), clock = { now })
     val sessions = SessionStore(File(dir, "sessions.json"), clock = { now }, pin = { pin?.id })
+    val clients = ClientStore(File(dir, "clients.json"), clock = { now })
+    val idempotency = ApiIdempotency(File(dir, "api-idempotency.json"), clock = { now })
     val code = PanelCode(clock = { now })
     val shown = Collections.synchronizedList(ArrayList<PanelCode.Shown?>())
     val ran = Collections.synchronizedList(ArrayList<String>())
@@ -122,6 +124,7 @@ class ManageFixture(
     /** Runs while Home Assistant renews a kept sign-in (an address that changes meanwhile). */
     @Volatile var duringRefresh: (() -> Unit)? = null
     var canReboot = true
+    var canControlSetup = true
     val actions = object : PanelActions {
         override fun reloadDashboard(): String? { ran += "reload"; return null }
         override fun restartApp(): String? { ran += "restart"; return null }
@@ -130,10 +133,18 @@ class ManageFixture(
         override fun checkForUpdates(): String? { ran += "update"; return null }
         override val canInstallUpdate get() = update?.version != null
         override fun installUpdate(): String? { ran += "install"; return null }
+        override val canInstallFrameUpdate get() = frameUpdate?.version != null && frameUpdate?.installing == false
+        override fun installFrameUpdate(): String? { ran += "install-frame"; return null }
+        override val canControlSetup get() = this@ManageFixture.canControlSetup
+        override fun openSetup(): String? { ran += "open-setup"; return null }
+        override fun closeSetup(): String? { ran += "close-setup"; return null }
     }
 
     /** What the update service knows; null while it isn't running. */
     var update: PanelUpdate? = null
+
+    /** What the update service knows about a self-installing frame update; null when none applies. */
+    var frameUpdate: PanelUpdate? = null
 
     /** What the panel answers when asked for a picture; never, while null. [asked]: the sizes asked for. */
     @Volatile var shot: PanelScreen.Shot? = PanelScreen.Shot.Picture(byteArrayOf(-1, -40, 7), 640, 320, asleep = false)
@@ -145,6 +156,8 @@ class ManageFixture(
     var remoteAllowed = false
     var banner: String? = null
     var bannerAnswer: String? = null
+    /** Who the panel says is watching it. */
+    var watcher: String? = null
     var stopAtPanel: () -> Unit = {}
     val touches = Collections.synchronizedList(ArrayList<ManageRemote.Gesture>())
     val pressed = Collections.synchronizedList(ArrayList<PanelScreen.Key>())
@@ -155,6 +168,13 @@ class ManageFixture(
         override fun controlled(who: String?, stop: () -> Unit): String? {
             if (who != null) bannerAnswer?.let { return it }
             banner = who
+            watcher = null
+            stopAtPanel = stop
+            return null
+        }
+        override fun watched(who: String, stop: () -> Unit): String? {
+            bannerAnswer?.let { return it }
+            watcher = who
             stopAtPanel = stop
             return null
         }
@@ -198,6 +218,12 @@ class ManageFixture(
     /** When set, the status the server reads, page by page (a model that changes with each save). */
     var statusFn: (() -> PanelStatus)? = null
 
+    /** Structured shard diagnostics exposed via [ManageHost.shardDiagnostics]. */
+    var shardDiagnosticsList: List<ShardDiagnostic> = emptyList()
+
+    /** Structured engine & Vitro diagnostics exposed via [ManageHost.engineDiagnostics]. */
+    var engineDiagnostic: EngineDiagnostic? = null
+
     /** Settings changes the server ran through [ManageHost.onMain]. */
     var onMainCalls = 0
 
@@ -209,13 +235,19 @@ class ManageFixture(
         override val actions = this@ManageFixture.actions
         override val screen get() = this@ManageFixture.screen
         override fun update() = this@ManageFixture.update
+        override fun frameUpdate() = this@ManageFixture.frameUpdate
         override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
-        override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        override fun diagnostics(): String {
+            val syntheticJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ4In0", "c2lnbmF0dXJl").joinToString(".")
+            return "Home Assistant: http://192.0.2.10:8123\naccess_token=$syntheticJwt\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        }
+        override fun shardDiagnostics() = shardDiagnosticsList
+        override fun engineDiagnostics() = engineDiagnostic
     }
 
     val server = ManageServer(
         host = host, address = { haBaseFn?.invoke() ?: haBase }, setUp = { setUp }, sessions = sessions, code = code, signIn = signIn, log = log,
-        qrPaths = setOf("/signin", "/signin/continue", "/callback", "/thread", "/thread/continue", "/thread/callback"),
+        qrPaths = setOf("/signin", "/signin/continue", "/callback", "/signin/panel", "/thread", "/thread/continue", "/thread/callback"),
         qr = { req -> qrSeen += req.path; qrPages?.invoke(req) ?: HttpResponse.html(200, "<header>QR ${req.path}<!--gw-header-right--></header>") },
         pages = ManagePages(clock = { now }),
         event = { events += it },
@@ -228,6 +260,9 @@ class ManageFixture(
         usb = usb,
         shards = shards,
         pin = pin,
+        clients = clients,
+        idempotency = idempotency,
+        wallClock = { now },
     )
 
     init {
@@ -252,6 +287,23 @@ class ManageFixture(
 
         fun post(path: String, form: Map<String, String>, headers: Map<String, String> = mapOf("origin" to "http://$host")): HttpResponse =
             send("POST", path, form, headers)
+
+        fun postJson(target: String, body: String, headers: Map<String, String> = emptyMap()): HttpResponse =
+            sendRaw("POST", target, body.toByteArray(Charsets.UTF_8), mapOf("content-type" to "application/json") + headers)
+
+        fun delete(target: String, headers: Map<String, String> = emptyMap()): HttpResponse =
+            sendRaw("DELETE", target, ByteArray(0), headers)
+
+        fun sendRaw(method: String, target: String, body: ByteArray, headers: Map<String, String>): HttpResponse {
+            val path = target.substringBefore('?')
+            val query = dev.glassworks.web.HttpServer.parseQuery(target.substringAfter('?', ""))
+            val h = HashMap<String, String>()
+            h["host"] = host
+            h["user-agent"] = ua
+            if (cookies.isNotEmpty()) h["cookie"] = cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
+            h.putAll(headers)
+            return server.handle(HttpRequest(method, path, query, h, body, remote))
+        }
 
         fun send(method: String, target: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
             val path = target.substringBefore('?')

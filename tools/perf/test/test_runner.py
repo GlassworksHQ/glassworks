@@ -998,9 +998,6 @@ class CpuNumbers(unittest.TestCase):
     """CodeRabbit on #250: the shell lists cpu10 before cpu2; each reading keeps its CPU's number."""
 
     def test_numbers_from_the_paths(self):
-        sys.path.insert(0, os.path.dirname(HERE))
-        import perfrun
-
         class Dev:
             def sh(self, cmd, timeout=60):
                 assert "scaling_cur_freq" in cmd and "cat" in cmd
@@ -1024,8 +1021,6 @@ class Threads(unittest.TestCase):
         self.assertIsNone(c["error"])
 
     def test_a_thread_that_raises_is_recorded(self):
-        sys.path.insert(0, os.path.dirname(HERE))
-        import perfrun
         old = threading.excepthook
         try:
             errors = perfrun.watch_threads()
@@ -1221,7 +1216,6 @@ class SurfaceFlingerHistory(unittest.TestCase):
 
     def test_one_read_window_record_is_the_old_one(self):
         """The S1 path's record, from SfReads with no polling, is what one read gave (test_report's one_read_record)."""
-        import perfrun
         import test_report
 
         class Dev:
@@ -2947,10 +2941,6 @@ class PaneRamRuns(unittest.TestCase):
             self.assertFalse(json.load(f)["url_taken"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 FAKE_PKG = "sh.edm.s1kiosk"     # fake_adb's kiosk
 
 
@@ -3285,3 +3275,7 @@ class EngineNotSaid(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr[-3000:])
         self.assertIn("didn't switch to vitro", proc.stderr)
         self.assertFalse([c for c in commands if "--ez vitro" in c])
+
+
+if __name__ == "__main__":
+    unittest.main()

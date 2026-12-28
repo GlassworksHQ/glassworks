@@ -1,0 +1,129 @@
+{
+ "title": "picture-elements: card title in sections fixed rows (short slot clips floorplan, tall slot stretches card surface) (#3994)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "picture-elements",
+      "title": "Short slot",
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+      "aspect_ratio": "16:9",
+      "grid_options": {
+       "columns": 12,
+       "rows": 2
+      },
+      "elements": [
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "prefix": "Top ",
+        "style": {
+         "left": "50%",
+         "top": "15%",
+         "color": "#ffffff"
+        }
+       },
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "prefix": "Mid ",
+        "style": {
+         "left": "50%",
+         "top": "50%",
+         "color": "#ffffff"
+        }
+       },
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "prefix": "Bot ",
+        "style": {
+         "left": "50%",
+         "top": "90%",
+         "color": "#ffd54f"
+        }
+       }
+      ]
+     },
+     {
+      "type": "picture-elements",
+      "title": "Tall slot",
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+      "aspect_ratio": "2:1",
+      "grid_options": {
+       "columns": 12,
+       "rows": 7
+      },
+      "elements": [
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "prefix": "Top ",
+        "style": {
+         "left": "50%",
+         "top": "15%",
+         "color": "#ffffff"
+        }
+       },
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "prefix": "Mid ",
+        "style": {
+         "left": "50%",
+         "top": "50%",
+         "color": "#ffffff"
+        }
+       },
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "prefix": "Bot ",
+        "style": {
+         "left": "50%",
+         "top": "90%",
+         "color": "#ffd54f"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

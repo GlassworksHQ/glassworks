@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.CalendarEvent
 import dev.glassworks.engine.vitro.cards.CalendarEventDialog
 import dev.glassworks.engine.vitro.cards.CameraStatus
@@ -21,9 +22,16 @@ import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
 import dev.glassworks.engine.vitro.cards.LogbookEntry
-import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
+import dev.glassworks.engine.vitro.cards.DateRangePicker
+import dev.glassworks.engine.vitro.cards.DialogSurface
+import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
+import dev.glassworks.engine.vitro.cards.PickerPlacement
+import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
+import dev.glassworks.engine.vitro.energy.DateRangeSelection
+import dev.glassworks.engine.vitro.panels.TargetPickerItems
+import dev.glassworks.engine.vitro.panels.TargetPickerView
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.cards.UpdateBackupDialog
 import dev.glassworks.engine.vitro.data.EntityState
@@ -67,6 +75,8 @@ class DialogThemeTest {
     private var toggled = 0
 
     private val catalog = ThemeCatalog.parse(JSONObject("""{"default_theme": "default", "themes": {
+        "Frost": {"ha-dialog-surface-backdrop-filter": "blur(10px)", "ha-dialog-surface-background": "transparent",
+                  "modes": {"light": {"primary-background-color": "#fafafa"}, "dark": {"primary-background-color": "#111111"}}},
         "Page": {"card-background-color": "#112233", "primary-text-color": "#ddeeff", "ha-dialog-border-radius": "6px"},
         "View": {"card-background-color": "#445566", "primary-text-color": "#ffcc00", "ha-dialog-border-radius": "30px"},
         "Card": {"card-background-color": "#778899", "primary-text-color": "#00ffcc", "ha-dialog-border-radius": "1px"},
@@ -89,30 +99,136 @@ class DialogThemeTest {
         HaConfirmDialog.forget()
     }
 
-    /** A page in [theme] with a view in [view], whose tile asks first ([tile]: more of its config). */
-    private fun open(theme: String?, dark: Boolean? = true, view: String? = "View", tile: String = "") {
+    /** A page in [theme] with a view in [view], whose card asks first ([card]: more of its config). A button, as a tile takes no theme. */
+    private fun open(theme: String?, dark: Boolean? = true, view: String? = "View", card: String = "") {
         vv = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0; useTestSession(callService = { _, _, _, _ -> toggled++ }) }
         vv.setThemes(catalog)
         vv.setUserTheme(theme, dark)
         val viewTheme = view?.let { """"theme": "$it",""" }.orEmpty()
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", $viewTheme "cards": [
-            {"type": "tile", "entity": "light.lamp", $tile "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}}]}]}""")), null)
+            {"type": "button", "entity": "light.lamp", $card "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}}]}]}""")), null)
         activity.setContentView(vv)
         idle()
     }
 
-    private fun tap() { all(vv).filterIsInstance<TileCardView>().single().performClick(); idle() }
+    private fun tap() { all(vv).filterIsInstance<ButtonCardView>().single().performClick(); idle() }
 
     /** [root]'s dialog is drawn in [theme]: its surface, its corners and its title. */
     private fun assertDrawn(what: String, theme: ResolvedTheme, root: View, corners: Float) {
         val seen = all(root)
-        val surface = seen.mapNotNull { it.background as? GradientDrawable }.filter { it.color?.defaultColor == dialogSurface(theme) }
+        val surface = seen.mapNotNull { it.background as? GradientDrawable }.filter { it.color?.defaultColor == dialogSurface(theme, wide = true) }
         assertTrue("$what: its surface", surface.isNotEmpty())
         assertEquals("$what: its corners", corners, surface.first().let { it.cornerRadii?.first() ?: it.cornerRadius })
         assertTrue("$what: its text", seen.filterIsInstance<TextView>().any { it.currentTextColor == theme.primaryTextColor })
     }
 
     private fun latest(): View = ShadowDialog.getLatestDialog().window!!.decorView
+
+    private fun glass(filter: String?, surface: String = "rgba(255, 255, 255, 0.5)", page: String = "#000000",
+                      sheet: String? = null, wallpaper: String? = null, dark: Boolean = true, sheetColor: String? = null): ResolvedTheme {
+        val vars = mapOf(
+            "ha-dialog-surface-backdrop-filter" to filter, "ha-bottom-sheet-surface-backdrop-filter" to sheet,
+            "ha-dialog-surface-background" to surface, "ha-bottom-sheet-surface-background" to sheetColor,
+            "primary-background-color" to page, "lovelace-background" to wallpaper,
+            "ha-dialog-scrim-backdrop-filter" to "blur(8px)", "popup" to "blur(18px) saturate(1.2)",
+        ).mapNotNull { (name, value) -> value?.let { name to it } }.toMap()
+        return ThemeResolver.resolve(ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(vars))), dark, "t")
+    }
+
+    @Test fun onlyARealSurfaceBlurHidesTheDashboard() {
+        for (css in listOf(null, "none", "", "saturate(2)", "blur()", "blur(0.0px)", "blur(-1px)", "blur(4)",
+            "blur(4px) contrast(bad)", "blur(3px", "blu blur(0px)r(3px)", "blur(4px) blur(calc(0 * garbage))")) {
+            assertEquals(css, 0x80FFFFFF.toInt(), dialogSurface(glass(css), wide = true))
+        }
+        for (css in listOf("blur(12px)", "BLUR(.5rem)", "blur(2px) saturate(170%)", "var(--popup) blur(calc(0 * var(--ha-space-1)))")) {
+            assertEquals(css, 0xFF808080.toInt(), dialogSurface(glass(css), wide = true))
+        }
+    }
+
+    @Test fun evenAClearSurfaceHasAnOpaqueBaseInBothModes() {
+        val blur = "blur(5px)"
+        assertEquals(0xFF123456.toInt(), dialogSurface(glass(blur, "#123456"), wide = true))
+        assertEquals(0xFF02060B.toInt(), dialogSurface(glass(blur, "transparent", "#02060b", wallpaper = "url(/local/photo.jpg)"), wide = true))
+        assertEquals(0xFFEEEEEE.toInt(), dialogSurface(glass(blur, "transparent", "#eeeeee", wallpaper = "linear-gradient(red, blue)", dark = false), wide = true))
+        assertEquals(0xFF334455.toInt(), dialogSurface(glass(blur, "transparent", wallpaper = "#334455"), wide = true))
+        assertEquals(0xFF111111.toInt(), dialogSurface(glass(blur, "transparent", "transparent"), wide = true))
+        assertEquals(0xFFFAFAFA.toInt(), dialogSurface(glass(blur, "transparent", "transparent", dark = false), wide = true))
+        assertEquals(0xFF010101.toInt(), dialogSurface(glass(blur, "rgba(255, 255, 255, 0.004)"), wide = true))
+    }
+
+    @Test fun theSheetHasItsOwnFilterThenFallsBackToTheDialog() {
+        val panel = DialogSurface(activity, false, 1f) { false }
+        fun drawn(theme: ResolvedTheme, wide: Boolean): Int {
+            panel.style(theme, wide, 12f)
+            return (panel.background as GradientDrawable).color!!.defaultColor
+        }
+        val blur = "blur(4px)"
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(null, sheet = blur), true))
+        assertEquals(0xFF808080.toInt(), drawn(glass(null, sheet = blur), false))
+        assertEquals(0xFF808080.toInt(), drawn(glass(blur), false))
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "none"), false))
+        for (invalid in listOf("initial", "unset", "blur(bad)", "var(--missing)")) {
+            assertEquals(invalid, 0xFF808080.toInt(), drawn(glass(blur, sheet = invalid), false))
+        }
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "blur(0px)"), false))
+        assertEquals(0xFF800000.toInt(), drawn(glass(blur, sheetColor = "rgba(255,0,0,0.5)"), false))
+    }
+
+    @Test fun otherFilterFunctionsAndLengthUnitsStillGiveABlur() {
+        for (css in listOf("blur(+10px)", "blur(1vw)", "blur(calc(12px))", "blur(1cm) blur(calc(4px * 0))",
+            "blur(2px) opacity(90%) invert(1) sepia() hue-rotate(-10deg)", "drop-shadow(1px 2px red) blur(2px)")) {
+            assertEquals(css, 0xFF808080.toInt(), dialogSurface(glass(css), wide = true))
+        }
+        for (css in listOf("blur(2px) unknown(3)", "blur(1not)", "blur(calc(0px))", "blur(calc(4px * 0))", "blur(10px) garbage")) {
+            assertEquals(css, 0x80FFFFFF.toInt(), dialogSurface(glass(css), wide = true))
+        }
+    }
+
+    @Test fun aTranslucentPageLiesOverThePrimaryBackgroundOnce() {
+        val blur = "blur(5px)"
+        assertEquals(0xFF1018A0.toInt(), dialogSurface(glass(blur, "transparent", "#203040", wallpaper = "rgba(0,0,255,0.5)"), wide = true))
+        assertEquals(0xFF080888.toInt(), dialogSurface(glass(blur, "transparent", "rgba(0,0,255,0.5)"), wide = true))
+    }
+
+    @Test fun updateAndVacuumFootersUseTheBottomSheetColor() {
+        val ctx = testContext(activity, theme = glass(null, sheet = "blur(4px)", sheetColor = "rgba(255,0,0,0.5)"))
+        val update = MoreInfoUpdateView(ctx, "update.device", wide = false) {}
+        val vacuum = VacuumCleanAreasView(ctx, "vacuum.cleaner", false, {}) {}
+        assertEquals(0xFF800000.toInt(), (update.footer.background as GradientDrawable).color!!.defaultColor)
+        val layers = vacuum.footer.background as android.graphics.drawable.LayerDrawable
+        assertEquals(0xFF800000.toInt(), (layers.getDrawable(0) as GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test fun pickersUseTheSheetColorOnlyInSheetMode() {
+        val ctx = testContext(activity, theme = glass(null, sheet = "blur(4px)", sheetColor = "rgba(255,0,0,0.5)"))
+        val day = LocalDate.of(2026, 12, 24)
+        val days = DateRangeSelection(day, day, java.time.DayOfWeek.MONDAY, day)
+        val picker = DateRangePicker(ctx, View(activity), PickerPlacement(), emptyList(), days, {}, { _, _ -> }, {})
+        val inputs = TargetPickerItems.Inputs(emptyMap(), JSONObject(), JSONObject(), JSONObject(), JSONObject(),
+            org.json.JSONArray(), emptyMap(), { key, _ -> key })
+        for (sheet in listOf(true, false)) {
+            val date = picker.Layer(sheet, false).getChildAt(0)
+            val target = TargetPickerView(ctx, sheet, null, { inputs }, { _, _ -> }, {}).sheetSurface
+            for (surface in listOf(date, target)) {
+                val color = (surface.background as GradientDrawable).color!!.defaultColor
+                if (sheet) assertEquals(0xFF800000.toInt(), color) else assertNotEquals(0xFF800000.toInt(), color)
+            }
+        }
+    }
+
+    @Test fun anOpenDialogKeepsItsSurfaceAndTheNextUsesTheNewTheme() {
+        open("Frost", dark = false)
+        tap()
+        val first = HaConfirmDialog.lastView!!
+        fun hasSurface(root: View, color: Int) = all(root).any { (it.background as? GradientDrawable)?.color?.defaultColor == color }
+        assertTrue(hasSurface(first, 0xFFFAFAFA.toInt()))
+        vv.setUserTheme("Frost", true); idle()
+        assertSame(first, HaConfirmDialog.lastView)
+        assertTrue(hasSurface(first, 0xFFFAFAFA.toInt()))
+        first.confirmButton.performClick(); idle()
+        tap()
+        assertTrue(hasSurface(HaConfirmDialog.lastView!!, 0xFF111111.toInt()))
+    }
 
     @Test fun everyDialogHasThePagesTheme() {
         open("Page")
@@ -145,7 +261,7 @@ class DialogThemeTest {
     }
 
     @Test fun aCardsThemeAndItsCardModStayOut() {
-        open("Page", tile = """"theme": "Card", "card_mod": {"style": "ha-card { --card-background-color: #ff0000; --primary-text-color: #00ff00; --ha-dialog-border-radius: 40px; }"},""")
+        open("Page", card = """"theme": "Card", "card_mod": {"style": "ha-card { --card-background-color: #ff0000; --primary-text-color: #00ff00; --ha-dialog-border-radius: 40px; }"},""")
         tap()
         assertDrawn("a question", resolved("Page"), HaConfirmDialog.lastView!!, corners = 6f)
     }
@@ -160,9 +276,9 @@ class DialogThemeTest {
         open("Both", dark = false, view = "Night")
         tap()
         assertDrawn("light", resolved("Both", dark = false), HaConfirmDialog.lastView!!, corners = 24f)
-        assertEquals(0xFFFAFBFC.toInt(), dialogSurface(resolved("Both", dark = false)))
+        assertEquals(0xFFFAFBFC.toInt(), dialogSurface(resolved("Both", dark = false), wide = true))
         HaConfirmDialog.lastShown!!.dismiss(); HaConfirmDialog.forget()
-        open("Both", dark = true, view = null, tile = """"theme": "Page",""")
+        open("Both", dark = true, view = null, card = """"theme": "Page",""")
         tap()
         assertDrawn("dark", resolved("Both", dark = true), HaConfirmDialog.lastView!!, corners = 24f)
     }

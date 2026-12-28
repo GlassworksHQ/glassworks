@@ -29,10 +29,15 @@ class FixedReadout(
 }
 
 /** The radio's definition over [readout], with the app's prefs (`kiosk.xml`). */
-fun radioDefinition(context: Context, readout: RadioReadout): RadioDefinition {
+fun radioDefinition(
+    context: Context, readout: RadioReadout,
+    /** Whether Home Assistant has a Thread network, for a panel that is signed in to it. */
+    thread: dev.glassworks.auth.ThreadKnown? = null,
+): RadioDefinition {
     val prefs = KioskPrefs(context)
     val panePrefs = PanePrefs(context)
-    return RadioDefinition(panePrefs.radio, { SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped) }, readout, RunningRadio())
+    return RadioDefinition(panePrefs.radio, { SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped) }, readout, RunningRadio(),
+        signedIn = { thread != null }, askThread = { done -> done(thread!!) })
 }
 
 /** Where the app's radio definition reads the running radio pane's controller (RadioDefinition.running). */

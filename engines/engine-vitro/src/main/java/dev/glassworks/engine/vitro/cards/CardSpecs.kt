@@ -66,6 +66,7 @@ internal object CardSpecs {
         HomeSummaryCardSpec,
         HeadingCardSpec,
         HistoryGraphCardSpec,
+        HorizonCardSpec,
         HorizontalStackCardSpec,
         HumidifierCardSpec,
         IframeCardSpec,

@@ -52,6 +52,7 @@ data class LovelaceResource(
 class LovelaceResourceList(
     private val items: List<LovelaceResource>,
     val bubbleModules: Boolean,
+    val extraModules: List<String> = emptyList(),
 ) : List<LovelaceResource> by items {
     // A List like any other: equal to a list of the same resources, and hashed as one. Whoever needs [bubbleModules]
     // compares it on its own (VitroView.resourcesList).
@@ -75,6 +76,8 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
+    val homeAccess: HomeAccess? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
@@ -97,9 +100,7 @@ data class DashboardConfig(
     fun viewIndex(path: String?, userId: String?): Int {
         if (views.isEmpty()) return 0
         if (path.isNullOrBlank()) return views.indexOfFirst { it.visibleTo(userId) }.coerceAtLeast(0)
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        return viewIndex(path)
     }
 }
 
@@ -150,6 +151,9 @@ data class ViewConfig(
     internal val webFallback by lazy { WebFallback.viewDecision(this) }
     val webFallbackReason: String? get() = webFallback?.reason
 
+    /** Its layout-card grids whose route the window and the theme decide ([layoutGridsOf]). */
+    internal val layoutGrids: List<LayoutGrid> by lazy { layoutGridsOf(this) }
+
     /** Its Bubble Card pop-ups by hash ([BubblePopUps.of]): a tap asks for them several times, and their cards are parsed here once (#3596). */
     internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card) }.associateBy { it.hash } }
 
@@ -176,35 +180,30 @@ data class ViewConfig(
      * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
      * config is fixed. The theme can change at runtime.
      */
-    internal val iconColors: Map<String?, Map<String, String>> by lazy {
-        val colors = mutableMapOf<String?, MutableMap<String, String>>()
-        fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
-            val theme = card.theme ?: inherited
+    internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
+        val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
+        fun walk(around: List<CardConfig>, parent: CardConfig? = null) {
+            val card = around.last()
             if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
+                val colors = mutableMapOf<String, String>()
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.getOrPut(theme) { mutableMapOf() }.putIfAbsent(color.value, card.type)
+                    colors.putIfAbsent(color.value, card.type)
                 }
-                fun record(row: EntityRowConfig) {
-                    record(row.stateColor)
-                    row.inner?.let(::record)
-                }
+                fun record(row: EntityRowConfig) { record(row.stateColor); row.inner?.let(::record) }
                 // A later match can add an icon without rebuilding the view. Include every possible row template.
                 if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
                     parent.entities().forEach(::record)
                     val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
-                    if (rules != null) for (i in 0 until rules.length()) {
-                        record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
-                    }
-                } else {
-                    card.entities().forEach(::record)
-                }
+                    if (rules != null) for (i in 0 until rules.length()) record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
+                } else card.entities().forEach(::record)
+                if (colors.isNotEmpty()) out += around to colors
             }
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value, card) }
         }
-        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
-        colors
+        CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
+        out
     }
 
     /**
@@ -389,7 +388,8 @@ data class ActionConfig(
 data class CardConfig(
     val type: String,
     val raw: JSONObject,
-    val theme: String? = raw.text("theme"),
+    /** Its `theme:`; none on a card that takes none in HA ([NativeOptions.themedCards]). */
+    val theme: String? = if (type in NativeOptions.themedCards) raw.text("theme") else null,
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
@@ -767,13 +767,17 @@ object CardRouter {
         view.footer.card?.let(::walkCard)
         view.cards.forEach(::walkCard)
         view.badges.forEach(::walkCard)
+        for (b in view.badges) if (b.type == "entity-filter") out += EntityFilterConfig.watchedEntities(b.raw, badge = true)
         return out
     }
 }
 
 /** Parses Home Assistant's `lovelace/config` JSON payload into [DashboardConfig]. */
 object LovelaceParser {
-    fun parseDashboard(dashboard: JSONObject): DashboardConfig {
+    fun parseDashboard(dashboard: JSONObject): DashboardConfig = parseDashboard(dashboard, null)
+
+    /** Generated panels already encoded the dashboard to compare it with the last delivery. */
+    internal fun parseDashboard(dashboard: JSONObject, encoded: String?): DashboardConfig {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
         val title = raw.optString("title", "").ifEmpty { null }
@@ -784,7 +788,8 @@ object LovelaceParser {
             views += parseView(i, v)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
-        return DashboardConfig(title, views, raw.toString(), hasStrategy(raw), asSent = if (raw === dashboard) null else dashboard.toString())
+        val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
+        return DashboardConfig(title, views, source, hasStrategy(raw), asSent = if (raw === dashboard) null else encoded ?: dashboard.toString())
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {
@@ -938,7 +943,7 @@ object LovelaceParser {
         val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
-        if (first in NON_DASHBOARD_PREFIXES) return false
+        if (first in NON_DASHBOARD_PREFIXES || (first == EnergyPanel.PANEL && !StrategyPanels.historyBack(url))) return false
         // hui-root renders this special YAML route outside the dashboard's configured views.
         if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))
@@ -955,7 +960,7 @@ object LovelaceParser {
      */
     private val NON_DASHBOARD_PREFIXES = setOf(
         "auth", "config", "developer-tools", "profile", "hassio", "hacs",
-        "logbook", "history", "energy", "map", "media-browser", "calendar",
+        "logbook", "history", "map", "media-browser", "calendar",
         "todo", "api", "static", "frontend_latest", "local", "hacsfiles",
     )
 }

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -107,7 +108,10 @@ internal fun takeButtonLine(tv: TextView) {
 internal class MoreInfoStateHeader(
     private val ctx: VitroCardContext,
     private val centerRuns: Boolean = false,
-) : LinearLayout(ctx.context) {
+) : LinearLayout(ctx.context), ExactHeight {
+    override var exactHeightPx = Float.NaN
+        private set
+
     private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
     private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
     private val timeRow = FrameLayout(ctx.context)
@@ -130,12 +134,22 @@ internal class MoreInfoStateHeader(
         addView(timeRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(20f) })
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The optional after-time action can be taller than the 25.6 px time line and its two 4 px insets.
+        exactHeightPx = if (timeRow.measuredHeight > timeText.measuredHeight) {
+            stateText.textSize * 1.2f + timeRow.measuredHeight + 20f * ctx.dp
+        } else naturalHeightPx
+        setMeasuredDimension(measuredWidthAndState, resolveSize(Math.round(exactHeightPx), heightMeasureSpec))
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         // Keep the fractional state height until snapping the time baseline. CENTER gravity floors half pixels.
         val dp = ctx.dp
         val line = GeckoSnap.lineAu(timeText.paint, dp)
         val start = GeckoSnap.au(stateText.textSize * 1.2f, dp)
+        stateText.baselineAt(GeckoSnap.centeredBaseline(0, start, start, stateText.paint, dp))
         // Only taller after-time content grows the row beyond the line and its two 4 px insets.
         val box = if (timeRow.height > timeText.height) GeckoSnap.au(timeRow.height.toFloat(), dp)
         else line + GeckoSnap.au(8f * dp, dp)
@@ -458,11 +472,20 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
      * container's own width for it where it sets one ([SelectFlow]: 140 px, or at most 140).
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // SelectFlow offers a wrap-content menu an unspecified height. LinearLayout would
+        // ignore the MATCH_PARENT text column when choosing its own height from the icon.
+        // At default text size, keep HA's 48 px anchor height unless the lines alone exceed it;
+        // at larger font scales, include vertical padding so scaled lines never clip.
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            val lines = labelText.layoutParams.height + if (hasValue) valueText.layoutParams.height else 0
+            val needed = if (ctx.theme.fontScale > 1f) lines + paddingTop + paddingBottom else lines
+            MeasureSpec.makeMeasureSpec(maxOf(minimumHeight, needed), MeasureSpec.EXACTLY)
+        } else heightMeasureSpec
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, h)
         val cap = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) minOf(ctx.px(160f), MeasureSpec.getSize(widthMeasureSpec)) else ctx.px(160f)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), h)
         val w = measuredWidth.coerceIn(minOf(ctx.px(120f), cap), cap)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), h)
     }
 
     /** The options as (value, label), and the one selected. Without a match, the label alone (`.select-no-value`). */

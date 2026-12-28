@@ -65,6 +65,12 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
+    /** Themes on elements inherit list font tokens and set picture radii. */
+    ELEMENT_PICTURE_RADII(2026, 11),
+
+    /** A theme applied below the root also sets the content gutter and the new cover color. */
+    ELEMENT_CONTENT_GUTTER(2026, 12),
+
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
@@ -79,6 +85,9 @@ enum class HaChange(val year: Int, val month: Int) {
      * name alone where the entity has an area of its own. Before, the friendly name.
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
+    /** Home rooms leave tile names to the cards and label their area power buttons. */
+    HOME_AREA_NAMES(2026, 11),
 
     /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
     CONDITION_LIST_LEFTOVERS(2026, 11),
@@ -115,6 +124,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A group's attribute value takes a member's translation and icon. */
     GROUP_ATTRIBUTE_VALUES(2026, 12),
+
+    /** Playback buttons wrap below the volume controls in narrow entities rows. */
+    MEDIA_ROW_WRAP(2026, 12),
 
     /** The media control card shows Stop for a paused player that can't play. */
     MEDIA_CARD_PAUSED_STOP(2026, 12),
@@ -167,4 +179,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
     LINK_USER_ICON(2026, 12),
+
+    /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
+    ENERGY_PANEL_COMBINE(2026, 12),
 }

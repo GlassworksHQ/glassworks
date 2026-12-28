@@ -2,6 +2,7 @@
 // hex, `rgb()`, `hsl()`, `hwb()`, a `var()` of one, `rgba(var(--x), .4)`, or a `color-mix()` of two. Read once, front to
 // back.
 
+import { startsWithCssVar } from "./vitroCss";
 import { trim } from "./vitroCssSheet";
 
 const SPACE = " \t\n\r\f";
@@ -41,6 +42,12 @@ class Reader {
     return true;
   }
 
+  eatVar(): boolean {
+    if (!startsWithCssVar(this.text, this.at)) return false;
+    this.at += 4;
+    return true;
+  }
+
   done(): boolean {
     this.run(SPACE);
     return this.at === this.text.length;
@@ -58,7 +65,7 @@ class Reader {
     if (!this.eat("(")) return word === "transparent" || this.names.has(word);
     if (word === "var") return this.variable(depth);
     this.run(SPACE);
-    if ((word === "rgb" || word === "rgba") && this.eat("var(")) {
+    if ((word === "rgb" || word === "rgba") && this.eatVar()) {
       this.themed = true;
       this.run(SPACE);
       if (!this.name()) return false;
@@ -132,7 +139,7 @@ class Reader {
       .toLowerCase()
       .split(/[ \t\n\r\f]+/)
       .filter(Boolean);
-    if (how[0] !== "in" || !(how[1] in MIX_SPACES)) return false;
+    if (how[0] !== "in" || !Object.hasOwn(MIX_SPACES, how[1])) return false;
     const plain = how.length === 2;
     if (!plain && !(how.length === 4 && MIX_SPACES[how[1]] && ["shorter", "longer", "increasing", "decreasing"].includes(how[2]!) && how[3] === "hue")) return false;
     let none = 0;

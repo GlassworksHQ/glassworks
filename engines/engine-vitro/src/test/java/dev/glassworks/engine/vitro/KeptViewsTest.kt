@@ -18,6 +18,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.KeptViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.forEachCard
@@ -397,6 +399,43 @@ class KeptViewsTest {
             ShadowLooper.idleMainLooper()
         }
         assertNull("the view itself is gone", tree.get())
+    }
+
+    @Test
+    fun cardModLetsGoOfTheThemesOfEvictedViews() {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession()
+        // Unstyled views now share one profile. More than eight named themes force real evictions.
+        vv.setThemes(ThemeCatalog(themes = (0..9).associate { "Room $it" to
+            ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#00000$it")) }))
+        val views = (0..9).joinToString(",") {
+            """{"path":"v$it","theme":"Room $it","cards":[{"type":"markdown","content":"Room $it","card_mod":{"style":"ha-card { color: var(--primary-color); }"}}]}"""
+        }
+        val themes = ArrayList<WeakReference<ResolvedTheme>>()
+        val maps = ArrayList<WeakReference<Map<String, String>>>()
+        vv.onThemeResolved = { themes += WeakReference(it); maps += WeakReference(it.vars) }
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$views]}""")), "v0")
+        activity.setContentView(vv)
+        settle(vv)
+        for (i in 1 until 40) {
+            vv.go("v${i % 10}")
+            // Navigation and taking a dropped tree apart both leave work for later frames.
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        }
+        assertEquals(40, themes.size)
+        assertEquals(setOf(7, 8, 9), vv.kept)
+        // Three trees are mounted. Eight themes stay warm, so the first 32 must be collectible.
+        val warm = 8
+        assertNotSame(themes[0].get(), themes.last().get())
+        val old = themes.dropLast(warm) + maps.dropLast(warm)
+        for (i in 0 until 40) {
+            System.gc()
+            if (old.none { it.get() != null }) break
+            Thread.sleep(25)
+            ShadowLooper.idleMainLooper()
+        }
+        assertEquals("themes left after eviction", 0, themes.dropLast(warm).count { it.get() != null })
+        assertEquals("variable maps left after eviction", 0, maps.dropLast(warm).count { it.get() != null })
     }
 
     /** Its cards leave a few at a time; the view can be opened again meanwhile, and is a new one. */

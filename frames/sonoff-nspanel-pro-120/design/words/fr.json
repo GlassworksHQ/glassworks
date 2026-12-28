@@ -24,12 +24,12 @@
     "photoAlt": "Carte du NSPanel Pro 120 V1.2, avec UBOOT et GND entourés de part et d’autre de RST et le port micro-USB interne encadré.",
     "asks": {
       "fastboot": {
-        "title": "Un clic pour continuer",
+        "title": "Un petit clic pour continuer",
         "body": "Le panneau a redémarré sur l’installateur temporaire de Kiln, écran noir. Si Rockchip Loader n’apparaît pas, débranche le câble micro-USB, relie UBOOT et GND, rebranche le câble, puis retire le pont après 3 à 5 secondes."
       },
       "adb": {
-        "title": "Dernier clic",
-        "body": "Le panneau démarre son nouveau logiciel. Ne touche pas l’écran avant la fin du démarrage."
+        "title": "Un dernier clic et on y est",
+        "body": "Ton panneau démarre son nouveau logiciel. Ne touche pas à l’écran pendant qu’il finit de démarrer."
       },
       "connect": {
         "title": "Connecte-toi à ton panneau",
@@ -43,6 +43,10 @@
       "title": "Garde le secteur débranché",
       "body": "Laisse le boîtier d’alimentation arrière débranché tant que le boîtier est ouvert. Alimente le panneau uniquement par le câble micro-USB interne relié à cet ordinateur."
     },
+    "recoveryHelp": {
+      "title": "L’écran a affiché le logo SONOFF ou un robot Android (« No command ») ?",
+      "body": "Le panneau a manqué le pont UBOOT–GND ou n’a pas détecté de connexion de données USB depuis cet ordinateur. Boîtier d’alimentation arrière détaché, débranche l’USB, essaie un autre câble de données micro-USB ou un autre port de l’ordinateur, puis ponte UBOOT et GND en rebranchant."
+    },
     "recoverySteps": [
       "**Débranche toute alimentation**, USB compris.",
       "**Retire les quatre vis** du capot arrière.",
@@ -53,8 +57,9 @@
       "**Retire le pont après 3 à 5 secondes.** L’écran reste noir en RockUSB Loader."
     ],
     "drivers": {
-      "win": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), donne-lui une fois le pilote WinUSB avec Zadig, puis débranche-le et rebranche-le. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
-      "linux": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), ajoute une fois une règle udev pour 2207:330d, puis débranche-le et rebranche-le."
+      "win": "Si Rockchip Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis (boîtier d’alimentation arrière retiré) débranche le micro-USB et ponte UBOOT et GND en le rebranchant. Cela remplace le pilote Rockchip, donc RKDevTool ne verra plus le panneau tant que tu ne reviens pas en arrière.",
+      "winHelp": "Une fois que l’écran reste éteint en mode de récupération, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 330D, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver). Puis, boîtier d’alimentation arrière détaché, débranche le micro-USB et ponte UBOOT et GND en le rebranchant. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
+      "linux": "Si Rockchip Loader (2207:330d) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 2207:330d, puis (boîtier d’alimentation arrière retiré) débranche le micro-USB et ponte UBOOT et GND en le rebranchant."
     },
     "undo": {
       "factory": {
@@ -68,7 +73,7 @@
         "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF et eWeLink comme écran d’accueil. Tes données et réglages ont été conservés."
       },
       "giveBack": {
-        "lede": "Laisse le panneau allumé et branché. Kiln supprime Glassworks et rend l’écran d’accueil à eWeLink avant de restaurer ta sauvegarde.",
+        "lede": "Laisse ton panneau allumé et branché. Kiln supprime Glassworks et redonne l’écran d’accueil à eWeLink avant de restaurer ta sauvegarde.",
         "giving": "Suppression de Glassworks",
         "back": "Glassworks est supprimé et eWeLink est de retour",
         "stillOn": "eWeLink est de retour, mais Glassworks est toujours actif"
@@ -81,11 +86,11 @@
       },
       "missing": {
         "word": "Un appui par mise à jour",
-        "line": "Chaque mise à jour demande un appui sur le panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
+        "line": "Chaque mise à jour demandera une touche sur ton panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
       },
       "unknown": {
         "word": "Non confirmées",
-        "line": "Kiln n’a pas pu relire cette information. Vérifie l’état dans Paramètres → Appareil sur le panneau."
+        "line": "Kiln n’a pas pu vérifier cela tout seul — regarde dans Paramètres → Appareil sur ton panneau."
       }
     }
   },
@@ -96,6 +101,6 @@
       "Un petit morceau de métal nu, comme un trombone déplié, pour relier UBOOT et GND",
       "Secteur débranché : alimente la carte ouverte uniquement par USB"
     ],
-    "wayBack": "Kiln sauvegarde l’image de démarrage, les deux copies d’U-Boot et la recovery avant toute écriture, et Annuler les restaure."
+    "wayBack": "Kiln enregistre une sauvegarde du logiciel de démarrage de ton panneau avant de rien écrire, et Annuler le remet en place."
   }
 }

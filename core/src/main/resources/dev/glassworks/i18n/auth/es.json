@@ -1,4 +1,19 @@
 {
+  "auth.add.checking": "Comprobando si Home Assistant puede añadir este panel.",
+  "auth.add.title": "¿Añadir este panel?",
+  "auth.add.body": "Añade {panel} a {home} en Home Assistant para ver los sensores y controles de este panel.",
+  "auth.add.working": "Añadiendo este panel",
+  "auth.add.wait": "Home Assistant se está conectando al panel. Mantén esta página abierta.",
+  "auth.add.done": "Panel añadido",
+  "auth.add.success": "{panel} ya está en {home}. Continúa en el panel.",
+  "auth.add.later.body": "Puedes añadir este panel más tarde. Continúa en el panel.",
+  "auth.add.manual": "Continúa en el panel",
+  "auth.add.unconfirmed": "No se pudo confirmar el panel",
+  "auth.add.steps": "Si este panel no aparece en Home Assistant, sigue los tres pasos que se muestran en el panel.",
+  "auth.add.different": "Se ha añadido otro dispositivo",
+  "auth.add.remove": "Elimina «{entry}» de ESPHome en Home Assistant. No es este panel.",
+  "auth.add.yes": "Añadir este panel",
+  "auth.add.later": "Hacerlo más tarde",
   "auth.page.landing.title": "Inicia sesión en este panel",
   "auth.page.landing.body": "Así podrás ver tu panel de control de Home Assistant en este dispositivo.",
   "auth.page.landing.foot": "Inicias sesión directamente en Home Assistant. El panel nunca ve tu contraseña.",
@@ -84,5 +99,10 @@
   "auth.store.cant_store": "Ahora mismo el panel no puede guardar la sesión",
   "auth.store.cant_remove": "Ahora mismo no se puede eliminar la sesión",
   "auth.store.cant_store_pending": "Ahora mismo no se pueden guardar los inicios de sesión pendientes",
-  "auth.thread.no_address": "La dirección de Home Assistant aún no se conoce"
+  "auth.thread.no_address": "La dirección de Home Assistant aún no se conoce",
+  "auth.denied.title": "No permitido",
+  "auth.denied.body": "Home Assistant no permite esta cuenta ahora mismo.",
+  "auth.denied.reason": "Home Assistant no permite esta cuenta: {reason}",
+  "auth.denied.retry": "Reintentar",
+  "auth.denied.switch_account": "Usar otra cuenta"
 }

@@ -48,6 +48,8 @@ class HttpRequest(
     val bodyStream: InputStream? = null,
     /** The body's length as `Content-Length` gives it. */
     val bodyLength: Long = body.size.toLong(),
+    /** Snapshot captured when [HttpServer] accepted the connection (e.g. sign-in generation). */
+    val acceptedTag: Long = 0L,
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -139,6 +141,8 @@ class HttpServer(
      */
     private val streamed: (HttpRequest) -> Boolean = { false },
     private val streamIdleMs: Int = 30_000,
+    /** Captured right after `accept()`, before the socket waits for a worker thread. */
+    private val acceptTag: (() -> Long)? = null,
 ) {
     private val upgradeSlots: java.util.concurrent.Semaphore? =
         upgradeThreads.takeIf { it > 0 }?.let { java.util.concurrent.Semaphore(it) }
@@ -179,9 +183,10 @@ class HttpServer(
         acceptThread = Thread({
             while (running) {
                 val s = try { ss.accept() } catch (e: IOException) { if (running) log("accept failed: ${e.message}"); break }
+                val tag = acceptTag?.invoke() ?: 0L
                 open += s
                 try {
-                    pool.execute { serve(s) }
+                    pool.execute { serve(s, tag) }
                 } catch (_: RejectedExecutionException) {
                     busy(s)
                 }
@@ -211,11 +216,11 @@ class HttpServer(
         open.clear()
     }
 
-    private fun serve(s: Socket) {
+    private fun serve(s: Socket, acceptedTag: Long) {
         val id = ids.incrementAndGet()
         var handedOff = false
         try {
-            handedOff = serveOn(s, id)
+            handedOff = serveOn(s, id, acceptedTag)
         } finally {
             if (!handedOff) {
                 try { s.close() } catch (_: IOException) {}
@@ -225,12 +230,12 @@ class HttpServer(
     }
 
     /** Serves one request on [sock]; true when an upgrade thread now owns the connection (and closes it). */
-    private fun serveOn(sock: Socket, id: Int): Boolean {
+    private fun serveOn(sock: Socket, id: Int, acceptedTag: Long): Boolean {
         var slot = false
         try {
             val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
             val input = BufferedInputStream(deadline)
-            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed) } catch (e: TooLarge) {
+            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed, acceptedTag) } catch (e: TooLarge) {
                 write(sock.getOutputStream(), HttpResponse.text(413, T("panel.http.too_large")), head = false); return false
             } catch (e: BadRequest) {
                 log("[$id] refused: ${e.message}")
@@ -400,7 +405,7 @@ class HttpServer(
         fun reason(status: Int) = REASONS[status] ?: "Status"
 
         /** Reads one request, or null when the connection closed first. Public for tests. */
-        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }): HttpRequest? {
+        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }, acceptedTag: Long = 0L): HttpRequest? {
             val head = ByteArrayOutputStream()
             var matched = 0
             val end = "\r\n\r\n".toByteArray()
@@ -425,16 +430,20 @@ class HttpServer(
                 if (i > 0) {
                     val name = l.substring(0, i)
                     if (name.any { it == ' ' || it == '\t' }) throw BadRequest("whitespace in a header name")
-                    headers[name.lowercase()] = l.substring(i + 1).trim()
+                    val key = name.lowercase()
+                    if (key in headers && (key == "host" || key == "origin" || key == "cookie")) {
+                        throw BadRequest("ambiguous request header")
+                    }
+                    headers[key] = l.substring(i + 1).trim()
                 }
             }
             val declared = headers["content-length"]?.toLongOrNull() ?: 0L
             if (declared < 0) throw TooLarge()
             val uri = try { URI(parts[1]) } catch (_: Exception) { null }
             if (uri != null && declared > 0) {
-                val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1])
+                val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1], acceptedTag = acceptedTag)
                 if (streamed(head)) {
-                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared)
+                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared, acceptedTag)
                 }
             }
             if (declared > maxBody) throw TooLarge()
@@ -446,8 +455,8 @@ class HttpServer(
                 if (n < 0) return null
                 got += n
             }
-            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1]) }
-            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1])
+            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1], acceptedTag = acceptedTag) }
+            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1], acceptedTag = acceptedTag)
         }
 
         /**

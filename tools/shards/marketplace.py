@@ -24,16 +24,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
-from check_shard_catalog import ABIS, ID, MAX_ZIP, REQUIRES, SEMVER, SHA256, USES, fingerprint, official_keys, semver  # noqa: E402
+from check_shard_catalog import ABIS, ID, MAX_TOTAL, MAX_ZIP, REQUIRES, SEMVER, SHA256, USES, fingerprint, official_keys, semver  # noqa: E402
 
 FOLDER = 'marketplace/shards'
 CATEGORIES = {'screensaver', 'doorbell', 'notifications', 'audio', 'camera', 'controls', 'information', 'other'}
-REQUIRED = ['id', 'name', 'description', 'category', 'version', 'publisher', 'apiVersion', 'minApp', 'minSdk', 'abis', 'uses', 'requires', 'key', 'publicKey',
+REQUIRED = ['id', 'name', 'description', 'category', 'version', 'publisher', 'apiVersion', 'minSdk', 'abis', 'uses', 'requires', 'key', 'publicKey',
             'license', 'source', 'gwp']
 OPTIONAL = ['homepage']
 TEXT = {'name': 40, 'description': 200, 'publisher': 60, 'license': 60}
 # What the package itself says, by shard-check's name for it.
-FROM_PACKAGE = {'id': 'id', 'name': 'name', 'version': 'version', 'publisher': 'publisher', 'apiVersion': 'apiVersion', 'minApp': 'minApp', 'minSdk': 'minSdk',
+FROM_PACKAGE = {'id': 'id', 'name': 'name', 'version': 'version', 'publisher': 'publisher', 'apiVersion': 'apiVersion', 'minSdk': 'minSdk',
                 'abis': 'abis', 'uses': 'uses', 'publicKey': 'key', 'key': 'fingerprint'}
 # Matched whole (fullmatch), as every pattern here is: `$` alone lets a line break by. No `.` or `..` for a name, and a tag
 # that is one plain name: GitHub follows `../` and `%2e%2e/` in a link, out of this repository and into anyone's.
@@ -78,8 +78,7 @@ def check_entry(e, name, official):
         need(not mixes_alphabets(e[k]), f'{k} mixes alphabets whose letters look alike')
         need('glassworks' not in same_name(e[k]).replace(' ', ''), 'only Glassworks\' own shards carry its name')
     need(isinstance(e['category'], str) and e['category'] in CATEGORIES, f'category is one of {", ".join(sorted(CATEGORIES))}')
-    for k in ('version', 'minApp'):
-        need(isinstance(e[k], str) and SEMVER.fullmatch(e[k]), f'{k} is MAJOR.MINOR.PATCH')
+    need(isinstance(e['version'], str) and SEMVER.fullmatch(e['version']), 'version is MAJOR.MINOR.PATCH')
     for k in ('apiVersion', 'minSdk'):
         need(type(e[k]) is int and e[k] > 0, f'{k} is a whole number')
     for k, known in (('abis', ABIS), ('uses', USES), ('requires', REQUIRES)):
@@ -210,6 +209,8 @@ def run(root, base=None, checker=None, everything=False, fetch=download):
                 problems[name] = '. '.join([*filter(None, [problems.get(name)]), f'{other}.json has that name already'])
     for gone in set(before) - now:
         problems[gone] = 'this takes it off the list. A maintainer has to agree: panels that have it stop getting updates'
+    if len(catalog) + len(now) > MAX_TOTAL:
+        problems['_catalog'] = f'combined official + community shards ({len(catalog) + len(now)}) exceeds panel limit ({MAX_TOTAL})'
     return problems, reports
 
 

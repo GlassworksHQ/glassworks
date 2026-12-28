@@ -50,7 +50,10 @@ class SetupHomeTest {
 
     @Before fun setUp() {
         haAuth = HaAuthForATest(app)
-        SetupHome.revoke = { ended += it }
+        SetupHome.revoke = { auth, connection ->
+            connection.checkHttp("${auth.haBase}/auth/revoke")
+            ended += auth
+        }
     }
 
     @After fun tearDown() {
@@ -266,6 +269,15 @@ class SetupHomeTest {
         assertTrue("nothing to drop, and nothing went wrong", SetupHome.drop(app, added))
         assertEquals(2, prefs.homes!!.all.size)
         assertEquals(auth(other), prefs.auth)
+    }
+
+    /** The one line that keeps an old setup from taking a home that's in use. */
+    @Test fun aHomeThatWasOpenedIsntDropped() {
+        pocket()
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!
+        assertTrue(HaAuth.openHome(added.id!!))
+        assertTrue(SetupHome.drop(app, added))
+        assertEquals(auth(other), prefs.homes!!.signIn(added.id!!))
     }
 
     @Test fun whetherSomeoneTypedHttpOutlastsAnAppThatWasEnded() {

@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.ui.Inter
 import kotlin.math.floor
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -241,7 +240,7 @@ internal class HaControlSelect(
                 tv.apply {
                     this.text = text
                     textSize = ctx.scaledSp(14f)
-                    cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+                    cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                 }.also { v ->
@@ -287,7 +286,7 @@ internal class HaControlSelect(
 
     private fun paint() {
         val selectColor = if (disabled) disabledColor() else color
-        val text = if (disabled) disabledColor() else ctx.theme.primaryTextColor
+        val text = if (disabled) disabledColor() else ctx.primaryInk
         options.forEachIndexed { i, o ->
             val (box, icon, label) = views[i]
             val on = o.value == selected

@@ -38,7 +38,6 @@ public class ShardPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val ext = project.extensions.create("shard", ShardExtension::class.java)
         ext.apiVersion.convention(ShardManifest.API_VERSION)
-        ext.minApp.convention(DEFAULT_MIN_APP)
         ext.uses.convention(emptyList())
         ext.requires.convention(emptyList())
         ext.accept.convention(emptyList())
@@ -129,7 +128,6 @@ public class ShardPlugin : Plugin<Project> {
                 t.publisher.set(ext.publisher)
                 t.mainClass.set(ext.main)
                 t.apiVersion.set(ext.apiVersion)
-                t.minApp.set(ext.minApp)
                 t.minSdk.set(minSdk)
                 t.uses.set(ext.uses)
                 t.icon.from(ext.icon)
@@ -249,9 +247,6 @@ public class ShardPlugin : Plugin<Project> {
 
         /** The D8 (`com.android.tools:r8`) the plugin runs unless [D8_CONFIGURATION] names another. */
         public const val D8_VERSION: String = "9.3.28"
-
-        /** [ShardExtension.minApp]'s default: 1.2.0, the first Glassworks with shards. */
-        public const val DEFAULT_MIN_APP: String = "1.2.0"
 
         /** The Gradle property that names the signing key file. */
         public const val KEY_PROPERTY: String = "glassworks.shard.key"

@@ -820,6 +820,15 @@ class FakeHA(unittest.TestCase):
         for path in ("/static/../../etc/passwd", "/frontend_latest/%2e%2e/%2e%2e/x", "/clarity/page/../fakeha.py"):
             self.assertEqual(self.http("GET", path)[0], 404, path)
 
+    def test_a_sibling_with_the_same_prefix_is_outside_the_frontend(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            front = os.path.join(tmp, "front")
+            os.makedirs(os.path.join(front, "static"))
+            with open(os.path.join(tmp, "front-extra.js"), "w") as f:
+                f.write("outside")
+            with mock.patch.object(fakeha.Handler, "front", front):
+                self.assertEqual(self.http("GET", "/static/../../front-extra.js")[0], 404)
+
 
 class HeldSocket:
     """A frontend's socket whose sends wait for `gate`: a backed-up connection (adb, a busy panel)."""

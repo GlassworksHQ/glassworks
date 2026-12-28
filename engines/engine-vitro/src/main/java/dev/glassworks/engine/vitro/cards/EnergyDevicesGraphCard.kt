@@ -86,11 +86,11 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
-            addView(if (title == null) View(ctx.context) else cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+            addView(if (title == null) View(ctx.context) else cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = title
                 setCssLetterSpacing(HEADER_SPACING)
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
             }, LinearLayout.LayoutParams(0, if (title == null) 0 else WRAP_CONTENT, 1f))
             if (modes.size > 1) addView(pickerButton(ctx, "mdi:chart-bar", HaText.ui(PREFIX + "change_chart_type")) { turn() }.apply {
                 removeAllViews()

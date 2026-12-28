@@ -19,6 +19,7 @@ import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
+import dev.glassworks.engine.hideBars
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.KeypadGrid
@@ -33,6 +34,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.PasswordDots
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -149,6 +151,53 @@ class HaCodeDialogTest {
      * The code lives only until the dialog is answered: HaCodeDialog outlives every page, and its content (which a test
      * or a leak may still hold) keeps the field. Submitted, cancelled or closed with its page, the field is empty.
      */
+    @Test fun aRevealedCodeIsMaskedBeforeTheClearNotification() = checkClear(false)
+
+    @Test fun keypadClearMasksTheCodeAndRestoresTheEye() = checkClear(true)
+
+    @Test fun codesAreNeitherSavedNorOfferedToAutofillOrKeyboardLearning() {
+        for (format in listOf("number", "text")) {
+            val input = codeDialog(format).codeInput
+            assertFalse(input.isSaveEnabled)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, input.importantForAutofill)
+            assertTrue(input.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+        }
+    }
+
+    private fun checkClear(keypad: Boolean) {
+        val view = codeDialog("number")
+        all(view).single { it.contentDescription == "Show password" }.performClick()
+        val input = view.codeInput
+        input.text.append("2468")
+        val mask = android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        assertEquals(0, input.inputType and mask)
+        var masked = false
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                if (count > 0 && after == 0) masked = input.inputType and mask != 0
+            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        if (keypad) view.keys.getValue("clear").performClick() else view.forgetCode()
+        assertTrue(masked)
+        if (keypad) assertTrue(all(view).any { it.contentDescription == "Show password" })
+        assertEquals("", view.code)
+    }
+
+    @Test fun undoCannotRestoreAForgottenCode() {
+        for (format in listOf("number", "text")) {
+            ask(format)
+            val view = HaCodeDialog.lastView!!
+            view.codeInput.text.append("2468")
+            assertEquals("2468", view.code)
+            view.forgetCode()
+            view.codeInput.onTextContextMenuItem(android.R.id.undo)
+            assertEquals(format, "", view.code)
+            HaCodeDialog.lastShown!!.dismiss()
+        }
+    }
+
     @Test fun theTypedCodeIsForgottenOnceSubmitted() {
         val (codes, _) = ask("number")
         val view = HaCodeDialog.lastView!!
@@ -197,6 +246,22 @@ class HaCodeDialogTest {
         toggle.performClick()
         assertEquals(InputType.TYPE_CLASS_NUMBER, view.codeInput.inputType)
         assertEquals("Hide password", toggle.contentDescription)
+    }
+
+    @Test fun aCodeStandsAsDotsUntilItIsShown() {
+        ask("text")
+        PasswordDots.check("a text code", HaCodeDialog.lastView!!.codeInput)
+        HaCodeDialog.lastView!!.cancelButton!!.performClick()
+        idle()
+        ask("number")
+        val view = HaCodeDialog.lastView!!
+        PasswordDots.check("a number code", view.codeInput)
+        val toggle = all(view).single { it.contentDescription == "Show password" }
+        toggle.performClick()
+        view.codeInput.setText("1234")
+        assertEquals("shown when asked", "1234", PasswordDots.drawn(view.codeInput))
+        toggle.performClick()
+        PasswordDots.check("hidden again", view.codeInput)
     }
 
     @Test fun closingItCancelsOnceAndSendsNothing() {
@@ -446,8 +511,12 @@ class HaCodeDialogTest {
         .build()
 
     private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false, barsVisible: Boolean = false, title: Boolean = true) {
-        if (useInsets) activity.hostBarVisibility(status = barsVisible, navigation = barsVisible)
-        else activity.window.addFlags(FLAG_FULLSCREEN)
+        if (useInsets) {
+            if (!barsVisible) activity.window.hideBars()
+            activity.hostBarVisibility(status = barsVisible, navigation = barsVisible)
+        } else {
+            activity.window.addFlags(FLAG_FULLSCREEN)
+        }
         val v = codeDialog("text")
         val screen = shadowOf(v.display)
         val h = v.height

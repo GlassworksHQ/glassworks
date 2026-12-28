@@ -458,10 +458,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
     return { cell, inner };
   };
-  // The view's badges (`hui-view-badges`, #2225): each is compared as a card is, after them all.
+  // The view's badges (`hui-view-badges`, #2225): each is compared as a card is, after them all. An entity-filter badge
+  // draws nothing itself: the badges in it are the slots (#4438).
   const viewBadges = () => {
     const row = all.find((e) => e.localName === 'hui-view-badges' && !e.hidden);
-    return row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')] : [];
+    return row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')].filter((b) => ![...b.children].some((c) => c.localName === 'hui-entity-filter-badge')) : [];
   };
   // The corners a badge is drawn with (`ha-badge`'s `.badge`), CSS px across, from the top left clockwise: where two
   // don't fit beside each other all of them are made smaller, as CSS does (a pill's 999 px on 36 px are 18).
@@ -719,7 +720,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
-    if (opts.panelAction && opts.panelInfo.pickerOpen) {
+    // Energy's sections scroll with the document. Compare the viewport including the sticky header and footer.
+    if (pe.localName === 'ha-panel-energy' || (opts.panelAction && opts.panelInfo.pickerOpen)) {
       owners.set(document.body, 0);
       slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: pe.localName, section: -1 });
     } else {
@@ -1442,7 +1444,11 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
-      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars };
+      // Whether something above or below cuts into the one line's glyphs, as a calendar's header does to the days its
+      // grid is scrolled behind (#4628). A fifth of the font's size at the box's top and bottom holds next to no ink.
+      const blank = parseFloat(st.fontSize) / 5;
+      const cut = !!bx && drawnLines.size === 1 && (clip.t > bx.t + blank || clip.b < bx.b - blank);
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars, cut };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -1486,7 +1492,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek, edgeChars } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars, cut } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const vis = out.replace(/\s+/g, ' ').trim();
@@ -1517,6 +1523,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
       ...edgeRun(edgeChars, out), ...(bx && faded(box, { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }) ? { faded: true } : {}),
+      ...(cut ? { cut: true } : {}),
     });
     holders.push(box);
   };
@@ -2190,10 +2197,10 @@ export function moreInfoDialog(opts) {
     const view = areasView(mi);
     if (!view) {
       const asked = window.__gwCleanAreas;
-      if (!asked || Date.now() - asked > 5000) {
+      if (!asked || nowMs() - asked > 5000) {
         const vacuum = find(mi.shadowRoot, 'more-info-vacuum');
         const button = vacuum && vacuum.shadowRoot && vacuum.shadowRoot.querySelector('.clean-areas-button');
-        if (button) { button.click(); window.__gwCleanAreas = Date.now(); }
+        if (button) { button.click(); window.__gwCleanAreas = nowMs(); }
       }
       return null;
     }
@@ -2541,6 +2548,7 @@ export function panelState(opts) {
   };
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
+  if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
   }
@@ -3112,8 +3120,9 @@ export async function masonrySettle(opts) {
       ev.detail = {};
       cards[0].dispatchEvent(ev);
       // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
-      const t0 = Date.now();
-      while (Date.now() - t0 < WAIT_PLACED_MS) {
+      // By performance.now(): the page's Date stands still (holdClock), so a limit counted by it never comes.
+      const t0 = performance.now();
+      while (performance.now() - t0 < WAIT_PLACED_MS) {
         await new Promise((ok) => setTimeout(ok, 100));
         const now = placed(view);
         if (now && !differing(now, want)) break;
@@ -3611,8 +3620,9 @@ export async function chartsInView(r) {
   for (const [at, e] of elements.entries()) {
     if (!r.charts[at].waiting) continue;
     e.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const until = Date.now() + LIMIT;
-    while ((e._pendingUpdate || e._pendingSetup) && Date.now() < until) await pause(50);
+    // By performance.now(): the page's Date stands still (holdClock), so a limit counted by it never comes.
+    const until = performance.now() + LIMIT;
+    while ((e._pendingUpdate || e._pendingSetup) && performance.now() < until) await pause(50);
     if (e._pendingUpdate || e._pendingSetup) continue;
     // ECharts draws what it was given on its next frame.
     await pause(50);

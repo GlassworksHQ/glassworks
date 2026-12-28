@@ -308,12 +308,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
         if (prompt != null && action.action != "none" && asks(prompt)) {
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) { guarded { runAction(action, defaultEntityId) } }
-            return
-        }
-        runAction(action, defaultEntityId)
+        } else runAction(action, defaultEntityId)
     }
 
     private fun runAction(action: ActionConfig, defaultEntityId: String?) {
+        if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.haUser().optBoolean("is_admin")) return
         // HA's handleAction tells in a toast when an action has nothing to act on.
         fun missing(key: String) = showToast(HaToast(HaText.ui(key)))
         when (action.action) {
@@ -480,8 +479,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
-        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, box = box, done = done)
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done)
+        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(
+            this, trimmed, maxDim, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, done = done,
+        )
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done = done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null, refused = true)) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
@@ -492,7 +493,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries, and at another size one more ([sizeKey]).
-        val depthKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
+        val depthKey = if (fullColor || box?.small == true) "$fullUrl#argb8888" else fullUrl
         val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box)
         val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, depthKey) else null
         if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box) }, none = done) == true) return
@@ -504,6 +505,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val deliver: (LoadedPicture?) -> Unit = { got ->
             main.post {
                 try {
+                    // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
+                    shape?.over(got ?: LoadedPicture(null))
                     if (got != null && generation == VitroImageCache.generation) done(got) else {
                         if (snapshot != null) got?.bitmap?.recycle()
                         done(LoadedPicture(null))
@@ -519,12 +522,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(cacheKey) ?: run {
-                    if (!IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
+                    if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
             }
             if (hit != null) {
-                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }
@@ -569,7 +571,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
-        if (snapshot == null) ImagePool.forBox(box).execute { fetch(null) }
+        if (snapshot == null) ImagePool.forBox(box?.takeUnless { it.small }).execute { fetch(null) }
         else snapshot.enqueue(onDrop = { finish(null, false) }) { fetch(null) }
     }
 

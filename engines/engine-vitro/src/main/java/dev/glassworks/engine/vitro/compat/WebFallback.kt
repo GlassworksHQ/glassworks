@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.CssBackground
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
@@ -254,11 +255,10 @@ object WebFallback {
         return "gradient(" in v && CssBackground.parse(raw, strict = true) == null
     }
 
-    private val CSS_VAR_REF = Regex("""var\(\s*--([a-zA-Z0-9_-]+)""")
     private val FACE_BG_DECL = Regex("""--ha-clock-card-analog-face-background\s*:\s*([^;{}]+)""", RegexOption.IGNORE_CASE)
 
     private fun hasUnresolvedVar(raw: String, vars: Map<String, String>): Boolean =
-        CSS_VAR_REF.findAll(raw).any { m -> m.groupValues[1] !in vars }
+        CssVarCalls.anyName(raw) { it !in vars }
 
     /**
      * Analog `clock` cards in [view] with their inherited theme name and inherited static `custom:mod-card` CSS
@@ -277,7 +277,7 @@ object WebFallback {
             if (card.type == "clock" && card.raw.text("clock_style") == "analog") out += Triple(t, card, nextCss)
             CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, t, nextCss) }
         }
-        CardRouter.viewRoots(view).forEach { walk(it.card, view.theme, emptyList()) }
+        CardRouter.viewRoots(view).forEach { walk(it.card, null, emptyList()) }
         return out
     }
 

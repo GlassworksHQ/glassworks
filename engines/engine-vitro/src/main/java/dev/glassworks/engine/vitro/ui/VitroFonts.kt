@@ -22,6 +22,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.fonts.CssFontFaces
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
@@ -89,8 +90,8 @@ object VitroFonts {
 
     /** The body font list [theme] sets itself, or null when it sets none (a theme of colors only). */
     fun declaredFamily(theme: ResolvedTheme): String? =
-        theme.vars["ha-font-family-body"]?.takeIf { "var(" !in it && it.isNotBlank() }
-            ?: theme.vars["primary-font-family"]?.takeIf { "var(" !in it && it.isNotBlank() }
+        theme.vars["ha-font-family-body"]?.takeIf { !CssVarCalls.contains(it) && it.isNotBlank() }
+            ?: theme.vars["primary-font-family"]?.takeIf { !CssVarCalls.contains(it) && it.isNotBlank() }
 
     /** The built-in face [theme]'s body text draws in, web fonts aside. */
     fun faceFor(theme: ResolvedTheme): Face = faceFor(familyFor(theme))
@@ -231,10 +232,10 @@ object VitroFonts {
                 else -> Typeface.NORMAL
             }
             when (face) {
-                Face.SERIF -> Typeface.create(Typeface.SERIF, style)
+                Face.SERIF -> Typeface.create(Typeface.SERIF, style).also { dev.glassworks.engine.vitro.cards.CssLineBoxSpan.registerBuiltInFace(it, monospace = false) }
                 // Android's fonts.xml has a "cursive" family on every version Glassworks runs on.
                 Face.CURSIVE -> Typeface.create("cursive", style)
-                else -> Typeface.create(Typeface.MONOSPACE, style)
+                else -> Typeface.create(Typeface.MONOSPACE, style).also { dev.glassworks.engine.vitro.cards.CssLineBoxSpan.registerBuiltInFace(it, monospace = true) }
             }
         }
     }

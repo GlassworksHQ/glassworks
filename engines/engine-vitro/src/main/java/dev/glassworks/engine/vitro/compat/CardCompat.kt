@@ -13,6 +13,8 @@ import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.CssMedia
+import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -668,8 +670,12 @@ object CardCompat {
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
             if (host && name in PLACEMENT && value != hostPlacement[name]) continue
             // A templated or var() value can't be checked here: the property alone decides.
-            val checkable = TPL !in value && "var(" !in value
+            val checkable = TPL !in value && !CssVarCalls.contains(rawValue)
             if (name.startsWith("--")) {
+                if (type == "custom:horizon-card" && name.startsWith("--hc-")) {
+                    reasons += unsupportedHere(key, shown())
+                    continue
+                }
                 val undrawn = checkable && when (name) {
                     "--ha-card-background" -> backgroundProblem(value, allowGradient = true) != null
                     else -> CardVariables.undrawnShape(name, value)
@@ -691,7 +697,7 @@ object CardCompat {
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
                     name == "font-weight" && surface && ignoresFontWeight -> Unit
-                    else -> reasons += unsupportedHere(key, shown())
+                    else -> reasons += unsupportedHere(key, if (name in BACKGROUND_PROPERTIES) "`$name`" else shown())
                 }
                 continue
             }
@@ -699,7 +705,10 @@ object CardCompat {
             val problem = if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
             else if (asCascade || asStack) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
-            problem?.let { reasons += "card_mod `$key` ${shown()} $it" }
+            problem?.let {
+                val subject = if (name in BACKGROUND_PROPERTIES) "`$name`" else shown()
+                reasons += "card_mod `$key` $subject $it"
+            }
         }
     }
 
@@ -751,7 +760,7 @@ object CardCompat {
         }
         "box-shadow" -> when {
             value == "none" -> null
-            "inset" in value -> "isn't drawn natively (inset shadow)"
+            CssShadow.kind(value) == CssShadow.Kind.BROWSER -> "isn't drawn natively (a length or a color only a browser reads)"
             else -> {
                 if (GLOW.containsMatchIn(value)) notes += gap("box-shadow: glow", shown())
                 null
@@ -788,6 +797,8 @@ object CardCompat {
             if (value in setOf("hidden", "clip", "visible", "initial", "unset")) null else "isn't drawn natively (no scrolling inside a card)"
         else -> null
     }
+
+    private val BACKGROUND_PROPERTIES = setOf("background", "background-image", "background-color")
 
     private fun backgroundProblem(value: String, allowGradient: Boolean): String? = when {
         "url(" in value || "image-set(" in value -> "isn't drawn natively (background images)"

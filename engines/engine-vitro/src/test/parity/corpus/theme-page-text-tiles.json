@@ -1,0 +1,80 @@
+{
+ "title": "The text sizes, weights and line heights a theme sets for the whole page, on tiles and on Mushroom's template card (#4635)",
+ "frames": [],
+ "text_rows": true,
+ "theme_vars": {
+  "ha-font-size-m": "18px",
+  "ha-font-size-s": "15px",
+  "ha-font-weight-medium": "700",
+  "ha-font-weight-normal": "600",
+  "ha-line-height-normal": "1.8",
+  "ha-line-height-condensed": "1.6"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.sofa"
+   },
+   {
+    "type": "tile",
+    "entity": "light.shelf",
+    "vertical": true
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Attic",
+    "secondary": "21.5 °C",
+    "icon": "mdi:thermometer",
+    "color": "blue"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Attic",
+    "secondary": "21.5 °C",
+    "icon": "mdi:thermometer",
+    "color": "blue",
+    "vertical": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.sofa": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Sofa",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "supported_features": 0
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.sofa"
+   },
+   {
+    "ei": "light.shelf"
+   }
+  ],
+  "devices": [],
+  "areas": []
+ }
+}

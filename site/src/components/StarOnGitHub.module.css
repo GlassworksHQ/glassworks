@@ -13,10 +13,6 @@
   color: var(--fg);
 }
 
-.star a:hover {
-  color: var(--fg);
-}
-
 .glyph {
   flex: none;
   width: 15px;

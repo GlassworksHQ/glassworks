@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -61,7 +62,7 @@ internal class MoreInfoMenu(private val ctx: VitroCardContext) {
         }
         popup = window
         disable(disabled)
-        window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
+        window.showForPanel(ctx.context) { showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0) }
         OpenWindows.add(OpenWindows.Window(ctx.context, anchor, menu = true, showing = window::isShowing, close = window::dismiss))
         layer.focusFirst(theme.primaryTextColor)
     }

@@ -42,7 +42,7 @@ class CatalogPageTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val work = Files.createTempDirectory("shard-catalog").toFile()
     private val host by lazy { ShardHost(app, AppBuild("1.2.0", 10200, debug = false)) }
-    private val panel = ShardPanel(1, "1.2.0", 34, "arm64-v8a")
+    private val panel = ShardPanel(1, 34, "arm64-v8a")
     private var hardware = setOf("microphone", "speaker")
     private var restarts = 0
 
@@ -63,7 +63,7 @@ class CatalogPageTest {
     private fun gwp(version: String, key: ShardSigningKey = KEY, id: String = "chime", uses: List<String> = listOf("network", "speaker")): ByteArray {
         val src = File(work, "$id-$version").apply { mkdirs() }
         val dex = File(src, "classes.dex").apply { writeText("dex\n035\u0000 $id") }
-        val m = ShardManifest(id, "Chime", version, "Glassworks", "com.example.Chime", 1, "1.2.0", 26, emptyList(), uses)
+        val m = ShardManifest(id, "Chime", version, "Glassworks", "com.example.Chime", 1, 26, emptyList(), uses)
         return File(work, "$id-$version.gwp").also {
             ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(src, "icon.svg").apply { writeText("<svg/>") },
                 "words/en.json" to File(src, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key)
@@ -77,7 +77,7 @@ class CatalogPageTest {
         val url = OfficialCatalog.url(id, version)
         if (serve != null) served[url] = serve
         val e = JSONObject().put("id", id).put("name", "Chime").put("description", "Rings.").put("version", version)
-            .put("publisher", "Glassworks").put("apiVersion", 1).put("minApp", "1.2.0").put("minSdk", 26).put("abis", JSONArray(listOf<String>()))
+            .put("publisher", "Glassworks").put("apiVersion", 1).put("minSdk", 26).put("abis", JSONArray(listOf<String>()))
             .put("uses", JSONArray(listOf("network", "speaker"))).put("requires", JSONArray(listOf("speaker"))).put("key", KEY.publicKey.fingerprint)
             .put("license", "MIT").put("source", "https://github.com/GlassworksHQ/glassworks/tree/main/shards/chime")
             .put("gwp", bytes?.let { JSONObject().put("url", url).put("sha256", sha(it)).put("size", it.size) } ?: JSONObject.NULL)
@@ -184,7 +184,6 @@ class CatalogPageTest {
 
     @Test fun `a shard this panel can't run is flagged with why, and can't be installed`() {
         fun why(c: OfficialCatalog) = (state(c) as SettingsItem.Info).let { assertEquals("Can't run on this panel", it.title()); it.detail() }
-        assertEquals("It needs a newer version of Glassworks.", why(catalog("1.0.0", gwp("1.0.0")) { put("minApp", "1.3.0") }))
         assertEquals("It needs a newer version of Glassworks.", why(catalog("1.0.0", gwp("1.0.0")) { put("apiVersion", 2) }))
         assertEquals("It needs a newer version of Android.", why(catalog("1.0.0", gwp("1.0.0")) { put("minSdk", 35) }))
         assertEquals("It isn't built for this panel's processor.", why(catalog("1.0.0", gwp("1.0.0")) { put("abis", JSONArray(listOf("armeabi-v7a"))) }))
@@ -192,8 +191,9 @@ class CatalogPageTest {
         assertEquals("It needs a speaker, and this panel has none.", why(catalog("1.0.0", gwp("1.0.0"))))
     }
 
-    @Test fun `a Glassworks beta runs what needs its release`() {
-        assertNull(CatalogPage.cantRun(catalog("1.0.0", gwp("1.0.0")).entries.single(), ShardPanel(1, "1.2.0-beta.3", 34, "arm64-v8a")) { true })
+    @Test fun `a frame at app version 0_1_0 still installs compatible shards`() {
+        val freshFrame = ShardHost(app, AppBuild("0.1.0", 100, debug = false))
+        assertNull(CatalogPage.cantRun(catalog("1.0.0", gwp("1.0.0")).entries.single(), freshFrame.panel) { true })
     }
 
     @Test fun `one install at a time, and the row says it's working meanwhile`() {
@@ -217,7 +217,7 @@ class CatalogPageTest {
 
     @Test fun `setup lists compatible new releases and validates every selection before downloading`() {
         val c = page(catalog("1.0.0", gwp("1.0.0")))
-        assertEquals(listOf(Offer("chime", "Chime", "Rings.", listOf("network", "speaker"))), c.offers())
+        assertEquals(listOf(Offer("chime", "Chime", "Rings.", listOf("network", "speaker"), by = "Glassworks")), c.offers())
         assertNotNull(setup(c, "chime", "unknown"))
         assertNotNull(setup(c, "chime", "chime"))
         hardware = emptySet()

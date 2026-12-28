@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PageParagraph
@@ -90,7 +91,7 @@ internal object EnergyTip {
             else (at[1] - text.measuredHeight - ctx.px(8f)).takeIf { it >= 0 } ?: (at[1] + from.height + ctx.px(8f))
         // Kept on the screen, as the page's popup is.
         runCatching {
-            window.showAtLocation(from, Gravity.TOP or Gravity.LEFT, x, max(0, min(y, root.height - text.measuredHeight)))
+            window.showForPanel(ctx.context) { showAtLocation(from, Gravity.TOP or Gravity.LEFT, x, max(0, min(y, root.height - text.measuredHeight))) }
             shown = window
             this.from = from
             OpenWindows.add(OpenWindows.Window(ctx.context, from, showing = { window.isShowing }, close = window::dismiss))

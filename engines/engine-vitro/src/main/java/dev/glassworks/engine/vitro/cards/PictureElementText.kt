@@ -12,9 +12,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.Locale
@@ -32,20 +34,35 @@ internal class ElementTextStyle(ctx: VitroCardContext, style: JSONObject?) {
         "bold" -> Inter.BOLD
         else -> v.toIntOrNull() ?: Inter.REGULAR
     }
-    val color: Int = style?.text("color")?.let(CssColors::parse) ?: ctx.theme.primaryTextColor
+    val italic: Boolean = isItalic(style)
+    val color: Int = HaStateColor.rawCssColor(ctx, style?.text("color")) ?: ctx.cardInk
 
     /** `direction`: true from right to left; null: the page's. It turns the text alone: `left` stays the left. */
     val rtl: Boolean? = style?.text("direction")?.trim()?.lowercase(Locale.ROOT)?.let { it == "rtl" }
 
     /**
-     * `font-family`, null for the page's. With none of its names on the device, Gecko draws the page language's own
-     * generic: on Android sans-serif, but serif for the scripts it sets nothing else for (`font.default.*` in all.js).
+     * `font-family`, null for the page's (`inherit` or unset). With none of its names on the device, Gecko draws the
+     * page language's own generic: on Android sans-serif, but serif for the scripts it sets nothing else for
+     * (`font.default.*` in all.js).
      */
-    val family: String? = style?.text("font-family")?.let { if (HaLocale.current.language.substringBefore('-') in SERIF_PAGES) "$it, serif" else it }
+    val family: String? = resolveFamily(style?.text("font-family"))
     val shadow: TextShadow? = TextShadow.parse(style?.text("text-shadow"), color)
 
     companion object {
         private val PERCENT = Regex("""^[\u0020\t\n\r\f]*([0-9]{1,6}(?:\.[0-9]+)?|\.[0-9]+)%[\u0020\t\n\r\f]*$""")
+
+        /** Whether CSS `font-style` asks for an italic or oblique face (#3994). */
+        fun isItalic(style: JSONObject?): Boolean = when (style?.text("font-style")?.trim()?.lowercase(Locale.ROOT)) {
+            "italic", "oblique" -> true
+            else -> false
+        }
+
+        /** Resolves CSS `font-family` (`inherit` or blank -> null), appending `, serif` on [SERIF_PAGES]. */
+        fun resolveFamily(raw: String?): String? {
+            val t = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (t.equals("inherit", ignoreCase = true)) return null
+            return if (HaLocale.current.language.substringBefore('-') in SERIF_PAGES) "$t, serif" else t
+        }
 
         fun fontSize(css: String?, parent: Float): Float =
             PERCENT.matchEntire(css.orEmpty())?.let { it.groupValues[1].toFloat() / 100f * parent }
@@ -122,18 +139,28 @@ internal interface ShadowedText { val shadow: TextShadow? }
 @SuppressLint("ViewConstructor")
 internal class ElementLabel(ctx: VitroCardContext, style: ElementTextStyle) : TextView(ctx.context), ShadowedText {
     private val dp = ctx.dp
+    private val lineHeightPx = style.size * LINE * dp
+    val naturalHeightPx = lineHeightPx + 16f * dp
     override val shadow = style.shadow
 
     init {
         textSize = style.size
         setTextColor(style.color)
-        cssTypeface = VitroFonts.typeface(ctx.context, style.weight, style.size, fontFamily = style.family)
+        cssTypeface = VitroFonts.typeface(ctx.context, style.weight, style.size, italic = style.italic, fontFamily = style.family)
         includeFontPadding = false
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
-        minHeight = ((style.size * LINE + 16f) * dp).roundToInt()
+        minHeight = naturalHeightPx.roundToInt()
         shadow?.on(this, dp)
+    }
+
+    /** Snap the baseline from the same origin as the box. The label starts at zero within its state-label host. */
+    fun alignLine(fraction: Float) {
+        val metrics = paint.primaryMetrics()
+        val above = CssLineBoxSpan.geckoAbove(-metrics.ascent, metrics.descent, textSize, lineHeightPx, typeface) + 8f * dp
+        val shift = ExactOrigin.snap(fraction, above.toDouble()) - above.roundToInt()
+        offsetTopAndBottom(shift - top)
     }
 
     override fun onDraw(canvas: Canvas) {

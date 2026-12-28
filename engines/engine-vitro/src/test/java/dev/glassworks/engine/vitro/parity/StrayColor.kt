@@ -24,7 +24,14 @@ import kotlin.math.sqrt
  * swapped within [NEAR] px, and lines thinner than [SQUARE] px.
  */
 object StrayColor {
-    /** The most a color may lie from its nearest on the other side. In the reports only: nothing fails on it yet. */
+    /**
+     * The worst fill: how far its [color] is from the [nearest] one the other side has near it, where it is ([at], null when
+     * nothing is further off than what counts as the same), what the other side [has] at that place, and whether the fill is
+     * the first picture's.
+     */
+    data class Found(val delta: Double, val at: Rect? = null, val color: Int = 0, val nearest: Int = 0, val has: Int = nearest, val ofFirst: Boolean = true)
+
+    /** The most a color may lie from its nearest on the other side ([ColorCheck] on the host, the `stray` check in the app). */
     const val LIMIT = 0.10
 
     /** The side of a flat square, CSS px. One fits in a 4 px bar and in an 8 px dot. */
@@ -46,8 +53,8 @@ object StrayColor {
     private val NEARBY = IntArray(2 * NEAR + 1) { if (it % 2 == 0) it / 2 else -(it + 1) / 2 }
 
     /** [a] and [b]: both sides at one sample per CSS px, [w] x [h] ([ParityDiff.downsample]). Squares in a mask are left out. */
-    fun worst(a: IntArray, b: IntArray, w: Int, h: Int, masked: List<Rect> = emptyList()): Pair<Double, Rect?> {
-        if (w < SQUARE || h < SQUARE) return 0.0 to null
+    fun worst(a: IntArray, b: IntArray, w: Int, h: Int, masked: List<Rect> = emptyList()): Found {
+        if (w < SQUARE || h < SQUARE) return Found(0.0)
         val meanA = means(a, w, h)
         val meanB = means(b, w, h)
         val hidden = BooleanArray(meanA.size)
@@ -55,12 +62,12 @@ object StrayColor {
         val down = h - SQUARE + 1
         for (m in masked) for (y in max(0, m.top - SQUARE + 1) until min(down, m.bottom)) for (x in max(0, m.left - SQUARE + 1) until min(across, m.right)) hidden[y * across + x] = true
         val one = side(a, b, w, meanA, meanB, across, down, hidden, 0.0)
-        val other = side(b, a, w, meanB, meanA, across, down, hidden, one.first)
-        return if (other.second != null) other else one
+        val other = side(b, a, w, meanB, meanA, across, down, hidden, one.delta)
+        return if (other.at != null) other.copy(ofFirst = false) else one
     }
 
     /** The worst flat square of [px] past [floor], against the squares of the other side; null when none is. */
-    private fun side(px: IntArray, otherPx: IntArray, w: Int, own: IntArray, other: IntArray, across: Int, down: Int, hidden: BooleanArray, floor: Double): Pair<Double, Rect?> {
+    private fun side(px: IntArray, otherPx: IntArray, w: Int, own: IntArray, other: IntArray, across: Int, down: Int, hidden: BooleanArray, floor: Double): Found {
         var worst = max(floor, SAME).let { it * it }
         var at: Rect? = null
         for (y in 0 until down) for (x in 0 until across) {
@@ -72,7 +79,9 @@ object StrayColor {
                 at = Rect(x, y, x + SQUARE, y + SQUARE)
             }
         }
-        return (if (at == null) floor else sqrt(worst)) to at
+        val r = at ?: return Found(floor)
+        val color = own[r.top * across + r.left]
+        return Found(sqrt(worst), r, color, nearestColor(color, otherPx, w, other, across, down, hidden, r.left, r.top), other[r.top * across + r.left])
     }
 
     /**
@@ -95,6 +104,17 @@ object StrayColor {
             }
         }
         return if (best == Double.MAX_VALUE) 0.0 else best
+    }
+
+    /** The color [nearest] measured to, for the report. */
+    private fun nearestColor(color: Int, px: IntArray, w: Int, other: IntArray, across: Int, down: Int, hidden: BooleanArray, x: Int, y: Int): Int {
+        val near = ArrayList<Int>()
+        for (yy in max(0, y - NEAR)..min(down - 1, y + NEAR)) for (xx in max(0, x - NEAR)..min(across - 1, x + NEAR)) {
+            if (hidden[yy * across + xx]) continue
+            near += other[yy * across + xx]
+            near += px[(yy + SQUARE / 2) * w + xx + SQUARE / 2]
+        }
+        return near.minByOrNull { ParityDiff.yiq(color, it) } ?: color
     }
 
     private fun close(a: Int, b: Int): Boolean = a == b ||

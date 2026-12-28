@@ -5,6 +5,8 @@
 package dev.glassworks.auth
 
 import dev.glassworks.net.HappyEyeballs
+import dev.glassworks.net.SocketConnector
+import dev.glassworks.pocket.HomeConnection
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -37,6 +39,9 @@ sealed class ThreadFetch {
     class Failed(val reason: String) : ThreadFetch() { override fun toString() = "Failed($reason)" }
 }
 
+/** Whether Home Assistant has a preferred Thread network. [UNKNOWN]: it couldn't be asked, or the user isn't an administrator. */
+enum class ThreadKnown { THERE, NONE, UNKNOWN }
+
 /**
  * Fetches the active dataset of Home Assistant's *preferred* Thread network over HA's websocket API.
  * Pure JVM (HaThreadClientTest, against a scripted socket).
@@ -50,13 +55,28 @@ sealed class ThreadFetch {
  */
 class HaThreadClient(private val connect: (url: String) -> HaSocket) {
 
-    fun fetchPreferred(haBase: String, accessToken: String): ThreadFetch {
+    fun fetchPreferred(haBase: String, accessToken: String): ThreadFetch = with(haBase) { ws -> run(ws, accessToken) }
+
+    /** Whether there is a preferred network. Its dataset, which has the network's key, is never asked for. */
+    fun hasPreferred(haBase: String, accessToken: String): ThreadKnown {
+        var known = ThreadKnown.UNKNOWN
+        with(haBase) { ws ->
+            signIn(ws, accessToken) ?: run {
+                val (preferred, end) = preferred(ws)
+                if (preferred != null) known = ThreadKnown.THERE else if (end is ThreadFetch.NoPreferred) known = ThreadKnown.NONE
+                end ?: ThreadFetch.NoPreferred(0) // what it says is in [known]
+            }
+        }
+        return known
+    }
+
+    private fun with(haBase: String, ask: (HaSocket) -> ThreadFetch): ThreadFetch {
         val url = websocketUrl(haBase) ?: return ThreadFetch.Failed("Home Assistant's address isn't an http(s) URL")
         val ws = try { connect(url) } catch (e: IOException) {
             return ThreadFetch.Failed("can't reach Home Assistant (${e.message ?: e.javaClass.simpleName})")
         }
         try {
-            return run(ws, accessToken)
+            return ask(ws)
         } catch (e: IOException) {
             return ThreadFetch.Failed("connection to Home Assistant failed (${e.message ?: e.javaClass.simpleName})")
         } catch (e: JSONException) {
@@ -66,27 +86,37 @@ class HaThreadClient(private val connect: (url: String) -> HaSocket) {
         }
     }
 
-    private fun run(ws: HaSocket, accessToken: String): ThreadFetch {
+    /** Null once Home Assistant took the token, else why not. */
+    private fun signIn(ws: HaSocket, accessToken: String): ThreadFetch? {
         val hello = next(ws) ?: return ThreadFetch.Failed("Home Assistant closed the connection")
         if (hello.optString("type") != "auth_required") return ThreadFetch.Failed("unexpected greeting from Home Assistant")
         ws.send(JSONObject().put("type", "auth").put("access_token", accessToken).toString())
         val auth = next(ws) ?: return ThreadFetch.Failed("Home Assistant closed the connection while signing in")
         when (auth.optString("type")) {
-            "auth_ok" -> {}
+            "auth_ok" -> return null
             "auth_invalid" -> return ThreadFetch.Failed("Home Assistant refused the sign-in")
             else -> return ThreadFetch.Failed("unexpected sign-in answer from Home Assistant")
         }
+    }
 
+    /** The preferred dataset's entry in the list, without the dataset itself; or why there is none. */
+    private fun preferred(ws: HaSocket): Pair<JSONObject?, ThreadFetch?> {
         ws.send(JSONObject().put("id", 1).put("type", "thread/list_datasets").toString())
         val list = result(ws, 1)
-        list.error?.let { return it }
+        list.error?.let { return null to it }
         val datasets = list.value?.optJSONArray("datasets") ?: JSONArray()
         var preferred: JSONObject? = null
         for (i in 0 until datasets.length()) {
             val d = datasets.optJSONObject(i) ?: continue
             if (d.optBoolean("preferred", false)) { preferred = d; break }
         }
-        val p = preferred ?: return ThreadFetch.NoPreferred(datasets.length())
+        return if (preferred != null) preferred to null else null to ThreadFetch.NoPreferred(datasets.length())
+    }
+
+    private fun run(ws: HaSocket, accessToken: String): ThreadFetch {
+        signIn(ws, accessToken)?.let { return it }
+        val (p, end) = preferred(ws)
+        if (p == null) return end ?: ThreadFetch.NoPreferred(0)
         val id = p.optString("dataset_id", "").ifEmpty { return ThreadFetch.Failed("the preferred network has no dataset id") }
 
         ws.send(JSONObject().put("id", 2).put("type", "thread/get_dataset_tlv").put("dataset_id", id).toString())
@@ -142,8 +172,12 @@ class HaThreadClient(private val connect: (url: String) -> HaSocket) {
 }
 
 /** [HaSocket] over the kiosk's own RFC 6455 client (ws:// and wss://). */
-class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsClient) : HaSocket {
-    override fun send(text: String) = ws.sendText(text)
+class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsClient, private var connection: HomeConnection?) : HaSocket {
+    override fun send(text: String) {
+        connection?.check() // the first write carries the access token, after the server's greeting
+        connection = null
+        ws.sendText(text)
+    }
 
     override fun receive(): String? {
         while (true) {
@@ -159,10 +193,13 @@ class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsC
         @Throws(IOException::class)
         fun connect(
             url: String,
-            connector: HappyEyeballs = HappyEyeballs(),
+            connector: SocketConnector = HappyEyeballs(),
             connectTimeoutMs: Int = 8_000,
             readTimeoutMs: Int = 15_000,
-        ): WsHaSocket =
-            WsHaSocket(dev.glassworks.sendspin.WsClient.connect(url, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs, openSocket = connector::connect))
+        ): WsHaSocket {
+            val connection = connector as? HomeConnection
+            connection?.checkSocket(url)
+            return WsHaSocket(dev.glassworks.sendspin.WsClient.connect(url, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs, openSocket = connector::connect), connection)
+        }
     }
 }

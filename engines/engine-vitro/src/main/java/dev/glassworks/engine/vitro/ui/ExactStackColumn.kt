@@ -602,7 +602,7 @@ open class ExactRow(
 
 /**
  * A card header's [text] (one line or more) in a block that reports its exact height (#2475): [topCss] and [bottomCss]
- * CSS px of padding over and under it, and [linePx] device px a line, as GeckoView stacks them. The stacks'
+ * CSS px of padding over and under it, and 1.2 times its size a line, as GeckoView stacks them. The stacks'
  * `h1.card-header` has a 28.8 CSS px line (24 px at 1.2), 43.2 device px at 1.5x, where the view's line is 43. Its
  * baselines snap from the block's own exact top (#3502): "Lights" in a card at 0.4 px, its baseline 65.1 px down, is
  * drawn at 65.5, so 66.
@@ -612,7 +612,6 @@ internal class ExactTextBlock(
     val text: TextView,
     private val topCss: Float,
     private val bottomCss: Float,
-    private val linePx: Float,
 ) : FrameLayout(context), ExactHeight, MeasuresFromOriginY {
     init {
         clipChildren = false
@@ -621,7 +620,7 @@ internal class ExactTextBlock(
     }
 
     override val exactHeightPx: Float
-        get() = (topCss + bottomCss) * resources.displayMetrics.density + exactLinesPx(text, linePx)
+        get() = (topCss + bottomCss) * resources.displayMetrics.density + exactLinesPx(text, 1.2f * text.textSize)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // From where the view starts its lines to where GeckoView does: the block's fraction, and the padding's own.

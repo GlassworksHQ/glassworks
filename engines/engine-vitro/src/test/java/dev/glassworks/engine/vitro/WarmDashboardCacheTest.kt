@@ -61,6 +61,61 @@ class WarmDashboardCacheTest {
 
     private fun files() = dir.listFiles().orEmpty().filter { it.isFile }
 
+    @Test fun homeIsPrivateToTheLiveSignInServerRoleUserAndRelease() {
+        val c = cache()
+        val scope = key.home("reader", true, false, "2026.11.2")!!
+        val config = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"overview","cards":[{"type":"tile","entity":"light.study"}]}]}"""))
+        c.putHome(scope, config)
+        fun read(k: WarmDashboardCache.Key): String? {
+            var text: String? = null
+            c.loadHome(k) { text = it?.source }
+            return text
+        }
+        assertEquals(config.source, read(scope))
+        assertNull(load(c, key, "home").config)
+        assertNull(read(WarmDashboardCache.Key.of("http://192.0.2.11:8123", "signin-a")!!.home("reader", true, false, "2026.11.2")!!))
+        assertNull(read(WarmDashboardCache.Key.of(origin, "signin-b")!!.home("reader", true, false, "2026.11.2")!!))
+        assertNull(read(key.home("guest", true, false, "2026.11.2")!!))
+        assertNull(read(key.home("reader", false, false, "2026.11.2")!!))
+        assertNull(read(key.home("reader", true, true, "2026.11.2")!!))
+        assertNull(read(key.home("reader", true, false, "2026.11.3")!!))
+        assertNull(key.home("", true, false, "2026.11.2"))
+        assertNull(key.home("reader", true, false, ""))
+        assertTrue(HaPageData.forgetWarmStart(app.cacheDir))
+        c.putHome(scope, config)
+        assertTrue(files().isEmpty())
+        assertNull(key.home("reader", true, false, "2026.11.2"))
+    }
+
+    @Test fun homeNeverSavesAStartingRecoveryOrUnexpandedOverview() {
+        val c = cache()
+        val scope = key.home("reader", false, false, "2026.11.2")!!
+        for (view in listOf(
+            """{"type":"sections","sections":[{"cards":[{"type":"starting"}]}]}""",
+            """{"type":"sections","sections":[{"cards":[{"type":"recovery-mode"}]}]}""",
+            """{"path":"overview","strategy":{"type":"home-overview","favorite_entities":["person.reader"]}}""",
+        )) {
+            c.putHome(scope, LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}""")))
+            assertTrue(files().isEmpty())
+        }
+    }
+
+    @Test fun savedHomeDoesNotKeepUnexpectedSecurityData() {
+        val c = cache()
+        val scope = key.home("reader", false, false, "2026.11.2")!!
+        val alert = JSONObject("""{"entity":"binary_sensor.front_door","severity":"alert"}""")
+        fun save() {
+            val card = """{"type":"home-summary","summary":"alerts","alert_entities":[$alert]}"""
+            val raw = JSONObject("""{"views":[{"path":"overview","sidebar":{"sections":[{"cards":[$card]}]}}]}""")
+            c.putHome(scope, LovelaceParser.parseDashboard(raw))
+        }
+        save()
+        assertTrue(files().single().readText().contains("binary_sensor.front_door"))
+        alert.put("extra", "private-input")
+        save()
+        assertTrue(files().isEmpty())
+    }
+
     @Test
     fun aPreProfileCacheKeepsItsThemeNameAndDarkSetting() {
         dir.mkdirs()
@@ -136,7 +191,10 @@ class WarmDashboardCacheTest {
         assertTrue(files().isNotEmpty())
         val panels = app.getSharedPreferences(HaPageData.PANEL_PREFS, android.content.Context.MODE_PRIVATE)
         panels.edit().putString("legacy", "sensor.a").commit()
+        val cameras = HaPageData.prefs(app, HaPageData.CAMERA_PREFS)
+        assertTrue(cameras.edit().putFloat("https://homeassistant.local/camera.door", 16f / 9f).commit())
         assertTrue(HaPageData.forget(app))
+        assertTrue("the factory reset forgets camera aspect ratios", cameras.all.isEmpty())
         assertTrue("the factory reset forgets legacy History records", panels.all.isEmpty())
         assertFalse("the factory reset and sign-out remove the folder", dir.exists())
         // A cache that held them in memory reads nothing back either: the files were the truth.
@@ -220,6 +278,50 @@ class WarmDashboardCacheTest {
         c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
         assertEquals("an unchanged server record isn't written again (every reconnect sends them)", 5_000, server.lastModified())
         assertTrue(dashBytes.contentEquals(dash.readBytes()))
+    }
+
+    @Test
+    fun reconnectComparesEachAnswerWithTheRecordOnDisk() {
+        val first = cache()
+        first.putThemes(key, themes)
+        first.putUserTheme(key, ProfileTheme("glass", false))
+        first.putResources(key, resources)
+        val c = cache()
+        val stamp = now
+        c.putThemes(key, themes)
+        c.putUserTheme(key, ProfileTheme("glass", false))
+        c.putResources(key, resources)
+        assertEquals("no write on reconnect", stamp, now)
+
+        c.putResources(key, resources.toList())
+        assertFalse(load(cache()).resources!!.bubbleModules)
+        c.putResources(key, resources.reversed())
+        assertEquals(resources.reversed(), load(cache()).resources!!.toList())
+        val updated = themes.copy(haVersion = "2026.12.2")
+        c.putThemes(key, updated)
+        val saved = load(cache())
+        assertEquals(updated, saved.themes)
+        assertEquals(ProfileTheme("glass", false), saved.userTheme)
+        assertEquals(resources.reversed(), saved.resources!!.toList())
+    }
+
+    @Test
+    fun aFailedServerWriteKeepsTheOldAnswerAndRetriesTheSameChange() {
+        val c = cache()
+        c.putThemes(key, themes)
+        val old = ProfileTheme("glass", false)
+        val changed = ProfileTheme("glass", true)
+        c.putUserTheme(key, old)
+        val tmp = File(dir, "s-${key.digest}.json.tmp")
+        assertTrue(tmp.mkdir())
+        c.putUserTheme(key, changed)
+        assertEquals(old, load(c).userTheme)
+        assertEquals(old, load(cache()).userTheme)
+        if (tmp.exists()) assertTrue(tmp.delete())
+        c.putUserTheme(key, changed)
+        val saved = load(cache())
+        assertEquals(changed, saved.userTheme)
+        assertEquals(themes, saved.themes)
     }
 
     @Test

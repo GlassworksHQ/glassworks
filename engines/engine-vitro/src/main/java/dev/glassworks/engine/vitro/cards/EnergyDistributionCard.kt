@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -37,7 +38,7 @@ import org.json.JSONObject
  * never under 210 px wide.
  */
 class EnergyDistributionCardView(ctx: VitroCardContext, private val config: CardConfig) :
-    EnergyCardView(ctx, config, setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)) {
+    EnergyCardView(ctx, config, setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)), ExactHeight {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val flow = EnergyFlowView(ctx) { paused || ctx.scope.lookOnly }
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -54,11 +55,11 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 
     init {
         config.raw.truthyText("title")?.let { title ->
-            column.addView(cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+            column.addView(cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = title
                 setCssLetterSpacing(-0.012f)
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
                 // `.card-header` is 20 px over the title and 24 under it, and `.card-content` starts 8 px up into that.
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -73,11 +74,22 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         observeAny(concerns = { it in sensors }) { showCharge() }
     }
 
+    override var exactHeightPx = Float.NaN
+        private set
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `ha-card { min-width: 210px }`: in a narrower slot the card runs on past it.
         val least = (MIN_WIDTH * ctx.dp).toInt()
         val narrow = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(widthMeasureSpec) < least
         super.measureCard(if (narrow) MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
+        exactHeightPx = Float.NaN
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY || column.visibility != VISIBLE || link != null) return
+        val title = column.getChildAt(0) as? TextView
+        if (column.childCount != (if (title == null) 1 else 2)) return // An alert adds its own height.
+        val lines = if (title == null || title.hasNoLine) 0 else title.lineCount
+        val header = if (title == null) 0f else 20f + lines * ctx.titleSize() * 1.2f * ctx.theme.fontScale + 16f
+        exactHeightPx = paddingTop + header * ctx.dp + flow.exactHeightPx + paddingBottom
+        setMeasuredDimension(measuredWidth, resolveSize(Math.round(exactHeightPx), heightMeasureSpec))
     }
 
     override fun stop() {

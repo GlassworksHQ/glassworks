@@ -39,7 +39,6 @@ import colorsys
 import copy
 import datetime
 import functools
-import hashlib
 import json
 import math
 import mimetypes
@@ -1736,10 +1735,111 @@ EFFECTS = {
 
 # ---- the home's state and its subscribers
 
+_ENTITY_ID_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z0-9_]+$")
+
+
+def load_structured(path):
+    """Load a JSON or YAML file into Python dicts/lists."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if str(path).lower().endswith(".json"):
+        return json.loads(text)
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    try:
+        import yaml  # type: ignore
+    except ImportError as err:
+        raise SystemExit(f"PyYAML is required to load YAML files ({path}); install pyyaml or pass JSON") from err
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise SystemExit(f"{path}: expected a YAML/JSON mapping at top level")
+    return data
+
+
+def load_states_snapshot(path):
+    """Parse an exported HA states snapshot (REST list, {'states': ...}, {'data': {'states': ...}}, or {eid: ...})."""
+    raw = load_structured(path)
+    out = {}
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict):
+        inner = raw.get("data", raw) if isinstance(raw.get("data"), dict) else raw
+        if isinstance(inner.get("states"), list):
+            items = inner["states"]
+        elif isinstance(inner.get("states"), dict):
+            items = [{"entity_id": k, **v} for k, v in inner["states"].items() if isinstance(v, dict)]
+        else:
+            items = [{"entity_id": k, **v} for k, v in raw.items() if isinstance(v, dict) and _ENTITY_ID_RE.match(str(k))]
+    else:
+        raise SystemExit(f"{path}: unrecognized states snapshot shape")
+    for item in items:
+        eid = item.get("entity_id")
+        if not isinstance(eid, str) or not _ENTITY_ID_RE.match(eid):
+            continue
+        state = str(item.get("state", "unknown"))
+        attrs = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
+        out[eid] = (state, copy.deepcopy(attrs))
+    return out
+
+
+def extract_dashboard_entities(obj, found=None):
+    """Recursively collect entity_id strings referenced in a Lovelace dashboard config."""
+    if found is None:
+        found = set()
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("entity", "entity_id", "camera_image") and isinstance(v, str) and _ENTITY_ID_RE.match(v):
+                found.add(v)
+            elif k in ("entity_id", "entities") and isinstance(v, list):
+                for item in v:
+                    if isinstance(item, str) and _ENTITY_ID_RE.match(item):
+                        found.add(item)
+                    else:
+                        extract_dashboard_entities(item, found)
+            else:
+                extract_dashboard_entities(v, found)
+    elif isinstance(obj, list):
+        for item in obj:
+            extract_dashboard_entities(item, found)
+    return found
+
+
+def _stub_entity(eid):
+    """Reasonable default state & attributes for a dashboard entity missing from the snapshot."""
+    dom, obj = eid.split(".", 1)
+    name = obj.replace("_", " ").capitalize()
+    defaults = {
+        "light": ("off", {"supported_color_modes": ["brightness"], "brightness": None}),
+        "switch": ("off", {}),
+        "input_boolean": ("off", {}),
+        "binary_sensor": ("off", {}),
+        "lock": ("locked", {}),
+        "cover": ("closed", {"current_position": 0}),
+        "fan": ("off", {"percentage": 0}),
+        "climate": ("heat", {"hvac_modes": ["off", "heat", "cool"], "temperature": 21.0, "current_temperature": 21.0}),
+        "media_player": ("idle", {"volume_level": 0.4, "is_volume_muted": False, "supported_features": 21309}),
+        "sun": ("above_horizon", {"elevation": 35.0}),
+        "weather": ("sunny", {"temperature": 22.0, "humidity": 55}),
+        "button": ("unknown", {}),
+        "scene": ("unknown", {}),
+        "script": ("off", {}),
+        "person": ("home", {}),
+        "select": ("Default", {"options": ["Default"]}),
+        "input_select": ("Default", {"options": ["Default"]}),
+    }
+    state, attrs = defaults.get(dom, ("unknown", {}))
+    merged = dict(attrs)
+    merged.setdefault("friendly_name", name)
+    return state, merged
+
+
 class Hub:
     """The fixed home: states, todo lists, every open connection. One lock for the home; a message is sent outside it."""
 
-    def __init__(self, hls=False, extra_resources=(), log=None):
+    def __init__(self, hls=False, extra_resources=(), log=None, dashboard_config=None, dashboard_slug=None,
+                 dashboard_title=None, extra_states=None, extra_themes=None, config_overrides=None):
         self.lock = threading.RLock()
         self.publish_lock = threading.Lock()   # held from commit to the end of its announce (lock order: lock, then this)
         self._ctx = 0
@@ -1747,6 +1847,27 @@ class Hub:
         for e, (state, attrs) in ENTITIES.items():
             self.states[e] = {"entity_id": e, "state": state, "attributes": json.loads(json.dumps(attrs)),
                               "last_changed": START, "last_updated": START, "context_id": self.context()}
+        if extra_states:
+            for e, (state, attrs) in extra_states.items():
+                a = copy.deepcopy(attrs)
+                a.setdefault("friendly_name", e.split(".", 1)[1].replace("_", " ").capitalize())
+                self.states[e] = {"entity_id": e, "state": state, "attributes": a,
+                                  "last_changed": START, "last_updated": START, "context_id": self.context()}
+        self.dashboard_config = copy.deepcopy(dashboard_config) if dashboard_config is not None else None
+        self.dashboard_slug = dashboard_slug or DASHBOARD
+        self.dashboard_title = dashboard_title or (
+            (self.dashboard_config.get("title") if isinstance(self.dashboard_config, dict) else None) or DASHBOARD_TITLE
+        )
+        if self.dashboard_config is not None:
+            for eid in sorted(extract_dashboard_entities(self.dashboard_config)):
+                if eid not in self.states:
+                    st, attrs = _stub_entity(eid)
+                    self.states[eid] = {"entity_id": eid, "state": st, "attributes": attrs,
+                                        "last_changed": START, "last_updated": START, "context_id": self.context()}
+        self.extra_themes = copy.deepcopy(extra_themes) if extra_themes else {}
+        self.config_overrides = dict(config_overrides or {})
+        self.private_snapshot = bool(extra_states is not None or dashboard_config is not None)
+        self.recorded_calls = []
         self.areas = {a: list(ids) for a, ids in AREAS.items()}
         self.todos = {e: [{"uid": u, "summary": s, "status": st, "due": None, "description": None} for u, s, st in items]
                       for e, items in TODOS.items()}
@@ -1755,9 +1876,109 @@ class Hub:
         self.conns = set()
         self.hls, self.extra_resources, self.log = hls, list(extra_resources), log
         self.unknown = set()
-        if hls:
+        if hls and "camera.studio_front" in self.states:
             self.states["camera.studio_front"]["attributes"]["supported_features"] = 2
         self._sync_todo_states()
+        self._initial_states = copy.deepcopy(self.states)
+
+    def config_payload(self):
+        c = config(self.hls)
+        for k, v in self.config_overrides.items():
+            if v is not None:
+                c[k] = v
+        return c
+
+    def panels_payload(self):
+        p = panels()
+        if self.dashboard_slug != DASHBOARD:
+            p[self.dashboard_slug] = {
+                "component_name": "lovelace", "icon": "mdi:view-dashboard", "title": self.dashboard_title,
+                "config": {"mode": "storage"}, "url_path": self.dashboard_slug, "require_admin": False,
+                "show_in_sidebar": True, "config_panel_domain": None,
+            }
+        return p
+
+    def dashboards_payload(self):
+        out = dashboards_list()
+        if self.dashboard_slug != DASHBOARD:
+            out.append({"id": self.dashboard_slug.replace("-", "_"), "url_path": self.dashboard_slug,
+                        "title": self.dashboard_title, "icon": "mdi:view-dashboard",
+                        "show_in_sidebar": True, "require_admin": False, "mode": "storage"})
+        return out
+
+    def themes_payload(self):
+        t = themes()
+        if self.extra_themes:
+            merged = dict(t["themes"])
+            merged.update(self.extra_themes)
+            t["themes"] = merged
+        return t
+
+    def lovelace_payload(self):
+        return copy.deepcopy(self.dashboard_config) if self.dashboard_config is not None else lovelace_config()
+
+    def view_paths(self):
+        if self.dashboard_config is None:
+            return list(VIEWS)
+        views = self.dashboard_config.get("views") if isinstance(self.dashboard_config, dict) else None
+        if not isinstance(views, list) or not views:
+            return ["0"]
+        return [str(v.get("path") if isinstance(v, dict) and v.get("path") is not None else i) for i, v in enumerate(views)]
+
+    def set_states(self, updates):
+        """Validate the full batch, then apply {entity_id, state?, attributes?} updates atomically."""
+        if not isinstance(updates, list):
+            raise ValueError("updates must be a list")
+        validated = []
+        for u in updates:
+            if not isinstance(u, dict):
+                raise ValueError("each update must be an object")
+            eid = u.get("entity_id")
+            if not isinstance(eid, str) or not _ENTITY_ID_RE.match(eid):
+                raise ValueError(f"invalid entity_id: {eid!r}")
+            attrs = u.get("attributes")
+            if attrs is not None and not isinstance(attrs, dict):
+                raise ValueError(f"attributes for {eid} must be an object")
+            validated.append((eid, u.get("state"), attrs))
+
+        changes = []
+        now = time.time()
+        with self.lock:
+            for eid, st_val, attrs in validated:
+                if eid not in self.states:
+                    st0, attrs0 = _stub_entity(eid)
+                    self.states[eid] = {"entity_id": eid, "state": st0, "attributes": attrs0,
+                                        "last_changed": now, "last_updated": now, "context_id": self.context()}
+                new_state = str(st_val) if st_val is not None else self.states[eid]["state"]
+                ch = self._apply(eid, new_state, attrs, now)
+                if ch:
+                    changes.append(ch)
+        if changes:
+            self.announce(changes, ())
+        return len(changes)
+
+    def reset_sim(self):
+        """Restore exact initial states/attributes/memory, remove added entities, and clear recorded service calls."""
+        changes = []
+        removed = []
+        now = time.time()
+        with self.lock:
+            self.recorded_calls.clear()
+            self.memory.clear()
+            for eid in [k for k in list(self.states) if k not in self._initial_states]:
+                removed.append((eid, self.state_object(self.states[eid])))
+                del self.states[eid]
+            for eid, orig in self._initial_states.items():
+                if eid not in self.states:
+                    self.states[eid] = copy.deepcopy(orig)
+                    changes.append({"entity_id": eid, "diff": {"+": self.compressed(self.states[eid])},
+                                    "old": None, "new": self.state_object(self.states[eid])})
+                else:
+                    ch = self._apply(eid, orig["state"], orig["attributes"], now, replace_attrs=True)
+                    if ch:
+                        changes.append(ch)
+        if changes or removed:
+            self.announce(changes, (), removed=removed)
 
     def context(self):
         with self.lock:
@@ -1781,12 +2002,13 @@ class Hub:
 
     # -- changing the home (all under the lock; the diffs go out after)
 
-    def _apply(self, entity_id, state, attrs, now):
+    def _apply(self, entity_id, state, attrs, now, replace_attrs=False):
         s = self.states[entity_id]
         old = self.state_object(s)
+        old_attrs = dict(s["attributes"])
         changed_state = state != s["state"]
-        merged = dict(s["attributes"], **(attrs or {}))
-        if not changed_state and merged == s["attributes"]:
+        merged = copy.deepcopy(attrs) if replace_attrs else dict(old_attrs, **(attrs or {}))
+        if not changed_state and merged == old_attrs:
             return None
         s["state"], s["attributes"] = state, merged
         s["last_updated"] = now
@@ -1796,7 +2018,11 @@ class Hub:
         diff = {"s": state, "a": merged, "c": s["context_id"], "lu": now}
         if changed_state:
             diff["lc"] = now
-        return {"entity_id": entity_id, "diff": {"+": diff}, "old": old, "new": self.state_object(s)}
+        entry_diff = {"+": diff}
+        removed_attrs = sorted(set(old_attrs) - set(merged))
+        if removed_attrs:
+            entry_diff["-"] = {"a": removed_attrs}
+        return {"entity_id": entity_id, "diff": entry_diff, "old": old, "new": self.state_object(s)}
 
     def dispatch(self, domain, svc, eid, data):
         fn = SERVICES.get(domain, {}).get(svc)
@@ -1860,6 +2086,10 @@ class Hub:
                 if ch:
                     self._pending.append(ch)
             changes, self._pending = self._pending, []
+            self.recorded_calls.append({
+                "domain": domain, "service": service, "entity_ids": list(entity_ids),
+                "data": copy.deepcopy(data), "ts": now,
+            })
             conns = list(self.conns)
             # Templates and conditions rendered now, from this commit's state: a later commit before the announce
             # must not make them report its state instead (and skip this one's).
@@ -1915,11 +2145,11 @@ class Hub:
             self.todos[eid] = [i for i in items if i["status"] != "completed"]
         return response
 
-    def announce(self, changes, todo_touched):
+    def announce(self, changes, todo_touched, removed=()):
         with self.lock:
             conns = list(self.conns)
         for c in conns:
-            c.changed(changes, todo_touched)
+            c.changed(changes, todo_touched, removed=removed)
 
     def close_all(self):
         with self.lock:
@@ -1978,7 +2208,7 @@ class Conn:
                 out[("c", mid)] = e
         return out
 
-    def changed(self, changes, todo_touched, rendered=None, todo_lists=None):
+    def changed(self, changes, todo_touched, rendered=None, todo_lists=None, removed=()):
         """What a service call changed: compressed diffs, state_changed events, templates and todo lists. [rendered]:
         the templates' and conditions' results at the commit (render_subs); without it they're rendered now."""
         rendered = rendered or {}
@@ -1986,14 +2216,24 @@ class Conn:
         try:
             for mid, wanted in list(self.entity_subs.items()):
                 diff = {c["entity_id"]: c["diff"] for c in changes if wanted is None or c["entity_id"] in wanted}
+                rem = [eid for eid, _ in removed if wanted is None or eid in wanted]
+                ev = {}
                 if diff:
-                    self.event(mid, {"c": diff})
+                    ev["c"] = diff
+                if rem:
+                    ev["r"] = rem
+                if ev:
+                    self.event(mid, ev)
             for mid, etype in list(self.event_subs.items()):
                 if etype in (None, "state_changed"):
                     for c in changes:
                         self.event(mid, {"event_type": "state_changed", "time_fired": _iso(time.time()), "origin": "LOCAL",
                                          "context": c["new"]["context"],
                                          "data": {"entity_id": c["entity_id"], "old_state": c["old"], "new_state": c["new"]}})
+                    for eid, old_state in removed:
+                        self.event(mid, {"event_type": "state_changed", "time_fired": _iso(time.time()), "origin": "LOCAL",
+                                         "context": {"id": self.hub.context(), "parent_id": None, "user_id": None},
+                                         "data": {"entity_id": eid, "old_state": old_state, "new_state": None}})
             for mid, sub in list(self.template_subs.items()):
                 self.push_template(mid, sub, at=rendered.get(("t", mid), _LIVE))
             for mid, sub in list(self.cond_subs.items()):
@@ -2238,10 +2478,10 @@ def _camera_stream(c, m):
 HANDLERS = {
     "supported_features": _const(None), "ping": lambda c, m: c.send({"id": m["id"], "type": "pong"}),
     "subscribe_entities": _sub_entities, "subscribe_events": _sub_events, "unsubscribe_events": _unsub,
-    "get_config": lambda c, m: c.result(m["id"], config(c.hub.hls)), "get_services": lambda c, m: c.result(m["id"], services_catalog()),
-    "get_panels": _const(panels),
+    "get_config": lambda c, m: c.result(m["id"], c.hub.config_payload()), "get_services": lambda c, m: c.result(m["id"], services_catalog()),
+    "get_panels": lambda c, m: c.result(m["id"], c.hub.panels_payload()),
     "get_states": lambda c, m: c.result(m["id"], [c.hub.state_object(s) for s in c.hub.states.values()]),
-    "auth/current_user": _const(USER), "frontend/get_themes": _const(themes),
+    "auth/current_user": _const(USER), "frontend/get_themes": lambda c, m: c.result(m["id"], c.hub.themes_payload()),
     "frontend/get_translations": lambda c, m: c.result(m["id"], {"resources": translations(m.get("category"))}),
     "frontend/get_icons": lambda c, m: c.result(m["id"], {"resources": icons(m.get("category"))}),
     "frontend/get_user_data": _const({"value": None}), "frontend/set_user_data": _const(None),
@@ -2265,7 +2505,7 @@ HANDLERS = {
         "preview_feature": m.get("preview_feature"), "domain": m.get("domain"), "enabled": False, "is_built_in": True,
         "feedback_url": None, "learn_more_url": None, "report_issue_url": None})),
     "auth/sign_path": lambda c, m: c.result(m["id"], {"path": f"{m.get('path', '')}{'&' if '?' in m.get('path', '') else '?'}authSig=vitro"}),
-    "lovelace/dashboards/list": _const(dashboards_list),
+    "lovelace/dashboards/list": lambda c, m: c.result(m["id"], c.hub.dashboards_payload()),
     "lovelace/resources": lambda c, m: c.result(m["id"], resources(c.hub.extra_resources)),
     "call_service": _call_service, "history/stream": _history_stream, "history/history_during_period": _history_period,
     "recorder/statistics_during_period": lambda c, m: c.result(m["id"], statistics(
@@ -2280,9 +2520,9 @@ HANDLERS = {
 
 
 def _lovelace_config(c, m):
-    if m.get("url_path") not in (None, DASHBOARD):
+    if m.get("url_path") not in (None, DASHBOARD, c.hub.dashboard_slug):
         return c.error(m["id"], "config_not_found", "No config found.")
-    c.result(m["id"], lovelace_config())
+    c.result(m["id"], c.hub.lovelace_payload())
 
 
 HANDLERS["lovelace/config"] = _lovelace_config
@@ -2419,15 +2659,57 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True          # the browser went away mid-file; nothing to say
 
+    _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+    def _is_loopback_host(self):
+        h = self.headers.get("Host")
+        if not h:
+            return True
+        return (urllib.parse.urlsplit("http://" + h.strip()).hostname or "").lower() in self._LOOPBACK
+
+    def _is_loopback_origin(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        p = urllib.parse.urlsplit(origin.strip())
+        return p.scheme in ("http", "https") and (p.hostname or "").lower() in self._LOOPBACK
+
+    def _restrict_loopback(self, path):
+        if not (self.hub.private_snapshot or path.startswith("/sim/")):
+            return True
+        if not self._is_loopback_host():
+            self.send_bytes(403, b"forbidden host", "text/plain")
+            return False
+        if not self._is_loopback_origin():
+            self.send_bytes(403, b"forbidden origin", "text/plain")
+            return False
+        return True
+
     def send_json(self, obj, code=200):
-        self.send_bytes(code, json.dumps(obj).encode(), "application/json", extra={"Access-Control-Allow-Origin": "*"})
+        extra = {}
+        if self.hub.private_snapshot or self.path.startswith("/sim/"):
+            origin = self.headers.get("Origin")
+            if origin and self._is_loopback_origin():
+                extra = {"Access-Control-Allow-Origin": origin, "Vary": "Origin"}
+        else:
+            extra = {"Access-Control-Allow-Origin": "*"}
+        self.send_bytes(code, json.dumps(obj).encode(), "application/json", extra=extra)
 
     def do_HEAD(self):
         self.do_GET()
 
     def do_OPTIONS(self):
+        if not self._restrict_loopback(urllib.parse.urlsplit(self.path).path):
+            return
         self.send_response(204)
-        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "authorization, content-type"),
+        if self.hub.private_snapshot or self.path.startswith("/sim/"):
+            origin = self.headers.get("Origin")
+            if origin and self._is_loopback_origin():
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
+        for k, v in (("Access-Control-Allow-Headers", "authorization, content-type"),
                      ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"), ("Content-Length", "0")):
             self.send_header(k, v)
         self.end_headers()
@@ -2435,6 +2717,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         path, q = url.path, urllib.parse.parse_qs(url.query)
+        if not self._restrict_loopback(path):
+            return
         if path == "/api/websocket":
             return self.websocket()
         if path == "/auth/authorize":
@@ -2456,7 +2740,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/" or path == "/api":
             return self.send_json({"message": "API running."})
         if path == "/api/config":
-            return self.send_json(config(self.hub.hls))
+            return self.send_json(self.hub.config_payload())
+        if path == "/sim/status":
+            with self.hub.lock:
+                if q.get("full", [""])[0] in ("1", "true"):
+                    return self.send_json({e: self.hub.state_object(s) for e, s in self.hub.states.items()})
+                return self.send_json({e: s["state"] for e, s in self.hub.states.items()})
+        if path == "/sim/calls":
+            with self.hub.lock:
+                return self.send_json({"calls": list(self.hub.recorded_calls)})
         if path == "/api/states":
             with self.hub.lock:
                 return self.send_json([self.hub.state_object(s) for s in self.hub.states.values()])
@@ -2508,6 +2800,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urllib.parse.urlsplit(self.path)
+        if not self._restrict_loopback(url.path):
+            return
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n) if n else b""
         if url.path == "/auth/token":
@@ -2518,6 +2812,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(200, json.dumps(tok).encode(), "application/json")
         if url.path == "/auth/revoke":
             return self.send_bytes(200, b"", "text/plain")
+        if url.path == "/sim/state":
+            try:
+                body = json.loads(raw or b"{}")
+                updates = body["updates"] if isinstance(body, dict) and isinstance(body.get("updates"), list) else [body]
+                changed = self.hub.set_states(updates)
+            except (ValueError, KeyError, TypeError) as e:
+                return self.send_json({"message": str(e)}, 400)
+            return self.send_json({"ok": True, "changed": changed})
+        if url.path == "/sim/reset":
+            self.hub.reset_sim()
+            return self.send_json({"ok": True})
         m = re.fullmatch(r"/api/services/([a-z_]+)/([a-z_]+)", url.path)
         if m:
             try:
@@ -2546,6 +2851,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def static(self, path):
         front = self.server.front
+        if not front:
+            return self.send_bytes(404, b"", "text/plain")
         full = os.path.realpath(os.path.join(front, path.lstrip("/")))
         if not full.startswith(front + os.sep) or not os.path.isfile(full):
             return self.send_bytes(404, b"", "text/plain")
@@ -2632,15 +2939,21 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def serve(port=8091, hls=False, local_dir=None, extra_resources=(), log_path=None):
+def serve(port=8091, hls=False, local_dir=None, extra_resources=(), log_path=None, dashboard_config=None,
+          dashboard_slug=None, dashboard_title=None, extra_states=None, extra_themes=None, config_overrides=None,
+          no_frontend=False):
     """The server, bound to 127.0.0.1 (port 0: any free port; read it from `srv.server_address`). `srv.hub` is the home."""
-    front = os.path.realpath(hafrontend.root())
+    front = None if no_frontend else os.path.realpath(hafrontend.root())
     srv = Server(("127.0.0.1", port), Handler)
     srv.calendar_clock = time.time
     srv.front = front
-    srv.index = render_index(front, None)
+    srv.index = b"<!doctype html><title>Vitro Sim (no frontend)</title>" if front is None else render_index(front, None)
     srv.local_dir = local_dir
-    srv.hub = Hub(hls, extra_resources, open(log_path, "a") if log_path else None)
+    srv.hub = Hub(
+        hls, extra_resources, open(log_path, "a") if log_path else None,
+        dashboard_config=dashboard_config, dashboard_slug=dashboard_slug, dashboard_title=dashboard_title,
+        extra_states=extra_states, extra_themes=extra_themes, config_overrides=config_overrides,
+    )
     return srv
 
 
@@ -2741,14 +3054,45 @@ def main():
     ap.add_argument("--local-dir", help="serve this folder at /local/ too (a HACS bundle, say)")
     ap.add_argument("--resource", action="append", default=[], help="add a Lovelace resource URL (repeatable)")
     ap.add_argument("--log", help="append every websocket command to this file (JSON lines)")
+    ap.add_argument("--dashboard", help="serve a custom Lovelace dashboard YAML or JSON file instead of the showcase")
+    ap.add_argument("--slug", help="URL slug for --dashboard (defaults to its filename stem)")
+    ap.add_argument("--states", help="load an exported HA entity states JSON snapshot into the in-memory home")
+    ap.add_argument("--theme", help="load a Home Assistant theme YAML or JSON file into the simulator")
+    ap.add_argument("--lang", help="override HA language (e.g. es, en)")
+    ap.add_argument("--tz", help="override HA time_zone (e.g. Europe/Madrid)")
+    ap.add_argument("--location", help="override HA location_name")
+    ap.add_argument("--no-frontend", action="store_true", help="skip fetching/serving the Lovelace JS frontend (API/WS only)")
     ap.add_argument("--avd-relay", type=int, metavar="PORT",
                     help="under WSL, relay Windows' 127.0.0.1:PORT here, for an emulator Windows started (its host alias, PORT)")
     a = ap.parse_args()
-    srv = serve(a.port, a.hls, a.local_dir, a.resource, a.log)
+    dash_cfg = load_structured(a.dashboard) if a.dashboard else None
+    dash_slug = a.slug or (re.sub(r"[^a-z0-9_-]+", "-", os.path.splitext(os.path.basename(a.dashboard))[0].lower()).strip("-")
+                           if a.dashboard else None)
+    extra_states = load_states_snapshot(a.states) if a.states else None
+    extra_themes = load_structured(a.theme) if a.theme else None
+    overrides = {k: v for k, v in (("language", a.lang), ("time_zone", a.tz), ("location_name", a.location)) if v}
+    extra_kw = {}
+    if dash_cfg is not None:
+        extra_kw["dashboard_config"] = dash_cfg
+    if dash_slug is not None:
+        extra_kw["dashboard_slug"] = dash_slug
+    if extra_states is not None:
+        extra_kw["extra_states"] = extra_states
+    if extra_themes is not None:
+        extra_kw["extra_themes"] = extra_themes
+    if overrides:
+        extra_kw["config_overrides"] = overrides
+    if a.no_frontend:
+        extra_kw["no_frontend"] = True
+    srv = serve(a.port, a.hls, a.local_dir, a.resource, a.log, **extra_kw)
     base = f"http://127.0.0.1:{srv.server_address[1]}"
-    print(f"Vitro showcase Home Assistant {HA_VERSION}, frontend {hafrontend.VERSION}, on {base}", flush=True)
-    for view in VIEWS:
-        print(f"  {base}/{DASHBOARD}/{view}", flush=True)
+    front_ver = "none" if a.no_frontend else hafrontend.VERSION
+    print(f"Vitro showcase Home Assistant {HA_VERSION}, frontend {front_ver}, on {base}", flush=True)
+    hub = getattr(srv, "hub", None)
+    slug = hub.dashboard_slug if hub else DASHBOARD
+    views = hub.view_paths() if hub else VIEWS
+    for view in views:
+        print(f"  {base}/{slug}/{view}", flush=True)
 
     def relay():
         if not a.avd_relay:

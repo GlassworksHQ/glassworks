@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.icons
 
 import android.os.SystemClock
+import dev.glassworks.engine.vitro.data.HaStartPage
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.io.FilterInputStream
 import java.io.IOException
@@ -47,7 +48,7 @@ internal class IconSetFiles(
     /** The scripts' addresses: the resources first, those that name themselves an icon set before the others. */
     fun scripts(): List<String> {
         val start = "$base/"
-        val page = read(start) { imports(it) }.orEmpty()
+        val page = read(start) { HaStartPage.imports(it, base) }.orEmpty()
         if (start in failed) throw Stopped(Why.UNANSWERED)
         return (resources + page).mapNotNull(::address).distinct().sortedByDescending { "icon" in it.substringAfterLast('/').lowercase() }
     }
@@ -152,15 +153,5 @@ internal class IconSetFiles(
         /** Another one in tests. */
         @Volatile var clock: () -> Long = SystemClock::elapsedRealtime
         private const val MAX_REDIRECTS = 3
-        private const val MAX_PAGE = 1 shl 20
-        private const val IMPORT = "import(\""
-
-        /** What HA's start page imports (`index.html.template`): `import("/hacsfiles/…")`. */
-        fun imports(page: Reader): List<String> {
-            val text = CharArray(MAX_PAGE)
-            var length = 0
-            while (length < text.size) length += page.read(text, length, text.size - length).takeIf { it > 0 } ?: break
-            return String(text, 0, length).split(IMPORT).drop(1).mapNotNull { it.substringBefore('"', "").takeIf { url -> url.length in 1..500 && '\n' !in url } }
-        }
     }
 }

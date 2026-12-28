@@ -219,6 +219,12 @@ class PanelDevice(
 
     /** The node name it announces, or null before it has started. The Manage page allows it as a Host header (`<name>.local`). */
     val nodeName: String? get() = if (::identity.isInitialized) identity.name else null
+
+    /** Exactly the identity and port of the API server being advertised. */
+    internal fun advertised(address: String): dev.glassworks.auth.PanelFlow.Panel? = synchronized(lifecycle) {
+        val live = server?.takeUnless { stopped } ?: return null
+        dev.glassworks.auth.PanelFlow.Panel(address, live.localPort, identity.macAddress, identity.friendlyName)
+    }
     private lateinit var entities: List<ApiEntity>
     private lateinit var coreEntities: List<ApiEntity>
     private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)
@@ -258,7 +264,7 @@ class PanelDevice(
     private val screenListener: () -> Unit = { exec.execute { server?.publishStates() } }
     /** The master volume changed (here, on the Sound page, or by the volume keys): Home Assistant hears it. runCatching: after [stop]. */
     private val volumeListener: () -> Unit = { runCatching { exec.execute { applyVolume(); server?.publishStates() } } }
-    private val authListener: (Boolean) -> Unit = { exec.execute { server?.publishStates() } }
+    private val authListener: (Boolean) -> Unit = { exec.execute { checkDashboards(); server?.publishStates() } }
     private val dashboardsListener: (List<Dashboard>) -> Unit = { exec.execute { checkDashboards() } }
 
     /** Whether the device sits on a dock; none on a frame that never docks ([Dock.NO]). Started and stopped on the main thread. */
@@ -273,11 +279,11 @@ class PanelDevice(
     // "Dashboard" select (docs/onboarding.md step 5): built from [appliedDashboards]; a changed
     // option list rebuilds the entity set (debounced, like the wall base) so HA re-lists it.
     @Volatile private var appliedDashboards: List<Dashboard> = emptyList()
+    private var dashboardsSignIn: Long = HaAuth.signInGeneration
     private lateinit var dashboardRebuild: StableChange<List<String>>
 
     fun start() {
         exec.execute { startInternal() }
-        Chimes.prepare()
     }
 
     fun stop() {
@@ -364,7 +370,7 @@ class PanelDevice(
         }
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
-        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
+        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) startPane(pane) } }
         // Shards after the panes, each guarded like one; their entities join the list once they've started.
         if (shards.isNotEmpty()) {
             shards.forEachPane("start") { shard -> unlessStopped { shard.start() } }
@@ -502,16 +508,22 @@ class PanelDevice(
      * same options only updates the option → url_path mapping.
      */
     private fun checkDashboards() {
-        val list = Dashboards.latest ?: appliedDashboards
+        val gen = HaAuth.signInGeneration
+        if (gen != dashboardsSignIn) {
+            dashboardsSignIn = gen
+            appliedDashboards = emptyList()
+        }
+        val latest = Dashboards.latest
+        val list = latest ?: appliedDashboards
         val wanted = dashboardOptions(list)
         val now = android.os.SystemClock.elapsedRealtime()
         if (wanted == dashboardRebuild.applied()) {
-            if (list != appliedDashboards) adoptDashboards(list)
+            if (list != appliedDashboards) adoptDashboards(list, persist = latest != null && gen == HaAuth.signInGeneration)
             dashboardRebuild.offer(wanted, now)
             return
         }
         val due = dashboardRebuild.offer(wanted, now) ?: return
-        adoptDashboards(list)
+        adoptDashboards(list, persist = latest != null && gen == HaAuth.signInGeneration)
         dashboardRebuild.markApplied(due, now)
         EspHomeLog.i("Dashboard options changed (${due.size}); rebuilding the entity list")
         rebuildEntities()
@@ -523,9 +535,9 @@ class PanelDevice(
         server?.setEntities(entities)
     }
 
-    private fun adoptDashboards(list: List<Dashboard>) {
+    private fun adoptDashboards(list: List<Dashboard>, persist: Boolean) {
         appliedDashboards = list
-        prefs.dashboardsJson = DashboardOptions.toJson(list)
+        if (persist) prefs.dashboardsJson = DashboardOptions.toJson(list)
     }
 
     /**
@@ -617,6 +629,13 @@ class PanelDevice(
         server?.publishStates()
     }
 
+    private fun startPane(pane: Pane) {
+        // Begin preparing both sounds before Assist can hear its first wake word. It also sets every timer.
+        if (switches[pane.id]?.voiceAssistant == true) Chimes.prepare()
+        pane.start()
+        started += pane.id
+    }
+
     private fun isOn(pane: Pane) = switches[pane.id]?.on != false
 
     /** The voice assistant's features for Home Assistant: none while its pane ([PaneSwitch.voiceAssistant]) is off, or has no switch because it can't run here. */
@@ -634,7 +653,7 @@ class PanelDevice(
             if (on == (pane.id in started)) continue
             if (on) {
                 // Recorded only once start() returned: a pane that failed to start is tried again on the next change.
-                if (!unlessStopped { listOf(pane).forEachPane("start") { it.start(); started += pane.id } }) return changed
+                if (!unlessStopped { listOf(pane).forEachPane("start") { startPane(it) } }) return changed
             } else {
                 started -= pane.id
                 listOf(pane).forEachPane("stop") { it.stop() }

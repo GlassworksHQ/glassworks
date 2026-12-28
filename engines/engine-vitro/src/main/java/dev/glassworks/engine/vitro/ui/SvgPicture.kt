@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.util.Log
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
@@ -85,11 +84,14 @@ internal object SvgPicture {
     @Volatile private var off = false
 
     /** Tests: a new session's watchdog state. */
-    internal fun resetForTests() {
+    internal fun resetForTests(turnedOff: Boolean = false) {
         abandoned.set(0)
-        off = false
+        off = turnedOff
         queueRetries = QUEUE_RETRIES
     }
+
+    /** Tests: draws the watchdog left running that haven't finished yet. */
+    internal fun abandonedCountForTests(): Int = abandoned.get()
 
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
     fun looksLikeSvg(bytes: ByteArray, length: Int = bytes.size): Boolean =
@@ -116,7 +118,7 @@ internal object SvgPicture {
      * null; the job does the same for one AndroidSVG fails to parse. Null too when it's no SVG at all.
      */
     fun prepare(
-        url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean,
+        url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean, box: PictureBox? = null,
         needsFrontend: (String, String) -> Unit,
     ): (() -> Bitmap?)? {
         val seen = looksLikeSvg(bytes, length)
@@ -134,7 +136,9 @@ internal object SvgPicture {
         }
         val markup = bytes.copyOf(length)
         return {
-            render(markup, markup.size, maxDim, checked.width, checked.height)
+            // No memory for it at its card's size: at the usual one, as a photo.
+            val sized = box?.let { try { render(markup, markup.size, maxDim, checked.width, checked.height, it) } catch (_: OutOfMemoryError) { null } }
+            sized ?: render(markup, markup.size, maxDim, checked.width, checked.height)
                 ?: null.also { fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
         }
     }
@@ -156,7 +160,7 @@ internal object SvgPicture {
      * gave up on that finishes late delivers nothing.
      */
     private class Job(
-        val url: String, val draw: () -> Bitmap?, val finish: (Bitmap?) -> Unit, val needsFrontend: (String, String) -> Unit,
+        val draw: () -> Bitmap?, val finish: (Bitmap?) -> Unit, val refused: (String) -> Unit,
     ) : Runnable {
         val attempt = AtomicInteger(1)
 
@@ -172,7 +176,7 @@ internal object SvgPicture {
         /** Settles it with no picture, its view to HA's frontend for [reason]. */
         fun fallBackNow(reason: String) {
             if (!settle()) return
-            fallBack(url, reason, needsFrontend)
+            refused(reason)
             finish(null)
         }
 
@@ -214,7 +218,7 @@ internal object SvgPicture {
                 }
                 else -> {
                     val reason = if (failed is StackOverflowError) "a draw that overflowed AndroidSVG's stack" else "a draw that failed twice"
-                    fallBack(url, reason, needsFrontend)
+                    refused(reason)
                     finish(null)
                 }
             }
@@ -227,7 +231,11 @@ internal object SvgPicture {
      * view goes to HA's frontend ([BUSY]) rather than leaving it blank.
      */
     fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, needsFrontend: (String, String) -> Unit) =
-        submit(Job(url, draw, finish, needsFrontend), 0)
+        submit(Job(draw, finish) { reason -> fallBack(url, reason, needsFrontend) }, 0)
+
+    /** An inline draw uses the same watchdog. Its caller knows the picture's short key and sign-in generation. */
+    fun drawInline(draw: () -> Bitmap?, refused: (String) -> Unit, finish: (Bitmap?) -> Unit) =
+        submit(Job({ beforeRenderForTests?.invoke(); draw() }, finish, refused), 0)
 
     private fun submit(job: Job, attempt: Int) {
         try {
@@ -254,7 +262,7 @@ internal object SvgPicture {
             off = true
             Log.w(TAG, "$left SVG draws haven't finished: SVG pictures go to HA's frontend for the rest of the session")
         }
-        fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
+        job.refused("a draw that took more than $timeout ms")
         job.finish(null)
         synchronized(replacing) {
             if (svgThread === runningOn) {
@@ -274,6 +282,20 @@ internal object SvgPicture {
         if (SvgFallback.record(url, reason)) needsFrontend(url, reason)
     }
 
+    /** Pixel dimensions [render] rasterizes an SVG of aspect [ratio] at for [maxDim] and [box] (honoring [PictureBox.maxPixels]). */
+    internal fun targetSize(ratio: Float, maxDim: Int, box: PictureBox?): Pair<Int, Int> {
+        box?.drawn(ratio)?.let { return it }
+        var bw = if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
+        var bh = if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val maxPx = box?.maxPixels ?: 0
+        if (maxPx > 0 && bw.toLong() * bh > maxPx) {
+            val fit = kotlin.math.sqrt(maxPx.toDouble() / (bw.toLong() * bh))
+            bw = (bw * fit).toInt().coerceAtLeast(1)
+            bh = (bh * fit).toInt().coerceAtLeast(1)
+        }
+        return bw to bh
+    }
+
     /** [render] with the root's own size read from the markup ([SvgCheck]): tests. */
     fun render(bytes: ByteArray, length: Int, maxDim: Int): Bitmap? {
         val checked = SvgCheck.check(bytes, length, Long.MAX_VALUE)
@@ -284,11 +306,12 @@ internal object SvgPicture {
      * [bytes] (its first [length], the same bytes [SvgCheck] read) drawn as HA's `img` shows it at full width: at its own
      * shape (its width and height, where the root gives them: [rootWidth], [rootHeight]; else its viewBox's; else CSS's
      * default object size, 300 x 150), [maxDim] px on its long edge, scaled to that size whatever size the root names.
+     * With a [box], at the size it's shown at there ([PictureBox.drawn]) instead, its px stretched as the browser stretches them.
      * Null when AndroidSVG can't parse it (an Exception); an Error is the caller's ([Job]).
      */
     // AndroidSVG throws assorted runtime exceptions on markup it can't parse or draw; each means "can't read it".
     @Suppress("TooGenericExceptionCaught")
-    fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean): Bitmap? = try {
+    fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean, box: PictureBox? = null): Bitmap? = try {
         beforeRenderForTests?.invoke()
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
         SVG.setInternalEntitiesEnabled(false)
@@ -318,8 +341,8 @@ internal object SvgPicture {
         }
         svg.setDocumentWidth("100%")
         svg.setDocumentHeight("100%")
-        val bw = if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
-        val bh = if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val (bw, bh) = targetSize(ratio, maxDim, box)
+        val port = if (box?.drawn(ratio) == null) bh.toFloat() else bw / ratio
         val natW = when {
             w > 0f -> w
             h > 0f -> h * ratio
@@ -332,8 +355,9 @@ internal object SvgPicture {
             else -> DEFAULT_HEIGHT
         }
         Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
-            svg.renderToCanvas(Canvas(it), RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), bh.toFloat()))
-            VitroImageCache.recordDrawn(it)
+            svg.renderToCanvas(SvgTextCanvas(it, SvgTextCanvas.starts(String(bytes, 0, length, Charsets.UTF_8))).apply { scale(1f, bh / port) }, RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), port))
+            PictureColors.lookThrough(it)
+            VitroImageCache.recordDrawn(it, ratio)
             VitroImageCache.recordNaturalSize(it, Math.round(natW).coerceAtLeast(1), Math.round(natH).coerceAtLeast(1))
         }
     } catch (e: Exception) {

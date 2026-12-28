@@ -28,10 +28,11 @@ class IntercomPackageTest {
             val libs = shard.nativeLibraries(abi).map { it.path.substringAfterLast('/') }.sorted()
             assertEquals(abi, listOf("libbaresip.so", "libintercom.so", "libre.so"), libs)
         }
-        // The S1 (armeabi-v7a, Android 10) and an Android 8 tablet (arm64) can install it.
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 29, abi = "armeabi-v7a")))
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 26, abi = "arm64-v8a")))
-        // A panel whose ABI has no baresip can't.
-        assertNotNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 34, abi = "riscv64")))
+        // The S1 (armeabi-v7a, Android 10) and an Android 8 tablet (arm64) on SDK apiVersion 2 can install it.
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 29, abi = "armeabi-v7a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 26, abi = "arm64-v8a")))
+        // Older panels on SDK apiVersion 1 or an ABI without baresip can't.
+        assertNotNull(shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 29, abi = "armeabi-v7a")))
+        assertNotNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 34, abi = "riscv64")))
     }
 }

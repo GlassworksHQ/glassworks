@@ -130,11 +130,26 @@ class GroupSpeakersDialogTest {
     }
 
     /** Device px at 1.5, as Home Assistant's dialog has them on an emulator: the "▸" comes from a font that reaches further. */
-    @Test fun aLineWithAnArrowIsAsTallAsHomeAssistants() {
+    @Test @Config(sdk = [27, 34]) fun aLineWithAnArrowIsAsTallAsHomeAssistants() {
         val rows = open().rows
         assertEquals(28, rows.getValue("media_player.kitchen").place.height)
         assertEquals("Bathroom ▸ Move", rows.getValue("media_player.bath").place.text.toString())
         assertEquals(30, rows.getValue("media_player.bath").place.height)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-384dpi")
+    fun theSpaceBetweenSpeakersDoesNotLoseTheFractionAtEachRow() {
+        val rows = open().rows.values.toList()
+        val dp = activity.resources.displayMetrics.density
+        val list = rows.first().parent as ViewGroup
+        val above = (list.layoutParams as ViewGroup.MarginLayoutParams).topMargin
+        // 68 px before the divider, 24 px above the first name and 16 px between rows.
+        var space = above
+        for ((index, row) in rows.withIndex()) {
+            space += row.paddingTop
+            assertEquals(Math.round((92 + 16 * index) * dp) - Math.round(68 * dp), space)
+            space += row.paddingBottom
+        }
     }
 
     /** 681.5 px from the top is 682 on Home Assistant's page: Android's center would be 681. */

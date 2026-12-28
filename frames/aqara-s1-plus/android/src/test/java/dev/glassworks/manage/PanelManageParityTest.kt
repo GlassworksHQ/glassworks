@@ -27,6 +27,7 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.s1.frame.TimeZoneDefinition
 import dev.glassworks.radio.ui.RadioViewWords
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PaneFixtures
 import dev.glassworks.settings.S1Settings
@@ -60,6 +61,9 @@ class PanelManageParityTest {
      * mode only (the coordinator); RadioTwinTest checks every mode both ways with the same list.
      */
     private fun viewOwn(section: String, text: String): Boolean = section == "radio" && RadioViewWords.own(panes.coordinator, text)
+
+    /** What only the Manage page says, to a screen reader: the themes' lamps, each with its name, stand in place of their heading (#4449). */
+    private fun manageOwn(section: String, word: String): Boolean = section == CoreSettings.APPEARANCE && word == CoreSettings.THEME_TITLE
 
     /** Walk native twins too. A stable form key can differ from the label on the panel. */
     private fun walk(items: List<SettingsItem>, prefix: String = "", f: (SettingsItem, String) -> Unit) = walkTwins(items, prefix) { i, k, _ -> f(i, k) }
@@ -142,8 +146,9 @@ class PanelManageParityTest {
             proxyTwin.containsAll(listOf("Listening for Home Assistant", "Connections", "of 3", "Listen only", "Listen and connect")))
     }
 
-    /** #269: with no base mounted, the wall base page's "what a base adds" is on both too. */
+    /** #269: with no base mounted, the wall base page's "what a base adds" is on both too. With a theme picked, so are its light and dark. */
     @Test fun withoutAWallBaseToo() {
+        KioskPrefs(app).overlayTheme = "aurora/light"
         val natives = parity(listOf(panes.wallBase(attached = false)))
         assertTrue(natives.toString(), "wall-base" in natives)
     }
@@ -186,8 +191,14 @@ class PanelManageParityTest {
                 assertTrue("${sec.id}: its on/off on the page", page.contains("name=\"key\" value=\"${SettingsChange.MASTER}\""))
             }
             walkTwins(sec.items) { item, key, inTwin ->
+                // A switch that has nothing to do now (Home Assistant's own colors bring their own light and dark) is on neither.
+                if (item is SettingsItem.Switch && !item.shown()) {
+                    assertTrue("${sec.id}: the panel hides \"${item.title}\"", item.title !in shownTexts(o))
+                    assertTrue("${sec.id}: the Manage page hides \"${item.title}\"", !page.contains(esc(item.title)))
+                    return@walkTwins
+                }
                 for (w in words(item)) {
-                    if (!(inTwin && twinOwn(sec.id, w))) assertTrue("${sec.id}: the panel shows \"$w\"", onPanel(w))
+                    if (!(inTwin && twinOwn(sec.id, w)) && !manageOwn(sec.id, w)) assertTrue("${sec.id}: the panel shows \"$w\"", onPanel(w))
                     assertTrue("${sec.id}: the Manage page shows \"$w\"", page.contains(esc(w)))
                 }
                 if (item is SettingsItem.Native) natives += sec.id

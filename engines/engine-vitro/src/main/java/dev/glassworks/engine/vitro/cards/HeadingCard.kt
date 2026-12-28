@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
@@ -317,7 +318,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     private var rowView: View? = null
 
     /** ha-heading-badge's text, and an icon with no color of its own: `var(--ha-heading-badge-text-color, var(--secondary-text-color))`, as this card has them (#4408). */
-    private val badgeColor: Int
+    private var badgeColor: Int
 
     /**
      * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
@@ -351,6 +352,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     init {
+        if (ctx.scope.ownColors) ctx.scope.colors?.hasHaCard = true
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop {
             unsubs.forEach { runCatching { it() } }
@@ -362,7 +364,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
-        val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
+        val vars = ctx.styleVars()
         val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars, ctx.theme)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
@@ -382,19 +384,19 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
         val own = if (isSubtitle) "ha-heading-card-subtitle" else "ha-heading-card-title"
-        fun colorVar(name: String): Int? = (cardModVar(config.raw, vars, name) ?: ctx.cardVars[name])
+        fun colorVar(name: String): Int? = if (ctx.scope.colors != null) ctx.componentInk(name) else (cardModVar(config.raw, vars, name) ?: vars[name])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
             ?: ctx.cssVarColor(name)
-        val textColor = ctx.cssVarColor("$own-color") ?: colorVar(textVar)
+        val textColor = ctx.componentInk("$own-color") ?: colorVar(textVar)
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
         badgeColor = colorVar("ha-heading-badge-text-color") ?: colorVar("secondary-text-color") ?: ctx.theme.secondaryTextColor
 
         // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size, a subtitle's 1.2, unless a theme
         // sets the line too.
-        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else 16f
+        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else ctx.pageSize(PageSize.L)
         val lineRatio = if (isSubtitle) 1.2f else 1.6f
         val lineCss = ctx.cssVarLine("$own-line-height", sizeCss)
-        val weight = ctx.cssVar("$own-font-weight")?.let(ThemeResolver::parseFontWeight) ?: if (isSubtitle) Inter.MEDIUM else Inter.REGULAR
+        val weight = ctx.cssVar("$own-font-weight")?.let(ThemeResolver::parseFontWeight) ?: if (isSubtitle) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -464,6 +466,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             content.contentDescription = heading
             VitroAccess.role(content, A11yRole.BUTTON)
             content.setGuardedClickListener { ctx.performAction(headingAction, null) }
+        }
+        ctx.onColors(content) {
+            val ink = ctx.componentInk("$own-color") ?: if (isSubtitle) ctx.secondaryInk else ctx.primaryInk
+            hView.setTextColor(ink)
+            for (i in 0 until content.childCount) (content.getChildAt(i) as? MdiIconView)?.tintColor = ink
+            badgeColor = ctx.componentInk("ha-heading-badge-text-color") ?: ctx.secondaryInk
         }
         val conditional = ArrayList<Pair<Int, View>>()
         for (i in 0 until badgeConfigs.length()) {
@@ -575,10 +583,13 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             item.contentDescription = name
             ctx.showRelativeOr(state, s, HaStateDisplay.of(s, content, ctx.now(), ctx.haConfig(), dashUnavailable = true, name = name).text, ticking)
         }
-        bind {
-            render(ctx.store[eid])
-            ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } }
+        ctx.onColors(state) {
+            state.setTextColor(badgeColor)
+            val s = ctx.store[eid]
+            if (s != null || !ctx.store.isMissing(eid)) icon.tintColor = s?.let(::iconColor) ?: badgeColor
         }
+        render(ctx.store[eid])
+        bind { ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } } }
         refreshers += { render(ctx.store[eid]) }
         return item
     }
@@ -620,7 +631,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             item.addView(MdiIconView(ctx.context).apply { setIcon(it, color ?: ctx.theme.primaryTextColor) }, LayoutParams(ctx.px(16f), ctx.px(16f)))
         }
         text?.let {
-            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 // The button badge's text takes the page's direction too (#3027).
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it
@@ -647,8 +658,9 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // Bound in the constructor, before attachment: the badges are drawn again, with the current state.
-        if (unsubs.isEmpty()) binders.forEach { unsubs += it() } else refreshers.forEach { it() }
+        if (unsubs.isEmpty()) binders.forEach { unsubs += it() }
+        // Subscriptions don't replay changes to badge values or visibility while the card was detached.
+        refreshers.forEach { it() }
         if (checkTimed != null) {
             timedTick.setPaused(!isShown)
             runTimed()

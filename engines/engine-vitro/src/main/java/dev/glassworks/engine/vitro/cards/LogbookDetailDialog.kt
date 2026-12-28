@@ -63,7 +63,6 @@ internal class LogbookDetailDialog(
             d.setContentView(v)
             d.setOnCancelListener { close() }
             d.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(MATCH_PARENT, MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -75,7 +74,7 @@ internal class LogbookDetailDialog(
             // The action's name is asked for with the rest, so its line seldom reads "light.turn_on" first.
             if (entry.contextEventType == "call_service") entry.contextDomain?.let(::nameActions)
             render()
-            d.show()
+            d.showPanelDialog(ctx.context)
             OpenWindows.add(OpenWindows.Window(ctx.context, dialog = d, close = ::gone))
             v.playEnter()
         }

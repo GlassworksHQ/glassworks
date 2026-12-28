@@ -14,8 +14,10 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { shadowKind } from "./vitroCssShadow";
 import { cssPaint } from "./vitroCssPaint";
-import { confirmationNotes } from "./vitroNativeOptions";
+import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
+import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes, gridNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -32,6 +34,12 @@ describe("mixed colors", () => {
   ).cases;
   const names = new Set<string>(published.nativeOptions.defs.cssNamedOpaque.values);
 
+  it("rejects inherited JavaScript keys as color spaces", () => {
+    for (const space of ["constructor", "__proto__"]) {
+      expect(cssPaint(`color-mix(in ${space}, #fff, #000)`, "mix", names)).toBe(false);
+    }
+  });
+
   it("are read where the engine reads them", () => {
     expect(mixes.length).toBeGreaterThan(350);
     for (const { css, vitro = true } of mixes) expect(cssPaint(css, "mix", names), css).toBe(vitro);
@@ -44,6 +52,17 @@ describe("mixed colors", () => {
   });
 });
 
+describe("a box-shadow", () => {
+  const { cases }: { cases: { css: string; kind: string }[] } = JSON.parse(
+    readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/box-shadow-cases.json"), "utf8"),
+  );
+
+  it("is read, left to a browser or dropped where the engine does", () => {
+    expect(cases.length).toBeGreaterThan(60);
+    for (const { css, kind } of cases) expect(shadowKind(css), css).toBe(kind);
+  });
+});
+
 function pythonSet(name: string): string[] {
   const body = python.match(new RegExp(`^${name} = \\{([\\s\\S]*?)\\}`, "m"))?.[1];
   if (!body) throw new Error(`${name} not found in audit_vitro_dashboard.py`);
@@ -51,6 +70,11 @@ function pythonSet(name: string): string[] {
 }
 
 describe("the published compatibility manifest", () => {
+  it("requires the closing parenthesis of a Kotlin set initializer", () => {
+    expect(kotlinSet("TEST", 'val TEST = setOf("x")')).toEqual(["x"]);
+    expect(() => kotlinSet("TEST", 'val TEST = setOf("x"')).toThrow(/initializer/);
+  });
+
   it("is what the checker uses", () => {
     expect(VITRO_COMPAT).toEqual(published);
     expect(published.version).toBe("0.0.3");
@@ -63,7 +87,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toHaveLength(69);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
-    expect(published.nativeHacsTypes).toHaveLength(33);
+    expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -309,6 +333,13 @@ describe("auditDashboard with JSON", () => {
       { view: "a", path: "a/section[0]/card[2]", type: "map", reasons: ["Home Assistant's frontend draws this view: the built-in `map` card"] },
     ]);
     expect(r.warnings).toEqual(["a/section[0]/card[3]: no `type`, so Vitro draws it as an entities card"]);
+  });
+
+  it("does not give a dashboard with no usable views a native score", () => {
+    for (const views of [[], [null], ["oops", false]]) {
+      expect(auditDashboard(JSON.stringify({ views }))).toMatchObject({ ok: false, isFullyNative: false });
+    }
+    expect(auditDashboard(JSON.stringify({ views: [null, { title: "Empty" }] })).views).toHaveLength(1);
   });
 
   it("reads the lovelace/config websocket response and storage files", () => {
@@ -580,6 +611,16 @@ describe("parseYaml", () => {
     });
   });
 
+  it("preserves relative indentation and the actual line breaks at the end of a block", () => {
+    expect(parseYaml("a: |2\n    x\n")).toEqual({ a: "  x\n" });
+    expect(parseYaml("- a: |+2\n      x\n\n")).toEqual([{ a: "  x\n\n" }]);
+    expect(parseYaml("a: |+\n  x\n")).toEqual({ a: "x\n" });
+    expect(parseYaml("a: |+\n  x")).toEqual({ a: "x" });
+    expect(parseYaml("a: >+\n\n")).toEqual({ a: "\n" });
+    expect(parseYaml("a: |2-\n    x\n  y\nb: z\n")).toEqual({ a: "  x\ny", b: "z" });
+    expect(() => parseYaml("a: |0\n  x\n")).toThrow();
+  });
+
   it("keeps # inside quotes and URLs, and strips real comments", () => {
     expect(parseYaml("a: 'x # y'\nb: http://h/#frag\nc: v # gone\nd: \"q\" # gone\n")).toEqual({
       a: "x # y",
@@ -658,6 +699,15 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(r.isFullyNative).toBe(true);
   });
 
+  it("counts a generated card only once when a malformed explicit entry is skipped", () => {
+    const audit = auditDashboard(JSON.stringify({ views: [{ cards: [{
+      type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      entities: [null], filter: { include: [{ domain: "sensor", options: { type: "custom:apexcharts-card" } }] },
+    }] }] }));
+    expect(audit.triggers.map((t) => t.path)).toEqual(["view_0/card[0].generated"]);
+    expect(audit.totals.tier3).toBe(1);
+  });
+
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
     const island = auditDashboard(
       JSON.stringify({ views: [{ cards: [{ type: "custom:auto-entities", card: { type: "custom:apexcharts-card" } }] }] }),
@@ -697,6 +747,36 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+    expect(literals(python, "GRID_QUERY_NOTE")).toBe(GRID_QUERY_NOTE);
+    expect(literals(python, "GRID_GAP_NOTE")).toBe(GRID_GAP_NOTE);
+  });
+
+  it("notes a layout-card grid that one of its queries sends to Home Assistant", () => {
+    const audit = (view: object) => auditDashboard(JSON.stringify({ views: [view] }));
+    const config = (columns: string) => ({
+      layout: { "grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"', mediaquery: { "(max-width: 800px)": { "grid-template-areas": columns } } },
+      cards: [{ type: "markdown", content: "Hi", view_layout: { "grid-area": "b" } }],
+    });
+    const grid = (columns: string) => audit({ type: "custom:grid-layout", ...config(columns) });
+    const card = (columns: string) => audit({ cards: [{ type: "vertical-stack", cards: [{ type: "custom:layout-card", layout_type: "grid", ...config(columns) }] }] });
+    expect(card('"a a"').triggers).toEqual([]);
+    expect(card('"a a"').warnings).toEqual([`view_0/card[0].vertical-stack[0]: ${GRID_QUERY_NOTE}`]);
+    expect(card('"b a"').warnings).toEqual([]);
+    const generated = (columns: string) => audit({ cards: [{ type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      filter: { include: [{ domain: "light", options: { type: "custom:layout-card", layout_type: "grid", ...config(columns) } }] } }] });
+    expect(generated('"a a"').triggers).toEqual([]);
+    expect(generated('"a a"').warnings).toEqual([`view_0/card[0].generated: ${GRID_QUERY_NOTE}`, `view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(generated('"b a"').warnings).toEqual([`view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(grid('"a a"').triggers).toEqual([]);
+    expect(grid('"a a"').warnings).toContain(`view_0: ${GRID_QUERY_NOTE}`);
+    expect(grid('"b a"').warnings.join()).not.toContain(GRID_QUERY_NOTE);
+  });
+
+  it("notes a layout-card grid whose gap is a variable", () => {
+    const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
+    expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px" })).toEqual([]);
   });
 
   it("says what a native card with an icon of another set is native on, as the engine's report does", () => {
@@ -872,10 +952,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("says that a named theme's other card-mod styles aren't drawn", () => {
-    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "button", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
     expect(warnings({}, {})).toEqual([]);
     expect(warnings({}, { theme: "default" })).toEqual([]);
     expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({}, { type: "tile", theme: "Glass" }), "a tile takes no theme").toEqual([]);
     expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
   });
 
@@ -943,11 +1024,17 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(50% + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(25% + 2pt)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: 0 0 calc(2px + 1em) red, inset 0 0 1vw red", true],
     ];
     for (const [card, css, noted] of cases) {
       const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
@@ -1038,7 +1125,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { border: 2px dashed #fff }"), "only solid borders");
     island(mushroom("ha-card { height: 120px }"), "height");
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
-    island(mushroom("ha-card { box-shadow: inset 0 0 4px #000 }"), "inset");
+    native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
+    native(mushroom("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"));
+    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)"])
+      island(mushroom(`ha-card { box-shadow: ${css} }`), "only a browser reads");
+    // One no browser takes is dropped: it costs nobody a native card.
+    for (const css of ["0 2 4px red", "0 0 4px nocolor", "0 0 -4px red"]) native(mushroom(`ha-card { box-shadow: ${css} }`));
     island(mushroom("ha-card { color: red }"), "`color: red` isn't supported here");
     island(mushroom("ha-card::before { content: '' }"), "pseudo-element");
     island(mushroom("ha-card { pointer-events: none }"), "pointer-events");
@@ -1101,16 +1193,16 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend(icon({ color: "hsla(0, 100%, 50% / 50%)" }), "elements[0].style.color");
     frontend(icon({ transform: "scale(2, 1) rotate(45deg)" }), "elements[0].style.transform");
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
-    frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
+    frontend({ type: "markdown", content: "<ha-alert><video></video></ha-alert>" }, "`<video>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
     for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
       for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
-        frontend({ type: "markdown", content }, "Markdown alerts");
+        native({ type: "markdown", content });
       }
     }
     for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
-      frontend({ type: "markdown", content }, "Markdown alerts");
+      native({ type: "markdown", content });
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {
@@ -1390,5 +1482,103 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       "font-weight",
     );
     island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
+
+  it("sends Horizon Card --hc-* card_mod overrides and null defaults to the island", () => {
+    native({ type: "custom:horizon-card" });
+    native({ type: "custom:horizon-card", language: "sv" });
+    native({ type: "custom:horizon-card", language: null });
+    island({ type: "custom:horizon-card", moon: null }, "`moon`");
+    island({ type: "custom:horizon-card", now: null }, "`now`");
+    island({ type: "custom:horizon-card", title: null }, "`title`");
+    island({ type: "custom:horizon-card", time_zone: null }, "`time_zone`");
+    island(
+      { type: "custom:horizon-card", card_mod: { style: "ha-card { --hc-card-padding: 0; --hc-day-color: red; }" } },
+      "--hc-card-padding",
+    );
+  });
+
+  it("matches CSS var() case-insensitively and ignores strings, comments, and url() payloads", () => {
+    expect(hasCssVar("VAR(--accent)")).toBe(true);
+    expect(hasCssVar("Var(--accent, red)")).toBe(true);
+    expect(hasCssVar("my-var(--accent)")).toBe(false);
+    expect(hasCssVar('url("var(--bg)")')).toBe(false);
+    expect(hasCssVar("url(var(--bg))")).toBe(false);
+    expect(hasCssVar("/* var(--bg) */ red")).toBe(false);
+    expect(hasCssVar("url(/local/a(1.png); color: VAR(--x)")).toBe(true);
+    expect(cssVarNames("VAR(--Foo, Var(--bar))")).toEqual(["Foo", "bar"]);
+    expect(cssVarNames("var(--my\\.color, red)")).toEqual(["my.color"]);
+    const escaped = "var(--a\\,b, red)";
+    const close = findCssVarClose(escaped, 4);
+    const comma = findCssVarComma(escaped, 4, close);
+    expect(close).toBe(escaped.length - 1);
+    expect(comma).toBe(escaped.indexOf(", red"));
+    expect(cssCustomPropertyName(escaped, 4, comma)).toBe("a,b");
+
+    // Escaped quotes/parens, backslash+CRLF in strings & hex escapes, and Unicode >= U+0080 identifiers
+    const escapedQuote = "var(--a\\'b, red)";
+    expect(findCssVarClose(escapedQuote, 4)).toBe(escapedQuote.length - 1);
+    expect(cssCustomPropertyName(escapedQuote, 4, findCssVarComma(escapedQuote, 4, escapedQuote.length - 1))).toBe("a'b");
+    const crlfQuoted = '"hello\\\r\nvar(--x)"';
+    expect(hasCssVar(crlfQuoted)).toBe(false);
+    expect(cssVarNames(`${crlfQuoted} var(--after)`)).toEqual(["after"]);
+    expect(cssCustomPropertyName("--a\\62\r\nc")).toBe("abc");
+    expect(cssCustomPropertyName("--a\\62\nc")).toBe("abc");
+    expect(cssCustomPropertyName("--a\u1680b")).toBe("a\u1680b");
+    expect(cssCustomPropertyName("--a\u00a0b")).toBe("a\u00a0b");
+
+    // mini-graph-card: uppercase/mixed-case var() and case-sensitive custom property matching
+    const miniReasons = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers.flatMap((t) => t.reasons);
+    };
+    for (const c of ["VAR(--p1-color)", "Var(--x, red)", "VAR( --x , Var(--y, #fff) )", "rgb(VAR(--rgb-x))", "rgba(Var(--rgb-x), 0.5)", "VAR(--my\\2d color)"]) {
+      expect(miniReasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
+    }
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--x, notacolor)" })).toEqual([
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
+    ]);
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--foo)", card_mod: { style: "ha-card { --\\66 oo: red; }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--Mine)", card_mod: { style: "ha-card { --mine: red }" } })).toEqual([]);
+
+    // card_mod: url("var(--bg)") isn't treated as a var() call, while VAR(--bg) is
+    const urlCardMod = auditDashboard(
+      JSON.stringify({
+        views: [{ cards: [{ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: 'ha-card { background: url("var(--bg)"); }' } }] }],
+      }),
+    );
+    expect(urlCardMod.triggers).toHaveLength(1);
+    expect(urlCardMod.triggers[0].reasons.join()).toContain("background images");
+    native({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: "ha-card { background: VAR(--bg); }" } });
+
+    // analog clock face background: url("var(--bg)") still triggers, VAR(--bg) stays native
+    const clockUrl = auditDashboard(
+      JSON.stringify({
+        views: [{ cards: [{ type: "clock", clock_style: "analog", card_mod: { style: 'ha-card { --ha-clock-card-analog-face-background: url("var(--bg)"); }' } }] }],
+      }),
+    );
+    expect(clockUrl.triggers).toHaveLength(1);
+    native({ type: "clock", clock_style: "analog", card_mod: { style: "ha-card { --ha-clock-card-analog-face-background: VAR(--bg); }" } });
+
+    // custom:button-card: url("var(--bg)") on icon still triggers, VAR(--c) stays native
+    island(
+      { type: "custom:button-card", entity: "light.a", styles: { icon: [{ background: 'url("var(--bg)")' }] } },
+      "background",
+    );
+    native({ type: "custom:button-card", entity: "light.a", styles: { card: [{ color: "VAR(--my-color)" }] } });
+
+    // cssPaint / box-shadow / layout-card grid-gap with uppercase VAR(
+    expect(cssPaint("rgba(VAR(--rgb-x), 0.5)", "color", new Set())).toBe(true);
+    expect(shadowKind("0 2px 4px VAR(--shadow-color)")).toBe("read");
+    expect(shadowKind("0px 2px 6px red /* var( */")).toBe("read");
+    expect(shadowKind("0 2px 4px my-var(--shadow-color)")).toBe("invalid");
+    expect(gridNotes(VITRO_COMPAT.nativeOptions as never, { "grid-gap": "VAR(--g)" }, [])).toEqual([GRID_GAP_NOTE]);
+    expect(gridNotes(VITRO_COMPAT.nativeOptions as never, { "grid-gap": 'url("var(--g)")' }, [])).toEqual([]);
   });
 });

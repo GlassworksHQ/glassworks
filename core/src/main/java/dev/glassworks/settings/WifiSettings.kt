@@ -13,6 +13,7 @@ import dev.glassworks.net.WifiChange.State
 import dev.glassworks.net.WifiChange.Why
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.keyed
+import dev.glassworks.platform.WifiLink
 
 /**
  * The Network page's Wi-Fi row (#660), the same on the panel's menu and the Manage page: the network the panel is on, a
@@ -56,6 +57,10 @@ object WifiSettings {
     fun items(change: WifiChange?, connected: () -> Boolean, setup: (() -> Unit)?): List<SettingsItem> =
         listOfNotNull(item(change, connected, hideOfflineAction = setup != null), setupRow(connected, setup), change?.let(::saved))
 
+    /** The page's [rows] with the signal over its lamp ([NetworkLamp]), read again while the page is open. Without rows there's no page. */
+    fun withSignal(rows: List<SettingsItem>, connected: () -> Boolean, wired: () -> Boolean, link: () -> WifiLink?): List<SettingsItem> =
+        if (rows.isEmpty()) rows else LampRows(LampSays { NetworkLamp.say(wired(), link(), connected()) }, rows)
+
     /** While offline on the panel itself: opens the Wi-Fi setup screen (behind the settings PIN when one is set). */
     private fun setupRow(connected: () -> Boolean, setup: (() -> Unit)?): SettingsItem.Action? {
         if (setup == null || connected()) return null
@@ -69,7 +74,7 @@ object WifiSettings {
         }.keyed(SETUP)
     }
 
-    /** The saved networks the panel isn't on, each with Forget, which asks first; the Manage page also asks for the panel's code. */
+    /** The saved networks the panel isn't on, each with Forget, which asks first (and asks offline code sessions for a panel code). */
     private fun saved(change: WifiChange): SettingsItem? {
         val names = runCatching { change.saved() }.getOrDefault(emptyList()).ifEmpty { return null }
         val current = change.current()?.name ?: return null

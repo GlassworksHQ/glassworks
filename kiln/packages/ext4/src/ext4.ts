@@ -753,7 +753,6 @@ export class Ext4 {
       await this.setExtents(n, [], 0);
     }
     n.size = data.length; n.links = 1; n.sectors = (count + tree + (n.fileAcl ? 1 : 0)) * (this.blockSize / 512);
-    if (data.length >= 2 ** 31 && !(this.roCompat & RoCompat.LargeFile)) throw new Error('a file over 2 GiB needs large_file');
     await this.putInode(n);
     await this.addEntry(dir, name, n.ino, FileType.Reg);
     return n.ino;
@@ -778,6 +777,7 @@ export class Ext4 {
    * block for the directory entry.
    */
   private blocksFor(bytes: number): number {
+    if (bytes >= 2 ** 31 && !(this.roCompat & RoCompat.LargeFile)) throw new Error('a file of 2 GiB or more needs large_file');
     return Math.ceil(bytes / this.blockSize) + 3;
   }
 

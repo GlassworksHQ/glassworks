@@ -234,3 +234,17 @@ data class PictureElement(
     val yPx: Float = Float.NaN,
     val offsets: ElementOffsets = ElementOffsets.NONE,
 )
+
+internal object PictureElementsCardSpec : CardSpec(
+    type = "picture-elements",
+    build = { PictureElementsCardView(ctx, card) },
+    masonry = MasonrySize.Static { 4 },
+    fullHeight = true,
+    configError = {
+        when {
+            !hasImage(raw, ::truthy) -> "Image required"
+            raw.opt("elements") !is JSONArray -> "Elements required"
+            else -> null
+        }
+    },
+)

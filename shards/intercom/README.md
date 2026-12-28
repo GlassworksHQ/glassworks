@@ -1,4 +1,34 @@
-# Intercom
+<p align="center">
+  <a href="https://www.glassworks.dev/shards/intercom">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-shard-intercom-on-dark.svg">
+      <img alt="Intercom, a Glassworks shard" src="https://www.glassworks.dev/brand/banner-shard-intercom-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Intercom</h1>
+
+<p align="center">
+  <b>Voice and video calls between panels and SIP door stations</b>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/shards">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-shard-on-dark.svg">
+      <img alt="Glassworks Shard" src="https://www.glassworks.dev/brand/badge-shard-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="../../LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-license-mit-on-dark.svg">
+      <img alt="License: MIT" src="https://www.glassworks.dev/brand/badge-license-mit-on-light.svg" height="30">
+    </picture>
+  </a>
+</p>
+
+---
 
 **Beta.** The Intercom shard turns your Glassworks panel into an intercom. Panels call each other out of the box, with
 no server to set up, and with a SIP account a panel also rings when your door station calls. You answer on the
@@ -35,6 +65,7 @@ the panel's ESPHome device.
   - **Call**: `idle`, `ringing`, `calling` or `in_call`.
   - **Last caller**: the name or SIP user of whoever called last.
   - **Ring**: an event each time someone calls, for automations (turn on the porch light, send a notification).
+  - **Call action**: an optional event when someone taps the extra button on a door call.
   - **Intercom peer** (a diagnostic): how other panels find this one through Home Assistant. Leave it on.
   - Actions `esphome.<panel>_shard_intercom_call` (with `target`: another panel's name like `Kitchen`, an extension
     like `101`, or a SIP address like `sip:door@192.0.2.20`), `esphome.<panel>_shard_intercom_answer` and
@@ -105,6 +136,57 @@ directly. Give the panel its own account on the phone system the door station us
 button to call that account. If your door station has its own SIP server for indoor stations, use it as the panel's
 server.
 
+#### Add an action to a door call
+
+You can put a button such as **Open door** on the call card. Choose what the button does in Home Assistant.
+
+1. In **Settings › Intercom › Home Assistant button**, enter the **SIP caller**. Use the door station’s SIP
+   username or extension, for example `8001`. The panel signs in with its own, different account. Clear the
+   caller to remove the button.
+2. Set **Button label** to the words you want on the call card. It defaults to **Open door**. Under **Show button**,
+   choose whether to show it while ringing, after answering, or both.
+3. In Home Assistant, choose the panel’s **Call action** event entity and the
+   [Event received](https://www.home-assistant.io/triggers/event.received/) trigger with event type `press`.
+   Choose what to do, for example **Button: Press** on the door release. For a first test, use a harmless
+   action such as switching on a light.
+
+The button appears only on incoming SIP calls from that extension. Other panels and outgoing calls never show it.
+**One tap sends the event immediately.** The button pauses for two seconds to catch double taps. Pressing it
+doesn’t answer or hang up. **Action requested** means you asked Home Assistant to act. It can’t tell you the lock moved.
+
+Use the **Call action** event for this, never **Ring**. A ring happens before anyone taps the screen. The caller filter
+controls where the button appears. SIP caller ID can be spoofed, so verify who’s there. The panel sends
+no unlock code and keeps no pending request for Home Assistant to replay when it reconnects.
+
+For example, these are the trigger and actions for a panel named Hallway. Replace the three entity IDs with
+the ones on your devices. The checks run inside the actions so a manual **Run actions** cannot open the door.
+They also skip old events and a restored state when the panel reconnects.
+
+```yaml
+triggers:
+  - trigger: event.received
+    target:
+      entity_id: event.hallway_call_action
+    options:
+      event_type: [press]
+actions:
+  - condition: template
+    value_template: >-
+      {{ trigger is defined and trigger.entity_id is defined
+         and trigger.from_state is defined and trigger.from_state is not none
+         and trigger.from_state.state != 'unavailable'
+         and trigger.to_state is defined and trigger.to_state is not none
+         and trigger.to_state.attributes.get('event_type') == 'press'
+         and is_state(trigger.entity_id, trigger.to_state.state)
+         and 0 <= as_timestamp(now()) - as_timestamp(trigger.to_state.state, 0) < 3 }}
+  - condition: state
+    entity_id: sensor.hallway_call
+    state: [ringing, in_call]
+  - action: button.press
+    target:
+      entity_id: button.front_door_release
+```
+
 #### With Asterisk or FreePBX
 
 Add an extension for the panel (in FreePBX, a PJSIP extension) and use its number and secret as the panel's SIP
@@ -117,6 +199,8 @@ PBX are on different networks, turn on NAT support for the extension (in Asteris
 - Audio codecs: Opus and G.711 (µ-law and A-law). Every door station speaks G.711. G.722 isn't supported yet.
 - For video, set the door station to H.264 Baseline or Constrained Baseline, packetization mode 1 or 0.
   The panel offers level 3.1 (up to 720p at 30 fps) and uses Android's decoder. The door station picks the rate.
+  Some stations, including the [Dahua VTO2211G-P](../../docs/research/intercom-door-video.md), send fragmented
+  video without announcing any H.264 format parameters. The panel accepts those fragments too.
   A call without a compatible video offer has sound only.
 - The panel sends its camera at up to 720p and 15 fps (about 1.4 Mbit/s), or no more than 640×480 to a door station that
   asks for less, with Android's encoder. A door station without a screen says it takes no video, and then there's no

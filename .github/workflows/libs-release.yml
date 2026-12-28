@@ -1,15 +1,17 @@
-# Publishes one library to Maven Central from its tag (docs/releasing.md "Libraries", #153):
+# Publishes one library (from its tag) or a batch of libraries (from workflow_dispatch on main) to Maven Central
+# (docs/releasing.md "Libraries", #153):
 #   git tag libs/esphome-api/v0.1.0 && git push origin libs/esphome-api/v0.1.0
-# The tag names the library (libs/<name>) and its version, which must equal `version` in
-# libs/<name>/gradle.properties and have a section in libs/<name>/CHANGELOG.md. The job runs that
-# library's tests, checks its files (tools/release/check-lib-artifact.sh), signs and uploads it to the
-# Central Portal as dev.glassworks:<name>, and makes a GitHub release with the changelog section.
+#   gh workflow run libs-release.yml --ref main -f libraries="esphome-api zip-listing shard-format shard-check shard-sdk shard-sdk-testing shard-studio shard-gradle-plugin"
+#
+# In batch mode, every listed library is built, tested, checked, signed and uploaded in ONE Gradle invocation so
+# Vanniktech's MavenCentralBuildService zips them into a single Central Portal deployment (1 release quota instead of N,
+# and no waiting between internal dependencies). Each library gets its own GitHub release (`libs/<name>/v<version>`).
 #
 # MANUAL_PUBLISH (below) is on while the first releases go out: the upload stops at a validated
 # deployment, someone publishes it in the Portal (https://central.sonatype.com/publishing/deployments),
-# and the GitHub release stays a draft until then. A Central release can never be deleted.
+# and the GitHub release(s) stay draft until then. A Central release can never be deleted.
 #
-# Secrets of the `maven-central` environment, which deploys only from libs/*/v* tags:
+# Secrets of the `maven-central` environment (which admits `libs/*/v*` tags, and `main` for batch runs):
 # MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD (a Portal user token), SIGNING_IN_MEMORY_KEY (ASCII-armoured
 # private key), SIGNING_IN_MEMORY_KEY_PASSWORD, SIGNING_IN_MEMORY_KEY_ID (last 8 hex of the fingerprint).
 # release.yml runs only from its button (workflow_dispatch), so these never start an app release. Every action
@@ -19,6 +21,11 @@ name: Library release
 on:
   push:
     tags: ['libs/*/v*']
+  workflow_dispatch:
+    inputs:
+      libraries:
+        description: "Space- or comma-separated libraries under libs/ to bundle into one Maven Central deployment (from main)"
+        required: true
 
 permissions:
   contents: read
@@ -36,7 +43,7 @@ jobs:
     timeout-minutes: 100   # tests and build, then up to 60 minutes of the Portal's validation
     environment: maven-central
     permissions:
-      contents: write   # the GitHub release
+      contents: write   # the GitHub release(s)
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -52,20 +59,64 @@ jobs:
             *) echo "::error::MANUAL_PUBLISH is '$MANUAL_PUBLISH': set it to exactly 'true' or 'false'"; exit 1 ;;
           esac
 
-      - name: Library and version from the tag
-        id: tag
+      # Batch runs start from the button on main and only by an admin, as release.yml checks.
+      - name: Only admins on main for batch runs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.triggering_actor }}
         run: |
-          if ! [[ "$GITHUB_REF_NAME" =~ ^libs/([a-z0-9-]+)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
-            echo "::error::tag $GITHUB_REF_NAME is not libs/<name>/vMAJOR.MINOR.PATCH"; exit 1
+          [ "$GITHUB_REF" = "refs/heads/main" ] ||
+            { echo "::error::batch library releases must run on main (got $GITHUB_REF)"; exit 1; }
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" --jq .permission)
+          [ "$role" = admin ] ||
+            { echo "::error::$ACTOR is '$role', not admin: only admins may run a batch library release"; exit 1; }
+
+      - name: Libraries and versions
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_LIBS: ${{ inputs.libraries }}
+        run: |
+          libs=()
+          pairs=()
+          if [ "$EVENT" = "push" ]; then
+            if ! [[ "$GITHUB_REF_NAME" =~ ^libs/([a-z0-9-]+)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+              echo "::error::tag $GITHUB_REF_NAME is not libs/<name>/vMAJOR.MINOR.PATCH"; exit 1
+            fi
+            name=${BASH_REMATCH[1]} version=${BASH_REMATCH[2]}
+            grep -q 'id("com.vanniktech.maven.publish")' "libs/$name/build.gradle.kts" 2>/dev/null ||
+              { echo "::error::libs/$name is not a published library (no com.vanniktech.maven.publish in its build file)"; exit 1; }
+            have=$(sed -n 's/^version=//p' "libs/$name/gradle.properties")
+            [ "$have" = "$version" ] ||
+              { echo "::error::the tag says $version, libs/$name/gradle.properties says version=$have"; exit 1; }
+            libs=("$name")
+            pairs=("$name:$version")
+          else
+            raw=$(printf '%s' "$INPUT_LIBS" | tr ',' ' ')
+            declare -A seen=()
+            for name in $raw; do
+              [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] ||
+                { echo "::error::'$name' is not a valid library name"; exit 1; }
+              [ -z "${seen[$name]+x}" ] ||
+                { echo "::error::'$name' is listed twice"; exit 1; }
+              seen[$name]=1
+              grep -q 'id("com.vanniktech.maven.publish")' "libs/$name/build.gradle.kts" 2>/dev/null ||
+                { echo "::error::libs/$name is not a published library (no com.vanniktech.maven.publish in its build file)"; exit 1; }
+              version=$(sed -n 's/^version=//p' "libs/$name/gradle.properties")
+              [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+                { echo "::error::libs/$name/gradle.properties has version='$version', not MAJOR.MINOR.PATCH"; exit 1; }
+              if git rev-parse -q --verify "refs/tags/libs/$name/v$version" >/dev/null; then
+                echo "::error::tag libs/$name/v$version already exists: bump version in libs/$name/gradle.properties first"; exit 1
+              fi
+              libs+=("$name")
+              pairs+=("$name:$version")
+            done
+            [ "${#libs[@]}" -gt 0 ] || { echo "::error::no libraries specified"; exit 1; }
           fi
-          name=${BASH_REMATCH[1]} version=${BASH_REMATCH[2]}
-          grep -q 'id("com.vanniktech.maven.publish")' "libs/$name/build.gradle.kts" 2>/dev/null ||
-            { echo "::error::libs/$name is not a published library (no com.vanniktech.maven.publish in its build file)"; exit 1; }
-          have=$(sed -n 's/^version=//p' "libs/$name/gradle.properties")
-          [ "$have" = "$version" ] ||
-            { echo "::error::the tag says $version, libs/$name/gradle.properties says version=$have"; exit 1; }
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "libs=${libs[*]}" >> "$GITHUB_OUTPUT"
+          echo "pairs=${pairs[*]}" >> "$GITHUB_OUTPUT"
+          echo "Publishing: ${pairs[*]}"
 
       - name: Only commits on main
         run: |
@@ -73,16 +124,20 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main ||
             { echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not on main: refusing to publish it"; exit 1; }
 
-      - name: Release notes from the library's CHANGELOG.md
+      - name: Release notes from each library's CHANGELOG.md
         env:
-          NAME: ${{ steps.tag.outputs.name }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          PAIRS: ${{ steps.plan.outputs.pairs }}
         run: |
-          {
-            printf 'Maven Central: `dev.glassworks:%s:%s`\n\n' "$NAME" "$VERSION"
-            tools/release/changelog-section.sh "$VERSION" "libs/$NAME/CHANGELOG.md"
-          } > "$RUNNER_TEMP/notes.md"
-          cat "$RUNNER_TEMP/notes.md"
+          mkdir -p "$RUNNER_TEMP/notes"
+          for pair in $PAIRS; do
+            name=${pair%%:*} version=${pair#*:}
+            {
+              printf 'Maven Central: `dev.glassworks:%s:%s`\n\n' "$name" "$version"
+              tools/release/changelog-section.sh "$version" "libs/$name/CHANGELOG.md"
+            } > "$RUNNER_TEMP/notes/$name.md"
+            echo "=== $name $version ==="
+            cat "$RUNNER_TEMP/notes/$name.md"
+          done
 
       - name: Secrets are there
         env:
@@ -108,58 +163,85 @@ jobs:
 
       - name: Tests
         env:
-          NAME: ${{ steps.tag.outputs.name }}
-        run: ./gradlew --no-daemon ":$NAME:test"
+          LIBS: ${{ steps.plan.outputs.libs }}
+        run: |
+          tasks=()
+          for name in $LIBS; do tasks+=(":$name:test"); done
+          ./gradlew --no-daemon "${tasks[@]}"
 
       - name: Check the files (unsigned, in mavenLocal)
         env:
-          NAME: ${{ steps.tag.outputs.name }}
+          LIBS: ${{ steps.plan.outputs.libs }}
         run: |
-          ./gradlew --no-daemon ":$NAME:publishToMavenLocal"
-          tools/release/check-lib-artifact.sh "$NAME"
+          tasks=()
+          for name in $LIBS; do tasks+=(":$name:publishToMavenLocal"); done
+          ./gradlew --no-daemon "${tasks[@]}"
+          for name in $LIBS; do
+            tools/release/check-lib-artifact.sh "$name"
+          done
 
-      # Every dev.glassworks library this one reaches, directly or through another, must be released as the artifact
-      # it was built against: tagged at its version, with nothing in its sources, API dump, build file,
-      # gradle.properties or consumer rules changed since (shard-sdk on an esphome-api that moved on since its last
-      # release would reach users with the old one).
-      - name: Its dev.glassworks dependencies are the released code
+      # Every dev.glassworks library reached by each artifact must either be in this same batch or already released
+      # as the exact artifact it was built against.
+      - name: Its dev.glassworks dependencies are the released code (or in this batch)
         env:
-          NAME: ${{ steps.tag.outputs.name }}
-          VERSION: ${{ steps.tag.outputs.version }}
-        run: python3 tools/release/check-lib-deps.py "$HOME/.m2/repository/dev/glassworks/$NAME/$VERSION/$NAME-$VERSION.pom"
-
-      # A dev.glassworks dependency must already be on Central, at the version this POM names: release
-      # esphome-api before esphome-api-android.
-      - name: Its dev.glassworks dependencies are on Maven Central
-        env:
-          NAME: ${{ steps.tag.outputs.name }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          LIBS: ${{ steps.plan.outputs.libs }}
+          PAIRS: ${{ steps.plan.outputs.pairs }}
         run: |
-          pom="$HOME/.m2/repository/dev/glassworks/$NAME/$VERSION/$NAME-$VERSION.pom"
-          python3 - "$pom" <<'PY'
-          import sys, urllib.error, urllib.request, xml.etree.ElementTree as ET
+          read -r -a batch <<<"$LIBS"
+          for pair in $PAIRS; do
+            name=${pair%%:*} version=${pair#*:}
+            python3 tools/release/check-lib-deps.py \
+              "$HOME/.m2/repository/dev/glassworks/$name/$version/$name-$version.pom" \
+              --in-batch "${batch[@]}"
+          done
+
+      # Any dev.glassworks dependency not in this batch must already be on Maven Central, and no artifact in this
+      # batch may already be on Maven Central at this version.
+      - name: External dev.glassworks dependencies are on Maven Central (and batch versions are new)
+        env:
+          LIBS: ${{ steps.plan.outputs.libs }}
+          PAIRS: ${{ steps.plan.outputs.pairs }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, urllib.error, urllib.request, xml.etree.ElementTree as ET
           ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
-          missing = []
-          for d in ET.parse(sys.argv[1]).getroot().iterfind('m:dependencies/m:dependency', ns):
-              g, a, v = (d.findtext(f'm:{k}', namespaces=ns) for k in ('groupId', 'artifactId', 'version'))
-              if g != 'dev.glassworks':
-                  continue
-              url = f'https://repo1.maven.org/maven2/dev/glassworks/{a}/{v}/{a}-{v}.pom'
+          batch = set(os.environ['LIBS'].split())
+          pairs = [p.split(':', 1) for p in os.environ['PAIRS'].split()]
+          m2 = os.path.expanduser('~/.m2/repository')
+          missing, exists = [], []
+          checked = set()
+          for name, version in pairs:
+              self_url = f'https://repo1.maven.org/maven2/dev/glassworks/{name}/{version}/{name}-{version}.pom'
               try:
-                  urllib.request.urlopen(urllib.request.Request(url, method='HEAD'))
-                  print(f'{g}:{a}:{v} is on Maven Central')
-              except urllib.error.HTTPError:
-                  missing.append(f'{g}:{a}:{v}')
+                  urllib.request.urlopen(urllib.request.Request(self_url, method='HEAD'))
+                  exists.append(f'dev.glassworks:{name}:{version}')
+              except urllib.error.HTTPError as e:
+                  if e.code != 404:
+                      raise
+              pom = f'{m2}/dev/glassworks/{name}/{version}/{name}-{version}.pom'
+              for d in ET.parse(pom).getroot().iterfind('m:dependencies/m:dependency', ns):
+                  g, a, v = (d.findtext(f'm:{k}', namespaces=ns) for k in ('groupId', 'artifactId', 'version'))
+                  if g != 'dev.glassworks' or a in batch or (a, v) in checked:
+                      continue
+                  checked.add((a, v))
+                  url = f'https://repo1.maven.org/maven2/dev/glassworks/{a}/{v}/{a}-{v}.pom'
+                  try:
+                      urllib.request.urlopen(urllib.request.Request(url, method='HEAD'))
+                      print(f'{g}:{a}:{v} is on Maven Central')
+                  except urllib.error.HTTPError:
+                      missing.append(f'{g}:{a}:{v}')
+          if exists:
+              sys.exit(f'::error::already on Maven Central: {", ".join(exists)}. Bump version first.')
           if missing:
-              sys.exit(f'::error::not on Maven Central yet: {", ".join(missing)}. Release it first.')
+              sys.exit(f'::error::not on Maven Central yet: {", ".join(missing)}. Release it first (or include it in this batch).')
           PY
 
-      # Signs (the key is set, so the root build.gradle.kts signs) and uploads. With MANUAL_PUBLISH off, the
-      # plugin also publishes the deployment and waits for the Portal's validation.
+      # Signs (the key is set, so the root build.gradle.kts signs) and uploads ALL libraries in one Gradle run so
+      # MavenCentralBuildService bundles them into a single Central Portal deployment.
       - name: Sign and upload to Maven Central
         id: upload
         env:
-          NAME: ${{ steps.tag.outputs.name }}
+          LIBS: ${{ steps.plan.outputs.libs }}
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
@@ -168,10 +250,12 @@ jobs:
         run: |
           set -o pipefail   # a step without `shell:` runs bash -e only; keep Gradle's failure through tee
           if [ "$MANUAL_PUBLISH" = true ]; then task=publishToMavenCentral; else task=publishAndReleaseToMavenCentral; fi
-          ./gradlew --no-daemon ":$NAME:$task" | tee "$RUNNER_TEMP/upload.log"
-          id=$(sed -n 's/.*Uploaded bundle to Central Portal as .*, deployment id: \([0-9a-f-]*\).*/\1/p' "$RUNNER_TEMP/upload.log")
-          [ -n "$id" ] || { echo "::error::no deployment id in the upload's output"; exit 1; }
-          echo "deployment=$id" >> "$GITHUB_OUTPUT"
+          tasks=()
+          for name in $LIBS; do tasks+=(":$name:$task"); done
+          ./gradlew --no-daemon "${tasks[@]}" | tee "$RUNNER_TEMP/upload.log"
+          mapfile -t ids < <(sed -n 's/.*Uploaded bundle to Central Portal as .*, deployment id: \([0-9a-f-]*\).*/\1/p' "$RUNNER_TEMP/upload.log" | sort -u)
+          [ "${#ids[@]}" -eq 1 ] || { echo "::error::expected 1 deployment id in upload output, found ${#ids[@]}: ${ids[*]}"; exit 1; }
+          echo "deployment=${ids[0]}" >> "$GITHUB_OUTPUT"
 
       # The plugin (0.37.0) validates only deployments it publishes itself. A manual one is checked here, so
       # no draft release is made for a deployment the Portal rejects.
@@ -201,17 +285,25 @@ jobs:
           sys.exit('::error::the Portal did not validate the deployment within 60 minutes. The bundle is uploaded: see docs/releasing.md "If the validation wait times out"')
           PY
 
-      - name: GitHub release
+      - name: GitHub release(s)
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: ${{ steps.tag.outputs.name }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          EVENT: ${{ github.event_name }}
+          PAIRS: ${{ steps.plan.outputs.pairs }}
         run: |
           draft=()
           if [ "$MANUAL_PUBLISH" = true ]; then
             draft=(--draft)
-            echo "::notice::Publish the validated deployment at https://central.sonatype.com/publishing/deployments, then publish this draft release."
+            echo "::notice::Publish the validated deployment at https://central.sonatype.com/publishing/deployments, then publish the draft release(s)."
           fi
           # --latest=false: apps up to 0.4.3 read releases/latest, which must stay the S1 app's release.
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false "${draft[@]}" \
-            --title "$NAME $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          for pair in $PAIRS; do
+            name=${pair%%:*} version=${pair#*:}
+            if [ "$EVENT" = "push" ]; then
+              gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false "${draft[@]}" \
+                --title "$name $version" --notes-file "$RUNNER_TEMP/notes/$name.md"
+            else
+              gh release create "libs/$name/v$version" --target "$GITHUB_SHA" --latest=false "${draft[@]}" \
+                --title "$name $version" --notes-file "$RUNNER_TEMP/notes/$name.md"
+            fi
+          done

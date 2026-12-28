@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cacheLife } from "next/cache";
 import { imageSize } from "image-size";
-import { anchorsOf, cutSection, render, type Image, type Link, type Rendered, type Toc } from "./render";
+import { anchorsOf, cutSection, pageIds, render, type Image, type Link, type Rendered, type Toc } from "./render";
 import { REPO, SECTIONS, SOURCES, siteUrl, type Section, type Source } from "./sources";
 import { links } from "../links";
 import { frontMatter } from "../frontMatter";
@@ -111,9 +111,8 @@ async function build(): Promise<{ docs: Doc[]; posts: Post[]; assets: string[] }
   ];
 
   // first pass: the ids on every page, so the second can check #anchors
-  const idle = { link: (href: string): Link => ({ href, kind: "site" }), image: (src: string): Image => ({ src }) };
   const ids = new Map<string, Set<string>>();
-  for (const i of inputs) ids.set(i.url, (await render(i.src, idle)).ids);
+  for (const i of inputs) ids.set(i.url, pageIds(i.src));
   const publishedAt = (file: string) => siteUrl(file) ?? POSTS.find((p) => p.file === file)?.url;
 
   const anchors: Record<string, Set<string>> = {};

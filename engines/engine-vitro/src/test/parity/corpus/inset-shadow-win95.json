@@ -1,0 +1,64 @@
+{
+ "title": "A theme's inset card shadow: raised edges, two hard inset lines (#4097)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-card-box-shadow": "inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #666666, 2px 2px 0 #404040",
+  "ha-card-background": "#C0C0C0",
+  "ha-card-border-radius": "0px",
+  "ha-card-border-width": "2px",
+  "ha-card-border-color": "#7D7D7D",
+  "card-background-color": "#C0C0C0",
+  "primary-background-color": "#C0C0C0",
+  "primary-text-color": "#111111",
+  "secondary-text-color": "#434343",
+  "divider-color": "#888888"
+ },
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/album.png"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

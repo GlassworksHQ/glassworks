@@ -53,6 +53,7 @@ class BootSplashActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         if (unlocked()) {
             advance() // after unlock this is never a HOME to stay on
             if (done) return

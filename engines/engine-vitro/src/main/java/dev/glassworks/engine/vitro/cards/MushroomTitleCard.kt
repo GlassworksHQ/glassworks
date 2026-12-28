@@ -60,7 +60,7 @@ internal class MushroomTitleCardView(private val ctx: VitroCardContext, private 
     private var shownViewport: Pair<Float, Float>? = null
     private val texts = HashMap<String, String>()
 
-    /** A line of text, exact, device px ([MushroomTitleStyle.linePx]), as the last [lineView] showed it: a text without the arrow alone. */
+    /** A line of text, exact, device px ([MushroomTitleStyle.linePx]), as the last [lineView] showed it. */
     private val linePx = HashMap<View, Float>()
 
     /** True while an applied card_mod length depends on the viewport (`vw`/`vh`, #4199; tests). */
@@ -84,6 +84,7 @@ internal class MushroomTitleCardView(private val ctx: VitroCardContext, private 
 
     /** The lines and the padding, with the card_mod sheet [css]; again for each new answer of a templated one. */
     private fun showLines(css: String?) {
+        if (css == null && ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
         shownCss = css
         shownViewport = ctx.viewport.widthCss to ctx.viewport.heightCss
         explicitCardHeight = !css.isNullOrBlank() && ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
@@ -197,7 +198,8 @@ internal class MushroomTitleCardView(private val ctx: VitroCardContext, private 
             val lh = MushroomTitleStyle.linePx(line.look, ctx.dp, -fm.ascent, fm.descent, tv.textSize, tv.typeface)
             val half = (lh - (fm.descent - fm.ascent)) / 2f
             tv.tightLines = half < 0f
-            if (!actionable) linePx[tv] = lh
+            // The arrow, as high as the font's size and on the middle of the letters, leaves the line its height until that's under 1.16 of it.
+            if (!actionable || lh >= 1.16f * line.own.size * ctx.dp) linePx[tv] = lh else linePx -= tv
             val strut = CssLineBoxSpan.Run(0, 0, -fm.ascent + half, fm.descent + half)
             val text = android.text.SpannableStringBuilder(value)
             if (actionable) {

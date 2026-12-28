@@ -73,14 +73,14 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # against the Kotlin.
 HOST_THRESHOLD = {"bounds": 3.0, "position": 8.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
-DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
+DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.05, "stray": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05, "overflow": 1.0}
 CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
 DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
-SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
+SLACK = {"pixels": 0.02, "region": 0.02, "stray": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
-         "overflow": 1.0, "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text": 0.5}
+         "overflow": 1.0, "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text-color": 4.0, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
 
 # The panel frames the device run drew at before it drew every card at a spread of widths: an issue's record of
@@ -104,11 +104,11 @@ CARD = "card"
 CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text-wrap", "text")
 
 CHECK_WORDS = {
-    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "position": "text position", "texts": "texts found",
+    "pixels": "pixels", "region": "region color", "stray": "stray color", "bounds": "card bounds", "font": "font size", "position": "text position", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
     "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
     "overflow": "overflow past the card", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
-    "text-chars": "text characters", "text-wrap": "line breaks", "text": "text",
+    "text-chars": "text characters", "text-wrap": "line breaks", "text-color": "text color", "text": "text",
 }
 
 
@@ -144,7 +144,9 @@ def ratio(source, check, badness):
     if source == "host":
         if check in ("cards", "texts"):
             return badness
-        return badness / HOST_THRESHOLD[check]
+        if check == "text-color":
+            return badness / 16.0
+        return badness / (DEVICE_GATES[check] if check == "stray" else HOST_THRESHOLD[check])
     if check.startswith("text") or check == "cards":
         return badness
     if check == "shape":
@@ -160,7 +162,7 @@ def primary(source, checks):
 
 
 def band(source, check, badness):
-    if check in ("cards", "texts") or check.startswith("text"):
+    if check in ("cards", "texts") or (check.startswith("text") and check != "text-color"):
         return "one" if badness <= 1 else "several"
     r = ratio(source, check, badness)
     return "slight" if r < 2 else "clear" if r < 5 else "far"
@@ -172,7 +174,8 @@ def pct(v):
 
 def host_checks(r, threshold):
     """The host harness's failing checks for one result, from its numbers (ParityMeasure.over in ParityReport.kt):
-    structure only (card count, bounds, font size, text position, texts missing and extra). Its pixels are shown, never judged."""
+    structure (card count, bounds, font size, text position, texts missing and extra) and a color one side lacks. The rest
+    of its pixels is shown, never judged."""
     if "pixelTolerant" not in r:
         return {}, {}
     t = dict(HOST_THRESHOLD, **{k: v for k, v in threshold.items() if k in HOST_THRESHOLD})
@@ -211,6 +214,13 @@ def host_checks(r, threshold):
     if wraps:
         checks["text-wrap"] = len(wraps)
         shown["text-wrap"] = f"{len(wraps)} break differently: " + "; ".join(w[:120] for w in wraps[:2])
+    # A color one side lacks (ColorCheck.kt), the one thing about looks the host judges: named only where it failed.
+    if r.get("strayColor"):
+        checks["stray"] = r["stray"]
+        shown["stray"] = r["strayColor"]
+    if r.get("textColor"):
+        checks["text-color"] = r.get("textColorDelta", 17)
+        shown["text-color"] = r["textColor"]
     return checks, shown
 
 
@@ -234,6 +244,10 @@ def device_checks(card, reasons):
         if g.get("region") is not None and g["region"] > DEVICE_GATES["region"]:
             checks["region"] = g["region"]
             shown["region"] = f"Δ{g['region']:.2f} > {DEVICE_GATES['region']:.2f}"
+        # One wrong color is one check: `stray` only where the region color passes (Gates.strayAlone).
+        elif g.get("stray", 0) > DEVICE_GATES["stray"]:
+            checks["stray"] = g["stray"]
+            shown["stray"] = f"Δ{g['stray']:.2f} > {DEVICE_GATES['stray']:.2f}"
         if g.get("ssim") is not None and g["ssim"] < DEVICE_GATES["shape"]:
             checks["shape"] = 1 - g["ssim"]
             shown["shape"] = f"SSIM {g['ssim']:.2f} < {DEVICE_GATES['shape']:.2f}"
@@ -481,6 +495,7 @@ def title(fam):
         "texts": "leaves out text HA shows" if fam.band == "one" else "leaves out several texts HA shows",
         "pixels": f"looks {how} different from HA's" if fam.band != "far" else "looks very different from HA's",
         "region": f"has an area colored {how} differently from HA's",
+        "stray": "has a color HA's doesn't have there, or lacks one",
         "bounds": "is a few px off HA's size or place" if fam.band == "slight" else
                   "has a different size or place than HA's" if fam.band == "clear" else "is far off HA's size or place",
         "font": "draws its text at another size than HA",
@@ -495,6 +510,7 @@ def title(fam):
         "text-cut": "cuts a long text at another character than HA",
         "text-chars": "shows other characters than HA",
         "text-wrap": "breaks a text into lines differently from HA",
+        "text-color": "draws a text in another color than HA",
         "text": "shows its text differently from HA",
     }[fam.check]
     return f"Vitro parity{where}: {name} {what}"
@@ -910,12 +926,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|handset|phone|square|narrow|compact|wide)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|handset|phone|square|narrow|compact|wide|phone-tall|wide-tall)$")
 
 
 def run_of(prefix):
     """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
-    `handset`, `phone`, `square`, `narrow`, `compact`, `wide`), else that frame."""
+    `handset`, `phone`, `square`, `narrow`, `compact`, `wide`, `phone-tall`, `wide-tall`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
@@ -1222,12 +1238,14 @@ def value(check, v):
     """A check's badness in its own words."""
     if check in ("pixels", "ink", "weight", "width"):
         return pct(v)
-    if check == "region":
+    if check in ("region", "stray"):
         return f"Δ{v:.2f}"
     if check == "shape":
         return f"SSIM {1 - v:.2f}"
     if check in ("bounds", "font", "position", "size"):
         return "∞" if v >= UNBOUNDED else f"{v:.1f} px"
+    if check == "text-color":
+        return f"Δ{int(v)}"
     if check in ("texts", "text-missing"):
         return f"{int(v)} missing"
     return str(int(v))
@@ -1237,9 +1255,9 @@ def threshold(source, check):
     if source == "host":
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
                 "position": f"{HOST_THRESHOLD['position']:.0f} px", "texts": "none missing", "text-extra": "none extra", "text-wrap": "the same line breaks",
-                "cards": "the same count"}[check]
+                "cards": "the same count", "stray": f"Δ{DEVICE_GATES['stray']:.2f}", "text-color": "Δ16"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
-            "region": f"Δ{DEVICE_GATES['region']:.2f}",
+            "region": f"Δ{DEVICE_GATES['region']:.2f}", "stray": f"Δ{DEVICE_GATES['stray']:.2f}",
             "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),
             "size": f"{DEVICE_GATES['size']:.0f} px", "cards": "the same count"}.get(check, "none")
 

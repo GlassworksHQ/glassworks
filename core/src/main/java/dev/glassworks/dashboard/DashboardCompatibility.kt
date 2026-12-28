@@ -29,7 +29,16 @@ object DashboardCompatibility {
     fun results(dashboards: List<Dashboard>): Map<String, Int> =
         if (planner == null) emptyMap() else checks.results(dashboards)
 
-    internal fun clear() = checks.clear()
+    /** What each dashboard's opening view looks like, by its path: it comes with the check, from the same configuration. */
+    private val outlines = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    internal fun looks(path: String, outline: List<String>?) { if (outline != null) outlines[path] = outline else outlines.remove(path) }
+
+    /** By picker label, for those that were read. */
+    fun outlines(dashboards: List<Dashboard>): Map<String, List<String>> =
+        buildMap { for ((label, d) in DashboardOptions.labels(dashboards)) outlines[d.urlPath]?.let { put(label, it) } }
+
+    internal fun clear() { checks.clear(); outlines.clear() }
 }
 
 internal data class DashboardSession(val auth: StoredAuth, val epoch: Long)
@@ -49,7 +58,7 @@ internal class CompatibilityChecks(
 
     @Synchronized fun clear() { batch = null }
 
-    @Synchronized fun results(dashboards: List<Dashboard>): Map<String, Int> {
+    fun results(dashboards: List<Dashboard>): Map<String, Int> {
         val owner = session() ?: run { clear(); return emptyMap() }
         val occurrences = dashboards.groupingBy { it.urlPath }.eachCount()
         val paths = occurrences.filter { (path, count) ->
@@ -59,20 +68,28 @@ internal class CompatibilityChecks(
             clear()
             return emptyMap()
         }
-        val previous = batch
-        val now = clock()
-        if (previous == null || !previous.reusable(owner, paths, now)) {
-            val next = Batch(owner, paths, now)
-            batch = next
+        var start: Batch? = null
+        val answer = synchronized(this) {
+            val previous = batch
+            val now = clock()
+            if (previous == null || !previous.reusable(owner, paths, now)) {
+                val next = Batch(owner, paths, now)
+                batch = next
+                start = next
+                emptyMap()
+            } else {
+                previous.lastPoll = now
+                buildMap {
+                    for ((label, dashboard) in DashboardOptions.labels(dashboards)) previous.counts[dashboard.urlPath]?.let { put(label, it) }
+                }
+            }
+        }
+        start?.let { next ->
             request(owner, paths, { batch === next && session() == owner }) { path, count ->
                 synchronized(this) { if (batch === next) next.counts[path] = count }
             }
-            return emptyMap()
         }
-        previous.lastPoll = now
-        return buildMap {
-            for ((label, dashboard) in DashboardOptions.labels(dashboards)) previous.counts[dashboard.urlPath]?.let { put(label, it) }
-        }
+        return answer
     }
 
     private companion object {

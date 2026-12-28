@@ -43,7 +43,8 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
 
 private fun VitroView.learnedDecision(view: ViewConfig, resources: List<LovelaceResource>) =
     if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null
-    else WebFallback.viewDecision(view) { islands.learnedReason(it, resources) }
+    else SvgFallback.backgroundReason(view.raw)?.let { WebFallback.Decision(it) }
+        ?: WebFallback.viewDecision(view) { islands.learnedReason(it, resources) }
 
 /**
  * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), every entity it needs when
@@ -66,11 +67,12 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
         ?: iconThemeDecision(view)
         ?: (if (icons) iconSetReason(view.namedIcons(IslandScripts.of(resourcesList))) else null)?.let { WebFallback.Decision(it) }
         ?: analogFaceThemeDecision(view)
+        ?: layoutGridDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
-        ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
+        ?: (if (view.hasAutoEntities) WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get) else null)
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
@@ -87,12 +89,26 @@ internal fun VitroView.iconSetReason(names: Set<String>): String? =
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (themeCatalog.themes.isEmpty()) return null
-    for ((override, colors) in view.iconColors) {
-        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
-        if (name == "default" || name !in themeCatalog.themes) continue
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
-        colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
+    if (view.iconColors.isEmpty()) return null
+    for ((around, colors) in view.iconColors) {
+        var theme = viewTheme(view)
+        var outer = emptyMap<String, String>()
+        var parent: CardConfig? = null
+        for (card in around) {
+            val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
+            if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
+            val built = card.asRefused() ?: card
+            val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
+                val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
+                ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
+            } else null
+            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
+            theme = next
+            parent = card
+        }
+        if (theme.themeDeclared.isEmpty() && outer.isEmpty()) continue
+        // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
+        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
         }
     }
@@ -107,8 +123,8 @@ private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Dec
     val clocks = WebFallback.analogClockCards(view)
     if (clocks.isEmpty()) return null
     for ((override, card, inheritedCss) in clocks) {
-        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        val parent = viewTheme(view)
+        val theme = override?.let { themes().card(parent, it) } ?: parent
         if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
             return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }
@@ -207,6 +223,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
 
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
     scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews.clear()
@@ -274,7 +291,7 @@ internal fun VitroView.updateCardsHidden() {
  * shows, while the dashboard is on screen: a hidden card opens no stream, as in HA.
  */
 internal fun VitroView.startCamerasEarly(card: View) {
-    if (!dashboardShown || !activityShown || card.visibility != VISIBLE) return
+    if (!dashboardShown || !activityShown || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
     forEachCard(card) { c -> if (c is PictureCardView && visibleWithin(c, card)) c.startEarly() }
 }
 

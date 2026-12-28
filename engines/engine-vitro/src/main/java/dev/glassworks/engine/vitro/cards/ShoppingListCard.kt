@@ -30,6 +30,7 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
     private var settled = false
 
     init {
+        if (ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
         watch()
         // Watching from the build: a view dropped without ever being attached (never detached) stops it then.
         endOnDrop(::stopWatching)

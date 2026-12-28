@@ -74,10 +74,10 @@ export const kilnSim: FrameSim = {
     'backup shelly-xl-backup-20261130-101500 stored in this browser', 'patched boot 4c1e…a0b7 (from 3a7f…91c2)',
     'boot flashed and verified', 'uboot Copy B read back: stock', 'uboot_a flashed and verified',
   ],
-  backupInfo: '5 partitions · 177 MiB',
+  backupInfo: '5 files · 177 MiB',
   panes: [
-    { id: 'assist', title: 'Voice', detail: 'Assist and timers', on: true },
-    { id: 'sendspin', title: 'Music', detail: 'A Sendspin speaker', on: true },
-    { id: 'notifications', title: 'Notifications', detail: 'On-screen alerts', on: true },
+    { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
+    { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },
+    { id: 'notifications', title: 'Notifications', detail: 'Alerts from your home', on: true },
   ],
 };

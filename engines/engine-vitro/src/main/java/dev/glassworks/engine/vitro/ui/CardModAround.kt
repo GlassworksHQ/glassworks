@@ -43,5 +43,8 @@ internal fun CardConfig.asRefused(): CardConfig? {
  * card_mod ignored by card-mod (only cards with their own ha-card keep it): [inModCard].
  */
 internal fun cardModAround(card: CardConfig, theme: ResolvedTheme, vars: Map<String, String>, inModCard: Boolean): CardModStyle =
-    if (inModCard && card.type in NO_HA_CARD_MOD_CHILD_TYPES || !cardModStyles(card)) CardModStyle()
-    else ThemeResolver.cardStyleForLayout(card.raw, vars, theme)
+    if (cardModReaches(card, inModCard)) ThemeResolver.cardStyleForLayout(card.raw, vars, theme) else CardModStyle()
+
+/** Whether [cardModAround] styles [card] at all. */
+internal fun cardModReaches(card: CardConfig, inModCard: Boolean): Boolean =
+    cardModStyles(card) && !(inModCard && card.type in NO_HA_CARD_MOD_CHILD_TYPES)

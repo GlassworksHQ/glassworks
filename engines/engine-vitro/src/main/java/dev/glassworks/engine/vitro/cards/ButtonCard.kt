@@ -54,11 +54,14 @@ import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutInDefiniteHeight, ExactHeight {
     private val icon = MdiIconView(ctx.context)
 
+    /** `--ha-font-size-l`: the card's font, and the name's. */
+    private val namePx = ctx.pageSize(PageSize.L)
+
     // The name and the state are spans in HA's column: a long one wraps onto more lines ("Kitchen / Pendant"),
     // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
     // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
     // ([Column.spanWidth]).
-    private val label = SpanText(ctx, NAME_PX, ctx.theme.primaryTextColor)
+    private val label = SpanText(ctx, namePx, ctx.theme.primaryTextColor)
     private val state = SpanText(ctx, STATE_PX, ctx.theme.secondaryTextColor)
 
     /** Each span's line box, device px: how far it reaches above the baseline, and its height. */
@@ -141,7 +144,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 }
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor(s))
                 val name = config.name(s) ?: s?.displayName ?: eid
-                label.line(name, NAME_PX, NAME_LINE, labelLine)
+                label.line(name, namePx, NAME_LINE, labelLine)
                 // `show_state && stateObj`: no state, no span.
                 state.line(s?.plainState().orEmpty(), STATE_PX, STATE_LINE, stateLine)
                 // hui-button-card's `aria-label` is the name, drawn or not (`show_name: false`). An empty name
@@ -157,7 +160,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val iconName = config.icon?.takeIf { it.isNotBlank() }
             if (iconName != null) icon.setIcon(iconName, iconColor(null)) else iconEmpty = true
             val name = config.name(null).orEmpty()
-            label.line(name, NAME_PX, NAME_LINE, labelLine)
+            label.line(name, namePx, NAME_LINE, labelLine)
             nameWithoutEntity(name, iconName, listOfNotNull(tap, hold, doubleTap))
         }
     }
@@ -285,7 +288,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val iconW = when {
             !showIcon || iconEmpty -> 0f
             iconHeightSpec != null && !iconHeightSpec.isPercent ->
-                iconHeightSpec.toDp(emFontDp = NAME_PX * ctx.theme.fontScale) * ctx.dp
+                iconHeightSpec.toDp(emFontDp = namePx * ctx.theme.fontScale) * ctx.dp
             else -> 300f * ctx.dp
         }
         val nameW = if (showName && label.text.isNotEmpty()) {
@@ -358,7 +361,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             }
             val iconWidth = 0.4f * width
             val fixedIh: Float? = iconHeightSpec?.takeIf { !it.isPercent }
-                ?.toDp(emFontDp = NAME_PX * ctx.theme.fontScale)
+                ?.toDp(emFontDp = namePx * ctx.theme.fontScale)
                 ?.times(ctx.dp)
             // The icon's intrinsic height: `icon_height` when non-percentage, else the line its svg sits on.
             val intrinsicIcon = if (!showIcon) 0f else fixedIh ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
@@ -441,7 +444,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private fun iconLine(size: Float, xHeight: Float? = null): FloatArray {
             val p = label.paint
             val fm = p.fontMetrics
-            val line = NAME_LINE * NAME_PX * ctx.dp * ctx.theme.fontScale
+            val line = NAME_LINE * namePx * ctx.dp * ctx.theme.fontScale
             val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, label.textSize, line)
             val boxTop = -(xHeight ?: android.graphics.Rect().also { p.getTextBounds("x", 0, 1, it) }.height().toFloat()) / 2f - size / 2f
             val top = minOf(-above, boxTop)
@@ -599,8 +602,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }
 
     private companion object {
-        /** `--ha-font-size-l` on `--ha-line-height-condensed`: the card's font, and the name's. */
-        const val NAME_PX = 16f
+        /** `--ha-line-height-condensed`. */
         const val NAME_LINE = 1.2f
 
         /** `.state { font-size: 0.9rem }` (HA's 14 px root), on the card's line height. */

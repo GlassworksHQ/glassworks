@@ -32,6 +32,7 @@ OV_ALLOW_BOOT=1
 # (targetPackage=com.android.wifi.resources / android; no Shelly-specific strings or code).
 HN_PKG=dev.glassworks.shelly_xl.overlay.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
+export ANIM_DST=/odm/media/bootanimation.zip
 
 _src_lib() {
   _env=$1; _bundle=$2; _name=$3
@@ -221,7 +222,8 @@ if [ -n "$GWA_ONCE" ]; then
   exit 0
 fi
 
-trap 'if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0' TERM INT
+trap 'if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0' INT
+trap 'if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; gw_shutdown; exit 0' TERM
 tz_start
 portal_start
 if [ "$HAS_RADIO" = 1 ]; then zr_start; fi

@@ -23,6 +23,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,15 +40,18 @@ import org.robolectric.shadows.ShadowLooper.idleMainLooper
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureElementsStyleTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val dp get() = activity.resources.displayMetrics.density
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
+    // A camera with no picture gives the elements a floor plan without fetching a file.
     private fun card(elements: String): PictureElementsCardView {
         val ctx = testContext(activity, store)
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card
@@ -251,7 +255,7 @@ class PictureElementsStyleTest {
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
         val opened = mutableListOf<String>()
         val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
             {"type": "state-icon", "entity": "light.a", "style": {"left": "100px", "top": "100px", "--mdc-icon-size": "60px"}}]}""")))
         activity.setContentView(card)
         idleMainLooper()
@@ -453,10 +457,10 @@ class PictureElementsStyleTest {
         val card = PictureElementsCardView(
             ctx,
             LovelaceParser.parseCard(JSONObject(
-                """{"type": "picture-elements", "image": "/x.png", "elements": [
+                """{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
                     {"type": "state-label", "entity": "sensor.t", "title": "Percent", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
                     {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}},
-                    {"type": "image", "image": "/overlay.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
+                    {"type": "image", "image_entity": "image.overlay", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
                     {"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "10px", "top": "130px", "width": "140px", "transform": "none"}}
                 ]}""",
             )),

@@ -11,6 +11,9 @@
     <item name="vitro_card_gate" type="id" />
     <!-- The view tag that holds the config a card was built from (TypedFields). -->
     <item name="vitro_card_config" type="id" />
+    <!-- A column child's drawing state and a card's hardware layer rule. -->
+    <item name="vitro_cull_state" type="id" />
+    <item name="vitro_layer_check" type="id" />
     <!-- The view tag that holds a fallback page's load still waiting for its size (LoadWhenSized). -->
     <item name="vitro_load_when_sized" type="id" />
     <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->
@@ -19,4 +22,11 @@
     <item name="vitro_control_fade" type="id" />
     <!-- Marks the editor's in-place fallback font watcher. -->
     <item name="vitro_editor_fallback" type="id" />
+    <item name="vitro_colors" type="id" />
+    <!-- Paint state follows an island page between cards. -->
+    <item name="vitro_island_load" type="id" />
+    <!-- The dashboard's IslandSurfaces coordinator for an island page. -->
+    <item name="vitro_island_surfaces" type="id" />
+    <!-- Non-null while an IslandSurfaces curtain currently holds a SurfaceView hidden. -->
+    <item name="vitro_surface_curtain" type="id" />
 </resources>

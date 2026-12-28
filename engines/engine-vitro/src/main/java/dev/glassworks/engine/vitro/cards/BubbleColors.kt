@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.plainCardColor
+import dev.glassworks.engine.vitro.ui.styleVars
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
@@ -23,7 +24,7 @@ import org.json.JSONObject
  * the card's `styles` set on itself ([BubbleLook.vars]).
  */
 internal class BubbleColors(
-    private val ctx: VitroCardContext, private val own: Map<String, String> = emptyMap(),
+    private val ctx: VitroCardContext, own: Map<String, String> = emptyMap(),
     /** The card type in its stylesheet's own names (`--bubble-button-border-radius`). */
     private val type: String = "button",
 ) {
@@ -36,7 +37,8 @@ internal class BubbleColors(
     /** The card type's own variable for [part]. */
     private fun mine(part: String): String = "bubble-" + type + "-" + part
 
-    private fun v(name: String): String? = (own[name] ?: ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+    private val vars = ctx.styleVars(own)
+    private fun v(name: String): String? = vars[name]?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
 
@@ -58,10 +60,10 @@ internal class BubbleColors(
     fun mainBackground(): Int = paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
-    /** `--bubble-button-icon-background-color` … `--card-background-color`, which Home Assistant's page always has, so Bubble's `--ha-card-background` after it is never used. */
+    /** `--bubble-button-icon-background-color` … `--card-background-color`, then `--ha-card-background` when masked. */
     fun iconBackground(): Int = paint(
         mine("icon-background-color"), "bubble-icon-background-color", "bubble-secondary-background-color",
-        "card-background-color",
+        "card-background-color", "ha-card-background",
     ) ?: ctx.theme.plainCardColor
 
     // ---- a media player's (cards/media-player/styles.css)
@@ -71,7 +73,8 @@ internal class BubbleColors(
     fun mediaRadius(rowHeight: Float): Float = buttonRadius(rowHeight)
     fun mediaButtonBackground(): Int = paint("bubble-media-player-button-background-color") ?: NONE
     fun mediaSliderBackground(): Int = paint(
-        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color",
+        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
+        "card-background-color", "ha-card-background",
     ) ?: ctx.theme.plainCardColor
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))`. */

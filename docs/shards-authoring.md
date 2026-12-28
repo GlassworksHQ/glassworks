@@ -1,8 +1,8 @@
 # Writing a shard
 
-> **Beta: a developer preview.** Shards arrived in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)),
-> and panels install yours from the Manage page. The SDK, the plugin and the package format can still change, and none
-> of them is on Maven Central yet.
+> **Beta.** Shards arrived in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)),
+> and panels install yours from the Manage page. The SDK, plugin, and package format are live on Maven Central (`0.1.0`)
+> and still in beta.
 
 **Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
 The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It
@@ -29,9 +29,8 @@ npx @glassworks/shard check          # what a panel and the marketplace check
 You need **JDK 17** or later and the Android SDK (Android Studio brings it). You don't need an Android device until you
 want to try your shard on a real panel. `npx @glassworks/shard doctor` says what's missing.
 
-> **Until the libraries are on Maven Central,** build them from a Glassworks checkout first
-> (`./gradlew publishToMavenLocal`), run the tool from there (`node packages/shard-cli/src/cli.ts`), and add `--local` to
-> each command.
+> **Testing against an unreleased Glassworks checkout:** run `./gradlew publishToMavenLocal` in the Glassworks checkout
+> and pass `--local` to `@glassworks/shard` (or `-Pglassworks.mavenLocal` to Gradle).
 
 There are three templates: `card` (a button in Home Assistant shows a card on the panel), `action` (Home Assistant asks a
 question and gets the answer back) and `screensaver`. A new project has tests, a workflow that builds and releases it, and
@@ -92,16 +91,15 @@ dependencies {
 }
 ```
 
-**Today, before 1.2:** the SDK, the package format and the plugin aren't on Maven Central yet. Publish them from a
-Glassworks checkout and build with `-Pglassworks.mavenLocal` first, as described just below, after the settings. Once
-they're published, the setup here is all you need.
-
 The plugin, the SDK and D8 come from Maven Central and Google's repository, so `settings.gradle.kts` lists them for
 plugins and for dependencies alike, as the template's does:
 
 ```kotlin
 pluginManagement {
     repositories {
+        if (providers.gradleProperty("glassworks.mavenLocal").isPresent) {
+            mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -110,6 +108,9 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        if (providers.gradleProperty("glassworks.mavenLocal").isPresent) {
+            mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
+        }
         google()   // D8, which the shard plugin runs
         mavenCentral()
     }
@@ -122,25 +123,20 @@ Then:
 ./gradlew assemble
 ```
 
-Until the libraries are on Maven Central, build against a Glassworks checkout, as CI does:
+To build against an unreleased local Glassworks checkout instead of Maven Central (as CI does), publish to Maven local
+and pass `-Pglassworks.mavenLocal`:
 
 ```sh
-# In the Glassworks checkout, once (and again after you update it):
+# In the Glassworks checkout:
 ./gradlew publishToMavenLocal
-# The template, from the checkout:
+# Build the hello template from the Glassworks checkout root:
 ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
+# Or inside your own shard folder:
+./gradlew -Pglassworks.mavenLocal assemble
 ```
 
-The template has no Gradle wrapper of its own. In your own copy, run `gradle wrapper --gradle-version 9.8.1` once, or
-build it with the checkout's wrapper and `-p <your folder>`:
-
-```sh
-# From the checkout, for a copy at ~/my-shard:
-./gradlew -p ~/my-shard -Pglassworks.mavenLocal assemble
-```
-
-Keep `-Pglassworks.mavenLocal` until the libraries are published: the template's `settings.gradle.kts` then adds Maven
-local for `dev.glassworks` only.
+The `shards/hello` template has no Gradle wrapper of its own; projects created with `npx @glassworks/shard new` include
+one. In a copied template, run `gradle wrapper --gradle-version 9.8.1` once.
 
 What goes in the package:
 
@@ -249,7 +245,10 @@ app stops.
   covers the dashboard and the screensaver and takes touches, while voice, timers, notifications, shards' overlays and the
   settings stay above it. One shard's shows at a time, and each shard may show six a minute. Put a close button in your
   view that calls `close()`. Back closes it too, and then calls `onDismissed()`: don't bring it straight back. It doesn't
-  keep the screen awake. When it goes, the panel is on the dashboard, or back in the screensaver if that's due.
+  keep the screen awake. When it goes, the panel is on the dashboard, or back in the screensaver if that's due. If a shard
+  opens its own Android `Dialog` or `PopupWindow` with text fields, exclude its decor or content view from autofill on
+  Android 11 builds where `AutofillManager.isAutofillSupported()` is false (`IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`),
+  because separate windows do not inherit the panel activity's guard.
 - **Home Assistant's media players** (`context.mediaPlayers`, from `apiVersion` 2). `follow(entityId) { state -> … }`
   tells you what a player plays: its title, artist, album, length and position, and what it can do. Let the owner choose it
   with a `Setting.EntityPicker` for `media_player`. `state.positionMs()` moves on by itself, so draw from it instead of
@@ -455,10 +454,10 @@ both.
 ## Install
 
 Owners install a shard on the panel's **Manage page**, signed in with a Home Assistant administrator: they upload the
-`.gwp` or paste an `https://` link to it. The panel checks the package, then shows the install screen with what the
-shard uses, who published it and their key's fingerprint. Installing takes the 6-digit code the panel shows for that
-package. A shard installs turned off; the Shards page, on Manage and in the panel's settings, turns it on (the app
-restarts to load it).
+`.gwp` or paste an `https://` link to it. The panel re-checks their administrator status with Home Assistant, verifies
+the package, and shows the install screen with what the shard uses, who published it, and their key's fingerprint.
+Confirming **Install** on that screen installs the shard turned off; the Shards page, on Manage and in the panel's
+settings, turns it on (the app restarts to load it).
 
 **Updates come from your link.** A shard installed from a link checks it when Manage opens, at most once an hour, with
 `If-None-Match` and `If-Modified-Since`, so serve your `.gwp` with an `ETag` or `Last-Modified` and keep the same URL
@@ -529,8 +528,7 @@ one your shard needs: `shard { apiVersion }`, by default the newest the plugin k
   - `ShardContext` and the hosts, which the panel implements, gain members freely. You only call them.
   - Classes keep every constructor they had.
 - **Set `apiVersion` to the lowest your shard needs** if you want it on older panels. Use only what that version has.
-- **`minApp`** is the oldest Glassworks your shard runs on, 1.2.0 by default, and the manifest's `minSdk` the oldest
-  Android.
+- **`minSdk`** (from `android.defaultConfig.minSdk`) is the oldest Android your shard runs on, 26 (Android 8) or later. Compatibility with Glassworks is determined by `apiVersion` and the package format, not by a frame's app version. The current plugin writes package format 2 even when `apiVersion` is 1, so older preview panels that only read format 1 need an app update before they can install newly built packages.
 
 The SDK's public API is pinned in [`libs/shard-sdk/api/shard-sdk.api`](../libs/shard-sdk/api/shard-sdk.api), and CI
 keeps a hello shard built against each released SDK to check that new panels still read it.

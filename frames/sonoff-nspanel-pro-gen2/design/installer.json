@@ -106,13 +106,13 @@
     "photoAlt": "Inside the SONOFF NSPanel Pro (Gen 2) with the back plate removed: the UBOOT button is the lower of the two tactile switches in the upper right next to the Zigbee chip, and the internal USB-C port is on the lower right edge.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "The panel restarted into Kiln's temporary installer.",
+        "title": "One quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "title": "One last click and we're in",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "PX30_Android11 (2207:0006)"
       },
       "connect": {
@@ -129,6 +129,10 @@
       "title": "Keep mains power disconnected",
       "body": "Detach the display from its rear mains relay base before opening the cover. Power the panel only through the internal USB-C cable from this computer."
     },
+    "recoveryHelp": {
+      "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
+      "body": "The panel either missed the UBOOT button or didn't see a USB data connection from this computer. With the rear relay base detached, unplug USB-C, try another USB-C data cable or computer port, and hold UBOOT while plugging back in."
+    },
     "recoverySteps": [
       "**Disconnect all power** and detach the display from the rear relay base.",
       "**Remove the 4 corner screws** and lift off the back plate.",
@@ -138,14 +142,15 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then (with the rear relay base detached) unplug USB-C and hold UBOOT while plugging it back in.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then, with the rear relay base detached, unplug USB-C and hold UBOOT while plugging it back in.",
+      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then (with the rear relay base detached) unplug USB-C and hold UBOOT while plugging it back in."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#troubleshooting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md"
     },
     "undo": {
@@ -160,7 +165,7 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your Wi-Fi and settings were kept."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and eWeLink is back on",
         "stillOn": "eWeLink is back on, but Glassworks is still active"
@@ -175,12 +180,12 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
@@ -190,7 +195,7 @@
       "A small Phillips screwdriver to remove the 4 back-plate screws and loosen the 4 top board screws",
       "Mains disconnected: detach from the relay base and power over USB only"
     ],
-    "wayBack": "Kiln backs up the boot image, both U-Boot copies, and recovery before writing anything, and Undo restores them.",
+    "wayBack": "Kiln saves a backup of your panel's startup software before writing anything, and Undo puts it back.",
     "why": "The picker's What you'll need bar, verified on a real NSPanel Pro (Gen 2) on 2026-12-21."
   }
 }

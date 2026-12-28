@@ -115,7 +115,7 @@ describe('giving the apps back', () => {
     expect(s.store.state.changed).toBe('apps');
     s.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' }); // Continue
     closedList(s);
-    expect(s.store.state.failure).toMatchObject({ wrote: true, body: expect.stringMatching(/^This attempt wrote nothing; the panel's apps were changed earlier\. /) });
+    expect(s.store.state.failure).toMatchObject({ wrote: true, body: expect.stringMatching(/^This try wrote nothing, though your panel's apps were changed earlier\. /) });
   });
 
   it('counts from the start, so a give-back that stops partway counts too', async () => {

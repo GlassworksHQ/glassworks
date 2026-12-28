@@ -58,6 +58,10 @@ class StackView(context: Context) : View(context) {
     var viewBox = false
         set(v) { field = v; invalidate() }
 
+    /** How heavy the outlines are: 1 is the mark's own weight, for a small one; a large one over a lamp takes finer lines. */
+    var outlines = 1f
+        set(v) { field = v; invalidate() }
+
     /** How far each plate (top first) is lifted, in units (the boot's float). */
     var lifts = floatArrayOf(0f, 0f, 0f)
         set(v) { field = v; invalidate() }
@@ -179,7 +183,7 @@ class StackView(context: Context) : View(context) {
             c.drawPath(plate, paint)
             paint.alpha = 255
         }
-        stroke(5f * u)
+        stroke(5f * outlines * u)
         paint.color = Color.argb((weight * (1f - light) * 255).toInt(), 244, 244, 245)
         c.drawPath(plate, paint)
         if (light > 0f) {

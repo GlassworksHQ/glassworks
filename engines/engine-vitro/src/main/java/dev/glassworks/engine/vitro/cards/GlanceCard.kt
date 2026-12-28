@@ -60,7 +60,6 @@ private const val GRID_BOTTOM_CSS = 4f
 
 /** `.entity`'s `margin-bottom`. */
 private const val ITEM_BOTTOM_CSS = 12f
-private const val TITLE_SIZE_CSS = 24f
 private const val TITLE_TOP_CSS = 20f
 private const val TITLE_LINE_HEIGHT = 1.2f
 
@@ -94,12 +93,12 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         root.orientation = LinearLayout.VERTICAL
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
         header = titleText?.let {
-            cssBlockText(ctx.headerText(), TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
+            cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = it
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(TITLE_TOP_CSS), ctx.px(16f), ctx.px(24f))
-                lineBox(ctx, this, TITLE_SIZE_CSS, TITLE_LINE_HEIGHT, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), TITLE_LINE_HEIGHT, gecko = true)
             }
         }
         if (header != null) {
@@ -114,7 +113,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // `.no-header` padding.
         grid = GlanceGrid(ctx, showName, showIcon, showState) {
             if (header == null) 16f * ctx.dp else {
-                val line = TITLE_SIZE_CSS * TITLE_LINE_HEIGHT * ctx.theme.fontScale
+                val line = ctx.titleSize() * TITLE_LINE_HEIGHT * ctx.theme.fontScale
                 (TITLE_TOP_CSS + 24f + if (titleText.orEmpty().collapses()) 0f else line * header.lineCount.coerceAtLeast(1)) * ctx.dp
             }
         }.apply {
@@ -227,21 +226,22 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val since: (EntityState, Long) -> String? = { s, now ->
                     s.timestampDisplay(now, e.timeFormat) ?: if (e.lastChanged) s.relativeLastChanged(now / 1000.0) else null
                 }
+                fun tintOf(s: EntityState?) = HaStateColor.badge(ctx, s, color) {
+                    stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
+                }
+                ctx.onColors(icon) { if (!warned) icon.tintColor = tintOf(ctx.store[e.entity]) }
                 observe(e.entity, { StateDraws.mayWait(config) }) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
-                        cell.setPicture(null, 0f)
+                        cell.setPicture(null, e.entity)
                         icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
                         name.setTextIfChanged(HaText.ui("ui.card.common.entity_not_found"))
                         ctx.showTimestampOr(state, null, e.entity)
                         return@observe
                     }
-                    val tint = HaStateColor.badge(ctx, s, color) {
-                        stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
-                    }
                     // Set with a picture too, which it shows until one comes.
-                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
-                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(e.entity))
+                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tintOf(s))
+                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), e.entity)
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)
@@ -313,13 +313,13 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 
 /** One item of a glance: its icon gives way to the entity's picture, a 40 px `state-badge` round the icon's middle. */
 private class GlanceItem(private val ctx: VitroCardContext, private val icon: View) : LinearLayout(ctx.context), DrawsInBox {
-    private var picture: EntityRowSupport.RowBadgePicture? = null
+    private var picture: RowBadgePicture? = null
     private val pictureBox = Rect()
 
-    fun setPicture(url: String?, corners: Float) {
+    fun setPicture(url: String?, entityId: String) {
         if (url == null && picture == null) return
-        (picture ?: EntityRowSupport.RowBadgePicture(this) { icon.visibility = if (picture?.hidesIcon == true) View.INVISIBLE else View.VISIBLE }
-            .also { picture = it }).bind(ctx, url, corners)
+        (picture ?: RowBadgePicture(this) { icon.visibility = if (picture?.hidesIcon == true) View.INVISIBLE else View.VISIBLE }
+            .also { picture = it }).bind(ctx, url, entityId)
     }
 
     /** The picture's box, before there's one too: one that comes later asks for no layout, and the card decides its clip in one. */

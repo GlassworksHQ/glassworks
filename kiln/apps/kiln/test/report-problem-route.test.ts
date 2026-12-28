@@ -61,9 +61,9 @@ describe('a problem report', () => {
     expect(res.status).toBe(201);
     const issue = JSON.parse(d.gh.calls[0]?.body ?? '{}');
     expect(issue.body).toBe(problemIssueOf(cleanProblem(fields)).body);
-    expect(issue.body).toContain('The file downloaded, failed verification and was discarded.');
+    expect(issue.body).toContain("The downloaded file didn't pass its check, so Kiln discarded it.");
     expect(issue.body).not.toContain('private');
-    expect(new URL(problemGithubForm(fields).url).searchParams.get('what')).toContain('failed verification');
+    expect(new URL(problemGithubForm(fields).url).searchParams.get('what')).toContain("didn't pass its check");
     expect(problemIssueOf(cleanProblem(PROBLEM)).body).not.toContain('Diagnostic summary');
   });
 
@@ -74,7 +74,7 @@ describe('a problem report', () => {
     expect(form.cut).toBe(true);
     expect(form.url.length).toBeLessThanOrEqual(7500);
     expect(params.get('what')).toMatch(/^漢+/);
-    expect(params.get('what')).toContain('Diagnostic summary: The file downloaded, failed verification and was discarded.');
+    expect(params.get('what')).toContain("Diagnostic summary: The downloaded file didn't pass its check, so Kiln discarded it.");
     expect(params.get('what')).toContain(`Where in Kiln: ${where}`);
     expect(params.get('steps')).toMatch(/^字+/);
   });

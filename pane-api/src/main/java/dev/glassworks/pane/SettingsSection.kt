@@ -270,11 +270,14 @@ sealed interface SettingsItem {
         val confirm: (Boolean) -> Confirm? = { null },
         /**
          * The key of the item on this page that [detail] points at, or null: the camera stream's "Needs Presence +
-         * camera." points at the camera's use. The Manage page links the line, and a refusal, to that item.
+         * camera." points at the camera's use. The Manage page links the line, and a refusal, to that item. A pane's own
+         * switch ([SettingsSection.master]) points at what's left to choose once it's on (the radio's role).
          */
         val see: String? = null,
         /** This panel's own, as [Text.perPanel]: what is wired to it (a relay), so copying settings never switches it. */
         val perPanel: Boolean = false,
+        /** Whether this row is shown in the UI now (for example, hidden while another choice already decides it). Still kept in backups and All panels. */
+        val shown: () -> Boolean = { true },
         val save: (Boolean, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 
@@ -341,8 +344,9 @@ sealed interface SettingsItem {
      * The panel's Wi-Fi network, and a way to change it (#660): the core's Network page has the one. The row shows
      * [detail] (the network now, a change under way, how the last one ended), amber when [problem]; its button
      * ([label]) opens a sheet with [hint], the networks [nearby] to pick from, a typed name, and a password. [open]:
-     * false while a change is under way, and the row then opens nothing. [needsCode] as an [Action]'s: a surface away
-     * from the panel asks for the code the panel shows first. The password is write-only, as a [SignIn]'s: never shown
+     * false while a change is under way, and the row then opens nothing. [needsCode] as an [Action]'s: an offline
+     * code session on Manage asks for the code the panel shows first, while a Home Assistant administrator session
+     * re-checks admin status with Home Assistant instead. The password is write-only, as a [SignIn]'s: never shown
      * again, logged, or sent back into a page. `join` gets the name and the password after [SettingsChange.wifi]'s
      * checks, and calls `done` with null once the change is under way, else why not.
      */
@@ -438,11 +442,12 @@ sealed interface SettingsItem {
     /**
      * A button on a row (#269): its [title], a [detail] line read again while the page is open, and the
      * button's [label] ("Use it"). [confirm]: asked first, as a [Switch] does, for anything that costs
-     * something (a reset, the radio's roles). [needsCode]: a surface away from the panel (the Manage page)
-     * runs it only after someone types the code the panel shows then, which proves they stand at it; the
-     * panel's own menu doesn't ask. [needsHomeAssistant]: the Manage page runs it only for a browser signed in with
-     * Home Assistant, which lets in administrators only, never one signed in with the panel's code alone; the panel's
-     * own menu doesn't ask. `run` does it and calls `done` with null, or what went wrong.
+     * something (a reset, the radio's roles). [needsCode]: on Manage, a Home Assistant administrator session
+     * re-verifies admin status with Home Assistant instead of asking for a panel code, while an offline panel-code
+     * session still confirms with a code shown on the panel; the panel's own menu doesn't ask. [needsHomeAssistant]:
+     * the Manage page runs it only for a browser signed in with Home Assistant, which lets in administrators only,
+     * never one signed in with the panel's code alone; the panel's own menu doesn't ask. `run` does it and calls
+     * `done` with null, or what went wrong.
      * A surface sends the word [RUN] for it.
      */
     class Action(

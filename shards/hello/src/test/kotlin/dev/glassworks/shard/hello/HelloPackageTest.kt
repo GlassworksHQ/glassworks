@@ -31,8 +31,8 @@ class HelloPackageTest {
         assertEquals(listOf("assets/wave.png"), shard.assets.map { it.path })
         // No native code, so every panel can install it.
         assertEquals(emptyList<String>(), shard.manifest.abis)
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 27, abi = "armeabi-v7a")))
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 35, abi = "arm64-v8a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 27, abi = "armeabi-v7a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 35, abi = "arm64-v8a")))
         // It opens again pinned to the key that signed it.
         assertEquals(shard.publisher, ShardPackage.open(file, expectedKey = shard.publisher).publisher)
     }

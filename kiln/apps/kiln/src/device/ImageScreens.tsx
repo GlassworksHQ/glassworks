@@ -6,8 +6,9 @@
 import { Outcome } from '../components/Outcome';
 import { fmtSize, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { BuiltOn, Credit, stepCredits } from '../components/Credit';
+import { FilePick } from '../components/FilePick';
 import { Recovery } from '../recovery/Recovery';
 import type { RailMark, RailStep } from '../wizard/state';
 import type { ImageSession, ImageState, WorkStep } from './imageSession';
@@ -19,7 +20,7 @@ import { ImageKeep, KeyOutcome, keyHeld } from './KeepScreens';
 import { lines, rich as frameRich } from './rich';
 import { totalTime, word } from './words';
 import { InPlaceNotice, ReceiveScreen, RestorePointScreen, type InPlaceWords } from './InPlaceScreens';
-import { Foot, StartOverDialog } from '../components/Nav';
+import { Foot, NavContext, StartOverDialog } from '../components/Nav';
 import { BrowserAsk, ClockGlyph, Details, DriverNote, Hands, Instructions, Note, Problem, Progress, Wait, rowsAt, useForward, type ProgressRow } from '../components/Kit';
 import type { FlowActionSpec } from '../components/Shell';
 import { ManagePageRow } from '../wizard/screens';
@@ -124,10 +125,12 @@ function ApkInput({ d, m, ms }: { d: DeviceFrame; m: AppSession; ms: AppState })
       {ms.release && <ReleaseApk m={m} ms={ms} />}
       {!ms.release && (
         <div className="fields">
-          <label className="field"><span>{d.words['image.apkLabel']}</span>
-            <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-              onChange={(e) => { const x = e.target.files?.[0]; if (x) void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-          </label>
+          <FilePick
+            label={d.words['image.apkLabel']}
+            accept=".apk,application/vnd.android.package-archive"
+            fileName={ms.apk?.name}
+            onFile={(x) => { void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }}
+          />
         </div>
       )}
       {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ? tx(ms.apk.error) : `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
@@ -256,10 +259,12 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
       {/* Home Assistant and the Wi-Fi are set-up's, after the first start, as on every frame */}
       {!ms.release && (
         <div className="fields">
-          <label className="field"><span>{d.words['image.apkLabel']}</span>
-            <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-              onChange={(e) => { const x = e.target.files?.[0]; if (x) void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-          </label>
+          <FilePick
+            label={d.words['image.apkLabel']}
+            accept=".apk,application/vnd.android.package-archive"
+            fileName={ms.apk?.name}
+            onFile={(x) => { void m.pickApk(x.name, x.arrayBuffer().then((b) => new Uint8Array(b))); }}
+          />
         </div>
       )}
       {ms.apk && (!ms.release || ms.apk.error) && <p className={`small${ms.apk.error ? ' status err' : ''}`}>{ms.apk.name}: {ms.apk.error ? tx(ms.apk.error) : `${ms.apk.package}, ${fmtSize(ms.apk.size)}`}</p>}
@@ -276,14 +281,18 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
 /** Fastboot by hand: the drawing, the numbered steps to tick off, what to watch for, then the browser's list. */
 function ByHandFastboot({ d, cover }: { d: DeviceFrame; cover?: string }) {
   const t = useKilnT();
+  const { uplight } = useContext(NavContext);
   const note = word(d, 'fastboot.byHandNote');
+  const steps = <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />;
   return (
     <>
-      {/* the drawing beside the steps on a computer, so the steps stay in the first screen; above them on a phone */}
-      <div className="howto">
-        <div className="howto-art"><Recovery data={d.recovery} /></div>
-        <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />
-      </div>
+      {/* On Uplight, RecoveryStage renders the drawing on the fixed lit line in the stage column. */}
+      {uplight ? steps : (
+        <div className="howto">
+          <div className="howto-art"><Recovery data={d.recovery} /></div>
+          {steps}
+        </div>
+      )}
       {note && <Note tone="info">{note}</Note>}
       {cover && <Note tone="turn" title={t('image.fastboot.coverOff')}>{cover}</Note>}
     </>
@@ -325,7 +334,7 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
       <Foot busy={s.connecting}>
         {/* Glassworks goes through the keep step, which reads Home Assistant's key and then restarts the device (PR 603); an
             in-place reinstall restarts straight away, after the frame's check of whether the device's own Wi-Fi is gone */}
-        {!s.restarted && !again ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => (f.recipe.community || f.inPlace ? void f.restartToFastboot() : f.toKeep())}>{d.words['fastboot.overUsb']}</button> : <span />}
+        {!s.restarted && !again ? <button type="button" className="link foot-alt" disabled={s.connecting} onClick={() => { if (f.recipe.community || f.inPlace) void f.restartToFastboot(); else f.toKeep(); }}>{d.words['fastboot.overUsb']}</button> : <span />}
         <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>{t('common.connect')}</button>
       </Foot>
     </section>
@@ -734,9 +743,12 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
       {!u.source && <Note tone="turn" title={t('image.undo.pick.title')}>{t('image.undo.pick.body')}</Note>}
       <div className="fields">
-        <label className="field"><span>{u.source ? t('image.undo.field.another') : t('image.undo.field')}</span>
-          <input className="input" type="file" accept=".zip,application/zip" onChange={(e) => { const x = e.target.files?.[0]; if (x) void f.pickRestoreZip(x); }} />
-        </label>
+        <FilePick
+          label={u.source ? t('image.undo.field.another') : t('image.undo.field')}
+          accept=".zip,application/zip"
+          fileName={u.fileName}
+          onFile={(x) => { void f.pickRestoreZip(x); }}
+        />
       </div>
       {u.error && <Note tone="bad">{tx(u.error)}</Note>}
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}

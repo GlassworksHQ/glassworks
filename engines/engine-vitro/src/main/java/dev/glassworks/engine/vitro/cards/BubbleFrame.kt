@@ -11,6 +11,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
@@ -46,7 +48,8 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
 
         /** [type]: `button`, `separator`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
         fun of(type: String, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleFrame {
-            fun first(vararg names: String) = names.firstNotNullOfOrNull { (outer[it] ?: theme.vars[it])?.trim()?.ifEmpty { null } }
+            val vars = if (outer.isEmpty()) theme.vars else CssVariables(theme.vars, outer)
+            fun first(vararg names: String) = names.firstNotNullOfOrNull { vars[it]?.trim()?.ifEmpty { null } }
             // A separator's stylesheet says `--bubble-separator-border: none`, and a pop-up has no shadow of the theme's.
             val border = if (type == "separator") null else first("bubble-" + type + "-border", "bubble-border")
             val shadow = if (type == "pop-up") null else first("bubble-" + type + "-box-shadow", "bubble-box-shadow")
@@ -54,8 +57,10 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
         }
 
         /** The close button's border: its own, else the pop-up's. */
-        fun ofCloseButton(theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame =
-            (outer[CLOSE] ?: theme.vars[CLOSE])?.trim()?.ifEmpty { null }?.let { read(it, null, theme) } ?: of("pop-up", theme, outer)
+        fun ofCloseButton(theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame {
+            val vars = if (outer.isEmpty()) theme.vars else CssVariables(theme.vars, outer)
+            return vars[CLOSE]?.trim()?.ifEmpty { null }?.let { read(it, null, theme) } ?: of("pop-up", theme, outer)
+        }
 
         private const val CLOSE = "bubble-pop-up-close-button-border"
 
@@ -63,8 +68,10 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
             if (border == null && shadow == null) return NONE
             val ink = theme.primaryTextColor
             val line = border?.let { border(it, ink) ?: return BubbleFrame(null, emptyList(), true) }?.takeIf { it.width > 0f }
-            val cast = BoxShadows.parse(shadow, ink)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
-            return BubbleFrame(line, cast ?: emptyList(), cast == null)
+            val cast = BoxShadows.parse(shadow, ink, em = Float.NaN)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
+            // One no browser takes is none.
+            val invalid = shadow != null && CssShadow.kind(shadow) == CssShadow.Kind.INVALID
+            return BubbleFrame(line, cast ?: emptyList(), cast == null && !invalid)
         }
 
         /** A solid border, or one 0 px wide for none; its parts stand in any order. Null for any other. */

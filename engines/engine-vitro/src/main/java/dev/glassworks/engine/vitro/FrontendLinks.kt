@@ -66,51 +66,45 @@ internal object FrontendLinks {
         return sb.toString()
     }
 
+    /** Bubble compares location.hash verbatim. For a native pop-up, also accept the name as typed. */
+    fun matchesPopUpHash(hash: String, configured: String?): Boolean =
+        configured != null && configured.startsWith('#') && configured.length > 1 &&
+            (hash == configured || decodePercentRuns(hash) == decodePercentRuns(configured))
+
     /** [url] without its `#…` fragment. */
     fun withoutFragment(url: String): String = url.substringBefore('#')
 
     /**
-     * True when [url]'s fragment opens a Bubble Card pop-up on [view] and the dashboard loads Bubble Card ([scripts]).
+     * Whether Bubble itself can open this fragment. Omit [scripts] when HA already draws the view (extra_module_url).
      * Bubble Card 3.4.3 registers each pop-up by its raw `hash` string and matches `location.hash` verbatim (leading `#`,
      * WHATWG fragment percent-encoding, case-sensitive; missing or empty `hash` never registers).
      */
-    fun opensPopUp(url: String?, view: ViewConfig, scripts: IslandScripts): Boolean {
+    fun opensPopUp(url: String?, view: ViewConfig, scripts: IslandScripts? = null): Boolean {
         val hash = url?.let(::fragmentOf) ?: return false
-        if (!scripts.provides(BUBBLE_CARD)) return false
+        if (scripts != null && !scripts.provides(BUBBLE_CARD)) return false
         return CardRouter.viewRoots(view).any { hasPopUp(it.card, hash) }
     }
 
-    /**
-     * Like [opensPopUp], but verifies [url] actually targets [view] on [displayedDash] so a header tab tap never
-     * matches a stale fragment from the previous view. [requireScript] is false when HA is already drawing [view]
-     * (e.g. an unsupported card or `BubbleFallback` for `extra_module_url` setups) so `#hash` is preserved.
-     */
-    fun opensPopUpForView(
-        url: String?,
+    /** A header tab tap must never open a pop-up named by a fragment left over from the previous view. */
+    fun targetsView(
+        url: String,
         view: ViewConfig,
         dashboard: DashboardConfig?,
         userId: String?,
         displayedDash: String?,
-        scripts: IslandScripts,
-        requireScript: Boolean = true,
     ): Boolean {
-        val u = url ?: return false
-        if (!LovelaceParser.isDashboardUrl(u)) return false
-        val (dash, viewPath) = LovelaceParser.parseRoute(u)
+        if (!LovelaceParser.isDashboardUrl(url)) return false
+        val (dash, viewPath) = LovelaceParser.parseRoute(url)
         if (dash != displayedDash) return false
-        val target = dashboard?.views?.getOrNull(dashboard.viewIndex(viewPath, userId)) ?: return false
-        if (target.index != view.index) return false
-        val hash = fragmentOf(u) ?: return false
-        if (requireScript && !scripts.provides(BUBBLE_CARD)) return false
-        return CardRouter.viewRoots(view).any { hasPopUp(it.card, hash) }
+        return dashboard?.views?.getOrNull(dashboard.viewIndex(viewPath, userId))?.index == view.index
     }
 
     /**
-     * All raw Bubble Card pop-up `hash` strings declared on [view] when Bubble Card is loaded ([scripts]).
-     * Baked into island pages so plain `<a href="#popup">` links route to Vitro while in-card anchors stay local.
+     * Declared hashes for links in cards and islands. Without a dashboard resource, only a pop-up Vitro can
+     * open itself claims the link. Bubble may be installed through `frontend: extra_module_url`.
      */
-    fun popUpHashes(view: ViewConfig, scripts: IslandScripts): Set<String> {
-        if (!scripts.provides(BUBBLE_CARD)) return emptySet()
+    fun popUpHashes(view: ViewConfig, scripts: IslandScripts, nativeHashes: () -> Set<String>): Set<String> {
+        if (!scripts.provides(BUBBLE_CARD)) return nativeHashes()
         val out = LinkedHashSet<String>()
         fun walk(card: CardConfig) {
             if (card.type == BUBBLE_CARD && (card.raw.opt("card_type") as? String) == POP_UP) {
@@ -126,7 +120,7 @@ internal object FrontendLinks {
     private fun hasPopUp(card: CardConfig, hash: String): Boolean {
         if (card.type == BUBBLE_CARD &&
             (card.raw.opt("card_type") as? String) == POP_UP &&
-            (card.raw.opt("hash") as? String) == hash
+            card.raw.opt("hash") == hash
         ) return true
         return CardRouter.producedCards(card).any { hasPopUp(it.value, hash) }
     }

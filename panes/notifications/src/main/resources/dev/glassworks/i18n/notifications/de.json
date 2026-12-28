@@ -11,7 +11,7 @@
   "notifications.critical": "Kritisch",
   "notifications.criticalSound": "An · kritische Meldungen klingeln weiterhin",
   "notifications.criticalTag": "Kritisch · {tag}",
-  "notifications.detail": "Hinweise auf dem Bildschirm",
+  "notifications.detail": "Meldungen aus deinem Zuhause",
   "notifications.dismiss": "Verwerfen",
   "notifications.dnd": "Nicht stören",
   "notifications.empty": "Bereit · keine Meldungen auf dem Panel",

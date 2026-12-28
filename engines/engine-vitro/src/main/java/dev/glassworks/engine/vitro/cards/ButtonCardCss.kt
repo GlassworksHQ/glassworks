@@ -8,6 +8,8 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -181,6 +183,17 @@ object ButtonCardCss {
 
     private val LENGTH = Regex("""^([+-]?(?:\d+\.?\d*|\.\d+))(px|%|em|rem|vw|vh|pt)?$""", RegexOption.IGNORE_CASE)
 
+    /** The card itself goes through the CSS corner reader, which also knows these fixed lengths. */
+    private val EXTRA_RADIUS = Regex("""^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$""")
+
+    private fun cardRadius(value: String): Boolean {
+        val axes = value.split('/', limit = 3)
+        return axes.size <= 2 && axes.all { axis ->
+            val parts = axis.trim().split(SPACES)
+            parts.size in 1..4 && parts.all { length(it) != null || EXTRA_RADIUS.matches(it) }
+        }
+    }
+
     /** A single length (`12px`, `40%`, `1.2em`, `0`), `auto` when [auto], else null. A unitless number is only 0. */
     fun length(raw: String, auto: Boolean = false, page: HostViewport? = null): Length? {
         val s = raw.trim().lowercase(Locale.ROOT)
@@ -246,7 +259,7 @@ object ButtonCardCss {
         if (lv in GLOBAL_KEYWORDS && name !in INHERITING) return null
         val allowed = VitroSupport.BUTTON_CARD_STYLE_PROPERTIES[part] ?: return "a style part Vitro doesn't draw natively"
         if (name !in allowed) return "`${propertyName(name)}`, which Vitro doesn't draw natively"
-        if ("var(" in lv) return null
+        if (CssVarCalls.contains(v)) return null
         val ok = when (name) {
             "color", "background-color", "border-color" -> colorLike(v)
             "background" -> colorLike(v) || lv == "none" || backgroundOk(lv) || part == "card" && ButtonCardPicture.url(v) != null
@@ -272,11 +285,11 @@ object ButtonCardCss {
             "margin", "margin-top", "margin-right", "margin-bottom", "margin-left" -> box(lv, auto = true) != null
             "width", "height", "min-height", "min-width", "max-width", "max-height", "top", "right", "bottom", "left" ->
                 length(lv, auto = true) != null || (name.startsWith("max-") && lv == "none") || lv == "fit-content"
-            "border-radius" -> box(lv) != null
+            "border-radius" -> if (part == "card") cardRadius(lv) else box(lv) != null
             "border" -> lv == "none" || lv == "0" || borderOk(lv)
             "border-width" -> length(lv) != null
             "border-style" -> lv in setOf("solid", "none", "hidden")
-            "box-shadow" -> lv == "none" || shadowOk(lv)
+            "box-shadow" -> CssShadow.kind(v) != CssShadow.Kind.BROWSER
             "transform" -> lv == "none" || TRANSFORM_TRANSLATE.matchEntire(lv)?.groupValues?.get(2)?.split(',')?.all { length(it.trim()) != null } == true
             "animation" -> lv == "none" || animation(lv) != null
             "position" -> lv in setOf("absolute", "relative", "static")
@@ -337,9 +350,6 @@ object ButtonCardCss {
         }
         return Triple(width, style, color)
     }
-
-    /** `box-shadow` layers Vitro draws as an elevation (outer, not inset). */
-    private fun shadowOk(lv: String): Boolean = "inset" !in lv
 
     /** One of button-card's own keyframes ([name]), [ms] long and run [times] over, null for `infinite`. */
     data class Animation(val name: String, val ms: Long, val times: Int?)

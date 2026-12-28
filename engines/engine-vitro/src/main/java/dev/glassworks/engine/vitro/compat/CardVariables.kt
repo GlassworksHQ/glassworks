@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.compat
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
+import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /** Which of a `card_mod` sheet's variables do nothing on the card they're set on ([VitroSupport.CARD_VARIABLE_READERS]). */
@@ -30,10 +33,11 @@ internal object CardVariables {
         }.toList()
     }
 
-    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (`50%`, corners that differ, an inset shadow): the theme's stays. */
+    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (a viewport length, a shadow only a browser works out): the theme's stays. */
     fun undrawnShape(name: String, value: String): Boolean = when (name) {
-        "--ha-card-border-radius", "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
-        "--ha-card-box-shadow" -> "inset" in value
+        "--ha-card-border-radius" -> CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).let { it.read() != null && it.unread }
+        "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
+        "--ha-card-box-shadow" -> CssShadow.kind(value) == CssShadow.Kind.BROWSER
         else -> false
     }
 

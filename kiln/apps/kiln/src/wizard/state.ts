@@ -90,6 +90,8 @@ export interface Failure {
   raw: string;
   /** the rail step it failed on */
   at: number;
+  /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
+  connectHelp?: boolean;
 }
 
 export interface UndoState {
@@ -394,23 +396,24 @@ export interface Milestone { text: string; done: boolean }
 const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 
 /** The plain log: what is done and what is happening, in words, not partition names. */
-export function milestones(s: WizardState, panelName: string, writesLoader = false): Milestone[] {
+export function milestones(s: WizardState, panelName: string, writesLoader = false, proveOriginal = true): Milestone[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
   const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
+  const backupSaved = at >= 2 || Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
         [t('wizard.log.undo.started'), overall >= 0.01, at >= 3],
-        [t('wizard.log.undo.restoring'), at >= 3, restarting],
+        [proveOriginal ? t('wizard.log.undo.restoring') : t('wizard.log.undo.restoringNeutral'), at >= 3, restarting],
         [t('wizard.log.restarting'), restarting, false],
       ]
     : [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
         [writesLoader ? t('wizard.log.startedTemporary') : t('wizard.log.started'), overall >= 0.01, at >= 1],
-        [t('wizard.log.backedUp'), at >= 1, at >= 2],
+        [backupSaved ? t('wizard.log.backedUp') : t('wizard.log.backingUp'), at >= 1, backupSaved],
         [t('wizard.log.prepared'), at >= 2, at >= 3],
         [t('wizard.log.writing'), at >= 3, restarting],
         [t('wizard.log.restarting'), restarting, false],
@@ -433,7 +436,7 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
-export function firingSteps(s: WizardState, panelName: string, writesLoader = false): { text: string; reached: boolean; done: boolean; step?: string }[] {
+export function firingSteps(s: WizardState, panelName: string, writesLoader = false, proveOriginal = true): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -443,13 +446,13 @@ export function firingSteps(s: WizardState, panelName: string, writesLoader = fa
     ? [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
         [t('wizard.firing.undo.start'), overall >= 0.01, at >= 3],
-        [t('wizard.firing.undo.restore'), at >= 3, restarting],
+        [proveOriginal ? t('wizard.firing.undo.restore') : t('wizard.firing.undo.restoreNeutral'), at >= 3, restarting],
         [t('wizard.firing.restart'), restarting, false],
       ]
     : [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
         [writesLoader ? t('wizard.firing.startTemporary') : t('wizard.firing.start'), overall >= 0.01, at >= 1],
-        [t('wizard.firing.backUp'), at >= 1, at >= 2],
+        [proveOriginal ? t('wizard.firing.backUp') : t('wizard.firing.backUpNeutral'), at >= 1, at >= 2],
         [t('wizard.firing.prepare'), at >= 2, at >= 3],
         [t('wizard.firing.write'), at >= 3, restarting],
         [t('wizard.firing.restart'), restarting, false, 'first-boot'],

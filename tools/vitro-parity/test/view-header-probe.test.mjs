@@ -257,6 +257,21 @@ test('pageProbe leaves out a badge its conditions hide, and a hidden row of them
   assert.deepEqual((await pageProbe({}, null)).slots.map((s) => s.type), ['hui-tile-card']);
 });
 
+test("pageProbe lists the badges in an entity-filter badge, not the filter around them (#4438)", async () => {
+  const { badges } = setupBadges([{ x: 32, y: 24, width: 120, height: 36 }, { x: 160, y: 24, width: 200, height: 36 }]);
+  const inner = [160, 280].map((x) => {
+    const rect = { x, y: 24, width: 80, height: 36 };
+    const pill = new FakeEl('div', { classes: ['badge'], rect });
+    return new FakeEl('hui-badge', { children: [new FakeEl('hui-entity-badge', { shadow: [new FakeEl('ha-badge', { shadow: [pill], rect })], rect })], rect });
+  });
+  const row = badges[0].parentElement;
+  const filter = new FakeEl('hui-badge', { children: [new FakeEl('hui-entity-filter-badge', { children: inner, rect: { x: 160, y: 24, width: 200, height: 36 } })], rect: { x: 160, y: 24, width: 200, height: 36 } });
+  row.children.splice(1, 1, filter);
+  filter.parentElement = row;
+  const res = await pageProbe({}, null);
+  assert.deepEqual(res.slots.slice(1).map((s) => [s.x, s.w, s.type]), [[32, 120, 'hui-entity-badge'], [160, 80, 'hui-entity-badge'], [280, 80, 'hui-entity-badge']]);
+});
+
 test('pageProbe aligns badges to whole device pixels under opts.align (#2225)', async () => {
   const { badges } = setupBadges([{ x: 32.4, y: 24, width: 120, height: 36 }]);
   const res = await pageProbe({ align: true }, null);

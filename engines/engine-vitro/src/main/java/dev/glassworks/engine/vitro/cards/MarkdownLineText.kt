@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.directionMark
+import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
 
@@ -53,6 +54,25 @@ internal fun TextView.markdownParagraphs(text: SpannableStringBuilder, runs: Lis
             }
         }
         start = end + if (mark == null) 1 else 2
+    }
+}
+
+/**
+ * On normal lines, including an alert's title and body, GeckoView counts Noto Sans Hebrew's taller box.
+ * Give just those characters their box so a Latin line in the same paragraph keeps its own height.
+ */
+internal fun MutableList<CssLineBoxSpan.Run>.addHebrewBoxes(source: String, text: CharSequence, start: Int, sizePx: Float) {
+    val (above, below) = hebrewLine(source, sizePx) ?: return
+    // Whitespace has collapsed and case conversion may have changed offsets. Use the rendered range.
+    var at = start
+    while (at < text.length) {
+        if (text[at] !in '\u0590'..'\u05FF') {
+            at++
+            continue
+        }
+        val from = at
+        while (at < text.length && text[at] in '\u0590'..'\u05FF') at++
+        add(CssLineBoxSpan.Run(from, at, above.toFloat(), below.toFloat()))
     }
 }
 

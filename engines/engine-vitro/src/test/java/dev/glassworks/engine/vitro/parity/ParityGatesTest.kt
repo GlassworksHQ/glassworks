@@ -582,6 +582,14 @@ class ParityGatesTest {
         assertEquals(uncoveredSide.weight, coveredSide.weight, 1e-9)
     }
 
+    @Test fun aMissingTotalOnTheLowerHalfOfATallPanelStillFails() {
+        val web = org.json.JSONObject("""{"texts":[{"slot":0,"text":"Totals","visible":"Totals","box":{"y":1717}}]}""")
+        val rows = DeviceTextRuns.read(web, 0, emptyList()) { intArrayOf(48, it.getInt("y"), 84, 28) }
+        val missing = ParityGates.matchTexts(rows, emptyList()).single()
+        assertTrue(missing.problems.single().startsWith("not in Vitro"))
+        assertTrue(ParityGates.matchTexts(rows, rows).single().problems.isEmpty())
+    }
+
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 
@@ -1111,6 +1119,136 @@ class ParityGatesTest {
         assertEquals(emptyList<String>(), problems(bars(40, 30, 5, 15, y0 = 14, y1 = 24), vitroTop = 4))
         // A pair the text gates already fail isn't measured again.
         assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
+    }
+
+    @Test
+    fun theLastRowCanStraddleTheInkCutoff() {
+        // Overview at 75% zoom (#4759). The strongest stroke is 197 above the background,
+        // so the cutoff is 29.55. The two images have different slot origins.
+        fun gray(level: Int) = black or (level * 0x010101)
+        fun run(y: Int) = ParityGates.Run("Overview", "Overview", 1, intArrayOf(0, y, 40, 20), 14.0, 500, gray(225))
+        val pair = ParityGates.TextPair(run(1), run(5), emptyList())
+        fun image(top: Int, last: Int, xLast: Int = 12, peak: Int = 197) = IntArray(40 * 30) { i ->
+            val x = i % 40
+            val y = i / 40 - top
+            gray(28 + when {
+                x in 4..19 && y in 3..11 -> peak
+                x == xLast && y == 12 -> last
+                else -> 0
+            })
+        }
+        fun problems(web: Int, vitro: Int, x: Int = 12, peak: Int = 197) = ParityGates.placeProblems(
+            listOf(pair), image(1, web), 40, 30, 1, image(5, vitro, x, peak), 40, 30, 5, 0.75f,
+        )
+        // Last-row contrast in four captures of the same sidebar. Only GeckoView varied.
+        assertEquals("CI heading", emptyList<String>(), problems(34, 29))
+        assertEquals("Emulator heading", emptyList<String>(), problems(29, 29))
+        assertEquals("Emulator picture", emptyList<String>(), problems(34, 29))
+        assertEquals("CI tiles", emptyList<String>(), problems(29, 29))
+        val cut = listOf("cut off at the bottom: “Overview” ends 1 device px above the web's")
+        assertEquals(cut, problems(34, 0))
+        assertEquals(cut, problems(34, 6))
+        assertEquals(cut, problems(34, 17))
+        assertEquals(emptyList<String>(), problems(34, 18))
+        assertEquals(emptyList<String>(), problems(34, 29, x = 13))
+        assertEquals(cut, problems(34, 29, x = 14))
+        assertEquals(cut, problems(50, 18, peak = 130))
+    }
+
+    @Test
+    fun aFaintLastRowSplitOverTwoSubpixelsIsNotCutOff() {
+        // #4883 (wide/zoom-small-chrome-sidebar-dark, "Notifications", run 52179000780):
+        // background 28, peak 197 (225); web draws 34/60/34 (6+32+6 = 44) at x 87..89,
+        // Vitro draws 44/44/28 (16+16+0 = 32) at a shifted subpixel place so the best single pixel is exactly half.
+        fun gray(level: Int) = black or (level * 0x010101)
+        fun run(y: Int) = ParityGates.Run("Notifications", "Notifications", 1, intArrayOf(70, y, 40, 20), 14.0, 500, gray(225))
+        val pair = ParityGates.TextPair(run(1), run(5), emptyList())
+        fun image(top: Int, row12: Map<Int, Int>) = IntArray(120 * 30) { i ->
+            val x = i % 120
+            val y = i / 120 - top
+            gray(when {
+                y == 12 && x in row12 -> row12.getValue(x)
+                x in 74..105 && y in 3..11 -> 225
+                else -> 28
+            })
+        }
+        val web = image(1, mapOf(87 to 34, 88 to 60, 89 to 34))
+        fun problems(vitroRow: Map<Int, Int>) = ParityGates.placeProblems(
+            listOf(pair), web, 120, 30, 1, image(5, vitroRow), 120, 30, 5, 0.75f,
+        )
+        val cut = listOf("cut off at the bottom: “Notifications” ends 1 device px above the web's")
+        // Issue #4883 exact pixels: 16+16 against 6+32+6 (2*32 = 64 > 44) passes.
+        assertEquals(emptyList<String>(), problems(mapOf(87 to 44, 88 to 44, 89 to 28)))
+        assertEquals(emptyList<String>(), problems(mapOf(87 to 44, 88 to 44, 89 to 30)))
+        // Exactly half summed (11+11 = 22 vs 44) and truly cut (0) still fail.
+        assertEquals(cut, problems(mapOf(87 to 39, 88 to 39, 89 to 28)))
+        assertEquals(cut, problems(emptyMap()))
+        // Shifted 2 px outside the stroke's ±1 window still fails.
+        assertEquals(cut, problems(mapOf(90 to 44, 91 to 44)))
+    }
+
+    @Test
+    fun aLineOnTheLastRowCannotReplaceTheStroke() {
+        val run = ParityGates.Run("Playing", "Playing", 1, intArrayOf(0, 0, 40, 20), 14.0, 500, white)
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val web = bars(40, 20, 4, 20, y0 = 3, y1 = 12)
+        val vitro = web.copyOf()
+        web[12 * 40 + 12] = 0xff282828.toInt()
+        fun problems() = ParityGates.placeProblems(listOf(pair), web, 40, 20, 0, vitro, 40, 20, 0, 0.75f)
+        val cut = listOf("cut off at the bottom: “Playing” ends 1 device px above the web's")
+        for (x in 18..28) vitro[12 * 40 + x] = 0xff242424.toInt()
+        assertEquals(cut, problems())
+        for (x in 0..17) vitro[12 * 40 + x] = 0xff242424.toInt()
+        assertEquals(cut, problems())
+    }
+
+    @Test
+    fun theSameStrokeCanStartOneRowLowerWithinADifferentSlot() {
+        fun run(x: Int, y: Int) = ParityGates.Run("Playing", "Playing", 1, intArrayOf(x, y, 30, 20), 14.0, 500, white)
+        val pair = ParityGates.TextPair(run(0, 1), run(5, 5), emptyList())
+        val web = bars(40, 30, 4, 20, y0 = 4, y1 = 13)
+        val vitro = bars(40, 30, 9, 25, y0 = 9, y1 = 17)
+        web[14 * 40 + 12] = 0xff282828.toInt()
+        vitro[18 * 40 + 17] = 0xff242424.toInt()
+        fun problems() = ParityGates.placeProblems(listOf(pair), web, 40, 30, 1, vitro, 40, 30, 5, 1.5f, lefts = 0 to 5)
+        assertEquals(emptyList<String>(), problems())
+        vitro[18 * 40 + 17] = black
+        vitro[19 * 40 + 17] = 0xff242424.toInt()
+        assertEquals(listOf("cut off at the bottom: “Playing” ends 2 device px above the web's"), problems())
+    }
+
+    @Test
+    fun aSecondBackgroundToneCannotReplaceAClippedDescender() {
+        fun gray(level: Int) = black or (level * 0x010101)
+        val run = ParityGates.Run("Playing", "Playing", 1, intArrayOf(0, 0, 40, 20), 14.0, 500, gray(225))
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val vitro = IntArray(40 * 20) { i ->
+            gray(when {
+                i / 40 >= 12 -> 56
+                i / 40 >= 3 && i % 40 in 4..19 -> 225
+                else -> 28
+            })
+        }
+        val web = vitro.copyOf()
+        for (y in 12..13) web[y * 40 + 12] = gray(80)
+        val problems = ParityGates.placeProblems(listOf(pair), web, 40, 20, 0, vitro, 40, 20, 0, 1.5f)
+        assertEquals(listOf("cut off at the bottom: “Playing” ends 2 device px above the web's"), problems)
+    }
+
+    @Test
+    fun aFaintTipDoesNotHideTheMissingStemOfADescender() {
+        val run = ParityGates.Run("Playing", "Playing", 1, intArrayOf(0, 0, 40, 30), 14.0, 500, white)
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val web = bars(40, 30, 5, 15, y0 = 8, y1 = 18)
+        val vitro = web.copyOf()
+        for (y in 18..20) web[y * 40 + 12] = white
+        web[21 * 40 + 12] = 0xff292929.toInt()
+        vitro[21 * 40 + 12] = 0xff242424.toInt()
+        val problems = ParityGates.placeProblems(listOf(pair), web, 40, 30, 0, vitro, 40, 30, 0, 1.5f)
+        assertEquals(listOf("cut off at the bottom: “Playing” ends 4 device px above the web's"), problems)
+        // Where neither side has a stroke, a trace of background noise is no missing stem.
+        for (y in 18..20) web[y * 40 + 12] = 0xff010101.toInt()
+        assertEquals(emptyList<String>(), ParityGates.placeProblems(listOf(pair), web, 40, 30, 0, vitro, 40, 30, 0, 1.5f))
     }
 
     /** Words 3 px or more to a side, whole and as wide (#3003); 2 px is how far a few texts still are. */

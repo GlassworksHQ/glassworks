@@ -43,10 +43,10 @@ class ManageLanguageTest {
         assertTrue(log.contains("""<html lang="de">"""))
         assertTrue(log.contains("""<h1 class="ph">Protokoll</h1>"""))
         // A known source in the panel's language; the line itself stays the log's English.
-        assertTrue(log, log.contains("""<time>${pages.time(0L)}</time><b class="">Bildschirm</b><span lang="en">Display turned off</span>"""))
+        assertTrue(log, log.contains("""<time>${pages.time(0L)}</time><b>Bildschirm</b><span lang="en">Display turned off</span>"""))
         // A source the page has no word for shows as the log has it, marked English.
         val other = pages.log(status, viewer, listOf(LogEntry(0L, LogEntry.Level.INFO, "Gecko", "x")), LogEntry.Level.INFO, "")
-        assertTrue(other, other.contains("""<b class="" lang="en">Gecko</b>"""))
+        assertTrue(other, other.contains("""<b lang="en">Gecko</b>"""))
         assertTrue(pages.log(status, viewer, emptyList(), LogEntry.Level.INFO, "").contains("Noch keine Einträge."))
         assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten kann"))
         assertTrue(pages.about(status, viewer).contains("Dieses Panel und seine Software."))
@@ -73,8 +73,10 @@ class ManageLanguageTest {
         fun memory() = AppManage.memoryTile(4_000_000_000L, 1_500_000_000L)
         Language.setProfile("en")
         assertEquals(Tile("Memory", "2.5 of 4 GB", "Free 1.5 GB", null), memory())
+        assertEquals(Tile("Network", "Wired", "192.0.2.20", Tile.Tone.OK, inFile = "Connected"), AppManage.wiredTile("192.0.2.20"))
         Language.setProfile("de")
         assertEquals(Tile("Arbeitsspeicher", "2,5 von 4 GB", "1,5 GB frei", null), memory())
+        assertEquals("Verbunden", AppManage.wiredTile("192.0.2.20").inFile)
         assertEquals("Unbekannt", AppManage.engineTile("").value)
         assertEquals(
             Tile("Engine", "GeckoView 159", "Vitro wurde nach Abstürzen deaktiviert", Tile.Tone.PROBLEM, "/dashboard"),
@@ -89,8 +91,9 @@ class ManageLanguageTest {
             val response = requests.post("screen", "Unknown setting", "on")
             assertEquals(404, response.status)
             val body = JSONObject(response.body.decodeToString())
-            assertEquals(setOf("missing", "problem"), body.keys().asSequence().toSet())
+            assertEquals(setOf("missing", "problem", "code"), body.keys().asSequence().toSet())
             assertEquals(true, body.get("missing"))
+            assertEquals("setting_missing", body.getString("code"))
             assertEquals(expected, body.getString("problem"))
         }
         check("en", "This panel doesn't have that setting.")

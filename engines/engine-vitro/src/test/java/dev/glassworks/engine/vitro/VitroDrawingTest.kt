@@ -47,6 +47,9 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroDrawingTest {
+    /** Its clients never go to the network for HA's frontend files or web fonts ([NoHaFrontendFetch]). */
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val pendingImagesBefore = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
 
     private val base = FakeHaServer.BASE
@@ -286,6 +289,31 @@ class VitroDrawingTest {
             val why = engine.drawing()!!.views[1].frontend
             assertTrue("$why", why?.contains("is an SVG with a filter") == true)
             assertNull("another picture's view stays", engine.drawing()!!.views[2].frontend)
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        }
+    }
+
+    @Test fun aRefusedInlineDrawingSendsOnlyViewsThatUseItToHa() {
+        val uri = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10'/%3E%3C/svg%3E"
+        val plan = """{"title":"Plan","path":"plan","cards":[{"type":"picture","image":"$uri"}]}"""
+        val backdrop = """{"title":"Wall","path":"wall","background":{"image":"$uri"},"cards":[]}"""
+        server.dashboardConfig = views(living, plan, backdrop)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/plan")
+        try {
+            assertNull(engine.drawing()!!.views[1].frontend)
+            assertNull(engine.drawing()!!.views[2].frontend)
+            val key = dev.glassworks.engine.vitro.ui.SvgFallback.inlineKey(uri)
+            dev.glassworks.engine.vitro.ui.SvgFallback.record(key, "a slow draw")
+            vitroView(page).session!!.svgNeedsFrontend(key, "a slow draw")
+            awaitMain("the plan went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
+            val views = engine.drawing()!!.views
+            assertNull(views[0].frontend)
+            assertTrue(views[1].frontend.orEmpty().contains("a slow draw"))
+            assertTrue(views[2].frontend.orEmpty().contains("a slow draw"))
+            assertTrue(views.none { it.frontend.orEmpty().contains("data:") })
         } finally {
             dev.glassworks.engine.vitro.ui.SvgFallback.clear()
         }

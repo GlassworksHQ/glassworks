@@ -147,7 +147,12 @@ class LayoutCardTileMinContentTest {
             val name = t.titleView as dev.glassworks.engine.vitro.ui.GeckoCutText
             assertTrue("$layout: the feature is beside the name", t.inlineFeatures!!.width > 0)
             assertTrue("$layout: the name has its own view's room, ${name.width} px, not ${name.exactBox}", (name.exactBox ?: 0f) <= name.width)
-            assertTrue("$layout: the name ends in its view", name.layout.getLineWidth(0) <= name.width + 1)
+            // Behind its own "…" Android keeps a character of no width for each one it left out, and counts their letter spacing into the
+            // line: 136.5 px for a line drawn in 134. What's seen is the kept letters and the dots.
+            val line = name.layout
+            val shown = if (line.getEllipsisCount(0) == 0) line.getLineWidth(0) else name.paint.measureText(line.text.toString().take(line.getEllipsisStart(0)) + "\u2026")
+            assertTrue("$layout: the name ends in its view, $shown px in ${name.width}", shown <= name.width + 1)
+            assertTrue("$layout: the name is cut", '\u2026' in line.text.toString())
         }
     }
 }

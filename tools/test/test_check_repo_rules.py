@@ -1,16 +1,51 @@
 """Unit tests for tools/check-repo-rules.py."""
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+import scratch_git
+
+scratch_git.leave_the_real_one()
+
 SPEC = importlib.util.spec_from_file_location('check_repo_rules', ROOT / 'tools/check-repo-rules.py')
 MOD = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MOD)
 
 
 class CheckRepoRulesTest(unittest.TestCase):
+    def test_changed_since_checks_tracked_edits_and_global_rules(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+
+            MOD.git(root, 'init', '-q')
+            (root / 'core').mkdir()
+            (root / 'core/Test.kt').write_text(MOD.MPL_HEADER)
+            (root / 'old.img').touch()
+            (root / 'unchanged.img').touch()
+            (root / 'docs').mkdir()
+            (root / 'docs/manage.md').write_text('See #1234')
+            MOD.git(root, 'add', '.')
+            MOD.git(root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+            MOD.git(root, 'mv', 'old.img', 'new name.img')
+            (root / 'core/Test.kt').write_text('class Test')
+            self.assertEqual(MOD.changed_files(root, 'HEAD'), ['core/Test.kt', 'new name.img'])
+            hits = MOD.run_all(root, changed_since='HEAD')
+            self.assertEqual({h.split(':')[0] for h in hits}, {'binaries', 'license', 'user-docs'})
+            self.assertEqual(len(hits), 3)
+            self.assertEqual(len(MOD.run_all(root)), 4)
+            (root / 'unchanged.img').unlink()
+            self.assertEqual(MOD.run_all(root, changed_since='HEAD'), MOD.run_all(root))
+            self.assertEqual(len(MOD.run_all(root, changed_since='HEAD')), 4)
+            MOD.git(root, 'add', '-u')
+            self.assertEqual(len(MOD.run_all(root, changed_since='HEAD')), 3)
+            with self.assertRaisesRegex(MOD.GitError, 'missing-revision'):
+                MOD.changed_files(root, 'missing-revision')
+
     def test_repo_passes_all_rules(self):
         self.assertEqual(MOD.run_all(ROOT), [])
 

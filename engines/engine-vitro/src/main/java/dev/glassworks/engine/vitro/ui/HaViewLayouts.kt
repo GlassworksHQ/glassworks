@@ -7,11 +7,16 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.ViewConfig
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -277,7 +282,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     }
 
     /** The view's culling ([ViewportCull]), once it found this column; null: every card drawn. */
-    override var cull: ViewportCull? = null
+    override var cull: ViewportCull.Column? = null
 
     override var fractionOnly = false
     private var settlingY = false
@@ -318,8 +323,18 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         else if (ExactOrigin.relayoutY(child) && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
     }
 
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        cull?.onLayout()
+    }
+
+    override fun onViewRemoved(child: View) {
+        super.onViewRemoved(child)
+        cull?.removed(child)
+    }
+
     override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
-        if (cull?.skips(child) == true) return false
+        if (cull?.owner?.skips(child) == true) return false
         return super.drawChild(canvas, child, drawingTime)
     }
 
@@ -374,4 +389,48 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
         layOutAgainY.clear()
     }
+}
+
+/** `:host { padding-top: 4px }` and `margin: 0 4px` round the columns, or the theme's `--masonry-view-padding`. */
+internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
+    val own = (ctx.theme.vars["masonry-view-padding"] ?: ctx.theme.vars["vitro-view-padding"])?.let { px(ctx.theme.viewPaddingDp) }
+    if (own != null) v.setPadding(own, own, own, own) else v.setPadding(px(4f), px(4f), px(4f), 0)
+}
+
+/** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
+internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
+    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
+        ctx.theme.vars["masonry-view-card-margin"],
+        allowNegative = true,
+        allowPercent = false,
+    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        ?: floatArrayOf(4f, 4f, 8f, 4f)
+
+/**
+ * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the
+ * collapsed gap (the larger of the bottom and top margins).
+ */
+internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
+    val m = cardMargin(ctx)
+    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
+    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
+}
+
+/**
+ * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
+ * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
+ */
+internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
+    val m = cardMargin(ctx)
+    return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
+    }
+}
+
+/** A layout-card view as the card [LayoutCardView] draws: its `type` as `layout_type`, its `layout` and cards. */
+internal fun VitroView.layoutViewCard(view: ViewConfig): CardConfig {
+    val raw = JSONObject().put("type", "custom:layout-card").put("layout_type", view.type)
+    view.raw.optJSONObject("layout")?.let { raw.put("layout", it) }
+    raw.put("cards", view.raw.optJSONArray("cards") ?: JSONArray())
+    return CardConfig(type = "custom:layout-card", raw = raw, childCards = view.cards)
 }

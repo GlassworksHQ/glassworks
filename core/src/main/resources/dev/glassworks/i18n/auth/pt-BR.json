@@ -1,4 +1,19 @@
 {
+  "auth.add.checking": "Verificando se o Home Assistant pode adicionar este painel.",
+  "auth.add.title": "Adicionar este painel?",
+  "auth.add.body": "Adicione {panel} a {home} no Home Assistant para ver os sensores e controles deste painel.",
+  "auth.add.working": "Adicionando o painel",
+  "auth.add.wait": "O Home Assistant está se conectando ao painel. Mantenha esta página aberta.",
+  "auth.add.done": "Painel adicionado",
+  "auth.add.success": "Agora {panel} faz parte de {home}. Continue no painel.",
+  "auth.add.later.body": "Você pode adicionar este painel mais tarde. Continue no painel.",
+  "auth.add.manual": "Continue no painel",
+  "auth.add.unconfirmed": "Não foi possível confirmar o painel",
+  "auth.add.steps": "Se este painel não aparecer no Home Assistant, siga as três etapas exibidas no painel.",
+  "auth.add.different": "Outro dispositivo foi adicionado",
+  "auth.add.remove": "Remova “{entry}” do ESPHome no Home Assistant. Esse dispositivo não é este painel.",
+  "auth.add.yes": "Adicionar este painel",
+  "auth.add.later": "Fazer isso depois",
   "auth.page.landing.title": "Faça login neste painel",
   "auth.page.landing.body": "Assim, o painel pode exibir seu dashboard do Home Assistant.",
   "auth.page.landing.foot": "Você faz login diretamente no Home Assistant. O painel nunca vê sua senha.",
@@ -84,5 +99,10 @@
   "auth.store.cant_store": "O painel não pode armazenar o login agora",
   "auth.store.cant_remove": "O login não pode ser removido agora",
   "auth.store.cant_store_pending": "Não é possível salvar os logins pendentes agora",
-  "auth.thread.no_address": "O endereço do Home Assistant ainda não é conhecido"
+  "auth.thread.no_address": "O endereço do Home Assistant ainda não é conhecido",
+  "auth.denied.title": "Não permitido",
+  "auth.denied.body": "O Home Assistant não está permitindo esta conta agora.",
+  "auth.denied.reason": "O Home Assistant não permite esta conta: {reason}",
+  "auth.denied.retry": "Tentar novamente",
+  "auth.denied.switch_account": "Usar outra conta"
 }

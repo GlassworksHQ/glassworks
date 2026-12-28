@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewOutlineProvider
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.platform.Platform
 
 /**
@@ -42,12 +43,19 @@ internal class RoundClip(private val view: View) {
         }
     }
 
-    /** To [corners]. */
-    fun clip(canvas: Canvas, corners: CssCorners, dp: Float) {
-        corners.even?.let { return clip(canvas, it * dp) }
+    /** To [corners] of the visible box. An alert's [height] can be less than its host's. */
+    fun clip(canvas: Canvas, corners: CssCorners, dp: Float, height: Int = view.height) {
+        if (height == view.height) corners.even?.let { return clip(canvas, it * dp) }
+        box.set(0f, 0f, view.width.toFloat(), height.toFloat())
+        clip(canvas, corners.path(box, dp, path))
+    }
+
+    /** When the card's padding or unequal borders put the curve outside this view's own outline. */
+    fun clipInside(canvas: Canvas, card: HaCardDrawable) = clip(canvas, card.innerPath(path, view.left, view.top))
+
+    private fun clip(canvas: Canvas, shape: Path) {
         off()
-        box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
-        canvas.clipPath(corners.path(box, dp, path))
+        canvas.clipPath(shape)
     }
 
     /**

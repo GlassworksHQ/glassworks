@@ -164,6 +164,7 @@ export const UNSWEPT = {
   "card:custom:clock-weather-card": "hand-written clock-weather-card* cases cover its options (source not extracted yet)",
   "card:custom:bar-card": "hand-written bar-card* cases cover its options (source not extracted yet)",
   "card:custom:gap-card": "the hand-written layout-card-gap-in-stack case shows its height, the only option it draws",
+  "card:custom:horizon-card": "hand-written horizon-card* cases and HorizonCardTest cover its options (source not extracted yet)",
   "card:custom:layout-break": "it has no options and draws nothing; layout-card-gap-in-stack has one",
   "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
   "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
@@ -616,7 +617,6 @@ function reads(sf, fields) {
     if (ts.isPropertyAccessExpression(init) && isConfigExpr(init.expression) && fields.has(init.name.text)) return init.name.text;
     if (ts.isCallExpression(init) && init.arguments.length === 1 && ts.isStringLiteral(init.arguments[0]) && fields.has(init.arguments[0].text)
       && /get|value|template/i.test(init.expression.getText())) return init.arguments[0].text;
-    if (ts.isBinaryExpression(init) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(init.operatorToken.kind)) return null;
     return null;
   };
   walk(sf, (n) => {

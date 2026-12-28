@@ -131,6 +131,14 @@ class PrTypes(unittest.TestCase):
                         running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
         self.assertNotIn('app_vitro', running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
 
+    def test_frame_sources_alone_do_not_build_or_deploy_the_site(self):
+        for path in ('frames/aqara-s1-plus/android/src/main/java/a/B.kt',
+                     'frames/generic-android/android/src/test/java/a/B.java',
+                     'frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'):
+            self.assertNotIn('site', running(path))
+            self.assertIn('site', running(path, 'frames/aqara-s1-plus/design/render.webp'))
+            self.assertIn('site', running(path, deleted=[path]))
+
     def test_core_kotlin_runs_the_android_jobs_but_not_the_libraries_or_web(self):
         # And Vitro's tests and device parity, which draw in the core.
         self.assertEqual(running('core/src/main/java/dev/glassworks/setup/SetupOverlay.kt'),
@@ -222,8 +230,15 @@ class PrTypes(unittest.TestCase):
 
     def test_workflows_and_shared_build_files_run_everything(self):
         for f in ('.github/workflows/pr.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
-                  'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
+                  'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
             self.assertEqual(running(f), set(changes.RULES), f)
+
+    def test_root_npm_inputs_run_the_jobs_that_install_them(self):
+        consumers = {'web', 'site', 'gather', 'root'}
+        android = 'core/src/main/java/dev/glassworks/MainActivity.kt'
+        for path in ('package.json', 'package-lock.json'):
+            self.assertEqual(running(path), consumers)
+            self.assertEqual(running(path, android), consumers | running(android))
 
     def test_non_pr_workflows_are_scoped(self):
         for f in ('.github/workflows/core-emulators.yml', '.github/workflows/web-deploy.yml',
@@ -297,6 +312,19 @@ class WhatTheWorkspacesRead(unittest.TestCase):
 
 
 class TheUnitTestsRepoInputs(unittest.TestCase):
+    def test_self_contained_panes_do_not_read_repo_files(self):
+        gradle = (ROOT / 'build-logic/src/main/kotlin/glassworks.android.gradle.kts').read_text()
+        block = re.search(r'val selfContainedPanes = setOf\((.*?)\)', gradle, re.S).group(1)
+        panes = re.findall(r'":pane-([^"]+)"', block)
+        self.assertTrue(panes)
+        for pane in panes:
+            tests = ROOT / 'panes' / pane / 'src/test'
+            self.assertTrue(tests.is_dir(), pane)
+            for source in tests.rglob('*'):
+                if source.suffix in ('.kt', '.java'):
+                    self.assertNotRegex(source.read_text(encoding='utf-8'), r'\b(RepoFiles|FrameAgentContract)\b',
+                                        f'{source} needs repo inputs. Remove :pane-{pane} from selfContainedPanes.')
+
     def test_each_file_tests_read_outside_the_modules_runs_app(self):
         gradle = (ROOT / 'build-logic/src/main/kotlin/glassworks.android.gradle.kts').read_text()
         files = re.search(r'val files = listOf\((.*?)\n    \)', gradle, re.S).group(1)
@@ -381,15 +409,15 @@ class AWorkflowChange(unittest.TestCase):
         self.assertEqual(self.runs(self.edited('root'), site)[0], {'root', 'app', 'app_others'} | running(site))
         self.assertEqual(self.runs(self.edited('root'), 'gradle.properties')[0], set(changes.RULES))
 
-    def would_run(self, jobs, on, big):
-        """The jobs of [jobs] a ready pull request runs with the switches [on], by each one's own `if` and `needs`. [big]:
+    def would_run(self, jobs, on, big, *, event='pull_request', ref='refs/pull/1/merge', labels=(), select_result='success'):
+        """The jobs of [jobs] a ready pull request (or other event) runs with the switches [on], by each one's own `if` and `needs`. [big]:
         whether the case selection asks for 10 shards or more, which decides between the two picture jobs."""
         results = {}
 
         def value(name):
             if name in ('true', 'false'):
                 return name == 'true'
-            fixed = {'github.event_name': 'pull_request', 'github.ref': 'refs/pull/1/merge', 'github.event.pull_request.draft': False, 'inputs.base': ''}
+            fixed = {'github.event_name': event, 'github.ref': ref, 'github.event.pull_request.draft': False, 'inputs.base': ''}
             if name in fixed:
                 return fixed[name]
             job, what = re.fullmatch(r'needs\.([a-z0-9-]+)\.(.+)', name).groups()
@@ -403,9 +431,9 @@ class AWorkflowChange(unittest.TestCase):
                     'outputs.web_prove': 'true', 'outputs.web_fresh': ''}[what]
 
         def judge(text):
-            """GitHub's expression, of what the jobs' conditions use: names, 'strings', ==, !=, &&, ||, ! and brackets."""
-            tokens = re.findall(r"!cancelled\(\)|&&|\|\||[!=]=|[()]|'[^']*'|[A-Za-z][\w.-]*", text)
-            self.assertEqual(re.sub(r'\s', '', text), ''.join(tokens), 'an expression this test cannot read')
+            """GitHub's expression, of what the jobs' conditions use: names, 'strings', contains(...), ==, !=, &&, ||, ! and brackets."""
+            tokens = re.findall(r"!cancelled\(\)|contains\([^)]+\)|&&|\|\||[!=]=|[()]|'[^']*'|[A-Za-z][\w.-]*", text)
+            self.assertEqual(re.sub(r'\s', '', text), ''.join(re.sub(r'\s', '', t) for t in tokens), 'an expression this test cannot read')
 
             def either():
                 out = both()
@@ -429,6 +457,10 @@ class AWorkflowChange(unittest.TestCase):
                     return out
                 if t == '!cancelled()':
                     return True
+                if t.startswith('contains('):
+                    hay, needle = re.fullmatch(r"contains\(([^,]+),\s*'([^']*)'\)", t).groups()
+                    self.assertEqual(hay.strip(), 'github.event.pull_request.labels.*.name')
+                    return needle in labels
                 left = t[1:-1] if t[0] == "'" else value(t)
                 if tokens and tokens[0] in ('==', '!='):
                     same = tokens.pop(0) == '=='
@@ -445,10 +477,41 @@ class AWorkflowChange(unittest.TestCase):
                 return 'success'
             if job not in results:
                 condition = re.search(r'(?m)^    if: \$\{\{ (.*) \}\}$', jobs[job])[1]
-                results[job] = 'success' if judge(condition) else 'skipped'
+                if not judge(condition):
+                    results[job] = 'skipped'
+                elif job == 'vitro-parity-select':
+                    results[job] = select_result
+                else:
+                    results[job] = 'success'
             return results[job]
 
         return {job for job in jobs if result(job) == 'success'}
+
+    def test_failed_parity_selection_skips_pr_draw_unless_full_is_wanted(self):
+        """#4808 (run 52110057385): when vitro-parity-select fails or times out on a pull request without device-full,
+        no device parity job may fall back to a 48-shard full draw. Nightly, branch push, manual and device-full runs
+        keep the emergency full fallback."""
+        _, jobs = changes.split_workflow(self.yml)
+        all_on = set(changes.RULES)
+        for bad in ('failure', 'cancelled'):
+            pr_no_label = self.would_run(jobs, all_on, big=False, select_result=bad)
+            for dev_job in ('vitro-parity-apk', 'vitro-parity', 'vitro-parity-go', 'vitro-parity-big', 'vitro-parity-kept'):
+                self.assertNotIn(dev_job, pr_no_label, (bad, dev_job))
+
+            pr_full_label = self.would_run(jobs, all_on, big=False, labels=('device-full',), select_result=bad)
+            self.assertTrue({'vitro-parity-apk', 'vitro-parity-go', 'vitro-parity-big'} <= pr_full_label, (bad, pr_full_label))
+            self.assertNotIn('vitro-parity', pr_full_label)
+
+            for event, ref in (('schedule', 'refs/heads/main'), ('push', 'refs/heads/exp/vitro'), ('workflow_dispatch', 'refs/heads/main')):
+                non_pr = self.would_run(jobs, all_on, big=False, event=event, ref=ref, select_result=bad)
+                self.assertTrue({'vitro-parity-apk', 'vitro-parity'} <= non_pr, (event, bad, non_pr))
+
+        pr_small = self.would_run(jobs, all_on, big=False, select_result='success')
+        self.assertTrue({'vitro-parity-apk', 'vitro-parity'} <= pr_small)
+        self.assertNotIn('vitro-parity-big', pr_small)
+        pr_big = self.would_run(jobs, all_on, big=True, select_result='success')
+        self.assertTrue({'vitro-parity-apk', 'vitro-parity-go', 'vitro-parity-big'} <= pr_big)
+        self.assertNotIn('vitro-parity', pr_big)
 
     def test_an_edited_job_really_runs(self):
         """By its own `if` and `needs`, with the switches its edit turns on: whatever a pull request can run at all."""
@@ -603,9 +666,36 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                     )
                     self.assertEqual(job_if, expected, job)
                     continue
-                # The device parity run also skips on draft PRs, pushes to main (PRs and nightly cover it), and when its case selection finds nothing drawn changed (affected.py).
-                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false')" if job == 'vitro-parity' else ''
+                # The device parity run also skips on draft PRs, pushes to main (PRs and nightly cover it), when selection fails on a PR without device-full, and when its case selection finds nothing drawn changed (affected.py).
+                more = " && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && (needs.vitro-parity-select.result == 'success' || github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-full')) && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false')" if job == 'vitro-parity' else ''
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
+
+    def test_every_checkout_has_a_short_timeout_and_retry(self):
+        """#4808 (run 52110057385): git fetch hung past GIT_HTTP_LOW_SPEED_TIME in vitro-parity-select (5 m) and
+        size-generic (30+ m). Every checkout in pr.yml and size-comment.yml has a 2-minute step limit and one retry,
+        and the job limit leaves room for both tries plus the job's own work."""
+        for wf in ('pr.yml', 'size-comment.yml'):
+            text = (ROOT / '.github/workflows' / wf).read_text(encoding='utf-8')
+            self.assertIn('  GIT_HTTP_LOW_SPEED_LIMIT: 1000\n  GIT_HTTP_LOW_SPEED_TIME: 30\n', text, wf)
+            parts = re.split(r'^  ([a-z0-9-]+):\n', text.split('\njobs:\n', 1)[1], flags=re.M)
+            for name, body in zip(parts[1::2], parts[2::2]):
+                if 'uses: actions/checkout@' not in body:
+                    continue
+                job_timeout = int(re.search(r'^    timeout-minutes:\s*(\d+)', body, re.M).group(1))
+                self.assertGreaterEqual(job_timeout, 8, (wf, name))
+                steps = re.split(r'^      - ', body, flags=re.M)[1:]
+                co = [(i, s) for i, s in enumerate(steps) if 'uses: actions/checkout@' in s]
+                self.assertEqual(len(co), 2, (wf, name))
+                (i1, s1), (i2, s2) = co
+                self.assertEqual(i2, i1 + 1, (wf, name))
+                self.assertIn('id: checkout\n', s1, (wf, name))
+                self.assertIn('timeout-minutes: 2\n', s1, (wf, name))
+                self.assertIn('continue-on-error: true\n', s1, (wf, name))
+                self.assertIn("if: steps.checkout.outcome != 'success'\n", s2, (wf, name))
+                self.assertIn('timeout-minutes: 2\n', s2, (wf, name))
+                self.assertNotIn('continue-on-error', s2, (wf, name))
+                with_block = lambda s: re.findall(r'^          [^#\s].*$', s.split('with:\n', 1)[1], re.M)
+                self.assertEqual(with_block(s1), with_block(s2), (wf, name))
 
     def test_a_run_on_main_finishes_and_the_nightly_and_manual_runs_wait_for_nobody(self):
         group, cancel = re.search(r'(?m)^concurrency:\n  group: (.*)\n  cancel-in-progress: (.*)$', self.yml).groups()

@@ -80,7 +80,7 @@ object VitroSupport {
         "custom:mushroom-entity-card", "custom:mushroom-light-card", "custom:mushroom-title-card",
         "custom:mushroom-chips-card", "custom:mushroom-template-card", "custom:mushroom-climate-card",
         "custom:mushroom-fan-card", "custom:mushroom-cover-card", "custom:mushroom-person-card", "custom:bubble-card",
-        "custom:mini-graph-card", "custom:clock-weather-card", "custom:modern-circular-gauge", "custom:bar-card",
+        "custom:mini-graph-card", "custom:clock-weather-card", "custom:horizon-card", "custom:modern-circular-gauge", "custom:bar-card",
         "custom:mushroom-media-player-card", "custom:mushroom-lock-card", "custom:mushroom-alarm-control-panel-card",
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
         "custom:mushroom-select-card", "custom:mini-media-player", "custom:auto-entities", "custom:stack-in-card",
@@ -98,6 +98,7 @@ object VitroSupport {
             type == "custom:mini-graph-card" -> setOf("mini-graph-card-bundle.js", "mini-graph-card.js")
             type == "custom:mini-media-player" -> setOf("mini-media-player-bundle.js", "mini-media-player.js")
             type == "custom:weather-card" -> setOf("weather-card.js")
+            type == "custom:horizon-card" -> setOf("lovelace-horizon-card.js")
             type == "custom:mod-card" -> setOf("card-mod.js")
             type == "custom:gap-card" || type == "custom:layout-break" -> setOf("layout-card.js")
             else -> setOf(type.removePrefix("custom:") + ".js")
@@ -573,7 +574,6 @@ object VitroSupport {
         "summary" to "collapsible sections",
         "input" to "checkboxes",
         "area" to "image maps",
-        "ha-alert" to "HA's alert boxes",
         "ha-qr-code" to "QR codes",
         "ha-svg-icon" to "raw SVG icons",
     )

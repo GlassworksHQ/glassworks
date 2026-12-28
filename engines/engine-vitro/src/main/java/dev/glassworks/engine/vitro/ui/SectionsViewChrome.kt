@@ -100,7 +100,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
     val footer = buildViewFooter(view, ctx)
-    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
+    // HA's Energy panel sets the maximum to 100% of the space available at each measure.
+    val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
+        else dim("ha-view-sections-column-max-width", 500f) * dp
+    val built = SectionsViewLayout(context, colGap * dp, px(rowGap), maxPx, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -454,9 +457,9 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
  */
 internal class SectionsViewLayout(
     context: Context,
-    private val colGap: Int,
+    private val colGap: Float,
     private val rowGap: Int,
-    private val columnMaxPx: Float,
+    private val columnMaxPx: Float?,
     val content: View,
     val header: View?,
     val sidebar: View?,
@@ -622,15 +625,36 @@ internal class SectionsViewLayout(
     private var sideTop = 0
     private var sideLeft = 0
 
+    // The tab frame can keep the same whole-px spec while the grid's fraction changes (639 px at 700/701 px).
+    private fun contentBounds(start: Double, span: Double) {
+        if ((content as? HaGridLayout)?.sectionBounds(start, span) == true && contentBox !== content) contentBox.forceLayout()
+    }
+
+    private fun sidebarBounds(start: Double, span: Double) {
+        val column = sidebar as? SidebarColumn ?: return
+        var changed = false
+        for (i in 0 until column.childCount) {
+            val grid = column.getChildAt(i) as? HaGridLayout ?: continue
+            if (grid.visibility != View.GONE && grid.sectionBounds(start, span)) changed = true
+        }
+        if (changed) { column.forceLayout(); if (sideBox !== column) sideBox?.forceLayout() }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val cols = columnCount.coerceAtLeast(1)
-        val avail = (width - 2 * colGap).coerceAtLeast(0)
-        innerWidth = min(avail, (cols * columnMaxPx + (cols - 1) * colGap).roundToInt())
-        // hui-sections-view's auto margins share the spare width. Gecko snaps a half pixel to the right.
-        innerLeft = colGap + (avail - innerWidth + 1) / 2
+        // A 24 CSS px gap at 213 dpi is 31.95 px. Cutting every gap to 31 loses nearly
+        // three pixels across four columns. Snap the two edges of each box on the page.
+        val gap = colGap.toDouble()
+        val avail = (width - 2 * gap).coerceAtLeast(0.0)
+        val span = columnMaxPx?.let { min(avail, cols * it.toDouble() + (cols - 1) * gap) } ?: avail
+        val start = gap + (avail - span) / 2
+        innerLeft = ExactOrigin.roundHalfUp(start)
+        innerWidth = ExactOrigin.roundHalfUp(start + span) - innerLeft
         contentLeft = innerLeft
+        val docked = sidebarShown() && !singleColumn && !tabsUsed()
+        if (!docked) { contentBounds(start, span); if (sidebarShown()) sidebarBounds(start, span) }
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)
@@ -648,19 +672,24 @@ internal class SectionsViewLayout(
             sideTop = bodyTop
             sideLeft = innerLeft
             y += (if (sidebarTab) sideBox.measuredHeight else contentBox.measuredHeight) + tabsPadPx
-        } else if (sidebarShown() && !singleColumn) {
+        } else if (docked) {
             // `[content-start] repeat(content columns, 1fr) [sidebar-start] 1fr`, the column gap between every two: the
             // content's columns and one more, whatever `--column-count` (a sidebar beside sections all hidden: one
             // column's width split in two, as HA's grid does).
             val contentCols = (cols - 1).coerceAtLeast(1)
-            val colW = (innerWidth - contentCols * colGap).toFloat() / (contentCols + 1)
-            val contentW = (contentCols * colW + (contentCols - 1) * colGap).roundToInt()
-            contentBox.measure(exactly(contentW), unspecified)
-            sideBox!!.measure(exactly(innerWidth - contentW - colGap), unspecified)
+            val track = ((span - contentCols * gap) / (contentCols + 1)).coerceAtLeast(0.0)
+            val body = (span - gap - track).coerceAtLeast(0.0)
+            val side = (span - body - gap).coerceAtLeast(0.0)
+            val rtl = pageRtl(this)
+            val contentStart = if (rtl) start + side + gap else start
+            val sideStart = if (rtl) start else start + body + gap
+            contentLeft = ExactOrigin.roundHalfUp(contentStart)
+            sideLeft = ExactOrigin.roundHalfUp(sideStart)
+            contentBounds(contentStart, body)
+            sidebarBounds(sideStart, side)
+            contentBox.measure(exactly(ExactOrigin.roundHalfUp(contentStart + body) - contentLeft), unspecified)
+            sideBox!!.measure(exactly(ExactOrigin.roundHalfUp(sideStart + side) - sideLeft), unspecified)
             sideTop = bodyTop
-            // The sidebar's track is the grid's last: on the left in a right-to-left page, the content's on the right.
-            sideLeft = innerLeft + inlineLeft(pageRtl(this), innerWidth, contentW + colGap, sideBox.measuredWidth)
-            contentLeft = innerLeft + inlineLeft(pageRtl(this), innerWidth, 0, contentW)
             y += max(contentBox.measuredHeight, sideBox.measuredHeight)
         } else {
             contentBox.measure(exactly(innerWidth), unspecified)
@@ -671,8 +700,6 @@ internal class SectionsViewLayout(
                 sideTop = y
                 sideLeft = innerLeft
                 y += sideBox.measuredHeight
-            } else {
-                sideBox?.measure(exactly(0), unspecified)
             }
         }
         y += rowGap

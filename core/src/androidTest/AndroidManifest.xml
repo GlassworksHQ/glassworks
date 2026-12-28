@@ -14,5 +14,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation" />
+        <!-- An empty window for a view of its own (StageDotsTest). -->
+        <activity
+            android:name="android.app.Activity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
     </application>
 </manifest>

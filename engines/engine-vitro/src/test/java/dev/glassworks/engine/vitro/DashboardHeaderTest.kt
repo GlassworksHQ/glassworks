@@ -490,6 +490,26 @@ class DashboardHeaderTest {
     }
 
     @Test
+    fun energyKeepsTheWayBackAndTitleWhenTheHeaderIsHidden() {
+        val electricity = """{"title":"Electricity","path":"electricity"}"""
+        for (admin in listOf(false, true)) dashboard("{}", admin = admin, conversation = true) {
+            drawnDashboard = { "energy" }
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$electricity]}""")), "electricity")
+            fun buttons() = ParityViews.all(header).filterIsInstance<MdiIconView>()
+                .filter { it.isClickable && it.isShown }.map { it.contentDescription }.toList()
+            measureAt(960)
+            val actions = if (admin) listOf(HeaderAction.ADD, HeaderAction.SEARCH, HeaderAction.ASSIST, HeaderAction.EDIT)
+                else listOf(HeaderAction.SEARCH, HeaderAction.ASSIST)
+            assertEquals(listOf("Back") + actions.map { it.label }, buttons())
+            hideHeader = true
+            measureAt(480)
+            assertEquals(listOf("Back"), buttons())
+            assertTrue(label("Electricity").isShown)
+            assertEquals(56, contentHost.top)
+        }
+    }
+
+    @Test
     fun homeSuppliesItsOwnEditActionAndRecoveryModeSuppressesDashboardEditing() {
         dashboard("""{"title":"Home","path":"overview"},{"title":"Bedroom","path":"areas-bed","subview":true}""", admin = false) {
             drawnDashboard = { "home" }
@@ -500,7 +520,11 @@ class DashboardHeaderTest {
             assertEquals(listOf("Sidebar toggle", "Search Home Assistant", "Edit overview"), buttons())
             navigateToView("areas-bed")
             measureAt(960)
-            assertEquals(listOf("Back", "Search Home Assistant", "Edit area"), buttons())
+            assertEquals(listOf("Back", "Search Home Assistant"), buttons())
+            useTestSession(haUser = { JSONObject().put("is_admin", true) })
+            userChanged()
+            measureAt(960)
+            assertEquals(listOf("Back", "Add to Home Assistant", "Search Home Assistant", "Edit area"), buttons())
             hideHeader = true
             measureAt(960)
             assertEquals(listOf("Back"), buttons())

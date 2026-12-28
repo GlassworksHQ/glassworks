@@ -9,13 +9,16 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.cards.HaRipple
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -26,10 +29,10 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -116,6 +119,69 @@ class ButtonCardPictureTest {
         assertEquals(100, v.height)
     }
 
+    @Test
+    fun thePictureAndItsBorderHaveTheSameAlternatingCorners() {
+        val picture = listOf("background" to quarters, "background-size" to "100% 100%", "border-radius" to "40px 0 / 35% 0")
+        val spots = listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96)
+        assertEquals(listOf("none", "green", "blue", "none"), shot(card(picture)).at(spots))
+        assertEquals(listOf("none", "red", "red", "none"), shot(card(picture + ("border" to "6px solid red"))).at(spots))
+    }
+
+    @Test fun aLoadedPictureFollowsItsSurfaceThroughAnUnevenRestyleAndBack() {
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        val on = JSONArray().put(JSONObject().put("value", "on").put("styles", styles(listOf("border-radius" to "0 40px"))))
+        val v = card("background" to quarters, "background-size" to "100% 100%", "border-radius" to "40px 0",
+            "box-shadow" to "0 0 0 5px red", state = on)
+        val surface = v.getChildAt(0) as CardSurface
+        for (state in listOf("off", "on", "off")) {
+            store.putLocal(EntityState("light.a", state, emptyMap()))
+            settle()
+            layout(v)
+            val around = Bitmap.createBitmap(220, 120, Bitmap.Config.ARGB_8888)
+            surface.draw(Canvas(around).apply { translate(10f, 10f) })
+            val first = state == "off"
+            assertEquals(state, if (first) listOf("none", "green", "blue", "none") else listOf("red", "none", "none", "yellow"),
+                around.at(13 to 13, 206 to 13, 13 to 106, 206 to 106))
+            assertEquals(state, if (first) listOf("none", "red") else listOf("red", "none"), around.at(13 to 7, 206 to 7))
+        }
+    }
+
+    @Test @Config(sdk = [27])
+    fun theBorderlessPicturesElevationFollowsItsUnevenCorners() {
+        val v = card("background" to quarters, "border-radius" to "40px 0 / 35% 0")
+        val surface = v.getChildAt(0) as CardSurface
+        shot(v)
+        val outline = Outline()
+        surface.background.getOutline(outline)
+        assertTrue(!outline.isEmpty && outline.radius < 0f)
+    }
+
+    @Test
+    fun theRippleAndShadowKeepThePicturesCorners() {
+        val v = card("background" to quarters, "border-radius" to "20% 0 / 40px 0", "box-shadow" to "0 0 0 5px red")
+        val surface = v.getChildAt(0) as CardSurface
+        val ripple = (surface.foreground as HaRipple).ripple() as RippleDrawable
+        val mask = ripple.findDrawableByLayerId(android.R.id.mask)
+        val pixels = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+        mask.setBounds(0, 0, 200, 100)
+        mask.draw(Canvas(pixels))
+        assertEquals(listOf(0, 255, 255, 0), listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96).map { (x, y) -> Color.alpha(pixels.getPixel(x, y)) })
+        val around = Bitmap.createBitmap(220, 120, Bitmap.Config.ARGB_8888)
+        surface.draw(Canvas(around).apply { translate(10f, 10f) })
+        assertEquals(listOf("none", "red", "red", "none"), around.at(13 to 7, 206 to 7, 13 to 112, 206 to 112))
+    }
+
+    /** An `inset` shadow lies over the picture, in the border or without one; an em is the card's 16.8 px, or its own font size. */
+    @Test
+    fun anInsetShadowLiesOverThePicture() {
+        val picture = listOf("background" to quarters, "background-size" to "100% 100%", "border-radius" to "0")
+        fun row(vararg more: Pair<String, String>) = shot(card(picture + more)).at(2 to 25, 8 to 25, 18 to 25)
+        assertEquals(listOf("blue", "red", "red"), row("border" to "none", "box-shadow" to "inset 0 0 0 5px blue"))
+        assertEquals(listOf("green", "blue", "red"), row("border" to "5px solid lime", "box-shadow" to "inset 0 0 0 5px blue"))
+        assertEquals(listOf("blue", "blue", "red"), row("border" to "none", "box-shadow" to "inset 0 0 0 1em blue"))
+        assertEquals(listOf("blue", "red", "red"), row("border" to "none", "font-size" to "5px", "box-shadow" to "inset 0 0 0 1em blue"))
+    }
+
     private fun shot(v: View): Bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
 
     /** The pixels at [at], as names. */
@@ -187,9 +253,12 @@ class ButtonCardPictureTest {
 
     @Test fun nothingShowsBeforeItLoadsOrWhenItCant() {
         val at = 100 to 50
-        assertEquals(listOf("none"), shot(card("background" to "url(/local/missing.jpg)")).at(at))
-        assertEquals(listOf("card"), shot(card("background-image" to "url(/local/missing.jpg)")).at(at))
+        up = false
+        assertEquals(listOf("none"), shot(card("background" to photo("missing"))).at(at))
+        assertEquals(listOf("card"), shot(card("background-image" to photo("missing"))).at(at))
+        up = true
         assertEquals(listOf("none"), shot(card("background" to quarters, loaded = false)).at(at))
+        settle()
     }
 
     @Test fun aStateBringsItsOwn() {
@@ -245,7 +314,7 @@ class ButtonCardPictureTest {
         start()
     }
 
-    @After fun stopServer() = server.stop(0)
+    @get:Rule val pictures = PictureLoads(awaitPictures = true, close = { server.stop(0) })
 
     private fun photo(name: String) = "url(http://127.0.0.1:${server.address.port}/$name.png)"
 

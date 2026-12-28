@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -49,6 +51,7 @@ internal class BubblePopUpSheet(
     private val aside: () -> Int = { 0 },
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
+    private val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else CssVariables(ctx.theme.vars, ctx.cardVars)
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
 
     internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card) else null
@@ -116,7 +119,7 @@ internal class BubblePopUpSheet(
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 
-    private fun value(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+    private fun value(name: String): String? = vars[name]?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(value(name))
 
     /** A `background-color` of [name]: none where the theme has something there that's no color (#3676). */
@@ -127,7 +130,7 @@ internal class BubblePopUpSheet(
 
     private fun surface(): Int {
         val given = raw.text("bg_color")
-        val base = given?.let { v -> VAR.matchEntire(v.trim())?.let { color(it.groupValues[1]) } ?: ThemeResolver.parseColor(v) } ?: cardBackground()
+        val base = given?.let { v -> CssVarCalls.singleName(v)?.let(::color) ?: ThemeResolver.parseColor(v) } ?: cardBackground()
         val opacity = (raw.opt("bg_opacity")?.toString()?.toFloatOrNull() ?: 88f) / 100f
         return shade(base, opacity.coerceIn(0f, 1f), 1.02f)
     }
@@ -192,6 +195,10 @@ internal class BubblePopUpSheet(
 
     /** What waits for the sheet to stand. */
     private var whenOpen: (() -> Unit)? = null
+
+    /** True while the sheet is sliding in from below the window. */
+    internal val opening: Boolean get() = whenOpen != null
+
     private fun opened() {
         shell.animate().setListener(null)
         val then = whenOpen ?: return
@@ -326,6 +333,5 @@ internal class BubblePopUpSheet(
     internal companion object {
         const val SLIDE_MS = 300L
         private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
-        private val VAR = Regex("""var\(--([\w-]+)\)""")
     }
 }
