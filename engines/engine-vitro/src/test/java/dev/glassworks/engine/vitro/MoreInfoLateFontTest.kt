@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import java.io.File
@@ -137,8 +138,9 @@ class MoreInfoLateFontTest {
     }
 
     @Test fun aDeliberatelyMonospaceLabelKeepsItsFace() {
-        val label = TextView(activity).apply { typeface = Typeface.MONOSPACE }
-        refreshMoreInfoFontsInPlace(testContext(activity), label)
+        val ctx = testContext(activity)
+        val label = cssText(ctx, 14f, 0).apply { cssTypeface = Typeface.MONOSPACE }
+        refreshMoreInfoFontsInPlace(ctx, label)
         assertSame(Typeface.MONOSPACE, label.typeface)
     }
 

@@ -41,8 +41,12 @@ internal class PageFont private constructor(val weight: Int, val italic: Boolean
 /** Optical sizing follows the used CSS size, including any scaling, on both passes. */
 internal fun TextView.pageFont(ctx: VitroCardContext, weight: Int, italic: Boolean = false, family: String? = null) {
     val font = PageFont.of(weight, italic, family)
-    setTag(R.id.vitro_page_font, font)
+    useFont(ctx, font)
+}
+
+private fun TextView.useFont(ctx: VitroCardContext, font: PageFont) {
     cssTypeface = font.face(ctx, textSize / ctx.dp)
+    setTag(R.id.vitro_page_font, font)
 }
 
 /** A run can have a different family and optical size from the surrounding text. */
@@ -66,7 +70,7 @@ class MdTypefaceSpan private constructor(
 
 internal fun TextView.refreshPageFont(ctx: VitroCardContext) {
     val font = getTag(R.id.vitro_page_font) as? PageFont
-    if (font != null) cssTypeface = font.face(ctx, textSize / ctx.dp)
+    if (font != null) useFont(ctx, font)
     val original = text as? Spanned ?: return
     var edited: Spannable? = null
     for (span in original.getSpans(0, original.length, MdTypefaceSpan::class.java)) {

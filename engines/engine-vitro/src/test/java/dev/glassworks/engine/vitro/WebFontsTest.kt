@@ -1581,6 +1581,10 @@ class WebFontsTest {
             assertEquals("range weight at $size", ref500, measure(ranged, size), 0.1f)
             assertEquals("explicit 400 at $size", ref400, measure(explicit, size), 0.1f)
         }
+        val at18 = resolve("VarAuto", 500, 18f)
+        assertSame(at18, resolve("VarAuto", 500, 17.999998f))
+        assertSame(at18, resolve("VarAuto", 500, 18.000002f))
+        assertNotSame(at18, resolve("VarAuto", 500, 18.5f))
         // Optical sizing at 28 px differs from keeping opsz=14.
         val range28 = resolve("VarRange", 500, 28f)
         assertNotEquals("opsz=28 must differ from opsz=14", measure(direct(500, 14f), 28f), measure(range28, 28f), 1f)
