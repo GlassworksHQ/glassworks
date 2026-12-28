@@ -750,12 +750,12 @@ class BubbleStylesTest {
         assertNull("plain color stays native", reason(".bubble-pop-up-background { background: var(--my-glow) }", t = theme("my-glow" to "#123456")))
         val shaded = theme("bubble-pop-up-main-background-color" to gradient)
         val close = ".bubble-close-button { background: #123456 }"
-        val header = ".bubble-container { background: #0f0 }"
+        val headerCss = ".bubble-container { background: #0f0 }"
         assertNotNull("the header still needs the gradient", reason(close, t = shaded))
-        assertNotNull("the close button still needs the gradient", reason(header, t = shaded))
-        assertNull(reason("$header $close", t = shaded))
+        assertNotNull("the close button still needs the gradient", reason(headerCss, t = shaded))
+        assertNull(reason("$headerCss $close", t = shaded))
         assertNull(reason(close, """"show_header":false,""", shaded))
-        assertNull(reason(header, """"show_close_button":false,""", shaded))
+        assertNull(reason(headerCss, """"show_close_button":false,""", shaded))
     }
 
     @Test @Config(qualifiers = "mdpi") fun popUpAndSubButtonStylesScaleAtMdpi() = assertScaledGeometry(1f, rtl = false)
