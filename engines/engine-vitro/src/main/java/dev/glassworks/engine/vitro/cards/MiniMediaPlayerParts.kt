@@ -324,10 +324,10 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
     private val rect = RectF()
     private val matrix = Matrix()
     var bitmap: Bitmap? = null
-        // The shader holds the picture: art that's gone lets it go.
-        set(v) { if (field !== v) { field = v; if (v == null) paint.shader = null; invalidate() } }
+        // The shader holds the picture: clear it whenever the bitmap changes so replaced/recycled bitmaps are released.
+        set(v) { if (field !== v) { field = v; paint.shader = null; invalidate() } }
     var backdrop: Bitmap? = null
-        set(v) { if (field !== v) { field = v; invalidate() } }
+        set(v) { if (field !== v) { field = v; paint.shader = null; invalidate() } }
     /** Where [backdrop] is (main.ts:271-277): loaded once, when the card's size is known, sharp at that size. */
     var backdropUrl: String? = null
 
@@ -567,6 +567,7 @@ internal fun MdiIconView.layoutGlyph(x: Float, y: Float) {
 
 /** Draws [picture], placed by [at], in [box] with corners of [radius], smooth ones. [paint] keeps its shader for the next frame. */
 internal fun Canvas.drawPicture(picture: Bitmap, at: Matrix, box: RectF, radius: Float, paint: Paint) {
+    if (picture.isRecycled) return
     val shader = (paint.shader as? PictureShader)?.takeIf { it.picture === picture } ?: PictureShader(picture).also { paint.shader = it }
     shader.setLocalMatrix(at)
     drawRoundRect(box, radius, radius, paint)

@@ -424,7 +424,7 @@ class EntitiesCardView(
             return { s ->
                 val wanted = EntityRowSupport.nestedGroupIds(ctx.store, s)
                 for (old in watched.toList()) if (old !in wanted) { watched -= old; handles.remove(old)?.let { runCatching { it() } } }
-                for (gid in wanted) { watched += gid; sub(gid) }
+                for (gid in wanted) { if (watched.add(gid)) ctx.watchEntity(gid); sub(gid) } // no config names it: HA is asked now
             }
         }
 
@@ -537,7 +537,7 @@ class EntitiesCardView(
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             val iconView = MdiIconView(ctx.context)
-            val nameView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val nameView = cutTextView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
@@ -657,7 +657,7 @@ class EntitiesCardView(
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
-                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.primaryInk) }
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.cardInk) }
                         }
                         if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }

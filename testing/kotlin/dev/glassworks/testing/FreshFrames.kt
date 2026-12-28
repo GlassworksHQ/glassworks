@@ -18,6 +18,7 @@ class FreshFrames : ExternalResource() {
     public override fun after() { forget(); ShadowChoreographer.setPaused(false) }
 
     private fun forget() {
+        if (android.os.Build.VERSION.SDK_INT < 24) return
         (AnimationUtils::class.java.getDeclaredField("sAnimationState").apply { isAccessible = true }.get(null) as ThreadLocal<*>).remove()
     }
 }

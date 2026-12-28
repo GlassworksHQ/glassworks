@@ -333,7 +333,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private var routed = false
     private var controlShape: MoreInfoControlShape? = null
-    private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
+    private var builtStateless = false
+    private var canBindFirstState = false
 
     /**
      * The first state and newly reported features can change the route even while the entity is unavailable.
@@ -344,13 +345,25 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
-            val shape = MoreInfoControlShape.of(id.substringBefore('.'), s)
+            val domain = id.substringBefore('.')
+            val shape = MoreInfoControlShape.of(domain, s)
             val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
-            if ((rebuild || shape.features != controlShape?.features) && handOffControls(id, s)) return
+            // HA's more-info-content selects the element on every render. Once handed off, HA follows its removal.
+            val recheck = rebuild || shape.features != controlShape?.features ||
+                MoreInfoPresenters[domain]?.recheckOnUpdate == true || MoreInfoRoute.customUi(s) != null
+            if (recheck && handOffControls(id, s)) return
             if (rebuild) {
                 routed = !s.isUnavailable
                 showHistoryButton(id)
-                buildBody()
+                if (!builtStateless || !canBindFirstState) {
+                    buildBody()
+                    return
+                }
+                // An off-dashboard entity's first state can arrive during the entrance. Keep the mounted controls
+                // and record the shape they will bind, so the next ordinary update doesn't rebuild them either.
+                builtStateless = false
+                controlShape = shape
+                updater?.invoke(s)
                 return
             }
         }
@@ -403,7 +416,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // On a hardware layer while it runs: the panel's content is recorded once and each frame only moves
                 // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
                 // The layer goes when the entrance ends.
-                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter).withLayer()
+                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
+                if (!hasLayerUnsafeChild(panel)) anim.withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
@@ -451,6 +465,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         cancelMotion()
         val anim = panel.animate().setDuration(scrim.durationMs).setInterpolator(scrim.exit)
+        if (!hasLayerUnsafeChild(panel)) anim.withLayer()
         if (wide) {
             anim.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE)
         } else {
@@ -522,7 +537,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide)) }
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp) }
 
     private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
 
@@ -587,6 +602,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun buildBody() {
         val id = entityId ?: return
+        canBindFirstState = false
         releaseBody()
         body.removeAllViews()
         fillHeight(false)
@@ -607,7 +623,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, presenter.mount(host, id, s)) { members = it })
+            val mounted = presenter.mount(host, id, s)
+            canBindFirstState = mounted is LateStateBinding
+            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, mounted) { members = it })
         }
         binding = bound
         releasers += {
@@ -695,8 +713,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         override fun addCentered(v: View, topDp: Float, widthDp: Float?, heightDp: Float?) =
             this@MoreInfoSheet.addCentered(v, topDp, widthDp, heightDp)
-
-        override fun addPill(v: View) = this@MoreInfoSheet.addPill(v)
 
         override fun fillHeight() = this@MoreInfoSheet.fillHeight()
 
@@ -796,6 +812,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A cover may have gained tilt while History was open. Route before buildBody records that shape.
         val state = ctx.store[id]
         if (state != null && handOffControls(id, state)) return
+        routed = state?.isUnavailable == false
         showingHistory = false
         showCloseHeader()
         showHistoryButton(id)
@@ -807,7 +824,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun closeChild() {
         val id = entityId ?: return
         // A dialog that opened on its details may be one Vitro doesn't draw.
-        if (child == null || handOffControls(id, ctx.store[id]) || !leaveChild()) return
+        val state = ctx.store[id]
+        if (child == null || handOffControls(id, state) || !leaveChild()) return
+        routed = state?.isUnavailable == false
         showHistoryButton(id)
         buildBody()
         fadeIn(body)
@@ -847,18 +866,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         /**
-         * more-info-humidifier (the target humidity dial) is HA's, which the route always hands off; the toggle is what
-         * the sheet draws where nothing routes (no HA page to hand off to, or Clarity's run), without a History button.
-         * An automation's dialog is [MoreInfoAutomationPresenter]'s.
-         */
-        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("humidifier"), hasHistoryTab = false,
-            build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? =
-                MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
-        }
-
-
-        /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
          * mounts it for an older release.
          */
@@ -895,35 +902,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     // ---- Domain views ----
-
-    private fun buildToggle(id: String, domain: String): (EntityState?) -> Unit {
-        val stateLabel = bigState()
-        val timeLabel = timeLabel()
-        addCentered(stateLabel)
-        addCentered(timeLabel, topDp = 4f)
-        controlsGap()
-        val pill = VerticalTogglePillView(ctx.context, theme.activeColor(domain), theme.dark).apply {
-            onToggle = { on -> optimisticToggle(id, domain, on) }
-        }
-        addPill(pill)
-        host.onResize {
-            pill.layoutParams = (pill.layoutParams as LinearLayout.LayoutParams).apply {
-                width = ctx.px(pillW)
-                height = ctx.px(pillH)
-                topMargin = ctx.px(controlGap)
-            }
-        }
-        controlsGap()
-        return { s ->
-            val on = s?.state == "on"
-            stateLabel.text = when {
-                s == null -> HaText.ui("state.default.unknown")
-                else -> s.plainState()
-            }
-            pill.setOn(on)
-            timeLabel.text = relativeTime(s)
-        }
-    }
 
     private fun buildCover(id: String, initial: EntityState?): (EntityState?) -> Unit {
         val stateLabel = bigState()
@@ -1295,7 +1273,20 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             body.addView(history, ctx.cssRow(MATCH_PARENT, bottom = if (stateRow) 16f else 0f))
         }
-        if (!logbook) return update
+        if (!logbook && stateRow) return update
+        if (logbook) addActivity(id, stateRow, withHistory)
+        return { st ->
+            update(st)
+            // The History tab can open before HA answers. Add Activity once, keeping the chart and its live stream.
+            if (!stateRow && builtStateless && st != null) {
+                builtStateless = false
+                if (logbookView == null && HaLogbook.shows(id, st, ctx.haConfig())) addActivity(id, stateRow, withHistory)
+            }
+            logbookView?.tick()
+        }
+    }
+
+    private fun addActivity(id: String, stateRow: Boolean, withHistory: Boolean) {
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
         val details = LogbookDetails(ctx, leaving = ::dismiss)
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
@@ -1314,10 +1305,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         // The History tab separates its two sections. The default view has more-info-content below Activity.
         body.addView(activity, ctx.cssRow(MATCH_PARENT, top = if (!stateRow && withHistory) 16f else 0f, bottom = if (stateRow) 16f else 0f))
-        return { st ->
-            update(st)
-            activity.tick()
-        }
     }
 
     /** The Activity section showing, if any. */
@@ -1384,8 +1371,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         body.addView(v, lp)
     }
-
-    private fun addPill(v: View) = addCentered(v, topDp = controlGap, widthDp = pillW, heightDp = pillH)
 
     /** [MoreInfoHost.fillHeight]: [buildBody] turns it off for the next dialog. */
     private fun fillHeight(on: Boolean = true) {

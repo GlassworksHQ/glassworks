@@ -153,6 +153,8 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // CSS `overflow: hidden` clips at the padding box, not the content box (keeps "1," at 1x w150, #4908).
+            clipToPadding = false
         }
 
         override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {

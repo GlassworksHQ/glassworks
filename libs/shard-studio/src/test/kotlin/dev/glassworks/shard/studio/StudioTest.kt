@@ -118,6 +118,74 @@ class StudioTest {
         throw AssertionError("never $what: ${state()} ${log()}")
     }
 
+    @Test fun `card previews keep shard typography and custom button padding`() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val theme = StudioTheme(context)
+        val title = theme.title(context, "Kitchen").apply {
+            textSize = 44f
+            typeface = android.graphics.Typeface.MONOSPACE
+            letterSpacing = 0.1f
+        }
+        val button = theme.button(context, "Start", dev.glassworks.shard.ButtonKind.PRIMARY).apply {
+            setPadding(0, 0, 0, 0)
+            minimumHeight = 75
+        }
+        theme.onCard(title)
+        theme.onCard(button)
+        assertEquals(44f, title.textSize, 0f)
+        assertEquals(android.graphics.Typeface.MONOSPACE, title.typeface)
+        assertEquals(0.1f, title.letterSpacing, 0f)
+        assertEquals(0, button.paddingLeft)
+        assertEquals(75, button.minimumHeight)
+    }
+
+    @Test fun `urgent views keep full type and switching back restores only unchanged card styling`() {
+        val screen = StudioScreen(PanelShape("panel", "Panel", 1440, 720, 160), "Intercom") {}
+        val theme = StudioTheme(screen.context)
+        val title = theme.title(screen.context, "Title")
+        val body = theme.body(screen.context, "Body")
+        val button = theme.button(screen.context, "Action", dev.glassworks.shard.ButtonKind.PRIMARY)
+        val view = android.widget.LinearLayout(screen.context).apply { addView(title); addView(body); addView(button) }
+        val urgent = dev.glassworks.shard.OverlayOptions(urgent = true)
+        val plain = dev.glassworks.shard.OverlayOptions(5000)
+        val overlay = screen.overlays.show(view, urgent)
+        assertEquals(26f, title.textSize, 0f)
+        overlay.update(view, plain)
+        assertEquals(18f, title.textSize, 0f)
+        assertEquals(14f, body.textSize, 0f)
+        title.textSize = 30f
+        title.typeface = android.graphics.Typeface.MONOSPACE
+        title.letterSpacing = 0.1f
+        button.setPadding(1, 2, 3, 4)
+        button.minimumHeight = 53
+        overlay.update(view, urgent)
+        assertEquals(30f, title.textSize, 0f)
+        assertEquals(android.graphics.Typeface.MONOSPACE, title.typeface)
+        assertEquals(0.1f, title.letterSpacing, 0f)
+        assertEquals(3, button.paddingRight)
+        assertEquals(53, button.minimumHeight)
+        assertEquals(19f, body.textSize, 0f)
+        overlay.update(view, plain)
+        assertEquals(14f, body.textSize, 0f)
+        overlay.dismiss()
+        assertEquals(19f, body.textSize, 0f)
+        assertEquals(30f, title.textSize, 0f)
+    }
+
+    @Test fun `card previews use the panel content width at the top right`() {
+        for ((width, height, expected) in listOf(Triple(1440, 720, 324), Triple(480, 480, 428), Triple(360, 640, 292))) {
+            val screen = StudioScreen(PanelShape("panel", "Panel", width, height, 160), "Hello") {}
+            val view = android.widget.TextView(screen.context).apply { text = "Hello" }
+            val handle = screen.overlays.show(view, dev.glassworks.shard.OverlayOptions(5000))
+            screen.draw()
+            val pos = IntArray(2).also(view::getLocationInWindow)
+            assertEquals(expected, view.width)
+            assertEquals(width - expected - if (width == 480) 26 else 34, pos[0])
+            assertTrue(pos[1] < height / 2)
+            handle.dismiss()
+        }
+    }
+
     @Test fun `a shard runs, reloads when it's saved, and says what's wrong when it doesn't compile`() {
         write()
         studio {

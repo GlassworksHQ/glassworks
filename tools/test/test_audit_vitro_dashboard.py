@@ -367,6 +367,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertIn(case.get("reason", ""), out)
+                if case.get("nativePopUp"):
+                    self.assertNotIn("the pop-up opens in Home Assistant's frontend", out)
 
     def test_a_pop_up_vitro_cannot_draw_is_named_but_leaves_its_view_native(self):
         pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [{"type": "tile", "entity": "light.a"}]}
@@ -446,19 +448,29 @@ class AuditVitroDashboardTest(unittest.TestCase):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))
         why = "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"
-        for css, reasons in [(c, []) for c in cases["ok"]] + [(c["css"], [f"it ({c['why']}) isn't drawn natively: {why}"]) for c in cases["no"]]:
-            with self.subTest(css=css):
-                walk = auditor._Walk("it")
-                walk.check(css, "@bubbleStyles", "", None)
-                self.assertEqual(walk.reasons, reasons)
+        for def_name, ok_key, no_key in (("@bubbleStyles", "ok", "no"), ("@bubblePopUpStyles", "popUpOk", "popUpNo")):
+            for css, reasons in [(c, []) for c in cases[ok_key]] + [(c["css"], [f"it ({c['why']}) isn't drawn natively: {why}"]) for c in cases[no_key]]:
+                with self.subTest(def_name=def_name, css=css):
+                    walk = auditor._Walk("it")
+                    walk.check(css, def_name, "", None)
+                    self.assertEqual(walk.reasons, reasons)
 
     def test_a_bubble_card_with_colors_from_the_theme_stays_native_with_a_note(self):
-        def audit(styles):
-            return run_audit({"views": [{"path": "home", "cards": [{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "styles": styles}]}]})
+        def audit(styles, card_type="separator", extra=None):
+            card = {"type": "custom:bubble-card", "card_type": card_type, "name": "Den", "styles": styles, **(extra or {})}
+            return run_audit({"views": [{"path": "home", "cards": [card]}]})
         rc, out, _ = audit(".bubble-line { background: var(--my-panel) }")
         self.assertEqual(rc, 0, out)
         self.assertIn("colors from your theme: check on the panel", out)
         self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
+        rc_p, out_p, _ = audit(".bubble-pop-up-background { background: var(--my-glow) }", card_type="pop-up", extra={"hash": "#den", "cards": []})
+        self.assertEqual(rc_p, 0, out_p)
+        self.assertIn("colors from your theme: check on the panel", out_p)
+        self.assertNotIn("colors from your theme", audit(".bubble-pop-up-background { background: #123456 }", card_type="pop-up", extra={"hash": "#den", "cards": []})[1])
+        old_pop_up = {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#old", "styles": ".bubble-pop-up-background { background: var(--my-glow) }"}]}
+        rc_o, out_o, _ = run_audit({"views": [{"path": "home", "cards": [old_pop_up]}]})
+        self.assertEqual(rc_o, 0, out_o)
+        self.assertIn("colors from your theme: check on the panel", out_o)
 
     def test_a_layout_card_grid_names_the_query_that_sends_it_away(self):
         card = {"type": "custom:layout-card", "layout_type": "grid", "cards": [{"type": "markdown", "content": "Hi", "view_layout": {"grid-area": "b"}}]}
@@ -714,6 +726,21 @@ class AuditVitroDashboardTest(unittest.TestCase):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [
             {"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp",
              "features": [{"type": "toggle"}], "card_mod": fw}
+        ]}]})
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TIER 3 [GECKOVIEW]", out)
+
+    def test_horizon_card_hc_card_mod_falls_back_to_geckoview(self):
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+            {"type": "custom:horizon-card"}
+        ]}]})
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("-> NATIVE", out)
+
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+            {"type": "custom:horizon-card", "card_mod": {"style": "ha-card { --hc-day-color: red; }"}}
         ]}]})
         self.assertEqual(err, "")
         self.assertEqual(rc, 1, out)

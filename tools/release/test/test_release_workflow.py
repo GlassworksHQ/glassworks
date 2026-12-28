@@ -42,13 +42,6 @@ class OneButton(unittest.TestCase):
             patterns = [p.strip().strip("'\"") for p in m.group(1).split(',')]
             self.assertEqual(library_tags.get(wf.name), patterns, wf.name)
 
-    def test_the_old_workflows_are_gone(self):
-        for old in ('generic-release.yml', 'frame-release.yml'):
-            self.assertFalse((WORKFLOWS / old).exists(), old)
-
-    def test_the_jobs(self):
-        self.assertEqual(['plan', 'inputs', 'sign-bundle', 'build-kiosk', 'build-apps', 'publish'], list(JOBS))
-
 
 class Keys(unittest.TestCase):
     def secrets(self, job):

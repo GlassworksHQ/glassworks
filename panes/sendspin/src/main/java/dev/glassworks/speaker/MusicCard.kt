@@ -48,11 +48,14 @@ class MusicCard(private val lingerMs: Long = LINGER_MS) {
         if (n.playing || wasPlaying || held || wasHeld) lingerFrom = t
         wasPlaying = n.playing
         wasHeld = held
-        val lingering = !n.playing && stoppedAt >= 0 && t - lingerFrom < lingerMs
+        val lingering = !n.playing && stoppedAt >= 0 && (held || t - lingerFrom < lingerMs)
         live = enabled && k != null && (n.playing || lingering)
         shown = n.takeIf { live && !covered && closedKey != k }
         return shown
     }
+
+    /** A held card starts its wait on release. Playing tracks need no polling. */
+    fun remaining(t: Long): Long? = if (!live || wasHeld || wasPlaying) null else (lingerMs - (t - lingerFrom)).coerceAtLeast(1)
 
     /** Close: hidden until the next track or the next start. */
     fun close() {

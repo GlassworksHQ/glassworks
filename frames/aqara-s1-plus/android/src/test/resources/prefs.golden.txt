@@ -9,7 +9,6 @@ homes|spaces_gone|String|null
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
-kiosk|assist_look|String|null
 kiosk|auto_brightness|Boolean|true
 kiosk|base_backend|String|"auto"
 kiosk|base_layout|String|""

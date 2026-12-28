@@ -8,7 +8,7 @@ import android.app.Activity
 import android.net.Uri
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
-import android.widget.Toast
+import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
@@ -50,7 +50,7 @@ internal class AssistDialog(
     private fun allowed(url: String): Boolean {
         if (!visible || !resumed || showing || !host.trusts(url) || !host.allowsLoad(url)) return false
         if (!host.assistMicMuted) return true
-        Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
+        AssistLauncher.showMuted(activity)
         return false
     }
 

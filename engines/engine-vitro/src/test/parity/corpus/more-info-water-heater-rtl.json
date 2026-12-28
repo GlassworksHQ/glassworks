@@ -1,0 +1,53 @@
+{
+ "title": "More Info of a water heater with Away on in Hebrew and light mode (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "water_heater.tank",
+ "expect": {
+  "water_heater.tank": "gas"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "water_heater.tank": {
+    "state": "gas",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "דוד מים",
+     "min_temp": 35,
+     "max_temp": 70,
+     "temperature": 55,
+     "current_temperature": 48,
+     "operation_list": [
+      "off",
+      "eco",
+      "gas",
+      "heat_pump"
+     ],
+     "away_mode": "on",
+     "supported_features": 15,
+     "target_temp_step": 5
+    }
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "wide"
+ ]
+}

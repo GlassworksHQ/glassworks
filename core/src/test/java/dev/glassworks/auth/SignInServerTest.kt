@@ -5,7 +5,6 @@
 package dev.glassworks.auth
 
 import com.sun.net.httpserver.HttpServer
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -374,7 +373,6 @@ class SignInServerTest {
 
     @Test
     fun tokenRequestIsFormEncoded() {
-        JSONObject() // org.json available in tests
         val r = HaTokenClient(UrlConnectionPoster()).exchangeCode(haBase, "http://x/", "nope", OAuth.newCodeVerifier())
         assertTrue((r as TokenResult.Error).isInvalidCode)
     }
