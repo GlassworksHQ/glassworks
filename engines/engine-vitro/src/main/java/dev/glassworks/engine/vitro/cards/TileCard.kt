@@ -88,7 +88,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      */
     internal val featureResets = ArrayList<() -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
-    private val mushroomDisabled = mushroomDisabledColor(ctx)
+    private val mushroomDisabled = if (config.type.startsWith("custom:mushroom-")) mushroomDisabledColor(ctx) else 0
     /** Mushroom's warning color, for its unavailable badge (read while built: the card scope is the build's). */
     private val mushroomWarning = if (config.type.startsWith("custom:mushroom-")) mushroomWarningColor(ctx) else 0
     /** Mushroom's danger color, for its entity-not-found badge. */
@@ -108,7 +108,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Mushroom 5.3.0 `--mush-*` theme sizes for non-template Mushroom cards drawn here (#3802). */
     internal val mushroomSizes: MushroomSizes? =
         if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomSizes(ctx) else null
-    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile" || config.type == MUSHROOM_TEMPLATE, mushroom = mushroomSizes)
+    internal val infoStyle = TileInfoStyle(
+        ctx, own = isTile || config.type == MUSHROOM_TEMPLATE, mushroom = mushroomSizes,
+        plainTile = isTile && !config.raw.has("theme") && !config.raw.has("card_mod"),
+    )
     // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
     internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
     internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
