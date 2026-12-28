@@ -16,6 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdCheckboxSpan
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdListSymbol
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -370,6 +371,23 @@ class MarkdownActionsTest {
         assertEquals(emptyList<String>(), navigated)
         assertEquals(emptyList<String>(), moreInfo)
         assertEquals(emptyList<String>(), services)
+    }
+
+    @Test
+    fun mixedTaskListsKeepOrdinaryBulletsNestedCheckboxesAndClickableLinks() {
+        val card = alertCard("- Groceries\n- [ ] [Filters](/filters)\n  - [x] Bulbs\n  - Tape\n- Soap")
+        val views = allViews(card)
+        assertEquals("only ordinary entries have bullets", 3, views.filterIsInstance<MdListSymbol>().size)
+        val texts = views.filterIsInstance<TextView>()
+        fun checked(label: String): Boolean {
+            val s = texts.single { it.text.contains(label) }.text as Spanned
+            return s.getSpans(0, s.length, MdCheckboxSpan::class.java).single().checked
+        }
+        assertFalse(checked("Filters"))
+        assertTrue(checked("Bulbs"))
+        val link = texts.single { it.text.contains("Filters") }
+        link.tapMarkdownAt(link.text.indexOf("Filters") + 2)
+        assertEquals(listOf("/filters"), navigated)
     }
 
     @Test
