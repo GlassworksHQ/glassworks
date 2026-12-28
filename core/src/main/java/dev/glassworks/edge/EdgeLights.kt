@@ -8,18 +8,16 @@ import android.content.Context
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 
 /**
- * The one layer that lights the screen's edge for the panes (the edge-light rules, rule 3): the timers' beam and their
- * last 10 s and Done, and the audio halo. Each light is a view of baked strips the pane hands over ([add]); the pane
- * then says what it claims ([claim]), and this layer works out who yields ([EdgeClaims]) and tells each light.
+ * Shared edge state. Timers publish their dock and Done state, Assist reports when it shows,
+ * and audio controls listen so they can move aside or close. The dashboard hears where a
+ * control takes touches through [cover]. Audio never claims a light.
  *
- * It's also where the things at the bottom of the screen meet: the timers publish where their dock sits ([dockBounds]),
- * the voice overlay says when Spark shows ([spark]), and the audio halo listens to both ([addListener]), to keep its
- * tab clear of the timers and to close its sheet on a wake word or a Timer done.
- *
- * At 11 dp: over the video layer (10), under the halo's tab (11.5), the timer pills (12), notifications (14) and voice
+ * At 11 dp: over the video layer (10), under the audio controls (11.5), the timer pills (12), notifications (14) and voice
  * (16). It takes no touches. Main thread.
  */
 class EdgeLights(context: Context) : FrameLayout(context) {
@@ -56,6 +54,44 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         outlineProvider = null // a full-screen layer: no shadow
     }
 
+    /** Sibling overlay in the same screen coordinates. Its cards can change size after an image arrives. */
+    var quietLayer: ViewGroup? = null
+    private var occupied = emptyList<Rect>()
+    private val layoutChanged = ViewTreeObserver.OnGlobalLayoutListener {
+        val layer = quietLayer
+        if (layer != null && layer.isShown) {
+            val next = ArrayList<Rect>()
+            collectCards(layer, next)
+            if (next != occupied) { occupied = next; changed() }
+        } else if (occupied.isNotEmpty()) {
+            occupied = emptyList()
+            changed()
+        }
+    }
+
+    // Ignore empty full-screen hosts. Their bounded children are the controls that need space.
+    private fun collectCards(host: ViewGroup, out: MutableList<Rect>) {
+        for (i in 0 until host.childCount) {
+            val child = host.getChildAt(i)
+            if (child.visibility != VISIBLE || child.width <= 0 || child.height <= 0) continue
+            if (child is ViewGroup && child.width == width && child.height == height) collectCards(child, out)
+            else out += Rect(child.left, child.top, child.right, child.bottom)
+        }
+    }
+
+    internal fun occupied(left: Int, top: Int, right: Int, bottom: Int): Boolean =
+        occupied.any { it.intersects(left, top, right, bottom) }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnGlobalLayoutListener(layoutChanged)
+    }
+
+    override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnGlobalLayoutListener(layoutChanged)
+        super.onDetachedFromWindow()
+    }
+
     /** Told where a control of the panes lies over the page's bottom edge, in the window's px, or null once none does ([cover]). */
     var onCover: (Rect?) -> Unit = {}
     private val covers = LinkedHashMap<String, RectF>()
@@ -63,7 +99,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
     private val uncover = Runnable { report() }
 
     /**
-     * [owner]'s control on the bottom edge (the halo's tab) takes touches at [area], in this layer's coordinates, or null
+     * [owner]'s control on the bottom edge takes touches at [area], in this layer's coordinates, or null
      * when it has none. The page hears that it's gone [UNCOVER_MS] later: until then a next track may bring it back,
      * and nothing else changes when that is.
      */
@@ -127,7 +163,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         changed()
     }
 
-    /** Whether a timer's Done shows: set by the timers, yielding every edge light and closing the audio halo's sheet. */
+    /** Whether a timer's Done shows: set by the timers, yielding every edge light and closing the audio card. */
     private var doneShowing = false
 
     /** A timer's Done showed or went. */
@@ -138,7 +174,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         changed()
     }
 
-    /** Whether a timer's Done shows now: the halo hides its tab and closes its sheet. */
+    /** Whether a timer's Done shows now: the audio controls step aside. */
     val timerDone: Boolean get() = doneShowing
 
     /** Whether [owner]'s light yields now. */

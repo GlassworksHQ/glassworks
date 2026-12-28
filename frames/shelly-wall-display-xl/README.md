@@ -179,7 +179,7 @@ The nodes, addresses and read-from-firmware details behind every row are in
 | Diagnostics | Stable | System and app health sensors |
 | Bluetooth proxy | Stable | Runs on the built-in AIC8800 Bluetooth LE adapter |
 | Notifications | Stable | Rich alerts, snapshots, buttons and dashboard views |
-| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a small pill you can tap for controls; off by default |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
 | Relay | Stable | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |

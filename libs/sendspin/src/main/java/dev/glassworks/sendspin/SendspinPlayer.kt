@@ -678,6 +678,9 @@ public class SendspinPlayer internal constructor(
         trackNow
     }
 
+    /** When the pending metadata takes effect on the System.nanoTime clock, or null if none is pending. */
+    public val nextTrackAtNanos: Long? get() = synchronized(trackLock) { trackNext?.first }
+
     private fun clearTrack() = synchronized(trackLock) { trackNow = null; trackNext = null }
 
     /**
