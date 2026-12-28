@@ -259,10 +259,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(280).setInterpolator(ease).start()
     }
 
-    private fun isCompactScreen(): Boolean {
-        val minSide = minOf(width, height)
-        return minSide > 0 && (minSide <= (340f * dp).toInt() || (width <= 520 && height <= 520))
-    }
+    private fun isCompactScreen() = GlassPill.compact(width, height, dp)
 
     // ---------------------------------------------------------------- out / tucked away
 
@@ -297,7 +294,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
 
     /** Top-left of the visible group body at its slot, in this view's px. */
     private fun slot(a: Anchor = anchor): DockMath.Pt {
-        val margin = (if (isCompactScreen()) 12f else EDGE_MARGIN_DP) * dp
+        val margin = (if (isCompactScreen()) GlassPill.COMPACT_TOP_DP else EDGE_MARGIN_DP) * dp
         return DockMath.slot(a, width.toFloat(), height.toFloat(), dock.bodyW, dock.bodyH, margin)
     }
 
@@ -495,7 +492,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
                 return
             }
             val active = order.mapNotNull { pills[it] }.filter { it.visibility == View.VISIBLE }
-            val gap = (if (isCompactScreen()) 6f else PILL_GAP_DP) * dp
+            val gap = (if (isCompactScreen()) GlassPill.COMPACT_BETWEEN_DP else PILL_GAP_DP) * dp
             val rowW = active.sumOf { it.measuredWidth } + max(0, active.size - 1) * gap
             val avail = (this@TimerOverlay.width - 2 * EDGE_MARGIN_DP * dp).takeIf { it > 0f } ?: Float.MAX_VALUE
             stackPills = active.size > 1 && (this@TimerOverlay.height > this@TimerOverlay.width || rowW > avail)
@@ -533,7 +530,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
                     }
                 } else {
                     var x = p
-                    val gap = (if (isCompactScreen()) 6f else PILL_GAP_DP) * dp
+                    val gap = (if (isCompactScreen()) GlassPill.COMPACT_BETWEEN_DP else PILL_GAP_DP) * dp
                     for (pv in active) {
                         val y = p + bodyH - pv.measuredHeight
                         pv.layout(x.toInt(), y.toInt(), x.toInt() + pv.measuredWidth, y.toInt() + pv.measuredHeight)
@@ -601,7 +598,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
             }
 
         private fun nearest(): Anchor {
-            val m = (if (isCompactScreen()) 12f else EDGE_MARGIN_DP) * dp
+            val m = (if (isCompactScreen()) GlassPill.COMPACT_TOP_DP else EDGE_MARGIN_DP) * dp
             return DockMath.nearest(x + pad, y + pad, this@TimerOverlay.width.toFloat(), this@TimerOverlay.height.toFloat(), bodyW, bodyH, m)
         }
 
@@ -654,7 +651,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
             dim.color = look.veil
             fill.color = TimerLook.withAlpha(look.a, 0.06f)
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dim)
-            val m = (if (isCompactScreen()) 12f else EDGE_MARGIN_DP) * dp
+            val m = (if (isCompactScreen()) GlassPill.COMPACT_TOP_DP else EDGE_MARGIN_DP) * dp
             for (a in Anchor.entries) {
                 val s = DockMath.slot(a, width.toFloat(), height.toFloat(), groupW, groupH, m)
                 if (a == target) {
@@ -820,7 +817,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         const val PILL_GAP_DP = GlassPill.BETWEEN_DP
         const val PILL_STACK_GAP_DP = 8f
         const val PILL_PAD_DP = 12f
-        const val EDGE_MARGIN_DP = 18f
+        const val EDGE_MARGIN_DP = GlassPill.TOP_DP
         const val CHIP_MS = 4_000L
     }
 }

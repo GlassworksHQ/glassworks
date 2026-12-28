@@ -378,7 +378,9 @@ object NativeOptions {
             val read = CssSheet.parse(value)
             for (rule in read.sheet?.rules ?: return read.problem) {
                 for (selector in rule.selectors) {
-                    val properties = (resolve(lists.opt(selector) ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
+                    val entry = if (selector == SUB_BUTTON_PATTERN) null
+                        else lists.opt(selector) ?: if (SUB_BUTTON_INDEX.matches(selector)) lists.opt(SUB_BUTTON_PATTERN) else null
+                    val properties = (resolve(entry ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
                     for (d in rule.declarations) {
                         val spec = properties.opt(d.property) ?: return otherProperty(d.property)
                         if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return T("vitro.styles.value", "name" to d.property)
@@ -433,6 +435,8 @@ object NativeOptions {
     private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
+    private const val SUB_BUTTON_PATTERN = ".bubble-sub-button-*"
+    private val SUB_BUTTON_INDEX = Regex("""\.bubble-sub-button-[1-9][0-9]{0,3}""")
 
     private fun shown(value: Any?): String? = when (value) {
         is Boolean -> value.toString()

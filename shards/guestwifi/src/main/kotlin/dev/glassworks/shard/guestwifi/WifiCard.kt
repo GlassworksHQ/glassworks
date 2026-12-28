@@ -15,7 +15,7 @@ internal class WifiCard(
     context: Context, theme: ShardTheme, modules: List<BooleanArray>, network: String, hint: String, password: String?,
 ) : LinearLayout(context) {
     private val dp = resources.displayMetrics.density
-    private val gap = (20 * dp).toInt()
+    private val gap = (16 * dp).toInt()
     private var arranged = -1
     private val code = CodeView(context, modules).apply { contentDescription = "$hint: $network" }
     private val text = LinearLayout(context).apply {
@@ -37,14 +37,14 @@ internal class WifiCard(
         val w = MeasureSpec.getSize(widthSpec)
         val tall = resources.displayMetrics.heightPixels
         val room = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) tall else MeasureSpec.getSize(heightSpec)
-        val wide = w >= 400 * dp
+        val wide = w >= 320 * dp
         val side = if (wide) {
             // A phone reads it from arm's length at this size.
-            minOf((220 * dp).toInt(), (tall * 0.6f).toInt(), room)
+            minOf((152 * dp).toInt(), room).coerceAtLeast((SMALLEST * dp).toInt())
         } else {
             // What the words leave, so a small square panel shows them too, and never too small to scan.
             text.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            minOf(w, (tall * 0.42f).toInt(), room - text.measuredHeight - gap).coerceAtLeast(minOf(w, (SMALLEST * dp).toInt()))
+            minOf(w, (152 * dp).toInt(), room - text.measuredHeight - gap).coerceAtLeast((SMALLEST * dp).toInt())
         }
         arrange(wide, side)
         super.onMeasure(widthSpec, heightSpec)

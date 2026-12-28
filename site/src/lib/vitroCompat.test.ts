@@ -169,7 +169,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string; templates?: unknown };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown; nativePopUp?: string };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -183,6 +183,7 @@ describe("the strict compat rule, case for case with the engine", () => {
     const [route, reason] = routeOf(input);
     expect(route, `${c.what}: ${reason}`).toBe(c.route);
     if (c.reason !== undefined) expect(reason, c.what).toBe(c.reason);
+    if (c.nativePopUp) expect(auditDashboard(JSON.stringify(input)).warnings, c.what).toEqual([]);
   };
 
   it("routes every card case as the engine does", () => {

@@ -156,6 +156,7 @@ class S1Panes : AppParts {
         }
         lights.quietLayer = notes
         // The live badges sit below the timers' dock when they would overlap it.
+        notes.onOccupied = { column, dock, live -> runtime.extensions?.keepClear(column, dock, live) }
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
