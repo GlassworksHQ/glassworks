@@ -41,12 +41,10 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 
@@ -158,6 +156,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     val isDismissed: Boolean get() = dismissed
 
     private val scrim = MoreInfoScrim(theme.vars, wide)
+    private var entering = false
+        set(value) {
+            field = value
+            historyView?.opening = value
+        }
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
 
@@ -372,7 +375,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** Back leaves History or a child view; Escape leaves a child view, else closes the sheet, as HA's dialog does. */
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        super.dispatchGenericMotionEvent(ev).also { if (ev.actionMasked == MotionEvent.ACTION_SCROLL) fontRefresher.cancelScroll() }
+
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
+        fontRefresher.beforeKey(event)
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
@@ -392,11 +399,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * 300 ms while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
      */
     private fun playEnter() {
-        cancelMotion()
-        panel.alpha = 1f
-        panel.scaleX = 1f
-        panel.scaleY = 1f
-        panel.translationY = 0f
+        resetSheetMotion()
+        if (!AnimatorScale.animating(context)) {
+            trace?.entered(wide, 0L)
+            trace?.shown()
+            return
+        }
+        entering = true
         scrim.progress = 0
         val duration = scrim.durationMs
         if (wide) {
@@ -413,10 +422,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (enterListener === this) enterListener = null
                 if (dismissed) return true
                 if (!wide && panel.height > 0) panel.translationY = panel.height.toFloat()
-                // On a hardware layer while it runs: the panel's content is recorded once and each frame only moves
-                // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
-                // The layer goes when the entrance ends.
+                // Record the panel once, then move or fade that layer until the entrance ends.
                 val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
+                anim.setListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        anim.setListener(null)
+                        // A drag cancels this animation. Hold the chart through the snap-back too.
+                        if (!swipeDragging) guarded("update") { entering = false }
+                    }
+                })
                 if (!hasLayerUnsafeChild(panel)) anim.withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
@@ -425,7 +439,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     anim.withEndAction { t.shown() }
                 }
                 anim.start()
-                fadeScrim(255)
+                scrimAnimator = scrim.fadeTo(255)
                 return true
             }
         }
@@ -433,31 +447,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.viewTreeObserver.addOnPreDrawListener(listener)
     }
 
-    private fun fadeScrim(to: Int, onEnd: (() -> Unit)? = null) {
-        scrimAnimator?.cancel()
-        scrimAnimator = ValueAnimator.ofInt(scrim.progress, to).apply {
-            duration = scrim.durationMs
-            interpolator = if (to == 0) scrim.exit else scrim.enter
-            addUpdateListener { scrim.progress = it.animatedValue as Int }
-            if (onEnd != null) {
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    private var cancelled = false
-                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) onEnd() }
-                })
-            }
-            start()
-        }
-    }
-
-    /**
-     * Slide down (narrow) or fade and shrink (wide) with the scrim. Off screen, close immediately.
-     */
+    /** Slide down or fade with the scrim. Close immediately off screen or with motion disabled. */
     fun dismiss() {
         if (dismissed) return
         dismissed = true
         release()
-        if (!isAttachedToWindow) {
+        if (!isAttachedToWindow || !AnimatorScale.animating(context)) {
             cancelMotion()
             trace?.closed()
             reportDismissed()
@@ -472,7 +467,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             anim.translationY(panel.height.toFloat().coerceAtLeast(EXIT_MIN_DP * ctx.dp)).alpha(0f)
         }
         anim.start()
-        fadeScrim(0) {
+        scrimAnimator = scrim.fadeTo(0) {
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
             if (isAttachedToWindow) reportDismissed()
@@ -491,11 +486,22 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** It threw ([MoreInfoGuardFrame]): closed at once, its exit cut short, the host told. */
     override fun closeAfterFailure() {
         dismissed = true
-        cancelMotion()
         release()
+        cancelMotion()
         trace?.closed()
         reportDismissed()
     }
+
+    private val fontRefresher = MoreInfoFontRefresher(
+        ctx, body, { !dismissed && entityId != null }, { guarded("build", it) },
+        { header.refreshFonts(footerSlot, activityDetails?.shown?.view) },
+        { child == null && (showingHistory || historyView != null || logbookView != null || entityId?.startsWith("camera.") == true) },
+        { child }, ::buildBody,
+    )
+    internal val fontRebuilds get() = fontRefresher.rebuilds
+    internal fun rebuildForFonts() = fontRefresher.request()
+    override fun dispatchGuardedTouch(ev: MotionEvent): Boolean =
+        fontRefresher.beforeTouch(ev).let { super.dispatchGuardedTouch(ev).also { fontRefresher.resumePending() } }
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
@@ -514,7 +520,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     // ---- ha-bottom-sheet's drag to close (the bottom sheet only; HA's centred dialog has none) ----
 
-    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss)
+    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss).apply {
+        onSettled = { guarded("update") { entering = false } }
+    }
     internal val swipeDragging get() = drag.swipeDragging
 
     /** A drag or snap-back belongs to the old viewport. A late release must not dismiss the resized sheet. */
@@ -534,6 +542,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.animate().cancel()
         scrimAnimator?.cancel()
         scrimAnimator = null
+        entering = false
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
@@ -548,8 +557,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     override fun onDetachedFromWindow() {
-        cancelMotion()
         release()
+        cancelMotion()
         super.onDetachedFromWindow()
     }
 
@@ -565,6 +574,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        fontRefresher.release()
         actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
@@ -582,6 +592,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var controlPadding = false
 
     private fun releaseBody() {
+        fontRefresher.cancelScroll()
         resizers.clear()
         controlPadding = false
         releasers.forEach { runCatching { it() } }
@@ -673,6 +684,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val full = exit != null
             leaveCamera = exit
             panel.fullscreen = full
+            fontRefresher.cameraFullscreen(full)
             panel.clipToOutline = !full
             header.bar.visibility = if (full) GONE else VISIBLE
             panel.layoutParams = panelParams()
@@ -771,7 +783,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showBackHeader()
         updater = { st -> words.beforeBind(); setTitle(id, st); c.bind(st); words.afterBind() }
         setTitle(id, ctx.store[id])
-        fadeIn(body)
+        if (!fontRefresher.rebuilding) fadeIn(body)
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
@@ -1266,6 +1278,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 dismiss()
                 ctx.navigate(href)
             }, onGraph = { trace?.graph(it) })
+            history.opening = entering
             historyView = history
             releasers += {
                 history.stop()
@@ -1288,7 +1301,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun addActivity(id: String, stateRow: Boolean, withHistory: Boolean) {
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
-        val details = LogbookDetails(ctx, leaving = ::dismiss)
+        val details = LogbookDetails(ctx, leaving = ::dismiss).also { activityDetails = it }
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
             onEntry = details::show,
             onShowMore = { href ->
@@ -1300,6 +1313,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         logbookView = activity
         releasers += {
             details.close()
+            activityDetails = null
             activity.stop()
             if (logbookView === activity) logbookView = null
         }
@@ -1309,6 +1323,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The Activity section showing, if any. */
     private var logbookView: MoreInfoLogbookView? = null
+    private var activityDetails: LogbookDetails? = null
 
     /**
      * Opens HA's own More Info dialog for an entity on one of its views (`more-info-view`: `info`, `history`), in
@@ -1352,7 +1367,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         (if (cut) dev.glassworks.engine.vitro.ui.GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        pageFont(ctx, weight)
         includeFontPadding = false
     }
 

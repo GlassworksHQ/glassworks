@@ -21,11 +21,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.PageParagraph
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.PausableTimer
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -71,6 +69,22 @@ internal class MoreInfoHistoryView(
     private var generation = 0
     private var prepareGeneration = 0
     private var started = false
+
+    // Preparation continues while the panel moves. Only the latest result may resize it afterwards.
+    private var pendingChart: (() -> Unit)? = null
+    internal var opening = false
+        set(value) {
+            field = value
+            if (value) return
+            val draw = pendingChart
+            pendingChart = null
+            if (started && isAttachedToWindow) draw?.invoke()
+        }
+
+    private fun whenStill(draw: () -> Unit) {
+        if (opening) pendingChart = draw else draw()
+    }
+
     /** True once the history/statistics query settled with an explicit empty message ("No history found."). */
     internal var settledEmpty = false
 
@@ -190,6 +204,7 @@ internal class MoreInfoHistoryView(
     /** Stops every request and timer: the dialog closed, or showed something else. */
     fun stop() {
         started = false
+        pendingChart = null
         taps.close()
         settledEmpty = false
         historyMode = false
@@ -377,26 +392,29 @@ internal class MoreInfoHistoryView(
         val dp = ctx.dp
         GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp) }) { out ->
             if (gen != prepareGeneration) return@run
-            taps.begin()
-            if (out.lines.isEmpty()) {
-                taps.close()
-                empty()
-                settledEmpty = true
-                line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
-                info.visibility = VISIBLE
-                return@run
+            whenStill {
+                if (gen != prepareGeneration) return@whenStill
+                taps.begin()
+                if (out.lines.isEmpty()) {
+                    taps.close()
+                    empty()
+                    settledEmpty = true
+                    line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
+                    info.visibility = VISIBLE
+                    return@whenStill
+                }
+                settledEmpty = false
+                info.visibility = GONE
+                val height = defaultHistoryChartHeight(w.toDouble())
+                place(listOf("statistics")) { host, _ ->
+                    charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                val host = shown.single()
+                host.draw(height) { z, cw, ch, pan -> HaLineChart.scene(out.spec(height, z).moved(pan), cw, ctx, ch) }
+                host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
+                taps.done()
+                onGraph(host.chart)
             }
-            settledEmpty = false
-            info.visibility = GONE
-            val height = defaultHistoryChartHeight(w.toDouble())
-            place(listOf("statistics")) { host, _ ->
-                charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            val host = shown.single()
-            host.draw(height) { z, cw, ch, pan -> HaLineChart.scene(out.spec(height, z).moved(pan), cw, ctx, ch) }
-            host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
-            taps.done()
-            onGraph(host.chart)
         }
     }
 
@@ -446,7 +464,9 @@ internal class MoreInfoHistoryView(
                 !started || stateHistory == null -> Unit
                 // Another width meanwhile: these are sampled for the old one, and as high as it asks.
                 chartWidthCss() != width -> render()
-                else -> place(Content(history, specs, start, end))
+                else -> whenStill {
+                    if (chartWidthCss() != width) render() else place(Content(history, specs, start, end))
+                }
             }
         }
     }
@@ -516,6 +536,7 @@ internal class MoreInfoHistoryView(
     private fun zoomOf(kind: String) = shown.getOrNull(kinds.indexOf(kind))?.zoom ?: ChartZoom.WHOLE
 
     private fun empty() {
+        pendingChart = null
         charts.removeAllViews()
         axisWidths.clear()
         content = null
@@ -570,7 +591,7 @@ internal fun moreInfoShowMoreLink(ctx: VitroCardContext, open: () -> Unit): Text
     GeckoUnderlineText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
         setTextColor(ctx.theme.primaryColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         transformationMethod = PageParagraph
         underlineAll = true
