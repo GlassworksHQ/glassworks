@@ -62,7 +62,7 @@ import kotlin.math.ceil
  * screen as a dialog over a still picture of the dashboard (#230). A small one sits in its card ([ViewInCard]).
  *
  * It draws what [NotificationsHub] holds ([update]) and sends taps back to it. Which cards are in view
- * is [Folds]'. Pictures come from [images] on a worker thread. Above the timers (12 dp) and under
+ * is [Folds]'. Pictures come from [images] on a worker thread. Normally above the timers (12 dp) and under
  * the voice overlay (16 dp). Live activities (#3551) are badges at the top centre, drawn by [LiveActivities]; they are
  * over the screensaver (6 dp) without interrupting it. Main thread only.
  */
@@ -210,7 +210,6 @@ class NotificationOverlay(
 
     init {
         clipChildren = false
-        elevation = 14 * dp
         // Under the cards: a card that arrives over a half view sits on top of it, as over the dashboard.
         addView(dialog, LayoutParams(-1, -1))
         addView(footer, LayoutParams(0, 0))
@@ -388,6 +387,9 @@ class NotificationOverlay(
     }
 
     private fun syncVisibility() {
+        // Keep Dismiss above setup, relays and menus until the stage stops taking taps.
+        // The camera dot (30 dp) stays above it. A display without touch still needs setup.
+        elevation = (if (touch && stage.visibility != GONE) 28 else 14) * dp
         visibility = if (stage.visibility == GONE && state.list.isEmpty() && state.page == null && !state.doNotDisturb && !listOpen && !motion.active) View.GONE else View.VISIBLE
         reportBounds()
     }

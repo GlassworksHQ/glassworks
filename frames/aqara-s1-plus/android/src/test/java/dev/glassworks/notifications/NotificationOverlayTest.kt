@@ -507,6 +507,7 @@ class NotificationOverlayTest {
     /** Without touch the critical stage has no buttons, Dismiss included: Home Assistant clears it, or its timeout. */
     @Test
     fun withoutTouchTheCriticalStageHasNoButtons() {
+        val ordinary = overlay.elevation
         center.handle("The kitchen smoke alarm went off.", "Smoke in the kitchen",
             """{"priority":"critical","tag":"smoke","actions":[{"action":"silence","title":"Silence"}]}""")
         assertTrue("with touch", shownText().containsAll(listOf("Silence", "Dismiss")))
@@ -514,6 +515,7 @@ class NotificationOverlayTest {
         overlay.update(hub.state)
         val shown = shownText()
         assertTrue(shown.contains("Smoke in the kitchen"))
+        assertEquals("setup stays accessible without touch", ordinary, overlay.elevation, 0f)
         assertFalse(shown.toString(), shown.any { it == "Silence" || it == "Dismiss" })
         assertEquals(emptyList<View>(), clickableShown())
     }
@@ -945,6 +947,25 @@ class NotificationOverlayTest {
                 assertFalse(stage.isShown)
             }
         } finally { animationScale(1f) }
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun criticalDismissStillWorksWhenOfflineSetupCoversTheDashboard() {
+        val root = overlay.parent as FrameLayout
+        val ordinary = overlay.elevation
+        val cover = View(root.context).apply {
+            elevation = 22 * resources.displayMetrics.density // offline relays over Wi-Fi setup
+            isClickable = true
+        }
+        center.handle("Kitchen", "Water leak", """{"priority":"critical"}""")
+        layout()
+        pass(400)
+        root.addView(cover, FrameLayout.LayoutParams(-1, -1))
+        layout()
+        val b = bounds(shown("Dismiss"))
+        assertTrue(tap(root, b.exactCenterX(), b.exactCenterY()))
+        assertTrue("the alert received the tap", hub.state.cards.isEmpty())
+        assertEquals("ordinary notifications stay behind setup", ordinary, overlay.elevation, 0f)
     }
 
     @Test fun aPressOnOneAlertCannotAnswerAnotherOrPassThroughTheClosingStage() {
