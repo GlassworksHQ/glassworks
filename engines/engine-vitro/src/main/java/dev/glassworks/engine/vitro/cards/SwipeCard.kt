@@ -10,6 +10,7 @@ import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -180,16 +181,35 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else h)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Android's ViewGroup.getChildVisibleRect skips self-clipping when our parent has clipChildren=false
+        // (VitroView, HaGridLayout, ExactStackColumn), but always intersects mClipBounds. Setting clipBounds
+        // keeps getGlobalVisibleRect/getLocalVisibleRect accurate for off-screen cameras, charts, and marquees.
+        clipBounds = Rect(0, 0, w, h)
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
 
     private fun step(): Float = slideW + gap
+
+    /** Distance to shift a wrapped copy during a `loop` drag/animation; 0 when no wrap copy is active. */
+    private fun loopWrapPx(): Float = if (loop && drag + animated != 0f && slides.size >= perView) slides.size * step() else 0f
+
+    /** Whether a horizontal span `[left, right]` in this pager's coordinates intersects `[0, width)`, including any `loop` wrap copy. */
+    internal fun overlapsViewportX(left: Float, right: Float): Boolean {
+        if (left < width && right > 0f) return true
+        val round = loopWrapPx()
+        if (round <= 0f) return false
+        return if (pageRtl(this)) right - round > 0f && left - round < width else left + round < width && right + round > 0f
+    }
 
     private fun place() {
         val n = slides.size
         if (n == 0) return
         val rtl = pageRtl(this)
         val stepPx = step()
-        val round = if (loop && drag + animated != 0f && n >= perView) n * stepPx else 0f
+        val round = loopWrapPx()
         val origin = (if (centered) (width - slideW) / 2f else 0f) + drag + animated
         for ((i, s) in slides.withIndex()) {
             var x = origin + i * stepPx - shift(index)

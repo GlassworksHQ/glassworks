@@ -321,6 +321,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 val y = (v.top - parent.scrollY).toFloat()
                 box.offset(x, y)
                 clip.offset(x, y)
+                if (parent is dev.glassworks.engine.vitro.cards.SwipeCardView) clip.meet(0f, 0f, parent.width.toFloat(), parent.height.toFloat())
                 // Another card, a section with a color: Home Assistant blurs that too, this picture doesn't have it.
                 if (parent !== space && parent.groundBackground.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
                 v = parent

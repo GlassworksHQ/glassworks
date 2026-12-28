@@ -757,6 +757,154 @@ class SwipeCardTest {
         assertEquals("gap=40: far slide 2 skipped draw", 0, draws40[2])
     }
 
+    @Test @Config(qualifiers = "w1000dp-h400dp-mdpi")
+    fun offScreenSlidesAreClippedOutOfVisibleRectsInNarrowPagerRtlLoopAndMultiPerView() {
+        fun check(label: String, paramsJson: String, count: Int, rtl: Boolean = false, visibleIndices: Set<Int>, extra: ((SwipeCardView, List<View>) -> Unit)? = null) {
+            val saved = HaLocale.current
+            if (rtl) HaLocale.set(saved.copy(language = "he"), notify = false)
+            try {
+                val cardsJson = (0 until count).joinToString(",") { """{"type":"markdown","content":"$it"}""" }
+                val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":$paramsJson,"cards":[$cardsJson]}"""))
+                val leaves = ArrayList<View>()
+                val ctx = VitroCardContext(
+                    context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+                    theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+                    callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                )
+                val pager = SwipeCardView(ctx, cfg) {
+                    val leaf = View(activity).apply { minimumHeight = 80 }
+                    leaves += leaf
+                    android.widget.FrameLayout(activity).apply { addView(leaf, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 80)) }
+                }
+                val host = android.widget.FrameLayout(activity).apply {
+                    clipChildren = false
+                    addView(pager, android.widget.FrameLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = 350 })
+                }
+                activity.setContentView(host, ViewGroup.LayoutParams(1000, 400))
+                idle(32)
+                val global = android.graphics.Rect()
+                val local = android.graphics.Rect()
+                for (i in 0 until count) {
+                    val want = i in visibleIndices
+                    assertEquals("$label slide $i getGlobalVisibleRect", want, leaves[i].getGlobalVisibleRect(global))
+                    assertEquals("$label slide $i getLocalVisibleRect", want, leaves[i].getLocalVisibleRect(local))
+                }
+                extra?.invoke(pager, leaves)
+            } finally {
+                HaLocale.set(saved, notify = false)
+            }
+        }
+
+        check("narrow LTR", "{}", count = 2, visibleIndices = setOf(0)) { pager, leaves ->
+            val evDown = MotionEvent.obtain(0, 0, DOWN, 280f, 40f, 0)
+            val evMove = MotionEvent.obtain(0, 10, MOVE, 180f, 40f, 0)
+            try {
+                pager.onTouchEvent(evDown)
+                pager.onTouchEvent(evMove)
+            } finally {
+                evDown.recycle()
+                evMove.recycle()
+            }
+            val local = android.graphics.Rect()
+            assertTrue("dragged-in slide 1 has visible rect", leaves[1].getLocalVisibleRect(local))
+            assertEquals("dragged-in slide 1 clipped to visible 100 px", android.graphics.Rect(0, 0, 100, 80), local)
+        }
+        check("narrow RTL", "{}", count = 2, rtl = true, visibleIndices = setOf(0))
+        check("loop", """{"loop":true}""", count = 3, visibleIndices = setOf(0))
+        check("slidesPerView=2", """{"slidesPerView":2}""", count = 3, visibleIndices = setOf(0, 1))
+        check("slidesPerView=1.5", """{"slidesPerView":1.5}""", count = 3, visibleIndices = setOf(0, 1))
+    }
+
+    @Test
+    fun slideWithThemeShadowRedrawsColorAndChildChangesOnHardwareCanvas() {
+        val theme = ThemeResolver.resolve(
+            ThemeCatalog(
+                defaultTheme = "Shadowed",
+                defaultDarkTheme = "Shadowed",
+                themes = mapOf("Shadowed" to ThemeCatalog.ThemeDefinition(base = mapOf(
+                    "ha-card-box-shadow" to "0px 0px 12px 4px rgba(255, 0, 0, 1)",
+                ))),
+            ),
+            false,
+        )
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = theme, resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        var fillColor = Color.BLUE
+        var lastRecordedColor = 0
+        var cardDraws = 0
+        var badgeDraws = 0
+        val badge = object : View(activity) {
+            init { visibility = View.GONE }
+            override fun onDraw(canvas: Canvas) {
+                badgeDraws++
+                canvas.drawColor(Color.GREEN)
+            }
+        }
+        lateinit var slideCard: dev.glassworks.engine.vitro.ui.CardSurface
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"markdown","content":"0"},{"type":"markdown","content":"1"}]}"""))
+        var idx = 0
+        val pager = SwipeCardView(ctx, cfg) {
+            val k = idx++
+            object : dev.glassworks.engine.vitro.ui.CardSurface(ctx) {
+                init {
+                    if (k == 0) {
+                        slideCard = this
+                        addView(badge, LayoutParams(40, 40))
+                    } else {
+                        addView(View(ctx.context).apply { minimumHeight = 80 }, LayoutParams(LayoutParams.MATCH_PARENT, 80))
+                    }
+                }
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    if (k == 0) {
+                        cardDraws++
+                        lastRecordedColor = fillColor
+                        val p = android.graphics.Paint().apply { color = fillColor }
+                        canvas.drawRect(60f, 10f, 120f, 70f, p)
+                    }
+                }
+            }.apply { minimumHeight = 80 }
+        }
+        activity.setContentView(pager, ViewGroup.LayoutParams(300, 100))
+        idle(32)
+
+        val renderNodeField = View::class.java.getDeclaredField("mRenderNode").apply { isAccessible = true }
+        fun hasDisplayList(v: View) = (renderNodeField.get(v) as android.graphics.RenderNode).hasDisplayList()
+
+        // Frame 1: hardware display-list pass records pager and references the slide's own RenderNode.
+        hardwareFrame(pager)
+        assertEquals("frame 1 recorded blue", Color.BLUE, lastRecordedColor)
+        assertTrue("slide card owns a live RenderNode referenced by pager", hasDisplayList(slideCard))
+        assertEquals("frame 1 hidden badge not drawn", 0, badgeDraws)
+
+        // Frame 2: invalidate ONLY the slide card (color change), never invalidating the pager.
+        val drawsAfterFrame1 = cardDraws
+        fillColor = Color.MAGENTA
+        slideCard.invalidate()
+        hardwareFrame(pager)
+        assertTrue("frame 2 re-recorded slide card without redrawing pager", cardDraws > drawsAfterFrame1)
+        assertEquals("frame 2 recorded magenta", Color.MAGENTA, lastRecordedColor)
+
+        // Frame 3: show a child inside the slide card, then hide it again.
+        val drawsAfterFrame2 = cardDraws
+        badge.visibility = View.VISIBLE
+        idle(32)
+        hardwareFrame(pager)
+        assertTrue("frame 3 recorded shown badge", badgeDraws > 0)
+        assertTrue("frame 3 re-recorded slide card for shown badge", cardDraws > drawsAfterFrame2)
+
+        val drawsAfterFrame3 = cardDraws
+        val badgeDrawsAfterFrame3 = badgeDraws
+        badge.visibility = View.GONE
+        idle(32)
+        hardwareFrame(pager)
+        assertTrue("frame 4 re-recorded slide card for hidden badge", cardDraws > drawsAfterFrame3)
+        assertEquals("frame 4 hidden badge no longer drawn", badgeDrawsAfterFrame3, badgeDraws)
+    }
+
     private companion object {
         const val DOWN = MotionEvent.ACTION_DOWN
         const val MOVE = MotionEvent.ACTION_MOVE
