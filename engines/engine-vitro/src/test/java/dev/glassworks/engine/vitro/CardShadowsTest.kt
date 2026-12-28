@@ -117,6 +117,37 @@ class CardShadowsTest {
 
     private val stacked = """$tile,{"type":"vertical-stack","cards":[$tile,{"type":"horizontal-stack","cards":[$tile,$tile]}]},$tile"""
 
+    @Test fun onlyOrderShadowsWhileThereIsOneToCast() {
+        val ordered = CardShadows.ordered
+        val recorded = CardShadows.recorded
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "white", shadow = "none")
+        assertEquals(ordered, CardShadows.ordered)
+        assertEquals(recorded, CardShadows.recorded)
+        val card = cards.last()
+        val plain = picture()
+        repeat(2) {
+            card.applyStyleCss("ha-card { box-shadow: 0 0 0 6px red; }")
+            frame()
+            assertRing(card, picture())
+            assertTrue(card.shadowSurface?.shadowElsewhere == true)
+            card.offsetTopAndBottom(-20)
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("overlaps the shadowless card", card.drawsShadow)
+            card.offsetTopAndBottom(20)
+            repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+            assertTrue("back on the ground", card.shadowSurface?.shadowElsewhere == true)
+            card.applyStyleCss("ha-card { box-shadow: none; }")
+            frame()
+            assertTrue("no ring left", plain.sameAs(picture()))
+            val settled = CardShadows.ordered to CardShadows.recorded
+            card.offsetTopAndBottom(1)
+            view.viewTreeObserver.dispatchOnPreDraw()
+            card.offsetTopAndBottom(-1)
+            frame()
+            assertEquals(settled, CardShadows.ordered to CardShadows.recorded)
+        }
+    }
+
     @Test fun masonry() = show("""{"type":"masonry","cards":[$stacked]}""").run { assertOnGround(5) }
 
     @Test fun filled() = show("""{"type":"masonry","cards":[$stacked]}""", fill = "rgb(30, 44, 66)").run { assertOnGround(5) }

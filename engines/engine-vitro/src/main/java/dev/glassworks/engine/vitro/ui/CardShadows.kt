@@ -211,6 +211,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** It overlaps a card before it: what of its shadow lies on that one isn't worked out, so it draws its own. */
         var overlaps = false
 
+        /** Also true while an overlap makes the card draw its own shadow. */
+        var casts = false
+            private set
+
         /** The card moves or fades, and when it last did. */
         var moves = false
             private set
@@ -263,8 +267,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val wasTinted = tinted
             val wasShaped = shaped
             val s = card.shadowSurface
-            val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
+            val didCast = casts
+            casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
             val moved = moves
+            if (!casts) overlaps = false
             if (!casts || overlaps) giveBack() else if (surface !== s || !s!!.shadowElsewhere) take(s!!)
             shadows = s?.boxShadows
             place(ground, holders)
@@ -272,7 +278,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             back = card.background as? HaCardDrawable
             shaped = s?.shaped ?: 0
             tinted = Color.alpha(back?.glassFill ?: 0) > 0
-            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadBack !== back || wasTinted != tinted || wasShaped != shaped || before != box
+            val placed = didCast != casts || hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadBack !== back || wasTinted != tinted || wasShaped != shaped || before != box
             val now = SystemClock.uptimeMillis()
             val looks = hadMatrix != matrix || hadAlpha != alpha
             if (looks) movedAt = now
@@ -456,9 +462,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (p.onlyPlaced(before)) { p.touched(came); p.waits = true } else now = true
             }
             if (placed) order()
-            if (now) draw() else if (placed || !waiting.isEmpty) now = defer()
+            if (earlier.isNotEmpty()) {
+                if (now) draw() else if (placed || !waiting.isEmpty) now = defer()
+            }
             // Also while others wait out of sight: that can take as long as the page is being built.
-            if (moved && !now) moving.renew(onTheirWay())
+            if (moved && !now && earlier.isNotEmpty()) moving.renew(onTheirWay())
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (these.isNotEmpty()) move = pieces.any { it.moves }
             if (move) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
@@ -478,10 +486,15 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         private fun order() {
             fresh = false
+            // Keep following plain cards: one can gain a shadow live, or sit under a neighbor's shadow.
+            // When the last shadow goes, detach its sheets and restore the glass fills once.
+            val casts = pieces.any { it.casts }
+            if (!casts && earlier.isEmpty()) return
             ordered++
-            earlier = Array(pieces.size) { NONE }
+            earlier = if (casts) Array(pieces.size) { NONE } else emptyArray()
             val colored = HashSet<Piece>()
             for ((i, p) in pieces.withIndex()) {
+                if (!p.casts) continue
                 // One that's on its way isn't looked at till it stands.
                 val lay = p.overlaps
                 if (!p.moves) p.overlaps = p.shown && p.seenAt.let { at -> (0 until i).any { k -> pieces[k].shown && RectF.intersects(at, pieces[k].seenAt) } }
@@ -501,6 +514,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 for (k in i + 1 until pieces.size) if (pieces[k].tinted && reached(pieces[k])) colored += pieces[k]
             }
             for (p in pieces) p.back?.fillsItself = p in colored
+            if (!casts) {
+                waiting.setEmpty()
+                for (p in pieces) p.waits = false
+                if (moving.parent != null) (view as? ViewGroup)?.overlay?.remove(moving)
+            }
             val any = pieces.any { it.surface != null }
             val now = view.background
             // In this order: a view takes the callback off the background it gives up, which is still to ask for its redraws.
@@ -523,6 +541,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         private val stopped = Runnable { view.postInvalidateOnAnimation() }
 
         private fun draw() {
+            if (earlier.isEmpty()) return
             recorded++
             waiting.setEmpty()
             for (p in pieces) p.waits = false
