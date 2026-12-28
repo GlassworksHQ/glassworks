@@ -326,7 +326,7 @@ class PinGateTest {
         }
     }
 
-    @Test fun withoutAPinMobileDataKeepsTheDashboardAndWifiSetupOpensOnlyOnRequest() {
+    private fun wifiSetupOnMobileWithoutPin(block: (GeckoPinHarness) -> Unit) {
         mobileData()
         GeckoPinHarness(prefs = {
             it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
@@ -341,11 +341,36 @@ class PinGateTest {
             h.advance(3_000)
             assertTrue(h.setup.isShowing)
             assertEquals(SetupFlow.WIFI, h.setup.model?.step)
-            @Suppress("DEPRECATION")
-            h.activity.onBackPressed()
-            h.advance(35_000)
-            assertFalse("mobile data still works after closing setup", h.setup.isShowing)
+            block(h)
         }
+    }
+
+    @Test fun withoutAPinMobileDataKeepsTheDashboardAndWifiSetupOpensOnlyOnRequest() = wifiSetupOnMobileWithoutPin { h ->
+        @Suppress("DEPRECATION")
+        h.activity.onBackPressed()
+        h.advance(35_000)
+        assertFalse("mobile data still works after closing setup", h.setup.isShowing)
+    }
+
+    @Test fun mobileDashboardWithoutPinHasACloseButton() = wifiSetupOnMobileWithoutPin { h ->
+        assertTrue("Close is visible without a PIN", "Close" in h.setupWords())
+        clickText(h.setup, "Close")
+        h.advance(35_000)
+        assertFalse("Close returns to the dashboard", h.setup.isShowing)
+    }
+
+    @Test fun mobileDashboardWithoutPinReturnsAfterIdle() = wifiSetupOnMobileWithoutPin { h ->
+        h.advance(KioskSettingsOverlay.IDLE_MS + 5_000)
+        assertFalse("idle timeout returns to the dashboard", h.setup.isShowing)
+    }
+
+    @Test fun losingMobileDataWithoutPinKeepsWifiRecoveryOpen() = wifiSetupOnMobileWithoutPin { h ->
+        goOffline()
+        h.advance(5_000)
+        assertFalse("no Close while offline", "Close" in h.setupWords())
+        h.advance(KioskSettingsOverlay.IDLE_MS + 5_000)
+        assertTrue("offline recovery stays open", h.setup.isShowing)
+        assertEquals(SetupFlow.WIFI, h.setup.model?.step)
     }
 
     @Test fun offlinePanelWithPinStaysNeutralAndOpensWifiSetupBehindPin() {
