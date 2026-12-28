@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.graphics.drawable.GradientDrawable
+import android.text.TextPaint
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -15,14 +16,17 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.FractionalHeight
+import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.cards.PageFont
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -73,6 +77,8 @@ internal class SourcesPaneView(
     private val theme = ctx.theme
     private val bodySize = ctx.pageSize(PageSize.M)
     private val smallSize = ctx.pageSize(PageSize.S)
+    private val chipLine = controlLine(PageSize.M)
+    private val addLine = controlLine(PageSize.S)
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private var entitiesOpen = restored.entitiesOpen
     private var filterColumn: LinearLayout? = null
@@ -190,6 +196,34 @@ internal class SourcesPaneView(
 
     private fun hairline() = ctx.px(1f).coerceAtLeast(1)
 
+    private class ControlLine(val above: Float, val below: Float)
+
+    /**
+     * A 32px inline control sits in an M line. The chip aligns its middle to that line, the picker button to
+     * its own S host's line. The inherited text can reach past either edge of the control. At M20 GeckoView
+     * leaves 3.5 CSS px above Add target, pushing all three filters down with it.
+     */
+    private fun controlLine(host: PageSize): ControlLine {
+        val dp = ctx.dp
+        val font = PageFont.of(ctx.pageWeight(PageWeight.NORMAL))
+        val paint = TextPaint()
+        fun use(size: PageSize) {
+            val css = ctx.pageCssPx(size)
+            paint.textSize = css * dp
+            paint.typeface = font.face(ctx, css)
+        }
+        use(PageSize.M)
+        val line = GeckoSnap.lineAu(paint, dp)
+        val baseline = GeckoSnap.baselineInLine(paint, line, dp)
+        if (host != PageSize.M) use(host)
+        val halfX = GeckoMiddleIcon.xHeight(paint) / 2f
+        val half = ctx.px(32f) / 2f
+        val per = GeckoSnap.perPx(dp).toFloat()
+        val above = baseline / per - halfX - half
+        val below = (line - baseline) / per + halfX - half
+        return ControlLine(above.coerceAtLeast(0f), below.coerceAtLeast(0f))
+    }
+
     private fun color(name: String, fallback: Int): Int =
         theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: fallback
 
@@ -204,7 +238,11 @@ internal class SourcesPaneView(
             val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - ctx.px(32f)
             setPadding(ctx.px(16f), spare % 2, ctx.px(16f), 0)
         }
-        row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
+        val chip = control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true)
+        row.addView(chip, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
+            val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - height
+            topMargin = Math.round((spare + chipLine.above - chipLine.below) / 2f) - Math.round(spare / 2f)
+        })
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
         row.addView(pending, LayoutParams(ctx.px(20f), ctx.px(20f)))
         if (query.targetCount > 0 || query.filters.active) {
@@ -268,7 +306,8 @@ internal class SourcesPaneView(
         }
         control(add)
         picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
-            topMargin = ctx.px(12f)
+            topMargin = ctx.px(12f) + Math.round(addLine.above)
+            bottomMargin = Math.round(addLine.above + addLine.below) - Math.round(addLine.above)
             gravity = if (rtlByHand(picker)) Gravity.RIGHT else Gravity.START
         })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
