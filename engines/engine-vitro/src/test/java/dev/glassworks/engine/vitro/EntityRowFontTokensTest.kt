@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
@@ -108,6 +109,18 @@ class EntityRowFontTokensTest {
         val tv = all.firstOrNull { normalize(it.text) == label }
             ?: throw AssertionError("text '$label' not found in ${all.map { normalize(it.text) }}")
         assertEquals("text '$label'", expectedPx, tv.textSize, 0.05f)
+    }
+
+    @Test
+    fun numberInputUsesThePageSizeEvenWithLargerAndroidText() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val context = controller.get().createConfigurationContext(Configuration().apply { fontScale = 1.5f })
+            val ctx = testContext(context, store = store, theme = testTheme().copy(vars = mapOf("ha-font-size-m" to "20px")))
+            val card = EntitiesCardView(ctx, LovelaceParser.parseCard(sampleEntitiesCard))
+            val input = texts(card).filterIsInstance<EditText>().single()
+            assertEquals(1.5f, input.resources.configuration.fontScale, 0.01f)
+            assertEquals(20f * ctx.dp, input.textSize, 0.05f)
+        }
     }
 
     @Test
