@@ -75,7 +75,7 @@ internal class TargetPickerView(
     /** `wa-popover` uses `--ha-box-shadow-m`, drawn behind [surface] on software and hardware canvases alike. */
     private val popoverShadow = if (!sheet) {
         dev.glassworks.engine.vitro.cards.DialogShadow(
-            theme.dark, ctx.dp, DialogCorners.menu(theme) * ctx.dp, color("card-background-color", theme.plainCardColor), medium = true,
+            theme.dark, ctx.dp, DialogCorners.menu(theme) * ctx.dp, medium = true,
         )
     } else null
     private var handleViewRef: View? = null

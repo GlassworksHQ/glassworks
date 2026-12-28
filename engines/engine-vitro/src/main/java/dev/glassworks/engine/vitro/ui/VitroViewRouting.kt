@@ -32,7 +32,6 @@ import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
@@ -354,7 +353,7 @@ internal fun VitroView.showView(
     index: Int,
     viewCfg: ViewConfig,
     theme: ResolvedTheme,
-    scrollImageBg: Boolean,
+    scrollBg: Boolean,
     t0: Long,
     viewRoot: View,
     cached: Boolean,
@@ -368,7 +367,7 @@ internal fun VitroView.showView(
         val child = contentHost.getChildAt(i)
         child.visibility = if (child === viewRoot) VISIBLE else GONE
     }
-    if (scrollImageBg) applyBackdrop(theme, viewRoot)
+    if (scrollBg) applyBackdrop(theme, viewRoot)
     val activeOverlay = viewCache.overlayFrames[index]
     for (i in 0 until overlayLayer.childCount) {
         val child = overlayLayer.getChildAt(i)
@@ -566,8 +565,8 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
 
     val theme = resolveViewTheme(viewCfg)
     VitroFonts.family = VitroFonts.familyFor(theme)
-    val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
-    if (!scrollImageBg) applyBackdrop(theme)
+    val scrollBg = theme.background.hasScrollingLayers
+    if (!scrollBg) applyBackdrop(theme)
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false
@@ -587,7 +586,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
     if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
-        if (scrollImageBg) applyBackdrop(theme)
+        if (scrollBg) applyBackdrop(theme)
         // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
         for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
         for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
@@ -613,7 +612,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         built = buildView(index, viewCfg, theme) ?: return closePooledIslands()
         viewRoot = built.root
     }
-    showView(index, viewCfg, theme, scrollImageBg, t0, viewRoot, cached = cached != null, built = built, wasPrepared = wasPrepared)
+    showView(index, viewCfg, theme, scrollBg, t0, viewRoot, cached = cached != null, built = built, wasPrepared = wasPrepared)
 }
 
 /**
@@ -674,6 +673,16 @@ internal fun VitroView.finishBuild(
     if (firstShow) report.logIslands()
     onMetrics?.invoke(metrics)
     idlePreparer.onViewFinished(index)
+    if (dev.glassworks.platform.Platform.hasHardwareShapeShadows && isAttachedToWindow) {
+        android.os.Looper.myQueue().addIdleHandler {
+            if (isAttachedToWindow) {
+                val t = headerTheme()
+                val dialogDp = cardContext(t, viewIndex = -1)?.dp ?: context.resources.displayMetrics.density
+                dev.glassworks.engine.vitro.cards.DialogShadow.prewarm(t.dark, dialogDp, dev.glassworks.engine.vitro.cards.DialogCorners.dialog(t) * dialogDp)
+            }
+            false
+        }
+    }
 }
 
 /**

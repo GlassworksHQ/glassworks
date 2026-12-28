@@ -69,7 +69,7 @@ internal class LogbookDetailView(
     private val theme = ctx.theme
     internal val wide = resources.let { it.displayWidthDp > 870 && it.displayHeightDp > 500 }
     private val scrim = MoreInfoScrim(theme.vars, wide)
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp) else null
     private var fade: ValueAnimator? = null
     internal val panel = CappedColumn(ctx)
     private val content = DialogColumn(ctx.context)

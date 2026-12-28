@@ -289,7 +289,7 @@ class HaCardDrawable : GradientDrawable {
         val (w, h) = box.width().toInt() to box.height().toInt()
         if (bounds.width() != w || bounds.height() != h) setBounds(0, 0, w, h + bottomInset)
         if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, alpha, settle)
+        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, alpha, settle = settle)
     }
 
     /** The radius of all four corners as drawn, px, or null when they differ. */
