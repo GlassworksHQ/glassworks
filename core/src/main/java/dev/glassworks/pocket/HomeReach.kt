@@ -87,11 +87,12 @@ object HomeReach {
      * know again only counts until it goes: whether it always leads home is for someone to say ([Home.vpnHome]). Mobile
      * data is nobody's home. But from then on the home is [known], and no Wi-Fi is taken for its own any more.
      */
-    fun learnt(home: Home, net: HomeNetwork): Home = when {
-        !net.any || net.stranger -> home
-        !net.local && !net.vpn -> known(home)
-        !net.local || net.look == null || home.networks.firstOrNull() == net.look -> known(home).copy(sure = net.which)
-        else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
+    fun learnt(home: Home, net: HomeNetwork, byLink: Boolean = false): Home {
+        if (!net.any || net.stranger) return home
+        if (!net.local && !net.vpn) return known(home)
+        val recognised = home.copy(sure = net.which, byLink = byLink && (home.sure != net.which || home.byLink))
+        if (!net.local || net.look == null || home.networks.firstOrNull() == net.look) return known(recognised)
+        return recognised.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST))
     }
 
     /**
@@ -183,8 +184,7 @@ object HomeReach {
     /** Looks where [home] is reached now, and uses that from here on. */
     internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { way -> synchronized(this) { using = Using(home.id, way) } }
 
-    internal fun look(context: Context, homes: Homes, home: Home): Way {
-        val net = HomeNetwork.now(context)
+    internal fun look(context: Context, homes: Homes, home: Home, net: HomeNetwork = HomeNetwork.now(context)): Way {
         return way(home, homes.reach(home), seen(home, net), silent?.takeIf { it.counts(home, net) }?.inside)
     }
 

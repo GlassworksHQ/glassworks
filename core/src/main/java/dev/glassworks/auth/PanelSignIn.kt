@@ -4,6 +4,7 @@
 
 package dev.glassworks.auth
 
+import dev.glassworks.pocket.HomeConnection
 import java.net.URI
 
 /**
@@ -37,12 +38,13 @@ class PanelSignIn(private val tokens: HaTokenClient, private val states: StateSt
         FrontendUrls.sameOrigin(url, haBase) && runCatching { URI(url).rawPath }.getOrNull() == CALLBACK
 
     /** Trades the code in [url], the redirect back, for the panel's refresh token. Blocks on the network. */
-    fun finish(url: String): Outcome {
+    fun finish(url: String, connection: HomeConnection? = null): Outcome {
         val q = OAuth.parseQuery(runCatching { URI(url).rawQuery }.getOrNull())
         val pending = states.consume(q["state"]) ?: return Outcome.Failed("the sign-in ran out or was already used")
         q["error"]?.let { return Outcome.Failed("Home Assistant answered $it") }
         val code = q["code"]?.takeIf { it.isNotEmpty() } ?: return Outcome.Failed("Home Assistant sent no code")
-        return when (val r = tokens.exchangeCode(pending.haBase, pending.clientId, code, pending.codeVerifier)) {
+        val client = connection?.let(tokens::on) ?: tokens
+        return when (val r = client.exchangeCode(pending.haBase, pending.clientId, code, pending.codeVerifier)) {
             is TokenResult.Ok -> r.refreshToken?.let { Outcome.SignedIn(StoredAuth(pending.haBase, pending.clientId, it), r) }
                 ?: Outcome.Failed("Home Assistant returned no refresh token")
             is TokenResult.Error -> Outcome.Failed("code exchange failed: ${r.code} (${r.httpStatus})")

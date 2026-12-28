@@ -135,7 +135,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     private fun finish(url: String) {
         val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
         val movedTo = movedTo
-        val on = HaAuth.here()
+        val on = movedTo?.on ?: loginOn
         host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo, on) }
     }
 
@@ -143,7 +143,8 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     private fun trade(url: String, home: String?, movedTo: Moved?, on: HomeNetwork?) {
         host.signInFinishing(url)
         Thread({
-            val failed = if (url.startsWith("http://") && !HaAuth.stillOn(on)) "another_network" else when (val o = signIn.finish(url)) {
+            val connection = on?.let { HaAuth.loginConnection(url, it) }
+            val failed = if (!HaAuth.stillOn(on) || prefs.homes != null && connection == null) "another_network" else when (val o = signIn.finish(url, connection)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes

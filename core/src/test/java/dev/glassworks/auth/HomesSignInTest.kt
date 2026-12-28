@@ -1270,7 +1270,7 @@ class HomesSignInTest {
         HaAuth.dashboardClient = { base, _ -> sent += "dashboards $base"; null }
         HaAuth.homeFactsClient = { base, _ -> sent += "facts $base"; null }
         val proof = HaAuth.homeProofClient
-        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; proof(base, token) }
+        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; requireNotNull(proof)(base, token) }
         fun gone() { net = away; look(); assertEquals(secure, prefs.haBase) }
         look()
         x.slow = "x-one"

@@ -50,7 +50,7 @@ class SetupHomeTest {
 
     @Before fun setUp() {
         haAuth = HaAuthForATest(app)
-        SetupHome.revoke = { ended += it }
+        SetupHome.revoke = { auth, _ -> ended += auth }
     }
 
     @After fun tearDown() {

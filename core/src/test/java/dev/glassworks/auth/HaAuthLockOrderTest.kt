@@ -36,7 +36,7 @@ class HaAuthLockOrderTest {
     private lateinit var context: Context
     private lateinit var prefs: KioskPrefs
     private lateinit var realHttp: HttpPoster
-    private lateinit var realDashboards: (String, String) -> List<Dashboard>?
+    private var realDashboards: ((String, String) -> List<Dashboard>?)? = null
     private lateinit var realPostMain: (() -> Unit) -> Unit
     private lateinit var realNetwork: (Context) -> HomeNetwork
     private var realPlanner: DashboardPlanner? = null

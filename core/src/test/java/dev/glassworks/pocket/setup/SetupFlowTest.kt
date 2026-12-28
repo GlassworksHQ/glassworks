@@ -202,8 +202,8 @@ class SetupFlowTest {
         PocketSetupActivity.exit = { ends++ }
         WelcomeSeen.seen(app) // but for the tests about it
         PocketSetupActivity.http = { http }
-        PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
-        SetupHome.revoke = { ended += it }
+        PocketSetupActivity.connect = { url, _ -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
+        SetupHome.revoke = { auth, _ -> ended += auth }
         animated = false
         HomeNetwork.read = { net }
     }
@@ -1285,7 +1285,7 @@ class SetupFlowTest {
     @Test fun tryAgainSavesAlsoWithoutAnAnswer() {
         pocket()
         val first = homes.current!!.id
-        PocketSetupActivity.connect = { throw java.io.IOException("nobody") }
+        PocketSetupActivity.connect = { _, _ -> throw java.io.IOException("nobody") }
         add(); type(away); logIn(away)
         see("Home Assistant didn't answer")
         val file = app.getSharedPreferences("homes", 0)

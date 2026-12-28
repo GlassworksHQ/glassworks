@@ -38,6 +38,8 @@ data class HomeNetwork(
     val routes: List<Route> = emptyList(),
     /** As one of the homes has it ([HomeReach.seen]): another Home Assistant said here that it's the one at that home's address. */
     val stranger: Boolean = false,
+    /** Android's active network at the time of this decision. Under a VPN this is the VPN itself. Never persisted. */
+    internal val active: Network? = null,
 ) {
     /** To the first [bits] of [to], [through] the VPN or past it. */
     data class Route(val to: String, val bits: Int, val through: Boolean = true)
@@ -115,6 +117,7 @@ data class HomeNetwork(
                 val here = if (house(now)) active else if (vpn) cm.allNetworks.singleOrNull { n -> cm.getNetworkCapabilities(n)?.let(::house) == true } else null
                 val caps = here?.let(cm::getNetworkCapabilities)
                 HomeNetwork(
+                    active = active,
                     any = true, local = here != null, look = here?.let(cm::getLinkProperties)?.let(::lookOf)?.let { if (vpn) "$it$VPN" else it }, vpn = vpn,
                     portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true, which = whichOf(here?.networkHandle, active.networkHandle.takeIf { vpn || here == null }, Platform.bootCount(context) ?: 0),
                     routes = if (vpn) cm.getLinkProperties(active)?.routes.orEmpty().filter { it.destination.address is Inet4Address }.map { Route(it.destination.address.hostAddress.orEmpty(), it.destination.prefixLength, VpnRoutes.leadsThrough(it)) } else emptyList(),
