@@ -2312,7 +2312,56 @@
     { "what": "picture-elements icon element without icon falls back (HA throws Icon required)", "route": "frontend",
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
         { "type": "icon", "entity": "switch.fan", "style": { "left": "50%", "top": "50%" } }
-      ] } }
+      ] } },
+    { "what": "#4894: empty icon on tile stays native", "route": "native",
+      "card": { "type": "tile", "entity": "light.a", "icon": "" } },
+    { "what": "#4894: whitespace-only icon on tile falls back to HA", "route": "frontend",
+      "reason": "`tile` `icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "tile", "entity": "light.a", "icon": " " } },
+    { "what": "#4894: empty icon on heading card and its entity and button badges stays native", "route": "native",
+      "card": { "type": "heading", "heading": "Living Room", "icon": "", "badges": [
+        { "type": "entity", "entity": "light.a", "icon": "" },
+        { "type": "button", "text": "All off", "icon": "" }
+      ] } },
+    { "what": "#4894: whitespace-only icon on heading falls back to HA", "route": "frontend",
+      "reason": "`heading` `icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "heading", "heading": "Living Room", "icon": " " } },
+    { "what": "#4894: empty icon on entity, sensor, light and statistic cards stays native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "entity", "entity": "sensor.t", "icon": "" },
+        { "type": "sensor", "entity": "sensor.t", "icon": "" },
+        { "type": "light", "entity": "light.a", "icon": "" },
+        { "type": "statistic", "entity": "sensor.t", "stat_type": "mean", "icon": "" }
+      ] } },
+    { "what": "#4894: whitespace-only icon on sensor card falls back to HA", "route": "frontend",
+      "reason": "`sensor` `icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "sensor", "entity": "sensor.t", "icon": " " } },
+    { "what": "#4894: whitespace-only icon on statistic card falls back to HA", "route": "frontend",
+      "reason": "`statistic` `icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "statistic", "entity": "sensor.t", "stat_type": "mean", "icon": " " } },
+    { "what": "#4894: empty icon on entities header and all built-in entity and special rows stays native", "route": "native",
+      "card": { "type": "entities", "title": "Room", "icon": "", "entities": [
+        { "entity": "light.a", "icon": "" },
+        { "entity": "sensor.t", "icon": "" },
+        { "type": "attribute", "entity": "light.a", "attribute": "brightness", "icon": "" },
+        { "type": "simple-entity", "entity": "light.a", "icon": "" },
+        { "type": "toggle-entity", "entity": "light.a", "icon": "" },
+        { "type": "button", "entity": "light.a", "name": "Run", "icon": "" },
+        { "type": "call-service", "name": "Wake", "action": "homeassistant.update_entity", "icon": "" },
+        { "type": "perform-action", "name": "Wake", "action": "homeassistant.update_entity", "icon": "" },
+        { "type": "text", "name": "Note", "text": "Bins", "icon": "" },
+        { "type": "weblink", "name": "Help", "url": "/config", "icon": "" },
+        { "type": "cast", "name": "TV", "view": 0, "icon": "" }
+      ] } },
+    { "what": "#4894: whitespace-only icon on entities header falls back to HA", "route": "frontend",
+      "reason": "`entities` `icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "entities", "title": "Room", "icon": " ", "entities": ["light.a"] } },
+    { "what": "#4894: whitespace-only icon on an entities row falls back to HA", "route": "frontend",
+      "reason": "`entities` `entities[0].icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "entities", "entities": [{ "entity": "light.a", "icon": " " }] } },
+    { "what": "#4894: whitespace-only icon on a weblink row falls back to HA", "route": "frontend",
+      "reason": "`entities` `entities[0].icon` isn't drawn natively: an icon is a set and a name, such as `mdi:lamp`",
+      "card": { "type": "entities", "entities": [{ "type": "weblink", "name": "Help", "url": "/config", "icon": " " }] } }
   ],
   "views": [
     { "what": "a badge with an empty color", "route": "native",
