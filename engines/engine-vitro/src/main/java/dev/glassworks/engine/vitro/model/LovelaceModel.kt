@@ -120,7 +120,7 @@ data class ViewConfig(
     val backPath: String? = null,
     /** Saved as a `strategy:`: HA's frontend generates the cards, so the config has none ([WebFallback]). */
     val strategy: Boolean = false,
-    /** The view's config as HA stores it: a layout-card view's `layout:` and the like. */
+    /** The view's config, including the dashboard background when the view inherits it. */
     val raw: JSONObject = JSONObject(),
     /** A sections view's `sidebar` ([ViewSidebar]), or null. */
     val sidebar: ViewSidebar? = null,
@@ -738,9 +738,16 @@ object LovelaceParser {
         val title = raw.optString("title", "").ifEmpty { null }
         val viewsArr = raw.optJSONArray("views") ?: JSONArray()
         val views = ArrayList<ViewConfig>(viewsArr.length())
+        val background = raw.opt("background")?.takeIf(::jsTruthy)
         for (i in 0 until viewsArr.length()) {
             val v = viewsArr.optJSONObject(i) ?: continue
-            views += parseView(i, v)
+            // hui-root uses view.background || config.background. Fallback checks read the effective view too.
+            // Copy only its top level so the saved dashboard and warm-start source stay unchanged.
+            val effective = if (background == null || jsTruthy(v.opt("background"))) v else JSONObject().apply {
+                for (key in v.keys()) put(key, v.get(key))
+                put("background", background)
+            }
+            views += parseView(i, effective)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
         val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
