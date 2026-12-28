@@ -1,0 +1,41 @@
+{
+ "title": "Bubble Card button and sub-button held partway through their marquee scroll: gap, separator and second copy (#4025)",
+ "frames": [],
+ "marquee_ms": 12900,
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "state",
+  "entity": "sensor.hallway_lamp",
+  "scrolling_effect": true,
+  "sub_button": [
+   {
+    "entity": "input_select.mode",
+    "show_state": true,
+    "width": 84
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hallway_lamp": {
+    "state": "On",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Philips Hue hallway ceiling downlight"
+    }
+   },
+   "input_select.mode": {
+    "state": "Quiet_night",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Day",
+      "Quiet_night"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -192,13 +192,12 @@ class WebFontUnicodeRangeTest {
             @font-face {font-family: Mixed;src:url(inter.ttf);font-weight:400;unicode-range:U+0370-03FF}
         """.trimIndent())
         val inter = inter400()
-        val interNoOpsz = Typeface.Builder(interFile).setFontVariationSettings("'wght' 400").setWeight(400).build()!!
         val pacifico = Typeface.createFromFile(pacificoFile)
 
         val unrestricted = resolve("Unrestricted", "ui-serif")
-        assertEquals(width(interNoOpsz, "A"), width(unrestricted, "A"), 0f)
-        assertEquals(width(interNoOpsz, "Ω"), width(unrestricted, "Ω"), 0f)
-        assertEquals(width(interNoOpsz, "Ж"), width(unrestricted, "Ж"), 0f)
+        assertEquals(width(inter, "A"), width(unrestricted, "A"), 0f)
+        assertEquals(width(inter, "Ω"), width(unrestricted, "Ω"), 0f)
+        assertEquals(width(inter, "Ж"), width(unrestricted, "Ж"), 0f)
 
         val mixed = resolve("Mixed", "ui-serif")
         assertEquals(width(pacifico, "A"), width(mixed, "A"), 0f)
