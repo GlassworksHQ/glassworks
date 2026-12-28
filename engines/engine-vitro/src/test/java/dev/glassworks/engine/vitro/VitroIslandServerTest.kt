@@ -1795,7 +1795,9 @@ class VitroIslandServerTest {
         val length = block.size * blocks
         val media = HttpServer(0, { req ->
             val partial = req.headers["range"] == "bytes=1-" && req.headers["if-range"] == null
-            val headers = mutableMapOf("Content-Type" to "video/mp4", "Connection" to "close")
+            // A stale If-Range must also work when HA doesn't identify the file as video.
+            val type = if ("if-range" in req.headers) "application/octet-stream" else "video/mp4"
+            val headers = mutableMapOf("Content-Type" to type, "Connection" to "close")
             headers["Content-Length"] = (if (partial) length else length + 1).toString()
             if (partial) headers["Content-Range"] = "bytes 1-$length/${length + 1}"
             HttpResponse(if (partial) 206 else 200, headers, ByteArray(0), HttpResponse.Upgrade(0) { _, out ->
@@ -1839,7 +1841,7 @@ class VitroIslandServerTest {
     }
 
     @Test
-    fun aResponseWithoutALengthReachesThePageBeforeUpstreamFinishes() {
+    fun audioWithoutALengthReachesThePageBeforeUpstreamFinishes() {
         val finish = CountDownLatch(1)
         val media = HttpServer(0, {
             HttpResponse(200, mapOf("Content-Type" to "audio/ogg", "Connection" to "close"),

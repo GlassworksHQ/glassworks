@@ -660,6 +660,7 @@ class VitroEngine(
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
+            islandServer.closeStreams()
             handBack.clear(); linkState.clear()
             recorder.close()
             assist.close()

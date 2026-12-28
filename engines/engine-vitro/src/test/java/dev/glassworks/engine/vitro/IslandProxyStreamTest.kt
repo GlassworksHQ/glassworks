@@ -80,7 +80,7 @@ class IslandProxyStreamTest {
         media.assertClosed()
     }
 
-    @Test fun changingOnlyTheSessionClosesASilentCamera() = withProxy(150) { media, proxy, session ->
+    @Test fun changingOnlyTheSessionClosesASilentCamera() = withProxy(400) { media, proxy, session ->
         media.start(proxy)
         session.incrementAndGet()
         media.assertClosed()
@@ -88,6 +88,11 @@ class IslandProxyStreamTest {
 
     @Test fun stalledRangeFreesItsSlot() = withProxy(150) { media, proxy, _ ->
         media.start(proxy, range = true)
+        media.assertClosed()
+    }
+
+    @Test fun evenASilentCameraEventuallyCloses() = withProxy(50) { media, proxy, _ ->
+        media.start(proxy)
         media.assertClosed()
     }
 
@@ -111,7 +116,7 @@ class IslandProxyStreamTest {
                 override fun usingProxy() = false
                 override fun disconnect() { closed = true }
             }
-            val answer = streams.stream(conn, 200, mutableMapOf()) { true }
+            val answer = streams.request().stream(conn, 200, mutableMapOf()) { true }
             assertEquals(200, answer.status)
             answer.upgrade!!.abandoned!!.invoke()
             assertTrue(conn.closed)

@@ -97,8 +97,8 @@ If you use an AI coding agent, it can do the same audit for you and go further. 
 
 - **Browser cards share eight stream slots.** A camera card running in a browser view can show live MJPEG from
   Home Assistant. Media players in those views can seek when Home Assistant supports byte ranges. If all eight
-  slots are busy, the next stream gets a 503 response. Close another stream and try again. Cameras that Vitro
-  draws natively don't use these slots.
+  slots are busy, the next stream gets a 503 response. Close another stream and try again. Card scripts, API
+  responses and cameras that Vitro draws natively don't use these slots.
 
 ## Show a dashboard view over the screensaver
 

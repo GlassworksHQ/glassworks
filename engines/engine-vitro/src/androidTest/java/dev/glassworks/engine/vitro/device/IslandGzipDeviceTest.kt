@@ -53,7 +53,7 @@ class IslandGzipDeviceTest {
             assertEquals("decoded response has no length", -1, direct.contentLength)
             assertArrayEquals(script, direct.inputStream.use { it.readBytes() })
             val base = server.ensureStarted() + server.capPath
-            val cameras = List(VitroIslandServer.MAX_STREAMS) {
+            val cameras = List(8) {
                 val camera = open("$base/api/camera_proxy_stream/cam")
                 assertEquals(200, camera.responseCode)
                 assertEquals("--f", camera.inputStream.bufferedReader().readLine())

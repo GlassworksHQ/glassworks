@@ -11,23 +11,48 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Relays camera streams, ranges and responses of unknown length without using the shared body budget.
- * [VitroIslandServer] has already checked Home Assistant's origin and the final path after any redirects.
+ * One request keeps the same generation across redirects and token renewal. A camera reserves its slot
+ * before asking HA for a feed. Other requests only need a slot if HA actually responds with a stream.
  */
 internal class IslandProxyStream {
-    private val slots = Semaphore(MAX_STREAMS)
-    private val active = Collections.newSetFromMap(ConcurrentHashMap<Active, Boolean>())
+    private val active = LinkedHashSet<Request>()
+    private var generation = 0L
 
-    private inner class Active(private val conn: HttpURLConnection) {
-        @Volatile var closed = false
-        @Volatile var downstream: OutputStream? = null
-        private val disconnected = AtomicBoolean(false)
+    @Synchronized fun request() = Request(generation)
+
+    /** Invalidate requests still waiting for headers, including those not known to be streams yet. */
+    fun closeAll() {
+        val closing = synchronized(this) {
+            generation++
+            active.toList().also { active.clear() }
+        }
+        closing.forEach { it.closeClient() }
+    }
+
+    inner class Request(private val started: Long) {
+        @Volatile private var closed = false
+        @Volatile private var downstream: OutputStream? = null
+        var streaming = false
+            private set
+
+        fun reserve(): HttpResponse? = synchronized(this@IslandProxyStream) {
+            when {
+                started != generation -> HttpResponse.text(401, HttpServer.reason(401))
+                this in active -> null
+                active.size >= MAX_STREAMS -> HttpResponse.text(503, HttpServer.reason(503))
+                else -> { active.add(this); null }
+            }
+        }
+
+        /** A redirect, a refusal, or a camera that answered with a still image needs no slot afterwards. */
+        fun releaseIfUnused() {
+            if (!streaming) release()
+        }
+
+        private fun release() = synchronized(this@IslandProxyStream) { active.remove(this) }
 
         fun closeClient() {
             closed = true
@@ -35,88 +60,85 @@ internal class IslandProxyStream {
             runCatching { downstream?.close() }
         }
 
-        fun abort() {
-            closed = true
-            if (disconnected.compareAndSet(false, true)) runCatching { conn.disconnect() }
-        }
-
-        fun finish() {
-            abort()
-            if (active.remove(this)) slots.release()
-        }
-    }
-
-    /** Aborts every live proxied stream (sign-out, server switch, or [VitroIslandServer.stop]). */
-    fun closeAll() {
-        for (s in active) s.closeClient()
-    }
-
-    /**
-     * Hands an open upstream [conn] to an [HttpResponse.Upgrade] thread.
-     * Ownership of [conn] transfers here: it is disconnected on rejection, abandonment, client close,
-     * sign-out, server stop, or upstream EOF. Read timeouts do not end a slow but alive stream.
-     */
-    fun stream(
-        conn: HttpURLConnection,
-        code: Int,
-        headers: MutableMap<String, String>,
-        sessionValid: () -> Boolean,
-    ): HttpResponse {
-        if (!slots.tryAcquire()) {
-            runCatching { conn.disconnect() }
-            return HttpResponse.text(503, HttpServer.reason(503))
-        }
-        val entry = Active(conn)
-        active += entry
-        headers["Referrer-Policy"] = "same-origin"
-        headers["connection"] = "close"
-        return HttpResponse(
-            code,
-            headers,
-            ByteArray(0),
-            HttpResponse.Upgrade(idleMs = 0, abandoned = { entry.finish() }) { clientIn, clientOut ->
+        fun stream(
+            conn: HttpURLConnection,
+            code: Int,
+            headers: MutableMap<String, String>,
+            sessionValid: () -> Boolean,
+        ): HttpResponse {
+            reserve()?.let { return it }
+            val disconnected = AtomicBoolean(false)
+            fun abort() {
+                closed = true
+                if (disconnected.compareAndSet(false, true)) runCatching { conn.disconnect() }
+            }
+            fun finish() {
+                abort()
+                release()
+            }
+            headers["Referrer-Policy"] = "same-origin"
+            headers["connection"] = "close"
+            val maxTimeouts = if (isMjpeg(headers["Content-Type"])) 20 else 2
+            streaming = true
+            val transfer = HttpResponse.Upgrade(idleMs = 0, abandoned = ::finish) { clientIn, clientOut ->
                 try {
-                    entry.downstream = clientOut
-                    if (entry.closed || !sessionValid()) return@Upgrade
-                    // The HTTP server closes the socket when this upgrade returns, also waking this reader.
+                    downstream = clientOut
+                    if (closed || !sessionValid()) return@Upgrade
+                    // A browser can go away even while HA is silent. The HTTP server closes the client socket
+                    // on return from this upgrade, also waking this reader after a normal upstream EOF.
                     Thread({
                         try {
-                            while (!entry.closed && clientIn.read() >= 0) {}
+                            while (!closed && clientIn.read() >= 0) {}
                         } catch (_: IOException) {
                         } finally {
-                            entry.abort()
+                            abort()
                         }
                     }, "vitro-stream-watch").apply { isDaemon = true; start() }
-                    val upstream = conn.inputStream
-                    val buf = ByteArray(16 * 1024)
-                    while (!entry.closed) {
-                        val n = try {
-                            upstream.read(buf)
-                        } catch (_: SocketTimeoutException) {
-                            if (entry.closed || !sessionValid()) break
-                            continue
-                        }
-                        if (n < 0 || entry.closed || !sessionValid()) break
-                        clientOut.write(buf, 0, n)
-                        clientOut.flush()
-                    }
+                    relay(conn, clientOut, maxTimeouts, sessionValid)
                 } finally {
-                    entry.finish()
+                    finish()
                 }
-            },
-        )
+            }
+            return HttpResponse(code, headers, ByteArray(0), transfer)
+        }
+
+        /** At the normal 15 s read timeout, allow 5 min between camera frames and 30 s for other media.
+         * Only waiting on HA counts. Backpressure from a paused player never advances this counter. */
+        private fun relay(conn: HttpURLConnection, out: OutputStream, maxTimeouts: Int, sessionValid: () -> Boolean) {
+            val upstream = conn.inputStream
+            val buf = ByteArray(16 * 1024)
+            var timeouts = 0
+            while (!closed) {
+                val n = try {
+                    upstream.read(buf)
+                } catch (_: SocketTimeoutException) {
+                    if (++timeouts >= maxTimeouts || !sessionValid()) return
+                    continue
+                }
+                if (n < 0 || closed || !sessionValid()) return
+                timeouts = 0
+                out.write(buf, 0, n)
+                out.flush()
+            }
+        }
     }
 
     companion object {
         /** Concurrent streams allowed through the island proxy. The next request receives 503. */
-        const val MAX_STREAMS = 8
+        private const val MAX_STREAMS = 8
 
-        /** A stale If-Range can yield the entire file (200), even for a tiny requested range. */
+        private fun isMjpeg(type: String?) =
+            type?.substringBefore(';')?.trim().equals("multipart/x-mixed-replace", ignoreCase = true)
+
+        /** Android removes Content-Length on transparent gzip. Only live or large media and ranges
+         * need a slot. A stale If-Range can yield the entire file (200), even for a tiny request. */
         fun shouldStream(req: HttpRequest, code: Int, conn: HttpURLConnection, headers: MutableMap<String, String>): Boolean {
             if (req.method != "GET" || (code != 200 && code != 206)) return false
             val length = conn.getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 }
-            val mjpeg = conn.contentType?.substringBefore(';')?.trim().equals("multipart/x-mixed-replace", ignoreCase = true)
-            if (length != null && code != 206 && "range" !in req.headers && !mjpeg) return false
+            val type = headers["Content-Type"].orEmpty().trim().lowercase()
+            val media = type.startsWith("audio/") || type.startsWith("video/")
+            val largeMedia = media && (length == null || length > VitroIslandServer.MAX_PROXY_BODY)
+            if (code != 206 && "range" !in req.headers && !isMjpeg(type) && !largeMedia) return false
             if (length != null) headers["Content-Length"] = length.toString()
             return true
         }
@@ -125,7 +147,7 @@ internal class IslandProxyStream {
             req.headers["content-type"]?.let { conn.setRequestProperty("Content-Type", it) }
             req.headers["accept"]?.let { conn.setRequestProperty("Accept", it) }
             req.headers["x-requested-with"]?.let { conn.setRequestProperty("X-Requested-With", it) }
-            if (req.method == "GET" || req.method == "HEAD") {
+            if (req.method == "GET") {
                 req.headers["range"]?.let { range ->
                     conn.setRequestProperty("range", range)
                     req.headers["if-range"]?.let { conn.setRequestProperty("If-Range", it) }
