@@ -500,7 +500,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private val fontRefresher = MoreInfoFontRefresher(
-        ctx, body, { !dismissed && entityId != null }, { guarded("build", it) }, header::refreshFonts,
+        ctx, body, { !dismissed && entityId != null }, { guarded("build", it) },
+        { header.refreshFonts(footerSlot, activityDetails?.shown?.view) },
         { child == null && (showingHistory || historyView != null || logbookView != null || entityId?.startsWith("camera.") == true) },
         { child }, ::buildBody,
     )
@@ -1303,7 +1304,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun addActivity(id: String, stateRow: Boolean, withHistory: Boolean) {
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
-        val details = LogbookDetails(ctx, leaving = ::dismiss)
+        val details = LogbookDetails(ctx, leaving = ::dismiss).also { activityDetails = it }
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
             onEntry = details::show,
             onShowMore = { href ->
@@ -1315,6 +1316,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         logbookView = activity
         releasers += {
             details.close()
+            activityDetails = null
             activity.stop()
             if (logbookView === activity) logbookView = null
         }
@@ -1324,6 +1326,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The Activity section showing, if any. */
     private var logbookView: MoreInfoLogbookView? = null
+    private var activityDetails: LogbookDetails? = null
 
     /**
      * Opens HA's own More Info dialog for an entity on one of its views (`more-info-view`: `info`, `history`), in

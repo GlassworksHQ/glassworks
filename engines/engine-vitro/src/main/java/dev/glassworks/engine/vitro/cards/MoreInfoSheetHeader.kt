@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -266,7 +267,9 @@ internal class MoreInfoSheetHeader(
     }
 
     /** Re-reads web fonts for the header lines once a late web font arrives (#3493). */
-    fun refreshFonts() {
+    fun refreshFonts(footer: ViewGroup, detail: LogbookDetailView?) {
+        if (footer.childCount > 0) refreshMoreInfoFontsInPlace(ctx, footer)
+        if (detail != null) refreshMoreInfoFontsInPlace(ctx, detail)
         breadcrumbView.pageFont(ctx, breadcrumbWeight)
         titleView.pageFont(ctx, Inter.MEDIUM)
     }

@@ -64,7 +64,6 @@ internal class LogbookRows(
         setTextColor(ctx.theme.primaryTextColor)
         includeFontPadding = false
         setDate(this, text)
-        pageFont(ctx, nameWeight)
         setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
     }
 
@@ -74,6 +73,7 @@ internal class LogbookRows(
      */
     fun setDate(tv: TextView, text: String) {
         tv.sizeForTheme(14f)
+        tv.pageFont(ctx, nameWeight)
         tv.text = text
         lineBox(ctx, tv, 14f, 1.6f, cumulative = true)
     }

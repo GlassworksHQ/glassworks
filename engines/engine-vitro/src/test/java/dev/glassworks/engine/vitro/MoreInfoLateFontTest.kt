@@ -9,14 +9,20 @@ import android.app.Application
 import android.graphics.Typeface
 import android.os.Looper
 import android.text.Spanned
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.LogbookDetails
+import dev.glassworks.engine.vitro.cards.LogbookEntry
+import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
+import dev.glassworks.engine.vitro.cards.MoreInfoFontRefresher
 import dev.glassworks.engine.vitro.cards.MoreInfoScrollRestore
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
@@ -95,6 +101,29 @@ class MoreInfoLateFontTest {
         assertEquals(120, scroll.scrollY)
     }
 
+    @Test fun scrollingBackToTheTopEndsRestorationEvenWhileTheBodyIsShort() {
+        val scroll = ScrollView(activity)
+        val body = LinearLayout(activity)
+        scroll.addView(body, 200, ViewGroup.LayoutParams.WRAP_CONTENT)
+        fun layout(height: Int) {
+            body.minimumHeight = height
+            val exact = View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)
+            scroll.measure(exact, exact)
+            scroll.layout(0, 0, 200, 200)
+        }
+        layout(500)
+        scroll.scrollTo(0, 120)
+        val fonts = MoreInfoFontRefresher(testContext(activity), body, { true }, { it() }, {}, { false }, { null }, {})
+        fonts.request()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS + 10))
+        layout(240)
+        fonts.beforeKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_HOME))
+        scroll.scrollTo(0, 0)
+        layout(500)
+        assertEquals(0, scroll.scrollY)
+        fonts.release()
+    }
+
     @Test @Config(sdk = [23, 27])
     fun keepsTheRequestedWeightEvenWhenThePlatformReportsOnlyRegular() {
         val ctx = testContext(activity)
@@ -131,9 +160,29 @@ class MoreInfoLateFontTest {
         refreshMoreInfoFontsInPlace(ctx, notes)
         val after = faces()
         assertNotSame(before.getValue("bold"), after.getValue("bold"))
-        assertTrue(after.getValue("bold").isBold)
-        assertTrue(after.getValue("italic").isItalic)
+        assertSame(VitroFonts.typeface(activity, Inter.BOLD, 14f), after.getValue("bold"))
+        assertSame(VitroFonts.typeface(activity, Inter.REGULAR, 14f, italic = true), after.getValue("italic"))
         assertSame(before.getValue("code"), after.getValue("code"))
+    }
+
+    @Test fun activityReplacesTheNamesFaceAndPreservesItsRangeAndWeight() {
+        VitroFonts.family = "sans-serif"
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Ceiling light")))
+        val ctx = testContext(activity, store)
+        val rows = LogbookRows(ctx, { HaLogbook.Users.NONE }, LogbookRows.Layout.TIMELINE, details = LogbookDetails(ctx))
+        val entry = LogbookEntry("light.a", null, null, "on", 1_794_499_680.0)
+        val row = rows.row(entry, false, false, HaLogbook.NameDetail.AREA)
+        fun face(): Typeface {
+            val words = all(row).filterIsInstance<TextView>().first { it.text.startsWith("Ceiling light") }.text as Spanned
+            val name = words.getSpans(0, 1, MdTypefaceSpan::class.java).single()
+            assertEquals("Ceiling light", words.subSequence(words.getSpanStart(name), words.getSpanEnd(name)).toString())
+            return name.face
+        }
+        val before = face()
+        VitroFonts.family = "serif"
+        refreshMoreInfoFontsInPlace(ctx, row)
+        assertNotSame(before, face())
+        assertSame(VitroFonts.typeface(activity, Inter.MEDIUM, 14f), face())
     }
 
     @Test fun initialAndRefreshedTextUseTheSameOpticalSize() {

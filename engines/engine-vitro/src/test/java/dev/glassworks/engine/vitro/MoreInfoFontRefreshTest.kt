@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.time.Duration
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,8 +62,11 @@ import org.robolectric.annotation.Config
 class MoreInfoFontRefreshTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
+    private val oldFamily = VitroFonts.family
+
     @After
     fun tearDown() {
+        VitroFonts.family = oldFamily
         HaDisplay.reset()
         CameraTalkPage.resetForTests()
     }
@@ -266,6 +270,8 @@ class MoreInfoFontRefreshTest {
         layoutSheet(sheet)
         shadowOf(Looper.getMainLooper()).idle()
         val stateBefore = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
+        val initialFace = stateBefore.typeface
+        VitroFonts.family = "serif"
         // Touch inside the dialog panel (not the dismiss scrim).
         val px = sheet.surface.left + sheet.surface.width / 2f
         val py = sheet.surface.top + sheet.surface.height / 2f
@@ -288,7 +294,8 @@ class MoreInfoFontRefreshTest {
         assertTrue("sheet stayed open", !sheet.isDismissed)
         assertEquals("rebuilt exactly once after release", 1, sheet.fontRebuilds)
         val stateAfter = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
-        assertNotSame("rebuilt once finger lifted", stateBefore, stateAfter)
+        assertSame("keep the active light control", stateBefore, stateAfter)
+        assertNotSame("changed font after release", initialFace, stateAfter.typeface)
     }
 
     /** (c) Camera More Info refreshes fonts in place without stopping the stream or dismissing Talk. */
@@ -407,6 +414,8 @@ class MoreInfoFontRefreshTest {
         shadowOf(Looper.getMainLooper()).idle()
         val before = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
 
+        val initialFace = before.typeface
+        VitroFonts.family = "serif"
         // Four rapid subset arrivals 10 ms apart must not rebuild until 50 ms after the last one.
         repeat(4) { i ->
             sheet.rebuildForFonts()
@@ -417,6 +426,7 @@ class MoreInfoFontRefreshTest {
         flushBatch()
         assertEquals("rebuilt exactly once after burst settled", 1, sheet.fontRebuilds)
         val after = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
-        assertNotSame("rebuilt once after burst settled", before, after)
+        assertSame("keep the active light control", before, after)
+        assertNotSame("changed font once the burst settled", initialFace, after.typeface)
     }
 }
