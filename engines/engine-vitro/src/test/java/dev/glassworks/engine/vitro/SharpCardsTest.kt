@@ -837,6 +837,42 @@ class SharpCardsTest {
     private fun entityOf(button: CustomButtonCardView): Bitmap? =
         allViews(button).filterIsInstance<ImageView>().mapNotNull { (it.drawable as? BitmapDrawable)?.bitmap }.firstOrNull()
 
+    @Test fun buttonBackgroundColorAtOneX() = checkButtonColor(1f)
+
+    @Test @Config(qualifiers = "w854dp-h534dp-hdpi")
+    fun buttonBackgroundColorAtOneAndAHalfX() = checkButtonColor(1.5f)
+
+    private fun checkButtonColor(density: Float) {
+        // Larger than FEW_PX so the decoder could reduce an opaque image to 16 bits.
+        val sky = photoJpeg(1320, 744, Color.rgb(6, 10, 19), Color.rgb(52, 74, 109))
+        val glass = translucentPng(1320, 744)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                val opaque = ex.requestURI.path == "/sky"
+                val bytes = if (opaque) sky else glass
+                ex.responseHeaders.add("Content-Type", if (opaque) "image/jpeg" else "image/png")
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+            start()
+        }
+        server = srv
+        val ctx = makeCtx(srv.address.port)
+        assertEquals(density, ctx.dp, 0.001f)
+        // At 1.5x, test both a 330 physical pixel tile and the 495 px box for 330 CSS px.
+        for (width in setOf(330, (330 * ctx.dp).toInt())) for (source in listOf("sky", "glass")) {
+            val json = JSONObject("""{"type":"custom:button-card","show_name":false,"show_icon":false,
+                "styles":{"card":[{"border":"none"},{"border-radius":"0px"},{"height":"100px"},
+                {"background":"url(/$source)"},{"background-size":"100% auto"}]}}""")
+            val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+            attach(card, width)
+            drainMain(true) { backgroundOf(card) != null }
+            val bmp = requireNotNull(backgroundOf(card))
+            assertEquals("$source at $width px", Bitmap.Config.ARGB_8888, bmp.config)
+            assertEquals(if (source == "sky") 255 else 128, Color.alpha(bmp.getPixel(bmp.width / 2, bmp.height / 2)))
+        }
+    }
+
     @Test fun buttonBackgroundsUseThePaddingBoxAndShareOnePageCharge() {
         val ctx = photoServer()
         val host = FrameLayout(activity)
