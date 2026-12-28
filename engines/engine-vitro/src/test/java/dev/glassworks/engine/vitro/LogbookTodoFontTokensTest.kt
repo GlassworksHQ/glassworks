@@ -252,6 +252,23 @@ class LogbookTodoFontTokensTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun firstCompletedTaskSnapsTheHalfPixelAfterThreeDatedTasks() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val ctx = makeCtx(controller.get(), mapOf("ha-font-size-m" to "20px"))
+            val card = sampleTodo(ctx)
+            card.setItemsForTest((1..4).map { TodoItem("$it", "Task $it", it == 4, due = "2030-01-15") })
+            layout(card)
+            val task = texts(card).single { normalize(it.text) == "Task 4" }
+            val box = android.graphics.Rect()
+            card.offsetDescendantRectToMyCoords(task, box)
+            // GeckoView at 1.5x with the add field. The baseline is 834.5 px from the card top.
+            assertEquals(835, box.top + task.baseline)
+        }
+    }
+
     private val scales = listOf(
         Triple(mapOf("ha-font-size-m" to "20px"), 20f, 12f),
         Triple(mapOf("ha-font-size-scale" to "1.3"), 18.2f, 15.6f),
