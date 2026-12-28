@@ -82,7 +82,7 @@ class ThreadJoinOverlay(context: Context, private val input: Input = context.gla
                 page.title.text = T("auth.thread.overlay.scan")
                 val words = T("auth.thread.overlay.scan.body", "url" to url)
                 // Keep the address intact, including its punctuation, even on a narrow panel.
-                page.body.text = words.replace(" $url", "\n$url")
+                page.scan(words, url)
                 if (s is ThreadJoin.State.Working) page.update(.75f, Glass.AMBER, T("auth.thread.overlay.working"))
                 else page.update(.55f)
                 if (s is ThreadJoin.State.NeedsAdmin) postDelayed(autoHide, (s.until - now).coerceAtLeast(0))

@@ -22,6 +22,7 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.PaneTitle
 import dev.glassworks.settings.PageStage
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.QuietMotion
 import kotlin.concurrent.thread
@@ -79,7 +80,7 @@ object Licences {
     internal fun paragraphs(text: String): List<String> =
         text.replace("\r\n", "\n").split(Regex("\n[ \t]*\n+")).map { paragraph ->
             val lines = paragraph.lines()
-            if (lines.any { it.firstOrNull()?.isLetterOrDigit() != true || it.endsWith("  ") }) paragraph
+            if (lines.any { it.firstOrNull()?.isLetterOrDigit() != true || it.lastOrNull()?.isWhitespace() == true }) paragraph
             else lines.joinToString(" ")
         }
 
@@ -151,17 +152,24 @@ object Licences {
                 override fun areAllItemsEnabled() = menu
                 override fun isEnabled(i: Int) = menu
                 override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-                    val row = old as? TextView ?: g.text(if (menu) 18f else 17f, if (menu) Glass.TX else INK).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        setLineSpacing(0f, if (menu) 1.08f else 1.35f)
-                        if (menu) {
-                            minHeight = g.px(64f)
-                            setPadding(0, g.px(12f), 0, g.px(12f))
-                            setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, activity.getDrawable(android.R.drawable.ic_media_next), null)
-                        }
+                    if (!menu) {
+                        val paragraph = old as? TextView ?: g.text(17f, INK).apply { setLineSpacing(0f, 1.35f) }
+                        paragraph.setPadding(0, g.px(if (i == 0) 24f else 8f), 0, g.px(8f))
+                        paragraph.text = lines[i]
+                        return paragraph
                     }
-                    if (!menu) row.setPadding(0, g.px(if (i == 0) 24f else 8f), 0, g.px(8f))
-                    row.text = lines[i]
+                    val row = old as? LinearLayout ?: LinearLayout(activity).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = g.px(64f)
+                        setPadding(0, g.px(12f), 0, g.px(12f))
+                        addView(g.text(18f), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(g.text(28f, Glass.MU, Inter.LIGHT).apply {
+                            text = "›"
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            setPadding(g.px(12f), 0, g.px(12f), 0)
+                        })
+                    }
+                    (row.getChildAt(0) as TextView).text = lines[i]
                     return row
                 }
             }

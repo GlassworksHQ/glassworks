@@ -112,6 +112,15 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         buttons.addView(button, row().apply { if (buttons.childCount > 0) marginStart = px(14) })
     }
 
+    private var address = ""
+    private var instructions = ""
+
+    fun scan(words: String, url: String) {
+        instructions = words
+        address = url
+        body.text = words
+    }
+
     private var level = .5f
     private var spoken = ""
     private val announce = Runnable { if (isShown) announceForAccessibility(spoken) }
@@ -213,7 +222,13 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         }
         val large = h >= px(600)
         fun gap(v: View, n: Int) { (v.layoutParams as LinearLayout.LayoutParams).topMargin = px(n) }
-        for (compact in listOf(false, true)) {
+        for (pass in 0..2) {
+            val compact = pass > 0
+            // Changing a child's LayoutParams in place must also invalidate its parent's measure cache.
+            art.forceLayout()
+            words.forceLayout()
+            content.forceLayout()
+            viewport.forceLayout()
             val side = when {
                 wide && scan -> minOf(px(148), h / 4)
                 wide -> minOf(left, h / 2)
@@ -229,12 +244,23 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
             gap(state, if (compact) 8 else 12)
             gap(buttons, if (compact) 12 else 22)
             title.textSize = when {
+                pass == 2 -> 21f
                 compact -> 23f
                 wide && large -> 48f
                 wide || large -> 34f
                 else -> 28f
             }
-            body.textSize = if (compact) 15f else if (wide && large) 23f else 17f
+            body.textSize = if (pass == 2) 14f else if (compact) 15f else if (wide && large) 23f else 17f
+            if (scan) {
+                val prefix = instructions.substringBefore(address)
+                val end = prefix.lastIndexOf(". ")
+                val cut = if (end >= 0 && body.paint.measureText(instructions.substring(end + 2)) <= words.layoutParams.width)
+                    end + 1 else prefix.length - 1
+                if (cut >= 0 && instructions.getOrNull(cut) == ' ') {
+                    val lines = instructions.replaceRange(cut, cut + 1, "\n")
+                    if (body.text != lines) body.text = lines
+                }
+            }
             label.textSize = if (compact) 12f else 14f
             status.textSize = if (compact) 14f else 16f
             if (qr != null) gap(dot, ((status.lineHeight / dp - 8) / 2).toInt())
@@ -248,8 +274,8 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         val at = PlateStack.Place(0f, 0f, stack.width / 120f)
         stack.plates.forEachIndexed { i, plate -> stack.stacked(i, at, plate.pose) }
         val wide = content.orientation == LinearLayout.HORIZONTAL
-        val size = LitPage.Light(if (wide) 260f else 180f, if (wide) 1200f else 840f,
-            minOf(if (wide) 540f else 310f, height * .72f / dp), 32f)
+        val size = LitPage.Light(if (wide) 260f else 180f, if (wide) 1350f else 980f,
+            minOf(if (wide) 660f else 460f, height * .9f / dp), 32f)
         val x = if (wide) viewport.left + art.width / 2f else width / 2f
         lamp.lamp(LitPage.wash(size, LampLight.GLASSWORKS, dp), x, height - 18 * dp, size.width * dp)
         lamp.level(level)

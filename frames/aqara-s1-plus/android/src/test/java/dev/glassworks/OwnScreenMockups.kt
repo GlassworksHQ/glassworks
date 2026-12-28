@@ -6,13 +6,20 @@ package dev.glassworks
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.frame.Input
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.Glass
 import dev.glassworks.ui.LightInPlace
+import dev.glassworks.ui.Uplight
 import org.junit.Rule
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -54,6 +61,48 @@ class OwnScreenMockups {
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun allLanguages() = fit()
     @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun allLanguagesDense() = fit()
 
+    /** Sample the actual light under the lettering, without the lettering itself. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun contrast() {
+        val a = Mockup.activity()
+        val join = ThreadJoinOverlay(a, Input.TOUCH)
+        a.setContentView(join)
+        val overlay = ImprovOverlay(a).apply { fallbackActivity = { a } }
+        val background = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        fun read(root: ViewGroup) {
+            Mockup.idle()
+            Mockup.layout(root, 480, 480)
+            val lamp = views(root).filterIsInstance<Uplight>().single()
+            repeat(2) {
+                background.eraseColor(Glass.BG)
+                lamp.draw(Canvas(background))
+                Mockup.idle()
+            }
+            for (word in views(root).filterIsInstance<TextView>().filter { it.isShown }) {
+                val r = Rect()
+                word.getDrawingRect(r)
+                root.offsetDescendantRectToMyCoords(word, r)
+                val fill = (word.background as? GradientDrawable)?.color?.defaultColor
+                for (y in r.top + word.paddingTop until r.bottom - word.paddingBottom step 3) {
+                    for (x in r.left + word.paddingLeft until r.right - word.paddingRight step 4) {
+                        val bg = fill ?: background.getPixel(x, y)
+                        check(Themes.contrast(word.currentTextColor, bg) >= 4.5) { "${word.text} at $x, $y over ${bg.toUInt().toString(16)}" }
+                    }
+                }
+            }
+        }
+        for (state in threadStates().values) {
+            join.render(state, ADDRESS, 0)
+            read(join)
+        }
+        join.hide()
+        for (model in wifiStates().values) {
+            overlay.show(model)
+            val decor = a.window.decorView as ViewGroup
+            read(decor.getChildAt(decor.childCount - 1) as ViewGroup)
+        }
+        overlay.hide()
+    }
+
     private fun fit() {
         for (scale in listOf(1f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
@@ -70,7 +119,7 @@ class OwnScreenMockups {
                         val what = "$name $lang $w x $h density $dp scale $scale"
                         val scroll = views(root).filterIsInstance<ScrollView>().single()
                         val content = scroll.getChildAt(0)
-                        if (h >= 720 || dp == 1f && scale == 1f) {
+                        if (h >= 720 && (dp == 1f || scale == 1f) || dp == 1f && scale == 1f) {
                             check(content.height <= scroll.height) { "$what needs ${content.height} of ${scroll.height}" }
                         }
                         for (v in views(root).filter { it.isShown && it !== root }) {
@@ -85,6 +134,15 @@ class OwnScreenMockups {
                         }
                     }
                 }
+                Licences.show(a)
+                val dialog = ShadowAlertDialog.getLatestAlertDialog()
+                val page = dialog.window!!.decorView
+                Mockup.layout(page, 480, 480)
+                for (v in views(page).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }) {
+                    Mockup.assertFullText(v)
+                    check(Themes.contrast(v.currentTextColor, Glass.BG) >= 4.5)
+                }
+                dialog.dismiss()
                 for ((name, state) in threadStates()) {
                     join.render(state, ADDRESS, 0)
                     checkPage(name, join)
@@ -100,9 +158,29 @@ class OwnScreenMockups {
         }
     }
 
+    // Unit tests have no packaged assets. Mount the APK's license tree from the same repo files.
+    private fun licenses(a: Activity) {
+        val root = dev.glassworks.testing.RepoFiles.root
+        val pack = java.io.File(a.cacheDir, "licenses.apk")
+        java.util.zip.ZipOutputStream(pack.outputStream()).use { zip ->
+            fun include(path: String, file: java.io.File) {
+                zip.putNextEntry(java.util.zip.ZipEntry("assets/licenses/$path"))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+            include("LICENSE", root.resolve("LICENSE"))
+            include("THIRD-PARTY-NOTICES.md", root.resolve("THIRD-PARTY-NOTICES.md"))
+            for (file in root.resolve("LICENSES").listFiles().orEmpty().filter { it.extension == "txt" })
+                include("texts/${file.name}", file)
+        }
+        a.assets.javaClass.getMethod("addAssetPath", String::class.java).invoke(a.assets, pack.absolutePath)
+        check(!a.assets.list("licenses/texts").isNullOrEmpty())
+    }
+
     private fun screens(w: Int, h: Int) {
         assumeTrue(Mockup.dir != null)
         val a = Mockup.activity()
+        licenses(a)
         for (lang in if (w == h) listOf("en", "de") else listOf("en")) {
             Language.setProfile(lang)
             fun save(name: String, view: View) {

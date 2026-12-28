@@ -119,10 +119,18 @@ class MotionTest {
             try {
                 pass()
                 org.junit.Assert.assertEquals("busy at scale $duration", 0, draws)
+                fun mark(v: View): PlateStack? = when (v) {
+                    is PlateStack -> v
+                    is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { mark(v.getChildAt(it)) }
+                    else -> null
+                }
+                val stack = checkNotNull(mark(activity.window.decorView))
+                assertTrue(stack.climbing == 0f)
                 overlay.flash()
                 pass()
-                assertTrue("Identify still gives a visible signal", draws > 0)
+                assertTrue("Identify still gives a visible signal", stack.plates.all { it.look.flash > 0f })
                 pass()
+                assertTrue(stack.plates.all { it.look.flash == 0f })
                 draws = 0
                 pass()
                 org.junit.Assert.assertEquals("one emphasis only", 0, draws)

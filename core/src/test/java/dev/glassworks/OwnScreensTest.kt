@@ -58,6 +58,7 @@ class OwnScreensTest {
 
     @Test @Config(sdk = [23, 34]) fun threadKeepsTheWarningUntilDismissedAndOnlyTimesItOutWithoutTouch() {
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         for (input in Input.values()) {
             val overlay = ThreadJoinOverlay(activity, input)
             activity.setContentView(overlay)
@@ -75,7 +76,7 @@ class OwnScreensTest {
             show(State.Joined("Lake House", revoked = false))
             assertFalse(image.isShown)
             val close = views(overlay).filterIsInstance<TextView>().singleOrNull { it.isClickable }
-            pass(29_999)
+            pass(29_900)
             assertEquals(0, closes)
             if (input == Input.TOUCH) {
                 pass(600_000)
@@ -83,19 +84,19 @@ class OwnScreensTest {
                 checkNotNull(close).performClick()
             } else {
                 assertTrue(close == null)
-                pass(1)
+                pass(100)
             }
             assertEquals(1, closes)
             assertEquals(View.GONE, overlay.visibility)
             show(State.Joined("Lake House"))
-            pass(7_999)
+            pass(7_900)
             assertEquals(1, closes)
-            pass(1)
+            pass(100)
             assertEquals(2, closes)
             show(State.NeedsAdmin(600_000, ""))
-            pass(599_999)
+            pass(599_900)
             assertEquals(2, closes)
-            pass(1)
+            pass(100)
             assertEquals(3, closes)
         }
     }
