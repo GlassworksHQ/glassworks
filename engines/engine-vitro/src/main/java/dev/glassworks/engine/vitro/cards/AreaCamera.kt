@@ -170,7 +170,7 @@ internal class AreaCamera(
         val camera = feed ?: return
         card.guardedCallback("camera") {
             val opening = openingPopUp()
-            val inView = if (opening != null) onScreenAfterPopUpSlide(opening, rootView.height) else getGlobalVisibleRect(rect)
+            val inView = if (opening != null) onScreenAfterPopUpSlide(opening, rootView.height) else cameraVisible(rect)
             val visible = !paused && windowVisible && isShown && inView
             if (visible) camera.start()
             // setActive also stops the snapshot timer when the header scrolls out of view.
