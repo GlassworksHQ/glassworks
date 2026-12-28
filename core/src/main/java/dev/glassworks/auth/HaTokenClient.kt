@@ -41,10 +41,10 @@ class UrlConnectionPoster(private val timeoutMs: Int = 10_000, connector: Socket
             body.toByteArray(Charsets.UTF_8), maxBytes = 256 * 1024, beforeSend = { connection?.checkHttp(url) })
     }
 
-    override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { http.request("GET", url, maxBytes = maxBytes) }
+    override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { http.request("GET", url, maxBytes = maxBytes, beforeSend = { connection?.checkHttp(url) }) }
 
     override fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> =
-        if (withinMs <= 0) -1 to "too_late" else call { http.request("GET", url, maxBytes = maxBytes, withinMs = withinMs) }
+        if (withinMs <= 0) -1 to "too_late" else call { http.request("GET", url, maxBytes = maxBytes, withinMs = withinMs, beforeSend = { connection?.checkHttp(url) }) }
 
     private fun call(request: () -> HttpClient.Response): Pair<Int, String> = try {
         request().let { it.status to it.body.toString(Charsets.UTF_8) }
