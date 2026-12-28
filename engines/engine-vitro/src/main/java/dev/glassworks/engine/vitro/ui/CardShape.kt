@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -66,7 +67,7 @@ internal object CardShape {
         fun value(name: String, use: (String) -> Unit) {
             val v = own[name]?.trim() ?: return
             // `inherit` and its kin leave the value around the card.
-            if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(if (v.equals("initial", ignoreCase = true) || "var(" in v) "" else v)
+            if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(if (v.equals("initial", ignoreCase = true) || CssVarCalls.contains(v)) "" else v)
         }
         value(BACKGROUND) { v ->
             if (mod.backgroundColor != null || mod.backgroundGradient != null || mod.backgroundLayers != null) return@value
