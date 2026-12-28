@@ -257,6 +257,8 @@ data class ResolvedTheme(
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
 
+    internal val sheet = themeDeclared["card-mod-card"]?.let { ThemeCardSheet(this, it) }
+
     internal val elementInputs by lazy { ElementThemes.inherited(this) }
 
     private val colors = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -710,23 +712,11 @@ object ThemeResolver {
         // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
-        // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
-        val sheet = themeDeclared["card-mod-card"]?.let { css ->
-            CardModUnset.inSheet(css) { it in scope && CssVariables.declared(it, themeDeclared) }
-        }
-        val cardMod = if (sheet == null) CardModStyle() else parseCardMod(mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
-        val cardBg = cardMod.backgroundColor
-            ?: parseColor(resolved["ha-card-background"])
-            ?: colorOf("card-background-color")
+        val cardMod = themeDeclared["card-mod-card"]?.let { css ->
+            ThemeCardSheet.parse(css, scope, resolved) { it in scope && CssVariables.declared(it, themeDeclared) }
+        } ?: CardModStyle()
         val fontScale = parseFontScale(resolved)
-        val borderRadius = cardMod.borderRadiusDp ?: resolved["ha-card-border-radius"]?.let { CssRadiusReader.fixed(it, fontScale) } ?: 12f
-        val borderWidth = cardMod.borderWidthDp ?: parseDimensionDp(resolved["ha-card-border-width"], 1f)
-        // ha-card.ts: `border-color: var(--ha-card-border-color, var(--divider-color, #e0e0e0))`. HA's frontend declares
-        // no `--ha-card-border-color` (20261125.1, [HaRootVars]), so a card's border is its divider color, 12% of the
-        // text color over the card, unless the theme sets one: neither mode has a default of its own here.
-        val borderColor = cardMod.borderColor
-            ?: parseColor(resolved["ha-card-border-color"])
-            ?: colorOf("divider-color")
+        val surface = SheetSurface(cardMod, resolved, dark, fontScale)
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
         val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
@@ -760,17 +750,17 @@ object ThemeResolver {
             accentColor = colorOf("accent-color"),
             backgroundColor = bg,
             secondaryBackgroundColor = parseColor(resolved["secondary-background-color"]) ?: bg,
-            cardBackgroundColor = cardBg,
-            cardBackgroundLayers = themeCardLayers(resolved["ha-card-background"], cardMod),
+            cardBackgroundColor = surface.background,
+            cardBackgroundLayers = surface.layers,
             primaryTextColor = primaryText,
             hostText = inheritedText ?: primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
-            dividerColor = parseColor(resolved["divider-color"]) ?: borderColor,
-            cardBorderColor = borderColor,
-            cardBorderWidthDp = borderWidth,
-            cardBorderRadiusDp = borderRadius,
-            cardBorderRadiusCss = cardMod.borderRadiusCss ?: resolved["ha-card-border-radius"]?.cornerList()?.takeIf { cardMod.borderRadiusDp == null },
+            dividerColor = parseColor(resolved["divider-color"]) ?: surface.borderColor,
+            cardBorderColor = surface.borderColor,
+            cardBorderWidthDp = surface.width,
+            cardBorderRadiusDp = surface.radius,
+            cardBorderRadiusCss = surface.radiusCss,
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
@@ -1531,17 +1521,19 @@ object ThemeResolver {
 
     /** Static parse of a card's `card_mod` (templates stripped), for layout decisions such as pinning. */
     fun parseCardMod(cardMod: JSONObject?, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
-        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod))?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        selectedStyle(cardMod, null, vars, cardModStyleString(cardMod), theme)?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
-    fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): String? =
-        selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css)
+    fun cardStyle(raw: JSONObject, vars: Map<String, String>, css: String? = cardModStyleString(raw.optJSONObject("card_mod")), theme: ResolvedTheme? = null): String? =
+        selectedStyle(raw.optJSONObject("card_mod"), raw, vars, css, theme)
 
-    private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?): String? {
-        return CardModClasses.select(vars["card-mod-card"], css, mod, raw)
+    private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?, theme: ResolvedTheme?): String? {
+        val sheet = theme?.sheet
+        val selected = CardModClasses.select(sheet?.raw ?: vars["card-mod-card"], css, mod, raw)
+        return if (sheet != null && selected === css) sheet.withProperties(css) else selected
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod")), hasHaCard: Boolean = raw.text("type") !in NO_HA_CARD): CardModStyle =
-        cardStyle(raw, vars, css)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        cardStyle(raw, vars, css, theme)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
     private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")

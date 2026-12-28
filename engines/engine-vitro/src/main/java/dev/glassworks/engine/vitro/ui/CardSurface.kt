@@ -838,7 +838,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             if (css == null && ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
             val before = ctx.scope.surfaceColor
             val live = ctx.scope.colors?.let { if (answered || ctx.scope.ownColors) it.surrounding() else it.current() }
-            withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let { applyStyleCss(it, live) }
+            val local = withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css, ctx.theme))
+            if (local != null || ctx.theme.sheet?.resolve(emptyMap(), ctx.cardVars, live)?.let { it !== ctx.theme } == true) applyStyleCss(local.orEmpty(), live)
             if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != ctx.scope.surfaceColor)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
@@ -875,7 +876,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        val theme = CardShape.styled(ctx.theme, mod.declarations, live)
+        val base = ctx.theme.sheet?.resolve(mod.declarations, ctx.cardVars, live) ?: ctx.theme
+        val theme = CardShape.styled(base, mod.declarations, live)
+        val opacityChanged = theme.cardMod.opacity != cardTheme.cardMod.opacity
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
@@ -925,7 +928,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             cardModSurfaceOnly -> {}
             mod.opacity != null -> alpha = mod.opacity.coerceIn(0f, 1f)
             // The template dropped its `opacity`: back to the theme's card opacity, or opaque.
-            previous.opacity != null -> alpha = ctx.theme.cardMod.opacity?.coerceIn(0f, 1f) ?: 1f
+            previous.opacity != null || opacityChanged -> alpha = theme.cardMod.opacity?.coerceIn(0f, 1f) ?: 1f
         }
         if (seamless) applySeamlessSurface(mod)
         if (borderless) dropBorder()
