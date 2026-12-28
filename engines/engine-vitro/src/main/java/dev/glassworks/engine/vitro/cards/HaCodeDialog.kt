@@ -24,6 +24,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -416,6 +418,23 @@ internal class EnterCodeView(
             Platform.noAutofill(this)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or IME_FLAG_NO_PERSONALIZED_LEARNING
             contentDescription = codeLabel
+            // The eye reveals the field visually. Its name and editing actions stay available without the code.
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isPassword = true
+                    info.text = null
+                }
+
+                override fun dispatchPopulateAccessibilityEvent(host: View, event: AccessibilityEvent): Boolean = true
+
+                override fun sendAccessibilityEventUnchecked(host: View, event: AccessibilityEvent) {
+                    event.isPassword = true
+                    event.beforeText = null
+                    event.text.clear()
+                    super.sendAccessibilityEventUnchecked(host, event)
+                }
+            }
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (enter) onSubmit(code)

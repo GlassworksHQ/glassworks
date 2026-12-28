@@ -30,6 +30,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| Choosing an alarm mode in More Info | Selects the requested mode immediately and waits for each protected action independently (read in the source) | Keeps the reported mode selected and discards a pending code lookup or prompt when you choose again | A delayed Disarm must never follow a newer Arm Home. The radio should agree with the alarm even when a call fails | `HaCodeDialogTest.lateDisarmLookupCannotOvertakeArming`, `HaCodeDialogTest.onlyReportedAlarmModesAreSelectedEvenAfterAServiceReply` |
 | Undoing a menu choice before the device replies | Compares with the reported mode (read in the source) | Compares with the choice on screen and checks the latest list of modes | You can change your mind immediately. A removed mode cannot be sent from an old menu | #1906, `MoreInfoClimateTest` |
 | Closing a dialog after pressing + or − | The timer can run after the dialog closes (read in the source) | Sends a valid press when closing starts. Drops edits when the entity disappears, the unit changes or the new limits exclude the chosen value | An old dialog must never overwrite a newer command or send a value you didn’t choose | #1906, `DialStepsTest`, `MoreInfoClimateTest` |
 | Touching the dial while holding an arrow key | No Android D-pad comparison | Touch takes over and the dial ignores keys until the finger lifts | One gesture sends one command | #1906, `DialStepsTest` |

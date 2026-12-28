@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
@@ -68,21 +69,69 @@ internal object AlarmModes {
     }
 }
 
+/** One More Info opening's `setProtectedAlarmControlPanelMode`. A later choice supersedes a lookup or a prompt. */
+internal class AlarmModeRequests(
+    private val ctx: VitroCardContext,
+    private val id: String,
+    private val open: () -> Boolean,
+) {
+    private var choice = 0L
+    private var sent: Pair<Long, String>? = null
+
+    fun pick(mode: String) {
+        val epoch = ctx.haConnectionEpoch()
+        if (sent == (epoch to mode)) return
+        val request = ++choice
+        sent = null
+        val state = ctx.store[id] ?: return
+        // Picking the checked radio again also cancels any outstanding choice.
+        if (mode == state.state || state.state == "unavailable" || mode !in AlarmModes.supported(state)) return
+        val service = AlarmModes.service(mode) ?: return
+        fun current(): Boolean {
+            if (request != choice || !open() || epoch != ctx.haConnectionEpoch()) return false
+            val live = ctx.store[id] ?: return false
+            return live.state == state.state && mode in AlarmModes.supported(live) &&
+                live.attributes["code_format"] == state.attributes["code_format"] &&
+                AlarmModes.needsCode(live, mode) == AlarmModes.needsCode(state, mode)
+        }
+        fun send(code: String?) {
+            if (!current() || sent != null) return
+            sent = epoch to mode
+            val data = JSONObject().put("entity_id", id)
+            if (code != null) data.put("code", code)
+            // Even a successful call may leave the alarm unchanged. Only a state update moves the radio.
+            ctx.callServiceThen("alarm_control_panel", service, data, null) {
+                if (request == choice) sent = null
+            }
+        }
+        if (!AlarmModes.needsCode(state, mode)) return send(null)
+        val over = OpenWindows.spot(ctx.context)
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
+            val hasDefault = ok && (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
+                ?.opt("default_code")?.let { it != JSONObject.NULL && it.toString().isNotEmpty() } == true
+            ctx.main.post {
+                if (!current()) return@post
+                if (hasDefault) return@post send(null)
+                val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
+                HaCodeDialog.ask(ctx, state.attributes["code_format"]?.toString(), title, over = over, onCode = ::send)
+            }
+        }
+    }
+}
+
 /**
  * `ha-state-control-alarm_control_panel-modes`: a vertical `ha-control-select` (`role="radiogroup"`) on
  * `--disabled-color` at 20 % with `--ha-border-radius-6xl` corners and 4 px padding, one option per supported mode
  * ([AlarmModes.supported]) 4 px apart, each a 20 px icon over its label (14 px / 500); the current mode is filled in
- * the state's color, its content white. A tap selects at once and calls [onPick] with a way to go back.
+ * the state's color, its content white. A tap requests a change. Only [bind] selects a mode.
  */
 @SuppressLint("ViewConstructor")
 internal class AlarmModesSelect(
     private val ctx: VitroCardContext,
-    private val onPick: (mode: String, revert: () -> Unit) -> Unit,
+    private val onPick: (mode: String) -> Unit,
 ) : LinearLayout(ctx.context) {
     private var modes: List<String> = emptyList()
     private var selected: String? = null
-    private var selectColor = ctx.theme.primaryColor
-    private var disabled = false
     private val fill = GradientDrawable().apply { cornerRadius = 36f * ctx.dp }
 
     /** The options by mode, for tests. */
@@ -103,10 +152,8 @@ internal class AlarmModesSelect(
         val list = AlarmModes.supported(s)
         if (list != modes) build(list)
         selected = s?.state?.takeIf { it in list }
-        selectColor = stateColor
-        disabled = s == null || s.state == "unavailable"
         fill.setColor(CardSurface.withAlpha(disabledColor, 0.2f))
-        paint(disabledColor)
+        paint(stateColor, disabledColor, s == null || s.state == "unavailable")
     }
 
     private fun build(list: List<String>) {
@@ -141,37 +188,22 @@ internal class AlarmModesSelect(
                 tag = icon to label
                 applyHaRipple(this, 32f * ctx.dp, ctx.theme.dark)
                 dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.RADIO, AlarmModes.label(mode)) { selected == mode }
-                setOnGuardedClick { pick(mode) }
+                setOnGuardedClick { if (isEnabled) onPick(mode) }
             }
             addView(option, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { if (i < list.size - 1) bottomMargin = ctx.px(4f) })
             options[mode] = option
         }
     }
 
-    /** HA's `_valueChanged`: the same mode does nothing; another selects at once, and goes back if it's cancelled. */
-    private fun pick(mode: String) {
-        if (disabled || mode == selected) return
-        val old = selected
-        selected = mode
-        paint(null)
-        onPick(mode) {
-            selected = old
-            paint(null)
-        }
-    }
-
-    private var lastDisabledColor = 0
-
-    private fun paint(disabledColor: Int?) {
-        disabledColor?.let { lastDisabledColor = it }
-        val text = if (disabled) lastDisabledColor else ctx.theme.primaryTextColor
+    private fun paint(selectColor: Int, disabledColor: Int, disabled: Boolean) {
+        val text = if (disabled) disabledColor else ctx.theme.primaryTextColor
         for ((mode, option) in options) {
             @Suppress("UNCHECKED_CAST")
             val (icon, label) = option.tag as Pair<MdiIconView, AlarmModeLabel>
             val on = mode == selected
             option.background = if (on) GradientDrawable().apply {
                 cornerRadius = 32f * ctx.dp
-                setColor(if (disabled) lastDisabledColor else selectColor)
+                setColor(if (disabled) disabledColor else selectColor)
             } else null
             val fg = if (on) Color.WHITE else text
             icon.setIcon(AlarmModes.icon(mode), fg)
