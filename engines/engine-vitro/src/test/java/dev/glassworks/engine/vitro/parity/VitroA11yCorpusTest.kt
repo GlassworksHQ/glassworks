@@ -51,15 +51,36 @@ open class VitroA11yCorpusTest {
         val cases = A11yWalk.corpus(root, frame).filter { ParityFiles.inShard(it.id, shard) }
         val problems = LinkedHashSet<String>()
         val missing = ArrayList<String>()
+        val frames = ParityFrame.load()
+        val extra = cases.filter { it.panel != null || !it.runsOn(frame) }
         val locale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            for (case in cases) {
+            for (case in cases.filter { it.panel == null && it.runsOn(frame) }) {
                 val walked = A11yWalk.case(root, frame, shared, case)
                 problems += walked.problems
                 missing += walked.missingLines(case)
             }
+            // One layout per extra case, together by size so Robolectric doesn't switch configurations for each.
+            val start = System.nanoTime()
+            val counts = linkedMapOf<String, Int>()
+            for ((size, group) in extra.groupBy { c -> c.device?.frame(frame) ?: frames.first { c.runsOn(it) } }) {
+                RuntimeEnvironment.setQualifiers(size.qualifiers)
+                for (case in group) {
+                    val walked = try {
+                        A11yWalk.case(root, size, shared, case)
+                    } catch (e: Exception) {
+                        problems += "${case.id}: $e at ${e.stackTrace.firstOrNull { it.className.startsWith("dev.glassworks") }}"
+                        continue
+                    }
+                    problems += walked.problems
+                    missing += walked.missingLines(case)
+                    println("${case.id}: controls ${walked.counts}")
+                    for ((surface, n) in walked.counts) counts[surface] = (counts[surface] ?: 0) + n
+                }
+            }
+            println("A11y: ${extra.size} extra cases in ${(System.nanoTime() - start) / 1_000_000} ms, controls $counts")
         } finally {
             Locale.setDefault(locale)
         }
@@ -91,7 +112,7 @@ internal object A11yWalk {
      * A case walked: the [problems] found, named by the case, its view, which nothing should keep ([view]), and the
      * pictures its own server was asked for and didn't have, less those HA couldn't load either ([picturesMissing]).
      */
-    class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>) {
+    class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>, val counts: Map<String, Int>) {
         /** What the walk fails with for [case]: each of its missing pictures, named by the case that asked for it. */
         fun missingLines(case: ParityCase): List<String> = picturesMissing.map { "${case.id}: $it" }
     }
@@ -105,14 +126,13 @@ internal object A11yWalk {
     }
 
     /**
-     * The cases the walk draws on [frame], in the corpus's order: every one ([selected]: only those the run selects,
-     * `-PvitroParityCases`), less a panel case (#1736: HA's page, Vitro draws nothing of it to walk) and an islands case
-     * without the islands to draw it.
+     * Walk each selected case once. Prefer [frame], falling back to its own declared size for a different frame
+     * or a device-only screen. Island screens require a host that draws islands.
      */
     fun corpus(root: File, frame: ParityFrame, selected: Boolean = true): List<ParityCase> =
         ParityCase.loadAll(root).filter {
-            it.runsOn(frame) && (!selected || ParityFiles.selects(it.id)) && (!it.islands || ParityIslands.available) && it.panel == null
-        }
+            (!selected || ParityFiles.selects(it.id)) && (!it.islands || ParityIslands.available)
+        }.sortedBy { !it.runsOn(frame) }
 
     /**
      * [case] drawn with TalkBack on, walked, and each entity's More Info sheet over it walked too, in an activity of its
@@ -134,19 +154,25 @@ internal object A11yWalk {
         val renderer = ParityRenderer(activity, frame, root, shared)
         var view: VitroView? = null
         val picturesMissing = ArrayList<String>()
+        val ref = ParityReference.find(root, frame, case)
         val result = runCatching {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val found = ArrayList<String>()
-            val ref = ParityReference.find(root, frame, case)
             // Without one (a case only the device run compares), its fixture's own states: its cards would say their entity isn't there.
             val given = if (ref == null) case.withFixture(root) else case
-            val render = renderer.render(given, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
+            val surfaces = A11ySurfaces(case, renderer, found)
+            val extra = case.device != null || case.panel != null || case.frames?.contains("s1") == false
+            val render = renderer.render(given, ref, drawBitmap = false, drawIslands = case.device != null && case.islands,
+                probeDisabledTaps = false, keepServing = true) {
+                view = it.root as VitroView
+                if (extra) surfaces.visit(it)
+            }
             val v = render.root as VitroView
-            view = v
-            found += problems(v).map { "${case.id}: $it" }
+            if (!extra) found += problems(v).map { "${case.id}: $it" }
             // Each entity's More Info sheet, over the same view.
-            val ids = ref?.states?.keys()?.asSequence()?.toList() ?: v.store.all().keys.toList()
+            // A recorder or generated panel has the whole home's states, not a card's set of entities.
+            val ids = if (case.panel != null) emptyList() else ref?.states?.keys()?.asSequence()?.toList() ?: v.store.all().keys.toList()
             for (id in ids) {
                 v.openMoreInfo(id)
                 onSheetOpened(v)
@@ -157,7 +183,7 @@ internal object A11yWalk {
                 v.layout(0, 0, v.width, v.height)
                 found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
-            Walked(found, WeakReference(v), picturesMissing)
+            Walked(found, WeakReference(v), picturesMissing, surfaces.counts)
         }
         val drainError = try {
             // Close any open sheet and drain pending async work before tearing down the activity so no job leaks into
@@ -174,7 +200,11 @@ internal object A11yWalk {
         } finally {
             // Only now: the sheets above ask it for their pictures too.
             val asked = renderer.stopServing()
-            picturesMissing += ParityReference.find(root, frame, case)?.let { ParityInputs.missingImages(asked, it).first } ?: asked.distinct().sorted()
+            picturesMissing += ref?.let { ParityInputs.missingImages(asked, it).first } ?: asked.distinct().sorted()
+            // This fixture exercises the missing-image path. Require that exact request, and still fail any other miss.
+            if (case.id == "picture-broken" && !picturesMissing.remove("/local/missing.jpg")) {
+                picturesMissing += "expected a failed /local/missing.jpg request"
+            }
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
             // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.
@@ -190,7 +220,7 @@ internal object A11yWalk {
         return result.getOrThrow()
     }
 
-    fun problems(root: View): List<String> {
+    fun problems(root: View, onControl: (View) -> Unit = {}): List<String> {
         val out = ArrayList<String>()
         fun visit(v: View, path: String) {
             if (v.visibility != View.VISIBLE) return
@@ -203,6 +233,7 @@ internal object A11yWalk {
                 val rows = (0 until v.childCount).map(v::getChildAt).filter { it.visibility == View.VISIBLE && it.height > 0 }
                 rows.filterNot(::reached).forEach { out += "$here has a row TalkBack can't reach (${it.javaClass.simpleName})" }
             } else if (VitroAccess.isControl(v)) {
+                onControl(v)
                 if (!named(v)) out += "$here has no name"
                 if (!VitroAccess.explicitlyFocusable(v)) out += "$here (${name(v)}) isn't focusable"
                 val role = v.createAccessibilityNodeInfo().className?.toString()

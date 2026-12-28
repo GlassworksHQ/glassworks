@@ -925,6 +925,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         probeDisabledTaps: Boolean = true,
         keepServing: Boolean = false,
         bare: Boolean = false,
+        whileShown: (VitroRender) -> Unit = {},
     ): VitroRender {
         check(bare || ref != null || case.frontendFixture != null || !hasStates(case)) { "${case.id}: its fixture has states, and without its reference none of them get here" }
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
@@ -946,7 +947,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         try {
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
-            ref?.json?.optJSONObject("locale")?.let(HaLocale::applyUserData)
+            (ref?.json?.optJSONObject("locale") ?: case.device?.language)?.let(HaLocale::applyUserData)
             // HA's frontend strings in the case's language, as HaFrontend installs them from HA (the tests' copy of
             // the pinned frontend's; English is the classpath's).
             HaLocale.current.language.takeIf { it != "en" }?.let { lang ->
@@ -956,7 +957,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
             }
             (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
-            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing)
+            // Open device-only surfaces before their language, registry and animation settings are reset.
+            return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing).also(whileShown)
         } finally {
             ScrollPath.cull = cull
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
@@ -1116,18 +1118,20 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
-                    pageStorage = { case.storage },
+                    pageStorage = { case.device?.storage ?: case.storage },
+                    pageUrl = { case.panel },
                     // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
                     // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
                     // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
                     watchRegistries = if (islands) ({ onChange ->
-                        val set = ParityIslands.registries(ref?.display)
+                        val set = ParityIslands.registries(ref?.display ?: case.frontendFixture)
                         main.post { onChange(set) }
                         ({ })
                     }) else ({ _ -> ({ }) }),
                     // The user HA's page drew for (a `user` condition names its id): an administrator, unless the
                     // reference says it wasn't one.
-                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", HOME_USER_NAME)
+                    haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true)
+                        ?: case.frontendFixture?.optBoolean("admin", true) ?: true).put("name", HOME_USER_NAME)
                         .put("id", home.getJSONObject("user").getString("id")) },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
                     // An island whose card draws with HA's elements the page lacks: on a panel its view goes to HA's frontend.
@@ -1141,7 +1145,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         ws.restHistory(listOf(id), hours, endMs ?: clock ?: System.currentTimeMillis(), { value }) { main.post { done(it[id].orEmpty()) } }
                     },
                     callWs = { msg, done ->
+                        val answer = case.device?.answer(msg)
                         when {
+                            answer != null -> main.post { done(true, answer, null) }
                             // A service a card calls over the socket (a to-do item's checkbox): what the disabled-control
                             // probe counts, answered as HA would.
                             msg.optString("type") == "call_service" -> {
@@ -1184,7 +1190,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // title and template chip request exactly, even when the field produced no event.
                     subscribeWs = { msg, onEvent, onError ->
                         val tpl = ws.templateKey(msg)
+                        val event = case.device?.event(msg)
                         when {
+                            event != null -> {
+                                val deliver = Runnable { onEvent(event) }
+                                main.post(deliver)
+                                ({ main.removeCallbacks(deliver) })
+                            }
                             tpl != null -> {
                                 if (tpl !in asked) asked += tpl
                                 val r = templates[tpl]
@@ -1204,7 +1216,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     // HA's page drew at the pinned instant (refs/*.json "now"): the graphs' time windows end there too.
                     now = { clock ?: System.currentTimeMillis() },
                     // The pointer HA's page had: coarse when the capture emulated the frame's touch screen.
-                    touch = ref?.json?.optJSONObject("viewport")?.optBoolean("touch", false) ?: false,
+                    touch = ref?.json?.optJSONObject("viewport")?.optBoolean("touch", false) ?: (case.device != null),
                     subscribeTemplate = { tpl, onRendered ->
                         if (tpl !in asked) asked += tpl
                         val r = templates[tpl]
@@ -1219,7 +1231,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(case.themesFor(it), haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             // A panel case (#1736) draws over a view with nothing in it, as the panel opens over whatever was on screen.
-            val dash = if (case.panel != null) LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", case.id).put("cards", org.json.JSONArray()))))
+            val dash = case.device?.dashboard(view)?.let { LovelaceParser.parseDashboard(it) }
+                ?: if (case.panel != null) LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", case.id).put("cards", org.json.JSONArray()))))
                 else LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
             view.setDashboard(dash, case.view ?: case.id)
             activity.setContentView(view)
@@ -1264,7 +1277,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 android.provider.Settings.Global.putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
                 try {
                     if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
-                    view.openMoreInfo(id)
+                    if (case.device?.spec?.optString("more_info_tab")?.startsWith("details") == true) view.openMoreInfoDetails(id)
+                    else view.openMoreInfo(id)
                     // HA's page has its sidebar, and an administrator so the gear and the menu (#2473). There's nowhere to go here.
                     (0 until view.childCount).map(view::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoSheet>().lastOrNull { it.inFrontend == null }?.let { sheet ->
                         sheet.inFrontend = { _, _, _ -> }
@@ -1289,7 +1303,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     }
                     if (ref != null) case.moreInfoCleanAreas?.let { picks -> openCleanAreas(view, case.id, picks) { settle(view, ref, w, h) } }
                     // A Talk case (#2880): the sheet's microphone row in the case's state, as HA's dialog is told it.
-                    if (ref != null) case.moreInfoCameraTalk?.let { talk ->
+                    if (ref != null || case.device != null) case.moreInfoCameraTalk?.let { talk ->
                         val sheet = view.openSheet ?: error("$id: the camera dialog didn't open")
                         ParityViews.all(sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.CameraTalkRow>().singleOrNull { it.isShown }
                             ?.probeMicrophone(dev.glassworks.engine.vitro.device.CameraTalkProbe.state(talk), dev.glassworks.engine.vitro.device.CameraTalkProbe.level(talk))
@@ -1333,7 +1347,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
             // A panel case (#1736): HA's History panel over the view, at the instant HA's page drew, as tall as HA's page
             // grew to show all of it (capture.mjs). The panel is the one slot.
-            case.panel?.let { url ->
+            case.panel?.takeUnless { case.device?.generated == true }?.let { url ->
                 // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
                 val now = ref?.now ?: System.currentTimeMillis()
                 val ok = view.showRecorderPanel(url, now, {}, {}, {},
