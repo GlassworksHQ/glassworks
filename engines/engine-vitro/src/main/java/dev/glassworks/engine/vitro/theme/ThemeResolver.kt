@@ -1099,14 +1099,15 @@ object ThemeResolver {
         CardModCache.getOrParse(css, vars, theme) {
             val scope = if (CssVarCalls.contains(css)) CssVariables.page(vars, theme) else vars
             val reads = CssVariables.Reads(scope)
-            parseCardModUncached(css, reads, theme != null, theme?.fontScale ?: 1f).also { it.inputs = reads.inputs }
+            parseCardModUncached(css, reads, theme).also { it.inputs = reads.inputs }
         }
 
     /**
-     * [css] with [vars], which are all there are when [complete]: then a declaration whose `var()` has neither a value nor a
+     * [css] with [vars], which are all there are with a [theme]: then a declaration whose `var()` has neither a value nor a
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
-    private fun parseCardModUncached(css: String, vars: Map<String, String>, complete: Boolean, fontScale: Float): CardModStyle {
+    private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
+        val fontScale = theme?.fontScale ?: 1f
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1130,8 +1131,11 @@ object ThemeResolver {
         val custom = CssVariables.cascade(vars, rawCustom)
         val scope = if (custom.isEmpty()) vars else CssVariables(vars, custom)
         // A style still holding a template isn't what the card gets: Home Assistant's answer is.
-        val knowsAll = complete && !JINJA_PATTERN.containsMatchIn(css)
-        fun computed(name: String, value: String): String? = CardModUnset.computed(name, value, scope, knowsAll)
+        val knowsAll = theme != null && !JINJA_PATTERN.containsMatchIn(css)
+        // Class rules still contain the original sheet. Resolve relative colors after the card's var() overrides.
+        val relative = theme?.sheet?.relativeColors == true
+        fun filled(value: String) = if (relative) CssColorFrom.fillIn(value) else value
+        fun computed(name: String, value: String) = CardModUnset.computed(name, value, scope, knowsAll)?.let(::filled)
 
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun rawProp(name: String): String? = declList.filter { it.first == name && CssDropped.keeps(name, it.second.replace(IMPORTANT, "")) }
@@ -1159,7 +1163,7 @@ object ThemeResolver {
             val (name, raw) = best ?: return null
             val value = raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() } ?: return null
             // A border's sides see to a missing variable themselves ([parseBorderSides]).
-            if (name.startsWith("border")) return name to resolveValue(value, scope, 0)
+            if (name.startsWith("border")) return name to filled(resolveValue(value, scope, 0))
             val result = computed(name, value) ?: return null
             // An invalid value after substitution clears the fill. Leave valid shorthands and unsupported functions as before.
             if ((name == "background" || name == "background-color") && CssVarCalls.contains(value) && !JINJA_PATTERN.containsMatchIn(css) &&
@@ -1302,7 +1306,7 @@ object ThemeResolver {
             boxShadow = prop("box-shadow"),
             borderSides = parseBorderSides(
                 declList,
-                resolve = { resolveValue(it, scope, 0) },
+                resolve = { filled(resolveValue(it, scope, 0)) },
                 exists = { !CssVarCalls.contains(it) || !needsMissing(it) { key -> key in scope } },
                 currentInk = { textColor ?: parseColor(scope["primary-text-color"]) },
             ),

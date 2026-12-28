@@ -132,6 +132,12 @@ class ThemeSheetScopeTest {
         assertEquals(0xff6750a4.toInt(), layered.cardBackgroundColor)
     }
 
+    @Test fun matchedClassColorsUseTheCardsOwnVariablesBeforeComputingRelativeColors() {
+        val base = theme(":host(.type-entity) ha-card { background: hsl(from var(--ink, red) h s calc(l - 20)); }")
+        val card = JSONObject("""{"type":"entity","card_mod":{"style":"ha-card { --ink: #6750a4; }"}}""")
+        assertEquals(0xff3c2f5f.toInt(), ThemeResolver.cardStyleForLayout(card, base.vars, base).backgroundColor)
+    }
+
     @Test fun repeatedInputsShareASurfaceAndTheCacheEvictsOldAnswers() {
         val base = theme("ha-card { border-radius: var(--curve, 4px); }")
         val sheet = checkNotNull(base.sheet)

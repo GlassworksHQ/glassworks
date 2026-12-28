@@ -22,6 +22,7 @@ internal class SheetSurface(mod: CardModStyle, vars: Map<String, String>, dark: 
  * ha-card, including those a template supplied after the card was built. Never carry them into another card.
  */
 internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) {
+    val relativeColors by lazy { raw.contains("from", ignoreCase = true) }
     private val names by lazy { buildSet { CssVarCalls.forEachName(raw) { add(it) } } }
     private val properties by lazy {
         val defaults = CardModClasses.defaults(raw)
