@@ -21,19 +21,34 @@ import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Paints a [CssBackground]: the color, then each gradient layer from the last to the first, as the browser stacks
- * them. Shaders are built once per size, so drawing is a few rect fills. [scale] turns CSS px into pixels;
- * [cornerRadiusPx] clips to a rounded card.
+ * Paints a [CssBackground]: optional [fallbackColor], CSS color, then each gradient or image layer from the last
+ * to the first, as the browser stacks them. Shaders and image matrices are built once per size, so [draw] allocates
+ * nothing. [scale] turns CSS px into pixels; [cornerRadiusPx] clips to a rounded card.
  */
 class CssBackgroundDrawable(
     private val bg: CssBackground,
     private val scale: Float,
     private var cornerRadiusPx: Float = 0f,
 ) : Drawable() {
+    private var images: Map<String, MediaSourceResolver.DecodedBitmap> = emptyMap()
+    private var fallbackColor: Int = 0
+
+    internal constructor(
+        bg: CssBackground,
+        scale: Float,
+        images: Map<String, MediaSourceResolver.DecodedBitmap>,
+        fallbackColor: Int = 0,
+    ) : this(bg, scale, 0f) {
+        this.images = images
+        this.fallbackColor = fallbackColor
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var shaders: List<Fill> = emptyList()
     private val rect = RectF()
     internal var surfaceCorners: SurfaceCorners? = null
@@ -47,18 +62,67 @@ class CssBackgroundDrawable(
         val h = bounds.height().toFloat()
         rect.set(bounds)
         if (w <= 0f || h <= 0f) { shaders = emptyList(); return }
-        shaders = bg.layers.asReversed().mapNotNull { layer -> layer.tile?.let { tiled(layer, it, w, h) } ?: if (layer.tile == null) shader(layer, w, h)?.let(::Fill) else null }
+        shaders = bg.layers.asReversed().mapNotNull { layer ->
+            when (layer) {
+                is CssBackground.Image -> imageFill(layer, w, h)
+                else -> layer.tile?.let { tiled(layer, it, w, h) } ?: if (layer.tile == null) shader(layer, w, h)?.let { Fill(shader = it) } else null
+            }
+        }
         if (bounds.left != 0 || bounds.top != 0) for (f in shaders) {
-            val m = Matrix()
-            f.shader.getLocalMatrix(m)
-            m.postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
-            f.shader.setLocalMatrix(m)
+            f.shader?.let { s ->
+                val m = Matrix()
+                s.getLocalMatrix(m)
+                m.postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
+                s.setLocalMatrix(m)
+            }
+            f.matrix?.postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
             f.only?.offset(bounds.left.toFloat(), bounds.top.toFloat())
         }
     }
 
-    /** One layer as it's painted; [only]: the part of the box it's in, for one that doesn't repeat all over it. */
-    private class Fill(val shader: Shader, val only: RectF? = null)
+    /** One layer as it's painted: either a [shader] or a non-repeating [bitmap] with [matrix]; [only] clips non-repeating bounds. */
+    private class Fill(
+        val shader: Shader? = null,
+        val only: RectF? = null,
+        val bitmap: Bitmap? = null,
+        val matrix: Matrix? = null,
+        val layerAlpha: Int = 255,
+    )
+
+    /** Builds a shader (repeating) or transform matrix (non-repeating) for a `url(...)` image layer (#4424). */
+    private fun imageFill(layer: CssBackground.Image, w: Float, h: Float): Fill? {
+        val decoded = images[layer.style.image] ?: return null
+        val bmp = decoded.bitmap
+        if (bmp.isRecycled) return null
+        val bw = bmp.width.toFloat()
+        val bh = bmp.height.toFloat()
+        if (bw <= 0f || bh <= 0f) return null
+        val natW = (if (decoded.naturalWidth > 0) decoded.naturalWidth.toFloat() else bw) * scale
+        val natH = (if (decoded.naturalHeight > 0) decoded.naturalHeight.toFloat() else bh) * scale
+        val box = layer.style.place(w, h, natW, natH, scale) ?: return null
+        val (ox, oy, drawW, drawH) = box
+        val clipL = if (layer.style.repeatX) 0f else max(0f, ox)
+        val clipT = if (layer.style.repeatY) 0f else max(0f, oy)
+        val clipR = if (layer.style.repeatX) w else min(w, ox + drawW)
+        val clipB = if (layer.style.repeatY) h else min(h, oy + drawH)
+        if (clipR <= clipL || clipB <= clipT) return null
+        val only = RectF(clipL, clipT, clipR, clipB)
+        val m = Matrix().apply {
+            setScale(drawW / bw, drawH / bh)
+            postTranslate(ox, oy)
+        }
+        val layerAlpha = (layer.style.opacity * 255f).roundToInt().coerceIn(0, 255)
+        return if (layer.style.repeatX || layer.style.repeatY) {
+            val s = BitmapShader(
+                bmp,
+                if (layer.style.repeatX) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP,
+                if (layer.style.repeatY) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP,
+            ).apply { setLocalMatrix(m) }
+            Fill(shader = s, only = only, bitmap = bmp, layerAlpha = layerAlpha)
+        } else {
+            Fill(only = only, bitmap = bmp, matrix = m, layerAlpha = layerAlpha)
+        }
+    }
 
     /** [layer] over a box of [w] by [h] px. */
     private fun shader(layer: CssBackground.Layer, w: Float, h: Float): Shader? {
@@ -132,6 +196,12 @@ class CssBackgroundDrawable(
     }
 
     override fun draw(canvas: Canvas) {
+        if (fallbackColor ushr 24 != 0) {
+            paint.shader = null
+            paint.color = fallbackColor
+            paint.alpha = (fallbackColor ushr 24) * drawableAlpha / 255
+            fill(canvas)
+        }
         // A color nobody sees still costs its paint over the whole card.
         bg.color?.takeIf { it ushr 24 != 0 }?.let { c ->
             paint.shader = null
@@ -140,14 +210,24 @@ class CssBackgroundDrawable(
             fill(canvas)
         }
         paint.color = 0xFF000000.toInt()
-        paint.alpha = drawableAlpha
         for (f in shaders) {
-            paint.shader = f.shader
-            if (f.only == null) { fill(canvas); continue }
-            canvas.save()
-            canvas.clipRect(f.only)
-            fill(canvas)
-            canvas.restore()
+            if (f.bitmap?.isRecycled == true) continue
+            val alpha = f.layerAlpha * drawableAlpha / 255
+            if (f.shader != null) {
+                paint.alpha = alpha
+                paint.shader = f.shader
+                if (f.only == null) { fill(canvas); continue }
+                canvas.save()
+                canvas.clipRect(f.only)
+                fill(canvas)
+                canvas.restore()
+            } else if (f.bitmap != null && f.matrix != null) {
+                imagePaint.alpha = alpha
+                canvas.save()
+                if (f.only != null) canvas.clipRect(f.only) else canvas.clipRect(rect)
+                canvas.drawBitmap(f.bitmap, f.matrix, imagePaint)
+                canvas.restore()
+            }
         }
         paint.shader = null
     }
@@ -167,6 +247,7 @@ class CssBackgroundDrawable(
     }
 
     internal val cornerRadiusForTests: Float get() = cornerRadiusPx
+    internal val fallbackColorForTests: Int get() = fallbackColor
 
     /** A rounded outline, so a card clipping to it keeps its corners. */
     override fun getOutline(outline: android.graphics.Outline) {
@@ -188,6 +269,7 @@ class CssBackgroundDrawable(
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         paint.colorFilter = colorFilter
+        imagePaint.colorFilter = colorFilter
         invalidateSelf()
     }
     @Deprecated("Deprecated in Java")

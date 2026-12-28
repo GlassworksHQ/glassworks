@@ -1400,6 +1400,51 @@ class LongLines(unittest.TestCase):
         g = report.build(tmp)["grade"]
         self.assertIn("4 swipe(s) answered with no scroll step back", g["provisional_reasons"])
 
+    def test_optional_tap_details_do_not_cost_a_graded_input(self):
+        p, c = refstart(tempfile.mkdtemp(), taps=2, FAKE_TAP_DETAILS="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        self.assertEqual(c["bad_page_lines"], 0)
+        for tier, entry in c["tiers"].items():
+            self.assertEqual(entry["lost_lines"], 0)
+            self.assertEqual(entry["input"]["inp_ms"], 48)
+            self.assertEqual(report.tier_run(tier, entry, [])["inp_ms"], 48)
+        # A reader that understands only the original page records never waits for optional chunks.
+        old = P.PageLines()
+        self.assertIsNone(old.feed('GWTAPS+ n:1 0/2 {"t":"by_tap",'))
+        self.assertEqual(old.close("n"), 0)
+        self.assertNotIn("by_tap", c["tiers"]["heavy"])
+        self.assertEqual(c["tiers"]["light"]["by_tap"], [{"n": 1, "ms": 48}, {"n": 2, "ms": 16}])
+
+    def test_updates_step_without_measure_is_kept_counted_and_named(self):
+        """NSPanel #4861 R2 heavy: single-line `measure` dropped in logcat while `step` arrived whole.
+        perfrun keeps the step, counts the lost measure line, and report names it instead of dropping
+        `step` with bad_page_lines=0 or misreporting a pre-live-check page."""
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, taps=2, FAKE_DROP_UPDATES_MEASURE="heavy")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        self.assertEqual(c["missing_steps"], [])
+        self.assertEqual(c["bad_page_lines"], 1)
+        heavy = c["tiers"]["heavy"]
+        self.assertNotIn("measure", heavy)
+        self.assertIn("step", heavy)
+        self.assertEqual(len(heavy["step"]["changes"]), 48)
+        self.assertTrue(heavy["missing_measure"])
+        self.assertEqual(heavy["lost_lines"], 1)
+        for other in ("light", "typical-nocam", "typical"):
+            self.assertEqual(c["tiers"][other]["lost_lines"], 0)
+            self.assertNotIn("missing_measure", c["tiers"][other])
+        with open(os.path.join(tmp, "device.json"), "w") as f:
+            json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
+        rep = report.build(tmp)
+        self.assertIn("1 page line(s) didn't parse or never arrived whole (cut off in logcat?)",
+                      rep["grade"]["provisional_reasons"])
+        ht = rep["graded"]["reference"]["tiers"]["heavy"]
+        self.assertIsNotNone(ht["scroll"])
+        reason = "the updates measure line never arrived, so the tap toggle's visibility was not checked"
+        self.assertEqual(ht["updates_errors"], [reason])
+        self.assertEqual(report.tier_run("heavy", heavy, [])["inp_ms"], 48)
+        self.assertIn(reason, report.markdown(rep))
+
     def test_page_lines_joins_parts_and_counts_what_doesnt_parse(self):
         pl = perfrun.P.PageLines()
         self.assertEqual(pl.feed('x GWPERF {"t":"done"}'), {"t": "done"})
@@ -1593,6 +1638,15 @@ class Restart(unittest.TestCase):
         p, c, _ = self.run_short(60, FAKE_HANG="heavy")
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(c["error"], "heavy didn't finish within 60 s")
+
+    def test_fallback_missing_measure_is_local_to_the_view(self):
+        p, c, _ = self.run_short(90, fallback="heavy-hls", FAKE_DROP_UPDATES_MEASURE="heavy-hls")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        view = c["fallback"]["heavy-hls"]
+        self.assertTrue(view["missing_measure"])
+        self.assertEqual(view["lost_lines"], 1)
+        self.assertEqual(c["bad_page_lines"], 0)
+        self.assertTrue(all(e["lost_lines"] == 0 for e in c["tiers"].values()))
 
     def test_a_fallback_view_that_never_finishes_fails_only_itself(self):
         """#202: the HLS copies come after the graded views; one that hangs (or a screen that goes off

@@ -256,7 +256,7 @@ class CssColumnTest {
         }
     }
 
-    /** More Info's menu: its label is 12 px over a value and 14 px alone, and each has its own line, also when it goes back. */
+    /** More Info's menu: its label is 12 px over a value and inherits 10 pt from the button alone, and each has its own line, also when it goes back. */
     @Test fun aMenusLabelTakesTheLineOfItsSizeEachTime() {
         for (dpi in listOf(160, 240, 320, 420)) {
             val menu = HaControlSelectMenu(at(dpi), "mdi:fan", "Fan mode")
@@ -267,7 +267,7 @@ class CssColumnTest {
             }
             val options = listOf("auto" to "Auto")
             fun heights() = listOf(label.layoutParams.height, value.layoutParams.height)
-            for ((picked, own) in listOf("auto" to 12f, null to 14f, "auto" to 12f)) {
+            for ((picked, own) in listOf("auto" to 12f, null to (40f / 3f), "auto" to 12f)) {
                 menu.bind(options, picked, true)
                 menu.setLabel("Fan mode")
                 assertEquals("$dpi dpi, $picked", listOf(line(own), line(14f)), heights())
