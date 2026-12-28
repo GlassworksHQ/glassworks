@@ -405,6 +405,28 @@ class HistoryPanelViewTest {
         assertEquals(listOf(door), watched)
     }
 
+    /** The sources list every picked entity: one a filter leaves out of the charts needs its state for its name and icon too. */
+    @Test
+    fun aPickedTargetTheFiltersLeaveOutIsAskedOfHaAndNamedInTheSources() {
+        pickerAsked = ArrayList()
+        val view = panel("/history?entity_id=$door%2C$temp&$range", wide = true, types = listOf("binary_sensor"))
+        assertEquals("only the door is queried", listOf(door), subs.single().let { s -> s.msg.getJSONArray("entity_ids").let { a -> (0 until a.length()).map(a::getString) } })
+        assertEquals("both are asked for", setOf(door, temp), watched.toSet())
+        layout(view)
+        assertTrue("${texts(view)}", temp in texts(view))
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState(temp, "21.3", mapOf("friendly_name" to "Office Temperature", "device_class" to "temperature")))
+        idle()
+        layout(view)
+        assertTrue("${texts(view)}", "Office Temperature" in texts(view) && temp !in texts(view))
+    }
+
+    @Test
+    fun filtersThatLeaveNothingToQueryStillAskForThePickedTargets() {
+        panel("/history?entity_id=$door%2C$temp&$range", types = listOf("light"))
+        assertTrue("nothing is queried", subs.isEmpty())
+        assertEquals(setOf(door, temp), watched.toSet())
+    }
+
     private fun awaitThat(what: String, there: () -> Boolean) {
         repeat(1_000) {
             idle()

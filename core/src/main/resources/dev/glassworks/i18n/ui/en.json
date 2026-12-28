@@ -2,7 +2,7 @@
   "ui.slider": "Slider",
   "ui.halo.tab": "Now playing: {title}. Open the controls",
   "ui.halo.controls_for": "Controls for {title}",
-  "ui.halo.pull_up": "Pull up for controls",
+  "ui.halo.hide": "Hide for now",
   "ui.halo.pause_and_skip": "Pause and skip from {source}",
   "ui.halo.to_pause": "To pause it, use {source}.",
   "ui.halo.to_play": "To play it, use {source}.",

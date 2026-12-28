@@ -424,7 +424,7 @@ class EntitiesCardView(
             return { s ->
                 val wanted = EntityRowSupport.nestedGroupIds(ctx.store, s)
                 for (old in watched.toList()) if (old !in wanted) { watched -= old; handles.remove(old)?.let { runCatching { it() } } }
-                for (gid in wanted) { watched += gid; sub(gid) }
+                for (gid in wanted) { if (watched.add(gid)) ctx.watchEntity(gid); sub(gid) } // no config names it: HA is asked now
             }
         }
 

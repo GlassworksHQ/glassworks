@@ -240,7 +240,7 @@ internal object SvgCheck {
                                     declarations(v, inline = true, isRoot = isRoot)?.let { throw Rejected(it) }
                                     if (clipped(v)) clipUses++
                                 }
-                                (an == "clip-path" || an == "mask") && "url(" in v -> clipUses++
+                                (an == "clip-path" || an == "mask") && v.contains("url(", ignoreCase = true) -> clipUses++
                             }
                             XLINK_NS -> {
                                 if (an != "href") throw Rejected("an attribute in another namespace")
@@ -322,18 +322,18 @@ internal object SvgCheck {
 
     /** Whether a `url(…)` in [value] (unquoted, or in single or double quotes) names anything but `#…` or `data:`. */
     private fun external(value: String): Boolean {
-        var i = value.indexOf("url(")
+        var i = value.indexOf("url(", ignoreCase = true)
         while (i >= 0) {
             var j = i + 4
             while (j < value.length && (value[j].isWhitespace() || value[j] == '"' || value[j] == '\'')) j++
             if (!value.startsWith("#", j) && !value.startsWith("data:", j, ignoreCase = true)) return true
-            i = value.indexOf("url(", j)
+            i = value.indexOf("url(", j, ignoreCase = true)
         }
         return false
     }
 
     /** Whether an inline [style] sets a clip path or a mask. */
-    private fun clipped(style: String): Boolean = declarationNames(style).any { (n, v) -> (n == "clip-path" || n == "mask") && "url(" in v }
+    private fun clipped(style: String): Boolean = declarationNames(style).any { (n, v) -> (n == "clip-path" || n == "mask") && v.contains("url(", ignoreCase = true) }
 
     /** [css]'s declarations, name (lowercase) and value, split at `;`, `{` and `}` in one pass. */
     private fun declarationNames(css: String): Sequence<Pair<String, String>> = sequence {
@@ -361,7 +361,7 @@ internal object SvgCheck {
                 name == "filter" -> if (value != "none") return "a filter"
                 name.startsWith("animation") -> return "animation"
                 name == "letter-spacing" || name == "word-spacing" -> return "letter or word spacing"
-                !inline && (name == "clip-path" || name == "mask") && "url(" in value -> return "clip paths or masks set in CSS"
+                !inline && (name == "clip-path" || name == "mask") && value.contains("url(", ignoreCase = true) -> return "clip paths or masks set in CSS"
             }
             if (external(value)) return "an external reference"
         }

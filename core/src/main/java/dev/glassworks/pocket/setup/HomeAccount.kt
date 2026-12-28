@@ -152,9 +152,9 @@ internal class HomeLook(val primary: Int, val accent: Int, val page: Int, val ca
             )
         }
 
-        private val VAR = Regex("""var\(\s*--([\w-]+)\s*(?:,.*)?\)""")
+        private val VAR = Regex("""var\(\s*--([\w-]+)\s*(?:,.*)?\)""", RegexOption.IGNORE_CASE)
         private val HEX = Regex("#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
-        private val RGB = Regex("""rgba?\((\d+),(\d+),(\d+)[^)]*\)""")
+        private val RGB = Regex("""rgba?\((\d+),(\d+),(\d+)[^)]*\)""", RegexOption.IGNORE_CASE)
 
         /** A plain color, opaque; null for a gradient, a picture or anything else. */
         internal fun parse(css: String): Int? {
