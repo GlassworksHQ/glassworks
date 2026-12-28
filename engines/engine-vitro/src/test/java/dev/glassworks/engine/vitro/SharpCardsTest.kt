@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MdImageSpan
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.MdImageView
 import dev.glassworks.engine.vitro.cards.MdPicture
 import dev.glassworks.engine.vitro.cards.MdSheet
@@ -275,6 +277,20 @@ class SharpCardsTest {
         assertTrue("inline img decoded sharp (${wideSpan.picture.bitmap!!.width})", wideSpan.picture.bitmap!!.width >= 1200)
         assertEquals(24, tinySpan.picture.bitmap!!.width)
         assertTrue("counted in BigPictures", ctxInline.session.bigPictures(activity).used > 0L)
+
+        // To-do descriptions use the same loader and grow the row once the natural dimensions arrive.
+        val items = EntityStore().apply { putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to 4))) }
+        val ctx = makeCtx(srv.address.port, items)
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores"}""")))
+        todo.setItemsForTest(listOf(TodoItem("a", "Logo", false, description = "![brand](/local/md-inline.jpg)")))
+        attach(todo, 324)
+        val image = allViews(todo).filterIsInstance<TextView>().flatMap { tv ->
+            (tv.text as? Spanned)?.getSpans(0, tv.text.length, MdImageSpan::class.java)?.toList().orEmpty()
+        }.single()
+        drainMain { image.picture.bitmap != null && image.h > 0 }
+        assertTrue("image fits the column", image.w in 100 until 324)
+        assertTrue("to-do shares the page budget", ctx.session.bigPictures(activity).used > 0L)
+        assertTrue("row grows for the image", todo.measuredHeight > image.h + 80)
 
         // 3. Recycled-bitmap guards on MdPicture, MdImageView, and MdImageSpan.
         val dead = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { recycle() }
