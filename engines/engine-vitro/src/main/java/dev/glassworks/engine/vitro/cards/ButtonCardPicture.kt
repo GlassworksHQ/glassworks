@@ -108,7 +108,9 @@ internal object ButtonCardPicture {
         }).toInt()
         val at = when (size) {
             Size.Cover, Size.Contain -> box(w, h, size == Size.Cover, most)
-            Size.Auto -> box(most, most, true, most)
+            // Start with the full-color sample. SizedPicture promotes it only if the
+            // intrinsic size needs more pixels than the ordinary copy can provide.
+            Size.Auto -> PictureBox(most, most, true, most, small = true, maxPixels = BigPictures.MAX_CARD_PIXELS)
             is Size.Explicit -> {
                 val x = size.width?.pixels(w)
                 val y = size.height?.pixels(h)
@@ -157,7 +159,9 @@ internal object ButtonCardPicture {
 
     /** Put the picture between the surface fill and border. Keep the old picture until a changed URL answers. */
     class Behind(private val card: CardSurface, private val ctx: VitroCardContext, private val restyle: () -> Unit) {
+        var wanted: ViewImageBackground? = null
         private var style: ViewImageBackground? = null
+        private var borders: IntArray? = null
         private var bitmap: Bitmap? = null
         private var plain: Drawable? = null
         private var isOn = false
@@ -169,12 +173,14 @@ internal object ButtonCardPicture {
             }
         }
 
-        fun want(next: ViewImageBackground?) {
+        private fun update(next: ViewImageBackground?, sides: IntArray) {
+            val borderChanged = !sides.contentEquals(borders)
+            borders = sides
             val old = style
             style = next
             if (next?.image == old?.image) {
                 if (shown?.image == next?.image) shown = next
-                if (next?.size != old?.size) load.resizedBox()
+                if (borderChanged || next?.size != old?.size) load.resizedBox()
             } else if (next == null) {
                 load.clear()
                 shown = null
@@ -195,6 +201,11 @@ internal object ButtonCardPicture {
         }
 
         fun putOn() {
+            if (wanted == null && style == null) return
+            // The style can change the border without changing the card's outer bounds.
+            // Read it here, after applyStyleCss, even if the URL stayed the same.
+            val sides = card.drawnBorderSides
+            update(wanted, sides)
             val style = shown ?: return
             val bitmap = bitmap ?: return
             if (card.seamless) return
@@ -202,7 +213,6 @@ internal object ButtonCardPicture {
             isOn = true
             val mod = card.activeCardMod
             val theme = card.cardTheme
-            val sides = card.drawnBorderSides
             val clear = mod.copy(backgroundColor = Color.TRANSPARENT, backgroundGradient = null, backgroundLayers = null)
             val insets = card.borderSurface?.insetShadows
             val bordered = if (sides.none { it > 0 }) null

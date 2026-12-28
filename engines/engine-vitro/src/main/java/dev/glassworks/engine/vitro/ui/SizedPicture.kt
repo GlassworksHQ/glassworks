@@ -526,7 +526,9 @@ internal class SizedPicture(
     private fun wants(): Boolean {
         if (natural == null || shown == 0 || isCamera(url ?: return false)) return false
         val at = box() ?: return false
-        return wantsSize(at) || (!at.small && wantsColor() && canTakeFull(at))
+        // A read before layout can have the right dimensions but only 16-bit color.
+        // A small box gets full color from ImageBody without a page reservation.
+        return wantsSize(at) || (wantsColor() && (at.small || canTakeFull(at)))
     }
 
     /** Reads it at its size now, what's shown staying until it's there. */
@@ -546,7 +548,7 @@ internal class SizedPicture(
         val needsSize = wantsSize(at)
         val token = if (at.small) 0 else reserveFull(at)
         val full = token != 0
-        if (!needsSize && !full) {
+        if (!needsSize && !full && !at.small) {
             pictures.await(this)
             return
         }
