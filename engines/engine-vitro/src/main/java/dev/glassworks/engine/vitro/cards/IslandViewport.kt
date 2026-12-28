@@ -187,12 +187,15 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
             val parent = child.parent as? ViewGroup ?: return true
             x += child.x - parent.scrollX
             y += child.y - parent.scrollY
-            if (parent.clipChildren && parent.width > 0 && parent.height > 0) {
+            if ((parent.clipChildren || parent is SwipeCardView) && parent.width > 0 && parent.height > 0) {
                 // Adjacent slides rest flush against the viewport. A margin there would keep both
                 // neighbours running forever. Their first movement wakes the incoming page.
-                val horizontal = if (parent is SwipeCardView) 0f else margin
-                if (x + card.width <= -horizontal || x >= parent.width + horizontal ||
-                    y + card.height <= -margin || y >= parent.height + margin) return false
+                val outX = if (parent is SwipeCardView) {
+                    !parent.overlapsViewportX(x, x + card.width)
+                } else {
+                    x + card.width <= -margin || x >= parent.width + margin
+                }
+                if (outX || y + card.height <= -margin || y >= parent.height + margin) return false
             }
             child = parent
         }
