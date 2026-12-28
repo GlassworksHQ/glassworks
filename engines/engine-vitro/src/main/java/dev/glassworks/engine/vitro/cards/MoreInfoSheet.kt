@@ -630,7 +630,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun scheduleFontRebuild() {
         if (dismissed || entityId == null || panel.fullscreen) return
         ctx.main.removeCallbacks(fontRebuildTask)
-        ctx.main.postDelayed(fontRebuildTask, FONT_REBUILD_BATCH_MS)
+        ctx.main.postDelayed(fontRebuildTask, MORE_INFO_FONT_REBUILD_BATCH_MS)
     }
 
     private fun runFontRebuild() {
@@ -1533,8 +1533,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val COMPACT_HEIGHT_DP = 580
         const val BUTTON_SURFACE = 0x14888888
         const val CROSS_FADE_MS = 150L
-        /** Coalesces rapid font arrivals (e.g. Google Fonts subsets) into a single More Info refresh. */
-        const val FONT_REBUILD_BATCH_MS = 50L
         const val ENTER_SCALE = 0.94f
 
         /** The bottom sheet's start offset before its real height is known, and its least exit travel. */

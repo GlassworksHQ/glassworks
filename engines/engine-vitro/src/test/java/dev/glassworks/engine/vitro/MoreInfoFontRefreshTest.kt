@@ -22,7 +22,9 @@ import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
+import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoDetails
+import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoDetailsView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -70,7 +72,7 @@ class MoreInfoFontRefreshTest {
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun flushBatch() {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MoreInfoSheet.FONT_REBUILD_BATCH_MS + 10L))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS + 10L))
     }
 
     private fun layoutSheet(sheet: MoreInfoSheet, w: Int = 600, h: Int = 500) {
@@ -208,7 +210,7 @@ class MoreInfoFontRefreshTest {
         try {
             val sheet = MoreInfoSheet(testContext(activity, store = store)) {}
             activity.setContentView(sheet)
-            sheet.showDetails("light.det")
+            sheet.show("light.det", details = true)
             val detailsBefore = all(sheet).filterIsInstance<MoreInfoDetailsView>().single()
             detailsBefore.toggleYaml()
             assertTrue(detailsBefore.showingYaml)

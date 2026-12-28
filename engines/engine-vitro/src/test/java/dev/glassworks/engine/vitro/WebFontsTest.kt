@@ -17,8 +17,8 @@ import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MdStyle
-import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.FontValidators
 import dev.glassworks.engine.vitro.fonts.Sfnt
@@ -1627,7 +1627,7 @@ class WebFontsTest {
         val titleBefore = sheetTexts(sheet).first { it.text.toString() == "Desk Lamp" }.typeface
         val stateBefore = sheetTexts(sheet).first { it.text.toString() == "On" }.typeface
         drain()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MoreInfoSheet.FONT_REBUILD_BATCH_MS))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS))
         assertSame("sheet stays open in place", sheet, view.openSheet)
         val expected20 = VitroFonts.typeface(activity, 500, 20f, fontFamily = "Pacifico")
         val expectedBody = VitroFonts.typeface(activity, 400, 36f, fontFamily = "Pacifico")
@@ -1658,7 +1658,7 @@ class WebFontsTest {
         val detailsSheet = requireNotNull(view.openSheet)
         val detailsBefore = sheetTexts(detailsSheet).first { it.text.toString() == "light.desk" }.typeface
         drain()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MoreInfoSheet.FONT_REBUILD_BATCH_MS))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS))
         assertSame("details sheet stays open in place", detailsSheet, view.openSheet)
         val expectedComic = VitroFonts.typeface(activity, 400, 14f, fontFamily = "ComicNeue")
         assertNotEquals(detailsBefore, expectedComic)

@@ -33,6 +33,9 @@ internal class MoreInfoChild(
     val rebuild: (() -> Unit)? = null,
 )
 
+/** Coalesces rapid font arrivals (e.g. Google Fonts subsets) into a single More Info refresh (#3493). */
+internal const val MORE_INFO_FONT_REBUILD_BATCH_MS = 50L
+
 /** Refreshes web fonts on all [TextView]s inside [root] in place without tearing down streams, history or controls (#3493). */
 internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     fun walk(v: View) {
