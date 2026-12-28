@@ -10,17 +10,21 @@ import { isMagiskPatched } from '@glassworks/bootpatch';
 import { Fastboot } from '@glassworks/fastboot';
 import { Assets, type FrameUsb, type InstallerLink } from '@glassworks/kiln-core';
 import {
+  BOOT_A_LBA,
   DTBO_A_LBA,
-  LOAD_ADDRS,
   UBOOT_ENV_LBA,
   UBOOT_ENV_SECTORS,
   UBOOT_ENV_SIZE,
   VBMETA_A_LBA,
-  buildBootargsChunks,
+  parseBootHeader,
   parseMdHexDump,
+  parseMmcPartStartLba,
   parseVbmetaInfo,
+  planConcatenatedRamdiskBoot,
+  type BootHeaderInfo,
   type VbmetaInfo,
 } from './layout';
+import { buildMirror11RamHelperArchive } from './ramhelper';
 import { parseMmcPartNames, type Mirror11Loader } from './recipe';
 
 // Minimal WebSerial ambient types (Chrome/Edge desktop) so tsconfig needs no extra @types package.
@@ -66,6 +70,8 @@ export class WebSerialUbootLoader implements Mirror11Loader {
   private rxBuf = '';
   private reading = false;
   private cachedVbmeta: VbmetaInfo | null = null;
+  private cachedBootHeader: BootHeaderInfo | null = null;
+  private cachedLbas: { bootA: number; dtboA: number; vbmetaA: number } | null = null;
 
   constructor(private readonly port: SerialPortLike) {}
 
@@ -173,35 +179,61 @@ export class WebSerialUbootLoader implements Mirror11Loader {
     await this.ensurePrompt();
     await this.cmd('mmc dev 2');
     const partOut = await this.cmd('mmc part');
+    const bootALba = parseMmcPartStartLba(partOut, 'boot_a') ?? BOOT_A_LBA;
+    const dtboALba = parseMmcPartStartLba(partOut, 'dtbo_a') ?? DTBO_A_LBA;
+    const vbmetaALba = parseMmcPartStartLba(partOut, 'vbmeta_a') ?? VBMETA_A_LBA;
+    this.cachedLbas = { bootA: bootALba, dtboA: dtboALba, vbmetaA: vbmetaALba };
+
     await this.cmd(`mmc read 0x45001000 0x${UBOOT_ENV_LBA.toString(16)} ${UBOOT_ENV_SECTORS}`);
     const envHex = await this.cmd('md.b 0x45001000 0x40');
-    await this.cmd(`mmc read 0x45002000 0x${VBMETA_A_LBA.toString(16)} 8`);
+    await this.cmd(`mmc read 0x45002000 0x${vbmetaALba.toString(16)} 8`);
     const vbOut = await this.cmd('md.b 0x45002000 0x1000', 30_000);
     const vbBytes = parseMdHexDump(vbOut, '45002000');
     this.cachedVbmeta = await parseVbmetaInfo(vbBytes);
     this.log(`vbmeta_a AVB0 verified in memory (${this.cachedVbmeta.size} bytes)`);
+
+    await this.cmd(`mmc read 0x45003000 0x${bootALba.toString(16)} 1`);
+    const bootHdrOut = await this.cmd('md.b 0x45003000 0x40');
+    const bootHdrBytes = parseMdHexDump(bootHdrOut, '45003000');
+    this.cachedBootHeader = parseBootHeader(bootHdrBytes);
+    this.log(
+      `boot_a header v${this.cachedBootHeader.headerVersion} verified ` +
+      `(kernel ${this.cachedBootHeader.kernelSize} B, ramdisk ${this.cachedBootHeader.ramdiskSize} B, page ${this.cachedBootHeader.pageSize} B)`,
+    );
+
     return { partitions: parseMmcPartNames(partOut), envHex };
   }
 
   async bootRamHelper(
     onProgress: (x: number) => void,
-    ramdisk?: Uint8Array,
+    magiskApk?: Uint8Array,
     ask?: <T>(kind: 'fastboot' | 'adb' | 'connect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>,
   ): Promise<void> {
     try {
-      if (!ramdisk?.byteLength) {
-        // Load locally staged RAM helper through kiln-core Assets (progress-renewed stall watchdog + SHA-256 check).
-        const assets = new Assets<'mirror11-ram-helper'>('/assets/');
-        if (await assets.has('mirror11-ram-helper')) {
-          ramdisk = await assets.get('mirror11-ram-helper');
+      if (!magiskApk?.byteLength) {
+        const assets = new Assets<'magisk'>('/assets/');
+        if (await assets.has('magisk')) {
+          magiskApk = await assets.get('magisk');
         }
       }
-      if (!ramdisk?.byteLength) {
-        throw new Error('Mirror 1.1 RAM helper ("mirror11-ram-helper") is not present in /assets/manifest.json on this Kiln instance yet.');
+      if (!magiskApk?.byteLength) {
+        throw new Error('Magisk APK ("magisk") is missing from /assets/manifest.json.');
       }
       if (!this.cachedVbmeta) throw new Error('vbmeta_a was not read during checkChip');
+      if (!this.cachedBootHeader) throw new Error('boot_a header was not read during checkChip');
 
-      onProgress(0.1);
+      onProgress(0.05);
+      this.log('Building RAM-only Magisk helper overlay archive in memory (zero stock bytes shipped)…');
+      const overlayArchive = await buildMirror11RamHelperArchive(magiskApk);
+      const plan = planConcatenatedRamdiskBoot({
+        bootHeader: this.cachedBootHeader,
+        vbmeta: this.cachedVbmeta,
+        overlayBytes: overlayArchive.byteLength,
+        bootALba: this.cachedLbas?.bootA,
+        dtboALba: this.cachedLbas?.dtboA,
+      });
+
+      onProgress(0.15);
       this.log('Entering U-Boot fastboot usb 0 (RAM staging only)…');
       await this.cmd('fastboot usb 0', 3000, '');
       await sleep(800);
@@ -218,34 +250,25 @@ export class WebSerialUbootLoader implements Mirror11Loader {
       }
 
       onProgress(0.35);
-      this.log(`Staging RAM-only backup helper (${ramdisk.byteLength} bytes) to 0x44800000…`);
+      this.log(`Staging RAM-only Magisk overlay archive (${overlayArchive.byteLength} bytes) to 0x44800000…`);
       try {
-        await fb.download(ramdisk, (done, total) => onProgress(0.35 + 0.35 * (done / Math.max(1, total))));
+        await fb.download(overlayArchive, (done, total) => onProgress(0.35 + 0.35 * (done / Math.max(1, total))));
       } finally {
         try { await fb.close(); } catch {}
       }
 
       onProgress(0.75);
-      this.log('Loading stock kernel + dtbo_a into RAM and booting RAM helper via booti…');
-      const chunks = buildBootargsChunks({
-        vbmeta: this.cachedVbmeta,
-        cma: 'cma=256M@0x400M-0xb80M',
-        extra: 'ramdisk_size=786432',
-      });
-      await this.cmd('\x03', 10_000);
-      await this.cmd('mmc dev 2');
-      await this.cmd(`mmc read 0x${LOAD_ADDRS.dtbo.toString(16)} 0x${DTBO_A_LBA.toString(16)} 0x80`);
-      await this.cmd(`fdt addr 0x${LOAD_ADDRS.fdt.toString(16)}`);
-      await this.cmd('fdt resize 0x4000');
-      for (const [k, v] of chunks) await this.cmd(`setenv ${k} "${v}"`);
-      await this.cmd('fdt set /chosen bootargs "$a1 $a2 $a3 $a4"');
-      await this.cmd(`mmc read 0x${LOAD_ADDRS.kernel.toString(16)} 0x8004 0xf300`, 30_000);
-      const hexLen = ramdisk.byteLength.toString(16);
-      await this.cmd(
-        `booti 0x${LOAD_ADDRS.kernel.toString(16)} 0x${LOAD_ADDRS.ramdisk.toString(16)}:0x${hexLen} 0x${LOAD_ADDRS.fdt.toString(16)}`,
-        5000,
-        '',
+      this.log(
+        `Loading stock kernel + boot_a ramdisk at 0x${plan.stockAddr.toString(16)} ` +
+        `(+${plan.padBytes} B NUL pad + ${overlayArchive.byteLength} B overlay) and booting via booti…`,
       );
+      await this.cmd('\x03', 10_000);
+      for (let i = 0; i < plan.commands.length; i++) {
+        const line = plan.commands[i]!;
+        const isBooti = i === plan.commands.length - 1;
+        const isMmcRead = line.startsWith('mmc read ');
+        await this.cmd(line, isBooti ? 5000 : isMmcRead ? 30_000 : 20_000, isBooti ? '' : 'u-boot=>');
+      }
       onProgress(1);
       this.log('RAM-only helper booting (~50 s); waiting for WebUSB ADB…');
     } finally {

@@ -236,7 +236,14 @@ export function blankUbootEnv(size = UBOOT_ENV_SIZE): Uint8Array {
 }
 
 /** Reads kernel/ramdisk sizes and page size from an Android boot image header (v0/v1/v2). */
-export function parseBootHeader(boot: Uint8Array): { kernelSize: number; ramdiskSize: number; pageSize: number; headerVersion: number } {
+export interface BootHeaderInfo {
+  kernelSize: number;
+  ramdiskSize: number;
+  pageSize: number;
+  headerVersion: number;
+}
+
+export function parseBootHeader(boot: Uint8Array): BootHeaderInfo {
   if (boot.byteLength < 64) throw new Error('boot image too small for Android boot header');
   const magic = new TextDecoder().decode(boot.subarray(0, 8));
   if (magic !== 'ANDROID!') throw new Error(`unexpected boot image magic "${magic}"`);
@@ -247,4 +254,151 @@ export function parseBootHeader(boot: Uint8Array): { kernelSize: number; ramdisk
   const headerVersion = view.getUint32(40, true);
   if (!pageSize || pageSize % 512 !== 0) throw new Error(`unexpected boot page size ${pageSize}`);
   return { kernelSize, ramdiskSize, pageSize, headerVersion };
+}
+
+/** Extracts a partition's hex start LBA from U-Boot `mmc part` output (e.g. `3  0x00008000  0x00027fff  "boot_a"`). */
+export function parseMmcPartStartLba(output: string, name: string): number | null {
+  for (const line of output.split(/\r?\n/)) {
+    const m = /^\s*\d+\s+0x([0-9a-f]+)\s+0x[0-9a-f]+\s+"([^"]+)"/i.exec(line);
+    if (m && m[2] === name) {
+      const lba = Number.parseInt(m[1]!, 16);
+      if (Number.isSafeInteger(lba) && lba > 0) return lba;
+    }
+  }
+  return null;
+}
+
+/** Upper bound reserved for dtbo_a + resized FDT (0x43000000..0x430fffff = 1 MiB safety window). */
+const DTBO_SAFE_END = 0x43100000;
+/** Overflow relocation base (24 MiB above 0x44800000) if a stock ramdisk ever exceeds 22 MiB. */
+const RAMDISK_RELOC_ADDR = 0x46000000;
+/** Upper DRAM bound safely below ramoops@0xb7f00000 and fastboot's 400 MiB download window. */
+const DRAM_SAFE_END = 0x5d800000;
+
+export interface ConcatenatedRamdiskBootPlan {
+  kernelLba: number;
+  kernelSectors: number;
+  ramdiskLba: number;
+  ramdiskSectors: number;
+  /** RAM address where stock boot_a ramdisk is loaded via `mmc read`. */
+  stockAddr: number;
+  /** 4 KiB-aligned span reserved for stock ramdisk (stockAddr + stockSpan = start of overlay). */
+  stockSpan: number;
+  /** NUL padding bytes zeroed between [stockAddr + ramdiskSize, stockAddr + stockSpan). */
+  padBytes: number;
+  /** True only when stock ramdisk is too large to sit between DTBO_SAFE_END and 0x44800000. */
+  relocateOverlay: boolean;
+  /** Combined initramfs address and length passed to `booti`. */
+  initrdAddr: number;
+  initrdLen: number;
+  /** Exact U-Boot commands to load dtbo_a, set bootargs, load kernel + concatenated initramfs, and run booti. */
+  commands: string[];
+}
+
+/**
+ * Computes exact, overlap-checked U-Boot `mmc read` / `mw.b` / `booti` commands that concatenate:
+ *   1. This Mirror's own stock `boot_a` gzip ramdisk (read-only from eMMC)
+ *   2. Explicit NUL padding (`0x00`, skipped by Linux `init/initramfs.c:unpack_to_rootfs`)
+ *   3. Kiln's browser-built Magisk + RAM helper overlay gzip cpio staged at `0x44800000` via Fastboot
+ *
+ * Uses dynamic `kernelSize`, `ramdiskSize`, `pageSize` read from `boot_a`'s header on the device.
+ */
+export function planConcatenatedRamdiskBoot(o: {
+  bootHeader: BootHeaderInfo;
+  vbmeta: VbmetaInfo;
+  overlayBytes: number;
+  bootALba?: number;
+  dtboALba?: number;
+  cma?: string;
+  extraBootargs?: string;
+}): ConcatenatedRamdiskBootPlan {
+  const { kernelSize, ramdiskSize, pageSize } = o.bootHeader;
+  const bootALba = o.bootALba ?? BOOT_A_LBA;
+  const dtboALba = o.dtboALba ?? DTBO_A_LBA;
+  if (!Number.isSafeInteger(kernelSize) || kernelSize <= 0) {
+    throw new Error(`Invalid boot_a kernelSize: ${kernelSize}`);
+  }
+  if (!Number.isSafeInteger(ramdiskSize) || ramdiskSize <= 0) {
+    throw new Error(`Invalid boot_a ramdiskSize: ${ramdiskSize}`);
+  }
+  if (!Number.isSafeInteger(o.overlayBytes) || o.overlayBytes <= 0) {
+    throw new Error(`Invalid RAM helper overlay size: ${o.overlayBytes}`);
+  }
+
+  const headerSectors = pageSize / 512;
+  const kernelLba = bootALba + headerSectors;
+  const kernelSectors = Math.ceil(kernelSize / 512);
+  const kernelEnd = LOAD_ADDRS.kernel + kernelSectors * 512;
+  if (kernelEnd > LOAD_ADDRS.dtbo) {
+    throw new Error(
+      `boot_a kernel (${kernelSize} bytes) would overlap dtbo_a at 0x${LOAD_ADDRS.dtbo.toString(16)}`,
+    );
+  }
+
+  const kernelPages = Math.ceil(kernelSize / pageSize);
+  const ramdiskLba = bootALba + ((1 + kernelPages) * pageSize) / 512;
+  const ramdiskSectors = Math.ceil(ramdiskSize / 512);
+  // Align to 4 KiB (both page-aligned and 512-byte MMC sector-aligned); Linux unpack_to_rootfs skips NUL padding.
+  const stockSpan = Math.ceil(ramdiskSize / 4096) * 4096;
+  const padBytes = stockSpan - ramdiskSize;
+
+  let stockAddr = LOAD_ADDRS.ramdisk - stockSpan;
+  let relocateOverlay = false;
+  if (stockAddr < DTBO_SAFE_END) {
+    if (LOAD_ADDRS.ramdisk + o.overlayBytes > RAMDISK_RELOC_ADDR) {
+      throw new Error(`RAM helper overlay (${o.overlayBytes} bytes) exceeds relocation buffer`);
+    }
+    stockAddr = RAMDISK_RELOC_ADDR;
+    relocateOverlay = true;
+  }
+
+  const initrdAddr = stockAddr;
+  const initrdLen = stockSpan + o.overlayBytes;
+  if (initrdAddr + initrdLen > DRAM_SAFE_END) {
+    throw new Error(`Combined initramfs (${initrdLen} bytes at 0x${initrdAddr.toString(16)}) exceeds safe DRAM window`);
+  }
+
+  const chunks = buildBootargsChunks({
+    vbmeta: o.vbmeta,
+    cma: o.cma ?? 'cma=256M@0x400M-0xb80M',
+    extra: o.extraBootargs ?? 'ramdisk_size=786432',
+  });
+
+  const commands: string[] = [
+    'mmc dev 2',
+    `mmc read 0x${LOAD_ADDRS.dtbo.toString(16)} 0x${dtboALba.toString(16)} 0x80`,
+    `fdt addr 0x${LOAD_ADDRS.fdt.toString(16)}`,
+    'fdt resize 0x4000',
+    ...chunks.map(([k, v]) => `setenv ${k} "${v}"`),
+    'fdt set /chosen bootargs "$a1 $a2 $a3 $a4"',
+    `mmc read 0x${LOAD_ADDRS.kernel.toString(16)} 0x${kernelLba.toString(16)} 0x${kernelSectors.toString(16)}`,
+    `mmc read 0x${stockAddr.toString(16)} 0x${ramdiskLba.toString(16)} 0x${ramdiskSectors.toString(16)}`,
+  ];
+  if (padBytes > 0) {
+    const padAddr = stockAddr + ramdiskSize;
+    commands.push(`mw.b 0x${padAddr.toString(16)} 0 0x${padBytes.toString(16)}`);
+  }
+  if (relocateOverlay) {
+    const overlayDst = stockAddr + stockSpan;
+    commands.push(
+      `cp.b 0x${LOAD_ADDRS.ramdisk.toString(16)} 0x${overlayDst.toString(16)} 0x${o.overlayBytes.toString(16)}`,
+    );
+  }
+  commands.push(
+    `booti 0x${LOAD_ADDRS.kernel.toString(16)} 0x${initrdAddr.toString(16)}:0x${initrdLen.toString(16)} 0x${LOAD_ADDRS.fdt.toString(16)}`,
+  );
+
+  return {
+    kernelLba,
+    kernelSectors,
+    ramdiskLba,
+    ramdiskSectors,
+    stockAddr,
+    stockSpan,
+    padBytes,
+    relocateOverlay,
+    initrdAddr,
+    initrdLen,
+    commands,
+  };
 }
