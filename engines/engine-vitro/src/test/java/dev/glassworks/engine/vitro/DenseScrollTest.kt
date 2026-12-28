@@ -162,6 +162,47 @@ class DenseScrollTest {
         assertFalse(section.cull!!.allSkipped)
     }
 
+    @Test fun appendedCardsFarBelowSkipTheirFirstDrawButJumpTargetsDrawAtOnce() {
+        val scroller = ViewportCull.Scroller(activity)
+        val owner = ViewportCull(scroller)
+        scroller.cull = owner
+        scroller.setOnScrollChangeListener { _, _, _, _, _ -> owner.onScrolled() }
+        scroller.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> owner.onLayout() }
+        val column = CardColumn(activity, 0, 0)
+        scroller.addView(column)
+        activity.setContentView(scroller, FrameLayout.LayoutParams(320, 256))
+        repeat(6) { column.addView(Card(), 320, 64) }
+        ShadowLooper.idleMainLooper()
+        fun layoutNow() {
+            scroller.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(256, View.MeasureSpec.EXACTLY))
+            scroller.layout(0, 0, 320, 256)
+        }
+        repeat(30) { column.addView(Card(), 320, 64) }
+        val far = column.getChildAt(35)
+        val live = TextureView(activity)
+        column.addView(live, 320, 64)
+        layoutNow()
+        assertTrue("before the posted update", owner.skips(far))
+        assertFalse("keep the first fling warm", owner.skips(column.getChildAt(7)))
+        assertFalse(owner.skips(live))
+        // Focus navigation can ask for a child rectangle before the posted pass, too.
+        far.requestRectangleOnScreen(android.graphics.Rect(0, 0, far.width, far.height), true)
+        assertTrue(scroller.scrollY > 0)
+        assertFalse(owner.skips(far))
+        for (y in listOf(2100, 0, 1024, 320, 2048, 0)) {
+            scroller.scrollTo(0, y)
+            for (i in 0 until column.childCount) {
+                val card = column.getChildAt(i)
+                if (card.bottom > y && card.top < y + 256) assertFalse("jump to $y, card $i", owner.skips(card))
+            }
+        }
+        assertTrue(owner.skips(far))
+        repeat(34) { column.getChildAt(it).visibility = View.GONE }
+        layoutNow()
+        assertFalse("moved into view by layout", owner.skips(far))
+    }
+
     @Test fun aRemovedMasonryCardCanBeUsedOutsideItsColumn() {
         val column = CardColumn(activity, 0, 0)
         val card = Card()

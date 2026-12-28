@@ -64,6 +64,12 @@ internal class ViewportCull(private val scroll: ScrollView) {
      */
     internal class Scroller(context: android.content.Context) : ReachingScrollView(context) {
         var cull: ViewportCull? = null
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // An idle view can be laid out while GONE. Its preparer handles culling on completion.
+            if (isShown) cull?.beforeDraw()
+        }
     }
 
     /** Null until the child first leaves the band. KEEP means a camera, island or surface must always draw. */
@@ -71,7 +77,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
     private var columns: List<Column>? = null
 
-    private val updateTask = Runnable { update() }
+    private val updateTask = Runnable { updatePosted = false; update() }
     private var updatePosted = false
 
     /** Whether the column leaves [child] out of its drawing. */
@@ -91,8 +97,19 @@ internal class ViewportCull(private val scroll: ScrollView) {
         scroll.post(updateTask)
     }
 
-    fun update() {
-        updatePosted = false
+    /**
+     * A batch landed. The scroller has placed all its children and restored its scroll position.
+     * Keep an extra screen ready for the first fling (#4651), but don't record the whole page
+     * while waiting for the posted update. Cards moved into view must also wake up in this frame.
+     */
+    private fun beforeDraw() {
+        columns = null
+        update(warm = true)
+    }
+
+    fun update() = update(warm = false)
+
+    private fun update(warm: Boolean) {
         val content = scroll.getChildAt(0) ?: return
         val h = scroll.height
         if (h <= 0 || !scroll.isAttachedToWindow) return
@@ -105,7 +122,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
             for (i in found.indices) {
                 val col = found[i]
                 val y = offsetIn(col.view, content)
-                if (y != DETACHED) col.update(top - y, bandHeight)
+                if (y != DETACHED) col.update(top - y, bandHeight, if (warm) h else 0)
             }
         } finally {
             android.os.Trace.endSection()
@@ -140,8 +157,8 @@ internal class ViewportCull(private val scroll: ScrollView) {
             onLayout()
         }
 
-        fun update(top: Int, bandHeight: Int) {
-            if (height == bandHeight && top in first..last && !view.isLayoutRequested) return
+        fun update(top: Int, bandHeight: Int, extra: Int) {
+            if (extra == 0 && height == bandHeight && top in first..last && !view.isLayoutRequested) return
             height = bandHeight
             first = Int.MIN_VALUE
             last = Int.MAX_VALUE
@@ -149,8 +166,9 @@ internal class ViewportCull(private val scroll: ScrollView) {
             var all = true
             for (i in 0 until view.childCount) {
                 val child = view.getChildAt(i)
-                val outside = child.visibility != View.GONE && outside(child, top, bandHeight)
                 val before = child.getTag(R.id.vitro_cull_state) as? Drawing
+                val warm = if (before == Drawing.SKIP) 0 else extra
+                val outside = child.visibility != View.GONE && outside(child, top - warm, bandHeight + 2 * warm)
                 val after = when {
                     !outside -> if (before == Drawing.SKIP) Drawing.DRAW else before
                     before == Drawing.KEEP || (before == null && mustDraw(child)) -> Drawing.KEEP
@@ -164,6 +182,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
                 }
             }
             allSkipped = all && height != 0
+            if (extra != 0) height = 0 // The posted pass uses the normal band.
             if (changed) {
                 android.os.Trace.beginSection("Vitro cull column")
                 view.invalidate()
