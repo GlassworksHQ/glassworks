@@ -53,11 +53,11 @@ class SetupRestartRecreateTest {
         advance(500)
     }
 
-    /** What the setup screen says, nothing while it is hidden. One that was never built is hidden only where none is [expected]. */
-    private fun setupTexts(a: android.app.Activity, expected: Boolean = true): List<String> {
+    /** What the setup screen says, nothing while it is hidden. It has to be there. */
+    private fun setupTexts(a: android.app.Activity): List<String> {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
         val s = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SetupOverlay>().singleOrNull()
-            ?: if (expected) throw AssertionError("no setup screen in the activity") else return emptyList()
+            ?: throw AssertionError("no setup screen in the activity")
         return if (!s.isShowing) emptyList() else views(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
     }
 
@@ -227,8 +227,10 @@ class SetupRestartRecreateTest {
         saved.putInt("dev.glassworks.pid", android.os.Process.myPid() + 1)
         val restored = Robolectric.buildActivity(h.activity.javaClass).setup(saved)
         try {
-            h.advance(2_000)
-            val texts = setupTexts(restored.get(), expected = false)
+            // Set up as far as it knows: nothing to ask, until Home Assistant has had its time to say hello.
+            h.advance(125_000)
+            val texts = setupTexts(restored.get())
+            assertTrue("it asks for what is missing: $texts", texts.isNotEmpty())
             assertFalse("restored in another process: $texts", "Connecting to Home Assistant" in texts)
         } finally {
             restored.pause().stop().destroy()

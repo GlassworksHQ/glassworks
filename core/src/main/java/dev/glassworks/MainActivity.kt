@@ -452,7 +452,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.stayOn(NOT_READY, notReady)
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
         // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
-        val noTouchSetup = glassworks.frame.input == Input.NONE && setupShowing && !setupPreview
+        val noTouchSetup = input == Input.NONE && setupShowing && !setupPreview
         glassworks.screen.stayOn(SETUP_NO_TOUCH, noTouchSetup)
         // Someone past the PIN types on their phone, not here: the screen going off would lock Wi-Fi setup under them.
         glassworks.screen.stayOn(WIFI_SETUP, wifiSetupUnlocked && setupHotspotRuns())
@@ -557,6 +557,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             finish()
             return
         }
+        input = glassworks.frame.input
         val restarted = prefs.takeSetupUpAtRestart()
         if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")
         // Recreated (a new language, `set_locale`): the first activity read the restart's mark, so it carries on here.
@@ -967,7 +968,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The setup screen, built when the welcome, a handoff or a real step first needs it. */
     private fun setup(warmLamp: SetupLamp? = null): SetupOverlay = setupOverlay ?:
-        SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this), warmLamp).apply {
+        SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this), warmLamp, input).apply {
             onApprovalStep = { SetupSignals.screen(setupWindow, it) }
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
@@ -1051,9 +1052,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             dashboardDrawn = drawnSinceMoved,
             improv = ImprovController.setupFacts,
             installer = ImprovController.installerWifi,
-            input = glassworks.frame.input,
+            input = input,
             // Read only where it counts (a frame without touch, offline): the S1 makes no extra Wi-Fi calls.
-            joinExpected = !w.online && glassworks.frame.input == Input.NONE && OfflineText.expectsJoin(offlineFacts()),
+            joinExpected = !w.online && input == Input.NONE && OfflineText.expectsJoin(offlineFacts()),
             // The welcome doesn't wait for a network either, but never lifts the lock, as a panel that was never set up does.
             neverSetUp = neverSetUp() || (welcomeDue && !wifiSetupLocked()),
             wifiSetupLocked = wifiSetupLocked(),
@@ -1084,7 +1085,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     )
 
     /** Whether offline Wi-Fi setup stays behind the settings PIN on this panel. */
-    private fun wifiSetupPinLocked(): Boolean = glassworks.pinLock(this).locksWifiSetup(glassworks.frame.input)
+    private fun wifiSetupPinLocked(): Boolean = glassworks.pinLock(this).locksWifiSetup(input)
 
     /** Wi-Fi setup is behind the settings PIN now, and nobody past it has it open: it doesn't show, and nothing starts it. */
     private fun wifiSetupLocked(): Boolean = !wifiSetupUnlocked && wifiSetupPinLocked()
@@ -1618,7 +1619,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** A failed load without a network: "Connecting to Wi-Fi…" while a join is underway or expected. */
     private fun showOffline() {
         val t = OfflineText.decide(
-            offlineFacts(), ImprovController.BOOT_GRACE_MS, glassworks.frame.input, offlineHint(),
+            offlineFacts(), ImprovController.BOOT_GRACE_MS, input, offlineHint(),
             locked = wifiSetupLocked(),
         )
         offlineShown = true
@@ -2543,8 +2544,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     @Suppress("DEPRECATION") // getPackageInfo(String, PackageInfoFlags) is API 33; this one runs everywhere
     private val declaredPermissions by lazy { packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet() }
 
-    /** The screen takes a tap: read once, as the setup tick asks every couple of seconds. */
-    private val touchScreen by lazy { glassworks.frame.input == Input.TOUCH }
+    /**
+     * What this activity's screen takes, read once as it's made: the setup screen may be built much later, and a keyboard
+     * or a touchscreen plugged in meanwhile mustn't have it and the decisions about it disagree.
+     */
+    private var input = Input.TOUCH
+
+    /** The screen takes a tap. */
+    private val touchScreen get() = input == Input.TOUCH
 
     /** In front of the person: only then may Android's dialog show. */
     private var resumed = false

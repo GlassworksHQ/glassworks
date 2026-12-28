@@ -13,8 +13,8 @@ import android.widget.TextView
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.setup.SetupFlow
-import dev.glassworks.setup.SetupLamp
 import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.ui.SetupLight
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -28,8 +28,9 @@ import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
- * The setup screen is built when it's first needed. Each way to it runs twice in the real MainActivity: with the
- * screen already there from the start, and without. Every view that shows has to have the same place, size and text, and
+ * The setup screen is built when it's first needed. Each way to it runs twice in the real MainActivity: with the screen
+ * built and hidden in onCreate, where every start once built it, and without. For the first the panel still has its
+ * welcome to come: onCreate builds the screen for it, then sees that the panel is set up and drops the welcome. Every view that shows has to have the same place, size and text, and
  * the layers the same order. The S1 and the generic app each run these on their own panels.
  */
 abstract class SetupBuiltLatePins(private vararg val shapes: String, private val turns: Boolean = false) {
@@ -37,7 +38,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
     private val cm get() = app.getSystemService(ConnectivityManager::class.java)
 
     @Suppress("DEPRECATION")
-    private fun network(on: Boolean) = shadowOf(cm).run {
+    protected fun network(on: Boolean) = shadowOf(cm).run {
         clearAllNetworks()
         setActiveNetworkInfo(null)
         if (!on) return@run
@@ -59,7 +60,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
      * What a panel that's set up keeps after a start, to go back to before each run. The app marks the steps such a panel
      * needn't answer once in a process, so runs that only cleared the settings would differ.
      */
-    private fun settledPanel(): () -> Unit {
+    protected fun settledPanel(): () -> Unit {
         network(true)
         forgetEverything()
         GeckoPinHarness(prefs = ::setUp).close()
@@ -84,13 +85,8 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         p.haSeen = true
     }
 
-    private fun GeckoPinHarness.setupOrNull() = rootChildren().filterIsInstance<SetupOverlay>().singleOrNull()
+    protected fun GeckoPinHarness.setupOrNull() = rootChildren().filterIsInstance<SetupOverlay>().singleOrNull()
     private val GeckoPinHarness.up get() = setupOrNull()?.isShowing == true
-
-    private fun GeckoPinHarness.buildSetupNow() {
-        MainActivity::class.java.getDeclaredMethod("setup", SetupLamp::class.java).apply { isAccessible = true }.invoke(activity, null)
-        idle()
-    }
 
     private fun GeckoPinHarness.why() = "step ${setupOrNull()?.model?.step}, ${setupOrNull()?.let { s -> views(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text } .toList() }}, " +
         logs("Glassworks").filter { "etup" in it || "ign" in it }.takeLast(12)
@@ -109,6 +105,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         val root = setup.parent as View
         assertEquals("it fills the panel", Rect(0, 0, root.width, root.height), Rect(setup.left, setup.top, setup.right, setup.bottom))
         out += "awake ${SetupOverlay::class.java.getDeclaredField("screenOn").apply { isAccessible = true }.get(setup)}"
+        out += "light ${SetupLight.now}"
         assertTrue("laid out: root ${root.width}x${root.height}, window ${activity.window.decorView.width}x${activity.window.decorView.height}, ${why()}", setup.width > 0 && setup.height > 0)
         for (v in views(setup).filter { it.isShown }) {
             val at = IntArray(2).also(v::getLocationInWindow)
@@ -118,18 +115,20 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
     }
 
     /** Runs [way] with the screen there from the start and without; each look it takes has to match. */
-    private fun bothWays(online: Boolean = true, way: GeckoPinHarness.(look: () -> Unit) -> Unit) {
+    private fun bothWays(way: GeckoPinHarness.(look: () -> Unit) -> Unit) {
         RuntimeEnvironment.setQualifiers(shapes.first())
         val settled = settledPanel()
         for (shape in shapes) {
             val runs = listOf(true, false).map { early ->
                 RuntimeEnvironment.setQualifiers(shape)
                 settled()
-                network(online)
+                if (early) app.getSharedPreferences("setup", 0).edit().putBoolean("welcomed", false).commit()
+                network(true)
+                SetupLight.now = SetupLight.BRAND
                 val looks = mutableListOf<List<String>>()
                 GeckoPinHarness().use { h ->
-                    assertEquals("$shape, early $early: no screen at the start: ${h.why()}", null, h.setupOrNull())
-                    if (early) h.buildSetupNow()
+                    assertEquals("$shape: built in onCreate: ${h.why()}", early, h.setupOrNull() != null)
+                    assertFalse("$shape, early $early: nothing to ask at the start: ${h.why()}", h.up || h.setupOrNull()?.welcoming == true)
                     h.way { looks += h.looks() }
                 }
                 looks
@@ -140,7 +139,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         }
     }
 
-    private fun GeckoPinHarness.signedIn(yes: Boolean) {
+    protected fun GeckoPinHarness.signedIn(yes: Boolean) {
         if (yes) signIn(HOME) else GeckoPinHarness.haAuthPrefs()!!.auth = null
         @Suppress("UNCHECKED_CAST")
         val told = MainActivity::class.java.getDeclaredField("authListener").apply { isAccessible = true }.get(activity) as (Boolean) -> Unit
@@ -155,7 +154,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         send(connect("$HOME/lovelace/0"), JSONObject().put("type", "ready").put("why", "test"), replies = 0)
     }
 
-    private fun GeckoPinHarness.dashboard() {
+    protected fun GeckoPinHarness.dashboard() {
         signedIn(true)
         drawn()
         advance(3_000)
@@ -207,7 +206,10 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         signedIn(true)
         assertTrue("the sign-in brought it up: ${why()}", up)
         look()
+        // Home Assistant's answer comes after the screen: a name, and the colors of their theme.
+        setupOrNull()!!.greet("Ada Example", SetupLight.of("#ff7a1a", "#ffb01a"))
         advance(300)
+        assertTrue("it greets: ${why()}", looks().any { "Ada" in it })
         look()
         advance(10_000)
         look()
@@ -298,7 +300,8 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         look()
     }
 
-    @Test fun offlineBeforeTheFirstDashboard() = bothWays(online = false) { look ->
+    @Test fun theNetworkGoesBeforeTheFirstDashboard() = bothWays { look ->
+        network(false)
         progress.onPageStop(session, false)
         advance(3_000)
         assertFalse("Wi-Fi gets its time first", up)
@@ -315,5 +318,23 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         look()
     }
 
-    private companion object { const val HOME = "http://192.0.2.10:8123" }
+    @Test fun offlineFromTheStart() {
+        val settled = settledPanel()
+        for (shape in shapes) {
+            RuntimeEnvironment.setQualifiers(shape)
+            settled()
+            network(false)
+            GeckoPinHarness().use { h ->
+                h.progress.onPageStop(h.session, false)
+                h.advance(3_000)
+                assertFalse("$shape: Wi-Fi gets its time first", h.up)
+                h.advance(40_000)
+                assertTrue("$shape: then its setup", h.up)
+                assertEquals(SetupFlow.WIFI, h.setupOrNull()!!.model?.step)
+                h.looks()
+            }
+        }
+    }
+
+    protected companion object { const val HOME = "http://192.0.2.10:8123" }
 }
