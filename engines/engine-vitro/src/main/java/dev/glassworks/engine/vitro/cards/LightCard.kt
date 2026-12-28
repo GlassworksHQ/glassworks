@@ -235,12 +235,18 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         describeDial(s)
     }
 
+    // A column rounds the dial's width independently of the labels' height. Their errors can add up
+    // to more than one pixel, even at this card's natural height (three columns in 1069 px).
+    override var exactAtPx: Int = -1
+        private set
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             fitName(w - paddingLeft - paddingRight - labels.paddingLeft - labels.paddingRight)
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        exactAtPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) measuredHeight else -1
     }
 
     /**
