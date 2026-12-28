@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "342c7f3a811f46b5185c58426780327e124ddac3a02065541ca8c1ad0ba08987",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Unavailable",
    "x": 387.83,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "1 hour ago",
    "x": 441.3,
    "y": 142.19,
@@ -216,7 +229,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "awning",
     "original_icon": null
    }
   }

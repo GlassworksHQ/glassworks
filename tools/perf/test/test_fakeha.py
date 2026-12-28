@@ -348,7 +348,7 @@ class FakeHA(unittest.TestCase):
         meanwhile; the stop then cleared the new view's command, which never opened. A stop and an open take turns."""
         hub = fakeha.Handler.hub
         c, sock = held_conn(hub)
-        c.entity_subs.append(1)
+        c.entity_subs[1] = frozenset()
         hub.conns.add(c)
         try:
             with mock.patch.object(fakeha, "SETTLE_S", 1.5), mock.patch.object(fakeha, "RESET_WAIT_S", 0.5):
@@ -888,6 +888,62 @@ def held_conn(hub):
     return c, sock
 
 
+class EntitySubscriptions(unittest.TestCase):
+    def setUp(self):
+        self.hub = fakeha.Hub()
+        self.c, self.sock = held_conn(self.hub)
+        self.hub.conns.add(self.c)
+        self.addCleanup(self.c.close)
+        self.sock.gate.set()
+
+    def subscribe(self, mid, **fields):
+        fakeha.HANDLERS["subscribe_entities"](self.c, dict(id=mid, **fields))
+
+    def events(self):
+        self.assertTrue(self.c.barrier().wait(5))
+        messages = [frame_text(frame) for frame in self.sock.sent]
+        self.sock.sent.clear()
+        return [(msg["id"], msg["event"]) for msg in messages if msg["type"] == "event"]
+
+    def test_snapshot_and_live_changes_follow_each_subscriptions_own_ids(self):
+        a, b = "sensor.clarity_1", "sensor.clarity_2"
+        self.subscribe(1, entity_ids=[a])
+        self.subscribe(2, entity_ids=[b])
+        self.subscribe(3, entity_ids=["sensor.absent"])
+        self.assertEqual([(mid, list(e["a"])) for mid, e in self.events()], [(1, [a]), (2, [b]), (3, [])])
+        self.hub.set_state(b, "25")
+        self.assertEqual([(mid, list(e["c"])) for mid, e in self.events()], [(2, [b])])
+        fakeha.HANDLERS["unsubscribe_events"](self.c, {"id": 4, "subscription": 2})
+        ended = []
+        slot = D.Slot("S", 3, 1, time.monotonic(), None, ended.append)
+        self.hub.set_state(b, "26", context=slot)
+        self.hub.set_state(a, "27")
+        self.assertEqual([(mid, list(e["c"])) for mid, e in self.events()], [(1, [a])])
+        self.assertEqual((ended, slot.id, slot.delivered), ([slot], None, False))
+
+    def test_empty_and_omitted_ids_follow_everything(self):
+        self.subscribe(1)
+        self.subscribe(2, entity_ids=[])
+        self.assertEqual([(mid, list(e["a"])) for mid, e in self.events()], [(1, list(self.hub.states)), (2, list(self.hub.states))])
+        self.hub.set_state("sensor.clarity_1", "23")
+        self.assertEqual([mid for mid, _ in self.events()], [1, 2])
+
+    def test_only_slots_in_a_filtered_frame_are_held_and_stamped(self):
+        a, b, other = "sensor.clarity_1", "sensor.clarity_2", "sensor.clarity_3"
+        self.subscribe(1, entity_ids=[a])
+        self.subscribe(2, entity_ids=[b])
+        self.events()
+        slots = [D.Slot("S", 3, n, time.monotonic(), None) for n in (1, 2)]
+        changes = {a: {"+": {"c": slots[0]}}, b: {"+": {"s": "2"}}, other: {"+": {"c": slots[1]}}}
+        self.assertEqual(self.c.entities_changed(changes), 1)
+        for slot in slots:
+            slot.let_go()
+        events = self.events()
+        self.assertEqual(events, [(1, {"c": {a: {"+": {"c": slots[0].id}}}}), (2, {"c": {b: {"+": {"s": "2"}}}})])
+        self.assertTrue(slots[0].delivered)
+        self.assertEqual((slots[1].id, slots[1].delivered), (None, False))
+
+
 class LiveStreamOnTime(unittest.TestCase):
     """The live stream sends each change at its time, whatever the log's disk or a frontend's socket does
     (METIS, 2026-12-05: 1-2 changes in about 5,000 went out 219-416 ms late, and the grade was provisional)."""
@@ -906,7 +962,7 @@ class LiveStreamOnTime(unittest.TestCase):
         hub = fakeha.Hub(log)
         c, sock = held_conn(hub)                    # a frontend that reads everything at once
         sock.gate.set()
-        c.entity_subs.append(1)
+        c.entity_subs[1] = frozenset()
         hub.conns.add(c)
         hub.stream(True)
         time.sleep(1.7)
@@ -1026,7 +1082,7 @@ class LiveStreamOnTime(unittest.TestCase):
         sees a stream the fake couldn't send on time)."""
         hub = fakeha.Hub()
         c, sock = held_conn(hub)
-        c.entity_subs.append(7)
+        c.entity_subs[7] = frozenset()
         c.send({"type": "ahead"})                   # its write waits for the gate
         stamped = []
         slot = D.Slot("S", 3, 1, time.monotonic(), stamped.append)
@@ -1093,7 +1149,7 @@ class LiveStreamOnTime(unittest.TestCase):
         hub = fakeha.Hub(log)
         stream = D.Stream(None, hub.states, record=hub.record, gen=1)
         c, sock = held_conn(hub)
-        c.entity_subs.append(1)
+        c.entity_subs[1] = frozenset()
         hub.conns.add(c)
         with mock.patch.object(fakeha, "PENDING_MAX", 2):
             c.send({"type": "ahead"})               # taken by the writer, which waits on the gate
@@ -1119,7 +1175,7 @@ class LiveStreamOnTime(unittest.TestCase):
         hub = fakeha.Hub(log)
         stream = D.Stream(None, hub.states, record=hub.record, gen=1)
         c, sock = held_conn(hub)
-        c.entity_subs.append(1)
+        c.entity_subs[1] = frozenset()
         hub.conns.add(c)
         c.send({"type": "ahead"})                   # the writer waits on the gate with it
         time.sleep(0.1)
@@ -1141,7 +1197,7 @@ class LiveStreamOnTime(unittest.TestCase):
         slow, slow_sock = held_conn(hub)
         fast_sock.gate.set()
         for c in (fast, slow):
-            c.entity_subs.append(1)
+            c.entity_subs[1] = frozenset()
         slot = stream.slot("S", 1, time.monotonic())
         change = {"sensor.clarity_1": {"+": {"s": "1.0", "lc": 0, "c": slot, "lu": 0}}}
         self.assertEqual(fast.entities_changed(change) + slow.entities_changed(change), 2)
@@ -1159,7 +1215,7 @@ class LiveStreamOnTime(unittest.TestCase):
         log = ListLog()
         hub = fakeha.Hub(log)
         c, sock = held_conn(hub)
-        c.entity_subs.append(1)
+        c.entity_subs[1] = frozenset()
         hub.conns.add(c)
         with mock.patch.object(fakeha, "SETTLE_S", 0.5):
             gen = hub.stream(True)["gen"]
@@ -1177,7 +1233,7 @@ class LiveStreamOnTime(unittest.TestCase):
         log = ListLog()
         hub = fakeha.Hub(log)
         c, sock = held_conn(hub)
-        c.entity_subs.append(1)
+        c.entity_subs[1] = frozenset()
         hub.conns.add(c)
         e = next(iter(D.states()))
         hub.states[e]["state"] = "changed"
