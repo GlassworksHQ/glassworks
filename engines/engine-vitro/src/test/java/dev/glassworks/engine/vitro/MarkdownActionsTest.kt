@@ -13,11 +13,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdListSymbol
+import dev.glassworks.engine.vitro.cards.MdSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -370,6 +373,34 @@ class MarkdownActionsTest {
         assertEquals(emptyList<String>(), navigated)
         assertEquals(emptyList<String>(), moreInfo)
         assertEquals(emptyList<String>(), services)
+    }
+
+    @Test
+    fun orderedMarkersLeaveOneSpaceInTheItemsFontInBothDirections() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        val items = (1..100).joinToString("\n") { "$it. Entry" }
+        val sheet = MdSheet.parse("li:last-child { font-size: 20px; font-weight: bold }")
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (rtl in listOf(false, true)) {
+                metrics.density = dp
+                val body = LinearLayout(activity)
+                MarkdownRenderer(makeCtx()).apply { ownRtl = rtl }.render(items, body, sheet = sheet)
+                layout(body, w = 800, h = 10000)
+                val texts = allViews(body).filterIsInstance<TextView>()
+                for (number in listOf(1, 12, 100)) {
+                    val marker = texts.single { it.text.toString().trimStart('\u200F') == "$number." }
+                    val frame = marker.parent as View
+                    val gap = if (rtl) marker.left - frame.width else -marker.right
+                    val case = "$number at $dp, rtl=$rtl"
+                    assertEquals(case, (if (number == 100) 20f else 14f) * dp, marker.textSize, 0.01f)
+                    assertEquals(case, 1, marker.lineCount)
+                    assertEquals(case, marker.paint.measureText(" "), gap.toFloat(), 0.51f)
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
     }
 
     @Test
