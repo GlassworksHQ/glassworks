@@ -704,10 +704,7 @@ class VitroView(
         themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
-        dropBuiltViews(keepIslands = true)
-        val idx = resolveViewIndex(config, initialViewPath)
-        header.clear()
-        renderView(idx, forceRebuild = true)
+        rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
     fun navigateToView(viewPath: String?): Boolean {
@@ -1025,7 +1022,7 @@ class VitroView(
      * ([SlicedBuild]). The page counts it ready then.
      */
     val currentViewBuilt: Boolean
-        get() = scheduler.resourceHold == null && viewCache[currentViewIndex] != null && scheduler.building?.index != currentViewIndex
+        get() = scheduler.resourceHold == null && !scheduler.hasDeferredRebuild && viewCache[currentViewIndex] != null && scheduler.building?.index != currentViewIndex
 
     /**
      * True when the view on screen has a tree on screen, its cards all added or still being added ([SlicedBuild]):
@@ -1208,13 +1205,14 @@ class VitroView(
         scheduleTick()
         // Back on screen after fonts changed elsewhere, or after another dashboard took the font loader (which drops
         // the loads this view was waiting for, with no notice): build again, taking the loader back.
+        scheduler.onAttached()
         val retired = fontsFor?.let { !WebFonts.isConfiguredFor(it.first, it.second) } == true
         if (fontsStale || retired) rebuildForFonts()
     }
 
     override fun onDetachedFromWindow() {
         backdropController.releaseForDetach()
-        scheduler.routeLog.invalidate(replan = false)
+        scheduler.onDetached()
         surfaceRecovery.detach()
         viewTreeObserver.removeOnPreDrawListener(drawTogether)
         cardShadows.detach()
