@@ -207,7 +207,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         }
         val spans = (body as? Spanned)?.getSpans(0, body.length, MdLinkSpan::class.java)
         if (!spans.isNullOrEmpty()) styled.setOnTouchListener(MdLinkSpan.Touch())
-        val desc = MdCheckboxSpan.describe(body) ?: body.toString()
+        val desc = styled.contentDescription ?: MdCheckboxSpan.describe(body) ?: body.toString()
         styled.contentDescription = desc
         contentDescription = desc
     }

@@ -126,7 +126,10 @@ class TodoDescriptionTest {
         for (version in listOf("2026.12.0", "2026.11.0")) {
             assertEquals(version, listOf("One", "Two", "Three…"), shown(card("One\n\nTwo\n\nThree\n\nFour", version)))
             assertEquals(version, listOf("One", "Two", "Three"), shown(card("One\n\nTwo\n\nThree", version)))
-            assertEquals("$version: nothing but a picture", emptyList<String>(), shown(card("![x](/local/x.png)", version)))
+            val picture = card("![Doorbell](/local/x.png)", version)
+            val tv = all(picture).filterIsInstance<TodoText>().single { it.contentDescription == "Doorbell" }
+            val body = tv.text as Spanned
+            assertEquals("$version: a picture alone", "/local/x.png", body.getSpans(0, body.length, MdImageSpan::class.java).single().src)
         }
         val long = "word ".repeat(120)
         val both = card("First\n\n$long\n\nLast")
