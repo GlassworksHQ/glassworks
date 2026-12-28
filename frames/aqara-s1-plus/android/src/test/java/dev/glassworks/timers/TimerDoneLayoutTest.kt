@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -311,6 +312,38 @@ class TimerDoneLayoutTest {
         assertEquals("still fading out", View.VISIBLE, v.visibility)
         finish(t0 + 4_060L)
         assertTrue("heard when it opens during the fade: $heard", heard.any { "Pasta" in it && "seen=true" in it })
+    }
+
+    /** A finger that went down on Stop for the last timer, before or during its fade, doesn't dismiss the next one. */
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test fun aPressOnStopFromTheLastTimerLeavesTheNextOneStanding() {
+        for (downDuringFade in listOf(false, true)) {
+            TimerBoard.reset()
+            val v = done(1440, 720)
+            val stop = field(v, "stopButton")
+            val at = screenPos(stop).let { p -> screenPos(v).let { o -> (p[0] - o[0] + stop.width / 2f) to (p[1] - o[1] + stop.height / 2f) } }
+            fun touch(action: Int) = MotionEvent.obtain(0L, 0L, action, at.first, at.second, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+            if (!downDuringFade) { touch(MotionEvent.ACTION_DOWN); assertTrue("the press lands on Stop", stop.isPressed) }
+            TimerBoard.dismissFinished()
+            v.refresh()
+            idle(60)
+            assertEquals("still fading out", View.VISIBLE, v.visibility)
+            if (downDuringFade) touch(MotionEvent.ACTION_DOWN)
+            TimerBoard.finished("Tea")
+            TimerBoard.update(TimerBoard.timers.filter { it.name != "Tea" }.map { TimerBoard.Entry(it.id, it.name, it.totalSeconds, it.pausedLeft, it.active) })
+            v.refresh()
+            idle(60)
+            assertTrue("the next one opens", v.showing)
+            touch(MotionEvent.ACTION_UP)
+            idle()
+            assertTrue("and stands (down during the fade: $downDuringFade)", v.showing)
+            assertEquals(1, TimerBoard.done.size)
+
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_UP)
+            idle(60)
+            assertFalse("a tap of its own dismisses it", v.showing)
+        }
     }
 
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")

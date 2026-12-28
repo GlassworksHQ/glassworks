@@ -14,6 +14,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
@@ -306,6 +307,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         active = true
         forgetAnnounced() // also while the last one is still fading out
         isClickable = touch
+        stopButton.isClickable = true
         val now = SystemClock.uptimeMillis()
         if (visibility != View.VISIBLE) {
             vis.snap(0f)
@@ -325,7 +327,9 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     private fun hide() {
         if (!active) return
         active = false
+        dropPress()
         isClickable = false
+        stopButton.isClickable = false
         if (!Motion.animatorsOn(context)) {
             vis.snap(0f)
             finishHide()
@@ -335,6 +339,14 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         vis.set(0f, SystemClock.uptimeMillis())
         onShowingChanged?.invoke(false)
         startLoop()
+    }
+
+    /** Lets go of a finger still down on Stop, so lifting it can't dismiss a timer that finishes during the fade. */
+    private fun dropPress() {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        dispatchTouchEvent(cancel)
+        cancel.recycle()
     }
 
     private fun finishHide() {
@@ -391,7 +403,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         label.setTextColor(l.mu)
         main.setTextColor(l.ink)
         sub.setTextColor(l.mu)
-        restHead.setTextColor(l.mu)
+        restHead.setTextColor(l.raisedMu)
         rest.setTextColor(l.ink)
         pillBg.setColor(l.raised)
         pillBg.setStroke(px(1f), l.edge)

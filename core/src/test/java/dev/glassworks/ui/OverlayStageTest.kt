@@ -106,6 +106,29 @@ class OverlayStageTest {
         }
     }
 
+    /** Every ground on a 16-step grid, with black, white and Home Assistant's lights: words on the ground and its tint, Stop, the pill. */
+    @Test fun wordsAndStopReadOnEveryGroundWithItsTint() {
+        val grounds = (0 until 4096).map { (0xff shl 24) or ((it shr 8) * 17 shl 16) or ((it shr 4 and 15) * 17 shl 8) or (it and 15) * 17 } +
+            listOf(0xff647888.toInt(), 0xff767676.toInt())
+        val lights = listOf(0xff000000.toInt() to 0xff000000.toInt(), -1 to -1, 0xff03a9f4.toInt() to 0xffff9800.toInt())
+        for (ground in grounds) for ((a, b) in lights) {
+            val l = OverlayStage.StageLook(Themes.Palette(a, b, ground))
+            val veil = if (l.isLight) listOf(ground, l.tinted(l.dayLineB, 0.0314f), l.tinted(l.dayLineA, 0.0549f)) else listOf(ground)
+            val pairs = listOf(l.ink, l.mu, l.hint).flatMap { c -> veil.map { c to it } } +
+                listOf(l.primaryFg to l.primaryBg, l.ink to l.raised, l.raisedMu to l.raised)
+            for ((c, on) in pairs) {
+                val r = Themes.contrast(c, on)
+                assertTrue("%08x on %08x (ground %08x, lights %08x %08x): %.2f".format(c, on, ground, a, b, r), r >= 4.5)
+            }
+        }
+    }
+
+    @Test fun ordinaryLightHomesKeepTheirWholeTint() {
+        for (g in listOf(0xfffafafa.toInt(), -1, 0xfff4ede2.toInt())) {
+            assertEquals(1f, OverlayStage.StageLook(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), g)).tint, 0f)
+        }
+    }
+
     @Test fun identicalAccentColorsStayInOneWarmFamily() {
         val warm = Themes.Palette(0xfff59e0b.toInt(), 0xfff59e0b.toInt(), 0xff14110e.toInt())
         val derived = LampLight.forOverlay(warm)

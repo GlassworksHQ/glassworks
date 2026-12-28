@@ -40,11 +40,13 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
         val isLight = !palette.darkGround
         val ground = palette.ground
         val overlay = OverlayLook(palette)
-        val glass = overlay.glass
         val ink = OverlayLook.readableOn(overlay.glassInk, ground, 4.5)
+
+        /** The home's glass, or on a mid-tone ground whose ink wants the opposite glass, that one: it is also the button's text. */
+        val glass = overlay.glass.let {
+            if (Themes.contrast(ink, it) >= 4.5) it else Themes.mix(if (Themes.luminance(ink) < 0.5) 0xfffbfbfc.toInt() else 0xff0f1015.toInt(), ground, 0.14f)
+        }
         val raised = Themes.mix(glass, ink, 0.08f)
-        val mu = OverlayLook.readableOn(Themes.mix(ink, ground, 0.35f), ground, 4.5)
-        val hint = OverlayLook.readableOn(Themes.mix(ink, ground, 0.28f), ground, 5.5)
         val edge = OverlayLook.withAlpha(ink, 0.16f)
         val edgeStrong = OverlayLook.withAlpha(ink, if (isLight) 0.20f else 0.18f)
         val track = OverlayLook.withAlpha(ink, if (isLight) 0.11f else 0.13f)
@@ -54,10 +56,38 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
         val dayLineA: Int
         val dayLineB: Int
 
+        /** How much of the light veil's tint this ground can take (1 on all but mid-tone grounds) with [ink] still at 4.5:1. */
+        val tint: Float
+
+        /** The ground, or the light veil's tint over it, whichever the words read on the least. */
+        private val under: Int
+
+        val mu: Int
+        val hint: Int
+
+        /** [mu] on a [raised] pill. */
+        val raisedMu: Int
+
         init {
             val pair = lineColors(palette, ground)
             dayLineA = pair.first
             dayLineB = pair.second
+            var t = if (isLight) 1f else 0f
+            while (t > 0f && minOf(Themes.contrast(ink, tinted(dayLineA, TINT_FOOT, t)), Themes.contrast(ink, tinted(dayLineB, TINT_MID, t))) < 4.5) t -= 0.25f
+            tint = t
+            under = listOf(ground, tinted(dayLineA, TINT_FOOT, t), tinted(dayLineB, TINT_MID, t)).minByOrNull { Themes.contrast(ink, it) }!!
+            mu = softened(0.35f, under, 4.5)
+            hint = softened(0.28f, under, 5.5)
+            raisedMu = softened(0.35f, raised, 4.5)
+        }
+
+        /** The opaque ground with [share] of [c] in it, at [strength]. */
+        fun tinted(c: Int, share: Float, strength: Float = tint) = Themes.mix(ground or 0xff000000.toInt(), c, share * strength)
+
+        /** [ink] with up to [share] of the ground in it, as long as it reads on [on] at [min]:1; at worst the ink itself. */
+        private fun softened(share: Float, on: Int, min: Double): Int {
+            for (k in 20 downTo 1) { val m = Themes.mix(ink, ground, share * k / 20f); if (Themes.contrast(m, on) >= min) return m }
+            return ink
         }
     }
 
@@ -254,7 +284,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
                         0f, 0f, 0f, h,
                         intArrayOf(
                             OverlayLook.withAlpha(g, 0.44f), OverlayLook.withAlpha(g, 0.86f), OverlayLook.withAlpha(g, 0.99f),
-                            Themes.mix(opaque, b, 0.0134f), Themes.mix(opaque, b, 0.0314f), Themes.mix(opaque, a, 0.0549f),
+                            l.tinted(b, 0.0134f), l.tinted(b, TINT_MID), l.tinted(a, TINT_FOOT),
                         ),
                         floatArrayOf(0f, 0.27f, 0.44f, 0.56f, 0.72f, 1f),
                         Shader.TileMode.CLAMP,
@@ -263,7 +293,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
                         0f, 0f, 0f, h,
                         intArrayOf(
                             OverlayLook.withAlpha(g, 0.90f), OverlayLook.withAlpha(g, 0.985f), OverlayLook.withAlpha(g, 0.9905f),
-                            Themes.mix(opaque, b, 0.0137f), Themes.mix(opaque, b, 0.0314f), Themes.mix(opaque, a, 0.0549f),
+                            l.tinted(b, 0.0137f), l.tinted(b, TINT_MID), l.tinted(a, TINT_FOOT),
                         ),
                         floatArrayOf(0f, 0.26f, 0.34f, 0.48f, 0.66f, 1f),
                         Shader.TileMode.CLAMP,
@@ -284,6 +314,8 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     companion object {
         private const val ROSE = 0xfffb7185.toInt()
         private const val DEEP_ROSE = 0xffe11d48.toInt()
+        private const val TINT_FOOT = 0.0549f
+        private const val TINT_MID = 0.0314f
         private const val MAX_ASSIST_SCALE_Y = 0.84f
         private const val MAX_FULL_SCALE_Y = 0.88f
 
