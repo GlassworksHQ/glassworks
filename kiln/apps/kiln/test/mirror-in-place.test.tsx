@@ -643,7 +643,7 @@ describe('a reload', () => {
     const other = { ...fb, getvar: async (n: string) => (n === 'serialno' ? '0000fake02' : fb.getvar(n)) };
     const swapped = rig({ dev: { ...r.dev, fastboot: () => other }, store: r.store, progress: r.progress });
     await swapped.image.connectFastboot();
-    expect(swapped.image.state.connectError).toMatch(/another device/);
+    expect(swapped.image.state.connectError).toMatch(/isn't the device Kiln started installing on/);
     expect(swapped.image.state.screen).toBe('fastboot');
     // nothing goes on with that connection: Kiln lets go of it, so Connect again opens the right Mirror fresh
     expect(swapped.closes()).toBe(1);
@@ -1074,7 +1074,7 @@ describe('the app\'s install on the device it wrote', () => {
     const b = rig({ dev: r.dev, store: r.store, progress: r.progress, deps: { requestAdb: async () => other() } });
     expect(b.image.state.screen).toBe('adb');
     await b.image.connectAdb();
-    expect(b.image.state).toMatchObject({ screen: 'adb', connectError: expect.stringMatching(/another device/) });
+    expect(b.image.state).toMatchObject({ screen: 'adb', connectError: expect.stringMatching(/isn't the device Kiln updated/) });
     expect((r.dev.adb() as unknown as { installed?: number }).installed).toBeUndefined();
     await r.image.connectAdb();
     expect(r.image.state.firstBoot).toBeTruthy();
@@ -1444,7 +1444,7 @@ describe('routes and screens', () => {
     expect(document.getElementById('continue-why')!.textContent).toBe('Continue opens once a copy is on this computer.');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Download a copy' })); });
     // the browser can't say the download landed: Continue waits for the person to say it's saved
-    const saved = await vi.waitFor(() => screen.getByRole('checkbox', { name: 'I have the .zip saved on this computer' }));
+    const saved = await vi.waitFor(() => screen.getByRole('checkbox', { name: 'I saved the ZIP on this computer' }));
     expect(go().hasAttribute('disabled')).toBe(true);
     expect(document.getElementById('continue-why')!.textContent).toBe('Continue opens once you confirm the copy is saved.');
     expect(screen.getByRole('button', { name: 'Download again' })).toBeTruthy();

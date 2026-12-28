@@ -31,13 +31,13 @@
     "photoAlt": "The S1 Plus board with the back cover off. The recovery button is circled: right of the shield's notch, below the round sensor window.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "The panel restarted into Kiln's temporary installer.",
+        "title": "One quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "USB download gadget"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The panel is starting its new software — leave its screen alone for a moment while it finishes booting.",
+        "title": "One last click and we're in",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "QUAD-CORE R818 EVB2"
       },
       "connect": {
@@ -52,7 +52,7 @@
       "why": "total: the frame's README and docs/install.md (What you need, Before you start), also the picker's What you'll need line. first-boot: docs/install.md, the second Your turn (First boot takes one to two minutes). The FEL boot, backup, patch and write have no timed source yet, so their rows show none"
     },
     "recoveryNote": {
-      "title": "Kiln may not be able to flash batch 2023-W16",
+      "title": "Kiln may not work with batch 2023-W16",
       "body": "Two Chinese S1 Plus panels (JYMKP01LM) marked 1623 on the board didn’t show up over USB. Every other batch tested so far has worked.",
       "link": { "text": "Follow issue #971", "href": "https://github.com/GlassworksHQ/glassworks/issues/971" }
     },
@@ -66,8 +66,8 @@
     ],
     "felPick": "USB Device (1f3a:efe8)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for USB Device (1f3a:efe8). If it doesn’t appear (or won’t open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
-      "linux": "Try finding the panel first: click Connect and look for USB Device (1f3a:efe8). If it doesn’t appear (or won’t open), add a udev rule once for 1f3a:efe8 and 1f3a:1010, then unplug and reconnect it."
+      "win": "If USB Device (1f3a:efe8) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
+      "linux": "If USB Device (1f3a:efe8) doesn't show up or won't open, add a one-time udev rule for 1f3a:efe8 and 1f3a:1010, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#troubleshooting",
@@ -88,7 +88,7 @@
         "restored": "Your panel is restarting with Aqara's original software and apps, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Aqara's Advanced settings."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Aqara's apps back on before restoring your backup.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and turns Aqara's apps back on before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Aqara's apps are back on",
         "stillOn": "Aqara's apps are back on, but Glassworks is still active"
@@ -103,12 +103,12 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back — check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
@@ -117,7 +117,7 @@
       "A USB-C data cable, plugged straight into this computer",
       "A small screwdriver, for the back cover"
     ],
-    "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",
+    "wayBack": "Kiln saves a backup of your panel before writing anything, and Undo restores its original software.",
     "why": "The picker's What you'll need bar (#672), as the frame's README says it (What you need). Its time line comes from words.time.total"
   }
 }

@@ -43,7 +43,8 @@ class OfficialCatalogTest {
         val mcp = shipped.entry("mcp")!!
         assertEquals(2, mcp.apiVersion)
         assertEquals(listOf("network"), mcp.uses)
-        assertNull(mcp.gwp)
+        assertEquals("shards/mcp/v${mcp.version}", mcp.tag)
+        assertTrue(mcp.gwp != null)
         for (e in shipped.entries) {
             assertTrue(e.id, OfficialShards.keys.any { it.fingerprint == e.key })
             val bytes = dev.glassworks.settings.ShardCatalogRows.Card(

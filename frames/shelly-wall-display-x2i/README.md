@@ -28,14 +28,14 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://www.glassworks.dev/frames/shelly-wall-display-x2i">Frame page on glassworks.dev</a> ·
-  <a href="https://kiln.glassworks.dev/shelly-wall-display-x2i">Install with Kiln (alpha)</a> ·
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-x2i">Install with Kiln</a> ·
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
@@ -46,7 +46,7 @@ Wi-Fi 6 / Bluetooth 5.0.
 
 ## Status
 
-**Alpha (experimental).** Stock backup, stock U-Boot Copy-A restore, cold-boot 220 kΩ `DOWN`-pin RockUSB
+**Stable.** Stock backup, stock U-Boot Copy-A restore, cold-boot 220 kΩ `DOWN`-pin RockUSB
 Loader entry, full Kiln WebUSB install with 4-orientation `RSCE` splashes, app provisioning, reboot
 persistence, overlays, dual active-high relays, sensors, and full end-to-end Undo (back to stock Shelly
 Stargate with `shellyCloudDeviceKey` intact) are all verified on a real X2i (`vJenna.7e9d5e6`).
@@ -120,7 +120,7 @@ seeing the panel until you roll the driver back in Device Manager.
 | Area | Status |
 |---|---|
 | SoC / OS | Rockchip RK3326-S (4× Cortex-A35, Mali-G31), 2 GB RAM (+ 1 GB zram), 8 GB eMMC, Android 11 (`arm64-v8a`) |
-| Display & rotation | 6.95-inch 1440×720, real `gs_msa311` accelerometer (landscape & portrait auto-rotate supported) |
+| Display & rotation | 6.95-inch 1440×720, real `gs_msa311` accelerometer (landscape & portrait auto-rotate; reboot once after changing mounting orientation so U-Boot's splash and boot animation follow) |
 | Web & Vitro engines | Full GeckoView web dashboard default; Vitro (beta) available in Settings → Labs |
 | Relays & switch input | Active-high `/sys/class/strelay/relay1` & `relay2` (1-output or optional 2-output i-series power base) + wired `SW` input (`/dev/input/event7`, `KEY_F11`/`KEY_F12`) |
 | Sensors | Ambient light + inverted proximity (`STK3A5x`). No onboard temperature/humidity sensor |

@@ -10,6 +10,7 @@ import dev.glassworks.manage.ManageShards
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.shards.CatalogInstaller
 import dev.glassworks.shards.CatalogPage
+import dev.glassworks.shards.CommunityCatalogs
 import dev.glassworks.shards.HostedCatalog
 import dev.glassworks.shards.OfficialCatalog
 import dev.glassworks.shards.OfficialUpdates
@@ -34,6 +35,8 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
 
     private var hosted: HostedCatalog? = null
 
+    private var catalogs: CommunityCatalogs? = null
+
     private fun host(context: Context): ShardHost = synchronized(this) {
         host ?: ShardHost(context.applicationContext ?: context, runtime.build).also { host = it }
     }
@@ -56,6 +59,22 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         return hostedCatalog(app).official(OfficialCatalog.shipped) { e -> CatalogPage.cantRun(e, host.panel, has) == null }
     }
 
+    private fun communityCatalogs(context: Context): CommunityCatalogs = synchronized(this) {
+        val app = context.applicationContext ?: context
+        val host = host(app)
+        catalogs ?: CommunityCatalogs(
+            host.links(runtime.releases.id),
+            openPrefs = { ShardFiles.open(app, CommunityCatalogs.PREFS) },
+            background = ::inBackground,
+            reservedOfficialIds = {
+                buildSet {
+                    for (e in OfficialCatalog.shipped.entries) add(e.id)
+                    hosted?.cached()?.official?.forEach { add(it.entry.id) }
+                }
+            },
+        ).also { catalogs = it }
+    }
+
     override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
     override fun started(context: Context, id: String) = host(context).store.markStarted(id)
     override fun page(context: Context, restart: () -> Unit): SettingsSection {
@@ -64,8 +83,12 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
             status = ::statusOf, configurable = { id -> active.any { it.shardId == id && it.section() != null } }).section()
     }
     override fun clear(context: Context): Boolean {
-        val catalogCleared = synchronized(this) { hosted?.clear() ?: true }
-        return host(context).removeAll() && catalogCleared
+        val cachesCleared = synchronized(this) {
+            val h = hosted?.clear() ?: true
+            val c = catalogs?.clear() ?: true
+            h && c
+        }
+        return host(context).removeAll() && cachesCleared
     }
 
     override fun offers(context: Context) = catalogPage(context, liveOfficialCatalog(context)).offers()
@@ -104,11 +127,26 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     override fun updates(context: Context, link: PanelExtensions.UpdatesLink) = officialUpdates(context).connect(link)
 
     override fun manage(context: Context, restart: () -> Unit): ManageExtensions {
-        val host = host(context)
+        val app = context.applicationContext ?: context
+        val host = host(app)
         val links = host.links(runtime.releases.id)
         val updates = host.updates(links) { work -> Thread(work, "gw-shard-updates").apply { isDaemon = true }.start() }
-        val hc = hostedCatalog(context)
-        return ManageShards(host, links, updates, freeSpace = { context.filesDir.usableSpace }, restart = restart, onCheck = { hc.refresh() })
+        val hc = hostedCatalog(app)
+        val cc = communityCatalogs(app)
+        return ManageShards(
+            host,
+            links,
+            updates,
+            freeSpace = { app.filesDir.usableSpace },
+            restart = restart,
+            onCheck = {
+                hc.refresh()
+                cc.refresh()
+            },
+            hosted = hc,
+            catalogs = cc,
+            hasHardware = CatalogPage.hardware(app),
+        )
     }
 
     override fun diagnostics(context: Context): List<dev.glassworks.manage.ShardDiagnostic> {

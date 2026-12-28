@@ -17,11 +17,11 @@
     "asks": {
       "fastboot": {
         "title": "Välj Mirrorns USB-enhet",
-        "body": "Välj först USB download gadget (Fastboot) för att läsa in Kilns hjälpprogram i RAM, och välj sedan Mirror v1.1 (ADB) när den har startat klart (~50 sekunder)."
+        "body": "Välj först USB download gadget för att starta Kilns tillfälliga hjälpare i minnet, och välj sedan Mirror v1.1 när den har startat färdigt (~50 sekunder)."
       },
       "adb": {
-        "title": "Ett sista klick",
-        "body": "Mirrorn startar Glassworks från sin patchade startavbild. Vänta tills Glassworks startanimation är klar och klicka sedan för att ansluta."
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din spegel startar sin nya programvara. Vänta tills Glassworks startskärm är klar och klicka sedan för att ansluta."
       },
       "connect": {
         "title": "Anslut till din Mirror",
@@ -32,7 +32,7 @@
       "total": "cirka 10 minuter"
     },
     "recoveryNote": {
-      "title": "ENDAST 1,8 V UART: använd aldrig 3,3 V eller 5 V",
+      "title": "Använd bara 1,8 V UART — aldrig 3,3 V eller 5 V",
       "body": "A53_UART-kontakten på NXP i.MX8M Mini-kortet använder strikt 1,8 V-logik. Anslut TX, RX och GND med en 1,8 V USB-TTL-adapter, plus en USB-datakabel till den här datorn."
     },
     "recoverySteps": [
@@ -42,8 +42,8 @@
       "**Slå på Mirrorn**: Kiln skickar Enter för att avbryta autoboot och fånga `u-boot=>`. (Om den startar förbi U-Boot, stäng av och slå på den en gång till, eller fånga `u-boot=>` i en terminal och stäng den innan du klickar på Anslut.)"
     ],
     "drivers": {
-      "win": "I Windows kopplar du en gång WinUSB med Zadig till gränssnittet ”USB download gadget” när Fastboot ansluter. ADB använder Androids vanliga WinUSB-drivrutin.",
-      "linux": "I Linux ser du till att din användare finns i grupperna dialout/plugdev och lägger till udev-regler för NXP Fastboot och Mirror ADB."
+      "win": "Om USB download gadget inte dyker upp eller inte går att öppna när Fastboot ansluter, använd Zadig för att ge den WinUSB-drivrutinen en gång. ADB använder Androids vanliga WinUSB-drivrutin.",
+      "linux": "Om din spegel inte dyker upp eller inte går att öppna, kontrollera att din användare är med i grupperna dialout och plugdev och lägg till udev-regler för NXP Fastboot och Mirror ADB."
     },
     "undo": {
       "factory": {
@@ -57,7 +57,7 @@
         "restored": "Din Mirror startar om i sitt eget system med sina appar aktiverade."
       },
       "giveBack": {
-        "lede": "Låt Mirrorn vara påslagen och ansluten via USB. Kiln aktiverar Mirror-apparna igen och tar bort Glassworks innan boot_b återställs och U-Boot-miljön rensas.",
+        "lede": "Låt din spegel vara på och inkopplad via USB. Kiln tar bort Glassworks och slår på Mirrors egna appar igen innan din säkerhetskopia återställs.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och Mirror-apparna är aktiva igen",
         "stillOn": "Mirror-apparna är aktiva igen, men Glassworks är fortfarande aktivt"
@@ -70,11 +70,11 @@
       },
       "missing": {
         "word": "Manuellt",
-        "line": "Root-uppdateringstjänsten hittades inte. Kör Kiln igen när som helst för att slå på automatiska uppdateringar."
+        "line": "Automatiska uppdateringar är inte inställda ännu. Kör Kiln igen när du vill för att slå på dem."
       },
       "unknown": {
         "word": "Inte bekräftat",
-        "line": "Kiln kunde inte läsa tillbaka det. Kontrollera status under Inställningar → Enhet på Mirrorn."
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din spegel."
       }
     }
   },
@@ -83,6 +83,6 @@
       "En seriell 1,8 V USB-TTL-adapter på A53_UART (bakstycket öppnat) plus en USB-datakabel",
       "Originalets boot0, boot_a, vbmeta_a och super lämnas orörda; userdata formateras en gång för mjukvaru-Keymaster"
     ],
-    "wayBack": "Kiln säkerhetskopierar boot_a, boot_b, dtbo_a, vbmeta_a, misc och U-Boot-miljön på 4 KiB innan något skrivs, och Ångra rensar U-Boot-miljön för att gå tillbaka till original-boot_a."
+    "wayBack": "Kiln sparar en säkerhetskopia av spegelns startprogramvara innan något skrivs, och Ångra lägger tillbaka den så att spegeln startar sitt originalsystem igen."
   }
 }
