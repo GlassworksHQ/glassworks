@@ -64,7 +64,17 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         setLineSpacing(0f, 1.16f)
         breakStrategy = Layout.BREAK_STRATEGY_BALANCED
     }
-    private val state = LinearLayout(context).apply {
+    private val state = object : LinearLayout(context) {
+        override fun onMeasure(w: Int, h: Int) {
+            super.onMeasure(w, h)
+            // Balanced text can reserve the whole row. Center the dot and the actual lines together.
+            val lines = status.layout ?: return
+            if (lines.lineCount < 2 || title.gravity and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.CENTER_HORIZONTAL) return
+            val widest = (0 until lines.lineCount).maxOf { lines.getLineMax(it) }
+            val spare = status.measuredWidth - kotlin.math.ceil(widest).toInt()
+            if (spare > 0) super.onMeasure(MeasureSpec.makeMeasureSpec(measuredWidth - spare, MeasureSpec.AT_MOST), h)
+        }
+    }.apply {
         visibility = GONE
         addView(status, row())
     }
@@ -177,7 +187,7 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
             lamp.release()
             done()
         }
-        if (!isAttachedToWindow || !Motion.animatorsOn(context)) return finish()
+        if (!isShown || windowVisibility != VISIBLE || !Motion.animatorsOn(context)) return finish()
         viewport.animate().alpha(0f).translationY(-6 * dp).setDuration(180).withEndAction { finish() }.start()
     }
 

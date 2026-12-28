@@ -5,7 +5,9 @@
 package dev.glassworks.setup
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -29,7 +31,7 @@ class ThreadJoinOverlay(context: Context, private val input: Input = context.gla
     private val dp = resources.displayMetrics.density
     private val qr by lazy {
         ImageView(context).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.CENTER
             background = GradientDrawable().apply { cornerRadius = 22 * dp; setColor(Color.WHITE) }
             val margin = (12 * dp).toInt()
             setPadding(margin, margin, margin, margin)
@@ -54,7 +56,7 @@ class ThreadJoinOverlay(context: Context, private val input: Input = context.gla
         val armed = s is ThreadJoin.State.NeedsAdmin && now < s.until
         if (armed || s is ThreadJoin.State.Working) {
             if (qrFor != url) {
-                qr.setImageBitmap(QrCode.bitmap(url, (186 * dp).toInt()))
+                qr.setImageDrawable(null)
                 qrFor = url
             }
             qr.visibility = VISIBLE
@@ -93,6 +95,15 @@ class ThreadJoinOverlay(context: Context, private val input: Input = context.gla
             visibility = VISIBLE
             bringToFront()
             page.enter()
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val url = qrFor ?: return
+        val side = qr.width - qr.paddingLeft - qr.paddingRight
+        if (side > 0 && (qr.drawable as? BitmapDrawable)?.bitmap?.width != side) {
+            qr.setImageBitmap(QrCode.bitmap(url, side).apply { density = Bitmap.DENSITY_NONE })
         }
     }
 

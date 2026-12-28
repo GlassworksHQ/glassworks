@@ -21,6 +21,7 @@ import dev.glassworks.frame.Input
 import dev.glassworks.platform.OverlayWindow
 import dev.glassworks.pocket.setup.SetupFlowApp
 import dev.glassworks.provisioning.ImprovOverlay
+import dev.glassworks.setup.SetupMessage
 import dev.glassworks.setup.ThreadJoinOverlay
 import dev.glassworks.testing.FreshFrames
 import java.time.Duration
@@ -99,6 +100,20 @@ class OwnScreensTest {
             pass(100)
             assertEquals(3, closes)
         }
+    }
+
+    @Test fun leaveFinishesSynchronouslyWhenTheAttachedWindowIsHidden() {
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val page = SetupMessage(activity)
+        activity.setContentView(page)
+        pass(300)
+        assertTrue(dev.glassworks.ui.Motion.animatorsOn(activity))
+        activity.window.decorView.visibility = View.INVISIBLE
+        assertTrue(page.isAttachedToWindow)
+        assertFalse(page.isShown)
+        var finished = false
+        page.leave { finished = true }
+        assertTrue(finished)
     }
 
     @Test fun improvKeepsItsOwnNonFocusableWindowAndCountsTouches() {

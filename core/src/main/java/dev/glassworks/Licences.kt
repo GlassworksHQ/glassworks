@@ -77,18 +77,32 @@ object Licences {
         }
     }
 
-    /** Reflow plain paragraphs only. Leave indented text, lists and Markdown tables in their original lines. */
+    // A hard wrap can run into punctuation (including Markdown emphasis) but not a new item.
+    private val structure = Regex("""^(\s|[|#>]|---|===|```|Copyright\b)""")
+    private val item = Regex("""^([-*+\u2022]|\d+[.)]|\(?[a-z0-9]{1,2}\))\s""")
+
     internal fun paragraphs(text: String): List<String> =
         text.replace("\r\n", "\n").split(Regex("\n[ \t]*\n+")).map { paragraph ->
             val lines = paragraph.lines()
-            if (lines.any { it.firstOrNull()?.isLetterOrDigit() != true || it.lastOrNull()?.isWhitespace() == true }) paragraph
-            else lines.joinToString(" ")
+            buildString {
+                for ((i, line) in lines.withIndex()) {
+                    val next = lines.getOrNull(i + 1)
+                    // Keep short headings and numbered section titles on their own line.
+                    val wrap = line.length >= 50 && !structure.containsMatchIn(line) &&
+                        !(item.containsMatchIn(line) && line.endsWith('.')) &&
+                        !next.isNullOrBlank() && !structure.containsMatchIn(next) && !item.containsMatchIn(next)
+                    if (wrap) append(line.trimEnd(' ', '\t')).append(' ')
+                    else {
+                        append(line)
+                        if (next != null) append('\n')
+                    }
+                }
+            }
         }
 
-    private class Page(private val activity: Activity, name: String) :
+    private class Page(private val activity: Activity, private val name: String) :
         AlertDialog(activity, android.R.style.Theme_Material_NoActionBar) {
         private val g = Glass(activity)
-        private val narrow = activity.resources.configuration.screenWidthDp < 600
         private val title = g.heading(35f).apply {
             ellipsize = android.text.TextUtils.TruncateAt.END
             text = name
@@ -106,11 +120,26 @@ object Licences {
         }
         private val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            addView(View(activity).apply { setBackgroundColor(Glass.BD) },
+                LinearLayout.LayoutParams(-1, 1).apply { topMargin = g.px(18f) })
+            addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        private var closing = false
+
+        // Keep the list (including its scroll position) while the window changes shape.
+        private fun header(width: Int, height: Int) {
+            val narrow = width < g.px(600f)
             val side = g.px(if (narrow) 20f else 36f)
-            setPadding(side, side, side, 0)
+            column.setPadding(side, side, side, 0)
             // PageStage fits a title on two lines. Leave a long document name room for more.
             close.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            val room = resources.displayMetrics.widthPixels - 2 * side - close.measuredWidth - g.px(16f)
+            val room = width - 2 * side - close.measuredWidth - g.px(16f)
+            (title.parent as? ViewGroup)?.let {
+                column.removeView(it)
+                it.removeAllViews()
+            }
+            title.textSize = 35f
+            title.maxLines = Int.MAX_VALUE
             val head = if (title.paint.measureText(name) > 2 * room) {
                 title.textSize = 22f
                 LinearLayout(activity).apply {
@@ -119,25 +148,33 @@ object Licences {
                     addView(close)
                 }
             } else PageStage(activity, g, title, close).apply {
-                shape = PageStage.Shape.of(resources.configuration.screenHeightDp.toFloat(), 0f, narrow)
+                shape = PageStage.Shape.of(height / g.dp, 0f, narrow)
             }
-            addView(head, LinearLayout.LayoutParams(-1, -2))
-            addView(View(activity).apply { setBackgroundColor(Glass.BD) },
-                LinearLayout.LayoutParams(-1, 1).apply { topMargin = g.px(18f) })
-            addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+            column.addView(head, 0, LinearLayout.LayoutParams(-1, -2))
         }
-        private var closing = false
 
         fun open() {
+            setTitle(name)
             create()
             window?.apply {
+                attributes.title = name
                 setBackgroundDrawable(ColorDrawable(Glass.BG))
                 setWindowAnimations(0)
                 setLayout(-1, -1)
             }
-            setContentView(FrameLayout(activity).apply {
-                val w = minOf(resources.displayMetrics.widthPixels, g.px(972f))
-                addView(column, FrameLayout.LayoutParams(w, -1, Gravity.CENTER_HORIZONTAL))
+            setContentView(object : FrameLayout(activity) {
+                init {
+                    addView(column, LayoutParams(-1, -1, Gravity.CENTER_HORIZONTAL))
+                }
+
+                override fun onMeasure(wSpec: Int, hSpec: Int) {
+                    val w = minOf(MeasureSpec.getSize(wSpec), g.px(972f))
+                    if (column.layoutParams.width != w) {
+                        column.layoutParams.width = w
+                        header(w, MeasureSpec.getSize(hSpec))
+                    }
+                    super.onMeasure(wSpec, hSpec)
+                }
             })
             showForPanel(activity)
             QuietMotion(column, { true }, { true }).enter(column)
