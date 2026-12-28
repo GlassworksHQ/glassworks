@@ -114,7 +114,12 @@ class RecorderChromeTest {
             assertEquals("$vars heading baseline", if (xl == 25f) 54 else 52, title.baseline)
             val add = label("ui.components.target-picker.add_target")
             assertEquals("$vars add target", body * 1.5f, add.textSize, 0.01f)
-            assertEquals(48, (add.parent as View).height)
+            val button = add.parent as View
+            assertEquals(48, button.height)
+            // GeckoView puts the 32px button inside a 35.5px picker line at M20.
+            val bounds = Rect(0, 0, button.width, button.height)
+            root.offsetDescendantRectToMyCoords(button, bounds)
+            assertEquals("$vars add top", if (body == 20f) 353 else 348, bounds.top)
             assertEquals("$vars description", body * 1.5f, label("ui.panel.logbook.no_targets").textSize, 0.01f)
             val chip = label("ui.panel.logbook.sources")
             assertEquals("$vars chip", 12.25f * 1.5f, chip.textSize, 0.01f)
