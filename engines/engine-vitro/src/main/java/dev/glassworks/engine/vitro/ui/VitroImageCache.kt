@@ -18,6 +18,9 @@ import kotlin.math.max
  * -> [bitmaps] -> [svgs].
  */
 internal object VitroImageCache {
+    /** URL fragments can look like suffixes. Keep the access mode ahead of the entire URL. */
+    fun accessKey(url: String, public: Boolean) = if (public) "public|$url" else "signed|$url"
+
     private const val IMAGE_CACHE_KB = 12 * 1024
     private const val MAX_SVGS = 32
     private const val MAX_SIZES = 64

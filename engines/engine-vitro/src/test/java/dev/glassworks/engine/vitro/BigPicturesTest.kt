@@ -285,7 +285,7 @@ class BigPicturesTest {
         rows[0].load(planPng) { shown = it }
         until { shown != null }
         var unused: Bitmap? = null
-        assertTrue(rows[0].readAgain { unused = it })
+        assertTrue(rows[0].readAgain { full, _ -> unused = full })
         until { unused != null }
         pass(500)
         assertTrue(unused!!.isRecycled)

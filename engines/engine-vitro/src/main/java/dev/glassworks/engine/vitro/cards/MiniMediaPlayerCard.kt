@@ -483,7 +483,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         artUrl = url
         // main.ts:366-376: old art stays until loaded; non-default covers use SizedPicture, default stays compact.
         val sized = sizedArt
-        if (sized != null) sized.load(url) { bmp -> artArrived(url, bmp) }
+        if (sized != null) sized.load(url, keepCover = bitmap != null) { bmp -> artArrived(url, bmp) }
         else ctx.loadImage(url, this, fullColor = false) { bmp -> artArrived(url, bmp) }
     }
 

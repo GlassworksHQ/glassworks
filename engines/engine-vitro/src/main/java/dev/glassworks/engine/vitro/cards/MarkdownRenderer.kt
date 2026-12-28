@@ -1136,16 +1136,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         tv.text = sb
         MdIconSpan.await(tv)
         MdCheckboxSpan.describe(sb)?.let { tv.contentDescription = it }
-        images.forEach { span ->
-            if (!span.picture.ready) load(span.src, span.picture, tv, { span.pictureBox(tv, dp, mostPx()) }) {
-                if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
-                    // The line grows to the picture: lay the text out again with the same spans.
-                    tv.text = tv.text
-                } else {
-                    tv.invalidate()
-                }
-            }
-        }
         if (images.isNotEmpty()) tv.tag = IMAGE_TAG
         if (images.any { it.natural }) {
             // A natural-size picture follows the text's width: capped when the text gets narrower (or first gets a
@@ -1156,6 +1146,16 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 var changed = false
                 for (span in images) if (span.natural && span.picture.ready && span.applyNaturalSize(dp, w)) changed = true
                 if (changed) tv.post(tv.guardedRunnable("update") { tv.text = tv.text })
+            }
+        }
+        images.forEach { span ->
+            if (!span.picture.ready) load(span.src, span.picture, tv, { span.pictureBox(tv, dp, mostPx()) }) {
+                if (span.natural && span.applyNaturalSize(dp, tv.width - tv.paddingLeft - tv.paddingRight)) {
+                    // The line grows to the picture: lay the text out again with the same spans.
+                    tv.text = tv.text
+                } else {
+                    tv.invalidate()
+                }
             }
         }
         // On every inline text view: an in-place update can give one its first link later (it only swaps the text).

@@ -135,10 +135,12 @@ class SharpCardsTest {
         host.layout(0, 0, 1280, 800)
     }
 
-    private fun drainMain(until: () -> Boolean) {
+    private fun drainMain(advanceClock: Boolean = false, until: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        val main = shadowOf(Looper.getMainLooper())
         while (!until() && System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
+            // Color upgrades after another reservation ends run on BigPictures' delayed scroll check.
+            if (advanceClock) main.idleFor(40, TimeUnit.MILLISECONDS) else main.idle()
             if (!until()) Thread.sleep(10)
         }
         shadowOf(Looper.getMainLooper()).idle()
@@ -689,6 +691,15 @@ class SharpCardsTest {
         ctx.loadImage("/local/private.jpg", public = true) { bmp -> pub = bmp; pubDone = true }
         drainMain { pubDone }
         assertNull("public load must not reuse signed-in cache entry", pub)
+        authedDone = false
+        ctx.loadImage("/local/private.jpg#public", public = false) { authed = it; authedDone = true }
+        drainMain { authedDone }
+        assertNotNull(authed)
+        pubDone = false
+        ctx.loadImage("/local/private.jpg", public = true) { pub = it; pubDone = true }
+        drainMain { pubDone }
+        assertTrue(pubDone)
+        assertNull("a URL fragment cannot change the access mode", pub)
     }
 
     @Test
@@ -744,6 +755,7 @@ class SharpCardsTest {
         assertTrue("replacement request started", missingStarted.await(5, TimeUnit.SECONDS))
         assertTrue("old art stays while replacement loads", card.shownArt === bmp2 && !bmp2.isRecycled)
 
+        assertEquals("old art is charged until the replacement arrives", 2L * bmp2.allocationByteCount, ctx.session.bigPictures(activity).used)
         missingGate.countDown()
         drainMain { card.shownArt == null }
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
@@ -804,6 +816,121 @@ class SharpCardsTest {
         }
     }
 
+    private fun photoServer(budget: Long = 16L * 1024 * 1024): VitroCardContext {
+        val wide = photoJpeg(1920, 1080)
+        val tall = photoJpeg(1080, 1920)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex ->
+                val bytes = if (ex.requestURI.path == "/tall") tall else wide
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+            start()
+        }
+        server = srv
+        return makeCtx(srv.address.port, budget = budget)
+    }
+
+    @Test fun inlineNaturalPictureSharpensWhenOnlyTheWidthChanges() {
+        val host = LinearLayout(activity)
+        MarkdownRenderer(photoServer()).render("photo ![wide](/wide)", host)
+        attach(host, 640, 780)
+        val tv = allViews(host).filterIsInstance<TextView>().single()
+        val span = (tv.text as Spanned).getSpans(0, tv.text.length, MdImageSpan::class.java).single()
+        drainMain { span.picture.bitmap != null }
+        assertEquals(640, span.picture.bitmap!!.width)
+        fun resize(width: Int) {
+            tv.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY))
+            tv.layout(0, 0, width, 780)
+        }
+        resize(640)
+        val before = System.nanoTime()
+        resize(1152)
+        assertTrue("width alone starts a sharper read", ImageLoads.startedSince(before) > 0)
+        drainMain { (span.picture.bitmap?.width ?: 0) >= 1152 }
+        assertEquals(1152, span.picture.bitmap!!.width)
+    }
+
+    @Test fun anUnknownHeaderReservesAtLeastASquareDecode() {
+        val ctx = photoServer(16L * 1024 * 1024)
+        val view = View(activity)
+        attach(view, 700, 200)
+        val box = PictureBox(700, 0, false, 1280, maxPixels = BigPictures.MAX_CARD_PIXELS)
+        val owner = SizedPicture(ctx, view) { box }
+        val other = SizedPicture(ctx, view) { box }
+        owner.load("/wide") {}
+        val pictures = owner.picturesForTests
+        assertTrue("one unknown header fits", pictures.isReserved(owner))
+        assertFalse("704 square plus 6.5 MiB cannot fit", pictures.canTakeFull(other, null, 6656L * 1024))
+    }
+
+    @Test fun aFullColorReadReservesItsReplacementUntilDelivery() {
+        val ctx = photoServer()
+        val view = View(activity)
+        attach(view, 896, 504)
+        val owner = SizedPicture(ctx, view) { PictureBox(896, 504, true, 1280) }
+        var shown: Bitmap? = null
+        owner.load("/wide") { shown = it }
+        drainMain { shown != null }
+        val pictures = owner.picturesForTests
+        var done = false
+        assertTrue(owner.readAgain { _, _ -> done = true })
+        assertTrue("replacement in flight", pictures.isReserved(owner))
+        drainMain { done }
+        assertTrue(done)
+        assertFalse(pictures.isReserved(owner))
+    }
+
+    @Test fun lateAnswerDoesNotClaimTheLargerBox() {
+        val ctx = photoServer(16L * 1024 * 1024)
+        val view = View(activity)
+        attach(view, 704, 396)
+        var box = PictureBox(704, 396, true, 1280)
+        val owner = SizedPicture(ctx, view) { box }
+        val other = SizedPicture(ctx, view) { box }
+        var allowed: Boolean? = null
+        owner.load("/wide") {
+            if (allowed == null) {
+                val key = VitroImageCache.accessKey(ctx.absoluteUrl("/wide")!!, false) + "|" + box
+                assertEquals(Bitmap.Config.ARGB_8888, it?.config)
+                allowed = owner.picturesForTests.canTakeFull(other, key, 8L * 1024 * 1024)
+            }
+        }
+        box = PictureBox(1280, 720, true, 1280)
+        drainMain { allowed != null }
+        assertEquals(false, allowed)
+    }
+
+    @Test fun lateSmallCopyKeepsItsOwnNaturalDimensions() {
+        val ctx = photoServer()
+        val view = View(activity)
+        attach(view, 896, 504)
+        val owner = SizedPicture(ctx, view) { PictureBox(896, 504, true, 1280) }
+        var shown: Bitmap? = null
+        owner.load("/wide") { shown = it }
+        drainMain { shown != null }
+        val gate = CountDownLatch(1)
+        val shrink = SizedPicture.shrink
+        var copy: Bitmap? = null
+        SizedPicture.shrink = { bmp, w, h ->
+            gate.await(10, TimeUnit.SECONDS)
+            shrink(bmp, w, h).also { copy = it }
+        }
+        try {
+            ReflectionHelpers.callInstanceMethod<Unit>(owner, "small", ReflectionHelpers.ClassParameter.from(Bitmap::class.java, shown!!))
+            owner.load("/tall") { shown = it }
+            drainMain { shown?.let { it.width < it.height } == true }
+            gate.countDown()
+            drainMain { !owner.picturesForTests.releasing }
+            assertEquals(1920 to 1080, VitroImageCache.naturalSize(copy!!))
+        } finally {
+            gate.countDown()
+            SizedPicture.shrink = shrink
+        }
+    }
+
     @Test
     fun markdownPictureClearsPaintShaderWhenBitmapChanges() {
         val pic = MdPicture(null)
@@ -860,7 +987,14 @@ class SharpCardsTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue("concurrent loads started", started.await(5, TimeUnit.SECONDS))
             release.countDown()
-            drainMain { headers.all { it.shownBitmapForTests?.width == 704 } && !ctx.session.bigPictures(activity).releasing }
+            // Before the shape arrives we have to allow for a portrait. Wait for the full-color
+            // upgrades that become affordable once we know these are landscape photos.
+            drainMain(advanceClock = true) {
+                headers.all { it.shownBitmapForTests?.width == 704 } &&
+                    headers.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 } == 3 &&
+                    !ctx.session.bigPictures(activity).releasing
+            }
+            assertTrue(headers.all { it.shownBitmapForTests?.width == 704 })
 
             assertEquals("in-flight reservation avoids decoding 4th in full color only to dim it", 0, dims)
             assertEquals("3 stay full color ARGB_8888", 3, headers.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 })
@@ -916,7 +1050,7 @@ class SharpCardsTest {
         drainMain { views.all { it.shownBitmapForTests != null } && !pictures.releasing }
         // Let any initial BigPictures.soon() settle before checking for steady-state oscillation.
         shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
-        drainMain { !pictures.releasing }
+        drainMain(advanceClock = true) { views.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 } == 2 && !pictures.releasing }
         assertEquals("first 2 fit in full color", 2, views.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 })
         assertTrue("budget respected", pictures.used <= budget)
 

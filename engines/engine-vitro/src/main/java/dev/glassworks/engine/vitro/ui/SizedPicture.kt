@@ -85,6 +85,7 @@ internal class SizedPicture(
 
     /** The large one it holds, if it does. */
     private var held: Bitmap? = null
+    private var heldKey: String? = null
 
     /** Still shown while the small copy is made. A quick return cancels the swap without another decode. */
     private var shrinking: Bitmap? = null
@@ -119,7 +120,7 @@ internal class SizedPicture(
     }
 
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
-    fun load(url: String, refused: () -> Unit = {}, done: (Bitmap?) -> Unit) {
+    fun load(url: String, refused: () -> Unit = {}, keepCover: Boolean = false, done: (Bitmap?) -> Unit) {
         val ask = ++asked
         this.url = url
         show = done
@@ -135,7 +136,7 @@ internal class SizedPicture(
         pale = false
         sharpening = 0
         resetSharpenFails()
-        pictures.drop(this)
+        pictures.drop(this, keepCover)
         unlisten()
         view.addOnLayoutChangeListener(this)
         view.addOnAttachStateChangeListener(this)
@@ -178,10 +179,11 @@ internal class SizedPicture(
         if (long <= 0L) return null
         4L * long * long * min(w, h) / max(w, h)
     } ?: run {
-        val estW = min(at.width, at.most).coerceAtLeast(1).toLong()
-        val estH = if (at.height > 0) min(at.height, at.most).coerceAtLeast(1).toLong() else max(1L, estW * 9 / 16)
-        val estPx = if (at.maxPixels > 0) min(estW * estH, at.maxPixels.toLong()) else estW * estH
-        4L * estPx
+        // All first requests for the same source must allow for the same worst case, even
+        // at different widths. A crop can fill the screen limit in either direction.
+        val side = max(at.most, VitroCardContext.MAX_IMAGE_DIM).toLong()
+        val pixels = if (at.maxPixels > 0) min(side * side, at.maxPixels.toLong()) else side * side
+        4L * pixels
     }
 
     private fun fullKey(at: PictureBox?): String? = if (at != null) smallKey()?.let { "$it|$at" } else null
@@ -226,14 +228,15 @@ internal class SizedPicture(
         val full = token != 0
         ctx.loadImage(url, view, public = public, fullColor = full, box = at, refused = { if (ask == asked && shown == 0) refused() }) {
             if (ask == asked) releaseFull(token)
-            got(ask, it, full)
+            got(ask, it, full, fullKey(at))
         }
     }
 
-    private fun got(ask: Int, bitmap: Bitmap?, fullRequested: Boolean) {
+    private fun got(ask: Int, bitmap: Bitmap?, fullRequested: Boolean, key: String?) {
         if (ask != asked) return
         // Freed while it was on its way here, as the last card that had it let it go: read again.
         if (bitmap?.isRecycled == true) return begin(ask)
+        pictures.coverAnswered(this)
         if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
         val deferred = VitroImageCache.deferred(bitmap)
         if (deferred && shown > 0) {
@@ -244,13 +247,15 @@ internal class SizedPicture(
         svg = VitroImageCache.drawnRatio(bitmap)
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val big = isBig(bitmap, fullRequested)
+        // A resize may already have changed box(). Only the original request can share this hold.
+        if (big && shown > 0 && pictures.tight && view.isAttachedToWindow) return pictures.await(this)
+        if (big) heldKey = key
         if (!view.isAttachedToWindow) {
             plan = VitroImageCache.isPlan(bitmap)
             put(bitmap, big)
             held = bitmap.takeIf { big }
             return
         }
-        if (big && shown > 0 && pictures.tight) return pictures.await(this)
         dull = false
         if (big && !hold(bitmap)) return small(bitmap)
         if (!big && held != null) pictures.drop(this)
@@ -270,7 +275,7 @@ internal class SizedPicture(
     private fun planSize(at: PictureBox?) = if (plan) natural?.let { PlanPng.size(at, it.first, it.second) } else null
 
     private fun hold(bitmap: Bitmap): Boolean =
-        pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null, key = fullKey(box())) { small(bitmap) }
+        pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null, key = heldKey) { small(bitmap) }
 
     /** Shows a copy of [bitmap] in 16 bits, once that's made: there's no room for its full color. */
     private fun dim(bitmap: Bitmap) {
@@ -308,14 +313,20 @@ internal class SizedPicture(
      * Reads, or draws, it in full color again, what's shown staying until then, and hands it to [done]: null for one that didn't come, or is
      * smaller than what's shown. False when that can't be now.
      */
-    fun readAgain(done: (Bitmap?) -> Unit): Boolean {
+    fun readAgain(done: (Bitmap?, String?) -> Unit): Boolean {
         val url = url ?: return false
         val at = box() ?: return false
         val ask = asked
+        val token = reserveFull(at)
+        if (token == 0) return false
+        val key = fullKey(at)
         // BigPictures owns the one retry, including when a card leaves while this is on its way.
         ctx.loadImage(url, public = public, fullColor = true, box = at) { full ->
             try {
-                if (ask == asked) done(full?.takeIf { !it.isRecycled && PictureColors.canDim(it) && max(it.width, it.height) >= shown })
+                if (ask == asked) {
+                    releaseFull(token)
+                    done(full?.takeIf { !it.isRecycled && PictureColors.canDim(it) && max(it.width, it.height) >= shown }, key)
+                }
             } finally {
                 if (full != null && !full.isRecycled && isBig(full, fullRequested = true)) {
                     SharpPictures.unused(full, view)
@@ -326,7 +337,7 @@ internal class SizedPicture(
     }
 
     /** [full] is what it shows in 16 bits. */
-    fun brightened(full: Bitmap) = got(asked, full, fullRequested = true)
+    fun brightened(full: Bitmap, key: String?) = got(asked, full, fullRequested = true, key)
 
     private fun put(bitmap: Bitmap, big: Boolean) {
         step++
@@ -362,7 +373,7 @@ internal class SizedPicture(
     /** The key the usual, small picture of this address is cached under, as [VitroCardContext.loadImage] has it; null for one it doesn't cache there. */
     private fun smallKey(): String? = url?.trim()?.takeUnless {
         it.startsWith("data:", ignoreCase = true) || MediaSourceResolver.isMediaSource(it) || VitroCardContext.isLive(it)
-    }?.let(ctx::absoluteUrl)?.let { if (public) "$it#public" else it }
+    }?.let(ctx::absoluteUrl)?.let { VitroImageCache.accessKey(it, public) }
 
     /**
      * Shows a copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. The one the
@@ -393,6 +404,8 @@ internal class SizedPicture(
             return
         }
         val ratio = svg
+        val sourceSize = natural
+        val sourcePlan = plan
         val scale = usual.toFloat() / max(bitmap.width, bitmap.height)
         if (shrinking == null) shown = (max(bitmap.width, bitmap.height) * min(1f, scale)).toInt()
         val ask = asked
@@ -407,7 +420,7 @@ internal class SizedPicture(
             postCopy(bitmap) {
                 // Record natural size before caching so concurrent readers see it immediately.
                 if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
-                if (copy != null) natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
+                if (copy != null) sourceSize?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, sourcePlan) }
                 if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
                     if (copy == null) natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(bitmap, w, h, plan) }
@@ -510,7 +523,7 @@ internal class SizedPicture(
             }
             if (sharper != null && (target != null || max(sharper.width, sharper.height) > shown || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
                 resetSharpenFails()
-                got(ask, sharper, full)
+                got(ask, sharper, full, fullKey(at))
             } else {
                 // Failed or no-larger sharpen attempt: allow one quick retry on the next scroll/layout, then back off
                 // (10 s, 20 s) and stop after MAX_SHARPEN_FAILS until the box, URL, or HA connection changes.

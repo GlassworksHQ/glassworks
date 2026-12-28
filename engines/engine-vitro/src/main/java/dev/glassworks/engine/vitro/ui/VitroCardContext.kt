@@ -493,7 +493,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // Public (unauthenticated) and signed-in fetches never share cache entries, nor do the two color depths or sizes.
-        val accessKey = if (public) "$fullUrl#public" else fullUrl
+        val accessKey = VitroImageCache.accessKey(fullUrl, public)
         val depthKey = if (fullColor || box?.small == true) "$accessKey#argb8888" else accessKey
         val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, depthKey) else null

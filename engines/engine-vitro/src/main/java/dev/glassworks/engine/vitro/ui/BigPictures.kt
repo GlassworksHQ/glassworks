@@ -51,6 +51,8 @@ internal class BigPictures(private val limit: Long) {
     private class Reservation(val key: String?, val bytes: Long)
 
     private val holds = LinkedHashMap<SizedPicture, Hold>()
+    /** Covers still drawn while their next track loads. No shrinking or dimming callbacks belong to that track. */
+    private val previous = LinkedHashMap<SizedPicture, Bitmap>()
     private val waiting = LinkedHashSet<SizedPicture>()
     /** In-flight full-color (ARGB_8888) byte reservations, deduplicated by picture key so shared URLs count once. */
     private val reserved = LinkedHashMap<SizedPicture, Reservation>()
@@ -107,6 +109,7 @@ internal class BigPictures(private val limit: Long) {
             }
             sizes[hold.bitmap] = maxOf(sizes[hold.bitmap] ?: 0L, bytes)
         }
+        for (cover in previous.values) sizes[cover] = cover.allocationByteCount.toLong()
         for (copy in copies) sizes[copy] = copy.allocationByteCount.toLong()
         return sizes.values.sumOf(::cost)
     }
@@ -201,7 +204,7 @@ internal class BigPictures(private val limit: Long) {
             val copy = holds.getValue(owner).bitmap
             if (!roomFor(owner, copy)) continue
             reading = owner
-            if (owner.readAgain { full -> brightened(owner, copy, full) }) return
+            if (owner.readAgain { full, key -> brightened(owner, copy, full, key) }) return
             reading = null
         }
         if (near.isNotEmpty()) later()
@@ -211,7 +214,7 @@ internal class BigPictures(private val limit: Long) {
     private fun roomFor(owner: SizedPicture, copy: Bitmap) = used + reservedCost(owner) + cost(copy.allocationByteCount.toLong()) <= limit
 
     /** [full] is there for [owner], null when it didn't come: it goes to all that show [copy] at once, as they share one picture, not two for a while. */
-    private fun brightened(owner: SizedPicture, copy: Bitmap, full: Bitmap?) {
+    private fun brightened(owner: SizedPicture, copy: Bitmap, full: Bitmap?, key: String?) {
         if (reading !== owner) return
         reading = null
         val cards = dull.filter { holds[it]?.bitmap === copy }
@@ -221,7 +224,7 @@ internal class BigPictures(private val limit: Long) {
         if (tight || used - cost(copy.allocationByteCount.toLong()) + cost(full.allocationByteCount.toLong()) > limit) return later()
         cards.forEach { holds.getValue(it).going = true }
         try {
-            for (card in cards) if (holds[card]?.bitmap === copy) card.brightened(full)
+            for (card in cards) if (holds[card]?.bitmap === copy) card.brightened(full, key)
         } finally {
             // A callback can run out of memory before the next card has taken the new picture.
             for (card in cards) holds[card]?.going = false
@@ -270,8 +273,13 @@ internal class BigPictures(private val limit: Long) {
         val away = owner.away()
         val sizes = HashMap<Bitmap, Long>()
         val heldKeys = HashSet<String>()
+        for (cover in previous.values) sizes[cover] = cover.allocationByteCount.toLong()
+        // brightened swaps every dull card sharing this copy in one step. Other loads still
+        // see both the current holds and the reservation until that swap actually happens.
+        val replacing = if (reading === owner) holds[owner]?.bitmap else null
         for ((it, hold) in holds) {
             if (it === owner || !it.view.isAttachedToWindow) continue
+            if (hold.bitmap === replacing && it in dull) continue
             // A visible picture may dim an off-screen dimmable one (same priority as hold()); prefetch leaves all full.
             val bytes = if (away == 0 && !hold.stuck && it.away() > 0 && hold.canDim) hold.bytes / 2 else hold.bytes
             sizes[hold.bitmap] = maxOf(sizes[hold.bitmap] ?: 0L, bytes)
@@ -318,14 +326,20 @@ internal class BigPictures(private val limit: Long) {
         return true
     }
 
-    fun drop(owner: SizedPicture) {
+    fun drop(owner: SizedPicture, keepCover: Boolean = false) {
         val had = holds.remove(owner)
+        if (!keepCover) previous.remove(owner)
+        else if (had != null) previous[owner] = had.bitmap
         val hadReserved = reserved.remove(owner) != null
         waiting -= owner
         dull -= owner
         if (reading === owner) reading = null
         listen()
         if ((had != null || hadReserved) && waiting.isNotEmpty()) soon() else rest()
+    }
+
+    fun coverAnswered(owner: SizedPicture) {
+        if (previous.remove(owner) != null && waiting.isNotEmpty()) soon()
     }
 
     /** [owner] shows a small copy until it's near. */
