@@ -9,7 +9,6 @@ import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -25,7 +24,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -33,7 +31,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.displayHeightPx
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -53,10 +50,11 @@ internal class BubblePopUpSheet(
     private val look: BubbleLook = BubbleLook.of(ctx, popUp.card),
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
-    private val pageVars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else CssVariables(ctx.theme.vars, ctx.cardVars)
-    private val vars = if (look.vars.isEmpty()) pageVars else CssVariables(pageVars, look.vars)
-    private val bgVars = if (look.popUpBgVars.isEmpty()) vars else CssVariables(pageVars, look.popUpBgVars)
-    private val backdropVars = if (look.backdropVars.isEmpty()) pageVars else CssVariables(pageVars, look.backdropVars)
+    private val scriptColors = BubblePopUpColors(ctx.bubblePageTheme, raw)
+    private val cardVars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else CssVariables(ctx.theme.vars, ctx.cardVars)
+    private val vars = if (look.vars.isEmpty()) cardVars else CssVariables(cardVars, look.vars)
+    private val bgVars = if (look.popUpBgVars.isEmpty()) vars else CssVariables(cardVars, look.popUpBgVars)
+    private val backdropVars = if (look.backdropVars.isEmpty()) cardVars else CssVariables(cardVars, look.backdropVars)
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
 
     internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card, look) else null
@@ -141,7 +139,7 @@ internal class BubblePopUpSheet(
         // `backdrop.js`: the theme's card background at 60% of its lightness, 80% opaque.
         val bg = look.background(BubbleStyles.BACKDROP)
             ?: paint(backdropVars, "bubble-backdrop-background-color")
-            ?: shade(cardBackground(), 0.8f, 0.6f)
+            ?: scriptColors.backdrop
         background = ColorDrawable(bg)
         alpha = scrimAlpha
         visibility = if (raw.optBoolean("hide_backdrop")) GONE else VISIBLE
@@ -173,14 +171,11 @@ internal class BubblePopUpSheet(
     private fun value(map: Map<String, String>, name: String): String? = map[name]?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(map: Map<String, String>, name: String): Int? = ThemeResolver.parseColor(value(map, name))
     private fun color(name: String): Int? = color(vars, name)
-    private fun pageColor(name: String): Int? = color(pageVars, name)
 
     /** A `background-color` of [name]: none where the theme has something there that's no color (#3676). */
     private fun paint(map: Map<String, String>, name: String): Int? =
         color(map, name) ?: value(map, name)?.let { if (BubbleColors.UNREAD.containsMatchIn(it)) null else BubbleColors.NONE }
     private fun px(map: Map<String, String>, name: String): Float? = value(map, name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
-
-    private fun cardBackground(): Int = pageColor("ha-card-background") ?: pageColor("card-background-color") ?: ctx.theme.secondaryBackgroundColor
 
     /** `.bubble-pop-up-background` fill (`styles.css:555`): direct override, `--bubble-pop-up-main-background-color`, overridden `--bubble-pop-up-background-color`, else inline `surface()`. */
     private fun popUpBackgroundColor(): Int {
@@ -190,20 +185,7 @@ internal class BubblePopUpSheet(
             color(bgVars, "bubble-pop-up-background-color")?.let { return it }
             return color(bgVars, "bubble-secondary-background-color") ?: color(bgVars, "background-color") ?: ctx.theme.secondaryBackgroundColor
         }
-        return surface()
-    }
-
-    private fun surface(): Int {
-        val given = raw.text("bg_color")
-        val base = given?.let { v -> CssVarCalls.singleName(v)?.let(::pageColor) ?: ThemeResolver.parseColor(v) } ?: cardBackground()
-        val opacity = (raw.opt("bg_opacity")?.toString()?.toFloatOrNull() ?: 88f) / 100f
-        return shade(base, opacity.coerceIn(0f, 1f), 1.02f)
-    }
-
-    /** [c]'s channels times [light], capped at 255, at [opacity]. */
-    private fun shade(c: Int, opacity: Float, light: Float): Int {
-        fun channel(v: Int) = min(255f, v * light).roundToInt()
-        return Color.argb((opacity * 255f).roundToInt(), channel(Color.red(c)), channel(Color.green(c)), channel(Color.blue(c)))
+        return scriptColors.surface
     }
 
     private fun closeButton(): View = FrameLayout(ctx.context).apply {

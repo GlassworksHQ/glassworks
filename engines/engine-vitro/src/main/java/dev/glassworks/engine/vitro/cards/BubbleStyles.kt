@@ -155,9 +155,6 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     /** Pop-up only: `--bubble-*` in force on `.bubble-backdrop` (separate shadow root: inherits from `:host`, not `.bubble-pop-up`). */
     val backdropVars: Map<String, String>
 
-    /** Pop-up only: raw/resolved custom properties inherited by cards inside `.bubble-pop-up-container` (for `cardVars`, web cards, and `ThemedBubbles`). */
-    private val popUpInherited: Map<String, String>
-
     /** Each color as this theme has it, worked out as the card is built: a state change only looks it up. */
     private val outcomes = HashMap<CssSheet.Declaration, CssPaint.Outcome>()
 
@@ -185,14 +182,12 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
             popUpBgVars = vars + computed(BubbleStyles.POP_UP_BACKGROUND, fromPopUp)
             popUpContainerVars = vars + computed(BubbleStyles.POP_UP_CONTAINER, fromPopUp)
             backdropVars = host + computed(BubbleStyles.BACKDROP, fromHost)
-            popUpInherited = computePopUpInherited(pageMap)
         } else {
             // Two elements: `:host` is around `ha-card`, which inherits from it and says its own over that, `!important` or not.
             vars = host + computed(BubbleStyles.CARD, fromHost)
             popUpBgVars = emptyMap()
             popUpContainerVars = emptyMap()
             backdropVars = emptyMap()
-            popUpInherited = emptyMap()
         }
 
         val defaultLookup = lookupFor(vars, page, popUpDynamic = isPopUp)
@@ -375,11 +370,10 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     }
 
     /** Computes the CSS custom properties inherited by descendants of `.bubble-pop-up-container`. */
-    private fun computePopUpInherited(pageMap: Map<String, String>): Map<String, String> {
+    private fun computePopUpInherited(pageMap: Map<String, String>, surface: String): Map<String, String> {
         val hostRaw = rawVars(BubbleStyles.HOST)
-        val shellRaw = rawVars(BubbleStyles.POP_UP, POP_UP_INLINE_VARS)
+        val shellRaw = mapOf(POP_UP_BG_VAR to surface) + rawVars(BubbleStyles.POP_UP, POP_UP_INLINE_VARS)
         val containerRaw = rawVars(BubbleStyles.POP_UP_CONTAINER)
-        if (hostRaw.isEmpty() && shellRaw.isEmpty() && containerRaw.isEmpty()) return emptyMap()
         val h = CssVariables.cascade(pageMap, hostRaw)
         val afterHost = if (h.isEmpty()) pageMap else CssVariables(pageMap, h)
         val s = CssVariables.cascade(afterHost, shellRaw)
@@ -394,7 +388,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
      * islands, and `ThemedBubbles`): the pop-up's own `--bubble-*` declarations plus the stack/grid gap variables Bubble
      * derives from `--bubble-pop-up-gap` (`cards/pop-up/styles.css:11-14`).
      */
-    fun popUpContentVars(theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): Map<String, String> {
+    fun popUpContentVars(card: CardConfig, page: ResolvedTheme, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): Map<String, String> {
+        val pageMap = if (outer.isEmpty()) Page(theme) else CssVariables(Page(theme), outer)
+        val popUpInherited = computePopUpInherited(pageMap, BubblePopUpColors(page, card.raw).surfaceCss)
         val gap = popUpInherited["bubble-pop-up-gap"]?.takeUnless { it.equals("initial", true) }
             ?: outer["bubble-pop-up-gap"]?.takeUnless { it.equals("initial", true) }
             ?: theme.vars["bubble-pop-up-gap"]?.trim()?.ifEmpty { null }
@@ -405,7 +401,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
             "horizontal-stack-card-gap" to gap,
             "stack-card-gap" to gap,
         )
-        return if (popUpInherited.isEmpty()) derived else popUpInherited + derived
+        return popUpInherited + derived
     }
 
     /** Pop-up content gap from `styles`, CSS px, or null when unset. [old]: legacy vertical-stack format also reads `.bubble-pop-up-container { gap }`. */

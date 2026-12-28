@@ -10,6 +10,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.BubbleLook
+import dev.glassworks.engine.vitro.cards.bubblePageTheme
 import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
@@ -112,7 +113,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
         /** New pop-ups hold a sections grid; an old one, the stack its cards were in: one under the other, 14 px apart. */
         fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext, look: BubbleLook = BubbleLook.of(ctx, popUp.card)): PopUpCards {
             val cards = popUp.content
-            val inherited = look.popUpContentVars(ctx.theme, ctx.cardVars)
+            val inherited = look.popUpContentVars(popUp.card, ctx.bubblePageTheme, ctx.theme, ctx.cardVars)
             val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited, ctx.cardLayout))
             val states = CardStates(owner.store)
             val firstScreenDp = (owner.viewport.heightPx / contentCtx.dp).toDouble()

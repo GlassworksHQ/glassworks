@@ -8,6 +8,7 @@ import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.vitro.cards.BubbleFrame
 import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleStyles
+import dev.glassworks.engine.vitro.cards.BubbleUses
 import dev.glassworks.engine.vitro.cards.bubbleType
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -47,7 +48,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         if (cards.isEmpty()) return emptyList()
         known?.let { (asked, answer) -> if (asked === themes.identity) return answer }
         val theme = themes.view(view)
-        val initial = popUp?.let { BubbleLook.of(it, theme).popUpContentVars(theme) }.orEmpty()
+        val initial = popUp?.let { BubbleLook.of(it, theme).popUpContentVars(it, themes.profile, theme) }.orEmpty()
         return cards.filter { unreadable(it, themes, theme, initial) }
             .map { Web(it.around.last(), it.where) }.also { known = themes.identity to it }
     }
@@ -101,9 +102,14 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
 internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<ThemedBubbles.Web> =
     bubbles.web(themes(), view)
 
-/** A pop-up's close button has `background: var(--a, var(--b, …))`: what the theme has there is a gradient or an image, which CSS draws. */
-private fun paintsPopUpButton(theme: ResolvedTheme, look: BubbleLook? = null): Boolean {
-    if (look?.background(BubbleStyles.CLOSE_BUTTON) != null) return false
+/** Both visible controls use CSS background, which can paint a gradient or an image. */
+private fun paintsPopUpButton(theme: ResolvedTheme, look: BubbleLook?, popUp: BubblePopUp?): Boolean {
+    if (popUp != null) {
+        val uses = BubbleUses(popUp.card.raw, popUp.card.entity)
+        val header = uses.hasHeader && look?.background(BubbleStyles.BUTTON_CONTAINERS) == null
+        val close = uses.has(BubbleStyles.CLOSE_BUTTON) && look?.background(BubbleStyles.CLOSE_BUTTON) == null
+        if (!header && !close) return false
+    }
     return listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color", "secondary-background-color")
         .firstNotNullOfOrNull { n -> (look?.vars?.get(n) ?: theme.vars[n])?.trim()?.takeIf { it.isNotEmpty() } }
         ?.let { it.contains("gradient(", ignoreCase = true) || it.startsWith("url(", ignoreCase = true) } == true
@@ -113,7 +119,7 @@ private fun paintsPopUpButton(theme: ResolvedTheme, look: BubbleLook? = null): B
 internal fun bubblePopUpReason(theme: ResolvedTheme, popUp: BubblePopUp? = null): String? {
     val look = popUp?.let { BubbleLook.of(it.card, theme) }
     if (look?.unreadable == true) return T("vitro.styles.theme")
-    return if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme, look)) T("vitro.styles.theme") else null
+    return if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme, look, popUp)) T("vitro.styles.theme") else null
 }
 
 /** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */

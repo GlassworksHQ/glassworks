@@ -341,17 +341,19 @@ class BubbleCardView internal constructor(
             50f
         }
         val radius = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
-        val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
-        val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius, eid.orEmpty(), label = { cardLabel?.invoke() }, look = look) }
-        // Its own corners: the layers in it keep theirs. On a standalone button `.large .bubble-container` is two classes
-        // and needs `!important`; on a pop-up header `confineCssToPopupChrome` makes the card's selector two classes too.
-        val container = sliderFrame ?: FrameLayout(ctx.context)
-        val player = if (isMedia && eid != null) BubbleMediaPlayer(ctx, raw, eid, palette, large, pinned, showIcon, rowHeightVar ?: 56f, look) else null
-        media = player
         // `.bubble-container` hits every card; `.bubble-button-card-container` hits buttons and pop-up headers alone.
         val containerSelectors = if (isMedia) BubbleStyles.PLAIN_CONTAINER else BubbleStyles.BUTTON_CONTAINERS
         val corner = look.number(containerSelectors, "border-radius", inline = large && !inPopUp)?.times(ctx.dp) ?: radius
-        val framed = bubbleBox(container, corner, look.background(containerSelectors) ?: palette.mainBackground(), look.border(containerSelectors, frame.border), ctx.dp)
+        val border = look.border(containerSelectors, frame.border)
+        val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
+        val sliderFrame = slider?.let {
+            val innerCorner = (corner - (border?.widthPx(ctx.dp) ?: 0)).coerceAtLeast(0f)
+            BubbleSliderFrame(ctx, raw, it, palette, innerCorner, eid.orEmpty(), label = { cardLabel?.invoke() }, look = look)
+        }
+        val container = sliderFrame ?: FrameLayout(ctx.context)
+        val player = if (isMedia && eid != null) BubbleMediaPlayer(ctx, raw, eid, palette, large, pinned, showIcon, rowHeightVar ?: 56f, look) else null
+        media = player
+        val framed = bubbleBox(container, corner, look.background(containerSelectors) ?: palette.mainBackground(), border, ctx.dp)
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
         container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
