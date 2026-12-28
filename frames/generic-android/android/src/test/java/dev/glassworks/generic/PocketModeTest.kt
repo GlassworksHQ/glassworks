@@ -120,7 +120,8 @@ class PocketModeTest {
 
     /** The phone's network, by what it looks like; null is mobile data. */
     private fun on(look: String?, vpn: Boolean = false, portal: Boolean = false, which: Long = look.hashCode().toLong()) {
-        val net = HomeNetwork(any = true, local = look != null, look = look, vpn = vpn, portal = portal, which = which)
+        val net = HomeNetwork(any = true, local = look != null, look = look, vpn = vpn, portal = portal, which = which,
+            routes = if (vpn) listOf(HomeNetwork.Route("192.0.2.0", 24)) else emptyList())
         network.set(null, { _: android.content.Context -> net })
     }
     private val network = HomeNetwork::class.java.getDeclaredField("read").apply { isAccessible = true }
@@ -1873,8 +1874,9 @@ class PocketModeTest {
 
     /** The page is only at the address at home because of that word. */
     @Test fun aVpnThatNoLongerLeadsHomeTakesThePageWithIt() {
+        val local = "http://192.0.2.10:8123"
         on(null, vpn = true)
-        atHome().finish()
+        atHome(inside = local).finish()
         opened!!.pause().stop().destroy()
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(vpnHome = true) }
         val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
@@ -1983,8 +1985,9 @@ class PocketModeTest {
     }
 
     @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {
+        val local = "http://192.0.2.10:8123"
         on(null, vpn = true)
-        val a = atHome()
+        val a = atHome(inside = local)
         drawn()
         settings("$remote/lovelace/0")
         tap(a, "Addresses")

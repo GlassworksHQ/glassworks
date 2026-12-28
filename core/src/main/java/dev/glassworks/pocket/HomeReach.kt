@@ -43,9 +43,9 @@ object HomeReach {
         val may = inside != null && mayCarry(home, inside.url, net)
         return when {
             !net.any -> outside ?: inside ?: Way.Nowhere // nobody answers either way, and nothing goes out
-            net.portal && !sure(home, net) -> Way.Portal
+            net.portal && !sure(home, net, inside?.url) -> Way.Portal
             silent == true && outside != null -> outside
-            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net) || looks(home, net)) -> inside
+            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net, inside.url) || looks(home, net)) -> inside
             outside != null -> outside
             else -> Way.Nowhere
         }
@@ -53,15 +53,20 @@ object HomeReach {
 
     /** Whether the sign-in may go to [url] on [net]: asked each time, right before it does. */
     fun mayCarry(home: Home, url: String, net: HomeNetwork): Boolean = when {
-        !net.any || net.portal && !sure(home, net) -> false // a portal at home is a router without internet
+        !net.any || net.portal && !sure(home, net, url) -> false // a portal at home is a router without internet
         FrontendUrls.sameOrigin(url, home.other?.url) && home.other?.checked != true -> false
         secure(url) || FrontendUrls.sameOrigin(url, outside(home, net)) || carried(url, net) -> true
-        sure(home, net) -> true
+        sure(home, net, url) -> true
+        home.vpnHome && net.vpn -> false // neither a familiar Wi-Fi nor an earlier route covers this destination
         else -> outside(home, net) == null && (looks(home, net) || first(home, net))
     }
 
-    /** It's certain that [net] is the home's: made sure on this connection, or a VPN that someone said leads there. */
-    fun sure(home: Home, net: HomeNetwork) = !net.stranger && (net.any && home.sure != null && home.sure == net.which || home.vpnHome && net.vpn)
+    /** The VPN switch is permission for a route to this address. A name alone says nothing about where it will resolve. */
+    fun sure(home: Home, net: HomeNetwork, url: String? = inside(home)): Boolean {
+        if (!net.any || net.stranger) return false
+        if (home.vpnHome && net.vpn) return url != null && net.carries(TypedAddress.shown(url))
+        return home.sure == net.which
+    }
 
     /** [net] looks like one the home was reached on before. */
     fun looks(home: Home, net: HomeNetwork) = !net.stranger && net.look != null && net.look in home.networks

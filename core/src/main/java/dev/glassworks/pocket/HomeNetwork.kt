@@ -44,9 +44,15 @@ data class HomeNetwork(
 
     /** Whether what's sent to the IPv4 address [ip] goes through the VPN: the route that says most of it decides, as in Android. */
     fun carries(ip: String): Boolean {
-        fun number(s: String) = s.split('.').map { it.toIntOrNull() ?: -1 }.takeIf { it.size == 4 && it.all { n -> n in 0..255 } }?.fold(0) { all, part -> all shl 8 or part }
+        if (!any || !vpn) return false
+        fun number(s: String) = s.split('.').map { it.toIntOrNull()?.takeIf { n -> n.toString() == it } ?: -1 }
+            .takeIf { it.size == 4 && it.all { n -> n in 0..255 } }?.fold(0) { all, part -> all shl 8 or part }
         val at = number(ip) ?: return false
-        return vpn && routes.filter { r -> number(r.to)?.let { r.bits == 0 || (it xor at) ushr (32 - r.bits) == 0 } == true }.maxByOrNull { it.bits }?.through == true
+        val matches = routes.filter { r ->
+            r.bits in 0..32 && number(r.to)?.let { r.bits == 0 || (it xor at) ushr (32 - r.bits) == 0 } == true
+        }
+        val longest = matches.maxOfOrNull { it.bits } ?: return false
+        return matches.none { it.bits == longest && !it.through }
     }
 
     /**
@@ -105,8 +111,8 @@ data class HomeNetwork(
                 val vpn = now.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                 fun house(c: NetworkCapabilities) = !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
                     (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-                // Under a VPN the Wi-Fi is still there.
-                val here = if (house(now)) active else if (vpn) cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let(::house) == true } else null
+                // During a handover Android can still list the old Wi-Fi. Neither one identifies the house then.
+                val here = if (house(now)) active else if (vpn) cm.allNetworks.singleOrNull { n -> cm.getNetworkCapabilities(n)?.let(::house) == true } else null
                 val caps = here?.let(cm::getNetworkCapabilities)
                 HomeNetwork(
                     any = true, local = here != null, look = here?.let(cm::getLinkProperties)?.let(::lookOf)?.let { if (vpn) "$it$VPN" else it }, vpn = vpn,

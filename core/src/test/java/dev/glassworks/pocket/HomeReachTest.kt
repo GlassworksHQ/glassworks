@@ -197,11 +197,29 @@ class HomeReachTest {
         assertFalse(HomeReach.mayCarry(away, local, ours))
     }
 
-    @Test fun aVpnIsHomeOnlyWhenSomeoneSaysSo() {
-        val v = both.copy(vpnHome = true)
-        assertEquals(inside, v.on(cafe.vpn()))
-        assertEquals(inside, v.on(mobile.vpn()))
-        assertEquals("off, it leads nowhere", outside, v.on(cafe))
+    @Test fun theVpnSwitchOnlyCountsForAnAddressItCarries() {
+        val address = "http://192.0.2.10:8123"
+        val v = both.copy(addresses = listOf(HomeAddress(address, "manual")), baseAt = Where.AT_HOME, vpnHome = true)
+        val route = HomeNetwork.Route("192.0.2.0", 24)
+        val through = mobile.vpn().copy(routes = listOf(route))
+        val excluded = through.copy(routes = listOf(route, HomeNetwork.Route("192.0.2.10", 32, through = false)))
+        val routed = Way.At(address, home = true)
+        assertEquals(routed, v.on(through))
+        assertEquals(outside, v.copy(vpnHome = false).on(through))
+        assertEquals(outside, v.on(cafe.vpn()))
+        assertEquals(outside, v.on(cafe))
+        assertEquals(outside, v.on(excluded))
+        assertFalse("a route can change in place", HomeReach.mayCarry(v.copy(sure = through.which), address, excluded))
+        val familiar = cafe.vpn()
+        assertEquals(Way.Nowhere, v.copy(networks = listOf(familiar.look!!), other = null).on(familiar))
+        val named = both.copy(vpnHome = true)
+        assertEquals("no IP to compare", outside, named.on(through))
+        assertEquals("a .local name reached by its actual IP", routed, HomeReach.way(named, address, through))
+        assertFalse(HomeReach.mayCarry(named, local, through))
+        assertFalse(HomeReach.mayCarry(v, address, through.copy(stranger = true)))
+    }
+
+    @Test fun aSignInOnOneVpnDoesNotMakeAnotherOneTheHomes() {
         val worked = HomeReach.learnt(both, mobile.vpn())
         assertFalse("that it worked once says nothing of the next time", worked.vpnHome)
         assertEquals(inside, worked.on(mobile.vpn()))
