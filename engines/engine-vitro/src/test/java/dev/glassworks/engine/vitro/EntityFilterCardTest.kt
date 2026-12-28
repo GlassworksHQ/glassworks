@@ -295,7 +295,6 @@ class EntityFilterCardTest {
         )
         assertEquals(View.VISIBLE, ef.visibility)
         val first = all(ef).filterIsInstance<GlanceCardView>().single()
-        assertNotNull(first)
         assertEquals("no EntitiesCardView built when card.type is glance", 0, all(ef).filterIsInstance<EntitiesCardView>().size)
 
         put("light.b", "on", mapOf("friendly_name" to "Floor"))

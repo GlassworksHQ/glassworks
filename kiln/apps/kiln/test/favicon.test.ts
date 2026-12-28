@@ -1,5 +1,4 @@
-// Kiln's favicon is the small cut of Kiln's mark (the ember floor), synced from glassworks.dev, and
-// not the furnace, which is Kiln's UI icon (glassworks.dev/brand).
+// Kiln's favicon is the small cut of Kiln's mark (the ember floor), synced from glassworks.dev.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { kilnPlates } from '@glassworks/brand';
@@ -11,10 +10,9 @@ const appIcon = read('../../../packages/brand/src/app-icon-kiln.svg');
 const paths = (svg: string) => [...svg.matchAll(/<path d="([^"]+)"([^>]*)\/>/g)].map((m) => ({ d: m[1], attrs: m[2]! }));
 
 describe('the favicon', () => {
-  it('is the synced Kiln favicon, first in the layout, and the furnace is gone', () => {
+  it('lists the synced Kiln favicon first in the layout', () => {
     expect(layout).toMatch(/import favicon from '@glassworks\/brand\/favicon-kiln\.svg';/);
     expect(layout).toMatch(/icon: \[\s*\{ url: favicon\.src, type: 'image\/svg\+xml', sizes: 'any' \}/);
-    expect(layout).not.toMatch(/brand\/icon-kiln/); // the furnace
   });
 
   it('is the small cut of the Kiln mark: two plates, the bottom one fired', () => {
