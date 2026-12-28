@@ -40,6 +40,9 @@ fun paneRow(id: String, section: SettingsSection?, links: List<Pair<String, Stri
     return PaneRow(id, title, state, section?.id, if (state.kind == PaneState.Kind.OFF) emptyList() else links)
 }
 
+/** Physical screen pixel dimensions and density of the panel, for layout/preview tools. */
+data class PanelDisplay(val widthPx: Int, val heightPx: Int, val density: Float, val densityDpi: Int)
+
 /** Everything the Manage page shows about the panel now. Read on each page load, off the main thread. */
 data class PanelStatus(
     /** "Glassworks Panel". */
@@ -64,6 +67,10 @@ data class PanelStatus(
     val theme: Themes.Theme = Themes.GLASSWORKS,
     /** How many times as wide as it is high the panel's glass is: the Overview's drawing has its shape. */
     val aspect: Float = WIDE,
+    /** Exact Git commit SHA baked into this build (or `""` when unavailable). */
+    val gitCommit: String = "",
+    /** Screen pixel dimensions and density, when known. */
+    val display: PanelDisplay? = null,
 ) {
     companion object {
         /** The S1's glass, 1440 by 720. */
