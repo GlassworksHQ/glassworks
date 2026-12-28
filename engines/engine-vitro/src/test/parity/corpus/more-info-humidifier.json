@@ -1,0 +1,43 @@
+{
+ "title": "More Info of a humidifier running in Auto with both menus (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "humidifier.bedroom",
+ "expect": {
+  "humidifier.bedroom": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "humidifier.bedroom": {
+    "state": "on",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "humidity": 50,
+     "current_humidity": 41,
+     "action": "humidifying",
+     "supported_features": 1,
+     "available_modes": [
+      "sleep",
+      "normal",
+      "auto"
+     ],
+     "mode": "auto"
+    }
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ]
+}

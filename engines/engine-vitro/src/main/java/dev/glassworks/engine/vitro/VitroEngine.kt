@@ -584,26 +584,15 @@ class VitroEngine(
             vitroView, store, logTag, { testDashboard(activity.applicationContext) }, { clarityHttp }, ::watchRuntimeEntity,
         )
 
-        /** The selected view's own entities, and whether it follows every entity. */
-        private var selectedRefs: Set<String> = emptySet()
-        private var selectedFollowsAll = false
-
-        /**
-         * Every entity the shown dashboard references, in all its views and subviews ([CardRouter.dashboardEntities]): what the
-         * client follows, once per connection, so a view switch asks HA for nothing. Null above
-         * [MAX_DASHBOARD_ENTITIES]: then each view follows its own, as it is selected. Computed for
-         * [dashboardEntitiesFor], the config on screen.
-         */
-        private var dashboardEntities: Set<String>? = null
-        private var dashboardEntitiesFor: DashboardConfig? = null
-
-        /**
-         * Entities a web island of the shown dashboard looked up at runtime (`hass.states[id]`), beyond what its
-         * config names: subscribed with the selected view, so their changes reach the island. Bounded; cleared with
-         * the dashboard.
-         */
-        private val runtimeEntities = LinkedHashSet<String>()
-        private var runtimeResubscribe = false
+        private val entities = DashboardEntities(
+            main = main,
+            client = { client },
+            disposed = { disposed },
+            sidebarEntities = { vitroView.sidebar.entityIds },
+            isAttached = { vitroView.isAttachedToWindow },
+            postOnAnimation = { vitroView.postOnAnimation(it) },
+            setAwaitingOtherViews = { awaiting, notify -> vitroView.scheduler.setAwaitingOtherViewsStates(awaiting, notify) },
+        )
 
         /**
          * Views of the shown dashboard (by index) where a web island walked `hass.states`: they follow every entity,
@@ -623,9 +612,8 @@ class VitroEngine(
             // -1: an island outside any view (More Info's), which no view's subscription follows for.
             if (disposed || viewIndex < 0 || generation != walkGeneration || !walkedViews.add(viewIndex)) return
             if (client?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
-            if (viewIndex != vitroView.currentViewIndex || selectedFollowsAll) return
-            selectedFollowsAll = true
-            subscribeSelectedView()
+            if (viewIndex != vitroView.currentViewIndex) return
+            entities.followAllOnActiveView()
         }
 
         /** What the page's dialogs follow while they're open, on the current client. */
@@ -634,41 +622,7 @@ class VitroEngine(
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
-        /**
-         * The entities the page follows now, on the current client.
-         *
-         * Every entity of the dashboard, as HA's frontend subscribes once at startup: a view switch sends nothing and
-         * waits for no snapshot, and a config change or an island's runtime read adds only the new ids
-         * ([HaDashboardClient.followEntities], additive). The selected view's own come first in a new subscription,
-         * so its first build waits for its snapshot alone. A view that follows every entity (auto-entities, an island
-         * that walks `hass.states`) follows them while it is selected, and the dashboard's again after it.
-         *
-         * Above [MAX_DASHBOARD_ENTITIES] each view follows only its own: a view switch replaces the subscription
-         * ([additive] only for an island's runtime read, which adds to the view's).
-         */
-        private fun subscribeSelectedView(additive: Boolean = false, replace: Boolean = false) {
-            val c = client ?: return
-            val all = dashboardEntities
-            val extra = runtimeEntities + vitroView.sidebar.entityIds
-            when {
-                selectedFollowsAll -> c.followEntities(null)
-                all != null -> c.followEntities(all + extra, first = selectedRefs, additive = !replace)
-                else -> c.followEntities(selectedRefs + extra, additive = additive)
-            }
-        }
-
-        private fun watchRuntimeEntity(id: String) {
-            if (disposed || selectedFollowsAll || id in selectedRefs || dashboardEntities?.contains(id) == true ||
-                runtimeEntities.size >= MAX_RUNTIME_ENTITIES
-            ) return
-            if (!runtimeEntities.add(id) || runtimeResubscribe) return
-            // A card reading several at once costs one more subscription.
-            runtimeResubscribe = true
-            main.postDelayed({
-                runtimeResubscribe = false
-                if (!disposed) subscribeSelectedView(additive = true)
-            }, RUNTIME_RESUBSCRIBE_MS)
-        }
+        private fun watchRuntimeEntity(id: String) = entities.watchRuntime(id)
 
         /** [origin] is the test hold's dashboard's (Clarity's fake). Any thread. */
         private fun isTest(origin: String) = PanelOrigin.same(runCatching { testDashboard(activity.applicationContext) }.getOrNull(), origin)
@@ -722,6 +676,7 @@ class VitroEngine(
             islandSurfaces.forget(clearFallback = true)
             fallbackSurfaces.forget()
             signIn.cancel()
+            entities.cancel()
             retireClient()
             cachedToken = null; cachedSession = null // a picture still in a queue asks for it as it goes out
             registryFeed.clear()
@@ -864,6 +819,7 @@ class VitroEngine(
             vitroView.onMetrics = { m ->
                 lastMetrics = m
                 labs.built(m)
+                entities.onViewBuilt(m.viewIndex)
                 // The view waited for its states: it's on screen now. Only while the native dashboard still owns the
                 // page: leaving it for the fallback or disposing drops the pending readiness.
                 readyOnBuild?.let { why ->
@@ -886,16 +842,7 @@ class VitroEngine(
             // one answer per server, so only a cold start (or another HA) waits, and only when they land after the config.
             vitroView.holdFirstBuildForResourcesMs = FIRST_RESOURCES_WAIT_MS
             vitroView.onViewSelected = selected@{ v ->
-                // Every entity: what auto-entities' runtime filters need.
-                selectedFollowsAll = CardRouter.followsAllEntities(v) || v.index in walkedViews
-                selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(v)
-                // A new config (another dashboard, a lovelace_updated): its entities, once.
-                val shown = vitroView.dashboard
-                if (shown !== dashboardEntitiesFor) {
-                    dashboardEntitiesFor = shown
-                    dashboardEntities = shown?.let { CardRouter.dashboardEntities(it, MAX_DASHBOARD_ENTITIES) }
-                }
-                subscribeSelectedView()
+                entities.onViewSelected(v, vitroView.dashboard, walkedViews)
                 if (!ownsRoute()) return@selected
                 // A reload comes back to this view, even when it was selected after the initial load.
                 val selectedPath = v.path ?: v.index.toString()
@@ -942,7 +889,7 @@ class VitroEngine(
             vitroView.pageBack = { backInHistory() }
             // Sidebar requirements belong to the signed-in user, across dashboard config changes.
             vitroView.sidebar.onEntitiesChanged = {
-                main.post { if (!disposed && displayedDashboard != null) subscribeSelectedView(replace = true) }
+                main.post { if (!disposed && displayedDashboard != null) entities.onSidebarEntitiesChanged() }
             }
             vitroView.sidebar.appRows = host::sidebarRows
             vitroView.bindSidebar(
@@ -1078,6 +1025,7 @@ class VitroEngine(
             displayedDashboard = null
             firstPaintReported = false
             vitroView.showStatus("Connecting to Home Assistant…")
+            entities.reset()
             client?.close()
             val generation = retireClient()
             pageSignIn = nextSignIn
@@ -1121,6 +1069,9 @@ class VitroEngine(
                 signIn = nextSignIn,
             )
             listener.ownClient = wsClient
+            wsClient.onEntitySnapshotsSettled = {
+                main.post { if (generation == clientGeneration && !disposed) entities.onSnapshotsSettled() }
+            }
             client = wsClient
             follows.source = wsClient::followWhile
             configured = listener::onDashboardConfig
@@ -1334,7 +1285,7 @@ class VitroEngine(
             NativePanels.close(vitroView)
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
-            follows.settle(); retireClient(); registryFeed.detach()
+            follows.settle(); entities.reset(); retireClient(); registryFeed.detach()
             client?.close(); client = null
         }
 
@@ -1374,7 +1325,7 @@ class VitroEngine(
             fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
             vitroView.visibility = View.VISIBLE; vitroView.dashboardShown = false
             closeDialogs()
-            if (base != null) dropClient(base) else { follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null }
+            if (base != null) dropClient(base) else { follows.settle(); entities.reset(); retireClient(); registryFeed.detach(); client?.close(); client = null }
             forgetServer(); displayedDashboard = null; currentOrigin = null
         }
 
@@ -1390,7 +1341,7 @@ class VitroEngine(
         /** Periodic check saw SignedOut while connected (#4789): clear everything and hand off to sign-in. */
         private fun signedOut(base: String) {
             if (fallbackInFront() && FrontendUrls.isAuthorizePage(fallbackLocation ?: currentUrl, base)) {
-                follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null
+                follows.settle(); entities.reset(); retireClient(); registryFeed.detach(); client?.close(); client = null
                 return
             }
             clearForSignOut(base); host.onLocationChange("$base/auth/authorize")
@@ -1407,9 +1358,10 @@ class VitroEngine(
          * The page left the native dashboards for the fallback: a dashboard answer still on its way no longer owns
          * the page (it would render, report its location and signal ready behind the fallback).
          */
-        private fun leaveNativeDashboard() {
+        private fun leaveNativeDashboard(releaseRest: Boolean = true) {
             assist.close()
             clarity.stop()
+            entities.onLeaveDashboard(releaseRest)
             nativeActive = false
             readyOnBuild = null
             currentDashboardPath = NO_DASHBOARD
@@ -1562,7 +1514,9 @@ class VitroEngine(
 
             private fun followFirstView(c: HaDashboardClient, urlPath: String?, config: DashboardConfig) {
                 if (disposed || urlPath != currentDashboardPath || WebFallback.dashboardReason(config) != null) return
-                c.followFirstView(config, pendingViewPath, logTag)
+                c.followFirstView(config, pendingViewPath, logTag, vitroView.sidebar.entityIds) { viewIndex, all, first ->
+                    entities.armEarlyDeferral(c, config, viewIndex, all, first)
+                }
             }
 
             /** This client's warm start ([firstPath]: the dashboard it was made for, the one the kept config is of). */
@@ -1608,6 +1562,7 @@ class VitroEngine(
                     edited.reconnected(failed)
                     vitroView.setConnectionBanner(null)
                     vitroView.connectionRestored()
+                    entities.onConnected(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                 }
             }
 
@@ -1695,7 +1650,7 @@ class VitroEngine(
                         val url = fallbackUrl(urlPath)
                         // Like a dashboard with no config: HA's frontend draws it, so it's no way back to Vitro.
                         frontendDashboards.keep(currentOrigin to urlPath, reason)
-                        leaveNativeDashboard()
+                        leaveNativeDashboard(releaseRest = false)
                         forgetDisplayed(urlPath)
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
                         return@post
@@ -1742,6 +1697,7 @@ class VitroEngine(
                 ) {
                     vitroView.setConnectionBanner(null)
                     client?.dashboardShown()
+                    entities.onUnchangedConfigShown(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                     // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
                     if (nativeActive) readyWhenBuilt("vitro")
                     return
@@ -1755,7 +1711,7 @@ class VitroEngine(
                 val previousNative = lastNativeUrl
                 currentUrl?.let { lastNativeUrl = it }
                 // A new config builds new islands; they ask again for what they read.
-                runtimeEntities.clear()
+                entities.onDashboardConfig(anotherDashboard)
                 walkedViews.clear()
                 walkGeneration++
                 vitroView.setConnectionBanner(null)
@@ -1789,7 +1745,7 @@ class VitroEngine(
                     // if it's a dashboard Vitro draws. It's no way back to Vitro, as a dashboard with no config isn't.
                     val url = fallbackUrl(urlPath)
                     frontendDashboards.keep(currentOrigin to urlPath, VitroDrawing.ADMIN_ONLY)
-                    leaveNativeDashboard()
+                    leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(VitroDrawing.ADMIN_ONLY)) }
                 }
@@ -1810,7 +1766,7 @@ class VitroEngine(
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
                     if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
                     else frontendDashboards.fail(currentOrigin to urlPath, why)
-                    leaveNativeDashboard()
+                    leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }
                 }

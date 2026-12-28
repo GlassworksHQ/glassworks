@@ -5,6 +5,7 @@
 package dev.glassworks.speaker
 
 import android.content.SharedPreferences
+import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.Glassworks
 import dev.glassworks.OverlayHost
@@ -20,20 +21,78 @@ import dev.glassworks.ui.halo.AudioHalo
  */
 object MusicWiring {
 
-    /** The audio halo's layer: [MusicLayer.covered] hides it while the video pane shows anything. */
-    class MusicLayer internal constructor(override val view: MusicOverlay, private val hub: MusicHub, private val listener: () -> Unit) : PaneOverlay {
+    /**
+     * The audio halo's layer: [MusicLayer.covered] hides it while the video pane shows anything.
+     *
+     * Built on demand when something actually plays with "Show what's playing" enabled, so a cold start with nothing
+     * playing pays none of [MusicOverlay], [AudioHalo], or [Glassworks.volume].
+     */
+    class MusicLayer internal constructor(
+        private val hub: MusicHub,
+        private val prefs: SendspinPrefs,
+        private val buildView: () -> MusicOverlay,
+    ) : PaneOverlay {
         override val layoutParams = FrameLayout.LayoutParams(-1, -1)
 
+        private var real: MusicOverlay? = null
+        override val view: MusicOverlay? get() = real
+
+        private var mount: ((View, FrameLayout.LayoutParams) -> Unit)? = null
+        private var covered = false
+        private var destroyed = false
+        internal lateinit var listener: () -> Unit
+
+        override fun attach(mount: (View, FrameLayout.LayoutParams) -> Unit) {
+            if (destroyed) return
+            this.mount = mount
+            val existing = real
+            if (existing != null && existing.parent == null) mount(existing, layoutParams)
+        }
+
+        /** True when [hub] has a playing track that would show now (card enabled and not covered by video). */
+        internal fun shouldBuild(): Boolean {
+            if (destroyed || covered) return false
+            val now = hub.now()
+            return now.playing && now.key != null && prefs.card
+        }
+
         /** Main thread. */
-        fun covered(on: Boolean) = view.covered(on)
+        internal fun onHubChanged() {
+            if (destroyed) return
+            val existing = real
+            if (existing != null) {
+                existing.refresh()
+                return
+            }
+            if (!shouldBuild()) return
+            val created = buildView().also { real = it }
+            mount?.invoke(created, layoutParams)
+            created.refresh()
+        }
 
-        override fun screenChanged() = view.refresh()
+        /** Main thread. */
+        fun covered(on: Boolean) {
+            if (on == covered) return
+            covered = on
+            val existing = real
+            if (existing != null) {
+                existing.covered(on)
+            } else if (!on) {
+                onHubChanged()
+            }
+        }
 
-        override fun back() = view.back()
+        override fun screenChanged() {
+            onHubChanged()
+        }
+
+        override fun back(): Boolean = real?.back() == true
 
         override fun destroy() {
+            destroyed = true
+            mount = null
             hub.removeListener(listener)
-            view.release()
+            real?.release()
         }
     }
 
@@ -44,24 +103,27 @@ object MusicWiring {
      */
     fun overlay(glassworks: Glassworks, host: OverlayHost, hub: MusicHub, file: SharedPreferences, lights: EdgeLights?, theme: () -> Themes.Pick): MusicLayer {
         val prefs = SendspinPrefs(file)
-        val master = glassworks.volume(host.activity)
-        val view = MusicOverlay(host.activity, hub).apply {
-            input = glassworks.frame.input
-            this.theme = theme
-            enabled = { prefs.card }
-            fetch = Artwork::fetch
-            decode = Artwork::decode
-            this.lights = lights
-            panelVolume = object : AudioHalo.Volume {
-                override val level get() = master.level
-                override val muted get() = master.muted
-                override fun set(level: Float) = master.set(level)
-                override fun mute(on: Boolean) = master.mute(on)
+        val layer = MusicLayer(hub, prefs) {
+            val master = glassworks.volume(host.activity)
+            MusicOverlay(host.activity, hub).apply {
+                input = glassworks.frame.input
+                this.theme = theme
+                enabled = { prefs.card }
+                fetch = Artwork::fetch
+                decode = Artwork::decode
+                this.lights = lights
+                panelVolume = object : AudioHalo.Volume {
+                    override val level get() = master.level
+                    override val muted get() = master.muted
+                    override fun set(level: Float) = master.set(level)
+                    override fun mute(on: Boolean) = master.mute(on)
+                }
             }
         }
-        val listener: () -> Unit = { host.post { view.refresh() } }
+        val listener: () -> Unit = { host.post { layer.onHubChanged() } }
+        layer.listener = listener
         hub.addListener(listener)
-        view.refresh()
-        return MusicLayer(view, hub, listener)
+        if (layer.shouldBuild()) layer.onHubChanged()
+        return layer
     }
 }

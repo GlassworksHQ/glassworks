@@ -1224,6 +1224,13 @@ def cmd_coldstart(dev, a):
            "between": [], "bad_page_lines": 0, "protocol_restart": ref, "memory": [], "error": None,
            "fallback": {}}
     page_lines = P.PageLines()
+    # Details have their own prefix and loss counter. Even an older runner ignores a partial tap trace.
+    tap_lines = P.PageLines("GWTAPS")
+
+    def lost_lines(entry, nonce):
+        tap_lines.close(nonce)
+        return page_lines.close(nonce) + entry.get("lost_measure", 0)
+
     st = {"engine_at": None, "own_stop_at": 0.0, "current": None, "measure_mono": None, "sf_reads": None, "break_after": None,
           "opened": 0, "next_at": None, "gestures": [], "lmk_seen": [], "own_procs": {}}
     # The threads start once `res` and `st` exist: they write to both at once (#250's verifier).
@@ -1403,6 +1410,12 @@ def cmd_coldstart(dev, a):
             if pl and pl.get("nonce") == "" and pl.get("t") in ("done", "error"):
                 end_recovery(**({"error": pl.get("message")} if pl.get("t") == "error" else {}))
             return False
+        if cur and msg.startswith(("GWTAPS ", "GWTAPS+ ")):
+            detail = tap_lines.feed(msg)
+            if (detail and detail.get("nonce") == cur[1] and detail.get("t") == "by_tap"
+                    and isinstance(detail.get("by_tap"), list)):
+                entry_of(cur[0])["by_tap"] = detail["by_tap"]
+            return False
         pl = page_lines.feed(msg)
         res["bad_page_lines"] = page_lines.bad
         if ref and pl and pl.get("nonce") == "" and (cur is None or pl.get("t") == "settle"):
@@ -1498,7 +1511,7 @@ def cmd_coldstart(dev, a):
         if lost:
             entry["content_gone"] = dict(gone, after_s=round(now0 - st["opened_at"], 1),
                                          after=st.get("last_line") or "usable")
-            entry["lost_lines"] = page_lines.close(cur[1])
+            entry["lost_lines"] = lost_lines(entry, cur[1])
             if slot in fallback:
                 entry["error"] = P.content_gone_why(gone)
             if st["sf_reads"]:
@@ -1567,6 +1580,14 @@ def cmd_coldstart(dev, a):
         elif t == "step":
             if pl.get("stage") == "scroll":
                 entry["swipes"].append(pl)   # it never scrolled, so no window to read
+            else:
+                # Keep the step even without its start. Only a graded view can make the run provisional.
+                entry["step"] = pl
+                entry["missing_measure"] = True
+                entry["lost_measure"] = entry.get("lost_measure", 0) + 1
+                if tier in tiers:
+                    page_lines.bad += 1
+                    res["bad_page_lines"] = page_lines.bad
         elif t in ("input-ready", "swipe-ready") and (t == "swipe-ready" or a.taps):
             cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
             if cmd and t == "swipe-ready":
@@ -1607,7 +1628,7 @@ def cmd_coldstart(dev, a):
                     entry["settle"] = pl["settle"]     # #410: HA done with its dialogs (detail, untimed)
             # Anything of this page's that didn't arrive whole is lost: a line cut into parts that
             # never all came, and a swipe answered with no scroll step back.
-            entry["lost_lines"] = page_lines.close(pl.get("nonce"))
+            entry["lost_lines"] = lost_lines(entry, pl.get("nonce"))
             entry["lost_scroll_steps"] = max(0, entry.get("swipes_asked", 0) - len(entry["swipes"]))
             res["bad_page_lines"] = page_lines.bad
             print(f"  {tier} {t}", file=sys.stderr)
@@ -1692,7 +1713,7 @@ def cmd_coldstart(dev, a):
                 view = st["current"][0]
                 entry["timed_out_s"] = round(C.now() - st["opened_at"], 1)
                 entry["timed_out_after"] = late[0]      # the last thing it said (or "usable": never was)
-                entry["lost_lines"] = page_lines.close(st["current"][1])
+                entry["lost_lines"] = lost_lines(entry, st["current"][1])
                 res.setdefault("timed_out", []).append(view)
                 st["live"], st["current"], st["view_open"] = False, None, False   # its gestures stop (send checks the page)
                 if st["opened"] == len(slots):

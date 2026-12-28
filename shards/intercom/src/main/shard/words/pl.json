@@ -1,7 +1,7 @@
 {
   "intercom.incoming.title": "Ktoś dzwoni",
   "intercom.calling.title": "Dzwonienie…",
-  "intercom.in_call": "Rozmowa · {time}",
+  "intercom.in_call": "Rozmowa",
   "intercom.answer": "Odbierz",
   "intercom.decline": "Odrzuć",
   "intercom.hang_up": "Rozłącz",

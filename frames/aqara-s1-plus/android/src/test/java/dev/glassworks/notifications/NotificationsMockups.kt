@@ -3,6 +3,7 @@ package dev.glassworks.notifications
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.theme.Themes
+import dev.glassworks.i18n.Language
 import dev.glassworks.timers.Anchor
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
@@ -62,6 +63,7 @@ import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.OverlayStage
 import java.io.ByteArrayOutputStream
 import org.junit.Rule
 
@@ -82,8 +84,7 @@ class NotificationsMockups {
 
     /**
      * Still frames, as a panel with Remove animations: the time-left bar steps instead of sliding. A running
-     * animator is a Choreographer loop, which Robolectric's paused looper runs a vsync at a time through every idle
-     * (the orb avoids Choreographer for this reason), so the shots took over 10 minutes with it.
+     * animator is a Choreographer loop, which Robolectric's paused looper runs a vsync at a time through every idle.
      */
     @Before fun stillFrames() = animationScale(0f)
     @After fun animationsBack() = animationScale(1f)
@@ -126,10 +127,8 @@ class NotificationsMockups {
         root.addView(o, FrameLayout.LayoutParams(-1, -1))
         o.update(state)
         then(o)
-        // Pictures load on a worker thread, and the critical orb's layers bake on another; both come back
-        // through the main looper.
-        val critical = state.cards.any { it.notification.priority == Priority.CRITICAL }
-        repeat(if (critical) 60 else 10) { Thread.sleep(if (critical) 100 else 50); Mockup.idle() }
+        // A picture loads on a worker thread and comes back through the main looper.
+        repeat(10) { Thread.sleep(50); Mockup.idle() }
         Mockup.layout(root)
         Mockup.save(name, root)
     }
@@ -311,6 +310,67 @@ class NotificationsMockups {
         }
         Mockup.save(name, root, w, h)
         TimerBoard.reset()
+    }
+
+    @Test fun criticalTextAndButtonsReadAcrossHomes() {
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        val overlay = NotificationOverlay(root.context, NotificationsHub(), null)
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        val leak = entry("Water under the sink", "The leak sensor under the sink is wet.", Priority.CRITICAL, actions = listOf("Close valve"))
+        val state = NotificationsHub.State(cards = listOf(leak), list = listOf(leak))
+        val bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        for (ground in listOf(0xff111111, 0xff767676, 0xff647888, 0xfffafafa)) {
+            val palette = Themes.Palette(Color.WHITE, Color.WHITE, ground.toInt())
+            overlay.theme = { Themes.Pick(Themes.ha(palette), palette.darkGround) }
+            overlay.applyTheme()
+            overlay.update(state)
+            Mockup.layout(root, 480, 480)
+            val title = Mockup.label(overlay, leak.notification.title)
+            val stage = generateSequence<View>(title) { it.parent as? View }.filterIsInstance<OverlayStage>().single()
+            val canvas = Canvas(bitmap)
+            stage.content.visibility = View.INVISIBLE
+            repeat(2) { Mockup.layout(root, 480, 480); root.draw(canvas); Mockup.idle() }
+            stage.content.visibility = View.VISIBLE
+            Mockup.layout(root, 480, 480)
+            for (text in listOf("Critical", leak.notification.title, leak.notification.message)) {
+                val v = Mockup.label(overlay, text)
+                Mockup.assertFullText(v)
+                val box = android.graphics.Rect()
+                v.getDrawingRect(box)
+                root.offsetDescendantRectToMyCoords(v, box)
+                check(box.top >= 0 && box.bottom <= 480)
+                for (y in box.top until box.bottom) {
+                    val under = bitmap.getPixel(240, y)
+                    check(Themes.contrast(v.currentTextColor, under) >= 4.5) { "$text at $y on ${Themes.hex(under)}" }
+                }
+            }
+            for (text in listOf("Close valve", "Dismiss")) {
+                val v = Mockup.label(overlay, text)
+                Mockup.assertFullText(v)
+                val bg = (v.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+                check(Themes.contrast(v.currentTextColor, bg) >= 4.5)
+            }
+            check((overlay.criticalLampBytes > 0) == palette.darkGround)
+            overlay.update(NotificationsHub.State())
+            check(overlay.criticalLampBytes == 0)
+        }
+    }
+
+    @Test fun criticalAlerts() {
+        assumeTrue(Mockup.dir != null)
+        try {
+            val leak = entry("Water under the sink", "The leak sensor under the sink is wet.", Priority.CRITICAL, tag = "kitchen")
+            liveShot("critical-dark", emptyList(), cards = listOf(leak))
+            val smoke = entry("Smoke in the kitchen", "The smoke alarm went off at 14:32.", Priority.CRITICAL,
+                url = "$HA/fire/0", actions = listOf("Silence"), tag = "kitchen")
+            liveShot("critical-aurora", emptyList(), cards = listOf(smoke), w = 800, h = 1280, theme = "aurora/dark")
+            Language.setProfile("de")
+            val water = entry("Wasser unter der Spüle", "Der Wassersensor in der Küche ist nass.", Priority.CRITICAL,
+                actions = listOf("Wasser abstellen"), tag = "küche")
+            liveShot("critical-light-de", emptyList(), cards = listOf(water), w = 480, h = 480, theme = "glassworks/light")
+        } finally {
+            Language.reset()
+        }
     }
 
     private val cycle = live("Washing machine", "Cottons 40°, rinsing.", progress = 0.62f, leftS = 1_965, actions = listOf("Pause", "Add 10 min"))
