@@ -55,6 +55,10 @@ internal fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
     return px.toDouble() < cardCss
 }
 
+/** [tileModHeightCss] where the tile is measured at it ([tileHeightSpec]): none when `min-height` can outgrow it. */
+internal fun tileAppliedHeightCss(mod: CardModStyle): Float? =
+    tileModHeightCss(mod)?.takeUnless { minHeightExceeds(mod, it.toDouble()) }
+
 /**
  * Applies in-flow card_mod `height:` on a tile ([TileCardView.measureCard], #3444): literal `Npx` measures the tile at
  * `round_half_up(N * dp)` EXACTLY; `auto` unbounds the tile so it sizes to its content instead of stretching to a grid
@@ -71,8 +75,7 @@ internal fun TileCardView.tileHeightSpec(heightMeasureSpec: Int): Int {
         if (mod.minHeight != null || mod.maxHeight != null) return heightMeasureSpec
         return MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
     }
-    val modCss = tileModHeightCss(mod) ?: return heightMeasureSpec
-    if (minHeightExceeds(mod, modCss.toDouble())) return heightMeasureSpec
+    val modCss = tileAppliedHeightCss(mod) ?: return heightMeasureSpec
     return MeasureSpec.makeMeasureSpec(ExactOrigin.roundHalfUp(modCss * cardContext.dp.toDouble()), MeasureSpec.EXACTLY)
 }
 

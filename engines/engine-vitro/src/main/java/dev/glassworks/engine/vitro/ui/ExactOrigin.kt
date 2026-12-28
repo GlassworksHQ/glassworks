@@ -13,7 +13,7 @@ import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.cards.TileLabelColumn
 import dev.glassworks.engine.vitro.cards.drawnBaseline
-import dev.glassworks.engine.vitro.cards.tileModHeightCss
+import dev.glassworks.engine.vitro.cards.tileAppliedHeightCss
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
@@ -308,8 +308,8 @@ internal object ExactOrigin {
         val rowStart = (row.layoutParams as? CssColumn.RowParams)?.startsPx?.toDouble() ?: containerShiftPx.toDouble()
         val contentTop = rowTop + rowStart
         val cellExact = exactCellHeightPx(card).toDouble()
-        val modExact = (card as? CardSurface)?.activeCardMod?.let { tileModHeightCss(it)?.times(dp.toDouble()) } ?: Double.NaN
-        val exactCard = if (!cellExact.isNaN()) cellExact else modExact
+        val modExact = (card as? CardSurface)?.activeCardMod?.let { tileAppliedHeightCss(it)?.times(dp.toDouble()) } ?: Double.NaN
+        val exactCard = if (!modExact.isNaN()) modExact else cellExact
         val cardDelta = if (!exactCard.isNaN()) exactCard - card.height else 0.0
         val (primaryPx, secondaryPx) = lines
         val showsTitle = title.visibility == View.VISIBLE

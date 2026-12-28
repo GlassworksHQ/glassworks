@@ -526,4 +526,45 @@ class TileVerticalGeometryTest {
         assertEquals("feature title", expected.primaryBaseline, topIn(tile.titleView, tile) + tile.titleView.drawnBaseline + Math.round(tile.titleView.translationY))
         assertEquals("feature state", expected.secondaryBaseline, topIn(tile.stateView, tile) + tile.stateView.drawnBaseline + Math.round(tile.stateView.translationY))
     }
+
+    /** Where the icon, name and state sit in a tile [style]d by card_mod, alone or in a [slotCss] tall sections row. */
+    private fun styledTops(style: String, vertical: Boolean, slotCss: Float? = null): List<Int> {
+        val ctx = makeCtx()
+        val json = JSONObject().put("type", "tile").put("entity", "light.sofa").put("vertical", vertical)
+            .put("card_mod", JSONObject().put("style", "ha-card { $style }"))
+        val config = LovelaceParser.parseCard(json)
+        val tile = TileCardView(ctx, config).apply { applyCardMod(config) }
+        val host: ViewGroup = if (slotCss == null) {
+            LinearLayout(activity).apply { addView(tile, LinearLayout.LayoutParams(ctx.px(300f), ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        } else {
+            HaGridLayout(activity, 1, 0, 0, stretch = true).apply { addView(tile, HaGridLayout.LayoutParams.slot(1, slotCss, dp, 1)) }
+        }
+        activity.setContentView(host)
+        ShadowLooper.idleMainLooper()
+        host.measure(MeasureSpec.makeMeasureSpec(ctx.px(300f), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        host.layout(0, 0, host.measuredWidth, host.measuredHeight)
+        return listOf(tile.height, topIn(field(tile, "iconBadge"), tile)) + listOf(tile.titleView, tile.stateView).map {
+            topIn(it, tile) + it.drawnBaseline + Math.round(it.translationY)
+        }
+    }
+
+    private fun checkCardModHeights() {
+        for (vertical in listOf(false, true)) {
+            assertEquals(
+                "dp=$dp vertical=$vertical: a height that min-height outgrows moves nothing",
+                styledTops("min-height: 300px;", vertical), styledTops("height: 200px; min-height: 300px;", vertical),
+            )
+            val alone = styledTops("height: 120px;", vertical)
+            assertEquals("dp=$dp vertical=$vertical: the height applies", rhu(120.0 * dp), alone[0])
+            for (slot in listOf(119.5f, 119.8f, 120.2f, 120.5f)) {
+                assertEquals("dp=$dp vertical=$vertical slot=$slot: its own height counts", alone, styledTops("height: 120px;", vertical, slot))
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") fun cardModHeightsAt160Dpi() = checkCardModHeights()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-213dpi") fun cardModHeightsAt213Dpi() = checkCardModHeights()
+    @Test fun cardModHeightsAt240Dpi() = checkCardModHeights()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-xhdpi") fun cardModHeightsAt320Dpi() = checkCardModHeights()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-420dpi") fun cardModHeightsAt420Dpi() = checkCardModHeights()
 }
