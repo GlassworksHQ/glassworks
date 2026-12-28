@@ -121,24 +121,26 @@ class SectionsReflowTest {
         for (userScroll in listOf(0, 37)) {
             val scroll = ScrollView(RuntimeEnvironment.getApplication())
             val child = View(scroll.context)
-            scroll.addView(child, 100, 100)
-            fun layout() {
-                scroll.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY))
-                scroll.layout(0, 0, 100, 100)
-            }
+            child.minimumHeight = 100
+            scroll.addView(child)
+            val exact = MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY)
             scroll.restoreScrollShare(0.5f)
-            layout()
+            scroll.measure(exact, exact)
+            scroll.layout(0, 0, 100, 100)
             assertEquals(0, scroll.scrollY)
             child.minimumHeight = 500
+            scroll.measure(exact, exact)
             // The child grew before the scroller's next layout callback.
-            child.layout(0, 0, 100, 500)
+            child.layout(0, 0, 100, child.measuredHeight)
             scroll.scrollTo(0, userScroll)
             assertEquals(userScroll, scroll.scrollY)
-            layout()
+            scroll.layout(0, 0, 100, 100)
+            assertEquals(500, child.height)
             assertEquals(if (userScroll == 0) 200 else userScroll, scroll.scrollY)
             scroll.scrollTo(0, 88)
             scroll.requestLayout()
-            layout()
+            scroll.measure(exact, exact)
+            scroll.layout(0, 0, 100, 100)
             assertEquals(88, scroll.scrollY)
         }
     }
