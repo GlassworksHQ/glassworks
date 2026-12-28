@@ -5,17 +5,21 @@
 package dev.glassworks.setup
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import dev.glassworks.KioskPrefs
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.settings.SettingsMenu
 import dev.glassworks.settings.settingsText
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.OverlayLook
 
 private val T = Catalog("onboarding")
 
@@ -34,20 +38,22 @@ class ShardsNote(context: Context) : FrameLayout(context) {
     /** Restart now. */
     var onRestart: ((Says) -> Unit)? = null
 
+    /** The overlays' theme now: reads [KioskPrefs.overlayPick] by default; a test can supply its own. */
+    var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
+
     private val g = Glass(context)
     private var says: Says? = null
+    private var palette: Themes.Palette? = null
+    private var kiosk: KioskPrefs? = null
+    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
+    }
     private val title = g.text(17f, Glass.TX, Inter.MEDIUM).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val body = g.text(14.5f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
     private val restart = button(lit = true) { says?.let { onRestart?.invoke(it) } }
     private val read = button(lit = false) { says?.let { onTold?.invoke(it) } }
     private val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        // Opaque night glass, as the corner hint's card, whose place it takes before that shows.
-        background = GradientDrawable().apply {
-            cornerRadius = 20 * g.dp
-            setColor(Color.parseColor("#16171c"))
-            setStroke(g.px(1f).coerceAtLeast(1), Color.argb(30, 255, 255, 255))
-        }
         elevation = 8 * g.dp
         setPadding(g.px(20f), g.px(18f), g.px(20f), g.px(14f))
         addView(title)
@@ -66,16 +72,51 @@ class ShardsNote(context: Context) : FrameLayout(context) {
             topMargin = g.px(16f)
             rightMargin = g.px(16f)
         })
+        applyTheme()
         visibility = View.GONE
     }
 
     private fun button(lit: Boolean, tap: () -> Unit) = g.text(15f, if (lit) Glass.BG else Glass.TX, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         minHeight = g.px(48f)
-        background = GradientDrawable().apply { cornerRadius = 999f; setColor(if (lit) Glass.PRIMARY else Color.argb(26, 255, 255, 255)) }
         setPadding(g.px(18f), g.px(10f), g.px(18f), g.px(10f))
         isFocusable = true
         setOnClickListener { tap() }
+    }
+
+    /** Takes the active overlay theme and restyles the card when it changes. */
+    fun applyTheme() {
+        val p = runCatching { theme() }.getOrDefault(Themes.DEFAULT).palette
+        if (p == palette) return
+        palette = p
+        val look = OverlayLook(p)
+        card.background = GradientDrawable().apply {
+            cornerRadius = 20 * g.dp
+            setColor(look.glass)
+            setStroke(g.px(1f).coerceAtLeast(1), look.edge)
+        }
+        title.setTextColor(look.glassInk)
+        body.setTextColor(look.colors.mu)
+        restart.setTextColor(look.glass)
+        restart.background = GradientDrawable().apply { cornerRadius = 999f; setColor(look.glassInk) }
+        read.setTextColor(look.glassInk)
+        read.background = GradientDrawable().apply {
+            cornerRadius = 999f
+            setColor(look.colors.s2)
+            setStroke(g.px(1f).coerceAtLeast(1), look.edge)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyTheme()
+        kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
+    }
+
+    override fun onDetachedFromWindow() {
+        kiosk?.unregisterListener(themeChanged)
+        kiosk = null
+        super.onDetachedFromWindow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -90,6 +131,7 @@ class ShardsNote(context: Context) : FrameLayout(context) {
     fun show(now: Says?) {
         says = now
         if (now != null) {
+            applyTheme()
             if (title.text.toString() != now.title) title.text = now.title
             if (body.text.toString() != now.body) body.text = now.body
             restart.text = T("onboarding.extras.note.restart")
