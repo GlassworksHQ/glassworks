@@ -9,7 +9,6 @@ import android.graphics.Rect
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
-import android.text.style.LineHeightSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -319,10 +318,8 @@ internal class MoreInfoLogbookView(
             gravity = Gravity.CENTER_VERTICAL
             val above = CssLineBoxSpan.geckoAbove(-paint.ascent(), paint.descent(), textSize, line)
             val lines = CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, baselineAbove = above)
-            val wrapped = LineHeightSpan { text, start, end, spanTop, top, metrics ->
-                if (start != 0 || end != text.length) lines.chooseHeight(text, start, end, spanTop, top, metrics)
-            }
-            text = SpannableString(value).apply { setSpan(wrapped, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+            lines.multilineOnly = true
+            text = SpannableString(value).apply { setSpan(lines, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
         }
         val line = object : MirrorLinearLayout(ctx.context) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

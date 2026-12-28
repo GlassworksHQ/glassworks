@@ -10,7 +10,6 @@ import android.graphics.drawable.LayerDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
@@ -104,7 +103,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val active = input.visibility == VISIBLE && input.isFocused
         raised = active || input.length() > 0
         label.setTextColor(if (active) primary else secondary)
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(if (raised) 10f else 14f))
+        label.pageTextSize(ctx, if (raised) 10f else 14f)
     }
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
