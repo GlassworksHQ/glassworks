@@ -83,7 +83,7 @@ object MusicWiring {
         }
 
         override fun screenChanged() {
-            real?.refresh()
+            onHubChanged()
         }
 
         override fun back(): Boolean = real?.back() == true

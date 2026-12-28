@@ -4,6 +4,7 @@
 
 package dev.glassworks.s1
 
+import android.content.Intent
 import android.view.View
 import dev.glassworks.TimerOverlay
 import dev.glassworks.edge.EdgeLights
@@ -143,6 +144,31 @@ class LazyMediaOverlaysTest {
             val musicIdx = kids.indexOf(music)
             val lightsIdx = kids.indexOfFirst { it is EdgeLights }
             assertTrue("MusicOverlay sits between SetupOverlay and EdgeLights", musicIdx in (setupIdx + 1) until lightsIdx)
+        } finally {
+            p.music.detach(src)
+            sendspinPrefs.card = false
+        }
+    }
+
+    @Test
+    fun screenChangedBuildsMusicOverlayWhenCardEnabledWithoutHubEvent() = harness().use { h ->
+        val p = panes(h)
+        val sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+        sendspinPrefs.card = false
+        val src = { playingMusic }
+        p.music.attach(src)
+        try {
+            h.idle()
+            assertNull("MusicOverlay stays unbuilt while card is off", musicOrNull(h))
+
+            // Toggle the setting without calling p.music.changed() (matches SendspinDefinition KEY_CARD).
+            sendspinPrefs.card = true
+            h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+            h.idle()
+
+            val music = musicOrNull(h)
+            assertNotNull("Screen change builds MusicOverlay once card is enabled", music)
+            assertEquals(View.VISIBLE, music!!.visibility)
         } finally {
             p.music.detach(src)
             sendspinPrefs.card = false
