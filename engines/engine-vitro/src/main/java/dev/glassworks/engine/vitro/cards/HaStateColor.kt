@@ -168,7 +168,7 @@ internal object HaStateColor {
             if (resolved.isNotEmpty() && !CssVarCalls.contains(resolved)) {
                 CssColors.parse(resolved)?.let { return it }
             }
-            badgeColor(ctx.theme, v)?.let { return it }
+            badgeColor(ctx.theme, v, ctx.cardVars)?.let { return it }
         }
         return CssColors.parse(v)
     }
@@ -279,9 +279,14 @@ internal object HaStateColor {
      * --red-color: orange is #ffa500 even though the orange option defaults to #ff9800.
      * A missing resolved value for a declared key means a broken var() chain. Let HA draw it.
      */
-    fun badgeColor(theme: ResolvedTheme, value: String): Int? {
+    fun badgeColor(theme: ResolvedTheme, value: String, around: Map<String, String> = emptyMap()): Int? {
         val name = badgeThemeName(value) ?: return CssColors.parse(value)
         val key = "$name-color"
+        val local = if (around is CssVariables) around.local(key) else around[key]
+        if (local != null) {
+            val scope = if (around is CssVariables) around else CssVariables.page(theme.styleVars(around), theme)
+            return CssColors.parse(ThemeResolver.resolveValue(local, scope, 0))
+        }
         theme.vars[key]?.let { return CssColors.parse(it) }
         if (key in theme.themeDeclared) return null
         return when (name) {
@@ -333,7 +338,7 @@ internal object HaStateColor {
             RowStateColor.STATE -> stateTint()
             RowStateColor.UNSET -> if (s?.domain == "light") stateTint() else normal
             RowStateColor.NONE -> normal
-            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) badgeColor(ctx.theme, color.value) ?: normal else normal
+            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) badgeColor(ctx.theme, color.value, ctx.scope.colors?.current() ?: ctx.cardVars) ?: normal else normal
         }
     }
 

@@ -74,6 +74,12 @@ class ManageServer(
     private val shards: ManageExtensions? = null,
     /** The PIN the code sign-in asks for too, while one is set; null for none. */
     pin: PinLock? = null,
+    /** Enrolled per-panel API clients (#4812); in-memory by default for tests that don't persist them. */
+    private val clients: ClientStore = ClientStore(null),
+    /** Persistent idempotency journal for Manage API retries (#4812). */
+    private val idempotency: ApiIdempotency = ApiIdempotency(null),
+    /** Wall clock for client/enrollment expiry and API timestamps. */
+    private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
     private val random = SecureRandom()
 
@@ -122,7 +128,16 @@ class ManageServer(
     /** How many times Home Assistant said no ([noLonger]). */
     private val refusals = java.util.concurrent.atomic.AtomicLong()
 
-    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
+    /** Pending owner-approved Manage API client enrollment requests (#4812). */
+    internal val pendingEnrollments = PendingEnrollments(clock = wallClock)
+
+    private val api = ManageApi(
+        host = host, check = tokens, haBase = haBase, apply = ::apply, pending = PENDING, event = event,
+        ask = ::ask, answered = ::answered, fleet = fleet,
+        checkAnswer = ::checkAnswer, askTicket = ::askWithExpiry,
+        clients = clients, enrollments = pendingEnrollments, idempotency = idempotency,
+        log = log, clock = wallClock, monoMs = monoMs,
+    )
 
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
@@ -131,17 +146,32 @@ class ManageServer(
 
     /** The questions the page has shown, by their one-shot token. */
     private val asked = java.util.concurrent.ConcurrentHashMap<String, Asked>()
+    /** Bounded set of recently expired confirmation tokens so API clients get `approval_expired` instead of generic mismatch. */
+    private val expiredAsked = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
     /** A token for the question about [value] at [key]: the dialog's form sends it back with the answer. */
-    private fun ask(session: String, section: String, key: String, value: String): String {
+    private fun ask(session: String, section: String, key: String, value: String): String =
+        askWithExpiry(session, section, key, value).first
+
+    private fun askWithExpiry(session: String, section: String, key: String, value: String): Pair<String, Long> {
         val now = monoMs()
-        asked.entries.removeIf { it.value.untilMs < now }
+        val expired = asked.entries.filter { it.value.untilMs < now }.map { it.key }
+        for (k in expired) {
+            if (asked.remove(k) != null) rememberExpiredAsk(k)
+        }
         // A browser can't pile questions up: the oldest go first.
         while (asked.size >= MAX_ASKED) asked.entries.minByOrNull { it.value.untilMs }?.let { asked.remove(it.key) } ?: break
         val b = ByteArray(18).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
         asked[token] = Asked(session, section, key, value, now + ASK_MS)
-        return token
+        return token to (wallClock() + ASK_MS)
+    }
+
+    private fun rememberExpiredAsk(token: String) {
+        synchronized(expiredAsked) {
+            expiredAsked += token
+            while (expiredAsked.size > MAX_ASKED) expiredAsked.remove(expiredAsked.first())
+        }
     }
 
     /**
@@ -338,8 +368,11 @@ class ManageServer(
     fun signOutAll(): Boolean {
         val (ids, saved) = sessions.revokeAll()
         ids.forEach { endSession(it) }
+        val (_, clientsSaved) = clients.revokeAll()
+        pendingEnrollments.clear()
+        idempotency.clear()
         event("Every browser was signed out (factory reset)")
-        return saved != SessionStore.Revoked.NOT_SAVED
+        return saved != SessionStore.Revoked.NOT_SAVED && clientsSaved != SessionStore.Revoked.NOT_SAVED
     }
 
     /** How many sessions are marked as having their sign-in left at an old address (tests). */
@@ -355,10 +388,28 @@ class ManageServer(
      * Whether [token] answers the question about exactly this change for this session. Used up either way: a
      * replayed or a stale answer asks again. A form with `confirmed=1` and no token is no answer.
      */
-    private fun answered(token: String?, session: String, section: String, key: String, value: String): Boolean {
-        if (token.isNullOrEmpty()) return false
-        val a = asked.remove(token) ?: return false
-        return a.untilMs >= monoMs() && a == a.copy(session = session, section = section, key = key, value = value)
+    private fun answered(token: String?, session: String, section: String, key: String, value: String): Boolean =
+        checkAnswer(token, session, section, key, value) == ManageApi.AnswerState.OK
+
+    private fun checkAnswer(token: String?, session: String, section: String, key: String, value: String): ManageApi.AnswerState {
+        if (token.isNullOrEmpty()) return ManageApi.AnswerState.MISSING
+        val a = asked.remove(token) ?: return if (synchronized(expiredAsked) { token in expiredAsked }) {
+            ManageApi.AnswerState.EXPIRED
+        } else {
+            ManageApi.AnswerState.MISMATCH
+        }
+        if (a.untilMs < monoMs()) {
+            synchronized(expiredAsked) {
+                expiredAsked += token
+                while (expiredAsked.size > MAX_ASKED) expiredAsked.remove(expiredAsked.first())
+            }
+            return ManageApi.AnswerState.EXPIRED
+        }
+        return if (a == a.copy(session = session, section = section, key = key, value = value)) {
+            ManageApi.AnswerState.OK
+        } else {
+            ManageApi.AnswerState.MISMATCH
+        }
     }
 
     fun handle(req: HttpRequest): HttpResponse {
@@ -626,10 +677,10 @@ class ManageServer(
      * [check]: only [CheckFor.REMOTE_CONTROL] bridges an outage ([unsure]); [CheckFor.REMOTE_WATCH] and [CheckFor.ACTION]
      * require a fresh yes within [CONFIRM_MS].
      */
-    private fun stillAdministrator(s: Session, check: CheckFor): String? {
+    private fun stillAdministrator(s: Session, check: CheckFor, fresh: Boolean = false): String? {
         val now = monoMs()
         val strict = check != CheckFor.REMOTE_CONTROL
-        if (confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
+        if (!fresh && confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
         val again = if (check == CheckFor.ACTION) manageText("manage.auth.reverify") else manageText("manage.remote.again")
         val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, again)
         if (!haCalls.tryAcquire()) return unsure(s, now, check)
@@ -858,7 +909,7 @@ class ManageServer(
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
                 settingsPage(status, viewer, path.removePrefix("/"), dialog = edit, done = req.query["done"],
-                    paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id)
+                    paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id, query = req.query)
                     ?: html(404, pages.notFound(status, viewer))
             }
         }
@@ -868,7 +919,12 @@ class ManageServer(
     private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
                                  usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
                                  problem: String? = null): HttpResponse {
-        val body = pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem)
+        val body = pages.security(
+            status, viewer, sessions.list(haBase()), mine, notice,
+            more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem,
+            clients = clients.list(haBase()),
+            pendingClients = pendingEnrollments.pending(),
+        )
         if (usb == null) return html(code, body)
         return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
     }
@@ -879,7 +935,7 @@ class ManageServer(
      */
     private fun settingsPage(status: PanelStatus, viewer: ManagePages.Viewer, id: String, dialog: ManagePages.Dialog? = null,
                              problem: String? = null, done: String? = null, code: Int = 200, problemSee: String? = null, paused: Boolean = false,
-                             mine: String = ""): HttpResponse? {
+                             mine: String = "", query: Map<String, String> = emptyMap()): HttpResponse? {
         val pane = status.panes.firstOrNull { it.id == id }
         val section = status.sections.firstOrNull { it.id == (pane?.sectionId ?: id) }
         if (pane == null && section == null) return null
@@ -891,7 +947,7 @@ class ManageServer(
         if (pane == null && id == ManagePages.SECURITY) return securityResponse(code, status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem)
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
         val shardsPage = id == SHARDS_PAGE && section != null
-        val content = if (shardsPage) shards?.content(mine, viewer) else null
+        val content = if (shardsPage) shards?.content(mine, viewer, query) else null
         return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
             dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty()))
     }
@@ -901,6 +957,9 @@ class ManageServer(
         "pending" -> manageText("manage.change.pending")
         "installed" -> manageText("manage.shards.installed")
         "updated" -> manageText("manage.shards.updated")
+        "catalogRefreshed" -> manageText("manage.shards.catalog.refreshed")
+        "catalogAdded" -> manageText("manage.shards.catalog.added")
+        "catalogRemoved" -> manageText("manage.shards.catalog.removed")
         DONE_WIFI -> dev.glassworks.settings.WifiSettings.SWITCHING
         else -> null
     }
@@ -1207,6 +1266,47 @@ class ManageServer(
                 if (id == s.id) HttpResponse.seeOther("/", mapOf("Set-Cookie" to clearCookie(SESSION)))
                 else HttpResponse.seeOther("/security?done=signedout")
             }
+            "/security/clients/approve" -> {
+                if (s.with != SignedInWith.HOME_ASSISTANT) {
+                    logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
+                    securityResponse(403, host.status(), viewer, s.id, null, problem = manageText("manage.security.clientAdminApprove"))
+                } else {
+                    val checkedHa = kept[s.id]?.haBase
+                    val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
+                    val currentHa = haBase()?.trim()?.trimEnd('/')
+                    if (denied != null || checkedHa == null || currentHa != checkedHa) {
+                        logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
+                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied ?: manageText("manage.api.changed"))
+                    } else {
+                        val id = req.form["id"].orEmpty()
+                        val approved = pendingEnrollments.approve(id, clients, who(s), checkedHa)
+                        if (approved != null) {
+                            logClients("${who(s)} approved API client ${approved.name} (${approved.id}, scopes: ${approved.scopes.map { it.wire }.sorted().joinToString(", ")})")
+                            HttpResponse.seeOther("/security?done=clientapproved")
+                        } else {
+                            securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.enrollmentExpired"))
+                        }
+                    }
+                }
+            }
+            "/security/clients/deny" -> {
+                val id = req.form["id"].orEmpty()
+                val denied = pendingEnrollments.deny(id)
+                denied?.let { logClients("${who(s)} denied API client request ${it.name}") }
+                HttpResponse.seeOther("/security?done=clientdenied")
+            }
+            "/security/clients/revoke" -> {
+                val id = req.form["id"].orEmpty()
+                val target = clients.list(haBase()).firstOrNull { it.id == id }
+                when (clients.revoke(id)) {
+                    SessionStore.Revoked.NOT_SAVED -> notSaved()
+                    SessionStore.Revoked.NONE -> securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.clientNotFound"))
+                    SessionStore.Revoked.DONE -> {
+                        target?.let { logClients("${who(s)} revoked API client ${it.name} (${it.id})") }
+                        HttpResponse.seeOther("/security?done=clientrevoked")
+                    }
+                }
+            }
             else -> HttpResponse.text(404, manageText("manage.error.notFound"))
         }
     }
@@ -1238,11 +1338,11 @@ class ManageServer(
         return sh.post(this, req, s, viewer)
     }
 
-    /** The Shards page's own posts: a link, an update, the install screen's answer. Home Assistant administrators only. */
+    /** The Shards page's own posts: a link, an update, catalog actions, the install screen's answer. Home Assistant administrators only. */
     private fun shardsPost(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
         val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         if (!viewer.homeAssistant) {
-            logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "install or update a shard"))
+            logShards(ManageUsbDebugging.refusedWithoutHa(who(s), if (req.path.startsWith("/$SHARDS_PAGE/catalog/")) "manage shard catalogs" else "install or update a shard"))
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
         }
         return sh.post(this, req, s, viewer)
@@ -1254,6 +1354,9 @@ class ManageServer(
 
     /** A line for the Log about shards. */
     internal fun logShards(line: String) = event(line)
+
+    /** A line for the Log about Manage API clients. */
+    private fun logClients(line: String) = event(line)
 
     /** The panel couldn't store a sign-out: it holds until the app restarts, and the person should know. */
     private fun notSaved(): HttpResponse {
@@ -1305,6 +1408,9 @@ class ManageServer(
     private fun notice(done: String?): String? = OverviewAction.entries.firstOrNull { it.key == done }?.started ?: when (done) {
         "reboot" -> manageText("manage.change.reboot")
         "signedout" -> manageText("manage.change.logout")
+        "clientapproved" -> manageText("manage.security.clientApproved")
+        "clientdenied" -> manageText("manage.security.clientDenied")
+        "clientrevoked" -> manageText("manage.security.clientRevoked")
         "failed" -> manageText("manage.change.failed")
         "nocode" -> manageText("manage.code.rebootRequired")
         else -> null

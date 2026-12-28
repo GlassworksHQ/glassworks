@@ -352,6 +352,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     init {
+        if (ctx.scope.ownColors) ctx.scope.colors?.hasHaCard = true
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop {
             unsubs.forEach { runCatching { it() } }

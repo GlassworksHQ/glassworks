@@ -180,6 +180,8 @@ open class AppManage(
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
         pin = runtime.pinLock(app),
+        clients = ClientStore(File(dir, "clients.json")),
+        idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
     )
 
     /**
@@ -316,6 +318,19 @@ open class AppManage(
         override fun frameUpdate(): PanelUpdate? = runtime.updates?.frame?.takeIf { it.installs }?.let { f ->
             val v = f.offer?.takeIf { it.bundle != null && f.installed.olderThan(it.version) }?.version?.toString()
             PanelUpdate(v, f.busy)
+        }
+
+        override fun shardDiagnostics(): List<ShardDiagnostic> = runtime.extensions?.diagnostics(app).orEmpty()
+
+        override fun engineDiagnostics(): EngineDiagnostic {
+            val drawing = runCatching { runtime.engine.drawing() }.getOrNull()
+            return EngineDiagnostic(
+                name = runtime.engine.name,
+                vitroEnabled = prefs.vitroEnabled,
+                vitroActive = drawing != null,
+                sentinelDisabled = prefs.vitroTurnedOff != null,
+                drawing = drawing,
+            )
         }
 
         override fun diagnostics(): String = buildString {
@@ -504,9 +519,9 @@ open class AppManage(
     fun setUp(): Boolean =
         HaAuth.signedIn || SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped)
 
-    /** The panel's IP addresses now, `localhost`, its ESPHome name and its Android host name, as `.local`. */
+    /** The panel's IP addresses now, `localhost`, loopback literals, its ESPHome name and its Android host name, as `.local`. */
     private fun ownHosts(): Set<String> {
-        val out = hashSetOf("localhost")
+        val out = hashSetOf("localhost", "127.0.0.1", "::1")
         runtime.device?.nodeName?.let { out += "$it.local" }
         runCatching {
             for (i in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) for (a in i.inetAddresses.toList()) {

@@ -22,11 +22,11 @@
     "asks": {
       "fastboot": {
         "title": "Wähle das USB-Gerät des Mirror",
-        "body": "Wähle zuerst USB download gadget (Fastboot), um den Helfer von Kiln in den Arbeitsspeicher zu laden, und dann Mirror v1.1 (ADB), sobald er fertig gestartet ist (~50 Sekunden)."
+        "body": "Wähle zuerst USB download gadget, um den temporären Helfer von Kiln im Arbeitsspeicher zu starten, und dann Mirror v1.1, sobald er fertig gestartet ist (ca. 50 Sekunden)."
       },
       "adb": {
-        "title": "Ein letzter Klick",
-        "body": "Der Mirror startet Glassworks mit seinem gepatchten Boot-Image. Warte, bis die Startanimation von Glassworks fertig ist, und klicke dann, um dich zu verbinden."
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Mirror startet seine neue Software. Warte, bis der Startbildschirm von Glassworks durch ist, und klicke dann zum Verbinden."
       },
       "connect": {
         "title": "Mit deinem Mirror verbinden",
@@ -37,7 +37,7 @@
       "total": "etwa 10 Minuten"
     },
     "recoveryNote": {
-      "title": "NUR 1,8 V UART: niemals 3,3 V oder 5 V verwenden",
+      "title": "Nur 1,8 V UART verwenden — niemals 3,3 V oder 5 V",
       "body": "Der A53_UART-Anschluss auf der Platine mit NXP i.MX8M Mini arbeitet strikt mit 1,8-V-Logik. Verbinde TX, RX und GND mit einem 1,8-V-USB-TTL-Adapter und zusätzlich ein USB-Datenkabel mit diesem Computer."
     },
     "recoverySteps": [
@@ -47,8 +47,8 @@
       "**Schalte den Mirror ein**: Kiln sendet Enter, um den Autoboot zu unterbrechen und `u-boot=>` abzufangen. (Startet er an U-Boot vorbei, schalte ihn noch einmal aus und ein, oder fang `u-boot=>` in einem Terminal ab und schließ es, bevor du auf „Verbinden“ klickst.)"
     ],
     "drivers": {
-      "win": "Unter Windows weist du der Schnittstelle „USB download gadget“ einmalig mit Zadig den WinUSB-Treiber zu, wenn Fastboot verbunden ist. ADB verwendet den normalen Android-WinUSB-Treiber.",
-      "linux": "Unter Linux muss dein Benutzer in den Gruppen dialout/plugdev sein. Füge außerdem udev-Regeln für NXP Fastboot und Mirror ADB hinzu."
+      "win": "Wenn USB download gadget bei Fastboot nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu. ADB nutzt den normalen Android-WinUSB-Treiber.",
+      "linux": "Wenn dein Mirror nicht auftaucht oder sich nicht öffnen lässt, prüfe, ob dein Benutzer in den Gruppen dialout und plugdev ist, und füge udev-Regeln für NXP Fastboot und Mirror ADB hinzu."
     },
     "undo": {
       "factory": {
@@ -62,7 +62,7 @@
         "restored": "Dein Mirror startet wieder mit seinem eigenen System und aktivierten Apps."
       },
       "giveBack": {
-        "lede": "Lass den Mirror eingeschaltet und per USB angeschlossen. Kiln aktiviert die Mirror-Apps wieder und entfernt Glassworks, bevor es boot_b wiederherstellt und die U-Boot-Umgebung löscht.",
+        "lede": "Lass deinen Mirror eingeschaltet und per USB angeschlossen. Kiln entfernt Glassworks und schaltet die eigenen Apps des Mirrors wieder ein, bevor dein Backup wiederhergestellt wird.",
         "giving": "Glassworks wird entfernt",
         "back": "Glassworks ist entfernt und die Mirror-Apps sind wieder aktiv",
         "stillOn": "Die Mirror-Apps sind wieder aktiv, aber Glassworks läuft noch"
@@ -75,11 +75,11 @@
       },
       "missing": {
         "word": "Manuell",
-        "line": "Der Root-Update-Dienst wurde nicht gefunden. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+        "line": "Automatische Updates sind noch nicht eingerichtet. Starte Kiln jederzeit erneut, um sie einzuschalten."
       },
       "unknown": {
         "word": "Nicht bestätigt",
-        "line": "Kiln konnte das nicht zurücklesen. Den Status findest du auf dem Mirror unter Einstellungen → Gerät."
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Mirror unter Einstellungen → Gerät."
       }
     }
   },
@@ -88,6 +88,6 @@
       "Ein serieller 1,8-V-USB-TTL-Adapter an A53_UART (hintere Abdeckung geöffnet) und ein USB-Datenkabel",
       "Die originalen boot0, boot_a, vbmeta_a und super bleiben unverändert; userdata wird einmal für den Software-Keymaster formatiert"
     ],
-    "wayBack": "Kiln sichert boot_a, boot_b, dtbo_a, vbmeta_a, misc und die 4-KiB-U-Boot-Umgebung, bevor es etwas schreibt, und „Rückgängig machen“ löscht die U-Boot-Umgebung, um zum originalen boot_a zurückzukehren."
+    "wayBack": "Kiln sichert die Startsoftware deines Mirrors, bevor etwas geschrieben wird, und mit „Rückgängig“ spielst du sie wieder ein, damit er wieder sein eigenes System startet."
   }
 }

@@ -5,8 +5,8 @@
   A <code>ShardContext</code> and every host the panel gives a shard, in memory, for your unit tests.
 </p>
 
-> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> It's released with [`shard-sdk`](../shard-sdk/README.md), at the same version, and nothing is on Maven Central yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); released alongside
+> [`shard-sdk`](../shard-sdk/README.md) on Maven Central (`0.1.0`).
 
 A [shard](../../docs/design/shards/README.md)'s unit tests need a `ShardContext` to start it with. Writing your own
 means implementing every host the SDK has (`PanelVolume`, `ScreensaverHost`, `OverlayHost`, `Claim`, `SecretStore`

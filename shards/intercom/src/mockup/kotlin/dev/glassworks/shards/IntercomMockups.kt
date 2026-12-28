@@ -124,6 +124,10 @@ class IntercomMockups {
             override fun show(text: String, state: dev.glassworks.shard.ShardStatus.State) {}
             override fun clear() {}
         }
+        override val diagnostics: dev.glassworks.shard.ShardDiagnostics = object : dev.glassworks.shard.ShardDiagnostics {
+            override fun publish(snapshot: dev.glassworks.shard.ShardDiagnostics.Snapshot) {}
+            override fun clear() {}
+        }
         override val screensaver: dev.glassworks.shard.ScreensaverHost get() = error("unused")
         override val theme: dev.glassworks.shard.ShardTheme get() = PanelShardTheme(app)
         override fun entitiesChanged() {}

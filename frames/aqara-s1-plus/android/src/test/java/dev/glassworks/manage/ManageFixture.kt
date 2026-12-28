@@ -37,6 +37,8 @@ class ManageFixture(
     var monoMs = 0L
     val log = ManageLog(File(dir, "log"), clock = { now })
     val sessions = SessionStore(File(dir, "sessions.json"), clock = { now }, pin = { pin?.id })
+    val clients = ClientStore(File(dir, "clients.json"), clock = { now })
+    val idempotency = ApiIdempotency(File(dir, "api-idempotency.json"), clock = { now })
     val code = PanelCode(clock = { now })
     val shown = Collections.synchronizedList(ArrayList<PanelCode.Shown?>())
     val ran = Collections.synchronizedList(ArrayList<String>())
@@ -216,6 +218,12 @@ class ManageFixture(
     /** When set, the status the server reads, page by page (a model that changes with each save). */
     var statusFn: (() -> PanelStatus)? = null
 
+    /** Structured shard diagnostics exposed via [ManageHost.shardDiagnostics]. */
+    var shardDiagnosticsList: List<ShardDiagnostic> = emptyList()
+
+    /** Structured engine & Vitro diagnostics exposed via [ManageHost.engineDiagnostics]. */
+    var engineDiagnostic: EngineDiagnostic? = null
+
     /** Settings changes the server ran through [ManageHost.onMain]. */
     var onMainCalls = 0
 
@@ -229,7 +237,12 @@ class ManageFixture(
         override fun update() = this@ManageFixture.update
         override fun frameUpdate() = this@ManageFixture.frameUpdate
         override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
-        override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        override fun diagnostics(): String {
+            val syntheticJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ4In0", "c2lnbmF0dXJl").joinToString(".")
+            return "Home Assistant: http://192.0.2.10:8123\naccess_token=$syntheticJwt\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        }
+        override fun shardDiagnostics() = shardDiagnosticsList
+        override fun engineDiagnostics() = engineDiagnostic
     }
 
     val server = ManageServer(
@@ -247,6 +260,9 @@ class ManageFixture(
         usb = usb,
         shards = shards,
         pin = pin,
+        clients = clients,
+        idempotency = idempotency,
+        wallClock = { now },
     )
 
     init {
@@ -271,6 +287,23 @@ class ManageFixture(
 
         fun post(path: String, form: Map<String, String>, headers: Map<String, String> = mapOf("origin" to "http://$host")): HttpResponse =
             send("POST", path, form, headers)
+
+        fun postJson(target: String, body: String, headers: Map<String, String> = emptyMap()): HttpResponse =
+            sendRaw("POST", target, body.toByteArray(Charsets.UTF_8), mapOf("content-type" to "application/json") + headers)
+
+        fun delete(target: String, headers: Map<String, String> = emptyMap()): HttpResponse =
+            sendRaw("DELETE", target, ByteArray(0), headers)
+
+        fun sendRaw(method: String, target: String, body: ByteArray, headers: Map<String, String>): HttpResponse {
+            val path = target.substringBefore('?')
+            val query = dev.glassworks.web.HttpServer.parseQuery(target.substringAfter('?', ""))
+            val h = HashMap<String, String>()
+            h["host"] = host
+            h["user-agent"] = ua
+            if (cookies.isNotEmpty()) h["cookie"] = cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
+            h.putAll(headers)
+            return server.handle(HttpRequest(method, path, query, h, body, remote))
+        }
 
         fun send(method: String, target: String, form: Map<String, String>, headers: Map<String, String>): HttpResponse {
             val path = target.substringBefore('?')

@@ -221,6 +221,8 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public synthetic fun getCamera ()Ldev/glassworks/shard/ShardCamera;
 	public fun getCamera ()Ldev/glassworks/shard/testing/FakeShardCamera;
 	public fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
+	public synthetic fun getDiagnostics ()Ldev/glassworks/shard/ShardDiagnostics;
+	public fun getDiagnostics ()Ldev/glassworks/shard/testing/FakeShardDiagnostics;
 	public final fun getEntitiesChangedCount ()I
 	public fun getFiles ()Ljava/io/File;
 	public synthetic fun getFullScreen ()Ldev/glassworks/shard/FullScreenHost;
@@ -261,6 +263,15 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun setApiVersion (I)V
 	public fun setDevice (Ldev/glassworks/esphome/DeviceIdentity;)V
 	public fun setTheme (Ldev/glassworks/shard/ShardTheme;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeShardDiagnostics : dev/glassworks/shard/ShardDiagnostics {
+	public fun <init> ()V
+	public fun clear ()V
+	public final fun getClearCount ()I
+	public final fun getCurrent ()Ldev/glassworks/shard/ShardDiagnostics$Snapshot;
+	public final fun getHistory ()Ljava/util/List;
+	public fun publish (Ldev/glassworks/shard/ShardDiagnostics$Snapshot;)V
 }
 
 public final class dev/glassworks/shard/testing/FakeShardStatus : dev/glassworks/shard/ShardStatus {

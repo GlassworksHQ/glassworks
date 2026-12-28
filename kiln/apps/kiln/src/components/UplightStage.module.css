@@ -344,6 +344,14 @@
   transition: opacity 0.6s var(--lamp-ease);
 }
 
+.panelCaption {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  text-align: center;
+}
+
 /* ---- Exact picker hardware preview standing above the fixed lit line (Wrong device & USB-only method) ---- */
 .deviceArea {
   width: 100%;

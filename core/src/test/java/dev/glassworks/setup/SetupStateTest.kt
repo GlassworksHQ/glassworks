@@ -582,4 +582,19 @@ class SetupStateTest {
         assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZED))
         assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED))
     }
+
+    @Test
+    fun persistentKeystoreOutageOffersSignInAfterGracePeriodWithoutStrandingPanel() {
+        val base = deskPanel(10 * min, haSeen = true, apiKey = true, hello = true).copy(signedIn = false)
+        // Short outage: keeps waiting silently so the panel recovers once Keystore comes back.
+        val brief = SetupState.decide(base.copy(authUnavailableForMs = 30_000))
+        assertFalse("short Keystore outage does not open setup", brief.show)
+        // Persistent outage past grace: opens Sign in step so a Vitro panel is never stranded.
+        val stuck = SetupState.decide(base.copy(authUnavailableForMs = SetupRules().authUnavailableGraceMs))
+        assertTrue("persistent Keystore outage opens setup", stuck.show)
+        assertEquals(SetupFlow.SIGNIN, stuck.step)
+        assertTrue("sign-in needed" in stuck.reasons)
+        // Recovery clears the prompt.
+        assertFalse(SetupState.decide(base.copy(signedIn = true, authUnavailableForMs = 0)).show)
+    }
 }

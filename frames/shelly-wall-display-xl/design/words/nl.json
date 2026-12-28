@@ -22,12 +22,12 @@
     "photoAlt": "Close-up van de tuimelknop rechtsboven in de rand van de Shelly Wall Display XL. De witte led brandt bij het bovenste drukpunt (knop 1).",
     "asks": {
       "fastboot": {
-        "title": "Eén klik om door te gaan",
-        "body": "Het paneel is opnieuw gestart in het tijdelijke installatieprogramma van Kiln."
+        "title": "Eén korte klik om door te gaan",
+        "body": "Je paneel is klaar voor de volgende stap in het tijdelijke installatieprogramma van Kiln."
       },
       "adb": {
-        "title": "Nog één klik",
-        "body": "Het paneel start zijn nieuwe software. Blijf even van het scherm af tot het klaar is met opstarten."
+        "title": "Nog één laatste klik",
+        "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {
         "title": "Verbind met je paneel",
@@ -52,9 +52,9 @@
       "**Laat na ongeveer 2 seconden los.** Het scherm blijft zwart, dat is normaal."
     ],
     "drivers": {
-      "win": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar Rockchip Loader (2207:350a). Verschijnt het niet (of gaat het niet open), geef het dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",
+      "win": "Als Rockchip Loader (2207:350a) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal je paneel los en sluit het weer aan.",
       "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 350A, kies je WinUSB en klik je op Install Driver (of Replace Driver). Koppel de kabel daarna los en sluit hem weer aan.",
-      "linux": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar Rockchip Loader (2207:350a). Verschijnt het niet (of gaat het niet open), voeg dan eenmalig een udev-regel toe voor 2207:350a. Koppel de kabel daarna los en sluit hem weer aan."
+      "linux": "Als Rockchip Loader (2207:350a) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 2207:350a, haal je paneel los en sluit het weer aan."
     },
     "undo": {
       "factory": {
@@ -68,7 +68,7 @@
         "restored": "Je paneel start opnieuw op met de originele software en launcher van Shelly. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de instellingen van Shelly."
       },
       "giveBack": {
-        "lede": "Laat het paneel aan en aangesloten. Kiln verwijdert Glassworks en zet de launcher van Shelly weer aan voordat het je back-up terugzet.",
+        "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks en zet de Shelly-launcher weer aan voordat je back-up wordt teruggezet.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en de launcher van Shelly staat weer aan",
         "stillOn": "De launcher van Shelly staat weer aan, maar Glassworks is nog actief"
@@ -81,19 +81,19 @@
       },
       "missing": {
         "word": "Elke keer tikken",
-        "line": "Elke update vraagt om een tik op het paneel. Start Kiln wanneer je wilt opnieuw om automatische updates aan te zetten."
+        "line": "Elke update vraagt om een tik op je paneel. Start Kiln op elk moment opnieuw om automatische updates aan te zetten."
       },
       "unknown": {
         "word": "Niet bevestigd",
-        "line": "Kiln kon dit niet teruglezen. Kijk op het paneel bij Instellingen → Apparaat voor de status."
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
       }
     }
   },
   "picker": {
     "needs": [
-      "Een USB-C-naar-USB-A-datakabel (USB-C-naar-USB-C-kabels kunnen een spanningsdip in het paneel veroorzaken), bij voorkeur via een USB-hub met eigen voeding van 5 V / 3 A",
+      "Een USB-C-naar-USB-A-datakabel (USB-C-naar-USB-C-kabels kunnen de stroom naar het paneel uitschakelen), bij voorkeur via een gevoede 5 V / 3 A USB-hub",
       "Niets openmaken: de bovenste randknop start het installatieprogramma"
     ],
-    "wayBack": "Kiln maakt een back-up van het paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
+    "wayBack": "Kiln maakt een back-up van je paneel voordat er iets wordt geschreven, en met Ongedaan maken zet je de originele software terug."
   }
 }
