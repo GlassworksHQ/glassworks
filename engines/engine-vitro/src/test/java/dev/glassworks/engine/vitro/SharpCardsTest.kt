@@ -831,7 +831,7 @@ class SharpCardsTest {
 
     private fun backgroundOf(button: CustomButtonCardView): Bitmap? {
         val bg = button.getChildAt(0).background
-        return ((bg as? LayerDrawable)?.getDrawable(0) ?: bg as? CardPictureDrawable).let { (it as? CardPictureDrawable)?.bitmap }
+        return (((bg as? LayerDrawable)?.getDrawable(0) ?: bg) as? CardPictureDrawable)?.bitmap
     }
 
     private fun entityOf(button: CustomButtonCardView): Bitmap? =

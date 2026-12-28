@@ -9,7 +9,6 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -22,6 +21,10 @@ import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
+import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
@@ -86,7 +89,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val grid = ButtonGridLayout(this)
     private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
-    private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+    private val picture = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
     private val nameView = text()
     private val stateView = text()
     private val labelView = text()
@@ -99,6 +102,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardPadding: List<ButtonCardCss.Length> = DEFAULT_PADDING
     private var translate: Pair<ButtonCardCss.Length, ButtonCardCss.Length>? = null
     private var pictureUrl: String? = null
+    private val entityPicture by lazy(LazyThreadSafetyMode.NONE) {
+        SizedPicture(ctx, picture) {
+            ButtonCardPicture.box(picture.width - picture.paddingLeft - picture.paddingRight, 0, false, resources.displayLongerPx)
+        }
+    }
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
@@ -332,6 +340,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             animation = picDecls["animation"]?.value ?: animation
             loadPicture(picUrl)
         } else {
+            if (pictureUrl != null) {
+                pictureUrl = null
+                entityPicture.clear()
+                picture.setImageDrawable(null)
+                imgCell.pictureAspect = null
+            }
             imgCell.showingPicture = false
             picture.visibility = GONE
             icon.visibility = if (showIcon && iconDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
@@ -533,11 +547,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Asked for once, as the browser does with an unchanged `src`; one that got no answer comes from the loader later.
         if (url == pictureUrl) return
         pictureUrl = url
-        picture.setImageDrawable(null)
-        surface.load(url) { bmp: Bitmap? ->
-            if (pictureUrl != url || bmp == null) return@load
+        entityPicture.load(url, keepCover = picture.drawable != null) { bmp ->
             picture.setImageBitmap(bmp)
-            imgCell.pictureAspect = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
+            imgCell.pictureAspect = bmp?.let {
+                val (w, h) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
+                h.toFloat() / w.coerceAtLeast(1)
+            }
             requestLayout()
         }
     }
@@ -836,8 +851,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         fun follow(entityId: String, onState: (EntityState?) -> Unit) = observe(entityId, onState)
 
-        fun load(url: String, done: (Bitmap?) -> Unit) = ctx.loadImage(url, this, done = done)
-
         private fun combinedCss(): String = listOf(cardModCss, ownCss).filter { it.isNotBlank() }.joinToString("\n")
 
         private fun liveVars(): CssVariables? = ctx.scope.colors?.let { if (ctx.scope.ownColors) it.surrounding() else it.current() }
@@ -906,7 +919,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-            picture.load()
             val child = getChildAt(0) ?: return
             child.layout(paddingLeft, paddingTop, paddingLeft + child.measuredWidth, paddingTop + child.measuredHeight)
         }

@@ -26,7 +26,8 @@ data class PictureBox(
 ) {
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
-        val scale = max(width.toDouble() / w, height.toDouble() / h)
+        val across = width.toDouble() / w
+        val scale = if (fills || height <= 0) max(across, height.toDouble() / h) else min(across, height.toDouble() / h)
         return ImageBody.sampleOf(max(w, h), min(VitroCardContext.MAX_IMAGE_DIM, max(1, ceil(2 * max(w, h) * scale).toInt() - 1)))
     }
 

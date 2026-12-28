@@ -261,6 +261,20 @@ class ButtonCardPictureTest {
         settle()
     }
 
+    @Test fun oldPictureStaysWhileAStateChangesTheUrlAndSize() {
+        val on = JSONArray().put(JSONObject().put("value", "on").put("styles",
+            styles(listOf("background" to photo("on"), "background-size" to "cover"))))
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        val v = card("background" to photo("off"), "background-size" to "50px", state = on)
+        val before = requireNotNull(held(v))
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        assertSame(before, held(v))
+        repeat(20) { layout(v, 200 + it) }
+        settle()
+        assertEquals(320, held(v)?.width)
+        assertEquals("one request per address", 2, asked)
+    }
+
     @Test fun aStateBringsItsOwn() {
         val blue = png(Color.BLUE, Color.BLUE, Color.BLUE, Color.BLUE)
         val on = JSONArray().put(JSONObject().put("value", "on").put("styles", styles(listOf("background" to blue))))
@@ -326,7 +340,7 @@ class ButtonCardPictureTest {
         assertEquals("red", shot(v).at(100 to 50).single())
         val other = card("background" to photo("a"), fill)
         assertSame("the same address and size", held(v), held(other))
-        assertEquals("a tile", 40, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
+        assertEquals("an exact sample for the 20 px tile", 20, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
         assertEquals("each picture is fetched once", 2, asked)
     }
 
