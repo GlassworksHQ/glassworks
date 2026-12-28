@@ -34,6 +34,8 @@ internal class SidebarData(
     private var cachedAvatarUserId: String? = null
     private var cachedAvatarPicture: String? = null
     private var avatarDirty = true
+    internal var avatarScans = 0
+        private set
 
     private var cachedPrefsInput: Array<Any?>? = null
     private var cachedPrefs: SidebarPreferences? = null
@@ -60,6 +62,7 @@ internal class SidebarData(
         if (userId == null) return null
         synchronized(cacheLock) {
             if (!avatarDirty && cachedAvatarUserId == userId) return cachedAvatarPicture
+            avatarScans++
             val pic = view.store.all().values.firstOrNull {
                 it.entityId.startsWith("person.") && it.attributes["user_id"] == userId
             }?.entityPicture

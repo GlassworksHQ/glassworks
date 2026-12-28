@@ -96,6 +96,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     val docked get() = inset > owner.px(56f) + safe.left
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
+    internal val avatarScanCount: Int get() = feed?.avatarScans ?: 0
     internal val dock get() = pending ?: storedDock()
 
     /**
@@ -135,6 +136,11 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         requestLayout()
     }
 
+    /** Test hook: clears [dirty] so unit tests can prove [Snapshot] inequality alone forces a rebuild. */
+    internal fun clearDirtyForTest() {
+        dirty = false
+    }
+
     /** Called by [SidebarMotion] when a slide finishes: updates dock/rail width in place without rebuilding rows. */
     internal fun motionSettled() {
         requestLayout()
@@ -166,6 +172,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             refresh()
             return
         }
+        builtSnapshot = current
         val selected = currentSelected()
         if (visibility == VISIBLE) {
             selectionDirty = false
@@ -182,11 +189,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private fun snapshot(drawer: Boolean, user: JSONObject?, admin: Boolean, style: ResolvedTheme): Snapshot {
         val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
         val userId = user?.opt("id") as? String
-        val avatarPic = if (userId == null) null else {
-            feed?.avatarPicture(userId) ?: owner.store.all().values.firstOrNull {
-                it.entityId.startsWith("person.") && it.attributes["user_id"] == userId
-            }?.entityPicture
-        }
+        val avatarPic = feed?.avatarPicture(userId)
         val rows = appRows()
         val appSig = if (rows.isEmpty()) emptyList() else rows.map { AppRowSig(it.key, it.label, it.icon, it.leaves) }
         return Snapshot(
@@ -373,19 +376,21 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else shellWidth
         if (drawer && !open) return // Slide the existing rows out.
         val style = owner.headerTheme()
-        val selected = currentSelected()
         val targetPanelWidth = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
         val existingRows = builtRows
         if (!dirty && existingRows != null) {
             val snap = snapshot(drawer, user, admin, style)
             if (snap == builtSnapshot) {
+                builtSnapshot = snap
                 if (builtFull != full) {
                     existingRows.setExpanded(full)
                     builtFull = full
                     motion.bind(existingRows.labels, style.dark)
                 }
-                if (selectionDirty) selectionDirty = false
-                existingRows.select(selected)
+                if (selectionDirty) {
+                    selectionDirty = false
+                    existingRows.select(currentSelected())
+                }
                 if (builtPanelWidth != targetPanelWidth) {
                     builtPanelWidth = targetPanelWidth
                     panelView?.let { child ->
@@ -401,6 +406,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         }
         dirty = false
         selectionDirty = false
+        val selected = currentSelected()
         val snap = snapshot(drawer, user, admin, style)
         val items = if (snap.content.waiting) emptyList() else SidebarPanel.visible(snap.content.panels, admin, snap.content.prefs)
         val rows = SidebarRows(owner, style, drawer, full, selected, safe, avatarPicture = snap.content.avatarPic)

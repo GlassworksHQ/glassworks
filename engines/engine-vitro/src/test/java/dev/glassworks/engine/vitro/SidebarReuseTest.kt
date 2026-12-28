@@ -23,16 +23,23 @@ import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.closeNativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HaPageData
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -45,12 +52,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.util.concurrent.Executor
 
 /**
  * Verifies in-place sidebar highlight moves (#4868), in-place dock expand/collapse & settle (#4784 PR A),
  * pixel-for-pixel parity with full rebuilds across light/dark, LTR/RTL, collapsed/expanded, and densities,
- * full-rebuild triggers for every non-selection input, accessibility/keyboard focus preservation, cached
- * problems count, and slow first-frame slide clock restart.
+ * full-rebuild triggers for every non-selection input, accessibility/keyboard focus preservation, and cached
+ * problems count.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h640dp-mdpi")
@@ -451,30 +459,34 @@ class SidebarReuseTest {
             expectRebuild("panel name change") {
                 currentPanels = panels.map { if (it.path == "energy") it.copy(title = "Power") else it }
             }
-            // 2. Panel order & hidden rows via SidebarPreferences
+            // 2. Panel order & hidden rows via SidebarPreferences (clear dirty to prove Snapshot itself detects it)
             expectRebuild("panel order/hidden change") {
                 sidebarPrefsCb(JSONObject("""{"value":{"panelOrder":["history","work"],"hiddenPanels":["map"]}}"""))
                 ShadowLooper.idleMainLooper()
+                owner.sidebar.clearDirtyForTest()
             }
-            // 3. Notifications badge count
+            // 3. Notifications badge count (clear dirty to prove Snapshot itself detects it)
             expectRebuild("notification badge change") {
                 notifyCb(JSONObject("""{"type":"added","notifications":{"n1":{}}}"""), false)
                 ShadowLooper.idleMainLooper()
+                owner.sidebar.clearDirtyForTest()
             }
-            // 4. Problems badge via update.* entity state (cached count)
+            // 4. Problems badge via update.* entity state (clear dirty to prove Snapshot itself detects it)
             expectRebuild("update problems badge change") {
                 store.putLocal(EntityState("update.core", "on", mapOf("supported_features" to 1)))
                 ShadowLooper.idleMainLooper()
+                owner.sidebar.clearDirtyForTest()
             }
             assertTrue(all(owner.sidebar).any { it.contentDescription == "Settings, 1" })
             // 5. User name change
             expectRebuild("user name change") {
                 currentUser = JSONObject("""{"id":"sam","name":"Samuel","is_admin":true}""")
             }
-            // 6. Person avatar picture change
+            // 6. Person avatar picture change (clear dirty to prove Snapshot itself detects it)
             expectRebuild("person avatar picture change") {
                 store.putLocal(EntityState("person.sam", "home", mapOf("user_id" to "sam", "entity_picture" to "/local/b.jpg")))
                 ShadowLooper.idleMainLooper()
+                owner.sidebar.clearDirtyForTest()
             }
             // 7. Admin access change
             expectRebuild("admin role change") {
@@ -550,47 +562,165 @@ class SidebarReuseTest {
     }
 
     @Test
-    fun slowFirstFrameRestartsSlideClockOnceForBothPartialAndOverDurationStalls() {
-        val scale = dev.glassworks.engine.vitro.cards.AnimatorScale
-        val savedScale = scale.reader
-        scale.reader = { 1f }
+    fun renderViewSwitchReusesSidebarViewsAndMovesHighlightInPlace() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+            var current = "home"
+            val owner = buildOwner(ctrl.get(), dark = true, rtl = false, density = 1f, selectedPath = { current })
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject("""{"views":[{"title":"One","cards":[]},{"title":"Two","cards":[]}]}"""),
+            )
+            owner.setDashboard(dash, null)
+            layout(owner, 960, 640)
+            // First renderView initializes fontsFor; switch views through renderView and confirm sidebar reuse.
+            val panelAfterFirst = requireNotNull(owner.sidebar.panelView)
+            val homeRow = all(owner.sidebar).single { it.tag == "home" }
+            val energyRow = all(owner.sidebar).single { it.tag == "energy" }
+
+            owner.renderView(1, forceRebuild = false, pushHistory = false)
+            layout(owner, 960, 640)
+            assertSame("view switch through renderView must reuse panelView", panelAfterFirst, owner.sidebar.panelView)
+            assertSame("view switch through renderView must reuse rows", homeRow, all(owner.sidebar).single { it.tag == "home" })
+
+            current = "energy"
+            owner.renderView(0, forceRebuild = false, pushHistory = false)
+            layout(owner, 960, 640)
+            assertSame("dashboard switch through renderView must reuse panelView", panelAfterFirst, owner.sidebar.panelView)
+            assertFalse(homeRow.isSelected)
+            assertTrue(energyRow.isSelected)
+        }
+    }
+
+    @Test
+    fun lateLoadedPrimaryFontAndRemovedFontResourceRebuildSidebarWithUpdatedTypeface() {
+        val realFetcher = WebFonts.fetcher
+        val realExecutor = WebFonts.executor
+        val realCheckExecutor = WebFonts.checkExecutor
+        val realPost = WebFonts.postToMain
+        val pacificoFile = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf")
+        val base = FakeHaServer.BASE
+        val served = HashMap<String, ByteArray>()
+        val queued = ArrayList<Runnable>()
+        val posted = ArrayList<Runnable>()
+        fun drainFonts() {
+            var guard = 0
+            while (queued.isNotEmpty() || posted.isNotEmpty()) {
+                check(++guard < 200) { "font loader did not settle" }
+                queued.toList().also { queued.clear() }.forEach { it.run() }
+                posted.toList().also { posted.clear() }.forEach { it.run() }
+            }
+        }
+        WebFonts.reset()
+        WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
+            served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, url) }
+        }
+        WebFonts.executor = Executor { queued += it }
+        WebFonts.checkExecutor = Executor { }
+        WebFonts.postToMain = { posted += it }
+        VitroFonts.family = VitroFonts.HA_DEFAULT
         try {
+            served["$base/local/sidebar-font.css"] =
+                """@font-face { font-family: "SidebarLate"; src: url("/local/pacifico.ttf") format("truetype"); font-weight: 500; font-style: normal; }""".toByteArray()
+            served["$base/local/pacifico.ttf"] = pacificoFile.readBytes()
+
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
                 val owner = buildOwner(ctrl.get(), dark = true, rtl = false, density = 1f)
+                owner.resourcesList = listOf(LovelaceResource("/local/sidebar-font.css", "css"))
+                owner.setThemes(
+                    ThemeCatalog(
+                        themes = mapOf(
+                            "LateFontTheme" to ThemeCatalog.ThemeDefinition(
+                                mapOf("primary-font-family" to "SidebarLate, sans-serif"),
+                            ),
+                        ),
+                    ),
+                )
+                owner.setUserTheme("LateFontTheme", true)
+                val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"One","cards":[]}]}"""))
+                owner.setDashboard(dash, null)
                 layout(owner, 960, 640)
-                var nowMs = 1_000L
-                owner.sidebar.motion.uptimeMs = { nowMs }
 
-                // Case 1: 120 ms stall on frame 0 (< 250 ms) restarts clock at 0 ms so the slide doesn't jump ahead.
-                owner.sidebar.toggle()
-                layout(owner, 960, 640, idle = false)
-                val anim1 = requireNotNull(owner.sidebar.motion.animator)
-                nowMs += 120L
-                anim1.currentPlayTime = 120L
-                assertEquals("clock re-anchored to 0 after 120 ms frame-0 stall", 0L, anim1.currentPlayTime)
-                // Subsequent tick advances normally (restart happens at most once).
-                nowMs += 125L
-                anim1.currentPlayTime = 125L
-                assertEquals(125L, anim1.currentPlayTime)
-                anim1.end()
-                layout(owner, 960, 640, idle = false)
-                assertEquals(56, owner.sidebar.inset)
+                val panelBefore = requireNotNull(owner.sidebar.panelView)
+                val homeLabelBefore = all(all(owner.sidebar).single { it.tag == "home" }).filterIsInstance<TextView>().single()
+                val fallbackFace = homeLabelBefore.typeface
 
-                // Case 2: 350 ms stall on frame 0 (>= 330 ms expand duration) replaces with a fresh running clock instead of settling immediately.
-                owner.sidebar.toggle()
-                layout(owner, 960, 640, idle = false)
-                val anim2 = requireNotNull(owner.sidebar.motion.animator)
-                nowMs += 350L
-                anim2.currentPlayTime = anim2.duration
-                val restarted = requireNotNull(owner.sidebar.motion.animator)
-                assertNotSame("over-duration frame-0 stall must start a fresh clock", anim2, restarted)
-                assertTrue(owner.sidebar.motion.running)
-                restarted.end()
-                layout(owner, 960, 640, idle = false)
-                assertEquals(256, owner.sidebar.inset)
+                // Deliver the web font -> fontListener -> redrawForFonts -> rebuildForFonts must rebuild the sidebar.
+                drainFonts()
+                layout(owner, 960, 640)
+                val panelAfterLoad = requireNotNull(owner.sidebar.panelView)
+                assertNotSame("late web font delivery must rebuild docked sidebar", panelBefore, panelAfterLoad)
+                val homeLabelLoaded = all(all(owner.sidebar).single { it.tag == "home" }).filterIsInstance<TextView>().single()
+                val loadedFace = homeLabelLoaded.typeface
+                assertNotEquals("sidebar label must switch from fallback to loaded web font", fallbackFace, loadedFace)
+
+                // Removing the font stylesheet resource and rebuilding the view must also rebuild the sidebar back to fallback.
+                owner.resourcesList = emptyList()
+                owner.renderView(0, forceRebuild = true, pushHistory = false)
+                drainFonts()
+                layout(owner, 960, 640)
+                val panelAfterRemoval = requireNotNull(owner.sidebar.panelView)
+                assertNotSame("removing font resource must rebuild docked sidebar", panelAfterLoad, panelAfterRemoval)
+                val homeLabelAfterRemoval = all(all(owner.sidebar).single { it.tag == "home" }).filterIsInstance<TextView>().single()
+                assertEquals("sidebar label must return to fallback typeface after font resource removal", fallbackFace, homeLabelAfterRemoval.typeface)
+                File(HaPageData.cacheDir(ctrl.get()), "vitro-fonts").deleteRecursively()
             }
         } finally {
-            scale.reader = savedScale
+            drainFonts()
+            WebFonts.reset()
+            WebFonts.fetcher = realFetcher
+            WebFonts.executor = realExecutor
+            WebFonts.checkExecutor = realCheckExecutor
+            WebFonts.postToMain = realPost
+            WebFonts.pending.set(0)
+            VitroFonts.family = VitroFonts.HA_DEFAULT
+        }
+    }
+
+    @Test
+    fun userWithoutPictureScansStoreAtMostOnceAcrossLayoutsAndSwitches() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+            val store = EntityStore()
+            for (i in 0 until 50) store.putLocal(EntityState("sensor.s$i", "$i", emptyMap()))
+            // Person exists for this user, but has NO entity_picture (returns null).
+            store.putLocal(EntityState("person.sam", "home", mapOf("user_id" to "sam")))
+            var current = "home"
+            val owner = buildOwner(ctrl.get(), dark = true, rtl = false, density = 1f, store = store, selectedPath = { current })
+            layout(owner, 960, 640)
+            assertEquals("initial layout scans store once for user avatar", 1, owner.sidebar.avatarScanCount)
+
+            val panel = requireNotNull(owner.sidebar.panelView)
+            repeat(10) { i ->
+                current = if (i % 2 == 0) "energy" else "home"
+                owner.sidebar.selectionChanged()
+                layout(owner, 960, 640)
+            }
+            assertSame(panel, owner.sidebar.panelView)
+            assertEquals("repeated switches and layouts must never rescan store for null picture", 1, owner.sidebar.avatarScanCount)
+
+            // Even an explicit full rebuild keeps the cached null answer without rescanning the store.
+            owner.sidebar.refresh()
+            layout(owner, 960, 640)
+            assertEquals("full rebuild reuses cached null picture without rescanning store", 1, owner.sidebar.avatarScanCount)
+        }
+    }
+
+    @Test
+    fun transientNullDisplayedDashboardDuringHandoffKeepsCurrentHighlight() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+            var displayed: String? = "energy"
+            val owner = buildOwner(ctrl.get(), dark = true, rtl = false, density = 1f, selectedPath = { displayed.orEmpty() })
+            owner.drawnDashboard = { displayed }
+            layout(owner, 960, 640)
+            val panel = requireNotNull(owner.sidebar.panelView)
+            val energyRow = all(owner.sidebar).single { it.tag == "energy" }
+            assertTrue(energyRow.isSelected)
+
+            // Simulate VitroEngine.forgetDisplayed() setting displayedDashboard = null during a handoff,
+            // followed by incidental layout passes (e.g. from card updates or resize) without selectionChanged().
+            displayed = null
+            owner.requestLayout()
+            layout(owner, 960, 640)
+            assertSame(panel, owner.sidebar.panelView)
+            assertTrue("incidental layout while displayedDashboard is null must keep current highlight", energyRow.isSelected)
         }
     }
 }

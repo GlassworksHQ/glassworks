@@ -447,10 +447,7 @@ internal class SidebarRows(
     }
 
     private fun avatar(user: JSONObject, center: Int): View {
-        val id = user.opt("id") as? String
-        val pic = avatarPicture ?: if (id == null) null else owner.store.all().values.firstOrNull {
-            it.entityId.startsWith("person.") && it.attributes["user_id"] == id
-        }?.entityPicture
+        val pic = avatarPicture
         val shape = GradientDrawable().apply {
             cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
             setColor(theme.color("light-primary-color"))

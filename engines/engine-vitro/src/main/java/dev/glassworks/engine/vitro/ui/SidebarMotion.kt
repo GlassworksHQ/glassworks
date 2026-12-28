@@ -11,7 +11,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.os.SystemClock
 import android.view.View
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
@@ -36,8 +35,6 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
     private var visibleWidth = 0
     private val rtl get() = owner.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private var shadow: SidebarShadow? = null
-    /** Wall clock for detecting a slow first frame before the slide begins; injectable in unit tests. */
-    internal var uptimeMs: () -> Long = SystemClock::uptimeMillis
 
     fun bind(labels: List<View>, dark: Boolean) {
         this.labels = labels
@@ -74,44 +71,11 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
         val delay = if (!drawer && show) 80L else 0L
         val ease = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
         val slide = if (drawer && !show) PathInterpolator(0.75f, 0f, 0.75f, 0.9f) else ease
-        startClock(drawer, show, from, to, labelFrom, delay, ease, slide, allowRestart = true)
-    }
-
-    private fun startClock(
-        drawer: Boolean,
-        show: Boolean,
-        from: Float,
-        to: Float,
-        labelFrom: Float,
-        delay: Long,
-        ease: PathInterpolator,
-        slide: PathInterpolator,
-        allowRestart: Boolean,
-    ) {
         val clock = ValueAnimator.ofFloat(0f, 1f)
-        val startedWallMs = uptimeMs()
-        var firstTick = allowRestart
         animator = clock
         clock.duration = 250L + delay
         clock.interpolator = LinearInterpolator()
         clock.addUpdateListener {
-            if (animator !== it) return@addUpdateListener
-            if (firstTick && it.currentPlayTime > 0L) {
-                firstTick = false
-                // If frame-0 layout/draw stalled before the first choreographer tick (after start()'s synchronous t=0
-                // update), re-anchor the slide once so it plays smoothly instead of jumping past its duration (#4784).
-                if (it.currentPlayTime > FIRST_FRAME_STALL_MS && uptimeMs() - startedWallMs > FIRST_FRAME_STALL_MS) {
-                    if (it.animatedFraction < 1f) {
-                        it.currentPlayTime = 0L
-                        return@addUpdateListener
-                    }
-                    // Elapsed exceeded the whole duration: replace with a fresh clock so this end doesn't settle early.
-                    animator = null
-                    it.cancel()
-                    startClock(drawer, show, from, to, labelFrom, delay, ease, slide, allowRestart = false)
-                    return@addUpdateListener
-                }
-            }
             val ms = it.animatedFraction * it.duration
             progress = from + (to - from) * slide.getInterpolation((ms / 250f).coerceAtMost(1f))
             opacity = labelFrom + (to - labelFrom) * ease.getInterpolation(((ms - delay) / 250f).coerceIn(0f, 1f))
@@ -173,11 +137,6 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
 
     fun drawShadow(canvas: Canvas) {
         if (modal == true) shadow?.draw(canvas, sidebar.panelView ?: return, rtl)
-    }
-
-    private companion object {
-        /** Frame-0 delay past ~3 vsyncs counts as a stall and restarts the slide clock once. */
-        const val FIRST_FRAME_STALL_MS = 48L
     }
 }
 
