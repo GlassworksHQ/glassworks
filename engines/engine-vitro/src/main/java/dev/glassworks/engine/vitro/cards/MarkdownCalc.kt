@@ -76,7 +76,7 @@ internal class MarkdownCalc(expression: String, private val em: Float) {
 
     private companion object {
         const val MAX_NESTING = 32
-        val TOKEN = Regex("""calc\(|[()*/]|$MD_CSS_NUMBER(?:px|em|rem|%|pt)?|[+]|-(?=\s)""")
+        val TOKEN = Regex("""calc\(|[()*/]|""" + MD_CSS_NUMBER + """(?:px|em|rem|%|pt)?|[+]|-(?=\s)""")
 
         /** Only CSS whitespace may separate tokens. Skipping an unknown unit would turn 2vw into 2. */
         fun tokenize(expression: String): List<String> {
@@ -104,7 +104,7 @@ internal class MarkdownCalc(expression: String, private val em: Float) {
 
 // Syntactically valid lengths can still lack a basis here (e.g. viewport or font metrics).
 // Keep those declarations in the cascade even though Markdown cannot evaluate them.
-private val boxDimension = Regex("""($MD_CSS_NUMBER)(%|[a-z]+)?""")
+private val boxDimension = Regex("""(""" + MD_CSS_NUMBER + """)(%|[a-z]+)?""")
 private val lengthUnit = Regex("""px|r?(?:em|ex|ch|cap|ic|lh)|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc""")
 
 /** Check the entire shorthand before expanding it, so one bad side discards all sides. */

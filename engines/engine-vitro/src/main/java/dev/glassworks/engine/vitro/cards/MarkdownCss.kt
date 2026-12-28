@@ -1058,7 +1058,7 @@ object MdCascade {
         }
     }
 
-    private val LEN = Regex("""^($MD_CSS_NUMBER)(px|em|rem|%|pt|vw|vh)?$""")
+    private val LEN = Regex("""^(""" + MD_CSS_NUMBER + """)(px|em|rem|%|pt|vw|vh)?$""")
 
     private fun cssLen(v: String, em: Float): CssLen? {
         val t = v.trim()
