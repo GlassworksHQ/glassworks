@@ -110,6 +110,16 @@ interface ExactHeight {
          */
         fun stack(group: ViewGroup, fy: Float = 0f) = stackEach(group, fy, View::getTop) { c, by -> if (by != 0) c.offsetTopAndBottom(by) }
 
+        /** A column already read the heights while passing fractions down the stack. */
+        private fun columnParams(group: ViewGroup, child: View) =
+            if (group is CardColumn) child.layoutParams as? CardColumn.CardParams else null
+
+        private fun measured(group: ViewGroup, child: View): Double =
+            columnParams(group, child)?.exactHeight(child) ?: of(child, child.measuredHeight)
+
+        private fun mainMeasured(group: ViewGroup, child: View): Int =
+            columnParams(group, child)?.mainHeight(child) ?: mainOf(child, child.measuredHeight)
+
         /** [stack], for a parent that lays its children out itself: each one's whole-px top ([topOf]), and how far from it [place] puts it. */
         internal inline fun stackEach(group: ViewGroup, fy: Float, topOf: (View) -> Int, place: (View, Int) -> Unit) {
             var extra = 0.0
@@ -119,12 +129,12 @@ interface ExactHeight {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
                 val top = topOf(c)
-                val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
+                val exact = if (exactRun) measured(group, c) else Double.NaN
                 if (exact.isNaN()) exactRun = false
                 val by = if (exactRun) ExactOrigin.snap(fy, top + extra) - top else -pastMain
                 place(c, by)
                 if (exactRun) extra += exact - c.measuredHeight
-                pastMain += c.measuredHeight - mainOf(c, c.measuredHeight)
+                pastMain += c.measuredHeight - mainMeasured(group, c)
             }
         }
 
@@ -172,7 +182,7 @@ interface ExactHeight {
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
-                val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
+                val exact = if (exactRun) measured(group, c) else Double.NaN
                 if (exact.isNaN()) exactRun = false
                 val f = ExactOrigin.fraction(fy + if (exactRun) extra else 0.0)
                 val p = c.layoutParams as? ExactOrigin.CarrierY
@@ -205,9 +215,9 @@ interface ExactHeight {
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
-                pastMain += c.measuredHeight - mainOf(c, c.measuredHeight)
+                pastMain += c.measuredHeight - mainMeasured(group, c)
                 if (broken) continue
-                val exact = of(c, c.measuredHeight)
+                val exact = measured(group, c)
                 if (exact.isNaN()) {
                     broken = true
                     continue

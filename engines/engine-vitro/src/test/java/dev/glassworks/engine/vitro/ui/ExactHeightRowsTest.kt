@@ -430,6 +430,37 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun aColumnReadsEachExactHeightOncePerMeasureAndKeepsEveryEdge() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (border in listOf(0, 1, 4)) {
+                val column = CardColumn(activity.get(), 0, 0)
+                var reads = 0
+                var height = (25.6f + 2 * border) * density
+                repeat(32) {
+                    column.addView(object : View(activity.get()), ExactHeight {
+                        override val exactHeightPx: Float get() { reads++; return height }
+                        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(100, Math.round(height))
+                    }, 100, LinearLayout.LayoutParams.WRAP_CONTENT)
+                }
+                repeat(2) {
+                    reads = 0
+                    column.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    column.layout(0, 0, 100, column.measuredHeight)
+                    val label = "density $density border $border height $height"
+                    val step = ExactOrigin.whole(height.toDouble())
+                    assertEquals(label, List(32) { i -> ExactOrigin.snap(0f, i * step) }, tops(column))
+                    // Rounding the bottom must never cut off the last whole-pixel child.
+                    val lastBottom = ExactOrigin.snap(0f, 31 * step) + Math.round(height)
+                    assertEquals(label, maxOf(ExactOrigin.snap(0f, 32 * step), lastBottom), column.height)
+                    assertEquals(label, 32, reads)
+                    height += 0.17f
+                    for (i in 0 until column.childCount) column.getChildAt(i).requestLayout()
+                }
+            }
+        }
+    }
+
     @Test fun underTheExactPrefixAColumnIsWhereMainPutsIt() {
         // A grid that rounds its exact 38.4 px from its fraction to 39 where main has it 38 (mainHeightPx), then two cards
         // that report none: they're where main puts them, 44 and 82, not under the 39 px (45 and 83).

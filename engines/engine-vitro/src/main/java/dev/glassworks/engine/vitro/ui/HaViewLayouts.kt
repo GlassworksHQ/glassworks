@@ -266,6 +266,35 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         /** It was expected to report its exact height ([ExactHeight.expected]) and didn't, as of its last measure. */
         internal var notExact = false
 
+        /** One measure through its layout only. A same-height remeasure can change either fraction. */
+        private var exactAt = -1
+        private var mainAt = -1
+        private var exact = Double.NaN
+        private var main = 0
+
+        fun forgetHeights() {
+            exactAt = -1
+            mainAt = -1
+        }
+
+        fun exactHeight(child: View): Double {
+            val h = child.measuredHeight
+            if (exactAt != h) {
+                exact = ExactHeight.of(child, h)
+                exactAt = h
+            }
+            return exact
+        }
+
+        fun mainHeight(child: View): Int {
+            val h = child.measuredHeight
+            if (mainAt != h) {
+                main = ExactHeight.mainOf(child, h)
+                mainAt = h
+            }
+            return main
+        }
+
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
     }
@@ -293,6 +322,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         if (settlingY) {
             if (lp == null || !lp.remeasureY) return
             lp.remeasureY = false
+            lp.forgetHeights()
         } else if (fractionOnly && !readsFractionInMeasure(child)) {
             if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
             return
@@ -302,7 +332,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         val expected = exactRun && ExactHeight.expected(child)
         if (lp != null && tells) placeFirst(child, lp, exact = expected && !lp.notExact)
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
-        val exact = if (expected) ExactHeight.of(child, child.measuredHeight) else Double.NaN
+        val exact = if (expected) lp?.exactHeight(child) ?: ExactHeight.of(child, child.measuredHeight) else Double.NaN
         if (expected) lp?.notExact = exact.isNaN()
         if (exact.isNaN()) exactRun = false else exactExtra += exact - child.measuredHeight
     }
@@ -345,6 +375,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams ?: continue
+            (lp as? CardParams)?.forgetHeights()
             val want = if (first) firstTopPx else restTopPx
             if (lp.topMargin != want) lp.topMargin = want
             first = false
