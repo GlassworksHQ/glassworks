@@ -589,7 +589,7 @@ class DeviceParityReportTest {
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worstWidth(prof)
-                    // A badge's corners count as its size (#2225): a pill's and a square one's look alike on a dark theme's border.
+                    // Badge and panel row corners count as size (#2225, #4541). A faint border can pass the pixel gates even when square.
                     val corners = CssRect.cornersOff(CssRect.cornersOf(ws[wi]), CssRect.cornersOf(vs[vi]))
                     if (corners > 2.0) notes += "corners ${vs[vi].opt("corners")} px, the web's ${ws[wi].opt("corners")}"
                     val size = max(max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble(), corners)

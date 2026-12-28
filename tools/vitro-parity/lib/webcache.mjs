@@ -131,10 +131,12 @@ export function hasBatchCamera(batch) {
   return !!(states && typeof states === 'object' && Object.keys(states).some((id) => id.startsWith('camera.')));
 }
 
-/** A pop-up's screen is only the open pop-up: one that something covered has no slot, or a card's behind it. */
-function hasItsPopUp(batch, webJson) {
+/** A covered pop-up has no slot, or a card's behind it. Old panel stacks lack the settled corner measurements (#4541). */
+function hasExpectedSurface(batch, webJson) {
   const slots = webJson.dump.slots;
-  return !batch?.popup || (slots.length === 1 && slots[0]?.type === 'bubble-pop-up' && !webJson.dump.popUpCover);
+  if (batch?.popup) return slots.length === 1 && slots[0]?.type === 'bubble-pop-up' && !webJson.dump.popUpCover;
+  if (batch?.view?.type === 'panel' && slots[0]?.type === 'hui-horizontal-stack-card') return !!slots[0].corners?.length;
+  return true;
 }
 
 /** Whether a completed `web` result may be stored in the cache. */
@@ -143,7 +145,7 @@ export function isCacheableWebResult(batch, webJson) {
   if (webJson.ready !== true || webJson.blank === true || webJson.loaded === false) return false;
   if (textsMissing(webJson.dump)) return false; // HA's cards may keep an empty or a raw text (#3777)
   if (hasBatchCamera(batch)) return false;
-  if (!Array.isArray(webJson.dump?.slots) || !hasItsPopUp(batch, webJson)) return false;
+  if (!Array.isArray(webJson.dump?.slots) || !hasExpectedSurface(batch, webJson)) return false;
   if (batch.card_zoom && webJson.dump.cardZoomPending !== 0) return false; // its charts weren't zoomed, or nobody looked
   if (batch.overflow) return false;
   const dpr = webJson.dump.dpr ?? (batch.canvas || CANVAS).density;
@@ -264,7 +266,7 @@ export function readWebCache(cacheDir, key, batch) {
   if (!existsSync(png) || !existsSync(json)) return null;
   try {
     const parsed = JSON.parse(readFileSync(json, 'utf8'));
-    if (textsMissing(parsed?.dump) || parsed?.ready !== true || parsed?.blank === true || parsed?.loaded === false || !Array.isArray(parsed?.dump?.slots) || !hasItsPopUp(batch, parsed)) {
+    if (textsMissing(parsed?.dump) || parsed?.ready !== true || parsed?.blank === true || parsed?.loaded === false || !Array.isArray(parsed?.dump?.slots) || !hasExpectedSurface(batch, parsed)) {
       return null;
     }
     return { pngPath: png, json: parsed };
