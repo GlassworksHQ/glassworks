@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.EnergyChart
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.LegendItem
@@ -35,6 +36,8 @@ import dev.glassworks.engine.vitro.panels.TargetPickerItems
 import dev.glassworks.engine.vitro.panels.TargetPickerView
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,15 +56,20 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * 1x (160 dpi, e.g. Dahua VTH5341G) and 1.5x (240 dpi, S1) geometry regressions from #4908:
- * - Energy bar charts at w324 keep HA's `8:00 AM` / `4:00 PM` labels at both 1x and 1.5x via GeckoView's
- *   per-glyph app-unit canvas rounding (`round(60 / dp)`).
- * - History TargetPickerView 2-line rows stack with GeckoView's line box + fractional origin (`37` at 1x, `54` at 1.5x).
- * - GaugeCard `exactHeightPx` rounds FreeType ascent/descent outward (`ceil`), and LightCard rounds its 26.88 px lines
- *   so `"Hall"` in `grid-exact-columns` sits at HA's row at both 1x and 1.5x.
+ * Multi-density geometry checks for #4908 across all 10 Android densities (160, 213, 240, 280, 320, 360, 420,
+ * 480, 520, 560 dpi) with fixed GeckoView-measured assertions at 1x (160 dpi) and 1.5x (240 dpi):
+ * - Energy bar charts keep HA's `8:00 AM` / `4:00 PM` labels at w324 1x and 1.5x and quantize glyph widths to
+ *   GeckoView's app-unit step (`round(60 / dp)`) at every density without overlap or clipping.
+ * - History TargetPickerView 2-line rows stack with GeckoView's line box + fractional origin (`37` at 1x, `54` at 1.5x;
+ *   at every density: second line starts at `round(primaryH)`, row text height = `round(primaryH + secondaryH)`, nothing clips).
+ * - GaugeCard `exactHeightPx` uses FreeType outward `ceil` ascent/descent across 0/1/4 px borders, and LightCard rounds
+ *   its 26.88 px lines so `"Hall"` sits at HA's baseline at 1x/1.5x and never clips across all 10 densities.
  * - MeteoconView header scale follows `!besideHeader` even when a 98:96 box rounds square (`41 x 41` at w150 1x).
  * - ChartLegendView entries clip at the padding box (`clipToPadding = false`), matching CSS `overflow: hidden`.
  */
@@ -71,6 +79,8 @@ import kotlin.math.roundToInt
 class Density1xGeometryTest {
     private val prevTz = TimeZone.getDefault()
     private val prevLoc = HaLocale.current
+
+    private val allDpis = listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560)
 
     @Before
     fun setUp() {
@@ -118,7 +128,7 @@ class Density1xGeometryTest {
     }
 
     @Test
-    fun energyBarChartKeepsHaTimeLabelsAt1xAnd15x() {
+    fun energyBarChartKeepsHaTimeLabelsAt1x15xAndAllDensities() {
         // Verified against GeckoView canvas measureText at 1.0x (au=60) and 1.5x (au=40).
         assertEquals(38.0f, ChartView.width("Nov 12", 12f, bold = true, density = 1.0f), 0.02f)
         assertEquals(2667f / 60f, ChartView.width("4:00 AM", 12f, bold = false, density = 1.0f), 0.02f)
@@ -132,9 +142,33 @@ class Density1xGeometryTest {
             EnergyAxis(start, end, null),
             "L",
         )
-        // w324 card: 324 - 2 (border) - 32 (padding) = 290 CSS px at 1x, 291 CSS px at 1.5x.
+        // Fixed GeckoView expectations at w324: 290 CSS px at 1x, 291 CSS px at 1.5x.
         assertEquals(listOf("8:00 AM", "4:00 PM"), chart.Layout(290f, 200f, 1.0f).timeLabels.map { it.text })
         assertEquals(listOf("8:00 AM", "4:00 PM"), chart.Layout(291f, 200f, 1.5f).timeLabels.map { it.text })
+
+        // Across all 10 densities: glyph widths quantize to appUnitsPerDevPx(dp) and labels never overlap or clip.
+        for (dpi in allDpis) {
+            val dp = dpi / 160f
+            val au = GeckoTextCut.appUnitsPerDevPx(dp)
+            for ((label, bold) in listOf("Nov 12" to true, "4:00 AM" to false, "12:00 PM" to false, "4:00 PM" to false)) {
+                val quantized = ChartView.width(label, 12f, bold = bold, density = dp)
+                val linear = ChartView.width(label, 12f, bold = bold, density = 0f)
+                val ticks = quantized * au
+                assertEquals("$dpi dpi '$label' is exact multiple of 1/$au CSS px", ticks.roundToInt().toFloat(), ticks, 1e-3f)
+                assertTrue("$dpi dpi '$label' stays close to linear width", abs(quantized - linear) < 0.25f)
+            }
+            val borderCss = CardSurface.borderPx(1f, dp) * 2f / dp
+            val innerCss = 324f - borderCss - 32f
+            val labels = chart.Layout(innerCss, 200f, dp).timeLabels
+            assertTrue("$dpi dpi has visible time labels", labels.size >= 2)
+            for (l in labels) {
+                assertTrue("$dpi dpi '${l.text}' left >= 0", l.left >= -0.01)
+                assertTrue("$dpi dpi '${l.text}' right <= $innerCss", l.right <= innerCss + 0.01)
+            }
+            for (i in 0 until labels.lastIndex) {
+                assertTrue("$dpi dpi '${labels[i].text}' and '${labels[i + 1].text}' do not overlap", labels[i].right <= labels[i + 1].left)
+            }
+        }
 
         // End-to-end EnergyGraphCardView at w324 for both 1x and 1.5x.
         for ((qualifiers, cardWidthPx) in listOf("w1000dp-h900dp-mdpi" to 324, "w1000dp-h900dp-hdpi" to 486)) {
@@ -181,7 +215,7 @@ class Density1xGeometryTest {
     }
 
     @Test
-    fun targetPickerSecondaryLineMatchesGeckoViewAt1xAnd15x() {
+    fun targetPickerSecondaryLineMatchesGeckoViewAcrossAllTenDensities() {
         val areas = JSONObject().put("hall", JSONObject().put("area_id", "hall").put("name", "Hall"))
         val devices = JSONObject().put("dev1", JSONObject().put("id", "dev1").put("name", "Porch").put("area_id", "hall"))
         val inputs = TargetPickerItems.Inputs(
@@ -194,44 +228,86 @@ class Density1xGeometryTest {
             configEntryDomains = emptyMap(),
             localize = { k, _ -> k },
         )
-        for ((qualifiers, wantTextsH, wantSecondaryBase) in listOf(
-            Triple("w1000dp-h900dp-mdpi", 42, 37),
-            Triple("w1000dp-h900dp-hdpi", 62, 54),
-        )) {
-            val (act, ctx) = cardContext(qualifiers)
+        // Fixed GeckoView-measured expectations at 1x and 1.5x.
+        val fixedGecko = mapOf(160 to (42 to 37), 240 to (62 to 54))
+
+        for (dpi in allDpis) {
+            val (act, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
+            val dp = ctx.dp
             val picker = TargetPickerView(ctx, sheet = true, anchor = null, inputs = { inputs }, onPick = { _, _ -> }, onClose = {})
             act.setContentView(picker)
             shadowOf(Looper.getMainLooper()).idle()
             picker.measure(
-                View.MeasureSpec.makeMeasureSpec((600 * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec((400 * ctx.dp).roundToInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((600 * dp).roundToInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec((400 * dp).roundToInt(), View.MeasureSpec.EXACTLY),
             )
             picker.layout(0, 0, picker.measuredWidth, picker.measuredHeight)
             shadowOf(Looper.getMainLooper()).idle()
             val row = all(picker).single { it.contentDescription == "Porch" } as ViewGroup
+            val primary = all(row).filterIsInstance<TextView>().single { it.text.toString() == "Porch" }
             val secondary = all(row).filterIsInstance<TextView>().single { it.text.toString() == "Hall" }
             val texts = secondary.parent as ViewGroup
-            assertEquals("texts height ($qualifiers)", wantTextsH, texts.height)
-            assertEquals("secondary baseline ($qualifiers)", wantSecondaryBase, secondary.top + secondary.baseline)
+
+            val primaryExact = 14f * 1.6f * dp
+            val secondaryExact = 12f * 1.6f * dp
+            val expectedSum = (primaryExact + secondaryExact).roundToInt()
+            assertEquals("$dpi dpi primary height = round(exact primary)", primaryExact.roundToInt(), primary.height)
+            assertEquals("$dpi dpi secondary starts at round(exact bottom of first)", primaryExact.roundToInt(), secondary.top)
+            assertEquals("$dpi dpi row text stack height = round(exact sum)", expectedSum, texts.height)
+            // Secondary baseline snaps from exact cumulative primaryH + GeckoView split.
+            val fm = secondary.paint.fontMetrics
+            val secAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, secondary.textSize, secondaryExact)
+            val expectedSecBase = floor(primaryExact + secAbove + 0.5f).toInt()
+            assertEquals("$dpi dpi secondary baseline follows GeckoView cumulative snap", expectedSecBase, secondary.top + secondary.baseline)
+            // Nothing clips vertically inside the text box or row.
+            assertTrue("$dpi dpi primary unclipped", primary.bottom <= texts.height)
+            assertTrue("$dpi dpi secondary unclipped", secondary.bottom <= texts.height && secondary.top + secondary.baseline <= texts.height)
+            assertTrue("$dpi dpi texts fit inside row", texts.bottom <= row.height)
+
+            fixedGecko[dpi]?.let { (wantH, wantBase) ->
+                assertEquals("$dpi dpi fixed GeckoView texts height", wantH, texts.height)
+                assertEquals("$dpi dpi fixed GeckoView secondary baseline", wantBase, secondary.top + secondary.baseline)
+            }
         }
     }
 
     @Test
-    fun gaugeAndLightCardGeometryMatchGeckoViewAt1xAnd15x() {
-        // GaugeCard exactHeightPx: ceil FreeType descent gives 6.7 px underSvg at 1x (not 6.2) and keeps 9.8 px at 1.5x.
+    fun gaugeAndLightCardGeometryMatchGeckoViewAcrossAllTenDensities() {
+        // Fixed GeckoView expectations at 1x and 1.5x.
         val gauge1x = gaugeExactHeightPx(244.9f, 2, 28f, 1.0f)
         assertEquals(181.0833f, gauge1x, 0.01f)
-        // Row 0 (Gauge) + 8 gap + Row 1 (square PictureElements 244.9) + 8 gap -> Row 2 top rounds to 442 at 1x.
         assertEquals(442, (gauge1x + 8f + 244.9f + 8f).roundToInt())
         val gauge15x = gaugeExactHeightPx(250f * 1.5f + 24f * 1.5f + 2f, 2, 28f, 1.5f)
-        // At 1.5x, 250 CSS px gauge + 24 pad + 28 name + 9.8 underSvg + 2 border = 296.05 px.
         assertEquals(296.05f, gauge15x, 0.05f)
 
-        // LightCard in w498 2-column grid (245 CSS px cell): brightnessView rounds to 27 px at 1x (not truncated 26).
-        for ((qualifiers, widthPx, wantBriH, wantCardH, wantHallBase) in listOf(
-            listOf("w1000dp-h900dp-mdpi", 245, 27, 264, 239),
-            listOf("w1000dp-h900dp-hdpi", 367, 40, 395, 358),
-        )) {
+        val fixedLight = mapOf(
+            160 to Triple(27, 264, 239),
+            240 to Triple(40, 395, 358),
+        )
+
+        for (dpi in allDpis) {
+            val (_, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
+            val dp = ctx.dp
+
+            // Gauge height across borders 0, 1, 4 CSS px at every density.
+            val innerW = 245f * dp
+            val b0 = CardSurface.borderPx(0f, dp) * 2
+            val b1 = CardSurface.borderPx(1f, dp) * 2
+            val b4 = CardSurface.borderPx(4f, dp) * 2
+            val h0 = gaugeExactHeightPx(innerW + b0, b0, 28f, dp)
+            val h1 = gaugeExactHeightPx(innerW + b1, b1, 28f, dp)
+            val h4 = gaugeExactHeightPx(innerW + b4, b4, 28f, dp)
+            assertEquals("$dpi dpi gauge 1px border adds exact borderPx", h0 + b1, h1, 0.01f)
+            assertEquals("$dpi dpi gauge 4px border adds exact borderPx", h0 + b4, h4, 0.01f)
+            // Verify FreeType outward ceil matches CssLineBoxSpan.normalLine formula for underSvg.
+            val ascent = ceil(1900f / 2048f * 14 * dp - 1f / 64f).toInt()
+            val descent = ceil(500f / 2048f * 14 * dp - 1f / 64f).toInt()
+            val expectedUnderSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
+            val expectedGauge = floor(minOf(245.0 - 24.0, 250.0) * 0.55 * 60 + 1e-3) / 60
+            val expectedH0 = ((expectedGauge + 24.0 + 28.0) * dp).toFloat() + expectedUnderSvg
+            assertEquals("$dpi dpi gauge exact height (0px border)", expectedH0, h0, 0.01f)
+
+            // LightCard at 245 CSS px cell width across all 10 densities.
             val store = EntityStore().apply {
                 putLocal(
                     EntityState(
@@ -241,56 +317,76 @@ class Density1xGeometryTest {
                     ),
                 )
             }
-            val (_, ctx) = cardContext(qualifiers as String, store = store)
-            val card = LightCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"light","entity":"light.hall"}""")))
-            val w = widthPx as Int
+            val (_, lightCtx) = cardContext("w1000dp-h900dp-${dpi}dpi", store = store)
+            val card = LightCardView(lightCtx, LovelaceParser.parseCard(JSONObject("""{"type":"light","entity":"light.hall"}""")))
+            val w = (245f * dp).roundToInt()
             card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             val h = card.exactHeightPx.roundToInt()
-            assertEquals("LightCard height ($qualifiers)", wantCardH, h)
             card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             card.layout(0, 0, w, h)
             val tvs = all(card).filterIsInstance<TextView>()
             val name = tvs.single { it.text.toString() == "Hall" }
             val brightness = tvs.single { it !== name }
-            assertEquals("brightnessView height ($qualifiers)", wantBriH, brightness.height)
-            assertEquals("Hall baseline ($qualifiers)", wantHallBase, topIn(name, card) + name.baseline)
-        }
-    }
+            val labels = name.parent as ViewGroup
+            val lineExact = 1.6f * 16.8f * dp
+            val lineRounded = lineExact.roundToInt()
+            val nameExpectedH = (2f * lineExact).roundToInt() - lineRounded
+            assertEquals("$dpi dpi brightness height = round(26.88*dp)", lineRounded, brightness.height)
+            assertEquals("$dpi dpi name starts at round(exact bottom of first)", brightness.top + lineRounded, name.top)
+            assertEquals("$dpi dpi name height = GeckoView cumulative snap", nameExpectedH, name.height)
+            assertEquals("$dpi dpi labels height = padding + sum of lines", labels.paddingTop + labels.paddingBottom + lineRounded + nameExpectedH, labels.height)
+            assertTrue("$dpi dpi name unclipped inside labels", name.bottom <= labels.height)
+            assertTrue("$dpi dpi name unclipped inside card", topIn(name, card) + name.height <= card.height)
+            assertTrue("$dpi dpi Hall baseline inside card", topIn(name, card) + name.baseline < card.height)
 
-    @Test
-    fun meteoconHeaderScalesAt1xWhenBoxRoundsSquare() {
-        val (act, _) = cardContext("w1000dp-h900dp-mdpi")
-        fun renderSpan(besideHeader: Boolean): Int {
-            val v = MeteoconView(act, besideHeader = besideHeader) { true }
-            v.set("fill", "partly-cloudy-day", animated = false)
-            // At w150 1x, iconCss = 40.6 -> 41 x 41 px (98:96 rounds to the same integer).
-            v.measure(View.MeasureSpec.makeMeasureSpec(41, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(41, View.MeasureSpec.EXACTLY))
-            v.layout(0, 0, 41, 41)
-            val bmp = Bitmap.createBitmap(41, 41, Bitmap.Config.ARGB_8888)
-            v.draw(Canvas(bmp))
-            var minX = 41
-            var maxX = -1
-            for (y in 0 until 41) for (x in 0 until 41) {
-                if (Color.alpha(bmp.getPixel(x, y)) > 32) {
-                    if (x < minX) minX = x
-                    if (x > maxX) maxX = x
-                }
+            fixedLight[dpi]?.let { (wantBriH, wantCardH, wantHallBase) ->
+                assertEquals("$dpi dpi fixed GeckoView brightness height", wantBriH, brightness.height)
+                assertEquals("$dpi dpi fixed GeckoView LightCard height", wantCardH, h)
+                assertEquals("$dpi dpi fixed GeckoView Hall baseline", wantHallBase, topIn(name, card) + name.baseline)
             }
-            return maxX - minX + 1
         }
-        val headerSpan = renderSpan(besideHeader = false)
-        val listSpan = renderSpan(besideHeader = true)
-        assertTrue("header icon ($headerSpan px) must scale 128/96 wider than list icon ($listSpan px) at 41x41", headerSpan >= listSpan + 6)
     }
 
     @Test
-    fun chartLegendEntryClipsAtPaddingBoxNotContentBox() {
-        val (_, ctx) = cardContext("w1000dp-h900dp-mdpi")
-        val legend = ChartLegendView(ctx)
-        legend.setItems(listOf(LegendItem("s1", "Living room", Color.BLUE, "1,017.0 hPa")))
-        legend.measure(View.MeasureSpec.makeMeasureSpec(37, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
-        val entry = (0 until legend.childCount).map { legend.getChildAt(it) }.first { it is LinearLayout } as ViewGroup
-        assertFalse("CSS overflow:hidden clips at padding box, keeping 2 px right padding drawable", entry.clipToPadding)
+    fun meteoconHeaderScalesAt1xAndAllDensities() {
+        for (dpi in allDpis) {
+            val (act, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
+            val side = (40.6f * ctx.dp).roundToInt()
+            fun renderSpan(besideHeader: Boolean): Int {
+                val v = MeteoconView(act, besideHeader = besideHeader) { true }
+                v.set("fill", "partly-cloudy-day", animated = false)
+                v.measure(View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, side, side)
+                val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+                v.draw(Canvas(bmp))
+                var minX = side
+                var maxX = -1
+                for (y in 0 until side) for (x in 0 until side) {
+                    if (Color.alpha(bmp.getPixel(x, y)) > 32) {
+                        if (x < minX) minX = x
+                        if (x > maxX) maxX = x
+                    }
+                }
+                return maxX - minX + 1
+            }
+            val headerSpan = renderSpan(besideHeader = false)
+            val listSpan = renderSpan(besideHeader = true)
+            assertTrue("$dpi dpi header icon ($headerSpan px) must scale 128/96 wider than list icon ($listSpan px) at ${side}x$side", headerSpan >= listSpan + (6 * ctx.dp).roundToInt())
+        }
+    }
+
+    @Test
+    fun chartLegendEntryClipsAtPaddingBoxAcrossAllDensities() {
+        for (dpi in allDpis) {
+            val (_, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
+            val legend = ChartLegendView(ctx)
+            legend.setItems(listOf(LegendItem("s1", "Living room", Color.BLUE, "1,017.0 hPa")))
+            val w = (37f * ctx.dp).roundToInt()
+            legend.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
+            val entry = (0 until legend.childCount).map { legend.getChildAt(it) }.first { it is LinearLayout } as ViewGroup
+            assertFalse("$dpi dpi legend entry clipToPadding must be false", entry.clipToPadding)
+            assertTrue("$dpi dpi legend entry has non-zero height", entry.height > 0)
+        }
     }
 }
