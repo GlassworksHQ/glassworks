@@ -1191,6 +1191,8 @@ jobs:
         run: ./gradlew -p shards/gestures -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test Now Playing against the published SDK
         run: ./gradlew -p shards/nowplaying -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
+      - name: Build and test the MCP Server shard against the published SDK
+        run: ./gradlew -p shards/mcp -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/mcp-shard.key" assemble testDebugUnitTest checkShard
 
       # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
       # checked (checkShard) as its author would.

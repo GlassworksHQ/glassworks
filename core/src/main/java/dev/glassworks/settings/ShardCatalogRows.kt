@@ -40,7 +40,7 @@ internal class ShardCatalogRows(
 
     companion object {
         internal fun bundledArtwork(id: String): InputStream? = when (id) {
-            "photos", "intercom", "nowplaying", "gestures" ->
+            "photos", "intercom", "nowplaying", "gestures", "mcp" ->
                 ShardCatalogRows::class.java.getResourceAsStream("/dev/glassworks/shards/$id.webp")
             else -> null
         }

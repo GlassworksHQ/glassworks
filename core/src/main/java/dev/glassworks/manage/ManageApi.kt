@@ -218,9 +218,11 @@ class ManageApi(
     }
 
     private fun authenticate(req: HttpRequest, freshHa: Boolean): AuthResult {
+        val service = requiredService(req)
+            ?: return AuthResult.Denied(error(req, 403, "service_mismatch", manageText("manage.api.serviceMismatch")))
         val token = HaTokenCheck.bearer(req.headers["authorization"])
         if (ClientStore.isClientToken(token)) {
-            return when (val r = clients.lookup(token, haBase(), requiredService = ClientStore.DEFAULT_SERVICE)) {
+            return when (val r = clients.lookup(token, haBase(), requiredService = service)) {
                 is ClientStore.Lookup.Ok -> AuthResult.Ok(Caller.Client(r.client))
                 ClientStore.Lookup.Expired -> AuthResult.Denied(
                     error(req, 401, "token_expired", manageText("manage.api.tokenExpired"), BEARER_HEADER),
@@ -241,6 +243,10 @@ class ManageApi(
                     error(req, 401, "token_refused", REFUSED, BEARER_HEADER),
                 )
             }
+        }
+        // Loopback shard services (e.g. MCP) only accept scoped per-panel gwc_ tokens, never HA admin tokens.
+        if (service != ClientStore.DEFAULT_SERVICE) {
+            return AuthResult.Denied(error(req, 401, "token_refused", REFUSED, BEARER_HEADER))
         }
         return when (val r = check.check(token, fresh = freshHa)) {
             // Bound to the address that confirmed the user, as the handoff is (CodeRabbit on #487): if it changed since, start again.
@@ -264,6 +270,19 @@ class ManageApi(
         }
     }
 
+    /**
+     * Service name enforced for `gwc_...` tokens on [req].
+     *
+     * LAN callers always authenticate against [ClientStore.DEFAULT_SERVICE] (`"manage-api"`), ignoring any
+     * [SERVICE_HEADER] so an `mcp`-bound token cannot be used directly on the LAN Manage API. Only loopback calls
+     * from on-panel shards (such as `shards/mcp` calling `127.0.0.1:8099`) may bind authentication to another service.
+     */
+    private fun requiredService(req: HttpRequest): String? {
+        val raw = req.headers[SERVICE_HEADER]?.trim()?.takeIf { it.isNotEmpty() } ?: return ClientStore.DEFAULT_SERVICE
+        if (!isLoopbackAddress(req.remote)) return ClientStore.DEFAULT_SERVICE
+        return ClientStore.sanitizeService(raw)
+    }
+
     private fun requireScope(req: HttpRequest, caller: Caller, required: ManageScope): HttpResponse? {
         if (required in caller.scopes) return null
         return json(
@@ -281,7 +300,14 @@ class ManageApi(
     private fun handleClientRoute(req: HttpRequest, caller: Caller, by: String): HttpResponse {
         if (req.path == CLIENTS_SELF) {
             return when (req.method) {
-                "GET" -> json(req, 200, JSONObject().put("api", VERSION).put("schema_version", SCHEMA_VERSION).put("auth", caller.authJson()))
+                "GET" -> json(
+                    req, 200,
+                    JSONObject()
+                        .put("api", VERSION)
+                        .put("schema_version", SCHEMA_VERSION)
+                        .put("auth", caller.authJson())
+                        .put("operations", operationsMatrix(caller)),
+                )
                 "DELETE" -> revokeClient(req, caller, by, "self")
                 else -> methodNotAllowed(req)
             }
@@ -436,7 +462,7 @@ class ManageApi(
 
     // ------------------------------------------------------------------ capabilities & diagnostics
 
-    private fun capabilities(status: PanelStatus, caller: Caller): JSONObject {
+    private fun operationsMatrix(caller: Caller): JSONArray {
         val hasShardsApi = !refusesShardPost("/$SHARDS_PAGE")
         val canInstallUpdate = host.actions.canInstallUpdate
         val canInstallFrameUpdate = host.actions.canInstallFrameUpdate
@@ -444,7 +470,7 @@ class ManageApi(
         val canControlSetup = host.actions.canControlSetup
         val hasScreen = host.screen != null
         val isHaAdmin = caller is Caller.HaAdmin
-        val ops = JSONArray().apply {
+        return JSONArray().apply {
             fun op(
                 id: String, method: String, path: String, scope: ManageScope?, available: Boolean = true,
                 panelStep: Boolean = false, reasonCode: String? = null, haAdminOnly: Boolean = false,
@@ -505,6 +531,15 @@ class ManageApi(
             op("third_party_shard_install", "POST", "/shards/upload", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
             op("shard_remove", "POST", "/settings", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
         }
+    }
+
+    private fun capabilities(status: PanelStatus, caller: Caller): JSONObject {
+        val hasShardsApi = !refusesShardPost("/$SHARDS_PAGE")
+        val canInstallUpdate = host.actions.canInstallUpdate
+        val canInstallFrameUpdate = host.actions.canInstallFrameUpdate
+        val canReboot = host.actions.canReboot
+        val hasScreen = host.screen != null
+        val ops = operationsMatrix(caller)
 
         val shardsById = LinkedHashMap<String, JSONObject>()
         for (sd in host.shardDiagnostics()) {
@@ -1076,6 +1111,12 @@ class ManageApi(
         const val CLIENTS_ENROLL = "/manage/api/clients/enroll"
         const val CLIENTS_ENROLL_POLL = "/manage/api/clients/enroll/poll"
 
+        /** Loopback-only header used by on-panel shards (such as `shards/mcp`) to bind auth to their service name. */
+        const val SERVICE_HEADER = "x-glassworks-service"
+
+        /** Service identifier bound to enrolled MCP shard clients (#4813). */
+        const val MCP_SERVICE = "mcp"
+
         /** Bumped when a page on an older panel couldn't read the answer any more. */
         const val VERSION = 1
 
@@ -1105,6 +1146,18 @@ class ManageApi(
         val PER_PANEL: String get() = manageText("manage.api.perPanel")
         val ADDRESS_CHANGED: String get() = manageText("manage.api.changed")
         val BUSY: String get() = manageText("manage.api.busy")
+
+        /**
+         * Whether [remote] is a loopback IP literal (`127.0.0.0/8` or `::1`). Numeric literals only: never performs DNS.
+         */
+        fun isLoopbackAddress(remote: String?): Boolean {
+            val host = remote?.trim()?.trim('[', ']')?.substringBefore('%')?.ifEmpty { return false } ?: return false
+            if (host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+            val ipv4Literal = host.all { it.isDigit() || it == '.' }
+            val ipv6Literal = ':' in host && host.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' }
+            if (!ipv4Literal && !ipv6Literal) return false
+            return runCatching { java.net.InetAddress.getByName(host).isLoopbackAddress }.getOrDefault(false)
+        }
 
         /**
          * Whether a page at [origin] is on the local network: its host is a private, link-local or loopback IP

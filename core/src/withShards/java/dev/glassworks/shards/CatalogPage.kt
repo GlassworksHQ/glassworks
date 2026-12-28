@@ -45,6 +45,7 @@ class CatalogPage(
         "intercom" -> T("shards.add.description.intercom")
         "gestures" -> T("shards.add.description.gestures")
         "nowplaying" -> T("shards.add.description.nowplaying")
+        "mcp" -> T("shards.add.description.mcp")
         else -> e.description
     }
 
