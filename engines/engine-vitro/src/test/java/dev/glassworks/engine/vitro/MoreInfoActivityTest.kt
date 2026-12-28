@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RecorderHeading
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -124,6 +125,26 @@ class MoreInfoActivityTest {
     private fun MoreInfoSheet.activityView() = all(this).filterIsInstance<MoreInfoLogbookView>().single()
 
     // ---- Where it shows ----
+
+    @Test
+    fun incompleteRecorderHeadingsKeepTheirMeasuredHeight() {
+        val heading = RecorderHeading(context(store(door())))
+        val width = View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY)
+        fun layout() {
+            heading.measure(width, View.MeasureSpec.UNSPECIFIED)
+            heading.layout(0, 0, heading.measuredWidth, heading.measuredHeight)
+            assertEquals(heading.measuredHeight.toFloat(), heading.exactHeightPx, 0f)
+        }
+        layout()
+        heading.addView(TextView(activity), 200, 40)
+        layout()
+        heading.addView(View(activity), 100, 48)
+        layout()
+        heading.removeAllViews()
+        heading.addView(View(activity), 200, 36)
+        heading.addView(TextView(activity), 100, 32)
+        layout()
+    }
 
     @Test
     fun activityUsesSeparateHeadingBodyAndTimeSizes() {
