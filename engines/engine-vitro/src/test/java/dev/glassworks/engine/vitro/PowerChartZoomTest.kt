@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.cards.ChartPan
+import dev.glassworks.engine.vitro.cards.ChartPicture
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.EnergyChart
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.energy.EnergyColor
 import dev.glassworks.engine.vitro.energy.EnergyPoint
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -132,5 +134,24 @@ class PowerChartZoomTest {
         time("gradient") { draw(fills) }
         time("stroke") { draw(strokes) }
         time("series") { draw(scene.series) }
+        time("picture") { ChartPicture.paint(scene, z, ChartZoom.WHOLE, ctx.dp, ctx.dp, 2048) }
+    }
+
+    @Test fun thePictureCoversTheExtraTimeWithinTheTextureAndMemoryLimits() {
+        val scene = ChartScene()
+        scene.plot = RectF(30f, 21f, 630f, 330f)
+        val z = ChartZoom(40.0, 60.0)
+        val more = ChartZoom(35.0, 70.0)
+        fun paint(dp: Float, limit: Int) = ChartPicture.paint(scene, z, more, dp, dp, limit)
+        assertNull(paint(1f, 2048))
+        scene.series += ChartScene.Rect(RectF(-120f, 21f, 930f, 330f), android.graphics.Color.BLUE)
+        assertNull(paint(1f, 0))
+        for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (limit in listOf(512, 4096)) {
+            val picture = paint(dp, limit)!!
+            assertEquals(RectF(-120f, 20f, 930f, 331f), picture.bounds)
+            val b = picture.bitmap
+            assertTrue(b.width <= limit && b.height <= limit && b.byteCount <= 2 * 1024 * 1024)
+            for (x in listOf(0, b.width - 1)) assertEquals(android.graphics.Color.BLUE, b.getPixel(x, b.height / 2))
+        }
     }
 }

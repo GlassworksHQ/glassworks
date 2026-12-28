@@ -105,10 +105,13 @@ internal class EnergyChart(
     /** The first and last ms that show. */
     private val window: Pair<Long, Long> = zoom.axis(axis.min, axis.max)
 
-    /** The points that show: a chart of bars has those in the window (`filter`), one of lines the next past each end too (`boundaryFilter`). */
-    val stacked: List<Stacked> = if (!zoom.isZoomed) all else {
+    /** A moving grid with a held axis needs no points. A finger asking for the values still gets this window's. */
+    val stacked: List<Stacked> by lazy { if (zoom.isZoomed) visible() else all }
+
+    /** Bars in the window (`filter`), or lines with the next point past each end too (`boundaryFilter`). */
+    private fun visible(): List<Stacked> {
         val edges = all.none { it.series.line == null }
-        all.map { s ->
+        return all.map { s ->
             val last = s.points.lastIndex
             var from = s.points.indexOfFirst { it.x >= window.first }.let { if (it < 0) last + 1 else it }
             var to = s.points.indexOfLast { it.x <= window.second }
@@ -118,7 +121,7 @@ internal class EnergyChart(
         }
     }
 
-    private val drawn = stacked.filter { it.points.isNotEmpty() }
+    private val drawn by lazy { stacked.filter { it.points.isNotEmpty() } }
     val empty: Boolean get() = drawn.isEmpty()
 
     /** The shortest time between two bars, which is as wide as a bar's place is; 0.8 of the axis when all are at one. */
@@ -130,11 +133,13 @@ internal class EnergyChart(
     private val first = window.first - if (zoom.start == 0.0) band / 2 else 0.0
     private val span = (window.second + (if (zoom.end == 100.0) band / 2 else 0.0) - first).coerceAtLeast(1.0)
 
-    private val low = min(0.0, drawn.minOfOrNull { it.to.min() } ?: 0.0)
-    private val high = max(0.0, drawn.maxOfOrNull { it.to.max() } ?: 0.0)
+    private val low = held?.first?.min ?: min(0.0, drawn.minOfOrNull { it.to.min() } ?: 0.0)
+    private val high = held?.first?.max ?: max(0.0, drawn.maxOfOrNull { it.to.max() } ?: 0.0)
     private val scale = held?.first ?: ECharts.valueScale(low, high, null, null, 0.0)
-    private val digits = HaChartFormat.yFractionDigits(low, high, true)
-    private val labels = held?.second ?: if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
+    private val labels = held?.second ?: if (empty) emptyList() else {
+        val digits = HaChartFormat.yFractionDigits(low, high, true)
+        scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
+    }
 
     /** Its value axis, for [at]. */
     val values: ChartAxis get() = Triple(scale, labels, 0f)
@@ -223,9 +228,14 @@ internal class EnergyChart(
             for (z in drawn.map { it.series.z }.distinct().sorted()) {
                 val here = drawn.filter { it.series.z == z }
                 here.filter { it.series.line == null }.forEach { bars(t, it, room, fill, stroke, without) }
-                val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
-                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(t, d, ctx.dp, room, fill)
-                for ((d, line) in paths) stroke(line(t, d, line, room))
+                val lines = here.filter { it.series.line != null }.map { d ->
+                    val pen = pen(d, ctx.dp)
+                    pen.finish()
+                    // The same curve bounds the area. Save it for the stroke before continuing back along the stack.
+                    val path = if (d.series.line == EnergySeries.Line.POWER) Path(pen.path).also { area(t, d, pen, room, fill) } else pen.path
+                    line(t, d, path, room)
+                }
+                lines.forEach(stroke)
             }
         }
 
@@ -282,13 +292,10 @@ internal class EnergyChart(
         private fun smooth(line: EnergySeries.Line?) = if (line == EnergySeries.Line.POWER || line == EnergySeries.Line.USAGE) 0.4 else 0.0
         private fun xs(d: Stacked) = DoubleArray(d.points.size) { x(d.points[it].x).toDouble() }
 
-        private fun line(d: Stacked, dpr: Float): Path = pen(d, dpr).apply { finish() }.path
-
         private fun pen(d: Stacked, dpr: Float) = ChartPen(Path(), dpr).also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it) }
 
         /** The area between a line and the one it's stacked on, fading toward the axis. */
-        private fun area(t: ResolvedTheme, d: Stacked, dpr: Float, room: RectF, fill: (ChartScene.Fill) -> Unit) {
-            val pen = pen(d, dpr)
+        private fun area(t: ResolvedTheme, d: Stacked, pen: ChartPen, room: RectF, fill: (ChartScene.Fill) -> Unit) {
             ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), pen, reverse = true, continuePath = true)
             pen.close()
             val path = pen.path

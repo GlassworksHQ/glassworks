@@ -180,8 +180,8 @@ internal class ZoomableChart(
             addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         if (!moving) { moving = true; cardMoves(this, true) }
-        // Not laid out yet: it comes with the slider, in the first frame.
-        if (over.height == 0) return chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), null) }
+        // The graph thread can start before the layer's first layout. Don't queue a whole chart ahead of it.
+        if (over.height == 0 && aside == null) return chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), null) }
         var keep = !anew && over.does(z)
         if (!keep && aside != null) {
             make(over, z)
@@ -189,8 +189,9 @@ internal class ZoomableChart(
             if (!over.shows) return
             keep = true
         }
+        val shown = if (aside != null) over.covered(z) else z
         val pan = ChartPan(if (keep) null else over.around(z), if (keep) over.axis else null)
-        chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), pan) }
+        chart.setSizedScene { w, h -> parts(shown, w, (h - below).coerceAtLeast(0f), pan) }
         val now = chart.builtScene ?: return
         if (keep) over.place(now) else chart.stretch().let { (sx, sy) -> over.take(now, z, pan, sx, sy) }
         if (z != over.at) postDelayed(rest, REST_MS)
@@ -204,15 +205,22 @@ internal class ZoomableChart(
         val (w, h) = sceneSize() ?: return
         if (making) return
         making = true
-        val pan = ChartPan(over.around(z))
+        val drawn = over.around(z)
+        val pan = ChartPan(drawn)
         val lines = from.lines(z, w, h, pan)
-        GraphWork.run(ctx.main, { runCatching(lines) }) { made ->
+        val (sx, sy) = chart.stretch()
+        val widest = chart.widestLayer
+        val dp = ctx.dp
+        GraphWork.run(ctx.main, { runCatching {
+            val scene = lines()
+            scene to ChartPicture.paint(scene, z, drawn, dp * sx, dp * sy, widest)
+        } }) { made ->
             making = false
-            if (!moving) return@run
+            if (!moving || !unsettled) return@run
             // New data has come since: its own lines, then.
             if (from !== aside) return@run move(zoom, anew = true)
-            chart.stretch().let { (sx, sy) -> over.take(made.getOrNull() ?: return@run, z, pan, sx, sy) }
-            // The fingers may be gone, and the rest of the chart on its way.
+            val (scene, picture) = made.getOrNull() ?: return@run
+            over.take(scene, z, pan, sx, sy, picture)
             removeCallbacks(rest)
             move(zoom, anew = false)
         }

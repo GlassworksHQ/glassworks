@@ -4,9 +4,11 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -14,6 +16,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /** A value axis: its scale, its labels, and the room they take where the chart asks. */
 internal typealias ChartAxis = Triple<ECharts.ValueScale, List<String>, Float>
@@ -52,6 +55,41 @@ internal class ChartAside(
     val whole: (ChartZoom, Float, Float, () -> Unit) -> Unit,
 )
 
+/** Only the series, at their device resolution. Made on the graph thread and never written to after publication. */
+internal class ChartPicture private constructor(val bitmap: Bitmap, val bounds: RectF) {
+    companion object {
+        /** At most 2 MiB per picture. Only a moving chart needs one, plus its replacement while that's being painted. */
+        private const val PIXELS = 512 * 1024
+
+        fun paint(scene: ChartScene, zoom: ChartZoom, drawn: ChartZoom, px: Float, py: Float, widest: Int): ChartPicture? {
+            val plot = scene.plot ?: return null
+            if (plot.isEmpty || scene.series.isEmpty()) return null
+            // Only paint the padding that actually has data. The chart may start or end at the edge of the plot.
+            val step = plot.width() / (zoom.end - zoom.start)
+            val bounds = RectF(
+                plot.left - ((zoom.start - drawn.start) * step).toFloat(), plot.top - 1f,
+                plot.right + ((drawn.end - zoom.end) * step).toFloat(), plot.bottom + 1f,
+            )
+            val w = min(widest, ceil(bounds.width() * px).toInt())
+            val h = min(widest, ceil(bounds.height() * py).toInt())
+            if (w <= 0 || h <= 0) return null
+            val scale = min(1.0, sqrt(PIXELS.toDouble() / w / h))
+            val bitmap = try {
+                Bitmap.createBitmap(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()), Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return null // The original paths still work without a bitmap.
+            }
+            val canvas = Canvas(bitmap)
+            canvas.scale(bitmap.width / bounds.width(), bitmap.height / bounds.height())
+            canvas.translate(-bounds.left, -bounds.top)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            for (item in scene.series) ChartScene.paint(canvas, item, paint)
+            bitmap.prepareToDraw()
+            return ChartPicture(bitmap, bounds)
+        }
+    }
+}
+
 /**
  * A chart's lines or bars in a layer of their own over it, which each frame of a pinch only moves and stretches: the render
  * thread then places a picture instead of painting them. They're drawn anew once they'd be stretched too far, an end of them
@@ -63,6 +101,7 @@ internal class ChartAside(
  */
 internal class ChartStretch(private val ctx: VitroCardContext, private val widest: () -> Int) : ViewGroup(ctx.context) {
     private var scene: ChartScene? = null
+    private var picture: ChartPicture? = null
 
     /** The window the lines were drawn for. */
     var at = ChartZoom.WHOLE
@@ -84,11 +123,13 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
 
     private val lines = object : View(ctx.context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
 
         override fun onDraw(canvas: Canvas) {
             val s = scene ?: return
             canvas.scale(ctx.dp * sx, ctx.dp * sy)
             canvas.translate(-x0, 0f)
+            picture?.let { return canvas.drawBitmap(it.bitmap, null, it.bounds, filter) }
             for (item in s.series) ChartScene.paint(canvas, item, paint)
         }
     }
@@ -110,8 +151,11 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
 
     val shows: Boolean get() = visibility == VISIBLE
 
+    /** The graph thread can start before this overlay's first layout. It fills the chart. */
+    private val box get() = if (height == 0) parent as? View ?: this else this
+
     /** How much more than the plot is drawn at both ends, of its width: [PAD], or what the [widest] layer has room for. */
-    private val pad: Float get() = if (width == 0) 0f else ((widest() / width.toFloat() - 1) / 2).coerceIn(0f, PAD)
+    private val pad: Float get() = if (box.width == 0) 0f else ((widest() / box.width.toFloat() - 1) / 2).coerceIn(0f, PAD)
 
     /** Whether the lines drawn last do for [zoom] too. */
     fun does(zoom: ChartZoom): Boolean {
@@ -126,10 +170,21 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
         return ChartZoom(max(0.0, zoom.start - more), min(100.0, zoom.end + more))
     }
 
+    /** While a wider picture is on its way, move the lines and the grid together only as far as the last one reaches. */
+    fun covered(zoom: ChartZoom): ChartZoom {
+        if (zoom.start >= drawn.start && zoom.end <= drawn.end) return zoom
+        val span = zoom.end - zoom.start
+        if (span >= drawn.end - drawn.start) return drawn
+        val start = zoom.start.coerceIn(drawn.start, drawn.end - span)
+        return ChartZoom(start, start + span)
+    }
+
     /** Shows the lines of [scene], drawn for [zoom] with those of [drawn], in a chart stretched by [sx] and [sy]. */
-    fun take(scene: ChartScene, zoom: ChartZoom, pan: ChartPan, sx: Float, sy: Float) {
+    fun take(scene: ChartScene, zoom: ChartZoom, pan: ChartPan, sx: Float, sy: Float, picture: ChartPicture? = null) {
         val plot = scene.plot ?: return
         this.scene = scene
+        this.picture = picture
+        if (picture != null) scene.series.clear()
         axis = pan.axis
         from = pan.from
         to = pan.to
@@ -138,14 +193,15 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
         this.sy = sy
         at = zoom
         drawn = pan.drawn!!
-        x0 = plot.left - pad * plot.width()
+        x0 = picture?.bounds?.left ?: (plot.left - pad * plot.width())
         t0 = scene.timeAt(x0)
         val most = widest()
-        lines.layout(0, 0, min(most, ceil(plot.width() * (1 + 2 * pad) * ctx.dp * sx).toInt()), height)
-        if (!shows) {
-            lines.setLayerType(if (width > most || height > most) LAYER_TYPE_NONE else LAYER_TYPE_HARDWARE, null)
-            visibility = VISIBLE
-        }
+        val across = picture?.bounds?.width() ?: (plot.width() * (1 + 2 * pad))
+        val pixels = ceil(across * ctx.dp * sx).toInt()
+        lines.layout(0, 0, if (picture == null) min(most, pixels) else pixels, box.height)
+        // A bitmap is already a texture. A hardware layer would make another copy of it.
+        lines.setLayerType(if (picture != null || box.width > most || box.height > most) LAYER_TYPE_NONE else LAYER_TYPE_HARDWARE, null)
+        visibility = VISIBLE
         lines.invalidate()
         place(scene)
     }
@@ -171,6 +227,7 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
         visibility = INVISIBLE
         lines.setLayerType(LAYER_TYPE_NONE, null)
         scene = null
+        picture = null
         axis = null
     }
 
