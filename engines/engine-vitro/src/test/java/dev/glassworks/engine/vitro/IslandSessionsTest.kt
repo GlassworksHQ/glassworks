@@ -60,6 +60,7 @@ import java.net.URL
 class IslandSessionsTest {
     /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]). */
     @get:Rule val mainThread = MainThreadChecks()
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
     private val base = FakeHaServer.BASE
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = "$base/wall-test/living")
@@ -72,17 +73,12 @@ class IslandSessionsTest {
     private val opened = ArrayList<Page>()
     private val islandServers = ArrayList<VitroIslandServer>()
 
-    /** HA's frontend files: none reachable unless a test serves them (a test never reaches the network). */
-    private val realFetch = HaFrontend.fetch
-
     @Before fun setUp() {
-        HaFrontend.fetch = { null }
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         activity = controller.get()
     }
 
     @After fun tearDown() {
-        HaFrontend.fetch = realFetch
         engines.forEach { runCatching { it.islandServer.stop() } }
         islandServers.forEach { runCatching { it.stop() } }
         opened.forEach { page ->

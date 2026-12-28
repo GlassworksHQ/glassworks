@@ -54,6 +54,8 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1280dp-port-mdpi")
 class WindowsBesideThePageTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val server = FakeHaServer()
     private lateinit var controller: ActivityController<Activity>
     private lateinit var activity: Activity
