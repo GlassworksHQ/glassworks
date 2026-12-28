@@ -233,14 +233,14 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
             paint.shader = LinearGradient(g.x1, g.y1, g.x2, g.y2, g.stops.map { it.second }.toIntArray(), g.stops.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
             return true
         }
-        if (v.startsWith("url(")) return false
+        if (v.startsWith("url(", ignoreCase = true)) return false
         paint.color = if (v == "currentColor") Color.BLACK else MarkdownInline.parseCssColor(v) ?: return false
         return true
     }
 
     private fun ref(v: String?): Def? {
-        val id = v?.trim()?.removePrefix("url(")?.removeSuffix(")")?.trim()?.removePrefix("#")?.takeIf { v.trim().startsWith("url(") } ?: return null
-        return defs[id]
+        val token = v?.trim()?.takeIf { it.startsWith("url(", ignoreCase = true) } ?: return null
+        return defs[token.drop(4).removeSuffix(")").trim().removePrefix("#")]
     }
 
     companion object {
@@ -381,6 +381,6 @@ internal class MeteoconSvg private constructor(private val viewBox: RectF, priva
             }
         }
 
-        private val TRANSLATE = Regex("""translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)""")
+        private val TRANSLATE = Regex("""translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)""", RegexOption.IGNORE_CASE)
     }
 }
