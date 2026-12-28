@@ -36,7 +36,8 @@ import java.util.concurrent.TimeUnit
  * (including `draw` and any `SlicedBuild` chunks) — when toggling the docked sidebar on a multi-screen
  * 18-section view (history graphs, markdown, entities, and tiles) at 1280×800 (2 ↔ 3 columns, Shelly Wall Display XL).
  *
- * Opt in with `-e sections_reflow_cost true`. Pass `-e sections_expect_reflow true` to assert 0 rebuilds.
+ * Run with `--no-window-animation -e sections_reflow_cost true` so expansion commits the final inset before
+ * the first draw. Pass `-e sections_expect_reflow true` to assert 0 rebuilds.
  */
 class SectionsReflowCostProbe {
     private val ins = InstrumentationRegistry.getInstrumentation()

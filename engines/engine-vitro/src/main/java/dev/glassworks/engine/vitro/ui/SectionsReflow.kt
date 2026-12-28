@@ -107,6 +107,32 @@ internal fun VitroView.attachSectionsReflow(
     }
 }
 
+/**
+ * The sections view [index] laid out at a width with another column count ([buildSectionsView]): built again, the one
+ * on screen now, one kept aside (the cache) when it's shown next.
+ */
+internal fun VitroView.rebuildForColumns(index: Int) {
+    if (index != currentViewIndex || webViewIndex != null) {
+        viewCache.staleViews += index
+        return
+    }
+    // HA re-lays its sections out in place, so the page stays about where it was: the new tree keeps the same share of
+    // its scroll range, applied once it has laid out with a range to scroll.
+    fun range(s: ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
+    val share = currentScroll()?.let { s -> range(s).takeIf { it > 0 }?.let { s.scrollY.toFloat() / it } } ?: 0f
+    renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
+    if (share <= 0f) return
+    val scroll = currentScroll() ?: return
+    scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+            val now = range(scroll)
+            if (now <= 0) return
+            scroll.removeOnLayoutChangeListener(this)
+            scroll.scrollTo(0, Math.round(share * now))
+        }
+    })
+}
+
 /** Re-evaluates hardware layer eligibility after an in-place reflow for cards whose size stayed capped while viewport width changed. */
 private fun VitroView.recheckLayers(root: View) {
     layerPool.again(root)
