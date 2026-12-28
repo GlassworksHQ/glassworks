@@ -12,6 +12,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
 import dev.glassworks.engine.vitro.cards.GeckoSnap
@@ -263,6 +264,8 @@ class ExactRowsGeometryTest {
                 logbook.setHeightCap(true)
                 place(body, Math.round(500f * dp))
                 assertEquals("capped at $dp", Math.round(290f * dp), logbook.measuredHeight)
+                val viewport = all(logbook).filterIsInstance<ScrollView>().single()
+                assertEquals("scroll edge at $dp", logbook.height, GeckoSnap.topIn(viewport, logbook) + viewport.height)
 
                 // A narrow column still stacks full 1.6em lines, with the divider inside the track.
                 place(body, Math.round(282f * dp))

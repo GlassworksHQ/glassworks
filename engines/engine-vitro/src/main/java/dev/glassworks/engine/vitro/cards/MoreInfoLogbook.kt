@@ -66,7 +66,10 @@ internal class MoreInfoLogbookView(
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             // `.container { max-height: var(--logbook-max-height) }`: as tall as the rows, up to the cap.
-            val spec = if (capped) MeasureSpec.makeMeasureSpec(px(MAX_HEIGHT), MeasureSpec.AT_MOST) else heightMeasureSpec
+            // The parent supplies the final rounded edge when the heading and cap share a pixel.
+            val spec = if (capped && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+                MeasureSpec.makeMeasureSpec(px(MAX_HEIGHT), MeasureSpec.AT_MOST)
+            } else heightMeasureSpec
             super.onMeasure(widthMeasureSpec, spec)
         }
     }.apply {
@@ -286,7 +289,7 @@ internal class MoreInfoLogbookView(
             rows += row to e
             list.addView(row, ctx.cssRow(MATCH_PARENT, 40f, least = true))
         }
-        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** `.no-entries`: centred, 16 px around, the secondary text color. */
@@ -408,7 +411,7 @@ internal class MoreInfoLogbookView(
                 if (c.top != top) c.offsetTopAndBottom(top - c.top)
                 if (c.bottom != bottom) {
                     // The sheet can move a row back to its measured height after the column rounded
-                    // it from zero. endAt only relays out a height that differs from the measure.
+                    // it from zero. endAt skips layout when the target equals the measured height.
                     if (bottom - top == c.measuredHeight) c.layout(c.left, top, c.right, bottom)
                     else c.endAt(bottom)
                 }
