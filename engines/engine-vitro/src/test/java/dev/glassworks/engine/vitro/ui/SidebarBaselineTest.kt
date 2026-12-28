@@ -25,6 +25,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** HA's line centers and Roboto metrics, independent of where Android placed each child. */
@@ -41,7 +42,7 @@ class SidebarBaselineTest {
     private fun runMatrix(test: (Activity, Double, Int, Boolean) -> Unit) {
         val saved = HaLocale.current
         try {
-            for (dpi in listOf(120, 160, 208, 213, 240, 280, 320, 360, 420, 480, 520, 560)) {
+            for (dpi in listOf(120, 160, 200, 208, 213, 240, 280, 320, 360, 420, 480, 520, 560)) {
                 RuntimeEnvironment.setQualifiers("w960dp-h640dp-${dpi}dpi")
                 Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
                     val activity = controller.get()
@@ -109,13 +110,16 @@ class SidebarBaselineTest {
         dock.place((256 * dp).roundToInt(), height)
         check((dock.layoutDirection == View.LAYOUT_DIRECTION_RTL) == rtl)
         compare("dock", height, dock.measuredHeight)
-        // Menu, three nav rows, then settings, notifications, avatar and profile. The bottom group
-        // counts up from an 8 CSS px inset. Each row has a 4 CSS px bottom margin.
+        // Menu (minus its 1 px border-bottom inside border-box), three nav rows, then settings,
+        // notifications, avatar and profile. The bottom group counts up from an 8 CSS px inset.
+        // Each row has a 4 CSS px bottom margin.
+        val menuBorder = floor(dp).toInt().coerceAtLeast(1) * perPx
         val centers = listOf(28, 84, 128, 172, -120, -76, -32, -32)
         val lines = labels(dock)
         assertEquals(centers.size, lines.size)
         for ((i, line) in lines.withIndex()) {
-            val center = centers[i] * 60 + if (centers[i] < 0) height * perPx else 0
+            val center = if (i == 0) (56 * 60 - menuBorder) / 2
+                else centers[i] * 60 + if (centers[i] < 0) height * perPx else 0
             val size = if (i == 0) 20 else 14
             compare("row$i", baseline(center, size, perPx), line.absoluteBaseline(dock))
             compare("height$i", ((if (i == 0) 56 else if (i == 6) 32 else 40) * dp).roundToInt(), line.measuredHeight)

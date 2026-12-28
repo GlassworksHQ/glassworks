@@ -287,8 +287,6 @@ class IslandMissTest {
         assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in, still changing after 5000 ms", fallback = true, leftMs = 0, passMs = 3_000))
         // Earlier than that, the pixels alone decided: said so, beside what they showed.
         assertEquals("in and still, no island report", IslandMiss.waitOutcome("in and still", fallback = true, leftMs = 48_000, passMs = 3_000))
-        // Pages that reported never took the fallback: as before.
-        assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 400, passMs = 3_000))
     }
 
     @Test
@@ -299,5 +297,207 @@ class IslandMissTest {
         assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 400, passMs = 3_000))
         assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 55_000, passMs = 3_000))
         assertEquals("in, still changing after 5000 ms", IslandMiss.waitOutcome("in, still changing after 5000 ms", fallback = false, leftMs = 0, passMs = 3_000))
+    }
+
+    /**
+     * #4840: a vertical-stack slot holding a drawn native tile above a web island. The native tile makes the whole slot
+     * non-flat even while the island rect is still one flat fill. Driving [IslandComposite.slotFlat], [IslandPasses],
+     * [IslandMiss] and [DeviceParityReportTest.islandOutcome] covers all five cases:
+     * 1) native sibling next to a blank island (missed, fallback blocked);
+     * 2) an island that arrives late past the 10 s unreported threshold;
+     * 3) an island that never arrives up to the deadline;
+     * 4) a legitimately flat island whose page reports done (settles at 5 s and is judged when HA matches);
+     * 5) a slot without `islandRects` falling back to the whole slot rect.
+     */
+    private fun verticalStackShot(sw: Int, sh: Int, tile: IntArray, island: IntArray, islandFill: (Int, Int) -> Int, dx: Int = 0, dy: Int = 0): Capture {
+        val px = IntArray(sw * sh) { page }
+        for (y in 0 until tile[3]) for (x in 0 until tile[2]) px[(tile[1] + dy + y) * sw + tile[0] + dx + x] = drawn(x, y)
+        for (y in 0 until island[3]) for (x in 0 until island[2]) px[(island[1] + dy + y) * sw + island[0] + dx + x] = islandFill(x, y)
+        return Capture(px, sw, sh) { intArrayOf(tile[0] + dx, tile[1] + dy, tile[2], island[1] + island[3] - tile[1]) }
+    }
+
+    private fun cropOf(cap: Capture): (Int, Int, Int, Int) -> IntArray = { x, y, cw, ch ->
+        IntArray(cw * ch) { i -> cap.px[(y + i / cw) * cap.w + x + i % cw] }
+    }
+
+    @Test
+    fun aNativeSiblingNextToABlankIslandBlocksTheNoReportFallbackAndReportsMissed() {
+        val sw = 300; val sh = 260; val inset = 8
+        val tile = intArrayOf(20, 20, 200, 80)
+        val island = intArrayOf(20, 110, 200, 120)
+        val slot = intArrayOf(20, 20, 200, 210)
+        val blankVitro = verticalStackShot(sw, sh, tile, island, { _, _ -> page })
+        val drawnWeb = verticalStackShot(sw, sh, tile, island, ::drawn, dx = 30, dy = 10)
+
+        // Whole slot isn't flat (native tile drew), but the island rect is flat.
+        assertFalse(IslandComposite.slotFlat(sw, sh, slot, emptyList(), inset, cropOf(blankVitro)))
+        assertTrue(IslandComposite.slotFlat(sw, sh, slot, listOf(island), inset, cropOf(blankVitro)))
+
+        // Past ISLAND_UNREPORTED_MS (10 s) with no report, the wait must NOT finish while the island rect is flat.
+        val passes = IslandPasses(emptyMs = 5_000)
+        val flat = IslandComposite.slotFlat(sw, sh, slot, listOf(island), inset, cropOf(blankVitro))
+        val shown = passes.pass(listOf(IslandPasses.Island("p0", undrawn = flat, partial = false, done = false)), now = 11_000)
+        assertEquals(0, shown)
+        assertTrue("fallback window is open", IslandPasses.fallback(done = 0, total = 1, reported = false, elapsedMs = 11_000, unreportedMs = 10_000))
+        assertFalse("but flat island rect keeps canFinish false", IslandPasses.canFinish(shown, total = 1, done = 0, reported = false, elapsedMs = 11_000, unreportedMs = 10_000))
+
+        // Post-capture undrawn + missed + report outcome flag it as MISSED (never quiet pass).
+        val undrawn = if (flat) listOf(0) else emptyList()
+        val facts = passes.facts(reported = false)
+        val missed = IslandMiss.missed(undrawn, emptySet(), { "p0" }, facts.drawsNothing)
+        assertEquals(listOf(0), missed)
+        val vit = JSONObject()
+            .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
+            .put("dump", JSONObject().put("slots", JSONArray().put(JSONObject()
+                .put("x", slot[0]).put("y", slot[1]).put("w", slot[2]).put("h", slot[3]).put("island", true)
+                .put("islandRects", JSONArray().put(JSONArray(island.toList()))))))
+            .put("undrawnIslands", JSONArray(undrawn))
+            .put("missedIslands", JSONArray(missed))
+        assertEquals(MISSED, DeviceParityReportTest.islandOutcome(vit, listOf(0), listOf(0), drawnWeb, blankVitro))
+    }
+
+    @Test
+    fun anIslandThatArrivesLateWaitsPastUnreportedLimitThenSettles() {
+        val sw = 300; val sh = 260; val inset = 8
+        val tile = intArrayOf(20, 20, 200, 80)
+        val island = intArrayOf(20, 110, 200, 120)
+        val slot = intArrayOf(20, 20, 200, 210)
+        val blankShot = verticalStackShot(sw, sh, tile, island, { _, _ -> page })
+        val drawnShot = verticalStackShot(sw, sh, tile, island, ::drawn)
+
+        val passes = IslandPasses(emptyMs = 5_000)
+        // Still flat at 11 s with no report: keeps waiting.
+        val flatBefore = IslandComposite.slotFlat(sw, sh, slot, listOf(island), inset, cropOf(blankShot))
+        val shownBefore = passes.pass(listOf(IslandPasses.Island("p0", undrawn = flatBefore, partial = false, done = false)), now = 11_000)
+        assertFalse(IslandPasses.canFinish(shownBefore, total = 1, done = 0, reported = false, elapsedMs = 11_000, unreportedMs = 10_000))
+
+        // Pixels arrive at 14 s (even without a page report, or with one at 15 s): wait can finish.
+        val flatAfter = IslandComposite.slotFlat(sw, sh, slot, listOf(island), inset, cropOf(drawnShot))
+        assertFalse(flatAfter)
+        val shownUnreported = passes.pass(listOf(IslandPasses.Island("p0", undrawn = flatAfter, partial = false, done = false)), now = 14_000)
+        assertTrue("pixels arrived: unreported fallback may settle now",
+            IslandPasses.canFinish(shownUnreported, total = 1, done = 0, reported = false, elapsedMs = 14_000, unreportedMs = 10_000))
+        val shownReported = passes.pass(listOf(IslandPasses.Island("p0", undrawn = flatAfter, partial = false, done = true)), now = 15_000)
+        assertTrue("reported done and drawn",
+            IslandPasses.canFinish(shownReported, total = 1, done = 1, reported = true, elapsedMs = 15_000, unreportedMs = 10_000))
+    }
+
+    @Test
+    fun anIslandThatNeverArrivesHitsTheDeadlineAndFailsAsMissed() {
+        val sw = 300; val sh = 260; val inset = 8
+        val tile = intArrayOf(20, 20, 200, 80)
+        val island = intArrayOf(20, 110, 200, 120)
+        val slot = intArrayOf(20, 20, 200, 210)
+        val blankVitro = verticalStackShot(sw, sh, tile, island, { _, _ -> page })
+        val drawnWeb = verticalStackShot(sw, sh, tile, island, ::drawn, dx = 20, dy = 5)
+
+        val passes = IslandPasses(emptyMs = 5_000)
+        val deadline = 60_000L
+        var finishedEarly = false
+        for (t in 0L..deadline step 3_000L) {
+            val flat = IslandComposite.slotFlat(sw, sh, slot, listOf(island), inset, cropOf(blankVitro))
+            val shown = passes.pass(listOf(IslandPasses.Island("p0", undrawn = flat, partial = false, done = false)), now = t)
+            if (IslandPasses.canFinish(shown, total = 1, done = 0, reported = false, elapsedMs = t, unreportedMs = 10_000)) {
+                finishedEarly = true
+            }
+        }
+        assertFalse("never exits before deadline", finishedEarly)
+        val facts = passes.facts(reported = false)
+        assertEquals(listOf(0), IslandMiss.missed(listOf(0), emptySet(), { "p0" }, facts.drawsNothing))
+        assertEquals("one flat fill, and no island page reported anything", IslandMiss.why(false, "p0", facts))
+        val vit = JSONObject()
+            .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
+            .put("dump", JSONObject().put("slots", JSONArray().put(JSONObject()
+                .put("x", slot[0]).put("y", slot[1]).put("w", slot[2]).put("h", slot[3]).put("island", true)
+                .put("islandRects", JSONArray().put(JSONArray(island.toList()))))))
+            .put("undrawnIslands", JSONArray(listOf(0)))
+            .put("missedIslands", JSONArray(listOf(0)))
+        assertEquals(MISSED, DeviceParityReportTest.islandOutcome(vit, listOf(0), listOf(0), drawnWeb, blankVitro))
+    }
+
+    @Test
+    fun aLegitimatelyFlatIslandNextToANativeSiblingSettlesAndIsJudgedLikeHa() {
+        val sw = 300; val sh = 260; val inset = 8
+        val tile = intArrayOf(20, 20, 200, 80)
+        val island = intArrayOf(20, 110, 200, 120)
+        val slot = intArrayOf(20, 20, 200, 210)
+        val flatVitro = verticalStackShot(sw, sh, tile, island, { _, _ -> page })
+        val flatWeb = verticalStackShot(sw, sh, tile, island, { _, _ -> page }, dx = 30, dy = 10)
+        val drawnWeb = verticalStackShot(sw, sh, tile, island, ::drawn, dx = 30, dy = 10)
+
+        val passes = IslandPasses(emptyMs = 5_000)
+        val flat = IslandComposite.slotFlat(sw, sh, slot, listOf(island), inset, cropOf(flatVitro))
+        assertTrue(flat)
+        // Done from 1 s: still waiting at 5.5 s, settles at 6 s (does not wait for the 60 s deadline).
+        assertFalse(IslandPasses.canFinish(
+            passes.pass(listOf(IslandPasses.Island("p0", undrawn = flat, partial = false, done = true)), now = 1_000),
+            total = 1, done = 1, reported = true, elapsedMs = 1_000, unreportedMs = 10_000,
+        ))
+        assertFalse(IslandPasses.canFinish(
+            passes.pass(listOf(IslandPasses.Island("p0", undrawn = flat, partial = false, done = true)), now = 5_500),
+            total = 1, done = 1, reported = true, elapsedMs = 5_500, unreportedMs = 10_000,
+        ))
+        val shownAt6s = passes.pass(listOf(IslandPasses.Island("p0", undrawn = flat, partial = false, done = true)), now = 6_000)
+        assertEquals(1, shownAt6s)
+        assertTrue(IslandPasses.canFinish(shownAt6s, total = 1, done = 1, reported = true, elapsedMs = 6_000, unreportedMs = 10_000))
+
+        val facts = passes.facts(reported = true)
+        assertEquals(setOf("p0"), facts.drawsNothing)
+        assertEquals(emptyList<Int>(), IslandMiss.missed(listOf(0), emptySet(), { "p0" }, facts.drawsNothing))
+        val vit = JSONObject()
+            .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
+            .put("dump", JSONObject().put("slots", JSONArray().put(JSONObject()
+                .put("x", slot[0]).put("y", slot[1]).put("w", slot[2]).put("h", slot[3]).put("island", true)
+                .put("islandRects", JSONArray().put(JSONArray(island.toList()))))))
+            .put("undrawnIslands", JSONArray(listOf(0)))
+            .put("missedIslands", JSONArray())
+        assertEquals("flat on both sides: judged, never red or unsettled", DRAWN, DeviceParityReportTest.islandOutcome(vit, listOf(0), listOf(0), flatWeb, flatVitro))
+        assertEquals("flat in Vitro where HA drew: stays unsettled", UNSETTLED, DeviceParityReportTest.islandOutcome(vit, listOf(0), listOf(0), drawnWeb, flatVitro))
+    }
+
+    @Test
+    fun drewLikeHaFallsBackToSlotWithoutIslandRectsAndRequiresEveryFlaggedIslandToMatch() {
+        val sw = 400; val sh = 100
+        val slot = intArrayOf(10, 10, 300, 80)
+        val left = intArrayOf(10, 10, 140, 80)
+        val right = intArrayOf(170, 10, 140, 80)
+        fun shot(vararg fills: Pair<IntArray, (Int, Int) -> Int>, dx: Int = 0, dy: Int = 0): Capture {
+            val px = IntArray(sw * sh) { page }
+            for ((r, f) in fills) for (y in 0 until r[3]) for (x in 0 until r[2]) px[(r[1] + dy + y) * sw + r[0] + dx + x] = f(x, y)
+            return Capture(px, sw, sh) { intArrayOf(slot[0] + dx, slot[1] + dy, slot[2], slot[3]) }
+        }
+        val black: (Int, Int) -> Int = { _, _ -> IslandComposite.BLACK }
+        val flatGrey: (Int, Int) -> Int = { _, _ -> empty }
+
+        // Multi-island: left is black on both sides, right is flat in Vitro where HA drew -> MUST stay MISSED.
+        val vitTwo = JSONObject()
+            .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
+            .put("dump", JSONObject().put("slots", JSONArray().put(JSONObject()
+                .put("x", 10).put("y", 10).put("w", 300).put("h", 80).put("island", true)
+                .put("islandRects", JSONArray().put(JSONArray(left.toList())).put(JSONArray(right.toList()))))))
+            .put("undrawnIslands", JSONArray(listOf(0)))
+            .put("missedIslands", JSONArray(listOf(0)))
+        assertEquals(MISSED, DeviceParityReportTest.islandOutcome(
+            vitTwo, listOf(0), listOf(0),
+            shot(left to black, right to ::drawn, dx = 40, dy = 5),
+            shot(left to black, right to flatGrey),
+        ))
+        // Slot without islandRects: falls back to whole-slot flatFill.
+        val vitNoRects = JSONObject()
+            .put("screen", JSONObject().put("w", sw).put("h", sh).put("density", 1.0))
+            .put("dump", JSONObject().put("slots", JSONArray().put(JSONObject()
+                .put("x", 10).put("y", 10).put("w", 300).put("h", 80).put("island", true))))
+            .put("undrawnIslands", JSONArray(listOf(0)))
+            .put("missedIslands", JSONArray(listOf(0)))
+        assertEquals(DRAWN, DeviceParityReportTest.islandOutcome(
+            vitNoRects, listOf(0), listOf(0),
+            shot(slot to flatGrey, dx = 40, dy = 5),
+            shot(slot to flatGrey),
+        ))
+        assertEquals(MISSED, DeviceParityReportTest.islandOutcome(
+            vitNoRects, listOf(0), listOf(0),
+            shot(slot to ::drawn, dx = 40, dy = 5),
+            shot(slot to flatGrey),
+        ))
     }
 }

@@ -121,10 +121,12 @@ internal object VitroAccess {
     }
 
     /**
-     * Applies [applyDefaults] to [root] after each layout while [wanted], and once more when TalkBack turns on (the
-     * next layout picks up views built since).
+     * Excludes [root] (and its descendants) from Android 11+ Content Capture so dashboard views aren't walked on
+     * layout or handed to Android's suggestions (#4869), and applies [applyDefaults] to [root] after each layout while
+     * [wanted] (and once more when TalkBack turns on, so the next layout picks up views built since).
      */
     fun install(root: View) {
+        Platform.noContentCapture(root)
         val onLayout = ViewTreeObserver.OnGlobalLayoutListener { if (wanted(root.context)) applyDefaults(root) }
         val am = root.context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         val onState = AccessibilityManager.AccessibilityStateChangeListener { on -> if (on) root.requestLayout() }

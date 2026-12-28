@@ -89,10 +89,6 @@ class ChartTextsTest {
     /** A flow chart 150 px wide (the measuring run, `rtl-he-energy-sankey`): its names are .2 px letters, stacked. */
     @Test
     fun aTextTooSmallToDrawIsLeftOutOnBothSidesOnly() {
-        fun sized(web: Boolean, texts: List<T>, size: Double) = dump(web, texts).also { d ->
-            val all = d.getJSONArray("charts").getJSONObject(0).getJSONArray("texts")
-            for (i in 0 until all.length()) all.getJSONObject(i).run { if (web) put("font", "normal normal ${size}px Roboto") else put("size", size * 1.5) }
-        }
         val letters = listOf(T("a", 40.0, 41.3, .1, "left"), T("a", 40.0, 41.7, .1, "left"))
         val lower = letters.map { T(it.text, it.x, it.cy + 1.4, it.w, it.align) }
         assertEquals(emptyList<String>(), ChartTexts.problems(sized(true, letters, .2), sized(false, lower, .2), slot, slot, 1.5f))

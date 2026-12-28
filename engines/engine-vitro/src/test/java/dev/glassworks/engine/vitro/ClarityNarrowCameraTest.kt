@@ -132,8 +132,8 @@ class ClarityNarrowCameraTest {
 
             val planClass = Class.forName("${VitroClarity::class.java.name}\$CamPlan")
             val plan = planClass.getDeclaredConstructor(
-                List::class.java, Int::class.javaPrimitiveType, String::class.java, Double::class.javaPrimitiveType,
-            ).apply { isAccessible = true }.newInstance(camIds, camIds.size, "web_rtc", 0.0)
+                List::class.java, Int::class.javaPrimitiveType, String::class.java, Double::class.javaPrimitiveType, Set::class.java,
+            ).apply { isAccessible = true }.newInstance(camIds, camIds.size, "web_rtc", 0.0, emptySet<String>())
 
             var woke = false
             val done = CountDownLatch(1)
@@ -152,6 +152,7 @@ class ClarityNarrowCameraTest {
                     ReflectionHelpers.callInstanceMethod<Unit>(
                         harness, "cameraWindow",
                         ClassParameter.from(planClass, plan),
+                        ClassParameter.from(Double::class.javaPrimitiveType, 0.0),
                         ClassParameter.from(Function0::class.java, interact),
                     )
                 } finally {
@@ -205,6 +206,198 @@ class ClarityNarrowCameraTest {
                 assertEquals("cam $i transport", "web_rtc", s.getString("transport"))
                 assertTrue("cam $i frames counted", s.getInt("frames") > 0)
             }
+        } finally {
+            ClarityCameras.current = null
+            harness.stop()
+        }
+    }
+
+    @Test
+    fun deferredOffScreenCamerasGradeFirstFrameFromScrollPositionNotNavigation() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val camId = "camera.clarity_cam_0"
+        store.putLocal(EntityState(camId, "idle", mapOf("friendly_name" to camId)))
+        for (i in 0 until 14) store.putLocal(EntityState("sensor.s$i", "10", mapOf("friendly_name" to "Sensor $i")))
+
+        val cards = JSONArray()
+        for (i in 0 until 14) cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$i"))
+        cards.put(JSONObject().put("type", "picture-entity").put("entity", camId).put("camera_view", "live").put("aspect_ratio", "16:9"))
+
+        val view = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+        }
+        val lines = CopyOnWriteArrayList<String>()
+        val harness = VitroClarity("http://homeassistant.local", view, store, "heavy", log = { lines += it })
+        view.attachClarity(harness)
+        activity.setContentView(view)
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "heavy").put("cards", cards)
+        ))), null)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        var camCard: PictureCardView? = null
+        fun find(v: View) {
+            if (v is PictureCardView && v.cameraForTests == camId) camCard = v
+            if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+        }
+        find(view)
+        val card = checkNotNull(camCard)
+
+        val clarityCams = ReflectionHelpers.getField<ClarityCameras>(harness, "cameras")
+        ClarityCameras.current = clarityCams
+        var raw: FakeStream? = null
+        val factory = ClarityCameras.measured(object : CameraStreamFactory {
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream =
+                FakeStream(activity).also { raw = it }
+        })
+        try {
+            ReflectionHelpers.setField(harness, "c", JSONObject("""{"CAMERA":{"windowMs":200,"fps":15},"PHASES":{"repositionStillMs":50}}"""))
+            val scroll = checkNotNull(view.currentScroll())
+            val planClass = Class.forName("${VitroClarity::class.java.name}\$CamPlan")
+            // nav = -10_000 ms (simulating 10 s spent before interact/scroll); camId was deferred off screen at cameraPlan.
+            val plan = planClass.getDeclaredConstructor(
+                List::class.java, Int::class.javaPrimitiveType, String::class.java, Double::class.javaPrimitiveType, Set::class.java,
+            ).apply { isAccessible = true }.newInstance(listOf(camId), 1, "web_rtc", -10_000.0, setOf(camId))
+
+            var opened = false
+            val done = CountDownLatch(1)
+            val err = AtomicReference<Throwable?>()
+            val worker = Thread {
+                try {
+                    ReflectionHelpers.callInstanceMethod<Unit>(
+                        harness, "cameraWindow",
+                        ClassParameter.from(planClass, plan),
+                        ClassParameter.from(Double::class.javaPrimitiveType, -500.0),
+                        ClassParameter.from(Function0::class.java, {}),
+                    )
+                } finally {
+                    done.countDown()
+                }
+            }.apply {
+                uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, t -> err.set(t) }
+                start()
+            }
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!done.await(15, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+                ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+                if (!opened && scroll.scrollY > 0) {
+                    opened = true
+                    val s = factory.create(camId, CameraStreamKind.WEB_RTC)!!
+                    card.addView(s.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    s.view.layout(0, 0, card.width.coerceAtLeast(100), card.height.coerceAtLeast(100))
+                    s.start()
+                    raw!!.listener!!.onFirstFrame(80)
+                } else if (opened) {
+                    raw?.listener?.onFrameRendered()
+                }
+            }
+            worker.join(2000)
+            err.get()?.let { throw AssertionError("cameraWindow threw", it) }
+            assertTrue("cameraWindow did not finish", done.count == 0L)
+
+            val parsed = lines.filter { it.startsWith("GWPERF {") }.map { JSONObject(it.removePrefix("GWPERF ")) }
+            val s = parsed.single { it.optString("t") == "camera" }.getJSONArray("streams").getJSONObject(0)
+            assertTrue("deferred flag set", s.getBoolean("deferred"))
+            assertTrue("graded first_frame_ms < 4000 (was ${s.getDouble("first_frame_ms")})", s.getDouble("first_frame_ms") < 4000.0)
+            assertTrue("first_frame_from_nav_ms > 10000 (was ${s.getDouble("first_frame_from_nav_ms")})", s.getDouble("first_frame_from_nav_ms") > 10_000.0)
+        } finally {
+            ClarityCameras.current = null
+            harness.stop()
+        }
+    }
+
+    @Test
+    fun positionLiveScrollingDeferredCameraIntoWakeBandGradesFromLiveScroll() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        val camId = "camera.clarity_cam_0"
+        store.putLocal(EntityState(camId, "idle", mapOf("friendly_name" to camId)))
+        for (i in 0 until 14) store.putLocal(EntityState("sensor.s$i", "10", mapOf("friendly_name" to "Sensor $i")))
+
+        val cards = JSONArray()
+        for (i in 0 until 14) cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$i"))
+        cards.put(JSONObject().put("type", "picture-entity").put("entity", camId).put("camera_view", "live").put("aspect_ratio", "16:9"))
+
+        val view = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+        }
+        val lines = CopyOnWriteArrayList<String>()
+        val harness = VitroClarity("http://homeassistant.local", view, store, "heavy", log = { lines += it })
+        view.attachClarity(harness)
+        activity.setContentView(view)
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "heavy").put("cards", cards)
+        ))), null)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+
+        var camCard: PictureCardView? = null
+        fun find(v: View) {
+            if (v is PictureCardView && v.cameraForTests == camId) camCard = v
+            if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+        }
+        find(view)
+        val card = checkNotNull(camCard)
+
+        val clarityCams = ReflectionHelpers.getField<ClarityCameras>(harness, "cameras")
+        ClarityCameras.current = clarityCams
+        var raw: FakeStream? = null
+        val factory = ClarityCameras.measured(object : CameraStreamFactory {
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream =
+                FakeStream(activity).also { raw = it }
+        })
+        try {
+            ReflectionHelpers.setField(harness, "c", JSONObject("""{"CAMERA":{"windowMs":200,"fps":15},"PHASES":{"repositionStillMs":50}}"""))
+            val scroll = checkNotNull(view.currentScroll())
+            val liveScrollAt = ReflectionHelpers.callInstanceMethod<Double>(harness, "now")
+            // Simulate positionLive scrolling the view BEFORE cameraWindow, waking the deferred camera into view.
+            scroll.scrollTo(0, card.top)
+            val s = factory.create(camId, CameraStreamKind.WEB_RTC)!!
+            card.addView(s.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            s.view.layout(0, 0, card.width.coerceAtLeast(100), card.height.coerceAtLeast(100))
+            s.start()
+            raw!!.listener!!.onFirstFrame(90)
+
+            val planClass = Class.forName("${VitroClarity::class.java.name}\$CamPlan")
+            val plan = planClass.getDeclaredConstructor(
+                List::class.java, Int::class.javaPrimitiveType, String::class.java, Double::class.javaPrimitiveType, Set::class.java,
+            ).apply { isAccessible = true }.newInstance(listOf(camId), 1, "web_rtc", liveScrollAt - 10_000.0, setOf(camId))
+
+            val done = CountDownLatch(1)
+            val err = AtomicReference<Throwable?>()
+            val worker = Thread {
+                try {
+                    ReflectionHelpers.callInstanceMethod<Unit>(
+                        harness, "cameraWindow",
+                        ClassParameter.from(planClass, plan),
+                        ClassParameter.from(Double::class.javaPrimitiveType, liveScrollAt),
+                        ClassParameter.from(Function0::class.java, {}),
+                    )
+                } finally {
+                    done.countDown()
+                }
+            }.apply {
+                uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, t -> err.set(t) }
+                start()
+            }
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!done.await(15, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+                ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+                raw?.listener?.onFrameRendered()
+            }
+            worker.join(2000)
+            err.get()?.let { throw AssertionError("cameraWindow threw", it) }
+            assertTrue("cameraWindow did not finish", done.count == 0L)
+
+            val parsed = lines.filter { it.startsWith("GWPERF {") }.map { JSONObject(it.removePrefix("GWPERF ")) }
+            val st = parsed.single { it.optString("t") == "camera" }.getJSONArray("streams").getJSONObject(0)
+            assertTrue("deferred flag set even when positionLive scrolled first", st.getBoolean("deferred"))
+            assertTrue("graded first_frame_ms < 4000 (was ${st.getDouble("first_frame_ms")})", st.getDouble("first_frame_ms") < 4000.0)
+            assertTrue("first_frame_from_nav_ms >= 10000 (was ${st.getDouble("first_frame_from_nav_ms")})", st.getDouble("first_frame_from_nav_ms") >= 10_000.0)
         } finally {
             ClarityCameras.current = null
             harness.stop()

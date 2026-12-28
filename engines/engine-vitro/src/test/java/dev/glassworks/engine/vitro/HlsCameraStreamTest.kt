@@ -435,6 +435,44 @@ class HlsCameraStreamTest {
         assertEquals("http://192.0.2.10:8123/api/hls/x/master_playlist.m3u8", HlsCameraStream.absolute("http://192.0.2.10:8123/", "/api/hls/x/master_playlist.m3u8"))
     }
 
+    @Test
+    fun surfaceReadyAndTextureViewCallbacksForwardToBothExoPlayerAndListener() {
+        var ready = false
+        val s = stream(surface = { ready })
+        assertFalse(s.surfaceReady)
+        ready = true
+        assertTrue(s.surfaceReady)
+
+        val surfaceEvents = ArrayList<String>()
+        s.listener = object : CameraStream.Listener {
+            override fun onFirstFrame(sinceStartMs: Long) {}
+            override fun onFrameRendered() {}
+            override fun onError(reason: String) {}
+            override fun onEnded() {}
+            override fun onSurfaceReady() { surfaceEvents += "ready" }
+            override fun onSurfaceLost() { surfaceEvents += "lost" }
+        }
+        val exoEvents = ArrayList<String>()
+        val tv = s.view as android.view.TextureView
+        val exoListener = object : android.view.TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) { exoEvents += "avail" }
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) { exoEvents += "size" }
+            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean { exoEvents += "destroyed"; return true }
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) { exoEvents += "updated" }
+        }
+        tv.surfaceTextureListener = exoListener
+        assertEquals(exoListener, tv.surfaceTextureListener)
+
+        // Dispatch through TextureView's internal bridge listener (what Android's HardwareRenderer invokes).
+        val bridge = org.robolectric.util.ReflectionHelpers.getField<android.view.TextureView.SurfaceTextureListener>(tv, "mListener")
+        val st = SurfaceTexture(2)
+        bridge.onSurfaceTextureAvailable(st, 640, 360)
+        bridge.onSurfaceTextureDestroyed(st)
+        assertEquals(listOf("avail", "destroyed"), exoEvents)
+        assertEquals(listOf("ready", "lost"), surfaceEvents)
+        s.close()
+    }
+
     private companion object {
         /** Where FakeTimeline's window starts in its period: its default position. */
         val START_US = FakeTimeline.TimelineWindowDefinition.DEFAULT_WINDOW_OFFSET_IN_FIRST_PERIOD_US

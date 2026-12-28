@@ -104,8 +104,9 @@ internal object CardShape {
      */
     private fun background(v: String, theme: ResolvedTheme): Pair<Int, CssBackground?>? {
         if (quoted(v) || v.equals("none", ignoreCase = true)) return Color.TRANSPARENT to null
-        if ("gradient(" in v.lowercase(Locale.ROOT)) return CssBackground.parse(v)?.let { (it.color ?: Color.TRANSPARENT) to it }
-        if ("url(" in v || "image-set(" in v) return null
+        val lower = v.lowercase(Locale.ROOT)
+        if ("gradient(" in lower) return CssBackground.parse(v)?.let { (it.color ?: Color.TRANSPARENT) to it }
+        if ("url(" in lower || "image-set(" in lower) return null
         val color = color(v, invalid = null, theme) ?: if ('(' in v) return null else v.split(SPACE).firstNotNullOfOrNull(CssColors::parse)
         return (color ?: Color.TRANSPARENT) to null
     }

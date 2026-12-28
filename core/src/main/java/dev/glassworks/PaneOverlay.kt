@@ -9,18 +9,25 @@ import android.view.View
 import android.widget.FrameLayout
 
 /**
- * A pane's layer over the dashboard in the app's activity: the voice orb, the timers, the notifications,
+ * A pane's layer over the dashboard in the app's activity: the voice overlay, the timers, the notifications,
  * the camera's privacy dot. The app builds them ([AppParts.overlays]); the activity adds them in that order
  * and tells them about the screen, Back and its end.
  */
 interface PaneOverlay {
-    val view: View
+    /** The layer's view once built, or null while an on-demand layer has nothing to show yet. */
+    val view: View?
 
     /** How the activity lays [view] out in its full-screen frame. */
     val layoutParams: FrameLayout.LayoutParams
 
     /** Above the settings menu and the Thread join screen, never covered (the camera's privacy dot). */
     val aboveMenus: Boolean get() = false
+
+    /**
+     * Gives an on-demand layer the activity's hook to add its [view] at its declared position when it is first built.
+     * Main thread.
+     */
+    fun attach(mount: (View, FrameLayout.LayoutParams) -> Unit) {}
 
     /** The screen's state changed (on, off, dimmed). Main thread. */
     fun screenChanged() {}

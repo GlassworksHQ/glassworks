@@ -5,7 +5,12 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -40,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.FollowsViewport
  */
 internal class BubbleSubButtonLayer(
     private val ctx: VitroCardContext, private val card: JSONObject, private val subs: BubbleSubButtons, colors: BubbleColors,
+    look: BubbleLook = BubbleLook.NONE,
     /** Where the buttons at the end start from the top, CSS px; null: centered. */
     private val top: Float?,
     /** The nearest they come to the card's start, CSS px: past that they run out of its end. */
@@ -47,11 +53,13 @@ internal class BubbleSubButtonLayer(
     /** They show, and take a tap, where they run past the card (a separator's `overflow: visible`). */
     private val spills: Boolean,
     private val wire: BubbleSubButtonView.Wire,
-    /** The card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall, [rowHeight] each and [rowGap] apart. */
-    grid: BubbleSubButtons.Grid?, rowSize: Float, rowHeight: Float, rowGap: Float,
+    /** The card's layout puts the ones at its end in a grid, [Grid.rowSize] rows of the card tall (`--row-size`), each [Grid.rowHeight] with [Grid.rowGap] apart. */
+    grid: Grid,
 ) : ViewGroup(ctx.context), FollowsViewport {
+    class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
+
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
-        BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
+        BubbleSubButtonView(ctx, card, b, colors, look, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid.kind == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
     /** The ones at the card's end, without those along its bottom. */
@@ -113,7 +121,7 @@ internal class BubbleSubButtonLayer(
         super.onDetachedFromWindow()
     }
 
-    private val layout = BubbleSubLayout(subs, grid, rowSize, rowHeight, rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
+    private val layout = BubbleSubLayout(subs, grid.kind, grid.rowSize, grid.rowHeight, grid.rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
     /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
     var after: () -> Float = { 0f }
@@ -154,6 +162,7 @@ internal class BubbleSubButtonLayer(
 /** One sub-button (`handleDefaultSubButton`): its icon or picture, and its name and state on a round background. */
 internal class BubbleSubButtonView(
     private val ctx: VitroCardContext, private val card: JSONObject, private val button: BubbleSubButtons.Button, private val colors: BubbleColors,
+    private val look: BubbleLook,
     private val wire: Wire, private val inBottom: Boolean,
     /** Its content keeps to its start instead of its middle (`.rows-2 .bubble-sub-button { justify-content: start }`). */
     private val atStart: Boolean,
@@ -182,15 +191,23 @@ internal class BubbleSubButtonView(
     val holds = wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val showsIcon = raw.optBoolean("show_icon", true)
     private val content: List<String>? = BubbleStateLine.subContent(raw)
+    private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
+    private val subBorder = look.border(selectors)
+    private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
+    private val borderCss = borderPx / ctx.dp
+    private val subRadius = look.radius(selectors)
+    private val radius = if (subRadius == null) colors.subButtonRadius() else if (subRadius == BubbleLook.ROUND) 999f else subRadius
+    private val textLook = look.text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)
     private val scrolls = (raw.opt("scrolling_effect") ?: card.opt("scrolling_effect")) != false
-    /** 12 px on the card's own `line-height` of 1.6, or on 1.1 where a long text wraps instead of scrolling. */
-    private val lineHeight = 12f * if (scrolls) 1.6f else 1.1f
-    private val line = BubbleTextLine(ctx, 12f, 400, scrolls, lineHeight)
+    /** Text line-height: 1.6 while scrolling, 1.1 where a long text wraps instead of scrolling. */
+    private val lineHeight = textLook.size * if (scrolls) 1.6f else 1.1f
+    private val line = BubbleTextLine(ctx, textLook, scrolls, lineHeight, spills = false)
     private val icon = MdiIconView(ctx.context)
-    private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE; clipToOutline = true }
+    private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
     private val layout = raw.text("content_layout") ?: "icon-left"
-    private val radius = colors.subButtonRadius()
-    private val fill = GradientDrawable().apply { cornerRadius = radius * ctx.dp }
+    private val corners = BubbleCorners(radius * ctx.dp, oval = subRadius == BubbleLook.ROUND)
+    private val fill = corners.fill(0)
+    private val framedBg = subBorder?.over(fill, ctx.dp, corners)
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
     private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
@@ -208,6 +225,7 @@ internal class BubbleSubButtonView(
     init {
         addView(line, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
         arrow?.let { addView(it, LayoutParams(0, 0)) }
+        alpha = look.number(selectors, "opacity") ?: 1f
         clipToOutline = true
         val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
         val hold = wire.action(raw.optJSONObject("hold_action"), "none", entity)
@@ -227,14 +245,20 @@ internal class BubbleSubButtonView(
         show(text)
         // A line that stands still needs no clock, but for one that ticked until now.
         if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
-        val look = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
-        fill.setColor(look.background ?: 0)
-        background = if (look.background == null) null else fill
-        line.setTextColor(look.text)
+        val subLook = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
+        // `.bubble-sub-button.is-select.background-on` has 3 classes (`components/sub-button/styles.css:371`), so an
+        // active menu's background needs `!important`; all other sub-button background and text rules are 1 class.
+        val activeMenu = menu != null && s != null && colors.isStateOn(s) && raw.optBoolean("show_background", true) && raw.optBoolean("state_background", true)
+        val bgColor = look.background(selectors, inline = activeMenu) ?: subLook.background
+        val textColor = look.paint(selectors, "color", unset = subLook.text) ?: subLook.text
+        fill.setColor(bgColor ?: 0)
+        val wanted = framedBg ?: if (bgColor == null) null else fill
+        if (background !== wanted) background = wanted
+        line.setTextColor(textColor)
         picture(s?.takeIf { showsIcon }?.let(::pictureOf))
         val name = if (!showsIcon) "" else raw.text("icon") ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
-        if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, look.text); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
-        arrow?.setIcon("mdi:chevron-down", look.text)
+        if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, textColor); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
+        arrow?.setIcon("mdi:chevron-down", textColor)
         menu?.refresh()
         check()
     }
@@ -321,10 +345,12 @@ internal class BubbleSubButtonView(
     /** `.bubble-dropdown-container`, with the arrow in its middle. */
     private val arrowRoom get() = if (menu == null) 0f else if (!hasText && !showsIcon) 16f else if (arrow == null) 0f else ARROW
 
+    private val inset get() = PADDING + borderCss
+
     /** Its `max-content` width. */
     fun naturalWidth(): Float {
         val text = if (hasText) line.naturalWidth() / ctx.dp else 0f
-        return if (fullPicture) 0f else 2 * PADDING + if (vertical) maxOf(text, iconSize) else text + gap + iconSize + arrowRoom
+        return if (fullPicture) 0f else 2 * inset + if (vertical) maxOf(text, iconSize) else text + gap + iconSize + arrowRoom
     }
 
     private var box = BubbleSubLayout.Box(0f, 0f, 0f, 0f)
@@ -339,7 +365,7 @@ internal class BubbleSubButtonView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val room = (exactWidth - 2 * PADDING - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
+        val room = (exactWidth - 2 * inset - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
         val natural = if (hasText) line.naturalWidth() / ctx.dp else 0f
         // Where they don't fit, the text and the arrow's box shrink alike (`flex-shrink: 1`), the text from what it holds then.
         // It scrolls once it's half a px too wide, and the box as wide as its parts can come out a rounding error narrower.
@@ -353,7 +379,11 @@ internal class BubbleSubButtonView(
         val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
         line.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
-        if (fullPicture) picture.measure(widthMeasureSpec, heightMeasureSpec) else picture.measure(exactly(dpx(20f)), exactly(dpx(20f)))
+        if (fullPicture) {
+            picture.measure(exactly(MeasureSpec.getSize(widthMeasureSpec) - 2 * borderPx), exactly(MeasureSpec.getSize(heightMeasureSpec) - 2 * borderPx))
+        } else {
+            picture.measure(exactly(dpx(20f)), exactly(dpx(20f)))
+        }
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
         arrow?.measure(exactly(dpx(ARROW)), exactly(dpx(ARROW)))
     }
@@ -363,7 +393,7 @@ internal class BubbleSubButtonView(
     private val iconFirst get() = if (vertical) layout == "icon-top" else layout != "icon-right"
 
     /** Where its content starts, and its text; the arrow is at the text's other end from the icon. */
-    private val startX get() = if (atStart) PADDING else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    private val startX get() = if (atStart) inset else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
     private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -376,9 +406,20 @@ internal class BubbleSubButtonView(
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         val mark: View = if (hasImage) picture else icon
-        picture.outlineProvider = if (fullPicture) null else android.view.ViewOutlineProvider.BACKGROUND
-        if (fullPicture) return picture.layout(0, 0, r - l, b - t)
-        if (hasImage) picture.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        if (fullPicture) {
+            picture.oval = subRadius == BubbleLook.ROUND
+            picture.cornerRadius = radius * ctx.dp
+            if (borderPx > 0) {
+                picture.layout(borderPx, borderPx, (r - l - borderPx).coerceAtLeast(borderPx), (b - t - borderPx).coerceAtLeast(borderPx))
+            } else {
+                picture.layout(0, 0, r - l, b - t)
+            }
+            return
+        }
+        if (hasImage) {
+            picture.oval = true
+            picture.cornerRadius = 0f
+        }
         val size = iconSize
         // One line's exact height; two lines', as measured.
         val height = if (!hasText) 0f else if (line.lineCount > 1) line.measuredHeight / ctx.dp else lineHeight * ctx.theme.fontScale
@@ -411,5 +452,60 @@ internal class BubbleSubButtonView(
         val NO_ARROW = setOf<Any?>(false, 0, "")
         /** CSS's `ease`. */
         val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+    }
+}
+
+/**
+ * Draws a sub-button's entity picture center-cropped into an oval or rounded rect via a cached [BitmapShader]: works
+ * identically on API 23–35 (including non-square 50% ovals where `Outline.setOval` cannot clip before API 33) and
+ * inherits the full outer corner radius (`border-radius: inherit` on `.image-full`).
+ */
+private class SubButtonPictureView(context: android.content.Context) : ImageView(context) {
+    var oval: Boolean = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var cornerRadius: Float = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    private var bmp: Bitmap? = null
+    private var shader: BitmapShader? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val cropMatrix = Matrix()
+    private val bounds = RectF()
+    private var matrixW = -1
+    private var matrixH = -1
+
+    override fun setImageBitmap(bm: Bitmap?) {
+        bmp = bm
+        shader = bm?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        paint.shader = shader
+        matrixW = -1
+        super.setImageBitmap(bm)
+    }
+
+    override fun setImageDrawable(drawable: android.graphics.drawable.Drawable?) {
+        if (drawable == null) {
+            bmp = null
+            shader = null
+            paint.shader = null
+            matrixW = -1
+        }
+        super.setImageDrawable(drawable)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val b = bmp ?: return
+        val s = shader ?: return
+        val w = width; val h = height
+        if (w <= 0 || h <= 0 || b.width <= 0 || b.height <= 0) return
+        if (w != matrixW || h != matrixH) {
+            matrixW = w; matrixH = h
+            val bw = b.width.toFloat(); val bh = b.height.toFloat()
+            val scale = maxOf(w / bw, h / bh)
+            cropMatrix.setScale(scale, scale)
+            cropMatrix.postTranslate((w - bw * scale) * 0.5f, (h - bh * scale) * 0.5f)
+            s.setLocalMatrix(cropMatrix)
+            bounds.set(0f, 0f, w.toFloat(), h.toFloat())
+        }
+        if (oval) canvas.drawOval(bounds, paint) else canvas.drawRoundRect(bounds, cornerRadius, cornerRadius, paint)
     }
 }

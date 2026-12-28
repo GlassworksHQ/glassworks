@@ -608,7 +608,6 @@ class WebIslandCardView(
         addView(note, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (loading?.interceptTouch(ev) == true) return true
         if (!fillViewport) {
@@ -926,7 +925,7 @@ class WebIslandCardView(
 
     override fun requestFrame(id: Int, height: Int, frames: Int): Int {
         val msg = JSONObject().put("type", "frame").put("id", id).put("height", height).put("frames", frames)
-        return synchronized(seedLock) { if (senders.isEmpty()) 0 else { senders.forEach { it(msg) }; bridgeEpoch } }
+        return synchronized(seedLock) { if (senders.isEmpty()) 0 else { sendPlace(); senders.forEach { it(msg) }; bridgeEpoch } }
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {

@@ -87,7 +87,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toHaveLength(69);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
-    expect(published.nativeHacsTypes).toHaveLength(33);
+    expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -169,7 +169,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string; templates?: unknown };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown; nativePopUp?: string };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -183,6 +183,7 @@ describe("the strict compat rule, case for case with the engine", () => {
     const [route, reason] = routeOf(input);
     expect(route, `${c.what}: ${reason}`).toBe(c.route);
     if (c.reason !== undefined) expect(reason, c.what).toBe(c.reason);
+    if (c.nativePopUp) expect(auditDashboard(JSON.stringify(input)).warnings, c.what).toEqual([]);
   };
 
   it("routes every card case as the engine does", () => {
@@ -1482,6 +1483,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       "font-weight",
     );
     island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
+
+  it("sends Horizon Card --hc-* card_mod overrides and null defaults to the island", () => {
+    native({ type: "custom:horizon-card" });
+    native({ type: "custom:horizon-card", language: "sv" });
+    native({ type: "custom:horizon-card", language: null });
+    island({ type: "custom:horizon-card", moon: null }, "`moon`");
+    island({ type: "custom:horizon-card", now: null }, "`now`");
+    island({ type: "custom:horizon-card", title: null }, "`title`");
+    island({ type: "custom:horizon-card", time_zone: null }, "`time_zone`");
+    island(
+      { type: "custom:horizon-card", card_mod: { style: "ha-card { --hc-card-padding: 0; --hc-day-color: red; }" } },
+      "--hc-card-padding",
+    );
   });
 
   it("matches CSS var() case-insensitively and ignores strings, comments, and url() payloads", () => {

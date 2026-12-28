@@ -77,7 +77,11 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         if (steppers?.visibility != v) steppers?.visibility = v
     }
 
-    private val dialFrame = FrameLayout(ctx.context)
+    private val dialFrame = FrameLayout(ctx.context).apply {
+        // Let the dial's radial glow fill .container's 8 dp padding; col clips cleanly at dialFrame's edges.
+        clipChildren = false
+        clipToPadding = false
+    }
 
     /** The title's gravity now: centered, or from the start while the name overflows ([measureCard]). */
     private var shownTitleGravity = Gravity.CENTER
@@ -296,6 +300,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 // hui-thermostat-card and hui-humidifier-card: hui-warning instead of the card while the entity doesn't exist.
                 // Its features go with it (told there's no entity): they come back on what HA has then.
                 if (showEntityNotFound(eid, s)) {
+                    dial.clearControl()
                     featureBinders.forEach { it(null) }
                     return@observe
                 }

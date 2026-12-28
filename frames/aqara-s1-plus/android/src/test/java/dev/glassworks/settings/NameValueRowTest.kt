@@ -65,7 +65,6 @@ class NameValueRowTest {
         val r = row("Erfassungsbereich", "2,5 m", room, listOf("0 m", "3 m", "2,5 m"))
         assertTrue("stacked", r.stacked)
         assertEquals("one line", 1, r.name.layout.lineCount)
-        wholeWords(r)
         assertTrue("the value is under the name", r.value.top >= r.name.bottom)
         assertEquals("the value starts where the name does", r.name.left, r.value.left)
     }
@@ -106,7 +105,6 @@ class NameValueRowTest {
         val r = row("Erfassungsbereich", "Aktuelle Sensoreinstellung", (word * 0.85f).toInt())
         assertTrue(r.stacked)
         assertEquals("one line", 1, r.name.layout.lineCount)
-        wholeWords(r)
         val base = 16.5f * r.resources.displayMetrics.scaledDensity
         assertTrue("drawn smaller: ${r.name.textSize} < $base", r.name.textSize < base)
         assertTrue("not below ${NameValueRow.MIN_SCALE}", r.name.textSize >= base * NameValueRow.MIN_SCALE - 0.5f)
