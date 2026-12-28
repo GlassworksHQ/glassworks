@@ -641,6 +641,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         activeRowsCss = fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)
         doneRowsCss = fill(completedBox, done)
+        rows.releaseRemovedRows()
         // A row that was kept says when it's due as of then.
         if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {

@@ -278,19 +278,19 @@ internal fun VitroCardContext.descriptionStyle(node: MdNode, size: Float, line: 
 internal val TextView.hasInlineImages: Boolean get() = tag == MarkdownRenderer.IMAGE_TAG
 
 /** Replace the cached image markers with view-owned spans, keeping links and list markers around them. */
-internal fun TextView.bindTodoImages(ctx: VitroCardContext, body: CharSequence, line: Float, above: Float): Boolean {
+internal fun TextView.bindTodoImages(
+    ctx: VitroCardContext, body: CharSequence, line: Float, above: Float, rendererForRow: () -> MarkdownRenderer,
+): Boolean {
     if (body !is Spanned) return false
     val nodes = body.getSpans(0, body.length, MdNode::class.java)
     if (nodes.isEmpty()) return false
-    val renderer = MarkdownRenderer(ctx)
+    val renderer = rendererForRow()
     val text = SpannableStringBuilder(body)
-    val spoken = SpannableStringBuilder(body)
     val runs = ArrayList<CssLineBoxSpan.Run>()
     val images = ArrayList<MdImageSpan>()
     for (node in nodes.sortedBy { body.getSpanStart(it) }) {
         val start = text.getSpanStart(node)
         text.removeSpan(node)
-        spoken.replace(spoken.getSpanStart(node), spoken.getSpanEnd(node), node.attrs["alt"].orEmpty())
         ctx.descriptionStyle(node, textSize, line)
         val image = renderer.imageSpan(node, start, runs, 1f)
         if (image == null) text.replace(start, start + 1, node.attrs["alt"].orEmpty())
@@ -303,8 +303,6 @@ internal fun TextView.bindTodoImages(ctx: VitroCardContext, body: CharSequence, 
     text.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     this.text = text
     renderer.attachImages(this, images)
-    // A picture can be the whole description. Announce its alt text in place of the object marker.
-    contentDescription = MdCheckboxSpan.describe(spoken) ?: spoken.toString()
     return true
 }
 

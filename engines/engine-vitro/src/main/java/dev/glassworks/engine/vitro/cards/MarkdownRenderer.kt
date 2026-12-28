@@ -727,8 +727,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             prev.parentStyle = parentStyle
             return
         }
-        sizedPictures.forEach { it.clear() }
-        sizedPictures.clear()
+        clearPictures()
         into.removeAllViews()
         into.orientation = LinearLayout.VERTICAL
         into.clipChildren = false
@@ -755,6 +754,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     private var last: Rendered? = null
     private var recording: MutableList<RunRecord>? = null
     private val sizedPictures = ArrayList<SizedPicture>()
+
+    internal fun clearPictures() {
+        sizedPictures.forEach { it.clear() }
+        sizedPictures.clear()
+    }
 
     /**
      * Puts the new text of [root] into the views of [prev] when [root] differs from the last render only in the
@@ -1137,7 +1141,15 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     }
 
     internal fun attachImages(tv: TextView, images: List<MdImageSpan>) {
-        if (images.isNotEmpty()) tv.tag = IMAGE_TAG
+        if (images.isEmpty()) return
+        tv.tag = IMAGE_TAG
+        // Read the same words, checkbox states and picture labels in a card, a table cell or a to-do row.
+        val spoken = SpannableStringBuilder(tv.text)
+        for (image in images.asReversed()) {
+            val at = spoken.getSpanStart(image)
+            if (at >= 0) spoken.replace(at, spoken.getSpanEnd(image), if (image.hidden) "" else image.alt)
+        }
+        tv.contentDescription = MdCheckboxSpan.describe(spoken) ?: spoken.toString()
         if (images.any { it.natural }) {
             // A natural-size picture follows the text's width: capped when the text gets narrower (or first gets a
             // width after the picture decoded), and back to its own size when there's room again.
@@ -1189,7 +1201,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val wpx = if (natural) 0 else (w!! * dp).roundToInt().coerceAtLeast(1)
         val hpx = if (natural) 0 else (h!! * dp).roundToInt().coerceAtLeast(1)
         val top = s.verticalAlign == "top"
-        val span = MdImageSpan(src, wpx, hpx, s.borderRadius * dp, top, picture, ctx.context)
+        val span = MdImageSpan(src, wpx, hpx, s.borderRadius * dp, top, picture, ctx.context, n.attrs["alt"].orEmpty())
         span.hidden = s.hidden
         // The inline ancestors' opacity reaches the picture, as it reaches the text around it.
         span.opacity = alphaMul * s.opacity
