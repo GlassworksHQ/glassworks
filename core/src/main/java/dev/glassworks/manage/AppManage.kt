@@ -278,8 +278,16 @@ open class AppManage(
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
             val panes = model.sections.filter { it.id in model.panes }
             val dm = app.resources.displayMetrics
-            val display = if (dm.widthPixels > 0 && dm.heightPixels > 0) {
-                PanelDisplay(dm.widthPixels, dm.heightPixels, dm.density, dm.densityDpi)
+            val real = android.graphics.Point().also { pt ->
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    app.getSystemService(android.view.WindowManager::class.java)?.defaultDisplay?.getRealSize(pt)
+                }
+            }
+            val widthPx = if (real.x > 0 && real.y > 0) real.x else dm.widthPixels
+            val heightPx = if (real.x > 0 && real.y > 0) real.y else dm.heightPixels
+            val display = if (widthPx > 0 && heightPx > 0) {
+                PanelDisplay(widthPx, heightPx, dm.density, dm.densityDpi)
             } else {
                 null
             }

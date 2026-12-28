@@ -68,6 +68,14 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
 }
 
+// The commit SHA resource baked into `:glassworks-core` changes on every commit; exclude it from runtime classpath
+// normalization so unit test caches stay warm across commits in every module depending on `:glassworks-core`.
+normalization {
+    runtimeClasspath {
+        ignore("dev/glassworks/build-commit.txt")
+    }
+}
+
 // These panes use only their test classpath, Android resources and local fixtures. Keep new modules
 // conservative until reviewed. TheUnitTestsRepoInputs checks for new uses of the shared repo readers.
 val selfContainedPanes = setOf(

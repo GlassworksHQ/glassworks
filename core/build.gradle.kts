@@ -84,14 +84,55 @@ abstract class BuildCommitResource : DefaultTask() {
 val gitCommitHex = Regex("^[0-9a-f]{7,40}$")
 fun normalizeGitCommit(raw: String?): String = raw?.trim()?.lowercase()?.takeIf(gitCommitHex::matches).orEmpty()
 
+/** Reads the checked-out Git HEAD commit directly from `.git` (handling worktrees and packed-refs, no `git` binary needed). */
+abstract class GitHeadValueSource : org.gradle.api.provider.ValueSource<String, GitHeadValueSource.Params> {
+    interface Params : org.gradle.api.provider.ValueSourceParameters {
+        val repoDir: DirectoryProperty
+    }
+
+    override fun obtain(): String {
+        val root = parameters.repoDir.get().asFile
+        val dotGit = File(root, ".git")
+        val gitDir = when {
+            dotGit.isDirectory -> dotGit
+            dotGit.isFile -> {
+                val line = runCatching { dotGit.readText().trim() }.getOrNull().orEmpty()
+                if (!line.startsWith("gitdir:")) return ""
+                val target = line.removePrefix("gitdir:").trim()
+                File(target).let { if (it.isAbsolute) it else File(root, target) }
+            }
+            else -> return ""
+        }
+        val head = runCatching { File(gitDir, "HEAD").readText().trim() }.getOrNull().orEmpty()
+        if (!head.startsWith("ref:")) return head
+        val ref = head.removePrefix("ref:").trim()
+        val commonDir = runCatching { File(gitDir, "commondir").readText().trim() }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { rel -> File(rel).let { if (it.isAbsolute) it else File(gitDir, rel) } }
+            ?: gitDir
+        for (dir in listOf(gitDir, commonDir)) {
+            val loose = File(dir, ref)
+            if (loose.isFile) return runCatching { loose.readText().trim() }.getOrNull().orEmpty()
+        }
+        val packed = File(commonDir, "packed-refs")
+        if (packed.isFile) {
+            runCatching { packed.readLines() }.getOrNull().orEmpty().forEach { line ->
+                if (!line.startsWith("#") && !line.startsWith("^")) {
+                    val parts = line.trim().split(Regex("\\s+"), limit = 2)
+                    if (parts.size == 2 && parts[1] == ref) return parts[0]
+                }
+            }
+        }
+        return ""
+    }
+}
+
 val resolvedGitCommit: Provider<String> = providers.gradleProperty("glassworks.gitCommit")
     .map(::normalizeGitCommit)
     .orElse(
-        providers.exec {
-            commandLine("git", "rev-parse", "HEAD")
-            workingDir = rootProject.projectDir
-            isIgnoreExitValue = true
-        }.standardOutput.asText.map(::normalizeGitCommit).zip(
+        providers.of(GitHeadValueSource::class.java) {
+            parameters.repoDir.set(rootProject.layout.projectDirectory)
+        }.map(::normalizeGitCommit).zip(
             providers.environmentVariable("GITHUB_SHA")
                 .orElse(providers.environmentVariable("S1_TEST_BUILD"))
                 .orElse("")
