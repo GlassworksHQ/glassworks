@@ -2263,7 +2263,7 @@ class HomesSignInTest {
             }
             val auth = PageAuth(prefs, Around()).apply { if (prefs.pocket) pageOpened() }
             val messages = PageMessages(app, prefs, auth, Around())
-            val stranger = Port("http://192.0.2.66/")
+            val stranger = Port("http://192.0.2.66/history?authSig=EXAMPLE#view")
             auth.accessToken(stranger.url, topLevel = true, force = false) {}
             messages.onMessage(JSONObject().put("type", "dashboards").put("json", "[]"), stranger)
             messages.onMessage(JSONObject().put("type", "haTheme").put("dark", true), stranger)
@@ -2282,8 +2282,8 @@ class HomesSignInTest {
             "Signed in for ${x.base}",
             "Fetched 0 Lovelace dashboard(s) from ${x.base}",
             "getExternalAuth from http://192.0.2.66 refused (not the signed-in Home Assistant)",
-            "dashboard list from http://192.0.2.66/ ignored (not the Home Assistant in use)",
-            "theme from http://192.0.2.66/ ignored (not the Home Assistant in use)",
+            "dashboard list from http://192.0.2.66 ignored (not the Home Assistant in use)",
+            "theme from http://192.0.2.66 ignored (not the Home Assistant in use)",
         ), log())
         app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
     }

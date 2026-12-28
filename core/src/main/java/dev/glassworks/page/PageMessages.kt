@@ -15,6 +15,7 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.PagePort
 import dev.glassworks.theme.Themes
 import dev.glassworks.web.HaPageStorage
+import dev.glassworks.web.LocalName
 import org.json.JSONObject
 
 /**
@@ -106,7 +107,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
     }
 
     /** For the log: which page said it, but on a phone no address. */
-    private fun from(sender: PagePort) = if (prefs.pocket) "" else " from ${sender.url}"
+    private fun from(sender: PagePort) = if (prefs.pocket) "" else " from ${sender.url?.let(LocalName::forLog) ?: "no page"}"
 
     /**
      * `{type: "dashboards", json: "[{url_path,title}]"}` from the HA frontend (content.js, the page's
