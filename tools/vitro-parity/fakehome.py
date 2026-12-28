@@ -339,6 +339,19 @@ def panels():
     if fixture().get("energy_prefs") is not None:
         out["energy"] = {"component_name": "energy", "icon": "mdi:lightning-bolt", "title": "energy", "config": None,
                          "url_path": "energy", "require_admin": False, "config_panel_domain": None}
+    extra_panels = {
+        "light": {"component_name": "light", "icon": "mdi:lamps", "title": "light", "config": None,
+                  "url_path": "light", "require_admin": False, "config_panel_domain": None},
+        "climate": {"component_name": "climate", "icon": "mdi:home-thermometer", "title": "climate", "config": None,
+                    "url_path": "climate", "require_admin": False, "config_panel_domain": None},
+        "maintenance": {"component_name": "maintenance", "icon": "mdi:wrench", "title": "maintenance", "config": None,
+                        "url_path": "maintenance", "require_admin": False, "config_panel_domain": None},
+        "security": {"component_name": "security", "icon": "mdi:security", "title": "security", "config": None,
+                     "url_path": "security", "require_admin": False, "config_panel_domain": None},
+    }
+    for name in fixture().get("panels") or ():
+        if name in extra_panels:
+            out[name] = dict(extra_panels[name])
     return out
 
 
