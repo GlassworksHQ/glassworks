@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.device.HomeAssistantLink
@@ -71,7 +72,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 urgentFromAnother = { id -> overlays.urgentShowing(id) },
                 urgentShowing = { overlays.urgentShowing() },
                 fullScreenShowing = { fullScreens.showing },
-                cardAt = { x, y -> overlays.cardAt(x, y) },
+                cardAt = { x, y -> overlays.cardAt(x, y) || overlays.guards(x, y) },
             ).also { panel = it }
         }
     }
@@ -164,6 +165,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         )
     }
 
+    override fun keepClear(column: RectF?, dock: RectF?, live: RectF?) = overlays.keepClear(column, dock, live)
+
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
 
@@ -192,6 +195,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         init {
             elevation = 8f * resources.displayMetrics.density
             root.addView(this, LayoutParams(-1, -1))
+            overlays.input = runtime.frame.input
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
             }, { runtime.screen.wake("shard") }, { hideMenu(); shardPanel.cameInFront() })
@@ -206,6 +210,13 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 }
                 cover()
             }
+        }
+
+        private var guarded = false
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) guarded = overlays.guards(event.x, event.y)
+            return guarded || super.dispatchTouchEvent(event)
         }
 
         override val screensaverShowing: Boolean get() = display?.showing == true

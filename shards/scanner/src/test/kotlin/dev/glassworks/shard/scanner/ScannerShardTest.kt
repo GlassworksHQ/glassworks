@@ -100,6 +100,65 @@ class ScannerShardTest {
         assertNull(shard.code())
     }
 
+    @Test fun `hiding drops even a queued code and showing resumes the same scan`() = panel.runShard(ScannerShard()) { shard ->
+        shard.scan()
+        until("looking") { panel.camera.analyzer != null }
+        val card = panel.overlays.current!!
+        val view = card.view as ScanView
+        val old = panel.camera.analyzer!!
+        panel.cameraFrame(shard, frame("queued", BarcodeFormat.QR_CODE))
+        view.onVisibilityAggregated(false)
+        until("released") { !panel.camera.isHeld }
+        assertTrue(panel.sentEvents.isEmpty())
+        assertNull(shard.code())
+        view.onVisibilityAggregated(true)
+        view.onVisibilityAggregated(true)
+        until("looking again") { panel.camera.analyzer != null }
+        assertEquals(2, panel.camera.takes)
+        assertEquals(1, panel.overlays.shown.size)
+        assertEquals(60_000L, card.options.timeoutMs)
+        old.analyze(frame("late", BarcodeFormat.QR_CODE))
+        idle()
+        assertTrue(panel.sentEvents.isEmpty())
+        panel.cameraFrame(shard, frame("visible", BarcodeFormat.QR_CODE))
+        until("read") { panel.sentEvents.isNotEmpty() }
+        assertEquals("visible", shard.code())
+        assertEquals(listOf("shard_scanner_scanned" to "qr"), panel.sentEvents)
+        until("off") { !panel.camera.isHeld }
+    }
+
+    @Test fun `a scan that ends while hidden never reopens the camera`() = panel.runShard(ScannerShard()) { shard ->
+        shard.scan()
+        until("looking") { panel.camera.analyzer != null }
+        val card = panel.overlays.current!!
+        val view = card.view as ScanView
+        view.onVisibilityAggregated(false)
+        until("released") { !panel.camera.isHeld }
+        card.dismiss()
+        view.onVisibilityAggregated(true)
+        idle()
+        assertNull(view.onVisibility)
+        assertEquals(1, panel.camera.takes)
+        assertEquals(listOf("shard_scanner_scanned" to "nothing"), panel.sentEvents)
+        assertNull(shard.code())
+    }
+
+    @Test fun `stopping a hidden scan abandons it silently`() {
+        val shard = ScannerShard()
+        lateinit var view: ScanView
+        panel.runShard(shard) {
+            shard.scan()
+            until("looking") { panel.camera.analyzer != null }
+            view = panel.overlays.current!!.view as ScanView
+            view.onVisibilityAggregated(false)
+        }
+        view.onVisibilityAggregated(true)
+        idle()
+        assertTrue(panel.sentEvents.isEmpty())
+        assertEquals(1, panel.camera.takes)
+        assertTrue(!panel.camera.isHeld)
+    }
+
     @Test fun `without a camera the card says why, and a second press opens no second card`() = panel.runShard(ScannerShard()) { shard ->
         panel.claimHeld(shard, Claim.Kind.CAMERA, true)
         shard.scan()
