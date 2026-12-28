@@ -642,4 +642,55 @@ class VitroDumpTest {
             dev.glassworks.engine.vitro.data.HaLocale.set(prev, notify = false)
         }
     }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun vitroDumpReportsVerticalCutAmountAndClipsAndCoversEnergyStyleOverlays() {
+        // #4675 + #4767: a vertically clipped one-line TextView emits cut/cutTop; windowClip drops off-screen texts;
+        // overlayHost/overlayRect drops texts centered behind it and marks top-straddling lines as cutBottom.
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val root = android.widget.FrameLayout(activity.get()).apply { clipChildren = true }
+            val scroller = android.widget.FrameLayout(activity.get()).apply { clipChildren = true }
+            val clipped = android.widget.TextView(activity.get()).apply {
+                text = "7"
+                textSize = 20f
+                includeFontPadding = false
+            }
+            val offScreen = android.widget.TextView(activity.get()).apply {
+                text = "Below"
+                textSize = 14f
+            }
+            val behind = android.widget.TextView(activity.get()).apply {
+                text = "Grid export"
+                textSize = 14f
+            }
+            val footer = android.widget.FrameLayout(activity.get())
+            val footerLabel = android.widget.TextView(activity.get()).apply {
+                text = "Today"
+                textSize = 14f
+            }
+            footer.addView(footerLabel)
+            scroller.addView(clipped, android.widget.FrameLayout.LayoutParams(100, 40).apply { topMargin = -8 })
+            root.addView(scroller, android.widget.FrameLayout.LayoutParams(200, 100).apply { topMargin = 20 })
+            root.addView(behind, android.widget.FrameLayout.LayoutParams(200, 30).apply { topMargin = 140 })
+            root.addView(footer, android.widget.FrameLayout.LayoutParams(200, 60).apply { topMargin = 130 })
+            root.addView(offScreen, android.widget.FrameLayout.LayoutParams(200, 30).apply { topMargin = 260 })
+            activity.get().setContentView(root)
+            root.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY))
+            root.layout(0, 0, 300, 300)
+            val at = IntArray(2).also(root::getLocationOnScreen)
+            val fa = IntArray(2).also(footer::getLocationOnScreen)
+            val footerRect = android.graphics.Rect(fa[0], fa[1], fa[0] + footer.width, fa[1] + footer.height)
+            val viewport = android.graphics.Rect(at[0], at[1], at[0] + 300, at[1] + 220)
+            val texts = org.json.JSONArray()
+            val described = org.json.JSONArray()
+            VitroDump.appendTextsAndDescribed(root, 0, 1.5f, texts, described, footer, footerRect, windowClip = viewport)
+            val list = (0 until texts.length()).map { texts.getJSONObject(it) }
+            assertEquals(listOf("7", "Today"), list.map { it.getString("visible") })
+            val seven = list.first()
+            assertTrue("expected cut=true on $seven", seven.optBoolean("cut"))
+            assertTrue("expected positive cutTop on $seven", seven.optInt("cutTop", 0) >= 6)
+        }
+    }
 }

@@ -10,22 +10,40 @@ import org.json.JSONObject
 /** Convert the two device dumps to screen pixels before comparing the text and chrome. */
 internal object DeviceTextRuns {
     /** One side's text run, in screen px. */
-    fun read(dump: JSONObject, slot: Int, regions: List<ParityGates.ChromeRegion>, toPx: (JSONObject) -> IntArray?): List<ParityGates.Run> {
-        val picker = regions.firstOrNull { it.name == "sheet" || it.name == "popover" }?.box
+    fun read(
+        dump: JSONObject,
+        slot: Int,
+        regions: List<ParityGates.ChromeRegion>,
+        toPx: (JSONObject) -> IntArray?,
+    ): List<ParityGates.Run> = read(dump, slot, regions, null, toPx)
+
+    /** One side's text run, in screen px, dropping runs completely above or below [screenHeight] when given (#4767). */
+    fun read(
+        dump: JSONObject,
+        slot: Int,
+        regions: List<ParityGates.ChromeRegion>,
+        screenHeight: Int?,
+        toPx: (JSONObject) -> IntArray?,
+    ): List<ParityGates.Run> {
+        val cover = regions.firstOrNull { it.name == "sheet" || it.name == "popover" || it.name == "view-footer" }?.box
+        val scale = if (dump.optBoolean("px")) 1.0 else dump.optDouble("dpr", 1.0)
         val out = ArrayList<ParityGates.Run>()
         val a = dump.optJSONArray("texts") ?: return out
         for (i in 0 until a.length()) {
             val t = a.getJSONObject(i)
             if (t.optInt("slot", -1) != slot) continue
             val box = t.optJSONObject("box")?.let(toPx)
+            // Never keep text completely above or below the captured picture (#4767).
+            if (screenHeight != null && box != null && (box[1] + box[3] <= 0 || box[1] >= screenHeight)) continue
             val weigh = t.optJSONObject("weighBox")?.let(toPx)
-            val crop = uncovered(picker, weigh ?: box) ?: weigh
+            val crop = uncovered(cover, weigh ?: box) ?: weigh
             out += ParityGates.Run(
                 visible = t.optString("visible"), text = t.optString("text"), lines = t.optInt("lines", 1),
                 box = box, size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
                 color = textColor(t.optString("color")), weighBox = crop,
                 inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
                 faded = t.optBoolean("faded"), shared = SharedEdge.of(dump, i, crop ?: box), cut = t.optBoolean("cut"),
+                cutTop = t.optDouble("cutTop", 0.0) * scale, cutBottom = t.optDouble("cutBottom", 0.0) * scale,
             )
         }
         return out

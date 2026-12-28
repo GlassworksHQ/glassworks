@@ -130,6 +130,23 @@ class EdgeCharsTest {
         assertEquals(1, problems(run("Kitchen Pend", 13, 87, "Kitchen Pen", "Kitchen Pend")).size)
     }
 
+    /** #4206 / #4401: "Energy" clipped on the left edge of an RTL card ("rgy" vs "ergy"), right edge within 1 px. */
+    @Test
+    fun aLeftClippedEnglishHeaderOnAnRtlCardIsHeldAtItsRight() {
+        fun run(visible: String, x: Int, w: Int, inner: String? = null, outer: String? = null) =
+            ParityGates.Run(visible, "Energy", 1, intArrayOf(x, 0, w, 20), 12.0, 400, inner = inner, outer = outer)
+        val at = intArrayOf(0, 0)
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) =
+            ParityGates.matchTexts(listOf(web), listOf(vitro), webAt = at, vitroAt = at).flatMap { it.problems }
+        val web = run("rgy", 4, 21) // right edge = 25
+        val vitro = run("ergy", -4, 29, inner = "rgy", outer = "ergy") // right edge = 25
+        assertEquals(emptyList<String>(), problems(web, vitro))
+        assertEquals(emptyList<String>(), problems(vitro, web))
+        // Right edge 4 px off still fails, and neither side marking the edge still fails.
+        assertEquals(1, problems(web, run("ergy", 0, 29, inner = "rgy", outer = "ergy")).size)
+        assertEquals(1, problems(web, run("ergy", -4, 29)).size)
+    }
+
     @Test
     fun aCharOnePxInsideStillFails() {
         val web = read(middles(111.024f))
