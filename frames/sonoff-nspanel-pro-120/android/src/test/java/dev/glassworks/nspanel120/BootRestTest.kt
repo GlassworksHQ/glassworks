@@ -4,11 +4,15 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Build
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.nspanel_pro_120.R
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.testing.RepoFiles
+import java.io.File
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,5 +103,92 @@ class BootRestTest {
         overlay.show(longHost)
         overlay.fadedOut(longHost)
         assertTrue(line().layout.getEllipsisCount(0) > 0)
+    }
+
+    /**
+     * #2664: after the boot frame fades out (BOOT_END_MS), the live "Glassworks" wordmark must match the
+     * launch image's baked Inter 200 (opsz 14) wordmark on Android 8.1 (sdk 27) as well as Android 14 (sdk 34).
+     */
+    @Test
+    @Config(sdk = [27, 34])
+    fun wordmarkPixelsMatchLaunchImageAfterFade() {
+        val launch = screen()
+        app.getDrawable(R.drawable.launch_backdrop)!!.apply {
+            setBounds(0, 0, 750, 1334)
+            draw(Canvas(launch))
+        }
+        val t0 = System.nanoTime()
+        overlay.show(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local"))
+        overlay.previewBoot(LoadingOverlay.BOOT_END_MS)
+        layout()
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+        val live = screen()
+        overlay.draw(Canvas(live))
+        val word = (0 until overlay.childCount).map { overlay.getChildAt(it) }.filterIsInstance<TextView>()
+            .single { it.text == LoadingOverlay.WORDMARK }
+        assertEquals(69f, word.textSize, 0f)
+
+        val bgR = 0x0A; val bgG = 0x0B; val bgB = 0x0F
+        fun isInk(p: Int): Boolean =
+            abs(Color.red(p) - bgR) > 16 || abs(Color.green(p) - bgG) > 16 || abs(Color.blue(p) - bgB) > 16
+
+        fun inkBounds(b: Bitmap): IntArray {
+            var minX = 750; var maxX = -1; var minY = 1334; var maxY = -1; var count = 0
+            for (y in word.top until word.bottom) for (x in 0 until 750) {
+                if (isInk(b.getPixel(x, y))) {
+                    count++
+                    if (x < minX) minX = x; if (x > maxX) maxX = x
+                    if (y < minY) minY = y; if (y > maxY) maxY = y
+                }
+            }
+            return intArrayOf(minX, maxX, minY, maxY, count)
+        }
+
+        val lb = inkBounds(launch)
+        val ab = inkBounds(live)
+        val launchW = lb[1] - lb[0] + 1
+        val liveW = ab[1] - ab[0] + 1
+        val launchH = lb[3] - lb[2] + 1
+        val liveH = ab[3] - ab[2] + 1
+
+        val uMinX = minOf(lb[0], ab[0]); val uMaxX = maxOf(lb[1], ab[1])
+        val uMinY = minOf(lb[2], ab[2]); val uMaxY = maxOf(lb[3], ab[3])
+        var totalDiff = 0L; var unionPixels = 0; var diffOver32 = 0; var diffOver64 = 0; var maxDiff = 0
+        for (y in uMinY..uMaxY) for (x in uMinX..uMaxX) {
+            val p = launch.getPixel(x, y); val q = live.getPixel(x, y)
+            val d = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+            totalDiff += d; unionPixels++
+            if (d > 32) diffOver32++
+            if (d > 64) diffOver64++
+            if (d > maxDiff) maxDiff = d
+        }
+        val meanDiff = totalDiff.toDouble() / unionPixels.coerceAtLeast(1)
+        val diffRatio32 = diffOver32.toDouble() / unionPixels.coerceAtLeast(1)
+        System.err.println(
+            "WORDMARK_METRICS sdk=${Build.VERSION.SDK_INT} setupMs=${"%.2f".format(elapsedMs)} " +
+                "launch=${lb[0]}..${lb[1]}x${lb[2]}..${lb[3]}(${launchW}x${launchH},ink=${lb[4]}) " +
+                "live=${ab[0]}..${ab[1]}x${ab[2]}..${ab[3]}(${liveW}x${liveH},ink=${ab[4]}) " +
+                "meanDiff=${"%.2f".format(meanDiff)} diffOver32=$diffOver32/$unionPixels(${"%.1f".format(diffRatio32 * 100)}%) " +
+                "diffOver64=$diffOver64 maxDiff=$maxDiff",
+        )
+        System.getProperty("s1.mockupDir")?.let { dir ->
+            val out = File(dir).apply { mkdirs() }
+            File(out, "nspanel120-sdk${Build.VERSION.SDK_INT}-launch.png").outputStream().use { launch.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(out, "nspanel120-sdk${Build.VERSION.SDK_INT}-live.png").outputStream().use { live.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val cropW = 420; val cropX = (750 - cropW) / 2; val cropH = word.height
+            val pair = Bitmap.createBitmap(cropW, cropH * 2 + 2, Bitmap.Config.ARGB_8888)
+            val c = Canvas(pair)
+            c.drawColor(0xFF222630.toInt())
+            c.drawBitmap(Bitmap.createBitmap(launch, cropX, word.top, cropW, cropH), 0f, 0f, null)
+            c.drawBitmap(Bitmap.createBitmap(live, cropX, word.top, cropW, cropH), 0f, (cropH + 2).toFloat(), null)
+            File(out, "nspanel120-sdk${Build.VERSION.SDK_INT}-wordmark-pair.png").outputStream().use { pair.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        // Real Inter 200 (opsz 14) rendered by Skia vs Pillow/FreeType baked PNG:
+        // geometry matches within 3 px horizontally and 2 px vertically, and mean pixel diff across the wordmark box stays low.
+        assertTrue("wordmark width sdk=${Build.VERSION.SDK_INT}: launch=$launchW live=$liveW", abs(liveW - launchW) <= 3)
+        assertTrue("wordmark height sdk=${Build.VERSION.SDK_INT}: launch=$launchH live=$liveH", abs(liveH - launchH) <= 2)
+        assertTrue("wordmark y sdk=${Build.VERSION.SDK_INT}: launch=${lb[2]}..${lb[3]} live=${ab[2]}..${ab[3]}", abs(ab[2] - lb[2]) <= 2 && abs(ab[3] - lb[3]) <= 2)
+        assertTrue("wordmark pixels sdk=${Build.VERSION.SDK_INT}: meanDiff=$meanDiff diffOver32=$diffOver32/$unionPixels", meanDiff <= 15.0)
     }
 }
