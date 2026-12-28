@@ -47,7 +47,7 @@ internal object MoreInfoMediaPresenter : MoreInfoPresenter {
 }
 
 private class MediaDialog(private val host: MoreInfoHost, private val id: String) :
-    LinearLayout(host.ctx.context), MoreInfoBinding {
+    LinearLayout(host.ctx.context), LateStateBinding {
     private val ctx = host.ctx
     private val theme = ctx.theme
     private val gap = ctx.px(24f)

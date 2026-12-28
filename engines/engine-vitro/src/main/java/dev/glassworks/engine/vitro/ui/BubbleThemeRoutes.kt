@@ -98,7 +98,7 @@ internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles =
 private fun paintsPopUpButton(theme: ResolvedTheme): Boolean =
     listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color", "secondary-background-color")
         .firstNotNullOfOrNull { n -> theme.vars[n]?.trim()?.takeIf { it.isNotEmpty() } }
-        ?.let { "gradient(" in it || it.startsWith("url(") } == true
+        ?.let { it.contains("gradient(", ignoreCase = true) || it.startsWith("url(", ignoreCase = true) } == true
 
 /** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, or a background or border of its parts, that Vitro doesn't draw. */
 internal fun bubblePopUpReason(theme: ResolvedTheme): String? =
