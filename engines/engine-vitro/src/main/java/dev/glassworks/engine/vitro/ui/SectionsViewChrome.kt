@@ -97,8 +97,14 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     }
     val contentPinsFrom = pins?.size ?: 0
     var frame: SectionsViewLayout? = null
-    val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
-        onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
+    var reflowGrid: ((nextMaxColumns: Int, nextColGapPx: Int) -> Boolean)? = null
+    val content = buildSectionsLayout(
+        view, ctx, widthDp,
+        sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
+        onColumns = { total -> frame?.columnCount = total },
+        extraSteps = sideSteps,
+        onReflowReady = { reflowGrid = it },
+    )
     val footer = buildViewFooter(view, ctx)
     // HA's Energy panel sets the maximum to 100% of the space available at each measure.
     val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
@@ -124,22 +130,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back, and its tab shows or goes.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true); built.sidebarShownChanged() }
-    // HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its sidebar's place
-    // and its `view_columns` conditions with it. The view fills the window after the dock. When a layout
-    // finds that the space now fits a different column count than this tree was built for, the view is
-    // built again (#1646): rare, and it keeps all of them, and every other reader of the count, agreeing. The build and
-    // this check read the same width, so a rebuild settles at once. Asked once per tree, posted; a layout pass at the
-    // same count does nothing.
-    var asked = false
-    built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        if (asked) return@addOnLayoutChangeListener
-        val w = sectionsWidthDp()
-        val viewportNow = this@buildSectionsView.viewport.widthDp
-        val headerChanged = view.header.layout == "responsive" && (viewport >= 768) != (viewportNow >= 768)
-        if (w <= 0 || (!headerChanged && sectionsMaxColumns(view, ctx, w) == maxColumns)) return@addOnLayoutChangeListener
-        asked = true
-        post { if (built.isAttachedToWindow) rebuildForColumns(view.index) }
-    }
+    attachSectionsReflow(built, view, ctx, viewport, maxColumns, px(colGap), reflowGrid)
     return built
 }
 
@@ -224,7 +215,7 @@ internal fun VitroView.rebuildForColumns(index: Int) {
 }
 
 // Subtract physical pixels before rounding once, both at construction and on resize.
-private fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
+internal fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
 internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {
@@ -457,7 +448,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
  */
 internal class SectionsViewLayout(
     context: Context,
-    private val colGap: Int,
+    colGap: Int,
     private val rowGap: Int,
     private val columnMaxPx: Float?,
     val content: View,
@@ -549,8 +540,23 @@ internal class SectionsViewLayout(
             }
         }
 
+    /** Horizontal gap between columns, px; updated in place when crossing the narrow (600 dp) breakpoint. */
+    internal var colGap: Int = colGap
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
     /** `_maxColumns <= 1`: the sidebar goes under the sections. */
     var singleColumn = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
 
     init {
         // HA's `.wrapper` and `.container` clip nothing: a card spilling past its section paints over the view's

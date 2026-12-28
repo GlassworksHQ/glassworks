@@ -339,16 +339,17 @@ internal fun VitroView.buildSectionsLayout(
     sidebarShown: () -> Boolean = { false },
     onColumns: (Int) -> Unit = {},
     extraSteps: List<Pair<Int, CardStep>> = emptyList(),
+    onReflowReady: (((nextMaxColumns: Int, nextColGapPx: Int) -> Boolean) -> Unit)? = null,
 ): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val narrow = widthDp <= 600
     val colGap = if (narrow) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
     val rowGap = dim("ha-view-sections-row-gap", 24f)
-    val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
+    var maxColumns = sectionsMaxColumns(view, ctx, widthDp)
     // HA: `max(min(columns that fit, sections' span + the sidebar's), 1)`, the span of the sections that show.
-    fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
-    fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
+    fun totalFor(shownSpan: Long, limit: Int = maxColumns) = minOf(limit.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
+    fun columnsFor(shownSpan: Long, limit: Int = maxColumns) = totalFor(shownSpan, limit).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
     var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
     val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
@@ -404,6 +405,12 @@ internal fun VitroView.buildSectionsLayout(
     }
     applyColumns()
     grid.onChildVisibilityChanged = { applyColumns() }
+    onReflowReady?.invoke { nextMax, nextColGapPx ->
+        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0L else view.sections[i].columnSpan.toLong() }
+        val nextCols = columnsFor(shownSpan, nextMax)
+        if (view.sections.any { it.columnSpan.coerceIn(1, cols) != it.columnSpan.coerceIn(1, nextCols) }) return@invoke false
+        maxColumns = nextMax; grid.colGap = nextColGapPx; applyColumns(); true
+    }
     // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
     if (slices != null) settleHiddenSections(view, ctx, { columnsFor(it.toLong()) }, rowGap, sectionViews, slices, steps)
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
