@@ -258,19 +258,21 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     /** The badges in one row at most [room] px wide. */
     private fun row(room: Int): View {
         val gap = pillGap
-        val pills = badges.take(MAX_BADGES).map(::badge).toMutableList()
+        val pills = MutableList(minOf(MAX_BADGES, badges.size)) { badge(badges[it]) }
         val more = plus(badges.size)
-        for (v in pills + more) v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        fun width(k: Int) = pills.take(k).sumOf { it.measuredWidth } + gap * (k - 1) + if (badges.size > k) gap + more.measuredWidth else 0
-        var k = pills.size
-        while (k > 1 && width(k) > room) k--
-        if (k == 1) shrink(pills[0], width(1) - room)
-        // A badge that didn't fit isn't drawn: its clock doesn't step.
-        clocks.removeAll { (pill, _) -> pill in pills.drop(k) }
+        more.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        var width = 0
+        for (v in pills) {
+            v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            width += v.measuredWidth + gap
+        }
+        // Reserve the count only once some badges no longer fit.
+        fun rowWidth() = if (badges.size > pills.size) width + more.measuredWidth else width - gap
+        while (pills.size > 1 && rowWidth() > room) width -= pills.removeAt(pills.lastIndex).measuredWidth + gap
+        if (pills.size == 1) shrink(pills[0], rowWidth() - room)
         if (expandedActivity != null) {
             val index = badges.indexOfFirst { it.activity == expandedActivity }
-            if (index in 0 until k) anchor = pills[index] else {
-                clocks.removeAll { (v, _) -> v === pills[0] }
+            if (index in pills.indices) anchor = pills[index] else {
                 val selected = badge(badges[index])
                 selected.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
                 shrink(selected, selected.measuredWidth - pills[0].measuredWidth)
@@ -278,8 +280,10 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                 anchor = selected
             }
         }
-        targets += pills.take(k)
-        if (badges.size > k) targets += plus(badges.size - k)
+        // Only the badges still in the row need their clocks stepped.
+        clocks.removeAll { (v, _) -> v !in pills }
+        targets += pills
+        if (badges.size > pills.size) targets += plus(badges.size - pills.size)
         return LinearLayout(context).apply {
             clipChildren = false
             targets.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = gap }) }
@@ -367,13 +371,14 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         orientation = LinearLayout.VERTICAL
         background = o.glassBg(22f)
         setPadding(px(18f), px(3f), px(18f), px(14f))
-        dismissAction { collapse() }
+        val close = { collapse() }
+        dismissAction(close)
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(House(context, o.look.glassMu), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(7f) })
             val label = notificationText("notifications.live") + " · " + NotificationsDefinition.ago(o.now() - e.postedAt)
             addView(g.text(14f, o.look.glassMu, Inter.MEDIUM).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(o.closeButton(notificationText("notifications.collapse"), ::collapse))
+            addView(o.closeButton(notificationText("notifications.collapse"), close))
         })
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         if (n.title.isNotEmpty()) body.addView(g.text(18f, weight = 600).apply { text = n.title }, LinearLayout.LayoutParams(-1, -2))

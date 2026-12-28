@@ -210,9 +210,9 @@ class NotificationOverlay(
         state = s
         pictures.keys.retainAll(s.list.map { it.activity }.toSet())
         // The sheet sits above the stage. Detach it before showing and announcing the alert.
-        if (listOpen && s.cards.any { it.notification.priority == Priority.CRITICAL }) return closeList()
+        if (listOpen && s.critical != null) return closeList()
         val onlyLive = before != s && drawnScreenOn == screenOn() && before.page == s.page && before.cards == s.cards &&
-            before.doNotDisturb == s.doNotDisturb && before.list.filter { !it.isLive } == s.list.filter { !it.isLive }
+            before.doNotDisturb == s.doNotDisturb && before.nonLive == s.nonLive
         if (onlyLive) renderLive() else render()
     }
 
@@ -246,7 +246,7 @@ class NotificationOverlay(
     }
 
     fun closeList() {
-        if (state.cards.none { it.notification.priority == Priority.CRITICAL }) sheetLayer.getChildAt(1)?.let { motion.leave(it) }
+        if (state.critical == null) sheetLayer.getChildAt(1)?.let { motion.leave(it) }
         sheetLayer.removeAllViews()
         render()
     }
@@ -332,7 +332,7 @@ class NotificationOverlay(
         main.removeCallbacks(refold)
         drawnScreenOn = screenOn()
         // The critical alert is never folded, and covers the cards while it is up.
-        val critical = state.cards.firstOrNull { it.notification.priority == Priority.CRITICAL }
+        val critical = state.critical
         val view = folds.update(state.cards.filter { it.notification.priority != Priority.CRITICAL }, drawnScreenOn, now(), covered = critical != null)
         view.nextFoldAt?.takeIf { !detached }?.let { main.postDelayed(refold, (it - now()).coerceAtLeast(0) + 50) }
         if (state.page?.id != shownPage) switchPage(state.page)
@@ -505,18 +505,18 @@ class NotificationOverlay(
      */
     private fun viewFor(url: String, card: NotificationCard): ViewInCard {
         dropView()
-        fun mine(act: (id: Long) -> Unit) { if (viewCard === card) viewCardOf?.let { act(it.id) } }
+        fun currentId() = if (viewCard === card) viewCardOf?.id else null
         val v = ViewInCard(
-            this, url, onCannot = { mine(hub::openLarger) },
+            this, url, onCannot = { currentId()?.let(hub::openLarger) },
             onSheet = { open ->
                 aside = open
                 column.visibility = if (open || blocked || listOpen || previewId != null) INVISIBLE else VISIBLE
             },
             // Nobody says when that closes: the card goes to the list, where the person finds it again.
-            onDialog = { mine { folds.fold(it); render() } },
+            onDialog = { currentId()?.let { folds.fold(it); render() } },
         )
         // Someone is using it: it stays until they close it, or its timeout does.
-        v.onUsed = { mine { folds.pin(it); post { if (!detached) render() } } }
+        v.onUsed = { currentId()?.let { folds.pin(it); post { if (!detached) render() } } }
         card.alpha = 0f
         val show = Runnable { card.alpha = 1f }
         v.onSettled = { show.run() }
@@ -529,7 +529,7 @@ class NotificationOverlay(
     private fun renderStack(first: Entry?) {
         val changed = first?.id != front?.id
         val kept = holds(first)
-        if (changed && front != null && kept == null && !listOpen && state.cards.none { it.notification.priority == Priority.CRITICAL }) {
+        if (changed && front != null && kept == null && !listOpen && state.critical == null) {
             stack.getChildAt(0)?.let { motion.leave(it, first == null && inCard == null) }
         }
         front = first
@@ -546,7 +546,7 @@ class NotificationOverlay(
             if (kept != null) inCard?.updated()
         }
         if (kept == null) stack.addView(card, LayoutParams(-1, -2))
-        if (changed && !listOpen && state.cards.none { it.notification.priority == Priority.CRITICAL }) {
+        if (changed && !listOpen && state.critical == null) {
             if (inCard == null) motion.enter(card)
             card.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -572,7 +572,7 @@ class NotificationOverlay(
             else -> null
         }
         if (text == null || listOpen) {
-            if (!listOpen && pill.visibility == VISIBLE && pill.isLaidOut && state.cards.none { it.notification.priority == Priority.CRITICAL }) {
+            if (!listOpen && pill.visibility == VISIBLE && pill.isLaidOut && state.critical == null) {
                 motion.leave(pill)
                 column.removeView(pill)
                 pill = pill()
@@ -609,42 +609,53 @@ class NotificationOverlay(
 
     /** Wrap full captions in source order. The critical stage centers its rows, quiet cards align to the end. */
     internal class ButtonRows(context: Context, private val gap: Int, private val end: Boolean = false) : ViewGroup(context) {
-        private fun rows(max: Int): List<List<View>> {
-            val rows = mutableListOf<MutableList<View>>()
-            var x = 0
-            for (c in (0 until childCount).map(::getChildAt).filter { it.visibility != GONE }) {
-                if (rows.isEmpty() || x + gap + c.measuredWidth > max) { rows += mutableListOf(c); x = c.measuredWidth }
-                else { rows.last() += c; x += gap + c.measuredWidth }
-            }
-            return rows
-        }
-
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val max = MeasureSpec.getSize(widthMeasureSpec)
-            for (i in 0 until childCount) getChildAt(i).measure(
-                MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            setMeasuredDimension(max, resolveSize(rowsHeight(max), heightMeasureSpec))
-        }
-
-        private fun rowsHeight(max: Int): Int {
-            val rows = rows(max)
-            return rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * (rows.size - 1).coerceAtLeast(0)
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val limit = MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST)
+            for (i in 0 until childCount) getChildAt(i).measure(limit, MeasureSpec.UNSPECIFIED)
+            setMeasuredDimension(width, resolveSize(rows(width, layout = false), heightMeasureSpec))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            rows(r - l, layout = true)
+        }
+
+        /** Measure and place the same runs of children without building a list for each row. */
+        private fun rows(width: Int, layout: Boolean): Int {
+            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
             var y = 0
-            for (row in rows(r - l)) {
-                val rowH = row.maxOf { it.measuredHeight }
-                val free = r - l - row.sumOf { it.measuredWidth } - gap * (row.size - 1)
-                var x = if (!end) free / 2 else if (layoutDirection == LAYOUT_DIRECTION_RTL) 0 else free
-                val ordered = if (layoutDirection == LAYOUT_DIRECTION_RTL) row.asReversed() else row
-                for (c in ordered) {
-                    val top = y + (rowH - c.measuredHeight) / 2
-                    c.layout(x, top, x + c.measuredWidth, top + c.measuredHeight)
-                    x += c.measuredWidth + gap
+            var first = 0
+            while (first < childCount) {
+                var next = first
+                var used = 0
+                var height = 0
+                while (next < childCount) {
+                    val child = getChildAt(next)
+                    if (child.visibility != GONE) {
+                        val need = if (used == 0) child.measuredWidth else used + gap + child.measuredWidth
+                        if (used > 0 && need > width) break
+                        used = need
+                        height = maxOf(height, child.measuredHeight)
+                    }
+                    next++
                 }
-                y += rowH + gap
+                if (y > 0) y += gap
+                if (layout) {
+                    val free = width - used
+                    var x = if (!end) free / 2 else if (rtl) 0 else free
+                    val indices = if (rtl) next - 1 downTo first else first until next
+                    for (i in indices) {
+                        val child = getChildAt(i)
+                        if (child.visibility == GONE) continue
+                        val top = y + (height - child.measuredHeight) / 2
+                        child.layout(x, top, x + child.measuredWidth, top + child.measuredHeight)
+                        x += child.measuredWidth + gap
+                    }
+                }
+                y += height
+                first = next
             }
+            return y
         }
     }
 
@@ -977,7 +988,7 @@ class NotificationOverlay(
         }
         if (touch && n.actions.isNotEmpty()) {
             content.addView(actions {
-                if (n.actions.size == 1) addView(smallPill(notificationText("notifications.dismiss")).apply { setOnClickListener { close() } })
+                if (n.actions.size == 1) addView(smallPill(notificationText("notifications.dismiss")).apply { onClose(close) })
                 n.actions.forEachIndexed { index, a ->
                     addView(smallPill(a.title, white = index == 0).apply {
                         setOnClickListener { if (front?.id == e.id) tap(e, a.id, a.uri) }
@@ -991,13 +1002,15 @@ class NotificationOverlay(
         }
     }
 
+    private fun View.onClose(close: () -> Unit) = setOnClickListener { close() }
+
     internal fun closeButton(label: String, close: () -> Unit) = g.text(22f, look.glassMu, Inter.LIGHT).apply {
         text = "×"
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
         minimumWidth = px(44f)
         minimumHeight = px(44f)
         contentDescription = label
-        setOnClickListener { close() }
+        onClose(close)
     }
 
     private fun previewWidth() = (screenW() - 2 * px(MARGIN_DP)).coerceIn(1, px(720f))
@@ -1014,7 +1027,7 @@ class NotificationOverlay(
         val label = notificationText("notifications.close")
         val outside = View(context).apply {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            setOnClickListener { close() }
+            onClose(close)
         }
         preview.addView(outside, LayoutParams(-1, -1))
         val frame = LinearLayout(context).apply {
@@ -1026,7 +1039,7 @@ class NotificationOverlay(
                 setImageBitmap(bitmap)
                 adjustViewBounds = true
                 contentDescription = e.notification.title.ifEmpty { e.notification.message }
-                setOnClickListener { close() }
+                onClose(close)
             }, LinearLayout.LayoutParams(-1, -2, 1f))
         }
         preview.addView(frame, LayoutParams(previewWidth(), -2, Gravity.CENTER).apply {
@@ -1105,6 +1118,8 @@ class NotificationOverlay(
 
     // ------------------------------------------------------------------ the list
 
+    private val dismissSheet = { closeList() }
+
     private fun sheetGlass() = glassBg(24f)
 
     private fun sheet() = LinearLayout(context).apply {
@@ -1112,12 +1127,20 @@ class NotificationOverlay(
         isClickable = true
         background = sheetGlass()
         setPadding(px(22f), px(16f), px(18f), px(16f))
-        if (touch) dismissAction { closeList() }
+        if (touch) dismissAction(dismissSheet)
+    }
+
+    private fun sheetScroll(s: LinearLayout): Int {
+        for (i in 0 until s.childCount) {
+            val child = s.getChildAt(i)
+            if (child is ScrollView) return child.scrollY
+        }
+        return 0
     }
 
     private fun fillSheet(s: LinearLayout) {
         // The list is rebuilt on every change: keep where the person had scrolled to.
-        val scrolled = (0 until s.childCount).map { s.getChildAt(it) }.filterIsInstance<ScrollView>().firstOrNull()?.scrollY ?: 0
+        val scrolled = sheetScroll(s)
         s.removeAllViews()
         s.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1130,7 +1153,7 @@ class NotificationOverlay(
                 minimumHeight = px(44f)
                 setOnClickListener { hub.clearAll() }
             })
-            addView(closeButton(notificationText("notifications.close"), ::closeList))
+            addView(closeButton(notificationText("notifications.close"), dismissSheet))
         })
         s.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
