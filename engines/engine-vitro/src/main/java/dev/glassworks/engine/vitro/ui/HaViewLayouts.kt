@@ -267,17 +267,27 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         internal var notExact = false
 
         /** One measure through its layout only. A same-height remeasure can change either fraction. */
+        private var measuredChild: View? = null
         private var exactAt = -1
         private var mainAt = -1
         private var exact = Double.NaN
         private var main = 0
 
         fun forgetHeights() {
+            measuredChild = null
             exactAt = -1
             mainAt = -1
         }
 
+        /** Two children can have the very same layout params and whole-pixel height. */
+        private fun forChild(child: View) {
+            if (measuredChild === child) return
+            forgetHeights()
+            measuredChild = child
+        }
+
         fun exactHeight(child: View): Double {
+            forChild(child)
             val h = child.measuredHeight
             if (exactAt != h) {
                 exact = ExactHeight.of(child, h)
@@ -287,6 +297,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         }
 
         fun mainHeight(child: View): Int {
+            forChild(child)
             val h = child.measuredHeight
             if (mainAt != h) {
                 main = ExactHeight.mainOf(child, h)
@@ -360,6 +371,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
+        (child.layoutParams as? CardParams)?.forgetHeights()
         cull?.removed(child)
     }
 

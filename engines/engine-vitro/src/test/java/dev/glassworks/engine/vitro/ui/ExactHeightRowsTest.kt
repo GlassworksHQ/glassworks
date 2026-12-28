@@ -461,6 +461,21 @@ class ExactHeightRowsTest {
         }
     }
 
+    @Test fun equalHeightCardsSharingParamsKeepTheirOwnFractions() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val column = CardColumn(activity.get(), 0, 0)
+            val params = CardColumn.CardParams(LinearLayout.LayoutParams(100, 40))
+            column.addView(Block(activity.get(), 40, 40.1f), params)
+            column.addView(Block(activity.get(), 40, 40.6f), params)
+            column.addView(Block(activity.get(), 10, 10f), 100, 10)
+            column.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            column.layout(0, 0, 100, column.measuredHeight)
+            assertEquals(listOf(0, 40, 81), tops(column))
+            assertEquals(91, column.height)
+        }
+    }
+
     @Test fun underTheExactPrefixAColumnIsWhereMainPutsIt() {
         // A grid that rounds its exact 38.4 px from its fraction to 39 where main has it 38 (mainHeightPx), then two cards
         // that report none: they're where main puts them, 44 and 82, not under the 39 px (45 and 83).

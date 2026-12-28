@@ -127,14 +127,20 @@ interface ExactHeight {
             var exactRun = true
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
-                if (c.visibility == View.GONE) continue
+                val params = columnParams(group, c)
+                if (c.visibility == View.GONE) {
+                    params?.forgetHeights()
+                    continue
+                }
                 val top = topOf(c)
-                val exact = if (exactRun) measured(group, c) else Double.NaN
+                val exact = if (exactRun) params?.exactHeight(c) ?: of(c, c.measuredHeight) else Double.NaN
                 if (exact.isNaN()) exactRun = false
                 val by = if (exactRun) ExactOrigin.snap(fy, top + extra) - top else -pastMain
                 place(c, by)
                 if (exactRun) extra += exact - c.measuredHeight
-                pastMain += c.measuredHeight - mainMeasured(group, c)
+                pastMain += c.measuredHeight - (params?.mainHeight(c) ?: mainOf(c, c.measuredHeight))
+                // LocalRelayout can change both heights without another column measure.
+                params?.forgetHeights()
             }
         }
 
