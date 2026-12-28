@@ -18,23 +18,30 @@
 import { isMagiskPatched, magiskBusybox, patchBoot, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import type { AppResult, InstallerLink, LoaderDevice, PatchContext, Recipe } from '@glassworks/kiln-core';
 import {
+  BOOT_A_LBA,
+  DTBO_A_LBA,
   LOAD_ADDRS,
   MIRROR11_GPT_NAMES,
   MIRROR11_PARTS,
   UBOOT_ENV_LBA,
   UBOOT_ENV_SECTORS,
   UBOOT_ENV_SIZE,
+  VBMETA_A_LBA,
   buildBootargsChunks,
   buildPersistentBootcmd,
   buildUbootEnvImage,
   isGlassworksUbootEnv,
   parseBootHeader,
   parseMdHexDump,
+  parseMmcPartStartLba,
   parseVbmetaInfo,
+  planConcatenatedRamdiskBoot,
+  type BootHeaderInfo,
   type VbmetaInfo,
 } from './layout';
 import { MIRROR11_RROS, mirror11Overlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
+import { buildMirror11RamHelperArchive } from './ramhelper';
 
 export type AssetName =
   | 'magisk' | 'mirror11-rc' | 'mirror11-frame-sh' | 'loader-sh' | 'agent-lib-sh' | 'mirror11-agent-sh'
@@ -106,7 +113,7 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
         }
         return `NXP i.MX8M Mini U-Boot OK (${partitions.length} GPT partitions verified, zero writes)`;
       },
-      loader: [],
+      loader: ['magisk'],
       installAssets: [
         'magisk', 'mirror11-rc', 'mirror11-frame-sh', 'loader-sh', 'agent-lib-sh', 'mirror11-agent-sh',
         'update-sh', 'firstboot-sh', 'mirror11-verify', 'bundle-keys',
@@ -240,6 +247,8 @@ export function parseMmcPartNames(output: string): string[] {
 /** Creates a Mirror11Loader driven through Remote Bench's WebSerial U-Boot bridge. */
 export function createBenchLoader(uboot: BenchUboot): Mirror11Loader {
   let cachedVbmeta: VbmetaInfo | null = null;
+  let cachedBootHeader: BootHeaderInfo | null = null;
+  let cachedLbas: { bootA: number; dtboA: number; vbmetaA: number } | null = null;
   return {
     log: (line) => uboot.log(line),
     async inspectUboot() {
@@ -249,78 +258,78 @@ export function createBenchLoader(uboot: BenchUboot): Mirror11Loader {
           'mmc part',
           `mmc read 0x45001000 0x${UBOOT_ENV_LBA.toString(16)} ${UBOOT_ENV_SECTORS}`,
           'md.b 0x45001000 0x40',
-          'mmc read 0x45002000 0x19fd000 8',
+          `mmc read 0x45002000 0x${VBMETA_A_LBA.toString(16)} 8`,
           'md.b 0x45002000 0x1000',
+          `mmc read 0x45003000 0x${BOOT_A_LBA.toString(16)} 1`,
+          'md.b 0x45003000 0x40',
         ],
         {
-          title: 'Mirror 1.1 recipe Step 1 (checkChip): inspect GPT, 0x400000 env, & vbmeta_a header (read-only)',
-          explanation: 'Verifies the 12-partition Mirror 1.1 GPT layout via mmc part, checks the 4 KiB U-Boot env slot at LBA 0x2000 (0x400000), and reads vbmeta_a (4 KiB) to compute its AVB size/digest dynamically in memory. Strictly read-only.',
+          title: 'Mirror 1.1 recipe Step 1 (checkChip): inspect GPT, 0x400000 env, vbmeta_a, & boot_a header (read-only)',
+          explanation: 'Verifies the 12-partition Mirror 1.1 GPT layout via mmc part, checks the 4 KiB U-Boot env slot at LBA 0x2000 (0x400000), reads vbmeta_a (4 KiB) for AVB digest, and reads boot_a header (64 B) for dynamic kernel/ramdisk sizes. Strictly read-only.',
           impact: 'read-only',
           timeoutMs: 30_000,
         },
       );
+      cachedLbas = {
+        bootA: parseMmcPartStartLba(out, 'boot_a') ?? BOOT_A_LBA,
+        dtboA: parseMmcPartStartLba(out, 'dtbo_a') ?? DTBO_A_LBA,
+        vbmetaA: parseMmcPartStartLba(out, 'vbmeta_a') ?? VBMETA_A_LBA,
+      };
       const vbBytes = parseMdHexDump(out, '45002000');
       if (vbBytes.byteLength >= 256) {
         cachedVbmeta = await parseVbmetaInfo(vbBytes);
       }
+      const hdrBytes = parseMdHexDump(out, '45003000');
+      if (hdrBytes.byteLength >= 64) {
+        cachedBootHeader = parseBootHeader(hdrBytes);
+      }
       return { partitions: parseMmcPartNames(out), envHex: out };
     },
-    async bootRamHelper() {
-      const helperPath = typeof process !== 'undefined' ? process.env.MIRROR11_RAM_HELPER : undefined;
-      if (!helperPath || !uboot.stageRam) return;
+    async bootRamHelper(_onProgress, magiskApk) {
+      if (!uboot.stageRam) return;
       if (!cachedVbmeta) throw new Error('vbmeta_a AVB size/digest was not read during checkChip');
-      const { readFileSync } = await import('node:fs');
-      const ramdisk = new Uint8Array(readFileSync(helperPath));
-      const hexLen = ramdisk.byteLength.toString(16);
+      if (!cachedBootHeader) throw new Error('boot_a header was not read during checkChip');
+      if (!magiskApk?.byteLength) throw new Error('Magisk APK is required to build RAM helper overlay');
+
+      const overlayArchive = await buildMirror11RamHelperArchive(magiskApk);
+      const plan = planConcatenatedRamdiskBoot({
+        bootHeader: cachedBootHeader,
+        vbmeta: cachedVbmeta,
+        overlayBytes: overlayArchive.byteLength,
+        bootALba: cachedLbas?.bootA,
+        dtboALba: cachedLbas?.dtboA,
+      });
 
       await uboot.run(['fastboot usb 0'], {
         title: 'Mirror 1.1 recipe Step 2a (RAM helper): enter fastboot usb 0',
-        explanation: 'Starts U-Boot USB download gadget so Kiln can stage the RAM-only Magisk backup helper into DRAM (0x44800000). Writes zero eMMC blocks. Click Connect Fastboot after approving.',
+        explanation: 'Starts U-Boot USB download gadget so Kiln can stage the browser-built Magisk overlay archive into DRAM (0x44800000). Writes zero eMMC blocks. Click Connect Fastboot after approving.',
         impact: 'ram-only',
         waitPrompt: '',
         timeoutMs: 10_000,
       });
 
-      await uboot.stageRam(ramdisk, {
-        title: 'Mirror 1.1 recipe Step 2b (RAM helper): stage RAM-only backup ramdisk',
-        explanation: `Downloads the SHA-256-verified RAM-only Magisk helper (${ramdisk.byteLength} bytes) into DRAM at 0x44800000. Writes zero eMMC blocks.`,
+      await uboot.stageRam(overlayArchive, {
+        title: 'Mirror 1.1 recipe Step 2b (RAM helper): stage Magisk overlay archive',
+        explanation: `Downloads the browser-built Magisk RAM helper overlay archive (${overlayArchive.byteLength} bytes, zero stock bytes) into DRAM at 0x44800000. Writes zero eMMC blocks.`,
       });
 
-      const chunks = buildBootargsChunks({
-        vbmeta: cachedVbmeta,
-        cma: 'cma=256M@0x400M-0xb80M',
-        extra: 'ramdisk_size=786432',
+      const prepCommands = ['\x03', ...plan.commands.slice(0, -1)];
+      const bootiCmd = plan.commands.at(-1)!;
+      await uboot.run(prepCommands, {
+        title: 'Mirror 1.1 recipe Step 2c (RAM helper): load stock kernel + stock ramdisk + DTB + AVB bootargs into RAM',
+        explanation: 'Exits fastboot (Ctrl+C), reads stock dtbo_a, stock boot_a kernel, and stock boot_a ramdisk directly before the staged overlay archive, zeros NUL padding, and sets AVB + software-keystore + RAM-only /data bootargs.',
+        impact: 'ram-only',
+        waitPrompt: 'u-boot=>',
+        timeoutMs: 35_000,
       });
-      await uboot.run(
-        [
-          '\x03',
-          'mmc dev 2',
-          `mmc read 0x${LOAD_ADDRS.dtbo.toString(16)} 0x4000 0x80`,
-          `fdt addr 0x${LOAD_ADDRS.fdt.toString(16)}`,
-          'fdt resize 0x4000',
-          ...chunks.map(([k, v]) => `setenv ${k} "${v}"`),
-          'fdt set /chosen bootargs "$a1 $a2 $a3 $a4"',
-          `mmc read 0x${LOAD_ADDRS.kernel.toString(16)} 0x8004 0xf300`,
-        ],
-        {
-          title: 'Mirror 1.1 recipe Step 2c (RAM helper): load stock kernel + DTB + AVB bootargs into RAM',
-          explanation: 'Exits fastboot (Ctrl+C), reads stock dtbo_a and stock boot_a kernel into RAM, sets full AVB + software-keystore + RAM-only /data (/dev/block/ram0, 768 MiB) bootargs so eMMC userdata stays untouched.',
-          impact: 'ram-only',
-          waitPrompt: 'u-boot=>',
-          timeoutMs: 35_000,
-        },
-      );
 
-      await uboot.run(
-        [`booti 0x${LOAD_ADDRS.kernel.toString(16)} 0x${LOAD_ADDRS.ramdisk.toString(16)}:0x${hexLen} 0x${LOAD_ADDRS.fdt.toString(16)}`],
-        {
-          title: 'Mirror 1.1 recipe Step 2d (RAM helper): boot RAM-only helper via booti',
-          explanation: 'Boots stock Android 10 in RAM with Magisk + WebUSB ADB (zero eMMC writes). After ~50 s when Android finishes booting, click Connect ADB for Step 3 (read-only layout check & backup).',
-          impact: 'ram-only',
-          waitPrompt: '',
-          timeoutMs: 15_000,
-        },
-      );
+      await uboot.run([bootiCmd], {
+        title: 'Mirror 1.1 recipe Step 2d (RAM helper): boot concatenated RAM helper via booti',
+        explanation: 'Boots stock Android 10 in RAM with Magisk + WebUSB ADB (zero eMMC writes). After ~50 s when Android finishes booting, click Connect ADB for Step 3 (read-only layout check & backup).',
+        impact: 'ram-only',
+        waitPrompt: '',
+        timeoutMs: 15_000,
+      });
     },
   };
 }

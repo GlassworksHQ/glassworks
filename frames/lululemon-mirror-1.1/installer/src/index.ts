@@ -23,13 +23,26 @@ export {
   isGlassworksUbootEnv,
   parseBootHeader,
   parseMdHexDump,
+  parseMmcPartStartLba,
   parseUbootEnvImage,
   parseVbmetaInfo,
+  planConcatenatedRamdiskBoot,
+  type BootHeaderInfo,
+  type ConcatenatedRamdiskBootPlan,
   type PersistentBootParams,
   type VbmetaInfo,
 } from './layout';
 export { MIRROR11_OVERLAY, MIRROR11_RROS, mirror11Overlay, type Mirror11OverlayInputs, type Mirror11Rro } from './overlay';
 export { homeActivity, provision, unprovision, type ProvisionOptions } from './provision';
+export {
+  RAMHELPER_ADB_SH,
+  RAMHELPER_OPS_SH,
+  RAMHELPER_PREP_SH,
+  RAMHELPER_RC,
+  RAMHELPER_STAGE_SH,
+  buildMirror11RamHelperArchive,
+  mirror11RamHelperOverlayFiles,
+} from './ramhelper';
 export {
   createBenchInstallerLink,
   createBenchLoader,
