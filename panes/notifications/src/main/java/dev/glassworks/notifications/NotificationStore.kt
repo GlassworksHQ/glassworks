@@ -111,11 +111,15 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     }
 
     /** What [post] did: the new entry, the one it replaced (same tag), and any dropped to stay under [max]. */
-    data class Posted(val entry: Entry, val replaced: Entry?, val dropped: List<Entry>)
+    class Posted(val entry: Entry, val replaced: Entry?, val dropped: List<Entry>)
 
     private val entries = ArrayList<Entry>()
     private var nextId = 1L
     private var views = ViewQueue()
+
+    private fun byTag(tag: String) = entries.firstOrNull { it.notification.tag == tag }
+    private fun indexOf(id: Long) = entries.indexOfFirst { it.id == id }
+    private fun byId(id: Long) = entries.getOrNull(indexOf(id))
 
     /**
      * Adds [n]. A view joins the line behind the open one, or takes the place of the one it replaces (same
@@ -123,10 +127,10 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
      */
     @Synchronized
     fun post(n: Notification, doNotDisturb: Boolean, jump: Boolean = false): Posted {
-        val replaced = n.tag?.let { t -> entries.firstOrNull { it.notification.tag == t } }
+        val replaced = n.tag?.let(::byTag)
         // Overdue entries are gone already: they must not take a place from the new one.
         val t = now()
-        removeWhere { e -> e !== replaced && e.expiresAt?.let { it <= t } == true }
+        removeExpired(t, except = replaced)
         // A live activity's update keeps its place in the list: it must not jump to the front.
         // One whose timeout has passed was over: this is a new one, with nothing to inherit.
         val before = replaced?.takeIf { it.isLive && n.live != null && (it.expiresAt ?: Long.MAX_VALUE) > t }
@@ -166,12 +170,13 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     }
 
     @Synchronized
-    fun clear(tag: String): Entry? = entries.firstOrNull { it.notification.tag == tag }?.also { remove(it) }
+    fun clear(tag: String): Entry? = byTag(tag)?.also { remove(it) }
 
     /** Closes entry [id]. A live activity is only hidden: Home Assistant ends it. Null when there is nothing to change. */
     @Synchronized
     fun dismiss(id: Long): Entry? {
-        val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return null
+        val i = indexOf(id)
+        if (i < 0) return null
         val e = entries[i]
         if (!e.isLive) return e.also { remove(it) }
         if (e.hidden) return null
@@ -184,7 +189,7 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
      */
     @Synchronized
     fun openView(id: Long): Entry? {
-        val e = entries.firstOrNull { it.id == id } ?: return null
+        val e = byId(id) ?: return null
         val url = e.notification.url ?: return null
         remove(e)
         // The same tag: clear_notification closes the view, and a same-tag post replaces it.
@@ -198,9 +203,10 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
      */
     @Synchronized
     fun enlarge(id: Long, timeoutS: Int?): Entry? {
-        val i = entries.indexOfFirst { it.id == id && it.notification.size == ViewSize.CARD && it.notification.url != null }.takeIf { it >= 0 } ?: return null
-        val old = entries[i]
+        val i = indexOf(id)
+        val old = entries.getOrNull(i) ?: return null
         val n = old.notification
+        if (n.size != ViewSize.CARD || n.url == null) return null
         val e = if (n.timeoutS == null && timeoutS != null) old.copy(postedAt = now(), notification = n.copy(size = ViewSize.HALF, timeoutS = timeoutS), enlarged = true)
         else old.copy(notification = n.copy(size = ViewSize.HALF), enlarged = true)
         entries[i] = e
@@ -221,8 +227,10 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         views = views.remove(e.id)
     }
 
-    private fun removeWhere(gone: (Entry) -> Boolean) {
-        entries.filter(gone).forEach(::remove)
+    private fun removeExpired(t: Long, except: Entry?): List<Entry> {
+        val gone = entries.filter { it !== except && it.expiresAt?.let { end -> end <= t } == true }
+        for (e in gone) remove(e)
+        return gone
     }
 
     /**
@@ -268,7 +276,8 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
      */
     @Synchronized
     fun show(id: Long): Entry? {
-        val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return null
+        val i = indexOf(id)
+        if (i < 0) return null
         val old = entries[i]
         val e = old.copy(held = false, hidden = false, opened = old.isLive && (old.held || old.opened))
         if (e.isLive || e.notification.url != null && e.notification.size == ViewSize.CARD) {
@@ -291,7 +300,7 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
      */
     @Synchronized
     fun act(id: Long, actionId: String): Acted? {
-        val e = entries.firstOrNull { it.id == id } ?: return null
+        val e = byId(id) ?: return null
         val a = e.notification.actions.firstOrNull { it.id == actionId } ?: return null
         val closes = !e.notification.sticky && !e.isLive
         if (closes) remove(e)
@@ -300,22 +309,14 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
 
     /** Removes and returns every entry whose timeout has passed. */
     @Synchronized
-    fun expire(): List<Entry> {
-        val t = now()
-        val gone = entries.filter { e -> e.expiresAt?.let { it <= t } == true }
-        gone.forEach(::remove)
-        return gone
-    }
+    fun expire(): List<Entry> = removeExpired(now(), except = null)
 
     /** When the next timeout falls, or null for none. */
     @Synchronized
     fun nextExpiry(): Long? = entries.mapNotNull { it.expiresAt }.minOrNull()
 
     /** What the panel shows, read in one step: the cards, the open page and the whole list. */
-    data class Snapshot(val cards: List<Entry>, val page: Entry?, val list: List<Entry>) {
-        /** The live activities to draw as badges, in the list's order. */
-        val live: List<Entry> get() = list.filter { it.badge }
-    }
+    class Snapshot(val cards: List<Entry>, val page: Entry?, val list: List<Entry>)
 
     @Synchronized
     fun snapshot(): Snapshot = Snapshot(cardsNow(), pageNow(), entries.toList())
@@ -329,6 +330,6 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     /** The cards over the dashboard: entries that aren't held, a view or a live activity (a critical one is always a card), newest first. */
     fun cards(): List<Entry> = synchronized(this) { cardsNow() }.also { afterRead?.invoke("cards") }
 
-    private fun pageNow() = views.open?.let { id -> entries.firstOrNull { it.id == id } }
+    private fun pageNow() = views.open?.let(::byId)
     private fun cardsNow() = entries.filter { !it.held && !it.queued && !it.isLive }
 }
