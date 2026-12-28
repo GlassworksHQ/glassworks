@@ -1299,8 +1299,34 @@ class HomesSignInTest {
         assertEquals(x.signIn("one"), homes.signIn(a))
         assertTrue("the recovery question stays available", HaAuth.homeRefused)
         assertTrue(homes.get(a)!!.other!!.checked)
+        HaAuth.onNetworkChanged()
         assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
         assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
+    }
+
+    @Test fun aDeniedHttpsRefreshKeepsRetriesAndSignOutOnHttps() {
+        val a = twoWays()
+        assertEquals(x.base, (look() as HomeReach.Way.At).url)
+        for (denial in listOf(403 to "access_denied", 400 to "invalid_request", 401 to "unauthorized")) {
+            posts.clear()
+            x.refusal = denial
+            assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+            x.refusal = null
+            val retry = ask(force = true).get()
+            assertEquals("wait before trying again", listOf("$secure/auth/token"), posts.toList())
+            assertTrue(retry is HaAuth.Access.Failed)
+            assertTrue(homes.get(a)!!.other!!.checked)
+            assertTrue(HaAuth.retryNow())
+            assertEquals(x.base, (ask(force = true).get() as HaAuth.Access.Ok).base)
+            assertEquals(listOf("$secure/auth/token", "$secure/auth/token"), posts.toList())
+        }
+        x.refusal = 403 to "access_denied"
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        x.await { it.startsWith("/auth/revoke") }
+        assertEquals("$secure/auth/revoke", posts.last())
     }
 
     /** As the app does when it comes to the front. */

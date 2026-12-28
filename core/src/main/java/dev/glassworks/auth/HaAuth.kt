@@ -1156,11 +1156,10 @@ object HaAuth {
     }
 
     /**
-     * Gets an access token (cached until 60 s before `expires_in`, or refreshed with
-     * `grant_type=refresh_token`); [force] skips the cache. [done] runs on the auth thread.
-     * An `invalid_grant` / `access_denied` reply (token revoked in HA) deletes the refresh token. In Pocket only over
-     * `https`, where the certificate proves who said so: over `http` it's kept and asked about ([homeRefused]).
-     * In Pocket the token is the home's that is open now, as this is called, or none if another one opened meanwhile.
+     * Gets an access token, cached until 60 s before `expires_in`. [force] skips the cache. [done] runs on the auth thread.
+     * Only a 400 `invalid_grant` can end the sign-in. In Pocket the home's own HTTPS address must vouch for it
+     * ([proves]). Otherwise Pocket keeps the sign-in and asks about the home ([homeRefused]).
+     * If another home opens while the refresh runs, it never gets this home's token.
      */
     fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
 
@@ -1255,6 +1254,9 @@ object HaAuth {
                 return@onAuthThread
             }
             val issuer = refresh.at
+            // A reply from an address used only for tokens says nothing about the dashboard's network.
+            // Keep that address verified even on a denial so the next retry and sign-out stay on HTTPS.
+            val atDashboard = issuer.haBase == signIn.haBase
             when (val r = refresh.result) {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache, and this
@@ -1268,7 +1270,7 @@ object HaAuth {
                     }
                     if (kept && home != null) {
                         refusedNow(home, false, epoch, issuer.haBase)
-                        if (issuer.haBase == signIn.haBase) learnt(home, issuer.haBase, net)
+                        if (atDashboard) learnt(home, issuer.haBase, net)
                     }
                     done(when {
                         !here -> ANOTHER_HOME
@@ -1295,7 +1297,9 @@ object HaAuth {
                         // server revoked it (400 invalid_grant), clear only that background home's sign-in and never report signedOut for the open one.
                         if (r.isRevoked) clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = true)
                         done(ANOTHER_HOME)
-                    } else if ((r.isRevoked || authError) && home != null && (takenOut(home, issuer.haBase) || notThere(home, issuer, r.code))) {
+                    } else if (authError && home != null &&
+                        (takenOut(home, issuer.haBase) || atDashboard && notThere(home, issuer, r.code))
+                    ) {
                         done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (r.isRevoked && home != null && !proves(home, issuer.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
