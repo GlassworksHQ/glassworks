@@ -6,6 +6,8 @@ package dev.glassworks.shards
 
 import android.content.Context
 import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.KioskPrefs
 import dev.glassworks.shard.ButtonKind
@@ -14,6 +16,7 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
+import dev.glassworks.ui.OverlayStage.StageLook
 
 /** The same type, card and controls as overlays over the dashboard. No views or activity references kept. */
 internal class PanelShardTheme(
@@ -36,8 +39,8 @@ internal class PanelShardTheme(
     // Glass pills size to the font and padding. Measure one so font scaling and rounding agree too.
     override val buttonHeightPx get() = Glass(panel, look().colors).primary("").apply { measure(0, 0) }.measuredHeight
 
-    override fun title(context: Context, text: String) = Glass(context, look().colors).heading(TITLE_SP).also { it.text = text }
-    override fun body(context: Context, text: String) = Glass(context, look().colors).text(BODY_SP, textSecondary).also { it.text = text }
+    override fun title(context: Context, text: String) = Glass(context, look().colors).heading(TITLE_SP).also { it.text = text; it.setTag(ROLE, Style(it, title = true)) }
+    override fun body(context: Context, text: String) = Glass(context, look().colors).text(BODY_SP, textSecondary).also { it.text = text; it.setTag(ROLE, Style(it)) }
 
     override fun button(context: Context, text: String, kind: ButtonKind): TextView {
         val l = look()
@@ -47,11 +50,53 @@ internal class PanelShardTheme(
                 ButtonKind.POSITIVE -> action(text, if (l.light) DEEP_GREEN else Glass.GREEN).also { if (l.light) it.setTextColor(Color.WHITE) }
                 ButtonKind.NEGATIVE -> action(text, if (l.light) DEEP_ROSE else Glass.ROSE).also { if (l.light) it.setTextColor(Color.WHITE) }
                 ButtonKind.QUIET -> ghost(text)
-            }
+            }.also { it.setTag(ROLE, Style(it, kind)) }
         }
     }
 
+    private class Style(view: TextView, val button: ButtonKind? = null, val title: Boolean = false) {
+        val ink = view.textColors
+        val background = view.background
+    }
+
     companion object {
+        // The shard builds its views before it chooses urgent. Remember only controls we made, including for older
+        // shards. Leave the shard's own text, images and unkeyed tags alone.
+        private const val ROLE = 0x7f_ff_00_02
+
+        fun onStage(view: View, look: StageLook?) {
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) onStage(view.getChildAt(i), look)
+                return
+            }
+            if (view !is TextView) return
+            val style = view.getTag(ROLE) as? Style ?: return
+            when {
+                look == null -> {
+                    view.setTextColor(style.ink)
+                    view.background = style.background
+                }
+                style.button != null -> stageButton(view, style.button, look)
+                else -> view.setTextColor(if (style.title) look.ink else look.hint)
+            }
+        }
+
+        fun stageButton(view: TextView, kind: ButtonKind, look: StageLook) {
+            val fill = when (kind) {
+                ButtonKind.QUIET -> look.raised
+                ButtonKind.PRIMARY -> look.primaryBg
+                ButtonKind.POSITIVE -> if (look.isLight) DEEP_GREEN else Glass.GREEN
+                ButtonKind.NEGATIVE -> look.rose
+            }
+            view.setTextColor(when (kind) {
+                ButtonKind.QUIET -> look.ink
+                ButtonKind.PRIMARY -> look.primaryFg
+                else -> if (look.isLight) Color.WHITE else Themes.INK_DARK
+            })
+            val edge = if (kind == ButtonKind.QUIET) look.edgeStrong else Color.TRANSPARENT
+            view.background = Glass(view.context).surface(999f, fill, edge)
+        }
+
         const val CARD_RADIUS_DP = 24f
         private const val TITLE_SP = 26f
         private const val BODY_SP = 19f
