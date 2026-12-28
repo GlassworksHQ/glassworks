@@ -443,8 +443,9 @@ class DeviceParityRun {
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
-            val overflow = if (chromeAction == "overflow") HeaderOverflowTap(instrumentation::sendPointerSync) else null
+            val overflow = if (chromeAction == "overflow") HeaderOverflowTap(::sendQuick) else null
             var chromeOpen = engine == "web" && chrome != null
+            var chromeActionReady = chromeAction == null || !batch.optBoolean("transition")
             var toastOpen = false
             var popupOpen = false
             var compareOn = false
@@ -457,7 +458,8 @@ class DeviceParityRun {
             fun dump(freeze: Boolean, deadline: Long = Long.MAX_VALUE, frameMark: Boolean = false): JSONObject? = when {
                 webSurface() -> webProbe(
                     control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null,
-                    toast = toastOpen, popup = popupOpen, frameMark = frameMark, deadline = deadline, energyCompare = compareOn,
+                    toast = toastOpen, popup = popupOpen, frameMark = frameMark, deadline = deadline,
+                    energyCompare = compareOn, chromeAction = chromeActionReady,
                 )?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
@@ -472,13 +474,13 @@ class DeviceParityRun {
                 else -> onMain {
                     val dialogKind = if (dialogOpen) actionDialog else null
                     if (freeze) VitroDump.holdStill(page.view, dialogKind)
-                    val wantSidebar = chrome != null && (chromeAction == "drawer" || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
+                    val wantSidebar = chrome != null && ((chromeActionReady && chromeAction == "drawer") || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
                     VitroDump.dump(
                         page.view, density,
                         dialog = dialogOpen, wantHistoryTab = dialogOpen && moreInfoTab == "history",
                         panel = panelOpen, wantPicker = panelAction == "add_target", regionSpecs = regionSpecs,
                         dialogKind = dialogKind,
-                        chrome = chromeOpen, wantOverflow = chromeAction == "overflow", wantSidebar = wantSidebar,
+                        chrome = chromeOpen, wantOverflow = chromeActionReady && chromeAction == "overflow", wantSidebar = wantSidebar,
                         toast = toastOpen,
                         popup = popupOpen,
                         toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
@@ -623,6 +625,25 @@ class DeviceParityRun {
                 }
                 return false
             }
+            fun triggerVitroChromeAction() {
+                if (overflow != null) {
+                    val center = onMain {
+                        val vv = VitroDump.vitroView(page.view) ?: return@onMain null
+                        val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.lovelace.editor.menu.open")
+                        val button = VitroDump.all(vv.header).firstOrNull { it.isShown && it.contentDescription?.toString() == label }
+                            ?: return@onMain null
+                        val at = IntArray(2).also { button.getLocationOnScreen(it) }
+                        (at[0] + button.width / 2f) to (at[1] + button.height / 2f)
+                    }
+                    if (center != null) overflow.tap(center.first, center.second)
+                    else Log.w(TAG, "$id vitro: could not tap header overflow menu")
+                } else if (chromeAction == "drawer") {
+                    onMain {
+                        val vv = VitroDump.vitroView(page.view) ?: return@onMain
+                        if (!vv.sidebar.open) vv.sidebar.toggle()
+                    }
+                }
+            }
             if (panel != null && engine == "vitro") {
                 // Wait for Vitro's empty harness dashboard to initialize its session and translations, then mount the native panel (#2122).
                 val bootDeadline = SystemClock.elapsedRealtime() + timeoutMs / 2
@@ -635,15 +656,17 @@ class DeviceParityRun {
                     SystemClock.sleep(200)
                 }
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
+                val panelRoot = panel.substringBefore('?').trimStart('/').substringBefore('/')
+                val isStrategyPanel = panelRoot in dev.glassworks.engine.vitro.model.StrategyPanels.ALL
                 val opened = onMain {
                     if (!FrontendStringsGate.panelReady(lang)) {
                         Log.w(TAG, "$id: panel strings not ready for the profile language")
                         return@onMain false
                     }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
-                    if (panel.substringBefore('?').trimStart('/').substringBefore('/') == "energy") {
-                        // Energy is a generated dashboard. Exercise the same URL as Home's summary tile.
-                        vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", true))
+                    if (isStrategyPanel) {
+                        // Strategy panels (Energy, Lights, Climate, Maintenance, Security) are generated dashboards.
+                        vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", chrome == null))
                         page.load(batch.getString("url"))
                         return@onMain true
                     }
@@ -658,6 +681,25 @@ class DeviceParityRun {
                 }
                 if (opened) {
                     panelOpen = true
+                    if (chrome != null && isStrategyPanel) {
+                        chromeOpen = true
+                        val hdrDeadline = SystemClock.elapsedRealtime() + 15_000
+                        while (SystemClock.elapsedRealtime() < hdrDeadline) {
+                            val shown = onMain {
+                                val vv = VitroDump.vitroView(page.view)
+                                val hasHeader = vv != null && (
+                                    (vv.header.isShown && vv.header.width > 0 && vv.header.height > 0) ||
+                                        VitroDump.all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
+                                            .any { it.isShown && it.width > 0 && it.height > 0 }
+                                )
+                                vv != null && vv.drawnDashboard() == panelRoot && hasHeader &&
+                                    (VitroDump.slots(vv).isNotEmpty() || VitroDump.emptyStrategyPanel(vv))
+                            }
+                            if (shown) break
+                            SystemClock.sleep(100)
+                        }
+                        if (chromeActionReady) triggerVitroChromeAction()
+                    }
                     since = SystemClock.elapsedRealtime()
                     ready = (panelAction == null || openPanelAction(page, panelAction, panelSearch, timeoutMs)) &&
                         awaitReady(1, otherSlots = null)
@@ -688,23 +730,7 @@ class DeviceParityRun {
                     if (shown) break
                     SystemClock.sleep(100)
                 }
-                if (overflow != null) {
-                    val center = onMain {
-                        val vv = VitroDump.vitroView(page.view) ?: return@onMain null
-                        val label = dev.glassworks.engine.vitro.data.HaText.ui("ui.panel.lovelace.editor.menu.open")
-                        val button = VitroDump.all(vv.header).firstOrNull { it.isShown && it.contentDescription?.toString() == label }
-                            ?: return@onMain null
-                        val at = IntArray(2).also { button.getLocationOnScreen(it) }
-                        (at[0] + button.width / 2f) to (at[1] + button.height / 2f)
-                    }
-                    if (center != null) overflow.tap(center.first, center.second)
-                    else Log.w(TAG, "$id vitro: could not tap header overflow menu")
-                } else if (chromeAction == "drawer") {
-                    onMain {
-                        val vv = VitroDump.vitroView(page.view) ?: return@onMain
-                        if (!vv.sidebar.open) vv.sidebar.toggle()
-                    }
-                }
+                if (chromeActionReady) triggerVitroChromeAction()
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
             } else if (!batch.optBoolean("transition")) {
@@ -717,6 +743,14 @@ class DeviceParityRun {
             if (ready && batch.optBoolean("transition")) {
                 SystemClock.sleep(TRANSITION_HOLD_MS)
                 http("POST", "$control/transition", ByteArray(0))
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(expect, otherSlots)
+            }
+            // Trigger deferred chrome actions (overflow menu or drawer) after transition settles the page, so a state
+            // update does not re-render HA's header while the overflow trigger is open.
+            if (ready && chromeAction != null && !chromeActionReady) {
+                chromeActionReady = true
+                if (engine == "vitro") triggerVitroChromeAction()
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(expect, otherSlots)
             }
@@ -1546,6 +1580,7 @@ class DeviceParityRun {
         control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
         toast: Boolean = false, popup: Boolean = false, frameMark: Boolean = false, deadline: Long = Long.MAX_VALUE,
         cardTap: Boolean = false, chartsInView: Boolean = false, energyCompare: Boolean = false,
+        chromeAction: Boolean = true,
     ): JSONObject? {
         if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
@@ -1557,6 +1592,7 @@ class DeviceParityRun {
             if (cardTap) put("cardTap", true)
             if (chartsInView) put("chartsInView", true)
             if (energyCompare) put("energyCompare", true)
+            if (!chromeAction) put("chromeAction", false)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)

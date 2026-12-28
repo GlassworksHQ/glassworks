@@ -1745,6 +1745,7 @@
       "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor"
     }},
     "bubbleCardVars": {"keys": {
+      "--bubble-sub-buttons-main-background-color": "@bubblePaint", "--bubble-sub-buttons-border-radius": "@bubblePx",
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint", "--bubble-line-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
@@ -3511,7 +3512,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders inside them stay in the island. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
@@ -3522,6 +3523,36 @@
             "slider": "@bubbleSlider",
             "state": "@bubbleButton",
             "name": "@bubbleButton"
+          }
+        },
+        "sub-buttons": {
+          "note": "Bubble 3.4.3 clears main, including a legacy list. Only bottom is visible. The five menu layout flags affect the empty main section. WebFallback opens a fixed footer in HA with its whole view.",
+          "keys": {
+            "card_type": "any",
+            "entity": "@bubbleEntity",
+            "name": "any",
+            "button_type": "any",
+            "sub_button": {
+              "anyOf": [
+                {"list": "any", "array": true},
+                {"keys": {"main": "any", "main_layout": "any", "bottom": {"list": "@bubbleSubItem", "array": true}, "bottom_layout": "@bubbleSubLayout"}}
+              ]
+            },
+            "card_layout": {"values": ["normal", "large"]},
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
+            "hide_main_background": "@bool",
+            "menu_style": "@bool",
+            "labels_below": "@bool",
+            "compact_mode": "@bool",
+            "space_between_buttons": "@bool",
+            "hide_button_labels": "@bool",
+            "footer_full_width": "any",
+            "footer_width": "any",
+            "footer_bottom_offset": "any",
+            "footer_mode": {"values": [false], "why": "a fixed Bubble Card footer needs the whole dashboard"},
+            "styles": "@bubbleStyles",
+            "modules": "any"
           }
         },
         "separator": {

@@ -694,7 +694,8 @@ const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
 /** A Bubble card's sub-buttons, in groups or not. */
 function subButtons(card: Obj): Obj[] {
-  const given = card.sub_button;
+  const sub = card.sub_button;
+  const given = card.card_type === "sub-buttons" ? (isObj(sub) ? sub.bottom : []) : sub;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
   return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
 }
@@ -722,7 +723,15 @@ function opensItself(card: Obj): boolean {
   return popUps.some(({ trigger, trigger_entity, trigger_state }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger ? true : !!trigger_entity && !!trigger_state));
 }
 
-const buildsOneThatOpensItself = (card: Obj): boolean => (drawsNothing(card) ? opensItself(card) : producedCards(card, true).some(([, c]) => buildsOneThatOpensItself(c)));
+function bubbleFrontendReason(card: Obj): string | null {
+  if (drawsNothing(card)) return opensItself(card) ? "a Bubble Card pop-up that opens itself (`trigger`)" : null;
+  if (card.type === BUBBLE && card.card_type === "sub-buttons" && card.footer_mode) return "a fixed Bubble Card footer needs the whole dashboard";
+  for (const [, child] of producedCards(card, true)) {
+    const why = bubbleFrontendReason(child);
+    if (why) return why;
+  }
+  return null;
+}
 
 /** The hashes of the pop-ups in a card, or in any card it builds, that a link can open. */
 function popUpHashes(card: Obj): string[] {
@@ -851,9 +860,11 @@ function verdict(card: Obj): Verdict {
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
-  const opens: Verdict = { native: false, frontend: true, reasons: ["a Bubble Card pop-up that opens itself (`trigger`)"], notes: [] };
+  if (drawsNothing(card) || type === BUBBLE) {
+    const why = bubbleFrontendReason(card);
+    if (why) return { native: false, frontend: true, reasons: [why], notes: [] };
+  }
   if (drawsNothing(card)) {
-    if (opensItself(card)) return opens;
     const why = popUpReason(card);
     return { native: true, reasons: [], notes: why ? [`the pop-up opens in Home Assistant's frontend: ${why}`] : [] };
   }
@@ -889,7 +900,10 @@ function verdict(card: Obj): Verdict {
     for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
-  if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
+  if (reasons.size > 0) {
+    const why = bubbleFrontendReason(card);
+    if (why) return { native: false, frontend: true, reasons: [why], notes: [] };
+  }
   // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
   if (reasons.size === 0 && type === BUBBLE && hasCssVar(optString(card, "styles", ""))) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };

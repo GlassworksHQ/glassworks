@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 
 /**
@@ -18,6 +19,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
  * a subview.
  */
 internal fun VitroView.subviewBack(navigateReplace: (String) -> Unit): Boolean {
+    if (!onSubview) return false
     val views = dashboard?.views ?: return false
     val view = views.getOrNull(currentViewIndex)?.takeIf { it.subview } ?: return false
     val backPath = sameOriginPath(view.backPath, haOrigin())
@@ -34,7 +36,9 @@ internal fun VitroView.subviewBack(navigateReplace: (String) -> Unit): Boolean {
 }
 
 /** The view on screen is a subview: Back always has somewhere to go ([subviewBack]). */
-internal val VitroView.onSubview: Boolean get() = dashboard?.views?.getOrNull(currentViewIndex)?.subview == true
+internal val VitroView.onSubview: Boolean
+    get() = dashboard?.views?.getOrNull(currentViewIndex)?.subview == true &&
+        (drawnDashboard() !in StrategyPanels.SINGLE || StrategyPanels.historyBack(session?.pageUrl().orEmpty()))
 
 /**
  * HA's fallback: the dashboard's root only when its first view is a real one (`route.prefix`), else Home Assistant's

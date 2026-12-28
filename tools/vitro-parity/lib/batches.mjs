@@ -719,7 +719,7 @@ export function planBatches(cases, {
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     const vp = b.viewport || null;
     const zoom = zoomOf(first);
-    const chromeDashboard = first.chrome ? {
+    const chromeDashboard = first.chrome && !first.panel ? {
       title: first.chrome.title || 'Home Assistant',
       ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
       views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
