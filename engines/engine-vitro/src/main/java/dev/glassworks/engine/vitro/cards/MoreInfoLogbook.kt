@@ -60,7 +60,10 @@ internal class MoreInfoLogbookView(
     private val theme = ctx.theme
     private val side = px(24f)
     private val list = ActivityList()
-    private val scroll = object : ScrollView(ctx.context) {
+    private val scroll = object : ScrollView(ctx.context), ExactHeight {
+        override val exactHeightPx: Float
+            get() = if (capped) minOf(list.exactHeightPx, MAX_HEIGHT * ctx.dp) else list.exactHeightPx
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             // `.container { max-height: var(--logbook-max-height) }`: as tall as the rows, up to the cap.
             val spec = if (capped) MeasureSpec.makeMeasureSpec(px(MAX_HEIGHT), MeasureSpec.AT_MOST) else heightMeasureSpec
@@ -326,6 +329,7 @@ internal class MoreInfoLogbookView(
             }
         }.apply {
             orientation = HORIZONTAL
+            isBaselineAligned = false
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
         }
@@ -355,6 +359,7 @@ internal class MoreInfoLogbookView(
         }
         val row = ActivityRow(primary, badge, time, chevron, border).apply {
             orientation = HORIZONTAL
+            isBaselineAligned = false
             setPadding(side, 0, side, 0)
             minimumHeight = ctx.px(40f)
             isClickable = true
@@ -401,7 +406,12 @@ internal class MoreInfoLogbookView(
                 val exact = exactOf(c)
                 val bottom = ExactOrigin.roundHalfUp(y + exact)
                 if (c.top != top) c.offsetTopAndBottom(top - c.top)
-                if (c.bottom != bottom) c.endAt(bottom)
+                if (c.bottom != bottom) {
+                    // The sheet can move a row back to its measured height after the column rounded
+                    // it from zero. endAt only relays out a height that differs from the measure.
+                    if (bottom - top == c.measuredHeight) c.layout(c.left, top, c.right, bottom)
+                    else c.endAt(bottom)
+                }
                 when (c) {
                     is ActivityDate -> {
                         val padAu = GeckoSnap.au(16f * dp, dp)

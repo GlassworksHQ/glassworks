@@ -225,45 +225,50 @@ class ExactRowsGeometryTest {
     }
 
     @Test fun activityKeepsTheInlineTrackAndTheValueInsideItAcrossDensities() {
-        for (dpi in listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560)) {
+        val panelScales = listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560).map { it / 160f }
+        for (dp in panelScales + listOf(1.33f, 4f / 3f)) {
+            val dpi = Math.round(dp * 160)
             RuntimeEnvironment.setQualifiers("+${dpi}dpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
                 val activity = controller.get()
                 var emit: ((JSONObject, Boolean) -> Unit)? = null
+                // App zoom also allows scales between Android's integer densities.
+                activity.resources.displayMetrics.density = dp
                 val c = ctx(activity) { emit = it }
-                val dp = dpi / 160f
                 assertEquals(dp, c.dp, 0.001f)
-                val logbook = MoreInfoLogbookView(c, "event.front_doorbell", false, { _, _ -> }, {})
-                activity.setContentView(logbook)
+                val logbook = MoreInfoLogbookView(c, "sensor.laundry", false, { _, _ -> }, {})
+                val body = MoreInfoBody(c)
+                body.addView(logbook, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                activity.setContentView(body)
                 val events = JSONArray()
                 repeat(6) { i ->
-                    events.put(JSONObject().put("entity_id", "event.front_doorbell")
-                        .put("state", "2026-11-12T15:43:00+00:00").put("when", nowSec - (i + 1) * 60))
+                    events.put(JSONObject().put("entity_id", "sensor.laundry")
+                        .put("state", "Waiting for the rinse cycle to start").put("when", nowSec - (i + 1) * 60))
                 }
                 emit!!.invoke(JSONObject().put("events", events), true)
                 ShadowLooper.idleMainLooper()
-                place(logbook, Math.round(500f * dp))
+                place(body, Math.round(500f * dp))
 
                 // HA: 32 + 8 heading, 8 + 8 + 22.4 date, then six 40px tracks including dividers.
-                assertEquals("uncapped at $dpi", Math.round(318.4f * dp), logbook.measuredHeight)
+                assertEquals("uncapped at $dp", Math.round(318.4f * dp), logbook.measuredHeight)
                 val third = logbook.rows[2].first
-                assertEquals("third row at $dpi", Math.round(158.4f * dp), GeckoSnap.topIn(third, logbook))
-                assertEquals(Math.round(40f * dp), third.height)
+                assertEquals("third row at $dp", Math.round(158.4f * dp), GeckoSnap.topIn(third, logbook))
+                assertEquals("third row end at $dp", Math.round(198.4f * dp), GeckoSnap.topIn(third, logbook) + third.height)
                 val value = all(third).filterIsInstance<TextView>().first()
                 // On S1 the sheet ends 9.6 CSS px into the third row. The preceding blank leading
                 // belongs to the line box, outside the actual text run.
                 val top = GeckoSnap.topIn(value, logbook) + value.totalPaddingTop
-                assertTrue("third value at $dpi starts at $top", top >= Math.round(168f * dp))
+                assertTrue("third value at $dp starts at $top", top >= Math.round(168f * dp))
 
                 logbook.setHeightCap(true)
-                place(logbook, Math.round(500f * dp))
-                assertEquals("capped at $dpi", Math.round(290f * dp), logbook.measuredHeight)
+                place(body, Math.round(500f * dp))
+                assertEquals("capped at $dp", Math.round(290f * dp), logbook.measuredHeight)
 
                 // A narrow column still stacks full 1.6em lines, with the divider inside the track.
-                place(logbook, Math.round(238f * dp))
-                assertTrue("value wraps at $dpi", value.lineCount > 1)
+                place(body, Math.round(282f * dp))
+                assertTrue("value wraps at $dp, width=${value.width}", value.lineCount > 1)
                 val wrapped = value.lineCount * 22.4f * dp + CardSurface.borderPx(1f, dp)
-                assertEquals("wrapped value at $dpi", wrapped, third.height.toFloat(), 1f)
+                assertEquals("wrapped value at $dp", wrapped, third.height.toFloat(), 1f)
             }
         }
     }
