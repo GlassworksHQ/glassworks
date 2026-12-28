@@ -144,7 +144,7 @@ internal class IconColorScope(private val theme: ResolvedTheme, private val vars
         if (cardModReaches(built, parent?.type == "custom:mod-card")) {
             val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
             val mod = ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
-            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
+            if (mod.declarations.isNotEmpty()) outer = outer + mod.declarations
         }
         return if (theme === next && outer === vars) this else IconColorScope(next, outer)
     }
