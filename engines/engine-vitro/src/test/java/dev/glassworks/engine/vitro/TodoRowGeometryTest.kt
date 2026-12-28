@@ -223,6 +223,20 @@ class TodoRowGeometryTest {
         assertEquals(gecko.toString(), gecko.keys.associateWith(::box).toString())
     }
 
+    @Test fun aTitleAboveACheckboxListStaysWhole() {
+        // #4988: the title of a row whose description is a checkbox list sat under the column's top, which clipped its first
+        // letters, at every width of the 1.5x card.
+        val list = card(dark = true, scale = 1.5f)
+        list.setItemsForTest(listOf(TodoItem("a", "Done task", false, description = "- [ ] Milk\n- [x] Eggs\n- [ ] Bread")))
+        for (width in listOf(225, 486, 747, 1008)) {
+            relayout(list, width)
+            val row = descendants(list).filterIsInstance<TodoItemRow>().single()
+            val column = row.summary.parent as View
+            assertTrue("width $width: the title above the column's top", top(row.summary) >= top(column))
+            assertTrue("width $width: the title below the row's top", top(row.summary) >= top(row))
+        }
+    }
+
     @Test fun theAddFieldAndWrappedRowsMoveTheExactBottom() {
         val list = card(dark = false, features = 1, hideCreate = false)
         list.setItemsForTest(listOf(TodoItem("1", "Replace the hallway bulb", false, description = "Today")))

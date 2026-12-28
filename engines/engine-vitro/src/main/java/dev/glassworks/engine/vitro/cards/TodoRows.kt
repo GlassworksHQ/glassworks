@@ -350,9 +350,11 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun clamp(row: View): Boolean {
         val d = built[row]?.description ?: return false
         var changed = d.clamp()
-        // The last block's margin, for a row that [TodoItemRow] doesn't place line by line.
+        // The last block's margin. [TodoItemRow.lines] centers the summary and the description on a total that counts it, so
+        // the column needs it too, even where the row places each line itself: else the column is shorter than that block, and
+        // it clips a summary that sits above its top (a checkbox list's description, #4988).
         val last = d.visible.lastOrNull()
-        if (!modern) d.views.forEachIndexed { i, v ->
+        d.views.forEachIndexed { i, v ->
             val lp = v.layoutParams as LinearLayout.LayoutParams
             val under = if (i == last) ctx.px(d.bottomCss) else 0
             if (lp.bottomMargin != under) { lp.bottomMargin = under; v.layoutParams = lp; changed = true }
