@@ -61,6 +61,51 @@ import kotlin.math.roundToInt
 @Config(sdk = [34], application = Application::class, qualifiers = "w1600dp-h900dp-mdpi")
 class SectionsReflowTest {
     @Test
+    fun returningToACachedGridThatMustRebuildKeepsTheScrollShare() = checkGridReturn(250)
+
+    @Test
+    fun returningToAnUnscrolledGridStartsAtTheTop() = checkGridReturn(0)
+
+    @Test
+    fun returningToAnEvictedGridRestoresTheSavedOffsetOnlyOnce() = checkGridReturn(75, evict = true)
+
+    private fun checkGridReturn(offset: Int, evict: Boolean = false) {
+        val sections = richSections().put(section("Wide", tile("light.lounge", 18), columnSpan = 3))
+        val dash = sectionsDashboard(sections)
+        dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
+            .put("sections", JSONArray().put(section("Second", tile("light.lounge", 12)))))
+        RuntimeEnvironment.setQualifiers("w1280dp-h500dp-mdpi")
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), dash, 1280, 500, dock = "docked")
+                fun ScrollView.range() = getChildAt(0).height - height
+                val before = requireNotNull(owner.currentScroll())
+                val oldRange = before.range()
+                assertTrue(oldRange > offset)
+                before.scrollTo(0, offset)
+                assertEquals(offset, before.scrollY)
+                owner.renderView(1, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                if (evict) owner.keptViews.drop(0)
+                owner.sidebar.toggle()
+                owner.renderView(0, forceRebuild = false)
+                layout(owner, 1280, 500)
+                val after = requireNotNull(owner.currentScroll())
+                assertNotSame("the wide section now spans three columns", before, after)
+                assertTrue(after.range() > 100 && after.range() != oldRange)
+                val expected = if (evict) offset else (offset.toFloat() / oldRange * after.range()).roundToInt()
+                assertEquals("first frame", expected, after.scrollY)
+                after.scrollTo(0, 100)
+                after.requestLayout()
+                settleDock(owner, 1280, 500)
+                assertEquals("later layouts keep the user's position", 100, after.scrollY)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    @Test
     fun switchingBeforeTheNextLayoutUsesTheCollapsedDockOnTheFirstFrame() {
         val dash = sectionsDashboard(richSections(), maxColumns = 4)
         dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
