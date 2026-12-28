@@ -951,7 +951,7 @@ class WebIslandCardView(
         val wasDetached = attachedOnce
         attachedOnce = true
         // When returning from a detach, `markResyncPending()` (set on detach under `seedLock`) keeps both `catchUp`
-        // and any concurrent `onDisplay` quiet until the reseed + `noteDisplaySynced()` block below completes (#1771).
+        // and any concurrent `onDisplay` quiet until `resyncAfterDetach()` below (#1771).
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
         viewport.attach()

@@ -68,10 +68,10 @@ abstract class WebIslandBridge internal constructor(
     protected val incompleteSeeds = LinkedHashSet<(JSONObject) -> Unit>()
 
     /**
-     * Sockets whose last snapshot held the whole store (the card follows or walks every entity): a `watchAll` from
-     * them changes nothing. Under [seedLock]. Declared before `init`, whose [carryWatched] reads it.
+     * Order version of each socket's last full snapshot. A repeated `watchAll` on that socket needs no new seed.
+     * Under [seedLock]. Declared before `init`, whose [carryWatched] reads it.
      */
-    private val fullSeeds = HashSet<(JSONObject) -> Unit>()
+    private val fullSeeds = HashMap<(JSONObject) -> Unit, Long>()
 
     /** Per-socket resolved-icon diff tracker (#1719). Under [seedLock]. */
     private val icons = IslandIconTracker(ctx.store.displayGeneration)
@@ -212,7 +212,8 @@ abstract class WebIslandBridge internal constructor(
         val seed = JSONObject()
         val seedIcons = JSONObject()
         val tracked = HashMap<String, String?>()
-        // In HA's `hass.states` order: a card that walks it (auto-entities) lists what it finds in that order.
+        // Read before ordered() so a concurrent reorder can only cause an extra seed.
+        val order = ctx.store.orderVersion
         for (state in ctx.store.ordered()) {
             if (!all && state.entityId !in watchedEntities) continue
             seed.put(state.entityId, state.toHassJson())
@@ -221,7 +222,7 @@ abstract class WebIslandBridge internal constructor(
             tracked[state.entityId] = icon
         }
         icons.seed(send, tracked)
-        if (all) fullSeeds += send else fullSeeds -= send
+        if (all) fullSeeds[send] = order else fullSeeds.remove(send)
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this
         // socket is seeded again once it is ([completeSeeds]).
@@ -288,10 +289,17 @@ abstract class WebIslandBridge internal constructor(
     /** Marks detach and snapshots store counters before unsubscribing so unchanged re-attach skips reseed (#1771, #1613). */
     protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(ctx.store) }
 
-    /** Re-attach catch-up: sends auth if changed, full reseed only if states/order moved, else icon diff only. */
+    /** Equal states can arrive in a new order without a patch. A newer socket may already have that order. */
+    private fun needsReseed(): Boolean {
+        if (icons.resyncNeeded(ctx.store)) return true
+        if ((followsAllEntities || walksAllStates) && senders.any { fullSeeds[it] != ctx.store.orderVersion }) return true
+        return !watchedEntities.containsAll(initialEntities())
+    }
+
+    /** Send auth first, then a snapshot or just the changed icons. */
     protected fun resyncAfterDetach() = synchronized(seedLock) {
         sendTokenIfChanged()
-        if (icons.resyncNeeded(ctx.store)) {
+        if (needsReseed()) {
             incompleteSeeds.clear()
             senders.forEach { seedInitialStates(it) }
             icons.noteDisplayGen(ctx.store.displayGeneration)
@@ -303,7 +311,7 @@ abstract class WebIslandBridge internal constructor(
 
     /**
      * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless a detach/reattach
-     * resync is pending (in which case both `onDisplay` and `catchUp` skip until `noteDisplaySynced`, #1719, #1771).
+     * resync is pending (both `onDisplay` and `catchUp` wait for [resyncAfterDetach], #1719, #1771).
      */
     protected fun subscribeDisplayIcons(): () -> Unit {
         val off = ctx.store.subscribe(dev.glassworks.engine.vitro.data.EntityStore.DISPLAY_KEY) {

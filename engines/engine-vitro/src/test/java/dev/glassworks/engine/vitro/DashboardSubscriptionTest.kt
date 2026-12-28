@@ -126,11 +126,11 @@ class DashboardSubscriptionTest {
         var readyCount = 0
         vv.scheduler.onOtherViewsStatesReady = { readyCount++ }
         page.load("$base/wall-test/living")
-        awaitMain("first view subscribed while build is held") { subs().size == 1 }
-        idle()
-        assertEquals(1, subs().size)
+        // The socket sends the subscription before posting the deferral to the main thread.
+        awaitMain("first view subscribed and other views deferred while build is held") {
+            subs().size == 1 && vv.scheduler.awaitingOtherViewsStates
+        }
         assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
-        assertTrue(vv.scheduler.awaitingOtherViewsStates)
 
         // Release resources so the active view finishes building and draws its final frame: the remaining views go out.
         server.release("lovelace/resources")

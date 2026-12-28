@@ -715,6 +715,7 @@ class EntityStore {
         for (fn in anyListeners) {
             try { fn(changed) } catch (e: Exception) { VitroFailures.report("update", null, e) }
         }
+        // If a listener aborts dispatch with an Error, leave this behind so islands reseed on their next attach.
         dispatchesFinished.addAndGet(changed.size.toLong())
     }
 
