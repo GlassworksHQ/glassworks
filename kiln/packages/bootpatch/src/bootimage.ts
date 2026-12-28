@@ -100,8 +100,8 @@ function same(a: Uint8Array, b: Uint8Array): boolean {
 /**
  * Whether a repack loses nothing by dropping `img[from, to)`: every page there is zero, or starts a copy of one of
  * the image's own non-empty `blocks` (zero-padded to its last page), which the repack keeps anyway. A firmware
- * update that writes a shorter boot image over a longer one can leave such a copy behind: SONOFF NSPanel Pro (Gen 2)
- * panels on 4.10.0 carry their DTB again past the last block. `from` is page-aligned.
+ * update that writes a shorter boot image over a longer one can leave such a copy behind, such as the DTB again past
+ * the last block (bootpatch-spec.md, "Leftover block copies"). `from` is page-aligned.
  */
 export function onlyZerosOrBlockCopies(img: Uint8Array, from: number, to: number, blocks: Uint8Array[], page: number): boolean {
   let at = from;
