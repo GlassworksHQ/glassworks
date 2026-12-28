@@ -180,7 +180,7 @@ internal class IslandLoad private constructor(
 
     fun surface() {
         val host = owner ?: return
-        if (host.drawsCoverFill) page.setSurfaceColor(host.coverSurfaceColor)
+        page.setSurfaceColor(host.coverSurfaceColor)
         if (covered && host.drawsCoverFill) {
             fill = IslandFill(host.coverFillColor)
             host.invalidateCover()
