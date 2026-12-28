@@ -262,8 +262,7 @@ internal class LiveCameraFeed(
     private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
     init {
-        // Asked now, while the view builds: the answer is usually in when the card starts.
-        // Held while an off-screen prepared view is gated so no camera/WebRTC/EGL work starts for an unshown view.
+        // A prepared view waits until it opens to ask for camera capabilities.
         if (stream && ctx.whileShown.now) prefetchCapabilities()
     }
 
