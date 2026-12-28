@@ -52,6 +52,33 @@ class CutInkTest {
         assertEquals(emptyList<String>(), problems(run(100, 26), run(100, 26, cut = true, top = 6.0), side(101..124), side(101..124, left = 21)))
     }
 
+    @Test fun theEdgeOfAShapeUnderTheTextIsNoLetter() {
+        // A badge's "%" in white on a red pill over a dark card: whole on both sides, and the pill ends 3 rows lower in Vitro.
+        fun badge(end: Int, letters: IntRange = 103..114): CutInk.Side {
+            val px = IntArray(W * H) { 0xff1e252d.toInt() }
+            for (r in 90..end) for (c in 0 until 60) px[r * W + c] = 0xffdb4437.toInt()
+            for (r in letters) for (c in 20..23) px[r * W + c] = 0xffffffff.toInt()
+            return CutInk.Side(px, W, H, 0, 0)
+        }
+        fun white(cut: Boolean, bottom: Double) =
+            ParityGates.Run("%", "%", 1, intArrayOf(16, 100, 12, 20), 10.5, 500, color = 0xffffffff.toInt(), cut = cut, cutBottom = bottom)
+        assertEquals(emptyList<String>(), problems(white(false, 0.0), white(true, 5.0), badge(115), badge(118)))
+        // The same badge with the end of its letter gone.
+        assertEquals(1, problems(white(false, 0.0), white(true, 9.0), badge(115), badge(118, letters = 103..110)).size)
+    }
+
+    @Test fun darkLettersOnALightGroundCountToo() {
+        fun light(rows: IntRange): CutInk.Side {
+            val px = IntArray(W * H) { 0xfffafafa.toInt() }
+            for (r in rows) for (c in 20..21) px[r * W + c] = 0xff141414.toInt()
+            return CutInk.Side(px, W, H, 0, 0)
+        }
+        fun dark(cut: Boolean, top: Double) =
+            ParityGates.Run("10", "10", 1, intArrayOf(10, 100, 30, 26), 24.0, 400, color = 0xff141414.toInt(), cut = cut, cutTop = top)
+        assertEquals(1, problems(dark(false, 0.0), dark(true, 6.0), light(101..124), light(106..124)).size)
+        assertEquals(emptyList<String>(), problems(dark(false, 0.0), dark(true, 6.0), light(107..124), light(107..124)))
+    }
+
     @Test fun theCardsAreLinedUpByTheirCorners() {
         val web = side(106..124, x = 0, y = 0)
         val vitro = side(106..124, x = 7, y = 11)

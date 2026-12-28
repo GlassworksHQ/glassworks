@@ -21,7 +21,7 @@ internal object CutInk {
     /** One side's screenshot, and where its card starts on it. */
     class Side(val px: IntArray, val w: Int, val h: Int, val x: Int, val y: Int)
 
-    /** The share of the text's contrast a pixel has to be off by: under it, it's the soft edge of the same letter. */
+    /** How far from the ground to the text's color a pixel has to be to count as a letter's: under it, it's a soft edge. */
     private const val INK = 1.0 / 3
 
     /** The contrast assumed for a text whose color the page doesn't give, in luma. */
@@ -30,9 +30,19 @@ internal object CutInk {
     /** The least contrast counted with, in luma: under it, noise between the two pictures would count as letters. */
     private const val FAINT = 36.0
 
+    /** What a letter's pixel looks like on one side: [ground] in luma, and how much [darker] or lighter than it, at least [least]. */
+    private class Look(val ground: Double, val darker: Boolean?, val least: Double) {
+        /** Only toward the text's own color: a shape's edge under the text (a badge's pill, a header) is no letter. */
+        fun isInk(luma: Double): Boolean = when (darker) {
+            true -> ground - luma >= least
+            false -> luma - ground >= least
+            null -> abs(luma - ground) >= least
+        }
+    }
+
     /**
      * How many rows differ between the two sides' edges, at the line's top or its bottom, whichever has more: rows in which
-     * one side has a pixel of the text's strength that the other doesn't have there or a column beside it. A line without a
+     * one side has a letter's pixel and the other has none there or a column beside it. A line without a
      * box on both sides can't be looked at: every row then counts.
      */
     fun rows(pair: ParityGates.TextPair, web: Side, vitro: Side): Int {
@@ -45,19 +55,19 @@ internal object CutInk {
         val webEnd = w[1] - web.y + w[3] - pair.web.cutBottom
         val vitroEnd = v[1] - vitro.y + v[3] - run.cutBottom
         val columns = min(w[0] - web.x, v[0] - vitro.x) until max(w[0] - web.x + w[2], v[0] - vitro.x + v[2])
-        val least = INK * max(contrast(pair.web, web), FAINT)
-        fun band(a: Double, b: Double) =
-            (floor(min(a, b)).toInt() until ceil(max(a, b)).toInt()).count { y -> columns.any { x -> differs(web, vitro, x, y, least) } }
+        val webLook = look(pair.web, web)
+        val vitroLook = look(run, vitro)
+        fun ink(s: Side, look: Look, x: Int, y: Int) = luma(s, x, y)?.let(look::isInk)
+        // Off the picture there's nothing to compare with.
+        fun alone(a: Side, al: Look, b: Side, bl: Look, x: Int, y: Int): Boolean {
+            if (ink(a, al, x, y) != true) return false
+            val near = (x - 1..x + 1).mapNotNull { ink(b, bl, it, y) }
+            return near.isNotEmpty() && near.none { it }
+        }
+        fun band(a: Double, b: Double) = (floor(min(a, b)).toInt() until ceil(max(a, b)).toInt()).count { y ->
+            columns.any { x -> alone(web, webLook, vitro, vitroLook, x, y) || alone(vitro, vitroLook, web, webLook, x, y) }
+        }
         return max(band(webTop, vitroTop), band(webEnd, vitroEnd))
-    }
-
-    private fun differs(a: Side, b: Side, x: Int, y: Int, least: Double): Boolean = unmatched(a, b, x, y, least) || unmatched(b, a, x, y, least)
-
-    /** [a]'s pixel at ([x], [y]) is [least] off from [b]'s there and from the ones beside it. */
-    private fun unmatched(a: Side, b: Side, x: Int, y: Int, least: Double): Boolean {
-        val at = luma(a, x, y) ?: return false
-        val near = (x - 1..x + 1).mapNotNull { luma(b, it, y) }
-        return near.isNotEmpty() && near.all { abs(it - at) >= least }
     }
 
     private fun luma(s: Side, x: Int, y: Int): Double? {
@@ -66,15 +76,17 @@ internal object CutInk {
         return if (sx in 0 until s.w && sy in 0 until s.h) ParityGates.luma(s.px[sy * s.w + sx]) else null
     }
 
-    private fun contrast(run: ParityGates.Run, s: Side): Double {
-        val color = run.color ?: return UNKNOWN
-        val b = run.box ?: return UNKNOWN
-        val xs = max(0, b[0]) until min(s.w, b[0] + b[2])
-        val ys = max(0, b[1]) until min(s.h, b[1] + b[3])
-        if (xs.isEmpty() || ys.isEmpty()) return UNKNOWN
+    private fun look(run: ParityGates.Run, s: Side): Look {
+        val b = run.box
+        val xs = if (b == null) IntRange.EMPTY else max(0, b[0]) until min(s.w, b[0] + b[2])
+        val ys = if (b == null) IntRange.EMPTY else max(0, b[1]) until min(s.h, b[1] + b[3])
+        if (xs.isEmpty() || ys.isEmpty()) return Look(0.0, null, INK * UNKNOWN)
         val inBox = IntArray(xs.count() * ys.count())
         var k = 0
         for (y in ys) for (x in xs) inBox[k++] = s.px[y * s.w + x]
-        return abs(ParityGates.luma(color) - ParityGates.luma(ParityGates.background(inBox)))
+        val ground = ParityGates.luma(ParityGates.background(inBox))
+        val color = run.color ?: return Look(ground, null, INK * UNKNOWN)
+        val away = ParityGates.luma(color) - ground
+        return Look(ground, away < 0, INK * max(abs(away), FAINT))
     }
 }
