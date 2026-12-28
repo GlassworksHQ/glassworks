@@ -83,15 +83,19 @@
   const dark = keep("gw_dark") !== "0";
   const control = keep("gw_control");
   // Vitro's island pages (WebIslandCardView's, on Vitro's own island server, also 127.0.0.1) report where they are
-  // with their card to the run's control server, which an island page's address doesn't name: HA's page keeps it in
-  // the extension's storage, and the web side of every screen draws before its Vitro side.
+  // with their card to the run's control server. DeviceParityRun tags each island URL with `gw_control` (#4901) so
+  // islands on a cached-web shard report before any live HA page loads; `browser.storage.local` stays as fallback.
   const island = /\/__vitro\/island\/([A-Za-z0-9]+)$/.exec(location.pathname);
   if (control && !island) browser.storage.local.set({ gw_control: control }).catch(() => {});
   if (island) {
     inject(cardErrorHook());
-    browser.storage.local.get("gw_control").then((got) => {
-      if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
-    }, () => {});
+    if (control) {
+      inject(islandReport(control, island[1]));
+    } else {
+      browser.storage.local.get("gw_control").then((got) => {
+        if (got && got.gw_control) inject(islandReport(got.gw_control, island[1]));
+      }, () => {});
+    }
   }
   // The screen's profile language (DeviceParityRun's gw_lang), or none for a user with no profile.
   const lang = keep("gw_lang");
@@ -295,7 +299,7 @@
         Promise.all(faces.map((f) => (f.status === 'unloaded' ? f.load() : f.loaded).catch(() => null))).then(redraw);
       }, 50);
     } catch (e) {}
-    const control = ${JSON.stringify(control)};
+    const control = ${JSON.stringify(island ? null : control)};
     const batch = ${JSON.stringify(batch)};
     if (!control) return;
     // Inter, as Vitro bundles it, for a theme that names it (device.mjs serves the pinned file): Android has no

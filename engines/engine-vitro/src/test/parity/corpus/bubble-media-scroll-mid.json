@@ -1,0 +1,35 @@
+{
+ "title": "Bubble Card media player held partway through its marquee scroll: gap, separator and second copy (#4025)",
+ "frames": [],
+ "marquee_ms": 12900,
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "media-player",
+  "entity": "media_player.long",
+  "show_state": true,
+  "scrolling_effect": true,
+  "hide": {
+   "power_button": true,
+   "volume_button": true,
+   "previous_button": true,
+   "next_button": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "media_player.long": {
+    "state": "playing",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Attic speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_content_type": "music",
+     "media_title": "Concerto for Two Violins in D minor, BWV 1043",
+     "media_artist": "Royal Philharmonic Orchestra, London"
+    }
+   }
+  }
+ }
+}
