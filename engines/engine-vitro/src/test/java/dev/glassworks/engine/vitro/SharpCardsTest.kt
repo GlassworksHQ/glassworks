@@ -287,7 +287,8 @@ class SharpCardsTest {
         val image = allViews(todo).filterIsInstance<TextView>().flatMap { tv ->
             (tv.text as? Spanned)?.getSpans(0, tv.text.length, MdImageSpan::class.java)?.toList().orEmpty()
         }.single()
-        drainMain { image.picture.bitmap != null && image.h > 0 }
+        drainMain(advanceClock = true) { image.h > 0 && todo.measuredHeight > image.h + 80 }
+        assertTrue("natural image loaded", image.picture.bitmap != null && image.h > 0)
         assertTrue("image fits the column", image.w in 100 until 324)
         assertTrue("to-do shares the page budget", ctx.session.bigPictures(activity).used > 0L)
         assertTrue("row grows for the image", todo.measuredHeight > image.h + 80)

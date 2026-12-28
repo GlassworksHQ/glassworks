@@ -27,7 +27,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
-/** One paragraph, heading, list item ([bulleted], [checkboxed]), or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
+/** One paragraph, heading, list item ([bulleted], [checkboxed]), table or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
 internal class TodoTextBlock(
     val text: CharSequence,
     val gapCss: Float,
@@ -255,7 +255,15 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
 private const val BULLET = "•"
 
 // The to-do card uses ha-markdown-element directly, without ha-markdown's padded cells and borders.
-private val descriptionSheets = listOf(MdCascade.UA to 0, MdSheet.parse("a { color: var(--primary-color) } p { margin: 0 }") to 2)
+private val descriptionSheets by lazy {
+    val description = MdSheet.parse(
+        """
+        a { color: var(--primary-color) }
+        p { margin: 0 }
+        """.trimIndent(),
+    )
+    listOf(MdCascade.UA to 0, description to 2)
+}
 
 internal fun VitroCardContext.descriptionStyle(node: MdNode, size: Float, line: Float) {
     val parent = MdStyle().apply {
@@ -395,6 +403,7 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
  * more follows. [lineCss] is a line's height, and [bulletCss] what a bullet adds over an item's first line: GeckoView's
  * bullet font reaches higher there than the text's ([MdListSymbol.markerRun]). GitHub alerts (`ha-alert`) are flex
  * containers, so they show unclipped while text lines remain and hide once three text lines precede them.
+ * Tables have their own formatting context. Gecko still shows a table after a third complete line.
  */
 internal class TodoDescription(
     allBlocks: List<TodoTextBlock>,
@@ -416,7 +425,7 @@ internal class TodoDescription(
         }
     }
 
-    /** The views: `TodoText` for text blocks and `HaAlert` for GitHub alerts. */
+    /** Text and inline images, table grids, and GitHub alerts in source order. */
     val views: List<View> = blocks.map { b ->
         val alert = b.alertType
         if (b.table != null) {
