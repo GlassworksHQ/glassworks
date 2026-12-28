@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.headerSize
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -165,6 +166,24 @@ class ThemeVarsTest {
             val page = ctx(if (extra == null) vars else vars + ("vitro-font-scale" to extra))
             assertEquals("0.8rem at $extra", 11.2f * want, page.scaledSp(page.fixedTextSize(11.2f)), 0.001f)
             assertEquals("M at $extra", 28f * want, page.pageCssPx(PageSize.M), 0.001f)
+        }
+    }
+
+    @Test fun calculatedPageScaleMatchesLocalSizesAndHeaderActions() {
+        for (scale in listOf("calc(1 + 0.3)", "calc(2 * calc(1.3 / 2))")) {
+            val vars = mapOf("ha-font-size-scale" to scale)
+            val page = ctx(vars)
+            val local = ctx(vars, mapOf("ha-font-size-m" to "calc(14px * var(--ha-font-size-scale))"))
+            assertEquals(18.2f, page.pageCssPx(PageSize.M), 0.001f)
+            assertEquals(local.pageCssPx(PageSize.M), page.pageCssPx(PageSize.M), 0.001f)
+            assertEquals(18.2f, page.theme.headerSize(false), 0.001f)
+            assertEquals(26f, page.theme.headerSize(true), 0.001f)
+            assertEquals(22f, ctx(vars + ("ha-font-size-xl" to "22px")).theme.headerSize(true), 0.001f)
+        }
+        for (bad in listOf("calc(2px)", "calc(2%)", "calc(1 / 0)", "calc(2 - 3)", "calc(2 + )")) {
+            val page = ctx(mapOf("ha-font-size-scale" to bad))
+            assertEquals(bad, 14f, page.pageCssPx(PageSize.M), 0f)
+            assertEquals(bad, 20f, page.theme.headerSize(true), 0f)
         }
     }
 

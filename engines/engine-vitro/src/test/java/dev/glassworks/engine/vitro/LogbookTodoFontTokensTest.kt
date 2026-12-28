@@ -7,11 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Rect
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.LogbookDetailView
 import dev.glassworks.engine.vitro.cards.LogbookDetailWords
 import dev.glassworks.engine.vitro.cards.LogbookDetails
@@ -20,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.TodoMarkdown
 import dev.glassworks.engine.vitro.cards.logbookCauseBadge
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -116,7 +119,7 @@ class LogbookTodoFontTokensTest {
         return view
     }
 
-    private fun sampleTodo(ctx: VitroCardContext): TodoListCardView {
+    private fun sampleTodo(ctx: VitroCardContext, description: String = "Whole organic"): TodoListCardView {
         val card = TodoListCardView(
             ctx,
             LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores"}""")),
@@ -128,7 +131,7 @@ class LogbookTodoFontTokensTest {
                     summary = "Buy milk",
                     completed = false,
                     due = "2026-12-28",
-                    description = "Whole organic",
+                    description = description,
                 ),
             ),
         )
@@ -233,6 +236,59 @@ class LogbookTodoFontTokensTest {
         val width = (cssWidth * view.resources.displayMetrics.density).roundToInt()
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         view.layout(0, 0, width, view.measuredHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun detailContentStartsBelowTheMeasuredHeaderEvenWhenScrolling() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for (title in listOf(20, 50, 80)) {
+                val ctx = makeCtx(controller.get(), mapOf("ha-font-size-xl" to "${title}px"))
+                val detail = sampleDetail(ctx)
+                val panel = detail.panel
+                val scroll = panel.getChildAt(1) as ViewGroup
+                val content = scroll.getChildAt(0) as ViewGroup
+                for (height in listOf(1800, 400)) {
+                    detail.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                    detail.layout(0, 0, 720, height)
+                    val header = detail.headerChromeView
+                    assertEquals(header.bottom, scroll.top)
+                    assertTrue("first row at XL=$title, height=$height", content.getChildAt(0).top >= 0)
+                    if (height == 1800) {
+                        assertEquals("room for the whole body", content.height.toFloat(), scroll.height.toFloat(), 1f)
+                    } else {
+                        assertTrue(content.height > scroll.height)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun descriptionMarginsFollowOneEmOfTheSmallText() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for (size in listOf(12, 20)) {
+                val ctx = makeCtx(controller.get(), mapOf("ha-font-size-s" to "${size}px"))
+                for (markdown in listOf("- Filters", "> Filters")) {
+                    val (blocks, trailing) = TodoMarkdown(ctx).blocks(markdown)
+                    assertEquals(size.toFloat(), blocks.single().gapCss, 0f)
+                    assertEquals(size.toFloat(), trailing, 0f)
+                }
+            }
+        }
+    }
+
+    @Test fun emphasisUsesTheDescriptionSizeForItsOpticalVariant() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val ctx = makeCtx(controller.get(), mapOf("ha-font-size-s" to "20px", "vitro-font-scale" to "1.25"))
+            val card = sampleTodo(ctx, "**Bold** and *italic*")
+            val text = texts(card).single { it.text.toString() == "Bold and italic" }
+            val rich = text.text as Spanned
+            val spans = rich.getSpans(0, rich.length, MdTypefaceSpan::class.java)
+            assertEquals(2, spans.size)
+            assertEquals(25f * ctx.dp, text.textSize, 0.01f)
+            for (span in spans) assertEquals(text.textSize / ctx.dp, span.size, 0.01f)
+        }
     }
 
     @Test
