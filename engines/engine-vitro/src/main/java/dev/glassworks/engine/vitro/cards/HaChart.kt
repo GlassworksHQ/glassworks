@@ -704,12 +704,29 @@ class ChartView(context: Context, private val density: Float) : View(context) {
          * The width of [text] in its chart font as ECharts lays it out, unrounded (CSS px): what the browser's canvas
          * `measureText` gives, Roboto's linear advances. Measured at 12 px, Android's advances come out in whole
          * pixels ("1,020" is 30 px where HA's canvas measures 29.31), which moved the history graph's grid a CSS
-         * pixel right of HA's (#1038). Measured at the font's em and scaled, they're exact.
+         * pixel right of HA's (#1038). Measured at the font's em and scaled, they're exact; with [density] (> 0),
+         * each glyph's CSS advance is rounded to GeckoView's app units per device px (`round(60 / density)`), matching
+         * Gecko's `CanvasRenderingContext2D::MeasureText` (#4908: 1x "4:00 AM" is 2667/60 = 44.45 vs 1.5x 1777/40 = 44.425).
          */
-        fun width(text: String, size: Float = 12f, bold: Boolean = false): Float {
+        fun width(text: String, size: Float = 12f, bold: Boolean = false, density: Float = 0f): Float {
+            if (text.isEmpty()) return 0f
             measurePaint.cssTypeface = VitroFonts.system(if (bold) 700 else 400)
             measurePaint.textSize = MEASURE_SIZE
-            return measurePaint.measureText(text) * size / MEASURE_SIZE
+            if (density <= 0f) return measurePaint.measureText(text) * size / MEASURE_SIZE
+            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
+            val scale = size.toDouble() / MEASURE_SIZE
+            val widths = FloatArray(text.length)
+            // Gecko shapes each word and space separately, without kerning across a space.
+            var sum = 0
+            var start = 0
+            while (start < text.length) {
+                var end = start + 1
+                if (!text[start].isWhitespace()) while (end < text.length && !text[end].isWhitespace()) end++
+                val count = measurePaint.getTextWidths(text, start, end, widths)
+                for (i in 0 until count) sum += floor(widths[i].toDouble() * scale * au + 0.5).toInt()
+                start = end
+            }
+            return sum.toFloat() / au
         }
     }
 }

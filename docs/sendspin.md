@@ -24,12 +24,14 @@ You can control Sendspin from the panel's settings menu (**Settings → Panes �
 
 ### Show what's playing
 
-The Music pane can show what's playing as the audio halo, the same one the [Video](video.md#audio-with-no-picture) pane uses for audio: the bottom edge of the screen glows softly in your theme's colors while music plays, and a small tab in the middle of the glow pulls up a sheet with the track. It's off by default, so music playing through the whole house doesn't change a panel's dashboard unless you ask for it. With [Vitro](vitro.md), buttons and cards under the tab move up over it while it shows, and a page scrolls a little further so its last row stays in reach. Turn on **Show what's playing** in either place:
+**Show what's playing** is off by default. Turn it on to see a small pill at the bottom of the dashboard for a few seconds when music starts or the track changes. It shows the cover, title and artist, with a progress line when the length is known. You can pause right there if the source allows it. The same controls appear for [audio links](video.md#audio-with-no-picture) from Home Assistant.
 
-- **On the panel or the Manage page:** **Settings → Panes → Music**, under **On the screen**.
-- **In Home Assistant:** `switch.<device>_show_what_s_playing`, in the panel's device under **Configuration**. It's disabled by default, so enable the entity first.
+You can turn on **Show what's playing** on the panel, on the Manage page or in Home Assistant.
 
-While Music Assistant or [AirPlay](airplay.md) plays, the halo shows:
+- On the panel or the Manage page, open **Settings → Panes → Music** and look under **On the screen**.
+- In Home Assistant, go to **Configuration** on the panel's device page and enable `switch.<device>_show_what_s_playing` first.
+
+Tap the pill or the small handle it leaves behind to open the music card. What you can do depends on whether you’re listening through Music Assistant or [AirPlay](airplay.md).
 
 | | Music Assistant | AirPlay |
 |---|---|---|
@@ -38,13 +40,15 @@ While Music Assistant or [AirPlay](airplay.md) plays, the halo shows:
 | How far along the track is | Yes, except for streams with no set length | Yes |
 | Play, Pause, Previous and Next | Yes, for the panel's whole group | Yes, when the sender's remote control answers |
 
-When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the volume; the sheet goes back down by itself after 8 seconds (20 while paused), when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with the music's loudness.
+Tap outside the card or swipe the card down to put the controls away. That tap won't press anything on the dashboard. The card closes on its own after 8 seconds, or 20 seconds while paused. It waits while you're touching it or using TalkBack.
 
-The dashboard stays usable around the halo. **Close** on the sheet hides the halo until the next track or the next time music starts, and the halo leaves a few seconds after the music stops or pauses (while the sheet is open, it waits for the sheet to close). While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything. The voice assistant, timers and notifications all get along with it: the glow steps aside while the assistant listens, and timers at the default top middle keep the top edge while the halo keeps the bottom. A panel with no touchscreen, such as the lululemon Mirror, has no tab: the card rises by itself when a track starts.
+To reach a dashboard button underneath, swipe the pill or handle down, tap **×** on the card, or use TalkBack's **Hide for now** action. Music keeps playing. The pill returns on the next track or the next time music starts. [Vitro](vitro.md) also keeps the last row of dashboard controls in reach.
 
-For Music Assistant, the sheet's Play, Pause, Previous and Next control the group the panel plays in, so every speaker in it pauses or skips together. They show only when Music Assistant offers them, as Music Assistant 2.10.9 does. For AirPlay, they pause and skip the device that's playing, once the panel finds its remote control on your network, which takes a moment after a track starts. A sender that doesn't offer one gets no buttons, and the sheet says to pause and skip on the device that's playing instead. A panel with no touchscreen has no buttons.
+When you pause or stop music, the handle stays for a few seconds after the card closes. If both sources play, the card follows the one you hear. It steps aside for the Video pane, Assist and a finished timer. On a panel without touch, such as the lululemon Mirror, a larger pill appears when the track starts. It disappears six seconds after you pause or stop the music. There's no handle.
 
-The sheet's volume slider follows the source. While Music Assistant plays, it's Music Assistant's volume for the panel, the same one Music Assistant's app shows, and it sets only the music. With AirPlay, it's the panel's own volume, the one on the **Sound** page.
+For Music Assistant, the card's Play, Pause, Previous and Next control the group the panel plays in, so every speaker in it pauses or skips together. They show only when Music Assistant offers them, as Music Assistant 2.10.9 does. For AirPlay, they pause and skip the device that's playing, once the panel finds its remote control on your network, which takes a moment after a track starts. If the sender doesn't offer remote control, the card tells you where to pause and skip. A panel with no touchscreen has no buttons.
+
+The card's volume slider follows the source. While Music Assistant plays, it's Music Assistant's volume for the panel, the same one Music Assistant's app shows, and it sets only the music. With AirPlay, it's the panel's own volume, the one on the **Sound** page.
 
 ### If pairing needs you
 
@@ -69,7 +73,7 @@ Advanced `adb` extras (pass to `adb shell am start -n sh.edm.s1kiosk/.MainActivi
 | `--ez sendspin_enabled <true\|false>` | Turn the whole Music pane on or off, AirPlay included | `true` |
 | `--ez music_sendspin <true\|false>` | Turn the Sendspin player on or off while the pane runs | `true` |
 | `--ez music_airplay <true\|false>` | Turn the AirPlay receiver on or off while the pane runs | `false` |
-| `--ez music_card <true\|false>` | Show what's playing (the audio halo) while music plays | `false` |
+| `--ez music_card <true\|false>` | Show what's playing while music plays | `false` |
 | `--es sendspin_server <host[:port][/path] or ws://…>` | Override server address (`auto` uses discovery) | `auto` |
 | `--ez sendspin_unpaired_access true` | Allow playback without pairing (guest mode) | `false` |
 | `--ez sendspin_flac false` | Offer PCM only instead of FLAC (re-enabling retries FLAC after a fallback) | `true` (FLAC preferred, PCM fallback) |
@@ -162,7 +166,7 @@ The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsM
 
 - Supports 48 kHz 16-bit stereo FLAC and PCM only (no Opus or 24-bit output). Devices whose `audio/flac` MediaCodec does not preserve per-frame timestamps fall back cleanly to PCM after 3 errors.
 - Pairing uses tokens (automatic via Home Assistant or manual copy-paste)—dynamic and static PIN pairing codes are not implemented.
-- `metadata@v1` feeds the status sensor and the Now playing halo (with **Show what's playing** on), and `controller@v1` gives the halo's sheet Play, Pause, Previous and Next for the panel's group. There's no repeat, shuffle or seek on the panel; your Home Assistant dashboard handles those.
+- `metadata@v1` feeds the status sensor and the music card (with **Show what's playing** on), and `controller@v1` gives the card Play, Pause, Previous and Next for the panel's group. There's no repeat, shuffle or seek on the panel; your Home Assistant dashboard handles those.
 - `available` always reports `true` so voice prompts mute locally without kicking the panel out of active speaker groups.
 
 ## After a factory reset or reinstall: a new Music Assistant player

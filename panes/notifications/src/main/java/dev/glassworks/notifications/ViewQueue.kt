@@ -55,17 +55,21 @@ class ViewQueue(ids: List<Long> = emptyList()) {
 }
 
 /** What the open view's one button says. Each moves on, as [ViewQueue.next]; the words say where it leads. */
-enum class ViewButton(private val caption: () -> String) {
+enum class ViewButton {
     /** Another view waits. */
-    NEXT({ notificationText("notifications.next") }),
+    NEXT,
 
     /** The last view, full screen: the dashboard comes back. */
-    BACK_NOW({ notificationText("notifications.back") }),
+    BACK_NOW,
 
     /** The last view, half screen: the dialog closes over the dashboard. */
-    CLOSE({ notificationText("notifications.close") });
+    CLOSE;
 
-    val label: String get() = caption()
+    val label: String get() = when (this) {
+        NEXT -> notificationText("notifications.next")
+        BACK_NOW -> notificationText("notifications.back")
+        CLOSE -> notificationText("notifications.close")
+    }
 
     companion object {
         /**

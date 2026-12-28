@@ -82,6 +82,8 @@ class HomeAccountTest {
         val look = HomeLook.of(themes, JSONObject().put("theme", "Sunset"), night = true)
         assertEquals(0xFFF59E5B.toInt(), look.primary)
         assertEquals(0xFF2DD4BF.toInt(), look.accent)
+        val mixed = JSONObject("""{"default_theme":"M","themes":{"M":{"accent-color":"VaR(--Teal)","Teal":"RGB(45,212,191)"}}}""")
+        assertEquals(look.accent, HomeLook.of(mixed, null, true).accent)
         assertEquals(0xFF101010.toInt(), look.page)
         assertEquals("their own choice over the phone's", 0xFFFEFEFE.toInt(), HomeLook.of(themes, JSONObject().put("theme", "Sunset").put("dark", false), night = true).page)
         fun dark(theme: String, wants: Boolean) = HomeLook.of(themes, JSONObject().put("theme", theme).put("dark", wants), night = wants).dark

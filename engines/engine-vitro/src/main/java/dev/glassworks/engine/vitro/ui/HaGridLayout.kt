@@ -34,7 +34,7 @@ import kotlin.math.floor
 internal class HaGridLayout(
     context: Context,
     columns: Int,
-    private val colGap: Float,
+    colGap: Float,
     private val rowGap: Int,
     private val stretch: Boolean,
 ) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
@@ -90,6 +90,15 @@ internal class HaGridLayout(
      * grid ([LayoutParams.full]) and a span past the new count follow it.
      */
     var columns: Int = columns
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
+    /** Horizontal gap between columns, px; updated in place when a sections view crosses the narrow (600 dp) breakpoint. */
+    internal var colGap: Float = colGap
         set(value) {
             if (field != value) {
                 field = value

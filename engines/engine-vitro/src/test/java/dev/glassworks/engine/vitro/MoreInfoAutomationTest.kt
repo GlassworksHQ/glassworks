@@ -176,14 +176,14 @@ class MoreInfoAutomationTest {
     }
 
     @Test
-    fun aPlainLateStateStaysInTheSheetAndAnOpenDialogKeepsItsRoute() {
+    fun aPlainLateStateStaysInTheSheetUntilACustomDialogAppears() {
         val s = sheetWithoutState()
         arrive(ID, "on", "last_triggered" to null)
         assertEquals(emptyList<String>(), frontend)
         assertEquals("Never", s.view().lastTriggered)
-        // Decided once: a later attribute doesn't move an open dialog (VitroView's choice at open holds the same way).
+        // more-info-content selects the custom element on each render, even with unchanged features.
         arrive(ID, "on", "last_triggered" to null, "custom_ui_more_info" to "my-more-info")
-        assertEquals(emptyList<String>(), frontend)
+        assertEquals(listOf("$ID info More Info: a custom more-info element (custom_ui_more_info)"), frontend)
     }
 
     @Test

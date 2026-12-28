@@ -27,7 +27,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
 /** The current readings, centered dials, optional toggle and wrapping menus of HA's More Info controls. */
-internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), MoreInfoBinding {
+internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), LateStateBinding {
     protected var unit = ThermostatCardView.temperatureUnit(ctx)
         private set
     protected val current = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }

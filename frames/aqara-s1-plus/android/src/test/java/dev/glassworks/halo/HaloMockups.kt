@@ -16,17 +16,25 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.i18n.Language
 import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.frame.Input
+import dev.glassworks.notifications.Delivery
+import dev.glassworks.notifications.Notification
+import dev.glassworks.notifications.NotificationOverlay
+import dev.glassworks.notifications.NotificationStore
+import dev.glassworks.notifications.NotificationsHub
+import dev.glassworks.notifications.Priority
 import dev.glassworks.speaker.Cover
 import dev.glassworks.speaker.MusicHub
 import dev.glassworks.speaker.MusicNow
 import dev.glassworks.speaker.MusicOverlay
 import dev.glassworks.theme.Themes
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.halo.AudioHalo
 import dev.glassworks.video.Phase
@@ -39,6 +47,7 @@ import dev.glassworks.video.VideoVolume
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -53,8 +62,8 @@ import java.time.Duration
 
 /**
  * The audio halo, rendered from the real views (the music and video panes' layers, [EdgeLights], [TimerOverlay]) over a
- * stand-in dashboard at the S1's 1440x720, the Mirror's 1080x1920 and a phone's 822x1782 (the compact sheet): at
- * rest, the peek, the sheet, paused, a light theme, and with the timers' beam, their last 10 s and Timer done. Titles,
+ * stand-in dashboard at the S1's 1440x720, 480x480 in German, the Mirror's 1080x1920 and a phone's 822x1782: at
+ * rest, the peek, the sheet, paused, a light theme, and with running timers, their last 10 s and Timer done. Titles,
  * names and covers are made up. Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*HaloMockups*' -Ps1MockupDir=<dir>
  */
@@ -62,6 +71,7 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HaloMockups {
+    @get:Rule val frames = FreshFrames()
 
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
@@ -72,6 +82,7 @@ class HaloMockups {
     }
 
     @After fun tearDown() {
+        Language.reset()
         TimerBoard.reset()
         ShadowChoreographer.setPaused(false)
         scale(1f)
@@ -135,15 +146,16 @@ class HaloMockups {
     /** The layers as the app stacks them, over a dashboard, with music ([music]) or the video pane's audio. */
     private fun scene(
         pick: String = "glassworks/dark", w: Int = 1440, h: Int = 720, input: Input = Input.TOUCH,
-        music: MusicNow? = sendspin, video: VideoState? = null, hinted: Boolean = true,
+        music: MusicNow? = sendspin, video: VideoState? = null, bottomTimer: Boolean = false,
     ): Scene {
         val app = RuntimeEnvironment.getApplication()
         KioskPrefs(app).overlayTheme = pick
-        app.getSharedPreferences(AudioHalo.PREFS, Context.MODE_PRIVATE).edit().clear().putBoolean(AudioHalo.KEY_HINTED, hinted).commit()
-        app.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().clear().commit()
+        app.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().clear().apply {
+            if (bottomTimer) putString("anchor", "BOTTOM")
+        }.commit()
         val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val root = FrameLayout(a)
-        root.addView(Dashboard(a, dark = Themes.pick(pick).palette.darkGround), FrameLayout.LayoutParams(-1, -1))
+        root.addView(Dashboard(a, dark = Themes.pick(pick).palette.darkGround, colorful = pick == "aurora/dark"), FrameLayout.LayoutParams(-1, -1))
         val lights = EdgeLights(a)
         val timers = TimerOverlay(a).apply { touch = { input == Input.TOUCH } }
         timers.edgeLights = lights
@@ -194,13 +206,13 @@ class HaloMockups {
     }
 
     /** The peek leaves: what you live with. */
-    private fun rest(s: Scene) { s.clock += 10_000; idle(); s.halo.invalidate() }
+    private fun rest(s: Scene) { s.clock += 10_000; s.halo.refresh(); idle() }
 
     private fun openSheet(s: Scene) {
         val d = s.root.resources.displayMetrics.density
         layout(s.root, s.w, s.h)
         s.root.draw(Canvas(Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888)))
-        val x = s.halo.tabCenterX(); val y = s.h - 12 * d
+        val x = s.halo.tabCenterX(); val y = s.h - 36 * d
         val t = SystemClock.uptimeMillis()
         s.root.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
         s.root.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0))
@@ -209,11 +221,69 @@ class HaloMockups {
 
     private fun timers(s: Scene, vararg e: Entry) { TimerBoard.update(e.toList()); s.timers.refresh(); idle(400) }
 
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @Test fun alongsideOtherOverlays() {
+        assumeTrue(Mockup.dir != null)
+        val s = scene("aurora/dark", 480, 480, bottomTimer = true)
+        val notes = NotificationOverlay(s.root.context, NotificationsHub(), null, now = { 0L })
+        s.root.addView(notes, FrameLayout.LayoutParams(-1, -1))
+        s.lights.quietLayer = notes
+        s.timers.onDockBounds = { notes.keepClear = it }
+        timers(s, Entry("p", "Pasta", 600, 491, true))
+        val n = Notification("Front door is unlocked", "It's been unlocked for 20 minutes.", priority = Priority.NORMAL)
+        val delivery = Delivery.of(Priority.NORMAL, false)
+        val entry = NotificationStore.Entry(1L, n, 0L, delivery, delivery.held)
+        notes.update(NotificationsHub.State(cards = listOf(entry), list = listOf(entry)))
+        save("square-together", s.root, s.w, s.h)
+        check(s.halo.rect(AudioHalo.Part.OPEN)!!.bottom < s.lights.dockBounds!!.top)
+    }
+
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @Test fun square() {
+        assumeTrue(Mockup.dir != null)
+        Language.setProfile("de")
+        val song = sendspin.copy(title = "Morgenlicht über dem See", commands = emptySet())
+        scene("dune/light", 480, 480, music = song).also {
+            save("square-pill", it.root, it.w, it.h)
+            openSheet(it)
+            save("square-card", it.root, it.w, it.h)
+        }
+    }
+
+    @Config(qualifiers = "w411dp-h891dp-port-xhdpi")
+    @Test fun colorful() {
+        assumeTrue(Mockup.dir != null)
+        scene("aurora/dark", 822, 1782, music = null, video = podcast).also {
+            save("portrait-pill", it.root, it.w, it.h)
+            openSheet(it)
+            save("portrait-card", it.root, it.w, it.h)
+        }
+    }
+
+    private fun skipOnly(pick: String, w: Int, h: Int, name: String) {
+        val song = sendspin.copy(commands = setOf(MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT))
+        val s = scene(pick, w, h, music = song)
+        openSheet(s)
+        save(name, s.root, s.w, s.h)
+    }
+
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @Test fun skipOnlyGerman() {
+        assumeTrue(Mockup.dir != null)
+        Language.setProfile("de")
+        RuntimeEnvironment.setFontScale(1.4f)
+        try {
+            skipOnly("dune/light", 480, 480, "skip-only-de")
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     @Test fun s1() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        skipOnly("glassworks/dark", 1440, 720, "skip-only-en")
         scene().also { rest(it); save("halo-01-rest", it.root, it.w, it.h) }
         scene().also { save("halo-02-peek", it.root, it.w, it.h) }
-        scene(hinted = false).also { save("halo-03-first-peek-hint", it.root, it.w, it.h) }
         scene().also { openSheet(it); save("halo-04-sheet-music-assistant", it.root, it.w, it.h) }
         scene(music = null, video = podcast).also { openSheet(it); save("halo-05-sheet-home-assistant", it.root, it.w, it.h) }
         scene(music = null, video = podcast.copy(phase = Phase.PAUSED)).also { rest(it); save("halo-06-paused", it.root, it.w, it.h) }
@@ -222,7 +292,7 @@ class HaloMockups {
             .also { openSheet(it); save("halo-08-sheet-airplay", it.root, it.w, it.h) }
         scene(pick = "dusk/light", music = null, video = podcast).also { openSheet(it); save("halo-09-sheet-light", it.root, it.w, it.h) }
         scene(pick = "dusk/light").also { rest(it); save("halo-10-rest-light", it.root, it.w, it.h) }
-        // With the timers: the default top beam, the last 10 s, Done, and timers moved to the bottom middle.
+        // With the timers: the default top dock, the last 10 s, Done, and timers moved to the bottom middle.
         scene().also { rest(it); timers(it, Entry("p", "Pasta", 600, 444, true)); save("halo-11-timer-beam-top", it.root, it.w, it.h) }
         scene().also { rest(it); timers(it, Entry("p", "Pasta", 600, 444, true), Entry("e", "Eggs", 420, 7, true)); save("halo-12-timer-last-10s", it.root, it.w, it.h) }
         scene().also {
@@ -257,7 +327,7 @@ class HaloMockups {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         scene(w = 1080, h = 1920, input = Input.NONE).also { save("halo-m1-mirror-peek", it.root, it.w, it.h) }
         scene(w = 1080, h = 1920, input = Input.NONE).also { rest(it); save("halo-m2-mirror-rest", it.root, it.w, it.h) }
-        // Paused: the video pane's podcast (a paused Music Assistant track leaves after a few seconds, as it can't be resumed here).
+        // Paused: the video pane's podcast.
         scene(w = 1080, h = 1920, input = Input.NONE, music = null, video = podcast.copy(phase = Phase.PAUSED)).also { rest(it); save("halo-m3-mirror-paused", it.root, it.w, it.h) }
         scene(w = 1080, h = 1920, input = Input.NONE).also {
             timers(it, Entry("p", "Pasta", 600, 444, true))
@@ -296,7 +366,7 @@ class HaloMockups {
     }
 
     /** A stand-in Home Assistant dashboard with no header (the kiosk hides it): tiles with made-up names. */
-    private class Dashboard(context: Context, private val dark: Boolean) : View(context) {
+    private class Dashboard(context: Context, private val dark: Boolean, private val colorful: Boolean) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val names = listOf(
             "Thermostat" to "21.5°", "Weather" to "18°", "Living room" to "On · 80 %", "Front door" to "Locked",
@@ -309,7 +379,7 @@ class HaloMockups {
 
         override fun onDraw(c: Canvas) {
             val d = resources.displayMetrics.density
-            c.drawColor(if (dark) Color.rgb(17, 18, 22) else Color.rgb(240, 241, 244))
+            c.drawColor(if (colorful) Color.rgb(10, 39, 54) else if (dark) Color.rgb(17, 18, 22) else Color.rgb(240, 241, 244))
             val cols = if (width > height) 4 else 2
             val gap = 10f; val th = 64f
             val cw = (width / d - gap * (cols + 1)) / cols
@@ -319,7 +389,7 @@ class HaloMockups {
                 for (col in 0 until cols) {
                     if (i >= names.size) break
                     val x = gap + col * (cw + gap)
-                    p.color = if (dark) Color.rgb(28, 29, 33) else Color.WHITE
+                    p.color = if (colorful) Color.rgb(22, 56 + i % 3 * 6, 71 + i % 4 * 4) else if (dark) Color.rgb(28, 29, 33) else Color.WHITE
                     c.drawRoundRect(x * d, y * d, (x + cw) * d, (y + th) * d, 12 * d, 12 * d, p)
                     val on = names[i].second.startsWith("On")
                     p.color = if (on) Color.rgb(250, 204, 21) else if (dark) Color.rgb(60, 62, 68) else Color.rgb(226, 228, 233)
