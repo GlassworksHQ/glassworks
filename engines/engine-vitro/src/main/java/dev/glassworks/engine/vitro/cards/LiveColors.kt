@@ -86,7 +86,8 @@ internal class LiveColors(
         val base = view.cardScope.theme
         val changed = mod.inputs.any { (key, before) -> live[key] != before }
         val ownShape = mod.declarations
-        if (changed || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
+        val sheetChanged = base.sheet?.resolve(ownShape, view.cardScope.cardVars, live)?.let { it.cardMod != view.cardTheme.cardMod } == true
+        if (changed || sheetChanged || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
