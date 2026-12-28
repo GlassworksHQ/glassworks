@@ -496,7 +496,7 @@ class ParityHarnessSelfTest {
             val pinned = ParityCase.parse(id, raw.put("ha", release))
             assertEquals(release, expected, ParityRoute.of(pinned, root)?.first)
         }
-        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(panel = "/energy"), root)?.first)
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(case.copy(panel = "/energy"), root)?.first)
         assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(frontendFixture = JSONObject()), root)?.first)
     }
 

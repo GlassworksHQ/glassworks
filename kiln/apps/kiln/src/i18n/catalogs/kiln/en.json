@@ -114,6 +114,7 @@
   "explain.said.earlierApps": "This try wrote nothing, though your panel's apps were changed earlier.",
   "explain.said.unsure": "This try wrote nothing. Kiln can't tell whether an earlier try in this browser tab changed your panel.",
   "explain.said.nothing": "Don't worry, nothing was written to your panel.",
+  "explain.said.putBack": "Don't worry, Kiln undid the one change it made, so your panel is just as it was.",
   "explain.fix.thenUndo": "{fix} Then use Undo with your backup.",
   "explain.fix.undo": "Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).",
   "explain.fix.installed": "Unplug your panel, plug it back in, and click Finish setting up.",

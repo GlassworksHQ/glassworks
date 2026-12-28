@@ -16,4 +16,7 @@ package dev.glassworks.engine.vitro.ui
  */
 internal interface HoldsStill {
     fun holdStill()
+
+    /** Holds an endless marquee at [ms] into its scroll loop when supported (0 = start, #4025). */
+    fun holdStillAt(ms: Long) = holdStill()
 }
