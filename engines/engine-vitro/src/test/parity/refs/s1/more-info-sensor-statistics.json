@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "4a642b4278c353bd9bef4fcaba1c199be6c880813cd5faca78b27cb8a8f433f4",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Illuminance",
    "x": 72,
    "y": 92.41,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "3 minutes ago",
    "x": 72,
    "y": 112.2,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "792 lx",
    "x": 898.61,
    "y": 103.8,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "History",
    "x": 24,
    "y": 152,
@@ -116,6 +141,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "5-minute aggregated",
    "x": 24,
    "y": 182,
@@ -129,6 +160,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Show more",
    "x": 865.72,
    "y": 165.39,
@@ -263,7 +300,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "illuminance",
     "original_icon": null
    }
   },

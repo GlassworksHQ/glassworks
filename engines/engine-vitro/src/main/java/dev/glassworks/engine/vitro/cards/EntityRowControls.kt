@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.Spanned
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -750,7 +751,7 @@ internal object EntityRowControls {
         val input = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
-            textSize = ctx.pageCssPx(PageSize.M)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             setTextColor(ctx.primaryInk)

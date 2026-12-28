@@ -49,7 +49,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
- * the `separator` and the `button` card types `switch`, `state` and `name` with their plain sub-buttons
+ * the standalone `sub-buttons`, `separator` and the `button` card types `switch`, `state` and `name` with their plain sub-buttons
  * ([BubbleSubButtonLayer]), and of a card's own `styles` what [BubbleLook] reads.
  * Every size, color and rule here is Bubble's own, from its source at v3.4.3: `components/base-card` (structure,
  * `styles.css`, `changes.js`), `cards/button` and `cards/separator`, `tools/icon.js` (`getIconColor`), `tools/utils.js`
@@ -91,7 +91,7 @@ class BubbleCardView internal constructor(
             return insets + blockCss * ctx.dp
         }
 
-    private val frame = BubbleFrame.of(ctx, bubbleType(config))
+    private val frame = BubbleFrame.of(config, ctx.theme, ctx.cardVars)
 
     /** Draws the theme's shadow round [block]. A pop-up's header leaves it to the sheet, past the header's own edges. */
     internal var castShadow: ((Canvas) -> Unit)? = null
@@ -113,11 +113,11 @@ class BubbleCardView internal constructor(
     private val raw = config.raw
     private val isMedia = raw.opt("card_type") == "media-player"
     private val inPopUp = raw.opt("card_type") == "pop-up"
-    private val palette = BubbleColors(ctx, look.vars, if (isMedia) "media-player" else "button", popUpHeader = inPopUp)
+    private val palette = BubbleColors(ctx, look.vars, bubbleType(config), popUpHeader = inPopUp)
 
     private val subs = BubbleSubButtons.of(raw)
-    /** `.fixed-top` and `.with-bottom-buttons`: with sub-buttons along the bottom, the card's own parts keep to the top. */
-    private val pinned = subs?.bottom?.isNotEmpty() == true
+    /** `setLayout` counts even an empty bottom group. On standalone cards only bottom items produce a model. */
+    private val pinned = if (raw.opt("card_type") == "sub-buttons") subs != null else subs?.bottom?.isNotEmpty() == true
 
     /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). With sub-buttons along the bottom a `normal` one is `large` too. */
     private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
@@ -222,7 +222,11 @@ class BubbleCardView internal constructor(
     init {
         // `ha-card { background: none }`: Bubble draws its own container.
         dropSurface()
-        if (raw.optString("card_type", "button") == "separator") buildSeparator() else buildButton()
+        when (raw.opt("card_type")) {
+            "separator" -> buildSeparator()
+            "sub-buttons" -> buildStandalone()
+            else -> buildButton()
+        }
     }
 
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
@@ -293,7 +297,7 @@ class BubbleCardView internal constructor(
             alpha = look.number(BubbleStyles.LINE, "opacity") ?: 0.6f
         }
         row.addView(line, LinearLayout.LayoutParams(0, dpx(look.number(BubbleStyles.LINE, "height") ?: 6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
-        val corner = BubbleColors(ctx, look.vars, "separator").buttonRadius(rowHeightVar ?: 56f) * ctx.dp
+        val corner = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
         val containerBg = look.background(BubbleStyles.PLAIN_CONTAINER)
         val containerBorder = look.border(BubbleStyles.PLAIN_CONTAINER, null)
         // `.large .bubble-container` sets `border-radius` at 2-class specificity (base-card/styles.css), so on a large
@@ -329,17 +333,38 @@ class BubbleCardView internal constructor(
 
     // ---- button (components/base-card, cards/button)
 
+    /** The base card's 50 px, or a large card's rows with gaps between them. */
+    private fun containerHeight(): Float {
+        if (!large) return 50f
+        val size = rowSize(1f)
+        return (rowHeightVar ?: 56f) * size + rowGap * (size - 1f)
+    }
+
+    /** cards/sub-buttons/create.js builds no host controls, actions or feedback. Only the bottom layer remains. */
+    private fun buildStandalone() {
+        val clear = hidesBubbleFrame(raw)
+        val box = FrameLayout(ctx.context).apply { clipChildren = !clear }
+        if (subs != null && subs.bottom.isNotEmpty()) {
+            val grid = BubbleSubButtonLayer.Grid(null, rowSize(1f), rowHeightVar ?: 56f, rowGap)
+            val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, top = null, least = 0f, spills = clear, wire, grid)
+            subLayer = layer
+            box.addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        if (clear) {
+            // .no-background also removes the border, shadow and clipping.
+            addBlock(box, containerHeight(), 0f, clearsShadow = true)
+        } else {
+            val selectors = BubbleStyles.PLAIN_CONTAINER
+            val corner = (look.number(selectors, "border-radius", inline = large) ?: palette.buttonRadius(rowHeightVar ?: 56f)) * ctx.dp
+            val framed = bubbleBox(box, corner, look.background(selectors) ?: palette.mainBackground(), look.border(selectors, frame.border), ctx.dp)
+            addBlock(framed, containerHeight(), corner, clearsShadow = look.clearsShadow(selectors))
+        }
+        followSubButtons { null }
+    }
+
     private fun buildButton() {
         val eid = config.entity
-        // `.bubble-container`: 50 px; `.large`: `calc(var(--row-height,56px) * var(--row-size,1) + var(--row-gap,8px) *
-        // (var(--row-size,1) - 1))`. Its corners: `--bubble-button-border-radius`, `--bubble-border-radius`, else half of
-        // `--row-height` ([rowHeightVar] in a sections view, else 56 px).
-        val height = if (large) {
-            val size = rowSize(1f)
-            (rowHeightVar ?: 56f) * size + rowGap * (size - 1f)
-        } else {
-            50f
-        }
+        val height = containerHeight()
         val radius = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
         // `.bubble-container` hits every card; `.bubble-button-card-container` hits buttons and pop-up headers alone.
         val containerSelectors = if (isMedia) BubbleStyles.PLAIN_CONTAINER else BubbleStyles.BUTTON_CONTAINERS
@@ -686,7 +711,10 @@ internal const val BUBBLE_SEPARATOR_ROWS = 0.8f
 internal const val PICTURE_RETRY_MS = 30_000L
 
 /** The card type in the names of a theme's variables: a pop-up's header is a button. */
-internal fun bubbleType(card: CardConfig): String = card.raw.text("card_type")?.takeIf { it == "separator" || it == "media-player" } ?: "button"
+internal fun bubbleType(card: CardConfig): String = card.raw.text("card_type")?.takeIf { it == "separator" || it == "media-player" || it == "sub-buttons" } ?: "button"
+
+/** cards/sub-buttons/styles.css clears the container's background, border, corners and shadow together. */
+internal fun hidesBubbleFrame(raw: JSONObject): Boolean = raw.opt("card_type") == "sub-buttons" && raw.optBoolean("hide_main_background", false)
 
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
@@ -697,7 +725,7 @@ internal object BubbleCardSpec : CardSpec(
         HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
     },
     // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
-    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(ctx, bubbleType(card)).unreadable) island() else BubbleCardView(ctx, card, it) } },
+    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(card, ctx.theme, ctx.cardVars).unreadable) island() else BubbleCardView(ctx, card, it) } },
     optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },
     // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
     configError = {

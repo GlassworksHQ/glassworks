@@ -297,14 +297,16 @@ internal fun homeInstead(url: String, overviewHome: String?): String =
 
 /**
  * The address of the view at [viewPath] (its `path`, else its index) of the dashboard at [dashPath] on [origin]. The
- * single-view summary panels have no path for their view. Energy keeps the view and the original search string.
+ * single-view summary panels have no path for their view and preserve the original search string (such as `?historyBack=1`).
+ * Energy keeps the view and the original search string.
  */
 internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String, currentUrl: String? = null): String? {
     if (origin.isNullOrBlank()) return null
-    if (dashPath in StrategyPanels.SINGLE) return "${origin.trimEnd('/')}/$dashPath?historyBack=1"
+    val search = if (dashPath in StrategyPanels.ALL) currentUrl?.substringBefore('#')?.substringAfter('?', "") else null
+    val suffix = if (search.isNullOrEmpty()) "" else "?$search"
+    if (dashPath in StrategyPanels.SINGLE) return "${origin.trimEnd('/')}/$dashPath$suffix"
     val dash = dashPath?.takeIf { it.isNotBlank() } ?: "lovelace"
     // This path comes from the dashboard config. Keep existing escapes when rebuilding the page address.
     val segment = Uri.encode(viewPath, ";:@&=+$,%")
-    val search = if (dash == EnergyPanel.PANEL) currentUrl?.substringBefore('#')?.substringAfter('?', "") else null
-    return "${origin.trimEnd('/')}/$dash/$segment" + if (search.isNullOrEmpty()) "" else "?$search"
+    return "${origin.trimEnd('/')}/$dash/$segment$suffix"
 }

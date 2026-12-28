@@ -454,9 +454,8 @@ internal abstract class RecorderPanelView(
             maxLines = 1
         }
         // ha-top-app-bar-fixed .title uses the fixed header height as its line height.
-        // The row snaps its top down. Keep the half pixel over an odd divider for the text baseline.
-        val origin = (row.paddingBottom - border) / 2f
-        lineBox(ctx, title, titleSize, HEADER / (titleSize * theme.fontScale), gecko = true, origin = origin)
+        lineBox(ctx, title, titleSize, HEADER / (titleSize * theme.fontScale), gecko = true)
+        title.alignRecorderLine(ctx, chip = false)
         // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
         row.addView(title, LayoutParams(0, ctx.px(HEADER), 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
         row.addView(iconButton("mdi:dots-vertical", fg, HaText.ui("ui.common.menu")) { toFrontend() },
@@ -540,8 +539,9 @@ internal abstract class RecorderPanelView(
     /** `_formatRange(" – ")`: each end as `formatShortDateTimeWithConditionalYear`. */
     private fun showRange() {
         val now = ctx.now()
-        rangeLabel.text = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
+        val label = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
             HaFormat.formatShortDateTimeWithConditionalYear(query.endMs, now)
+        rangeLabel.setChipText(ctx, label)
         // As on the Sources chip, snap the following edge without shrinking the text's drawing box.
         rangeLabel.layoutParams = sourceLabelParams(rangeLabel).apply { marginStart = ctx.px(8f) }
     }
@@ -685,7 +685,7 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
         setOnClickListener { onClick() }
     }
     chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
-    val text = chipLabel(ctx).apply { this.text = label }
+    val text = chipLabel(ctx).apply { setChipText(ctx, label) }
     chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.px(8f) })
     if (count == 0) return chip
     return MirrorFrameLayout(ctx.context).apply {
@@ -698,12 +698,40 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     }
 }
 
-/** Assist chips use 0.875rem on a 1.25rem line. HA's rem stays at 14px even when the body size changes. */
-private fun chipLabel(ctx: VitroCardContext): TextView {
-    val size = ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT)
-    return recorderText(ctx, size, ctx.theme.primaryTextColor).apply {
-        lineBox(ctx, this, size, 17.5f / RecorderPanelView.CHIP_TEXT)
+private const val CHIP_LINE = 17.5f
+
+private fun chipLabel(ctx: VitroCardContext) =
+    recorderText(ctx, ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT), ctx.theme.primaryTextColor).apply {
+        alignRecorderLine(ctx, chip = true)
     }
+
+/**
+ * Gecko centers the label above a one-CSS-pixel border, snapped down to whole device pixels.
+ * Keep both 56px bars in app units until the baseline is rounded. At 420 dpi each bar is 146.09
+ * device pixels in Gecko and 147 in Android. The title and the chips would drift by 1 and 2 px.
+ */
+private fun TextView.alignRecorderLine(ctx: VitroCardContext, chip: Boolean) {
+    val dp = ctx.dp
+    val per = GeckoSnap.perPx(dp)
+    val bar = Math.round(RecorderPanelView.HEADER * 60)
+    val border = (60 / per).coerceAtLeast(1) * per
+    val line = if (chip) Math.round(CHIP_LINE * ctx.theme.vitroFontScale * 60) else bar
+    val top = (if (chip) bar else 0) + (bar - border - line) / 2
+    val above = GeckoSnap.baselineInLine(paint, line, dp, scale = 60f / per / dp)
+    val target = GeckoSnap.snap(top + above, dp)
+    addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        // Both chip containers center in the second bar. Keep any extra margin from the Sources pane.
+        val box = parent as? View ?: return@addOnLayoutChangeListener
+        val barPx = ctx.px(RecorderPanelView.HEADER)
+        val offset = if (chip) barPx + (barPx - box.height) / 2 else 0
+        baselineAt(target - offset)
+    }
+}
+
+/** Assist chips use 0.875rem on a 1.25rem line. Each replacement needs its own line-height span. */
+private fun TextView.setChipText(ctx: VitroCardContext, label: String) {
+    text = label
+    lineBox(ctx, this, ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT), CHIP_LINE / RecorderPanelView.CHIP_TEXT, gecko = true)
 }
 
 /** The source names, date range and other recorder labels inherit HA's page direction, even for Latin names. */

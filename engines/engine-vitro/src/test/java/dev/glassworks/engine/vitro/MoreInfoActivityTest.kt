@@ -24,12 +24,14 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -148,7 +150,10 @@ class MoreInfoActivityTest {
 
     @Test
     fun activityUsesSeparateHeadingBodyAndTimeSizes() {
-        val vars = mapOf("ha-font-size-m" to "20px", "ha-font-size-xl" to "23px", "ha-font-size-s" to "13px")
+        val vars = mapOf(
+            "ha-font-size-m" to "20px", "ha-font-size-xl" to "23px", "ha-font-size-s" to "13px",
+            "ha-font-weight-medium" to "700", "ha-font-weight-normal" to "300",
+        )
         val ctx = context(store(door()), fontScale = 20f / 14f, vars = vars)
         val sheet = MoreInfoSheet(ctx) {}
         activity.setContentView(sheet)
@@ -164,6 +169,11 @@ class MoreInfoActivityTest {
         assertEquals(20f, size("Open"), 0.01f)
         assertEquals(13f, size(LogbookCardView.timeText(now - 60_000)), 0.01f)
         val date = labels.single { it is ExactHeight }
+        assertSame(VitroFonts.system(700), date.typeface)
+        assertSame(VitroFonts.system(700), labels.single { it.text.toString() == "Activity" }.typeface)
+        for (text in listOf("Show more", "Open", LogbookCardView.timeText(now - 60_000))) {
+            assertSame(text, VitroFonts.system(300), labels.single { it.text.toString() == text }.typeface)
+        }
         assertEquals(20f, date.textSize / ctx.dp, 0.01f)
         assertEquals(48f * ctx.dp, (date as ExactHeight).exactHeightPx, 0.01f)
     }

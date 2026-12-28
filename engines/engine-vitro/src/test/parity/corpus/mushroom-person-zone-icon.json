@@ -20,6 +20,9 @@
      ],
      "source": "device_tracker.sam_phone",
      "user_id": "parity-user",
+     "in_zones": [
+      "zone.work"
+     ],
      "friendly_name": "Sam"
     }
    },

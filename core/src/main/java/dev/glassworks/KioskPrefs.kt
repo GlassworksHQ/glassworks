@@ -130,7 +130,7 @@ class KioskPrefs(
      * at all. It's for the panel's own settings, so nothing in Pocket.
      */
     fun setHaUrl(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
-        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source, id, chosen)) + it.addresses.drop(1)) } }
+        homes?.run { changeCurrent(start = true) { it.copy(address = HomeAddress(url, source, id, chosen)) } }
             ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
 
     /**
@@ -885,13 +885,25 @@ class KioskPrefs(
      * the microphone stays with [secureHosts].
      */
     fun engineHosts(): List<String> = homes?.let { h ->
-        (secureHosts() + h.all.flatMap { listOfNotNull(it.host, h.reach(it)?.let(Uri::parse)?.host, it.other?.url?.let(Uri::parse)?.host) }.filter { it.isNotEmpty() }).distinct()
+        val known = h.all.flatMap { home ->
+            listOfNotNull(home.host, h.reach(home)?.let(Uri::parse)?.host)
+        }
+        // Gecko grants this exception to an entire host. A saved suggestion needs none, nor does HTTPS.
+        // Only include an alternate for the HTTP page we're opening, while this network still allows it.
+        val current = h.current
+        val page = url
+        val origin = OAuth.origin(page)
+        val includePage = current == null || origin == null || current.alternatives.none { it.url == origin } ||
+            origin.startsWith("http://") && HomeReach.allowed(appContext, h, current, origin)
+        (secureHosts(page.takeIf { includePage }) + known.filter { it.isNotEmpty() }).distinct()
     } ?: secureHosts()
 
     /** Hosts that Gecko should treat as a secure context, so getUserMedia/AudioWorklet work over http. */
-    fun secureHosts(): List<String> {
+    fun secureHosts(): List<String> = secureHosts(url)
+
+    private fun secureHosts(page: String?): List<String> {
         val hosts = mutableListOf<String>()
-        Uri.parse(url).host?.let { hosts += it }
+        page?.let(Uri::parse)?.host?.let { hosts += it }
         extraSecureHosts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { hosts += it }
         return hosts.distinct()
     }
