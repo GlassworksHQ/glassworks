@@ -400,6 +400,7 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /** What waits for a frame of its own ([afterFrame]), and whether that frame is asked for, or [takeTurn] on its way behind it. */
     private var turn: Runnable? = null
+    val graphWaiting: Boolean get() = turn != null
     private var turnAsked = false
     private val takeTurn = Runnable {
         turnAsked = false
@@ -418,6 +419,7 @@ internal class BuildScheduler(private val view: VitroView) {
     fun afterFrame(task: Runnable): () -> Unit {
         VitroThreads.assertMain("BuildScheduler.afterFrame")
         turn = task
+        if (building?.foreground == false) view.idlePreparer.onUserActivity()
         askForTurn()
         return {
             if (turn === task) turn = null

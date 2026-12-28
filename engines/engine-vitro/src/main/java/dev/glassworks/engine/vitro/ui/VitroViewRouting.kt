@@ -42,70 +42,6 @@ import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal fun VitroView.redrawForFonts() {
-    // Only the view on screen redraws (and so asks for fonts), and only for its own dashboard's fonts: a redraw
-    // sets the loader up for this view, which would take it away from the view that asked. Another view catches
-    // up when it's attached again.
-    val mine = fontsFor ?: return
-    if (!isAttachedToWindow || !WebFonts.isConfiguredFor(mine.first, mine.second)) {
-        fontsStale = true
-        return
-    }
-    if (VitroFonts.loadingAskCount != viewCache.lastPreparedFontAskCount) viewCache.shownWaitsForFont = true
-    if (!viewCache.shownWaitsForFont &&
-        viewCache.preparedFontWaiters.isNotEmpty() &&
-        viewCache.preparedFontWaiters.all { it in viewCache.preparedViews && it != currentViewIndex }
-    ) {
-        val waiters = viewCache.preparedFontWaiters.toList()
-        viewCache.preparedFontWaiters.clear()
-        waiters.forEach { dropView(it, keepIslands = false) }
-        idlePreparer.onPreparedDropped()
-        return
-    }
-    rebuildForFonts()
-}
-
-/** Runs an off-screen build/slice [block] for [index] and records whether it asked for any loading web font. */
-internal inline fun <T> VitroView.trackOffscreenFontAsks(index: Int, block: () -> T): T {
-    if (WebFonts.pending.get() == 0) {
-        // Any earlier font/stylesheet fetch has already settled; reset the baseline before off-screen asks.
-        viewCache.shownWaitsForFont = false
-        viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
-    } else if (VitroFonts.loadingAskCount != viewCache.lastPreparedFontAskCount) {
-        viewCache.shownWaitsForFont = true
-    }
-    val before = VitroFonts.loadingAskCount
-    return try {
-        block()
-    } finally {
-        val after = VitroFonts.loadingAskCount
-        if (after != before) viewCache.preparedFontWaiters += index
-        viewCache.lastPreparedFontAskCount = after
-    }
-}
-
-/** Builds the current view again, which also sets the font loader up for this view's dashboard. */
-internal fun VitroView.rebuildForFonts() {
-    fontsStale = false
-    viewCache.preparedFontWaiters.clear()
-    viewCache.shownWaitsForFont = false
-    viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
-    header.clear()
-    sidebar.refresh()
-    openSheet?.rebuildForFonts()
-    val cfg = dashboard ?: return
-    if (cfg.views.getOrNull(currentViewIndex) == null) return
-    val run = {
-        // HA's page re-renders in place: the view stays where it was scrolled.
-        val scrolledTo = currentScroll()?.scrollY ?: 0
-        dropBuiltViews(keepIslands = true, rebuilding = true)
-        renderView(currentViewIndex, forceRebuild = true, inPlace = true)
-        if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
-    }
-    if (scheduler.hasDeferredRebuild) return
-    if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
-}
-
 /**
  * The theme changed: the native cards are built again in it, and each island keeps its page, restyled to the
  * new theme over its bridge ([WebIslandCardView.handOff]).
@@ -255,12 +191,13 @@ internal fun VitroView.buildView(
     theme: ResolvedTheme,
     iconWeb: List<IconWebCard> = emptyList(),
     sliceAll: Boolean = false,
+    nativeOnly: Boolean = false,
 ): BuiltView? {
     val clockAtStart = scheduler.sliceClock()
     val foreground = index == currentViewIndex
     val hashes = popUps.linkHashes(viewCfg)
     val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-    val viewGate = if (foreground) null else CardGate(outer = null, shown = false)
+    val viewGate = if (foreground) null else CardGate(outer = null, shown = false, onEntity = baseCtx.watchEntity)
     val scope = baseCtx.scope
     val routed = if (hashes.isEmpty() && iconWeb.isEmpty()) scope else scope.copy(
         popUpHashes = hashes,
@@ -281,6 +218,7 @@ internal fun VitroView.buildView(
     dropView(index, keepIslands = true)
     viewCache.staleViews -= index
     if (viewGate != null) viewCache.viewGates[index] = viewGate
+    if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild())
     scheduler.buildingIndex = index
     val layers = CardLayerBudget(layerPool.budgetBytes())
     layerPool.buildingLayers = layers
@@ -310,6 +248,7 @@ internal fun VitroView.buildView(
     if (iconWeb.isEmpty()) viewCache.builtIconWeb.remove(index) else viewCache.builtIconWeb[index] = iconWeb
     if (!foreground) {
         viewCache.preparedViews += index
+        keptViews.prepared(index)
         built.visibility = GONE
         viewCache.cardsHidden[built] = true
         forEachCard(built) { it.setViewHidden(true) }
@@ -587,6 +526,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val scrollBg = theme.background.hasScrollingLayers
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
+    if (viewCache.preparedNative[index]?.matches(store, isAdminForBuild()) == false) viewCache.staleViews += index
     val cached = if (!forceRebuild && !iconWebChanged && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false
@@ -621,6 +561,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val viewRoot: View
     var wasPrepared = false
     if (cached != null) {
+        viewCache.preparedNative.remove(index)
         wasPrepared = viewCache.preparedViews.remove(index)
         viewCache.preparedBytes.remove(index)
         // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.

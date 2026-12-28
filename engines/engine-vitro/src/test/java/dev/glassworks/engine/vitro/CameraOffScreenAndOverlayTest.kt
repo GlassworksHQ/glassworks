@@ -199,6 +199,7 @@ class CameraOffScreenAndOverlayTest {
         activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
         dev.glassworks.engine.vitro.showWindow(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), null)
+        vv.buildHiddenForTest(1)
         ShadowLooper.idleMainLooper(IdleViewPreparer.IDLE_DELAY_MS + 1500, TimeUnit.MILLISECONDS)
         assertTrue(1 in vv.viewCache.preparedViews)
         assertFalse(1 in vv.viewCache.unfinished)

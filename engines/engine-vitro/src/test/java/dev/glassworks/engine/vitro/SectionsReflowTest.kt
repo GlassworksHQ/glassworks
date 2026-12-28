@@ -357,6 +357,8 @@ class SectionsReflowTest {
         val views = dash.getJSONArray("views")
         views.getJSONObject(0).put("path", "home")
         views.put(JSONObject(views.getJSONObject(0).toString()).put("path", "rooms").put("title", "Rooms"))
+        views.getJSONObject(0).getJSONArray("sections").getJSONObject(0).getJSONArray("cards").getJSONObject(0)
+            .put("tap_action", JSONObject("""{"action":"navigate","navigation_path":"/lovelace/rooms"}"""))
         Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
             val owner = buildDockedOwner(ctrl.get(), dash, 1280, 360)
             owner.resourcesList = emptyList()

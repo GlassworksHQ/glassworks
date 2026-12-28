@@ -973,7 +973,7 @@ class IconSetsTest {
         val base = server()
         val store = EntityStore().apply { putLocal(EntityState("media_player.den", "playing", emptyMap())) }
         val dashboard = views(
-            """{"type":"markdown","content":"Home"}""",
+            """{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/1"}}""",
             """{"type":"custom:mini-media-player","entity":"media_player.den","icon":"kuf:music"}""",
         )
         val server = VitroIslandServer(haBase = { base }, accessToken = { null })
@@ -994,7 +994,7 @@ class IconSetsTest {
             val host = Page(base, view.resourcesList.map { it.url })
             follow(host)
             view.setDashboard(dashboard, null)
-            fun eligible() = view.idlePreparer.rankedCandidates(dashboard).any { it.index == 1 }
+            fun eligible() = 1 in view.idlePreparer.rankedCandidates(dashboard)
             assertTrue(eligible())
             MdiIcons.pathFor("kuf:music")
             pass(40)

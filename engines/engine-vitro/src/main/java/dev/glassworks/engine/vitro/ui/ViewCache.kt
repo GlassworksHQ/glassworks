@@ -148,6 +148,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
 
     /** Cached views built off-screen that have not been shown yet: kept outside [MAX_CACHED_VIEWS] so they never evict visited views. */
     val preparedViews = HashSet<Int>()
+    val preparedNative = HashMap<Int, PreparedViewInputs>()
 
     /** Estimated memory footprint (bytes) of each unshown prepared view in [preparedViews]. */
     val preparedBytes = HashMap<Int, Long>()
@@ -160,6 +161,9 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
 
     /** Prepared views that encountered a loading web font during off-screen build/slicing. */
     val preparedFontWaiters = HashSet<Int>()
+
+    /** A pending font request can outlive every prepared view that asked for it. */
+    var lostFontWaiter = false
 
     /** [VitroFonts.loadingAskCount] at the end of the last off-screen build/slice, to detect non-prepared font asks. */
     var lastPreparedFontAskCount: Long = 0L

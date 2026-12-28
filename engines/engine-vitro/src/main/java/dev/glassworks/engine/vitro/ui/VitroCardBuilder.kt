@@ -458,6 +458,7 @@ internal fun VitroView.buildCardWithVars(
     fun applyStackPadding(v: View) = applyStackBox(v, stackMod, ctx)
     val spec = CardSpecs[card.type]
     // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
+    if (ctx.scope.gate != null) viewCache.preparedNative[ctx.scope.build.viewIndex]?.record(card, store)
     val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources)) || ctx.scope.build.iconWebCards.any { it === card }) {
         WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
     } else if (HaConfigErrors.of(card) != null) {
@@ -668,8 +669,7 @@ internal fun VitroView.wrapConditions(
         // Before it's shown: a card can ask as it sees that it is.
         if (gate != null && met != asks) {
             asks = met
-            ctx.main.removeCallbacks(close)
-            if (met) gate.show() else ctx.main.postDelayed(close, CardGate.KEEP_MS)
+            gate.follow(met, ctx.main, close)
         }
         if (visible != shown) {
             shown = visible
@@ -703,6 +703,7 @@ internal fun VitroView.wrapConditions(
     // HA's user arrives after the first render, so user-gated cards re-check on the same tick as time-gated ones.
     val ticks = conds.any { it.dependsOnTime() || it.dependsOnUser() }
     var attachedBefore = false
+    var cancelTick: (() -> Unit)? = null
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             val first = !attachedBefore
@@ -718,13 +719,14 @@ internal fun VitroView.wrapConditions(
                 addScreenCheck(resize)
                 resize.run() // Catch a resize while detached before the first frame.
             } else if (first || resubscribed || ticks) check(snap = first)
-            if (ticks) addPeriodicCheck(tick, secondBoundaries(conds))
+            if (ticks) cancelTick = followConditionTime(ctx.scope.gate, tick, conds)
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsubs.forEach { it() }
             unsubs = emptyList()
             if (resize != null) removeScreenCheck(resize)
-            if (ticks) removePeriodicCheck(tick)
+            cancelTick?.invoke()
+            cancelTick = null
             // A cancelled fade never runs its end action: snap to the state it was heading for.
             v.animate().cancel()
             shown?.let { snapVisibility(v, it) }

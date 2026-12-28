@@ -714,7 +714,10 @@ class VitroView(
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
-        if (dashboard !== config) dashboardThemes = null
+        if (dashboard !== config) {
+            idlePreparer.reset()
+            dashboardThemes = null
+        }
         dashboard = config
         viewCache.keepSureDrafts()
         themeBackdropOnly = false
@@ -969,6 +972,7 @@ class VitroView(
         header.menu.close()
         closeMoreInfo()
         header.clear()
+        idlePreparer.reset()
         dashboard = null
         viewBackStack.clear()
         dropBuiltViews(keepIslands = false)

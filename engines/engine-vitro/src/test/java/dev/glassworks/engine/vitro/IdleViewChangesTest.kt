@@ -61,7 +61,8 @@ class IdleViewChangesTest {
     private fun openDashboard(next: String) {
         activity.setContentView(owner, FrameLayout.LayoutParams(1024, 600))
         size(1024, 600)
-        val page = JSONObject("""{"views":[{"path":"home","cards":[$card]},$next]}""")
+        val button = """{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/next"}}"""
+        val page = JSONObject("""{"views":[{"path":"home","cards":[$button]},$next]}""")
         owner.setDashboard(LovelaceParser.parseDashboard(page), "home")
     }
 
@@ -148,6 +149,7 @@ class IdleViewChangesTest {
         start(List(16) { card }.joinToString())
         while (pending.isNotEmpty()) pending.removeFirst().run()
         idle()
+        if (at == Interruption.PINNED) owner.buildHiddenForTest(1)
         while (pending.isNotEmpty() && owner.viewCache[1] == null) pending.removeFirst().run()
         val old = checkNotNull(owner.viewCache[1])
         assertTrue(1 in owner.viewCache.unfinished)
@@ -192,12 +194,12 @@ class IdleViewChangesTest {
         assertEquals("a visible parent still fades a hidden card in", 0f, child.alpha, 0f)
     }
 
-    @Test fun autoEntitiesBuiltWhileHiddenCatchesUpWhenShown() = filterChanges(
+    @Test fun autoEntitiesWaitsForOpeningAndUsesTheLatestMatch() = filterChanges(
         """{"type":"custom:auto-entities","show_empty":false,"card":{"type":"entities"},
            "filter":{"include":[{"domain":"light","state":"on"}]}}""",
     )
 
-    @Test fun entityFilterBuiltWhileHiddenCatchesUpWhenShown() = filterChanges(
+    @Test fun entityFilterWaitsForOpeningAndUsesTheLatestMatch() = filterChanges(
         """{"type":"entity-filter","show_empty":false,"entities":["light.test"],"state_filter":["on"]}""",
     )
 
@@ -213,18 +215,19 @@ class IdleViewChangesTest {
         }
         start(filter)
         idle()
-        val tree = checkNotNull(owner.viewCache[1])
-        assertTrue(readings.isEmpty())
+        repeat(5) {
+            put("light.test", "on")
+            idle(100)
+            put("light.test", "off")
+            idle(100)
+        }
+        put("sensor.reading", "2")
         put("light.test", "on")
         idle(500)
-        assertEquals(listOf("1"), readings)
-        put("sensor.reading", "2")
-        idle(500)
-        assertEquals(listOf("1"), readings)
+        assertEquals(emptyList<String>(), readings)
+        assertNull(owner.viewCache[1])
         owner.navigateToView("next")
-        idle(100)
-        assertSame(tree, owner.viewCache[1])
-        assertEquals(listOf("1", "2"), readings)
+        assertEquals(listOf("2"), readings)
     }
 
     @Test fun droppedCardsLeaveBeforeTheNextPreparationButNeverDelayATap() {
@@ -279,6 +282,7 @@ class IdleViewChangesTest {
         else openDashboard("""{"path":"next","type":"sections","sections":[{"type":"grid","cards":[$cards]}]}""")
         while (pending.isNotEmpty()) pending.removeFirst().run()
         idle()
+        if (at == Interruption.PINNED) owner.buildHiddenForTest(1)
         while (pending.isNotEmpty() && owner.viewCache[1] == null) pending.removeFirst().run()
         val unfinished = checkNotNull(owner.viewCache.unfinished[1])
         var interrupted = false

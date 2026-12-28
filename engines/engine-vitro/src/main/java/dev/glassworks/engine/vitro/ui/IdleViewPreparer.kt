@@ -6,12 +6,9 @@ package dev.glassworks.engine.vitro.ui
 
 import android.app.ActivityManager
 import android.content.Context
-import android.graphics.drawable.BitmapDrawable
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
 import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.icons.IconSets
@@ -29,12 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * navigation, and never starts while the screen is off, the screensaver is covering the dashboard, a sheet or dialog
  * is open, or memory is tight.
  *
- * Views with web islands or iframes, `panel` views, and `layout-card` views (unsliced first pass) are excluded in this
- * version; native sliced views are ordered by direct navigate links from the shown view (most-opened first, then
- * reading order), neighbor tabs, and remaining views. The byte budget gates starting another view (so a single large
- * view may exceed the remaining estimate by its own size). Prepared views live in [ViewCache.preparedViews], never
- * evict visited views, drop first under memory pressure (starting a [LOW_MEMORY_COOLDOWN_MS] pause), and schedule zero
- * callbacks once all eligible views are built or the budget cannot be improved. Main thread only.
+ * Keep one directly linked native view, in order of past opens and then reading order. Check its size after
+ * each layout. A rejected candidate leaves the slot free for the next link. Never evict a visited view to
+ * make room. An unvisited view expires after 30 minutes, even if it is Home. Main thread only.
  */
 internal class IdleViewPreparer(private val owner: VitroView) {
     internal data class MemorySnapshot(
@@ -46,8 +40,6 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     internal data class Budget(val maxViews: Int, val maxBytes: Long)
 
-    internal data class Candidate(val index: Int, val tier: Int)
-
     private class PlanCache(
         val dashboard: DashboardConfig,
         val currentIndex: Int,
@@ -58,8 +50,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val themeCatalog: ThemeCatalog,
         val hasWebFallback: Boolean,
         val openVersion: Int,
-        val order: List<Candidate>,
-        val tierByIndex: Map<Int, Int>,
+        val order: List<Int>,
     ) {
         val icons = IconSets.routingSnapshot
         /** An absent index has not been checked yet. A null route rules it out for this plan. */
@@ -86,6 +77,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     internal var planBuilds: Int = 0
         private set
 
+    private val memory = PreparedViewMemory(owner)
     private val tick = Runnable { onIdleTick() }
     private var scheduled = false
     private var waitingForDrops = false
@@ -166,6 +158,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val timing = onTiming
         val t0 = if (timing != null) System.nanoTime() else 0L
         preLayoutPrepared(index, cull = false)
+        if (!memory.measure(index, currentBudget())) scheduleLater(NEXT_VIEW_DELAY_MS)
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
     }
 
@@ -175,7 +168,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val t0 = if (timing != null) System.nanoTime() else 0L
         preLayoutPrepared(index, cull = true)
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
-        owner.viewCache.preparedBytes[index] = estimateTreeBytes(index)
+        memory.measure(index, currentBudget())
         if (canScheduleNow()) scheduleLater(NEXT_VIEW_DELAY_MS)
     }
 
@@ -231,7 +224,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     fun onUserChanged() {
         // A new plan may already have been requested while older trees are still cached.
         val previous = if (owner.viewCache.preparedViews.isEmpty()) (planCache ?: return).userId else preparedUserId
-        if (previous == owner.currentUserId()) return
+        val roleChanged = owner.viewCache.preparedNative.values.any { it.admin != owner.isAdminForBuild() }
+        if (!roleChanged && previous == owner.currentUserId()) return
         planCache = null
         openCounts.clear()
         invalidatePrepared()
@@ -256,6 +250,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         stop()
         openCounts.clear()
         openVersion++
+        warmedDashboard = null
+        memory.clear()
         preparedUserId = null
         planCache = null
     }
@@ -265,44 +261,16 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val snap = memoryInfo()
         if (snap.lowMemory) return Budget(0, 0L)
         val headroom = (snap.availMem - snap.threshold).coerceAtLeast(0L)
-        val (maxViews, capBytes) = when {
-            snap.totalMem <= LOW_RAM_BYTES -> LOW_RAM_MAX_VIEWS to LOW_RAM_CAP_BYTES
-            snap.totalMem <= MID_RAM_BYTES -> MID_RAM_MAX_VIEWS to MID_RAM_CAP_BYTES
-            else -> DEFAULT_MAX_VIEWS to DEFAULT_CAP_BYTES
+        val capBytes = when {
+            snap.totalMem <= LOW_RAM_BYTES -> LOW_RAM_CAP_BYTES
+            snap.totalMem <= MID_RAM_BYTES -> MID_RAM_CAP_BYTES
+            else -> DEFAULT_CAP_BYTES
         }
         val maxBytes = (headroom / 4L).coerceAtMost(capBytes)
-        return if (maxBytes < MIN_VIEW_BYTES) Budget(0, 0L) else Budget(maxViews, maxBytes)
+        return if (maxBytes < MIN_VIEW_BYTES) Budget(0, 0L) else Budget(1, maxBytes)
     }
 
-    /** Rough memory estimate of built view [index] from its view count, cards, layers, and bitmaps. */
-    internal fun estimateTreeBytes(index: Int): Long {
-        var views = 0
-        var cards = 0
-        var bitmapBytes = 0L
-        var layerBytes = 0L
-        fun walk(v: View?) {
-            if (v == null) return
-            views++
-            if (v is CardSurface) cards++
-            if (v.layerType == View.LAYER_TYPE_HARDWARE && v.width > 0 && v.height > 0) {
-                layerBytes += v.width.toLong() * v.height.toLong() * 4L
-            }
-            bitmapBytes += drawableBytes(v.background)
-            if (v is ImageView) bitmapBytes += drawableBytes(v.drawable)
-            if (v is ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-        }
-        walk(owner.viewCache[index])
-        walk(owner.viewCache.overlayFrames[index])
-        val estimated = BASE_TREE_BYTES + views * PER_VIEW_BYTES + cards * PER_CARD_BYTES + layerBytes + bitmapBytes
-        return estimated.coerceAtLeast(MIN_VIEW_BYTES)
-    }
-
-    private fun drawableBytes(d: android.graphics.drawable.Drawable?): Long {
-        val bmp = (d as? BitmapDrawable)?.bitmap ?: return 0L
-        return if (bmp.isRecycled) 0L else bmp.allocationByteCount.toLong()
-    }
+    internal fun estimateTreeBytes(index: Int) = memory.estimateTreeBytes(index)
 
     private fun cancelTick() {
         owner.mainHandler.removeCallbacks(tick)
@@ -344,12 +312,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         owner.mainHandler.postDelayed(tick, delayMs)
     }
 
-    /** True when every view already evaluated as statically eligible in [plan] is built and finished (and no view remains unexamined). */
-    private fun isPlanSatisfied(plan: PlanCache): Boolean =
-        plan.order.all { c ->
-            if (c.index !in plan.routes) return false
-            plan.routes[c.index] == null || (c.index in owner.viewCache && c.index !in owner.viewCache.unfinished)
+    private fun isPlanSatisfied(plan: PlanCache): Boolean {
+        val prepared = owner.viewCache.preparedViews.firstOrNull()
+        if (prepared != null) {
+            return prepared !in owner.viewCache.unfinished && plan.routes[prepared] != null
         }
+        return plan.order.all { it in owner.viewCache || (it in plan.routes && plan.routes[it] == null) }
+    }
 
     private fun canScheduleNow(allowActiveOffscreen: Boolean = false): Boolean {
         val cfg = owner.dashboard ?: return false
@@ -368,7 +337,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     }
 
     private fun isTemporarilyBlocked(): Boolean =
-        owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) || owner.typedWithin(IDLE_DELAY_MS)
+        owner.scheduler.graphWaiting || owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) || owner.typedWithin(IDLE_DELAY_MS)
 
     /** Dismantling a dropped tree waits for the builder. Let it finish before reserving another tree. */
     private fun waitForDrops(): Boolean {
@@ -392,33 +361,23 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             return
         }
         val cfg = owner.dashboard ?: return
-        val budget = currentBudget()
-        if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
-
         val timing = onTiming
         val planT0 = if (timing != null) System.nanoTime() else 0L
-
-        // 1. Resume any already-started unfinished prepared view first (costs no new view slot).
-        val unfinishedPrepared = owner.viewCache.preparedViews.filter { it in owner.viewCache.unfinished }
-        if (unfinishedPrepared.isNotEmpty()) {
-            val target = if (unfinishedPrepared.size == 1) {
-                unfinishedPrepared[0]
-            } else {
-                val plan = cachedPlan(cfg)
-                unfinishedPrepared.minByOrNull { plan.tierByIndex[it] ?: Int.MAX_VALUE } ?: unfinishedPrepared[0]
-            }
-            val viewCfg = cfg.views.getOrNull(target)
-            val unfinished = owner.viewCache.unfinished[target]
-            if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
-            if (viewCfg != null && unfinished != null) {
-                owner.scheduler.startOffscreenSliced(target, viewCfg, unfinished, firstSliceFrom = null, deferFirstSlice = false)
-            }
-            return
-        }
-
-        // 2. If the ranked plan is cold, compute priorityOrder on this frame and yield before eligibility checks.
         val hadPlan = planCache?.let { matches(it, cfg) } == true
         val plan = cachedPlan(cfg)
+        val prepared = owner.viewCache.preparedViews.firstOrNull()
+        if (prepared != null) {
+            if (prepared !in owner.viewCache.preparedNative) return
+            if (prepared !in plan.order || !isStaticallyEligible(plan, cfg, prepared)) {
+                owner.keptViews.drop(prepared)
+                return scheduleLater(NEXT_VIEW_DELAY_MS)
+            }
+            if (!memory.measure(prepared, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
+            val pending = owner.viewCache.unfinished[prepared] ?: return
+            if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
+            owner.scheduler.startOffscreenSliced(prepared, cfg.views[prepared], pending, firstSliceFrom = null, deferFirstSlice = false)
+            return
+        }
         if (!hadPlan) {
             if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
             postStep { scanNextCandidate(cfg, plan, 0) }
@@ -450,34 +409,21 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val timing = onTiming
         val t0 = if (inheritedT0 != 0L) inheritedT0 else if (timing != null) System.nanoTime() else 0L
 
-        refreshPreparedBytes()
-        val hasRoom = owner.viewCache.preparedViews.size < budget.maxViews &&
-            usedPreparedBytes() + MIN_VIEW_BYTES <= budget.maxBytes
-        val worstPreparedTier = if (hasRoom) Int.MAX_VALUE else {
-            owner.viewCache.preparedViews
-                .filter { it != owner.currentViewIndex }
-                .maxOfOrNull { plan.tierByIndex[it] ?: Int.MAX_VALUE } ?: 0
-        }
-        if (!hasRoom && worstPreparedTier == 0) {
-            if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - t0)
-            return
-        }
-
         var evaluated = false
-        var picked: Candidate? = null
+        var picked: Int? = null
         var waited = waitingForStates
         var i = startCursor
         while (i < plan.order.size) {
             val c = plan.order[i]
             i++
-            if (!hasRoom && c.tier >= worstPreparedTier) break
-            if (c.index in owner.viewCache) continue
-            val wasCached = c.index in plan.routes
-            val ok = isStaticallyEligible(plan, cfg, c.index)
+            if (c in owner.viewCache) continue
+            if (memory.minimum(c) > budget.maxBytes) continue
+            val wasCached = c in plan.routes
+            val ok = isStaticallyEligible(plan, cfg, c)
             if (!wasCached) evaluated = true
-            val viewCfg = if (ok) cfg.views.getOrNull(c.index) else null
-            val held = ok && viewCfg != null && owner.scheduler.wouldHoldForStates(c.index, viewCfg)
-            if (held) (waited ?: ArrayList<Int>().also { waited = it }).add(c.index)
+            val viewCfg = if (ok) cfg.views.getOrNull(c) else null
+            val held = ok && viewCfg != null && owner.scheduler.wouldHoldForStates(c, viewCfg)
+            if (held) (waited ?: ArrayList<Int>().also { waited = it }).add(c)
             if (!ok || viewCfg == null || held) {
                 if (evaluated && i < plan.order.size) {
                     if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - t0)
@@ -497,7 +443,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             if (!waited.isNullOrEmpty()) watchMissingStates(cfg, waited)
             return
         }
-        pendingBuildIndex = target.index
+        pendingBuildIndex = target
         postStep { runPendingBuild(cfg, plan, target) }
     }
 
@@ -536,11 +482,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     }
 
     /** Builds the lightweight shell of [target] on its own frame, then yields before the first off-screen slice. */
-    private fun runPendingBuild(cfg: DashboardConfig, plan: PlanCache, target: Candidate) {
-        if (pendingBuildIndex != target.index) return
+    private fun runPendingBuild(cfg: DashboardConfig, plan: PlanCache, target: Int) {
+        if (pendingBuildIndex != target) return
         pendingBuildIndex = -1
         if (!canScheduleNow()) return
-        if (owner.dashboard !== cfg || planCache !== plan || target.index in owner.viewCache) return
+        if (owner.dashboard !== cfg || planCache !== plan || target in owner.viewCache) return
         if (!matches(plan, cfg)) return scheduleLater(IDLE_DELAY_MS)
         if (isTemporarilyBlocked()) {
             scheduleLater(IDLE_DELAY_MS)
@@ -548,60 +494,34 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         }
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
-        refreshPreparedBytes()
-        if (!ensureRoomFor(target, plan.tierByIndex, budget) || waitForDrops()) return
+        if (owner.viewCache.preparedViews.isNotEmpty() || memory.minimum(target) > budget.maxBytes || waitForDrops()) return
 
-        val viewCfg = cfg.views.getOrNull(target.index) ?: return
+        val viewCfg = cfg.views.getOrNull(target) ?: return
+        if (owner.scheduler.wouldHoldForStates(target, viewCfg)) return scheduleLater(NEXT_VIEW_DELAY_MS)
         val theme = owner.resolveViewTheme(viewCfg)
         val timing = onTiming
         val buildT0 = if (timing != null) System.nanoTime() else 0L
-        if (owner.viewCache.preparedViews.isEmpty()) preparedUserId = plan.userId
-        val route = plan.routes[target.index] ?: return
-        val built = owner.buildView(target.index, viewCfg, theme, iconWeb = route.islands, sliceAll = true) ?: return
-        if (timing != null) timing("buildView", target.index, System.nanoTime() - buildT0)
-        owner.viewCache.preparedBytes[target.index] = estimateTreeBytes(target.index)
-        val unfinished = owner.viewCache.unfinished[target.index]
+        preparedUserId = plan.userId
+        val route = plan.routes[target] ?: return
+        val built = owner.buildView(target, viewCfg, theme, iconWeb = route.islands, sliceAll = true, nativeOnly = true) ?: return
+        if (timing != null) timing("buildView", target, System.nanoTime() - buildT0)
+        if (!memory.measure(target, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
+        val unfinished = owner.viewCache.unfinished[target]
         if (unfinished != null) {
-            owner.scheduler.startOffscreenSliced(target.index, viewCfg, unfinished, firstSliceFrom = built.clockAtStart, deferFirstSlice = true)
+            owner.scheduler.startOffscreenSliced(target, viewCfg, unfinished, firstSliceFrom = built.clockAtStart, deferFirstSlice = true)
         } else {
-            onPreparedFinished(target.index)
+            onPreparedFinished(target)
         }
     }
 
-    private fun refreshPreparedBytes() {
-        for (idx in owner.viewCache.preparedViews) {
-            if (idx !in owner.viewCache.preparedBytes) owner.viewCache.preparedBytes[idx] = estimateTreeBytes(idx)
-        }
-    }
-
-    private fun usedPreparedBytes(): Long =
-        owner.viewCache.preparedViews.sumOf { owner.viewCache.preparedBytes[it] ?: MIN_VIEW_BYTES }
-
-    /**
-     * Ensures room under [budget] for [next]. Only unshown prepared views of a strictly lower priority tier are ever
-     * evicted; visited views are never touched.
-     */
-    private fun ensureRoomFor(next: Candidate, tierByIndex: Map<Int, Int>, budget: Budget): Boolean {
-        while (owner.viewCache.preparedViews.size >= budget.maxViews || usedPreparedBytes() + MIN_VIEW_BYTES > budget.maxBytes) {
-            val victim = owner.viewCache.preparedViews
-                .filter { it != owner.currentViewIndex && it != next.index }
-                .map { idx -> idx to (tierByIndex[idx] ?: Int.MAX_VALUE) }
-                .filter { (_, tier) -> tier > next.tier }
-                .maxByOrNull { (_, tier) -> tier }
-                ?.first ?: return false
-            owner.keptViews.drop(victim)
-        }
-        return true
-    }
-
-    internal fun rankedCandidates(cfg: DashboardConfig): List<Candidate> {
+    internal fun rankedCandidates(cfg: DashboardConfig): List<Int> {
         val plan = cachedPlan(cfg)
         return plan.order.filter { c ->
-            val pausedPrepared = c.index in owner.viewCache.preparedViews && c.index in owner.viewCache.unfinished
-            if (c.index in owner.viewCache && !pausedPrepared) return@filter false
-            if (!isStaticallyEligible(plan, cfg, c.index)) return@filter false
-            val viewCfg = cfg.views.getOrNull(c.index) ?: return@filter false
-            !owner.scheduler.wouldHoldForStates(c.index, viewCfg)
+            val pausedPrepared = c in owner.viewCache.preparedViews && c in owner.viewCache.unfinished
+            if (c in owner.viewCache && !pausedPrepared) return@filter false
+            if (!isStaticallyEligible(plan, cfg, c)) return@filter false
+            val viewCfg = cfg.views.getOrNull(c) ?: return@filter false
+            !owner.scheduler.wouldHoldForStates(c, viewCfg)
         }
     }
 
@@ -621,8 +541,6 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         planCache?.takeIf { matches(it, cfg) }?.let { return it }
         planBuilds++
         val order = priorityOrder(cfg)
-        val tierByIndex = HashMap<Int, Int>(order.size)
-        for (c in order) tierByIndex[c.index] = c.tier
         return PlanCache(
             dashboard = cfg,
             currentIndex = owner.currentViewIndex,
@@ -634,48 +552,14 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             hasWebFallback = owner.onWebView != null,
             openVersion = openVersion,
             order = order,
-            tierByIndex = tierByIndex,
         ).also { planCache = it }
     }
 
-    /** Ranks every view on [cfg] except [VitroView.currentViewIndex] by priority tier, including already-cached views. */
-    private fun priorityOrder(cfg: DashboardConfig): List<Candidate> {
-        val out = ArrayList<Candidate>()
-        val seen = HashSet<Int>()
-        seen += owner.currentViewIndex
-        val shown = cfg.views.getOrNull(owner.currentViewIndex)
-
-        // Tier 0: direct navigate targets from the shown view (most opened first, then reading order).
-        if (shown != null) {
-            val linked = owner.linkedViewIndices(cfg, shown)
-                .filter { it !in seen }
-                .sortedByDescending { openCount(cfg, it) }
-            for (idx in linked) {
-                if (seen.add(idx)) out += Candidate(idx, tier = 0)
-            }
-        }
-
-        // Tier 1: neighbor visible tabs next to the current view (+1, -1, +2, -2, ...).
-        val count = cfg.views.size
-        for (dist in 1 until count) {
-            for (idx in intArrayOf(owner.currentViewIndex + dist, owner.currentViewIndex - dist)) {
-                if (idx !in 0 until count || idx in seen) continue
-                val viewCfg = cfg.views[idx]
-                if (!viewCfg.subview) {
-                    seen += idx
-                    out += Candidate(idx, tier = 1)
-                }
-            }
-        }
-
-        // Tier 2: any remaining views on this dashboard (most opened first, then config order).
-        val rest = (0 until count)
-            .filter { it !in seen }
+    private fun priorityOrder(cfg: DashboardConfig): List<Int> {
+        val shown = cfg.views.getOrNull(owner.currentViewIndex) ?: return emptyList()
+        return owner.linkedViewIndices(cfg, shown)
+            .filter { it != owner.currentViewIndex }
             .sortedByDescending { openCount(cfg, it) }
-        for (idx in rest) {
-            if (seen.add(idx)) out += Candidate(idx, tier = 2)
-        }
-        return out
     }
 
     private fun openCount(cfg: DashboardConfig, index: Int): Int {
@@ -691,7 +575,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun eligibleRoute(cfg: DashboardConfig, index: Int): IconSetRoute? {
         if (index == owner.currentViewIndex) return null
         val view = cfg.views.getOrNull(index) ?: return null
-        if (view.type == "panel" || view.layoutCardType != null || !view.visibleTo(owner.currentUserId())) return null
+        if (!view.visibleTo(owner.currentUserId()) || !canPrepare(view)) return null
         val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
         if (owner.onWebView != null && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
         val verdict = owner.islands.scriptVerdict(view, owner.resourcesList)
@@ -717,18 +601,12 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         /** Pause after [onLowMemory] before idle preparation may start again. */
         const val LOW_MEMORY_COOLDOWN_MS = 30 * 60_000L
 
-        const val DEFAULT_MAX_VIEWS = 4
         const val DEFAULT_CAP_BYTES = 90L shl 20
         const val MID_RAM_BYTES = 2_200L shl 20
-        const val MID_RAM_MAX_VIEWS = 3
         const val MID_RAM_CAP_BYTES = 64L shl 20
         const val LOW_RAM_BYTES = 1_200L shl 20
-        const val LOW_RAM_MAX_VIEWS = 2
         const val LOW_RAM_CAP_BYTES = 32L shl 20
 
         const val MIN_VIEW_BYTES = 4L shl 20
-        private const val BASE_TREE_BYTES = 2L shl 20
-        private const val PER_VIEW_BYTES = 4L shl 10
-        private const val PER_CARD_BYTES = 64L shl 10
     }
 }

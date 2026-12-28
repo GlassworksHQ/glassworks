@@ -57,6 +57,12 @@ internal class KeptViews(private val owner: VitroView) {
     /** The time a slice goes by (tests). */
     internal var clock: () -> Long = SystemClock::uptimeMillis
 
+    /** An unvisited tree ages from its first slice, including time paused between slices. */
+    fun prepared(index: Int) {
+        left[index] = SystemClock.uptimeMillis()
+        look()
+    }
+
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
         if (index == current) return
@@ -163,7 +169,7 @@ internal class KeptViews(private val owner: VitroView) {
         if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
 
     private fun mayDrop(index: Int): Boolean =
-        index != current && (index != home() || low && index in owner.viewCache.preparedViews)
+        index != current && (index != home() || index in owner.viewCache.preparedViews)
 
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
@@ -191,10 +197,11 @@ internal class KeptViews(private val owner: VitroView) {
     /** In how many ms view [index] may go; [Long.MAX_VALUE]: not by itself. */
     private fun dueIn(index: Int): Long {
         val tree = owner.viewCache[index] ?: return Long.MAX_VALUE
-        if (index in owner.viewCache.preparedViews) return if (low) 0 else Long.MAX_VALUE
         if (low) return 0
-        if (index == visited) return Long.MAX_VALUE
-        if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE
+        if (index !in owner.viewCache.preparedViews) {
+            if (index == visited) return Long.MAX_VALUE
+            if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE
+        }
         val since = SystemClock.uptimeMillis() - left.getOrPut(index) { SystemClock.uptimeMillis() }
         return (KEEP_MS - since).coerceAtLeast(0)
     }
