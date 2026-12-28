@@ -1,0 +1,163 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.os.Looper
+import android.provider.Settings
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams
+import android.view.inspector.WindowInspector
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.KioskPrefs
+import dev.glassworks.setup.LanSetup
+import dev.glassworks.setup.LoadingBar
+import dev.glassworks.testing.FreshFrames
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.OverlayLook
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h480dp-mdpi")
+class DashboardOverlayTest {
+    @get:Rule val frames = FreshFrames()
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val shown = PanelCode.Shown("482913", "signin", "Sign in", 0)
+
+    private fun View.words(): List<TextView> = when (this) {
+        is TextView -> listOf(this)
+        is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).words() }
+        else -> emptyList()
+    }
+
+    private fun tap(view: View) {
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(0, 0, action, 1f, 1f, 0)
+            try { assertTrue(view.dispatchTouchEvent(event)) } finally { event.recycle() }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun outsideTheCodeSwallowsTheTapEvenWithoutClose() {
+        var closed = 0
+        val dashboard = FrameLayout(activity).apply { setOnClickListener { error("dashboard tap") } }
+        activity.setContentView(dashboard)
+        for (touch in listOf(true, false)) {
+            val code = CodeOverlay.build(activity, shown, { closed++ }, touch)
+            dashboard.addView(code)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(code.getChildAt(0).left > 1)
+            assertTrue(Color.alpha((code.background as ColorDrawable).color) in 1..254)
+            tap(dashboard)
+            assertEquals(if (touch) 0 else 1, closed)
+            val close = code.words().singleOrNull { it.isClickable }
+            assertEquals(touch, close != null)
+            close?.performClick()
+            dashboard.removeView(code)
+        }
+        assertEquals(1, closed)
+        assertFalse(RemoteBanner.build(activity, "Alex", null, watches = true).words().any { it.isClickable })
+        val identify = IdentifyOverlay.build(activity, "Kitchen", "") { closed++ }
+        dashboard.addView(identify)
+        shadowOf(Looper.getMainLooper()).idle()
+        tap(dashboard)
+        assertEquals(2, closed)
+    }
+
+    @Test fun theServiceOwnsASecureModalWindowAndAnOldCloseCannotCancelANewCode() {
+        ShadowSettings.setCanDrawOverlays(true)
+        var closed = 0
+        val overlay = CodeOverlay(activity.applicationContext, true) { closed++ }
+        fun window() = WindowInspector.getGlobalWindowViews().single { root -> root.words().any { it.text.toString() == "482  913" } }
+        try {
+            overlay.show(shown)
+            shadowOf(Looper.getMainLooper()).idle()
+            val first = window()
+            val lp = first.layoutParams as LayoutParams
+            assertEquals(PixelFormat.TRANSLUCENT, lp.format)
+            assertTrue(lp.flags and LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
+            assertTrue(lp.flags and LayoutParams.FLAG_SECURE != 0)
+            assertEquals(0, lp.flags and (LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL))
+            val close = first.words().single { it.isClickable }
+            overlay.show(shown.copy(purpose = "reboot"))
+            close.performClick()
+            assertEquals(0, closed)
+        } finally {
+            overlay.show(null)
+            ShadowSettings.setCanDrawOverlays(false)
+        }
+    }
+
+    @Test fun everyWordAndButtonReadsOnItsActualGlass() {
+        val prefs = KioskPrefs(activity)
+        val custom = Themes.Palette(0xff888888.toInt(), 0xff666666.toInt(), 0xff777777.toInt())
+        prefs.customTheme = Themes.custom(custom, custom)
+        for (id in listOf("glassworks/dark", "glassworks/light", "custom/dark")) {
+            prefs.overlayTheme = id
+            val look = OverlayLook.now(activity)
+            val code = CodeOverlay.build(activity, shown, {})
+            val identify = IdentifyOverlay.build(activity, "Kitchen", "192.0.2.41") {}
+            val banner = RemoteBanner.build(activity, "Alex", {})
+            for (root in listOf(code, identify, banner)) {
+                val glass = (root.getChildAt(0).background as GradientDrawable).color!!.defaultColor
+                assertEquals(look.glass, glass)
+                assertEquals(255, Color.alpha(glass))
+                for (word in root.words()) {
+                    val fill = (word.background as? GradientDrawable)?.color?.defaultColor ?: Color.TRANSPARENT
+                    val bg = Themes.mix(glass, fill, Color.alpha(fill) / 255f)
+                    assertTrue(id, Themes.contrast(word.currentTextColor, bg) >= 4.5)
+                }
+            }
+            val setup = CodeOverlay.build(activity, shown.copy(purpose = LanSetup.PURPOSE), {}, false)
+            assertEquals(OverlayLook(Themes.DEFAULT.palette).glass, (setup.getChildAt(0).background as GradientDrawable).color!!.defaultColor)
+        }
+    }
+
+    @Test fun accentFollowsTheHomeDuringTheSameSweepAndStopsWhenHidden() {
+        val prefs = KioskPrefs(activity)
+        val bar = LoadingBar(activity)
+        activity.setContentView(bar)
+        bar.show()
+        val light = bar.getChildAt(0)
+        fun color(layer: Int) = ((light.background as LayerDrawable).getDrawable(layer) as GradientDrawable).colors!![2]
+        val before = color(1)
+        prefs.overlayTheme = "glassworks/light"
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(before != color(1))
+        assertEquals(OverlayLook.now(activity).glassAccent, color(1))
+        assertTrue(Themes.contrast(color(0), color(1)) >= 3)
+        assertTrue(bar.sweeping)
+        bar.hide()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertFalse(bar.sweeping)
+        assertEquals(View.GONE, bar.visibility)
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        bar.show()
+        assertFalse(bar.sweeping)
+        assertEquals(1f, bar.alpha, 0f)
+        bar.hide()
+        assertEquals(View.GONE, bar.visibility)
+    }
+}

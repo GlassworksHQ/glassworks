@@ -48,7 +48,7 @@ class PanelScreenMockups {
         org.junit.Assert.assertTrue("${pill.top}..${pill.bottom} in ${v.height}", pill.top >= 0 && pill.bottom <= v.height && pill.left >= 0 && pill.right <= v.width)
         val words = pill.getChildAt(1) as android.widget.TextView
         org.junit.Assert.assertTrue(words.lineCount > 1)
-        Mockup.assertFullText(words)
+        org.junit.Assert.assertEquals(words.length(), words.layout.getLineEnd(words.lineCount - 1))
         val stop = pill.getChildAt(pill.childCount - 1)
         org.junit.Assert.assertTrue("Stop is all there: ${stop.right} in ${pill.width}, ${stop.width} wide", stop.right <= pill.width && stop.width >= stop.minimumWidth && stop.width > 60)
     }

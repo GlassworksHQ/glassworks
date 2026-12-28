@@ -101,6 +101,31 @@ class ScreenPolicyTest {
         assertEquals(null, button.press)
     }
 
+    @Test fun thePanelCodeTakesDownTheNightClockBeforeTheWindowAndKeepsItDown() {
+        val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
+        val dashboard = android.widget.FrameLayout(context)
+        val clock = android.widget.TextView(context).apply { text = "1:22" }
+        // The Photos shard's night clock is an idle layer in the activity, below the service window.
+        screen.onIdle = { idle ->
+            if (idle == 0L) dashboard.removeView(clock)
+            else if (idle >= 10_000 && clock.parent == null) dashboard.addView(clock)
+        }
+        screen.start(context)
+        try {
+            advance(20_000)
+            assertTrue(clock.parent === dashboard)
+            // KioskService does these synchronously, before CodeOverlay.show.
+            screen.stayOn("panel code", true)
+            screen.wake("panel code")
+            assertTrue(clock.parent == null)
+            advance(299_000)
+            assertTrue(clock.parent == null)
+            screen.stayOn("panel code", false)
+            advance(20_000)
+            assertTrue(clock.parent === dashboard)
+        } finally { screen.stop() }
+    }
+
     @Test fun aSaverNeverChangesThePowerDeadlineAndWakesResetIdleImmediately() {
         val presence = FakeSource()
         val screen = policy(presence, sleepMode = SleepMode.BACKLIGHT_OFF)
