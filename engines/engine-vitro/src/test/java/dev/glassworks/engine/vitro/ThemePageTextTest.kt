@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
+import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
@@ -217,5 +218,35 @@ class ThemePageTextTest {
     @Test fun aTilesOwnVariableComesBeforeThePages() {
         val tile = TileCardView(ctx(mapOf("ha-font-weight-medium" to "600", "ha-tile-info-primary-font-weight" to "400")), LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a"}""")))
         assertSame(VitroFonts.system(400), texts(tile).first { it.text.toString() == "Attic" }.typeface)
+    }
+
+    /** #4738: More Info state header's time row follows `--ha-font-size-l` (15 px in Frosted Glass Dark) and page weights. */
+    @Test fun moreInfoStateHeaderUsesHaFontSizeLAndWeights() {
+        fun header(vars: Map<String, String>): MoreInfoStateHeader {
+            val c = ctx(vars)
+            return MoreInfoStateHeader(c).apply {
+                bind(null, "On", changedOverrideMs = c.now() - 25 * 60_000L)
+            }
+        }
+        val plain = header(emptyMap())
+        val plainTexts = texts(plain)
+        val plainState = plainTexts.first { it.text.toString() == "On" }
+        val plainTime = plainTexts.first { it !== plainState }
+        val dp = plain.resources.displayMetrics.density
+        assertEquals(16f * dp, plainTime.textSize, 0.01f)
+        assertEquals(0.1f / 16f, plainTime.letterSpacing, 0.0005f)
+        assertEquals(Math.round(16f * 1.6f * dp) + Math.round(8f * dp), plainTime.layoutParams.height)
+        assertEquals(36f * dp * 1.2f + 16f * dp * 1.6f + 28f * dp, plain.naturalHeightPx, 0.01f)
+
+        val frosted = header(mapOf("ha-font-size-l" to "15px", "ha-font-weight-medium" to "300", "ha-font-weight-normal" to "600"))
+        val frostedTexts = texts(frosted)
+        val frostedState = frostedTexts.first { it.text.toString() == "On" }
+        val frostedTime = frostedTexts.first { it !== frostedState }
+        assertEquals(15f * dp, frostedTime.textSize, 0.01f)
+        assertEquals(0.1f / 15f, frostedTime.letterSpacing, 0.0005f)
+        assertEquals(Math.round(15f * 1.6f * dp) + Math.round(8f * dp), frostedTime.layoutParams.height)
+        assertEquals(36f * dp * 1.2f + 15f * dp * 1.6f + 28f * dp, frosted.naturalHeightPx, 0.01f)
+        assertSame(VitroFonts.system(600), frostedState.typeface)
+        assertSame(VitroFonts.system(300), frostedTime.typeface)
     }
 }

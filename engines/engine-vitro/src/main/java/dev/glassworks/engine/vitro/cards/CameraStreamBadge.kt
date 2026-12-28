@@ -32,8 +32,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 
@@ -254,7 +252,7 @@ internal class CameraStreamBadge(
         includeFontPadding = false
         setSingleLine()
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f * ctx.theme.fontScale)
-        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 12f)
+        pageFont(ctx, Inter.MEDIUM)
     }
 
     fun update(value: CameraStatus) {

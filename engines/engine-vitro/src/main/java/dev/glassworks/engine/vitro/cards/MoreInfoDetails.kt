@@ -49,7 +49,7 @@ internal object MoreInfoDetails {
     /** Where a long text is written and cut. Tests put their own. */
     internal var worker: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-details").apply { isDaemon = true } }
 
-    fun open(host: MoreInfoHost, entityId: String) {
+    fun open(host: MoreInfoHost, entityId: String, yamlMode: Boolean = false) {
         val ctx = host.ctx
         val view = MoreInfoDetailsView(ctx, entityId)
         val braces = FrameLayout(ctx.context).apply {
@@ -61,8 +61,10 @@ internal object MoreInfoDetails {
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.details"),
             content = view, headerAction = braces, bind = view::bind, release = view::release,
+            rebuild = { open(host, entityId, view.showingYaml) },
         ))
         host.rebind()
+        if (yamlMode) view.toggleYaml()
     }
 
     /** `new Date(seconds * 1000).toISOString()`, as Home Assistant's frontend keeps a state's times. */
@@ -153,6 +155,8 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
             else -> lists(s)
         }
     }
+
+    internal val showingYaml: Boolean get() = yaml != null
 
     fun toggleYaml() {
         val open = yaml == null
