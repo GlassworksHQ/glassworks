@@ -849,7 +849,7 @@ class SharpCardsTest {
         val first = requireNotNull(backgroundOf(a))
         assertEquals(1152, first.width)
         assertTrue(first === backgroundOf(b))
-        assertEquals(first.allocationByteCount.toLong(), ctx.session.bigPictures(activity).used)
+        assertEquals("one bitmap plus its GPU copy", 2L * first.allocationByteCount, ctx.session.bigPictures(activity).used)
         for ((size, expected) in listOf("contain" to 640, "75%" to 896, "auto 150%" to 960, "25% 150%" to 960)) {
             val v = button(ctx, size)
             attach(v, 1152)

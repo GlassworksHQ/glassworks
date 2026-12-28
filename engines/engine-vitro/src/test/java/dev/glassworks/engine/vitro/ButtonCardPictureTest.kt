@@ -355,7 +355,7 @@ class ButtonCardPictureTest {
         assertEquals("red", shot(v).at(100 to 50).single())
         val other = card("background" to photo("a"), fill)
         assertSame("the same address and size", held(v), held(other))
-        assertEquals("an exact sample for the 20 px tile", 20, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
+        assertEquals("a tile", 40, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
         assertEquals("each picture is fetched once", 2, asked)
     }
 

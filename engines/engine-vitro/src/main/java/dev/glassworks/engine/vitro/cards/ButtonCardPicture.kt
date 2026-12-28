@@ -106,7 +106,7 @@ internal object ButtonCardPicture {
             is Length.Px -> cssPx * dp
             is Length.Percent -> fraction * side
         }).toInt()
-        return when (size) {
+        val at = when (size) {
             Size.Cover, Size.Contain -> box(w, h, size == Size.Cover, most)
             Size.Auto -> box(most, most, true, most)
             is Size.Explicit -> {
@@ -115,6 +115,7 @@ internal object ButtonCardPicture {
                 if (x == 0 || y == 0) null else box(x ?: 1, y ?: 0, true, most)
             }
         }
+        return if (at?.small == true) at.copy(oversample = true) else at
     }
 
     /** button-card's img#icon. Its own aspect sets the height, even if the bitmap was sampled. */
