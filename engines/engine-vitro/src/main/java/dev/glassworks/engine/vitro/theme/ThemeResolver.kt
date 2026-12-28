@@ -129,6 +129,9 @@ data class CardModStyle(
     /** External lookups made when parsing, including implicit currentColor. Cached with the style. */
     internal var inputs: Map<String, String?> = emptyMap()
 
+    /** True when `color:` inherits from the parent (`inherit`, `unset`, `currentcolor`, or invalid after `var()` substitution). */
+    internal var textColorInherits: Boolean = false
+
     /** A failed reference has no value, but still blocks an earlier declaration on the way to a child. */
     internal val declarations: Map<String, String>
         get() = if (rawCustomProperties.size == customProperties.size) customProperties
@@ -1156,11 +1159,10 @@ object ThemeResolver {
         fun computed(name: String, value: String): String? = CardModUnset.computed(name, value, scope, knowsAll)
 
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
-        fun prop(name: String): String? {
-            val values = declList.filter { it.first == name && CssDropped.keeps(name, it.second.replace(IMPORTANT, "")) }.map { it.second }
-            val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
-            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
-        }
+        fun rawProp(name: String): String? = declList.filter { it.first == name && CssDropped.keeps(name, it.second.replace(IMPORTANT, "")) }
+            .let { v -> v.lastOrNull { IMPORTANT.containsMatchIn(it.second) } ?: v.lastOrNull() }
+            ?.second?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }
+        fun prop(name: String): String? = rawProp(name)?.let { computed(name, it) }
 
         /**
          * The cascade's winner among [names] (a shorthand and its longhand): an `!important` declaration beats a
@@ -1270,6 +1272,8 @@ object ThemeResolver {
         val centerY = "translatey(-50%)" in transform || translates.any { it.groupValues[2] == "-50%" }
         val centerX = "translatex(-50%)" in transform || translates.any { it.groupValues[1] == "-50%" }
 
+        val colorRaw = rawProp("color")
+        val textColor = colorRaw?.let { computed("color", it) }?.let(CssColors::parse)
         return CardModStyle(
             backgroundColor = bg,
             borderRadiusDp = radius,
@@ -1306,7 +1310,7 @@ object ThemeResolver {
             fixedToViewport = position == "fixed",
             fixedCenterY = centerY,
             fixedCenterX = centerX,
-            textColor = prop("color")?.let(CssColors::parse),
+            textColor = textColor,
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,
@@ -1325,9 +1329,9 @@ object ThemeResolver {
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
                 exists = { !CssVarCalls.contains(it) || !needsMissing(it) { key -> key in scope } },
-                currentInk = { prop("color")?.let(CssColors::parse) ?: parseColor(scope["primary-text-color"]) },
+                currentInk = { textColor ?: parseColor(scope["primary-text-color"]) },
             ),
-        )
+        ).also { it.textColorInherits = colorRaw != null && textColor == null && CssDropped.textColorInherits(colorRaw, css) }
     }
 
     private val BORDER_SIDES = listOf("top", "right", "bottom", "left")

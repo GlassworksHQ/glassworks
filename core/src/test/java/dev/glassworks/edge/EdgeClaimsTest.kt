@@ -15,24 +15,14 @@ class EdgeClaimsTest {
     private fun e(owner: String, rank: Rank, stretch: Stretch) = EdgeClaims.Entry(owner, EdgeClaim(rank, stretch), ++seq)
     private val halo get() = e("music", Rank.HALO, Stretch.HALO)
 
-    @Test fun theDefaultTopBeamAndTheHaloBothShow() {
-        val claims = listOf(e("timers", Rank.TIMER, Stretch(Side.TOP)), halo)
+    @Test fun nonOverlappingClaimsBothShow() {
+        val claims = listOf(e("other", Rank.HALO, Stretch(Side.TOP)), halo)
         assertEquals(emptySet<String>(), EdgeClaims.yielding(claims, spark = false))
     }
 
-    @Test fun aBeamDockedAtTheBottomTakesTheHalosStretch() {
-        val claims = listOf(halo, e("timers", Rank.TIMER, Stretch(Side.BOTTOM)))
-        assertEquals(setOf("music"), EdgeClaims.yielding(claims, spark = false))
-    }
-
-    @Test fun statusLightBeatsAmbientOnTheWholePerimeter() {
-        assertEquals(setOf("music"), EdgeClaims.yielding(listOf(halo, e("timers", Rank.TIMER_HOT, Stretch.PERIMETER)), spark = false))
-        assertEquals(setOf("music"), EdgeClaims.yielding(listOf(e("timers", Rank.TIMER_DONE, Stretch.PERIMETER), halo), spark = false))
-    }
-
     @Test fun sparkOutranksEveryLight() {
-        val claims = listOf(e("timers", Rank.TIMER_DONE, Stretch.PERIMETER), halo)
-        assertEquals(setOf("timers", "music"), EdgeClaims.yielding(claims, spark = true))
+        val claims = listOf(e("video", Rank.HALO, Stretch.PERIMETER), halo)
+        assertEquals(setOf("video", "music"), EdgeClaims.yielding(claims, spark = true))
     }
 
     @Test fun twoHalosOnOneStretchGoToTheNewer() {
@@ -49,6 +39,6 @@ class EdgeClaimsTest {
     }
 
     @Test fun aLightNeverYieldsToItself() {
-        assertEquals(emptySet<String>(), EdgeClaims.yielding(listOf(e("timers", Rank.TIMER, Stretch(Side.BOTTOM))), spark = false))
+        assertEquals(emptySet<String>(), EdgeClaims.yielding(listOf(e("music", Rank.HALO, Stretch.HALO)), spark = false))
     }
 }

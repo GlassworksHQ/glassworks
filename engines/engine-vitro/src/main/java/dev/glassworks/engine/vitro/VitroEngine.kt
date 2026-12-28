@@ -670,8 +670,15 @@ class VitroEngine(
             }, RUNTIME_RESUBSCRIBE_MS)
         }
 
-        /** Whether the panel's token may go to [origin]: only the Home Assistant it is set to ([PanelOrigin.tokenAllowed]). */
-        private fun tokenAllowed(origin: String) = PanelOrigin.tokenAllowed(settings(activity.applicationContext).dashboard, origin, signedInBase())
+        /** [origin] is the test hold's dashboard's (Clarity's fake). Any thread. */
+        private fun isTest(origin: String) = PanelOrigin.same(runCatching { testDashboard(activity.applicationContext) }.getOrNull(), origin)
+
+        /**
+         * Whether the panel's token may go to [origin]: only the Home Assistant it is set to ([PanelOrigin.tokenAllowed]).
+         * A test's dashboard gets it only on the Home Assistant the panel is signed in to, whatever address is saved, none
+         * too (#4895).
+         */
+        private fun tokenAllowed(origin: String) = (!isTest(origin) || PanelOrigin.same(signedInBase(), origin)) && PanelOrigin.tokenAllowed(settings(activity.applicationContext).dashboard, origin, signedInBase())
 
         /**
          * True when [url] is on the panel's own Home Assistant: the one it is set to, or the test hold's fake while a
@@ -1098,6 +1105,11 @@ class VitroEngine(
                     onSignedOut = { sn ->
                         main.post {
                             if (generation == clientGeneration && !disposed && (signInNumber == null || sn == null || sn == signInNumber.invoke())) signedOut(origin)
+                        }
+                    },
+                    onDenied = { sn ->
+                        main.post {
+                            if (generation == clientGeneration && !disposed && (signInNumber == null || sn == null || sn == signInNumber.invoke())) clearForSignOut(origin)
                         }
                     },
                 ),
@@ -1600,14 +1612,16 @@ class VitroEngine(
             }
 
             override fun onAuthRequired() {
-                Log.i(logTag, "Home Assistant requires authentication; handing off to sign-in flow")
                 refusals.handedOff()
                 val base = currentOrigin ?: return
+                val test = isTest(base) && !tokenAllowed(base) // asked with no token, and that's the end of it: never the login page
+                Log.i(logTag, if (test) "The test dashboard's server lets nobody in without a sign-in, and gets none" else "Home Assistant requires authentication; handing off to sign-in flow")
                 post {
                     // Its reader has stopped: a load starts a new client. Still signed in, the page tries again itself.
                     dropClient(base)
                     vitroView.clearHomeViews()
                     displayedDashboard = null
+                    if (test) return@post
                     host.onLocationChange("$base/auth/authorize")
                     if (tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
                         if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }

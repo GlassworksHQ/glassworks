@@ -618,14 +618,6 @@ class KioskPrefs(
         set(v) = sp.edit().apply { if (v == null) remove("overlay_custom") else putString("overlay_custom", dev.glassworks.theme.Themes.encode(v)) }.apply()
 
     /**
-     * How a voice run shows (#691): `glow`, Spark's edge glow with the dashboard in view (the default), or `orb`, the
-     * glass orb over a dimmed dashboard. Anything else, or nothing saved, reads as the edge glow.
-     */
-    var assistLook: String
-        get() = sp.getString(KEY_ASSIST_LOOK, null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
-        set(v) = sp.edit().putString(KEY_ASSIST_LOOK, if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
-
-    /**
      * What the overlays draw with now: the saved pick, the custom theme's palettes for `custom/…`. While
      * [followHaDark] is on and Home Assistant has said which it is ([haDark]), the picked theme in HA's variant.
      */
@@ -929,11 +921,6 @@ class KioskPrefs(
          * a reset mustn't take down the Zigbee or Thread network devices depend on (turning the radio off is its own
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
-        /** The Assist looks ([assistLook]). */
-        const val KEY_ASSIST_LOOK = "assist_look"
-        const val ASSIST_ORB = "orb"
-        const val ASSIST_GLOW = "glow"
-
         const val KEY_FOLLOW_HA_DARK = "overlay_follow_ha_dark"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"

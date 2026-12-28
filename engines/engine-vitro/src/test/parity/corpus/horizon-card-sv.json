@@ -1,0 +1,12 @@
+{
+ "title": "horizon-card: Swedish language override",
+ "frames": [],
+ "card": {
+  "type": "custom:horizon-card",
+  "language": "sv"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
