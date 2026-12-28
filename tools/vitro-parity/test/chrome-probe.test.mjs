@@ -4,6 +4,8 @@
 // `overflow-menu`, `sidebar`) with colour checks on `header`, `overflow-menu`, and `sidebar`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { textsMissing } from '../lib/confighold.mjs';
+import { vitroStep } from '../lib/redraw.mjs';
 import { chromeState, pageProbe, panelState } from '../lib/devicepage.mjs';
 
 class Node {
@@ -294,8 +296,21 @@ test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or bac
   assert.ok(panelState({ panel: '/light' }).pending > 0, 'waits while lovelace fragment is missing and heading is blank');
   ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
   assert.ok(panelState({ panel: '/light' }).pending > 0, 'waits while generated strategy config still has blank heading');
+  const step = async (redrawn) => {
+    const dump = await pageProbe({ ...opts, panelInfo: panelState(opts), chromeInfo: st });
+    const webDraw = { slots: dump.slots.length, missingStrategyText: dump.missingStrategyText };
+    return vitroStep({ cases: ['light-panel-bare-rtl'], webDraw, textsLate: textsMissing(dump), redrawn }, { ready: true, dump });
+  };
+  assert.equal(await step(), 'texts', 'redraw a blank generated heading once');
+  assert.equal(await step('texts'), 'missing-strategy-text', 'a second miss fails the case');
   lightPanel._lovelace = {
     config: { views: [{ sections: [{ cards: [{ type: 'heading', heading: 'Areas', badges: [{ type: 'button', text: 'On' }] }] }] }] },
   };
   assert.equal(panelState({ panel: '/light' }).pending, 0, 'ready once lovelace fragment and strategy text settle');
+  assert.equal(await step('texts'), 'keep', 'the translated redraw can be judged');
+  const section = lightPanel._lovelace.config.views[0].sections[0];
+  section.cards[0].badges[0].text = '';
+  assert.equal(await step(), 'texts', 'a blank button also needs a redraw');
+  section.cards = [{ type: 'tile' }];
+  assert.equal(await step(), 'keep', 'a panel with no headings needs no redraw');
 });

@@ -1922,6 +1922,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
+    ...(opts?.panelInfo?.missingStrategyText ? { missingStrategyText: true } : {}),
     loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, ...(dialogSwitchProblem ? { dialogSwitchProblem } : {}), panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
@@ -2551,13 +2552,17 @@ export function panelState(opts) {
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
+  let missingStrategyText = false;
   if (tag === 'ha-panel-light' || tag === 'ha-panel-climate' || tag === 'ha-panel-maintenance' || tag === 'ha-panel-security') {
     const cards = el._lovelace?.config?.views?.[0]?.sections?.flatMap((s) => s.cards || []) || [];
     const blankStrategyText = cards.some((c) => (c.type === 'heading' && !c.heading)
       || (Array.isArray(c.badges) && c.badges.some((b) => b.type === 'button' && !b.text)));
-    const blankHeadingDom = inside.some((e) => e.localName === 'hui-heading-card' && !String(e.shadowRoot?.textContent || '').trim());
+    const blankHeadingDom = cards.some((c) => c.type === 'heading')
+      && inside.some((e) => e.localName === 'hui-heading-card' && !String(e.shadowRoot?.textContent || '').trim());
+    // The panel wait is bounded. A strategy generated before translations arrived can keep a blank heading.
+    missingStrategyText = blankStrategyText || blankHeadingDom;
     if (!hasKey('ui.panel.lovelace.strategy.home.areas') || !inside.some((e) => e.localName === 'hui-card')
-        || blankStrategyText || blankHeadingDom || el.isUpdatePending) pending++;
+        || missingStrategyText || el.isUpdatePending) pending++;
   }
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
@@ -2908,7 +2913,7 @@ export function panelState(opts) {
       }
     }
   }
-  return { el, pending, pickerOpen, pickerEl, zoomPending };
+  return { el, pending, pickerOpen, pickerEl, zoomPending, missingStrategyText };
 }
 
 /**
