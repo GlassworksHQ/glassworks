@@ -987,6 +987,26 @@ class CardTextColorsTest {
         assertEquals("font-family-only card row inside entities keeps default text color", profileInk, fontChildInEntities.text("Inner"))
         assertEquals("font-family-only card row inside entities keeps monospace", "monospace",
             dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(innerSurface.context))
+
+        // conditional and entity-filter have no ha-card of their own: card_mod color on them must not leak to the child card.
+        val conditionalCard = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"conditional",
+            "conditions":[{"condition":"state","entity":"light.desk","state":"on"}],
+            "card_mod":{"style":":host { color: red; } ha-card { color: red; }"},
+            "card":{"type":"entities","entities":["light.desk"]}}""")), profile, false)
+        val condRow = conditionalCard.all<EntityRowView>().single()
+        conditionalCard.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        conditionalCard.layout(0, 0, 440, conditionalCard.measuredHeight)
+        assertEquals("conditional card_mod color does not leak to child card", profileInk, condRow.drawnTexts().first().paint.color)
+
+        val filterCard = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"entity-filter",
+            "entities":["light.desk"],
+            "state_filter":["on"],
+            "card_mod":{"style":":host { color: red; } ha-card { color: red; }"},
+            "card":{"type":"entities"}}""")), profile, false)
+        val filterRow = filterCard.all<EntityRowView>().single()
+        filterCard.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        filterCard.layout(0, 0, 440, filterCard.measuredHeight)
+        assertEquals("entity-filter card_mod color does not leak to child card", profileInk, filterRow.drawnTexts().first().paint.color)
     }
 
     @Test fun buttonCardFollowsLiveStackTemplateWithoutPilingUpStateStyles() {
