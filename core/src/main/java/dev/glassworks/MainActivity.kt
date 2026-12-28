@@ -36,6 +36,7 @@ import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
@@ -654,7 +655,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
         }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
-        wifiStatus = ImprovWifiStatus(this)
+        wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
         root = android.widget.FrameLayout(this)
         setContentView(root.apply {
             // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
@@ -1049,7 +1050,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * so a join that fails after the lock ends here too.
      */
     private fun holdWifiSetupLock() {
-        if (wifiSetupUnlocked && wifiSetupPinLocked() && wifiStatus.snapshot().online) wifiSetupUnlocked = false
+        if (wifiSetupUnlocked && NetworkUp.now(this)) wifiSetupUnlocked = false
         if (!wifiSetupLocked()) return
         hotspotAsked = false
         if (setupHotspotRuns()) glassworks.setupHotspot?.cancel()
@@ -1058,9 +1059,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun setupHotspotRuns() = glassworks.setupHotspot?.let { it.isOn || it.view is SetupHotspot.View.Starting } == true
 
-    /** Opens Wi-Fi setup from Settings → Network while offline (already behind the settings PIN when one is set). */
+    /** Opens Wi-Fi setup from Settings → Network without Wi-Fi or Ethernet (already behind the settings PIN when one is set). */
     private fun openWifiSetup() {
-        if (hasNetwork()) return
+        if (NetworkUp.now(this)) return
         wifiSetupUnlocked = true
         wifiSetupTouchedAt = SystemClock.elapsedRealtime()
         hideSettings()
@@ -2372,7 +2373,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
-        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = if (hasNetwork()) null else ::openWifiSetup, context = this)
+        S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) }, openWifiSetup = ::openWifiSetup, context = this)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }

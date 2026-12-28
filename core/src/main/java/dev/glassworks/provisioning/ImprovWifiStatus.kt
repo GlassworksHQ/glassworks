@@ -17,7 +17,11 @@ import dev.glassworks.setup.WifiSetupStatus
  * provisioning or a join sent from the computer (web installer) is running. Improv's own status
  * (Allow, waiting, errors) is shown by the Wi-Fi step from [ImprovController.setupFacts].
  */
-class ImprovWifiStatus(context: Context) : WifiSetupStatus {
+class ImprovWifiStatus(
+    context: Context,
+    /** Settings opened Wi-Fi setup. The activity clears this when Wi-Fi or Ethernet comes up. */
+    private val waitingForLocalNetwork: () -> Boolean = { false },
+) : WifiSetupStatus {
     private val base = ConnectivityWifiStatus(context.applicationContext)
     private val main = Handler(Looper.getMainLooper())
     private var onChange: (() -> Unit)? = null
@@ -26,7 +30,8 @@ class ImprovWifiStatus(context: Context) : WifiSetupStatus {
     }
 
     override fun snapshot(): WifiSetupStatus.Snapshot {
-        val s = base.snapshot()
+        // Mobile data can carry a dashboard, but cannot finish a Wi-Fi join.
+        val s = if (waitingForLocalNetwork()) WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED) else base.snapshot()
         if (s.online) return s
         val inst = ImprovController.installerWifi
         return when {
