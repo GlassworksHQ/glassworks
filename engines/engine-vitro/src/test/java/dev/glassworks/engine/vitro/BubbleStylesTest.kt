@@ -905,10 +905,14 @@ class BubbleStylesTest {
         val rtl = sliderTrack(sliderJson, width = 300, rtl = true)
         val rtlBmp = Bitmap.createBitmap(rtl.width, rtl.height, Bitmap.Config.ARGB_8888)
         rtl.draw(Canvas(rtlBmp))
-        assertEquals("RTL top-right card corner clipped", 0, Color.alpha(rtlBmp.getPixel(track.width - 2, 1)))
-        assertEquals("RTL fill interior is blue", BLUE, rtlBmp.getPixel(track.width - 90, track.height / 2))
-        val rtlEnd = track.width - fillEnd
-        assertEquals("RTL fill end top corner rounded to 6px", 0, Color.alpha(rtlBmp.getPixel(rtlEnd + 1, 1)))
+        // Mirror pixel indices around the center of the track, including the last filled pixel.
+        fun mirroredX(x: Int) = rtl.width - 1 - x
+        assertEquals("RTL top-right card corner clipped", 0, Color.alpha(rtlBmp.getPixel(mirroredX(1), 1)))
+        assertEquals("RTL fill interior is blue", BLUE, rtlBmp.getPixel(mirroredX(90), rtl.height / 2))
+        val rtlEnd = mirroredX(fillEnd - 1)
+        assertEquals("RTL fill end top corner rounded to 6px", 0, Color.alpha(rtlBmp.getPixel(rtlEnd, 1)))
+        assertEquals("RTL fill end middle is blue", BLUE, rtlBmp.getPixel(rtlEnd, rtl.height / 2))
+        assertEquals("past RTL fill end is transparent", 0, Color.alpha(rtlBmp.getPixel(mirroredX(fillEnd + 2), rtl.height / 2)))
     }
 
     private fun awaitSub(css: String, subExtra: String = ""): Pair<BubbleSubButtonView, ImageView> {
