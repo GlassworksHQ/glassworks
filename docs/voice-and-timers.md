@@ -77,7 +77,7 @@ Things to know:
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
 
-Timers take both your picked **Theme** (light or dark, including **Home Assistant** and **Custom**) and your **Assist** look (**Edge glow** or **Orb**) from the **Appearance** page:
+Timers use Home Assistant's colors unless you pick another **Theme** (light or dark, including **Custom**) on the **Appearance** page, and take your **Assist** look (**Edge glow** or **Orb**) from there too:
 
 - **Edge glow (default):** Running timers start at the top center of the screen, with a soft countdown beam in your theme's two colors hugging the docked edge and draining toward the center (or corner when docked there), paired with compact theme-tinted glass pills showing each timer's name, remaining time, and progress bar. Paused timers dim their beam and progress bar. When **Edge glow** is active, the dashboard stays in view throughout.
 - **Final countdown:** During the last 10 seconds, the edge glow breaks out around all four sides of the screen in amber with a gentle pulse each second, and the countdown switches to larger amber digits.

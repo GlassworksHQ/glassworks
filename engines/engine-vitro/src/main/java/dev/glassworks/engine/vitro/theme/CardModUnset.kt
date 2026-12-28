@@ -60,7 +60,7 @@ internal object CardModUnset {
      * works them out. A name the sheet sets somewhere, or a card may set itself, isn't missing.
      */
     fun inSheet(sheet: String, has: (String) -> Boolean): String {
-        if ("var(" !in sheet || "{{" in sheet || "{%" in sheet) return sheet
+        if (!CssVarCalls.contains(sheet) || "{{" in sheet || "{%" in sheet) return sheet
         val own = SHEET_NAME.findAll(sheet).mapTo(HashSet()) { it.groupValues[1] }
         return SHEET_LINE.replace(sheet) { m ->
             val (space, name, colon, value) = m.destructured
@@ -96,7 +96,7 @@ internal object CardModUnset {
     fun certainlyInvalidBackground(name: String, result: String): Boolean {
         val lower = result.trim().lowercase(Locale.ROOT)
         if (lower.isEmpty()) return true
-        if ("var(" in lower || lower in RESET || lower == "inherit" || lower == "revert-layer" || lower == "currentcolor") return false
+        if (CssVarCalls.contains(result) || lower in RESET || lower == "inherit" || lower == "revert-layer" || lower == "currentcolor") return false
         val tokens = ThemeResolver.splitTopLevelSpaces(lower)
         if (name == "background-color") {
             return tokens.size != 1 || BG_IMAGE_FN.containsMatchIn(tokens[0]) ||

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
@@ -57,17 +58,15 @@ private fun VitroView.varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String
     return if (templated(gap, sheets)) null else theme.styleVars(handed)
 }
 
-private val VAR_NAME = Regex("""var\(\s*--([\w-]+)""")
-
 /** A variable whose name a template writes: `--{{ 'my-gap' }}: 2vw`. */
 private val TEMPLATED_NAME = Regex("""--[\w-]*\{\{[^{}]*\}\}[\w-]*\s*:""")
 
 /** Whether a template in one of [sheets] (outermost first) may set a variable of [gap], or one such a variable is made of. */
 private fun templated(gap: String, sheets: List<String>): Boolean {
-    val names = VAR_NAME.findAll(gap).mapTo(HashSet()) { it.groupValues[1] }
+    val names = HashSet<String>().also { CssVarCalls.forEachName(gap, it::add) }
     return names.isNotEmpty() && sheets.asReversed().any { css ->
         val sets = names.any { Regex("--${Regex.escape(it)}(?![\\w-])").containsMatchIn(css) }
-        if (sets) VAR_NAME.findAll(css).mapTo(names) { it.groupValues[1] }
+        if (sets) CssVarCalls.forEachName(css, names::add)
         sets && ("{{" in css || "{%" in css) || TEMPLATED_NAME.containsMatchIn(css)
     }
 }

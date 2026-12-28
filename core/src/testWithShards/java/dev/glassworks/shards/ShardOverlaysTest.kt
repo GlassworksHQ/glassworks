@@ -261,4 +261,36 @@ class ShardOverlaysTest {
         assertTrue(screen.menuTouches > 0)
         screen.overlays.detach(screen.shards)
     }
+
+    @Test fun aShowingCardUpdatesLiveWhenHomeAssistantColorsArrive() {
+        val prefs = dev.glassworks.KioskPrefs(app)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val overlay = host.showText("Guest Wi-Fi", "Scan to join", OverlayOptions(5_000))
+        assertTrue(overlay.isShowing)
+        val title = texts(layer).single { it.text.toString() == "Guest Wi-Fi" }
+        assertEquals("starts neutral dark before HA sends colors", dev.glassworks.theme.Themes.INK_LIGHT, title.currentTextColor)
+        prefs.haColors = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        loop.idle()
+        assertEquals("switches live to light HA ink", dev.glassworks.theme.Themes.INK_DARK, title.currentTextColor)
+        prefs.haColors = dev.glassworks.theme.Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
+        loop.idle()
+        assertEquals("switches live back to dark HA ink", dev.glassworks.theme.Themes.INK_LIGHT, title.currentTextColor)
+        overlay.dismiss()
+    }
+
+    @Test fun aCardWithTheShardsOwnViewKeepsItsColorsUntilItGetsANewOne() {
+        val prefs = dev.glassworks.KioskPrefs(app)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val theme = PanelShardTheme(app)
+        val overlay = host.show(theme.body(app, "Point the panel at a code"), OverlayOptions(5_000))
+        val close = texts(layer).single { it.text.toString() == "Close" }
+        val before = close.currentTextColor
+        prefs.haColors = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        loop.idle()
+        assertEquals("its card stays with its words", before, close.currentTextColor)
+        overlay.update(theme.body(app, "Got it"), OverlayOptions(5_000))
+        assertEquals("a new view brings the new colors", dev.glassworks.ui.OverlayLook(prefs.overlayPick.palette).colors.tx, close.currentTextColor)
+        assertTrue(before != close.currentTextColor)
+        overlay.dismiss()
+    }
 }

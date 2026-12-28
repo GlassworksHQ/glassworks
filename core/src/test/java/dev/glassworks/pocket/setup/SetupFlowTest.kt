@@ -44,6 +44,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.HomeConnection
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
@@ -162,7 +163,16 @@ class SetupFlowTest {
 
     private val http = object : HttpPoster {
         override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
-        override fun postForm(url: String, body: String): Pair<Int, String> {
+        override fun postForm(url: String, body: String): Pair<Int, String> = error("unbound setup request")
+        override fun on(connection: HomeConnection) = object : HttpPoster {
+            override fun get(url: String, maxBytes: Int) = error("no probe")
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                connection.checkHttp(url)
+                return answer(url, body)
+            }
+        }
+
+        private fun answer(url: String, body: String): Pair<Int, String> {
             val base = url.removeSuffix("/auth/token")
             if ("grant_type=authorization_code" !in body) refreshed += base
             if ("grant_type=authorization_code" !in body) return 200 to """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}"""
@@ -202,8 +212,14 @@ class SetupFlowTest {
         PocketSetupActivity.exit = { ends++ }
         WelcomeSeen.seen(app) // but for the tests about it
         PocketSetupActivity.http = { http }
-        PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
-        SetupHome.revoke = { ended += it }
+        PocketSetupActivity.connect = { url, connection ->
+            connection.checkSocket(url)
+            if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy")
+        }
+        SetupHome.revoke = { auth, connection ->
+            connection.checkHttp("${auth.haBase}/auth/revoke")
+            ended += auth
+        }
         animated = false
         HomeNetwork.read = { net }
     }
@@ -708,6 +724,15 @@ class SetupFlowTest {
         assertEquals(listOf(PocketActivity::class.java.name), started())
         assertTrue(PocketMode.on(app))
         assertEquals("$three/main", KioskPrefs(app).url)
+    }
+
+    @Test fun evenAnHttpsLoginMustStartAgainAfterTheNetworkChanges() {
+        open(); type(away)
+        net = cafe
+        logIn(away)
+        see("That sign-in didn't work.")
+        assertFalse(exchanged.containsKey(away))
+        assertNull(KioskPrefs(app).auth)
     }
 
     @Test fun theSameCallbackTwiceIsOneSignIn() {
@@ -1285,7 +1310,7 @@ class SetupFlowTest {
     @Test fun tryAgainSavesAlsoWithoutAnAnswer() {
         pocket()
         val first = homes.current!!.id
-        PocketSetupActivity.connect = { throw java.io.IOException("nobody") }
+        PocketSetupActivity.connect = { _, _ -> throw java.io.IOException("nobody") }
         add(); type(away); logIn(away)
         see("Home Assistant didn't answer")
         val file = app.getSharedPreferences("homes", 0)

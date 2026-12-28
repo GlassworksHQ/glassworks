@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -33,7 +34,7 @@ internal fun VitroCardContext.cssVar(name: String): String? = cssVar(name, null)
 /** [cssVar], with what a template answered for it since the card was built, if it did. */
 internal fun VitroCardContext.cssVar(name: String, answered: String?): String? {
     val set = answered ?: cardVars[name] ?: theme.vars[name] ?: return null
-    val value = if ("var(" in set) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
+    val value = if (CssVarCalls.contains(set)) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }
 

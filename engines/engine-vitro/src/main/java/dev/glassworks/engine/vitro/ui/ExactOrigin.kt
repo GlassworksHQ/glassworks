@@ -17,7 +17,7 @@ import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.parseCssFontLength
 import dev.glassworks.engine.vitro.cards.parseCssFontWeight
 import dev.glassworks.engine.vitro.cards.parseCssLineHeightPx
-import dev.glassworks.engine.vitro.cards.tileModHeightCss
+import dev.glassworks.engine.vitro.cards.tileAppliedHeightCss
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -276,13 +276,14 @@ internal object ExactOrigin {
      * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
      * the card lays its content out, each pass.
      */
-    fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float) {
+    fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float): Int {
         val f = of(card)
-        if (f == 0f) return
+        if (f == 0f) return 0
         val dp = card.resources.displayMetrics.density
         val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
         val delta = snap(f, offset) - roundHalfUp(offset)
         if (delta != 0) content.layout(content.left + delta, content.top, content.right + delta, content.bottom)
+        return delta
     }
 
     /**
@@ -314,8 +315,8 @@ internal object ExactOrigin {
         val rowStart = (row.layoutParams as? CssColumn.RowParams)?.startsPx?.toDouble() ?: containerShiftPx.toDouble()
         val contentTop = rowTop + rowStart
         val cellExact = exactCellHeightPx(card).toDouble()
-        val modExact = (card as? CardSurface)?.activeCardMod?.let { tileModHeightCss(it)?.times(dp.toDouble()) } ?: Double.NaN
-        val exactCard = if (!cellExact.isNaN()) cellExact else modExact
+        val modExact = (card as? CardSurface)?.activeCardMod?.let { tileAppliedHeightCss(it)?.times(dp.toDouble()) } ?: Double.NaN
+        val exactCard = if (!modExact.isNaN()) modExact else cellExact
         val cardDelta = if (!exactCard.isNaN()) exactCard - card.height else 0.0
         val (primaryPx, secondaryPx) = lines
         val showsTitle = title.visibility == View.VISIBLE
@@ -471,21 +472,6 @@ internal object ExactOrigin {
             insetFastValid = true
         }
         return au
-    }
-
-    /**
-     * The name and state lines of a tile whose content [alignTile] just placed, drawn from the content's exact origin
-     * (#2230): the same offset unsnapped. GeckoView snaps the icon's box but draws text glyphs at the fraction, so
-     * each line gets what the snap took as its draw-time origin ([GeckoCutText.textOriginPx]): −0.5 px for a card at a
-     * whole px at 1.5x (14.5 drawn at 15), 0 where the fraction lands the content on a whole px. Layout only.
-     */
-    fun alignTileText(card: CardSurface, borderDp: Float, padDp: Float, name: View, state: View) {
-        val dp = card.resources.displayMetrics.density
-        val f = of(card)
-        val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
-        val origin = (f + offset - snap(f, offset)).toFloat()
-        (name as? GeckoCutText)?.textOriginPx = origin
-        (state as? GeckoCutText)?.textOriginPx = origin
     }
 }
 
