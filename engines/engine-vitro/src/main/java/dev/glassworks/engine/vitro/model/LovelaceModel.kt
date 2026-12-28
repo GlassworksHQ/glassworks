@@ -466,6 +466,8 @@ object CardRouter {
     /** Built-in cards with a native renderer; defined in [VitroSupport.CORE_CARD_TYPES]. */
     val NATIVE_CORE_TYPES: Set<String> get() = VitroSupport.CORE_CARD_TYPES
 
+    /** The cards whose setConfig calls HA's createHeaderFooterElement (hui-entities-, -entity- and -statistic-card.ts), and for which keys. */
+    private val HEADER_FOOTER_KEYS = mapOf("entities" to listOf("header", "footer"), "entity" to listOf("footer"), "statistic" to listOf("footer"))
     /** Keys besides `entity` / `entities` where core cards name an entity id. */
     private val EXTRA_ENTITY_KEYS = listOf("temperature_entity", "humidity_entity", "camera_image", "image_entity")
 
@@ -715,9 +717,9 @@ object CardRouter {
             addMediaImageEntity(c.raw.opt("image"), out)
             c.raw.stateImages().forEach { addMediaImageEntity(it, out) }
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
-            // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
-            // chips' entities and actions.
-            if (c.type == "entities") for (key in listOf("header", "footer")) {
+            // An entities card's `header` and `footer`, an entity or statistic card's `footer`: a graph's entity, a picture's
+            // actions' entities, and the buttons' chips' entities and actions.
+            for (key in HEADER_FOOTER_KEYS[c.type].orEmpty()) {
                 val hf = c.raw.optJSONObject(key) ?: continue
                 if (hf.optString("type") == "graph") hf.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
                 if (hf.optString("type") == "picture") actionTargets(hf)
@@ -749,6 +751,8 @@ object CardRouter {
             if (c.type.startsWith("custom:")) scanJson(c.raw)
             // weather-card reads `sun.sun` for its night icons and the sunrise and sunset, whatever its config says.
             if (c.type == "custom:weather-card") out += "sun.sun"
+            // clock-weather-card's `sun_entity ?? 'sun.sun'`, as ClockWeatherCardModel reads it (one it names is scanned above).
+            if (c.type == "custom:clock-weather-card" && (c.raw.opt("sun_entity") as? String).isNullOrEmpty()) out += "sun.sun"
             for (key in EXTRA_ENTITY_KEYS) {
                 c.raw.optString(key, "").takeIf { isEntityId(it) }?.let { out += it }
             }
