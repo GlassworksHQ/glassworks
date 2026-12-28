@@ -716,9 +716,16 @@ class ChartView(context: Context, private val density: Float) : View(context) {
             val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
             val scale = size.toDouble() / MEASURE_SIZE
             val widths = FloatArray(text.length)
-            measurePaint.getTextWidths(text, widths)
+            // Gecko shapes each word and space separately, without kerning across a space.
             var sum = 0
-            for (w in widths) if (w != 0f) sum += floor(w.toDouble() * scale * au + 0.5).toInt()
+            var start = 0
+            while (start < text.length) {
+                var end = start + 1
+                if (!text[start].isWhitespace()) while (end < text.length && !text[end].isWhitespace()) end++
+                val count = measurePaint.getTextWidths(text, start, end, widths)
+                for (i in 0 until count) sum += floor(widths[i].toDouble() * scale * au + 0.5).toInt()
+                start = end
+            }
             return sum.toFloat() / au
         }
     }
