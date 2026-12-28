@@ -8,6 +8,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock
+import android.text.Layout
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -97,6 +98,7 @@ class LoadingOverlay(
         setTextColor(Glass.MU)
         includeFontPadding = false
         gravity = Gravity.CENTER
+        breakStrategy = Layout.BREAK_STRATEGY_BALANCED
         setSingleLine()
         if (scaleFloor > 0f) ellipsize = TextUtils.TruncateAt.END
     }
@@ -111,6 +113,7 @@ class LoadingOverlay(
         override fun run() {
             val s = state as? State.Unreachable ?: return
             line.text = lineOf(s)
+            requestLayout()
             postDelayed(this, 1000)
         }
     }
@@ -132,18 +135,23 @@ class LoadingOverlay(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val w = measuredWidth; val h = measuredHeight
+        if (w <= 0 || h <= 0) return
+        applyType(w, h)
         val scale = scale(w, h)
         val side = (STACK_CSS * scale).toInt()
         stack.measure(MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY))
         rest.drawable?.let { d -> rest.measure(MeasureSpec.makeMeasureSpec(d.intrinsicWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(d.intrinsicHeight, MeasureSpec.EXACTLY)) }
         measureExact(word, w, (WORD_CSS * WORD_LINE * scale).toInt())
         // Some have more to say than fits beside each other: more lines, clear of the edges.
+        val isBoot = isBootLine
+        val ls = if (isBoot) scale else lineScale(w, h)
         val words = line.text.toString()
-        if (line.maxLines != 1 && ('\n' in words || line.paint.measureText(words) > w * 0.96f)) {
+        val wrapAt = if (scaleFloor > 0f) 0.96f else 0.86f
+        if (!isBoot && line.maxLines != 1 && ('\n' in words || line.paint.measureText(words) > w * wrapAt)) {
             line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             // The same room around them as around one line: without font padding, letters reach past the text's own height.
-            measureExact(line, line.measuredWidth, line.measuredHeight + (LINE_CSS * 0.6f * scale).toInt())
-        } else measureExact(line, w, (LINE_CSS * 1.6f * scale).toInt())
+            measureExact(line, line.measuredWidth, line.measuredHeight + (LINE_CSS * 0.6f * ls).toInt())
+        } else measureExact(line, w, (LINE_CSS * 1.6f * ls).toInt())
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -159,22 +167,31 @@ class LoadingOverlay(
         val wordTop = ((lockTop + STACK_CSS + GAP_CSS) * scale).toInt()
         word.layout(0, wordTop, w, wordTop + word.measuredHeight)
         // The status line takes the device line's place, near the bottom: the same centre line.
-        val deviceMid = (viewH - DEVICE_BOTTOM - DEVICE_CSS / 2) * scale
+        val isBoot = isBootLine
+        val ls = if (isBoot) scale else lineScale(w, h)
+        val deviceMid = if (isBoot) (viewH - DEVICE_BOTTOM - DEVICE_CSS / 2) * scale else h - (DEVICE_BOTTOM + DEVICE_CSS / 2) * ls
         // More lines on a narrow screen grow upwards from the edge's own margin.
-        val lineTop = (deviceMid - line.measuredHeight / 2f).coerceAtMost(h - LINE_CSS * 0.6f * scale - line.measuredHeight).toInt()
+        val lineTop = (deviceMid - line.measuredHeight / 2f).coerceAtMost(h - LINE_CSS * 0.6f * ls - line.measuredHeight).toInt()
         val lineLeft = (w - line.measuredWidth) / 2
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
-        // Offline's action button(s): between the wordmark and the line.
-        if (action.visibility != View.VISIBLE) return
-        val side = (24f * scale).toInt().coerceAtLeast(16)
         val gap = (12f * scale).toInt().coerceAtLeast(8)
+        // Offline's action button(s): between the wordmark and the line.
+        if (action.visibility != View.VISIBLE) {
+            if (!isBoot && state is State.Unreachable && word.bottom > lineTop - gap) {
+                makeRoom(lineTop - gap, gap, (GAP_CSS * scale).toInt())
+            }
+            return
+        }
+        val side = (24f * scale).toInt().coerceAtLeast(16)
         val room = (w - 2 * side).coerceAtLeast(0)
         val buttons = listOf(action, secondaryAction).filter { it.visibility == View.VISIBLE }
         for (v in buttons) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
         val beside = buttons.sumOf { it.measuredWidth } + gap * (buttons.size - 1) <= room
         val tall = if (beside) buttons.maxOf { it.measuredHeight } else buttons.sumOf { it.measuredHeight } + gap * (buttons.size - 1)
-        // Two on top of each other don't fit under the mark on a small square panel: it makes room for them.
-        if (buttons.size > 1) makeRoom(lineTop - tall - 2 * gap, gap, (GAP_CSS * scale).toInt())
+        // Buttons and taller wrapped copy can run out of room under the mark on a small square panel: it makes room for them.
+        if (buttons.size > 1 || word.bottom + tall + (if (scaleFloor == 0f) 2 * gap else 0) > lineTop) {
+            makeRoom(lineTop - tall - 2 * gap, gap, (GAP_CSS * scale).toInt())
+        }
         var y = ((word.bottom + lineTop) / 2f - tall / 2f).toInt()
         var x = (w - buttons.sumOf { it.measuredWidth } - gap * (buttons.size - 1)) / 2
         for (v in buttons) {
@@ -203,6 +220,17 @@ class LoadingOverlay(
         if (w > 0) maxOf(minOf(w / REF_W, h / REF_H), scaleFloor)
         else if (scaleFloor > 0f) scaleFloor else resources.displayMetrics.density
 
+    // Status words stay readable on small screens whose frame sets no boot scaleFloor (#4926),
+    // without moving or resizing the boot mark and wordmark.
+    private fun lineScale(w: Int = width, h: Int = height): Float {
+        val boot = scale(w, h)
+        val base = if (scaleFloor > 0f) boot else maxOf(boot, LINE_SCALE_FLOOR)
+        return base * resources.configuration.fontScale.coerceAtLeast(1f)
+    }
+
+    private val isBootLine: Boolean
+        get() = bootLine == true || (bootLine == null && deviceLine.isNotEmpty() && line.text == deviceLine)
+
     // ------------------------------------------------------------------ showing
 
     /**
@@ -227,7 +255,7 @@ class LoadingOverlay(
             target = s
             removeCallbacks(settle)
             state = s
-            if (bootLine != true) line.text = lineOf(s) // during the device line, the handoff shows it after
+            if (bootLine != true) { line.text = lineOf(s); requestLayout() } // during the device line, the handoff shows it after
             return
         }
         target = s
@@ -290,10 +318,7 @@ class LoadingOverlay(
         removeCallbacks(tick)
         action.visibility = View.GONE
         secondaryAction.visibility = View.GONE
-        val lines = if (s is State.Offline) (if (s.secondaryAction != null) 3 else 2) else if (s is State.Unreachable && s.other) 4 else 1
-        line.setSingleLine(lines == 1)
-        if (lines > 1) line.maxLines = lines
-        line.ellipsize = if (scaleFloor > 0f || lines == 3) TextUtils.TruncateAt.END else null // Home Assistant's own words can be cut
+        configureLineWrap(boot = false, s = s)
         line.text = lineOf(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
@@ -360,8 +385,10 @@ class LoadingOverlay(
         val device = after < out
         if (bootLine != device) {
             bootLine = device
+            configureLineWrap(boot = device, s = state)
             line.text = if (device) deviceLine else state?.let(::lineOf).orEmpty()
             styleLine(boot = device)
+            requestLayout()
         }
         line.alpha = when {
             device && restShown -> 0f
@@ -384,26 +411,61 @@ class LoadingOverlay(
         bootAt(t)
     }
 
-    private fun styleLine(boot: Boolean) {
-        val scale = scale()
+    private fun configureLineWrap(boot: Boolean, s: State?) {
+        val lines = when {
+            boot -> 1
+            scaleFloor > 0f -> when {
+                s is State.Offline && s.secondaryAction != null -> 3
+                s is State.Offline -> 2
+                s is State.Unreachable && s.other -> 4
+                else -> 1
+            }
+            s is State.Offline && s.secondaryAction != null -> 3
+            s is State.Offline -> 8
+            s is State.Unreachable && s.other -> 6
+            else -> 3
+        }
+        line.setSingleLine(lines == 1)
+        if (lines > 1) line.maxLines = lines
+        line.ellipsize = when {
+            boot -> if (scaleFloor > 0f) TextUtils.TruncateAt.END else null
+            scaleFloor > 0f -> TextUtils.TruncateAt.END
+            s is State.Offline && s.secondaryAction == null -> null
+            s is State.Unreachable && s.other -> null
+            else -> TextUtils.TruncateAt.END // Home Assistant's own words or huge hosts can be cut
+        }
+    }
+
+    private fun applyType(w: Int, h: Int) {
+        val boot = scale(w, h)
+        val wordPx = WORD_CSS * boot
+        if (word.textSize != wordPx) word.setTextSize(TypedValue.COMPLEX_UNIT_PX, wordPx)
+        val wordFace = Inter.typeface(context, 200, WORD_CSS, opticalSize = 14)
+        if (word.typeface != wordFace) word.typeface = wordFace
+        styleLine(boot = isBootLine, w = w, h = h)
+    }
+
+    private fun styleLine(boot: Boolean, w: Int = width, h: Int = height) {
         if (boot) {
-            line.setTextSize(TypedValue.COMPLEX_UNIT_PX, DEVICE_CSS * scale)
-            line.typeface = Inter.typeface(context, Inter.MEDIUM, DEVICE_CSS, opticalSize = 14)
-            line.letterSpacing = 0.14f
+            val px = DEVICE_CSS * scale(w, h)
+            if (line.textSize != px) line.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            val face = Inter.typeface(context, Inter.MEDIUM, DEVICE_CSS, opticalSize = 14)
+            if (line.typeface != face) line.typeface = face
+            if (line.letterSpacing != 0.14f) line.letterSpacing = 0.14f
             line.setTextColor(Color.argb((0.8f * 255).toInt(), Color.red(Glass.FA), Color.green(Glass.FA), Color.blue(Glass.FA)))
         } else {
-            line.setTextSize(TypedValue.COMPLEX_UNIT_PX, LINE_CSS * scale)
-            line.typeface = Inter.typeface(context, Inter.REGULAR, LINE_CSS)
-            line.letterSpacing = 0f
+            val px = LINE_CSS * lineScale(w, h)
+            if (line.textSize != px) line.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            val face = Inter.typeface(context, Inter.REGULAR, LINE_CSS)
+            if (line.typeface != face) line.typeface = face
+            if (line.letterSpacing != 0f) line.letterSpacing = 0f
             line.setTextColor(Glass.MU)
         }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        word.setTextSize(TypedValue.COMPLEX_UNIT_PX, WORD_CSS * scale())
-        word.typeface = Inter.typeface(context, 200, WORD_CSS, opticalSize = 14)
-        styleLine(boot = line.text.isNotEmpty() && line.text == deviceLine)
+        applyType(w, h)
     }
 
     /** Fades out once the dashboard has painted. */
@@ -450,6 +512,8 @@ class LoadingOverlay(
         private const val DEVICE_BOTTOM = 30f
         /** The status line, a little larger than the device line it replaces. */
         private const val LINE_CSS = 14f
+        /** Minimum status-line scale when a frame sets no [scaleFloor] of its own (#4926). */
+        private const val LINE_SCALE_FLOOR = 1.1f
 
         /** The boot's loop at its first frame (stack.py float_ at 0.8 s): units lifted, top plate first. */
         val BOOT_LIFTS = floatArrayOf(7.16f, 4.46f, 3.86f)

@@ -43,7 +43,7 @@ class LoadingOverlayTest {
 
     @Test
     fun theLiveStackAndTypeFollowTheBootScale() {
-        fun check(w: Int, h: Int, expected: Float, floor: Float = 0f) {
+        fun check(w: Int, h: Int, expected: Float, floor: Float = 0f, expectedLine: Float = expected) {
             val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor)
             o.show(loading)
             o.previewBoot(LoadingOverlay.BOOT_END_MS)
@@ -51,11 +51,11 @@ class LoadingOverlayTest {
             val children = (0 until o.childCount).map { o.getChildAt(it) }
             assertEquals((150 * expected).toInt(), children.single { it is dev.glassworks.ui.StackView }.width)
             assertEquals(46 * expected, Mockup.label(o, LoadingOverlay.WORDMARK).textSize, 0f)
-            assertEquals(14 * expected, Mockup.label(o, o.lineText).textSize, 0f)
+            assertEquals(14 * expectedLine, Mockup.label(o, o.lineText).textSize, 0f)
         }
         check(1440, 720, 1.5f)
         check(1080, 1920, 1.125f)
-        check(750, 1334, 750f / 960)
+        check(750, 1334, 750f / 960, expectedLine = 1.1f)
         check(750, 1334, 1.5f, floor = 1.5f)
         check(1920, 1080, 2f, floor = 1.5f)
     }
@@ -331,6 +331,139 @@ class LoadingOverlayTest {
             }
         } finally {
             dev.glassworks.i18n.Language.reset()
+        }
+    }
+
+    /** #4926: on 480x480 without a boot scale floor, the words stay readable while the mark and wordmark stay put. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test
+    fun smallSquareKeepsReadableWordsAndUnchangedLogo() {
+        Mockup.interFromSources()
+        fun check(w: Int, h: Int, floor: Float, expectedBootScale: Float, expectedLineScale: Float) {
+            val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor)
+            o.show(loading)
+            o.previewBoot(0)
+            Mockup.layout(o, w, h)
+            val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+            val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+            val bootRect = listOf(stack.left, stack.top, stack.right, stack.bottom, word.left, word.top, word.right, word.bottom)
+            val bootWordSize = word.textSize
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o, w, h)
+            val line = Mockup.label(o, o.lineText)
+            assertEquals("logo and wordmark stay put after boot handoff ($w x $h floor=$floor)", bootRect, listOf(stack.left, stack.top, stack.right, stack.bottom, word.left, word.top, word.right, word.bottom))
+            assertEquals("wordmark size stays put ($w x $h floor=$floor)", bootWordSize, word.textSize, 0f)
+            val viewH = h / expectedBootScale
+            val lockTop = (viewH - (150f + 22f + 46f * 1.5f)) / 2f
+            val expectedStackSide = (150f * expectedBootScale).toInt()
+            val expectedSx = (w / 2f - 150f / 2f * expectedBootScale).toInt()
+            val expectedSy = (lockTop * expectedBootScale).toInt()
+            val expectedWordTop = ((lockTop + 150f + 22f) * expectedBootScale).toInt()
+            assertEquals("stack side ($w x $h floor=$floor)", expectedStackSide, stack.width)
+            assertEquals("stack left ($w x $h floor=$floor)", expectedSx, stack.left)
+            assertEquals("stack top ($w x $h floor=$floor)", expectedSy, stack.top)
+            assertEquals("word top ($w x $h floor=$floor)", expectedWordTop, word.top)
+            assertEquals("word size ($w x $h floor=$floor)", 46f * expectedBootScale, word.textSize, 0.01f)
+            assertEquals("line size ($w x $h floor=$floor)", 14f * expectedLineScale, line.textSize, 0.01f)
+            assertTrue("line readable ($w x $h floor=$floor): ${line.textSize}", line.textSize >= 14f)
+        }
+        check(480, 480, floor = 0f, expectedBootScale = 0.5f, expectedLineScale = 1.1f)
+        check(480, 480, floor = 1.1f, expectedBootScale = 1.1f, expectedLineScale = 1.1f)
+        check(1440, 720, floor = 0f, expectedBootScale = 1.5f, expectedLineScale = 1.5f)
+        check(1280, 800, floor = 0f, expectedBootScale = 1280f / 960f, expectedLineScale = 1280f / 960f)
+        check(1080, 1920, floor = 0f, expectedBootScale = 1.125f, expectedLineScale = 1.125f)
+        check(750, 1334, floor = 1.5f, expectedBootScale = 1.5f, expectedLineScale = 1.5f)
+    }
+
+    /** #4926: every state fits on 480x480 without overlap or clipping across languages and 1.3x font scale. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test
+    fun everyStateFitsOnSmallSquareMdpi() = assertAllStatesFit(480, 480, "mdpi")
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h320dp-land-hdpi")
+    @Test
+    fun everyStateFitsOnSmallSquareHdpi() = assertAllStatesFit(480, 480, "hdpi")
+
+    private fun assertAllStatesFit(w: Int, h: Int, densityTag: String) {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        try {
+            for (fontScale in listOf(1f, 1.3f)) {
+                org.robolectric.RuntimeEnvironment.setFontScale(fontScale)
+                for (lang in listOf("en", "de", "es", "fr", "pt-BR")) {
+                    dev.glassworks.i18n.Language.setProfile(lang)
+                    val now = SystemClock.elapsedRealtime()
+                    val cases = listOf(
+                        "connecting" to LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local"),
+                        "wifi" to LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
+                        "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+                        "wifi-off" to LoadingOverlay.State.Offline(OfflineText.WIFI_OFF_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+                        "no-bt" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings"), OfflineText.SETUP_ACTION),
+                        "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
+                        "unreachable-retrying" to LoadingOverlay.State.Unreachable("homeassistant.local", now),
+                        "unreachable-other" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L, other = true),
+                        "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+                        "denied-long" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("Denied: " + "word ".repeat(80)), auth.deniedRetry(), auth.deniedSwitchAccount()),
+                    )
+                    for ((label, s) in cases) {
+                        val tag = "$densityTag font=$fontScale lang=$lang state=$label"
+                        val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+                        o.show(s)
+                        o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                        Mockup.layout(o, w, h)
+                        val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                        val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                        val line = Mockup.label(o, o.lineText)
+                        assertTrue("$tag: readable textSize=${line.textSize}", line.textSize >= 15.4f * fontScale - 0.01f)
+                        val visible = buildList<android.view.View> {
+                            add(stack); add(word); add(line)
+                            if (s is LoadingOverlay.State.Offline) {
+                                s.action?.let { add(Mockup.label(o, it)) }
+                                s.secondaryAction?.let { add(Mockup.label(o, it)) }
+                            }
+                        }
+                        for (v in visible) {
+                            assertTrue(
+                                "$tag: ${v.javaClass.simpleName} out of bounds ${v.left},${v.top}..${v.right},${v.bottom} in ${w}x${h}",
+                                v.left >= 0 && v.top >= 0 && v.right <= w && v.bottom <= h,
+                            )
+                        }
+                        for ((i, a) in visible.withIndex()) for (b in visible.drop(i + 1)) {
+                            val overlaps = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+                            assertFalse(
+                                "$tag: ${a.javaClass.simpleName}(${a.left},${a.top}..${a.right},${a.bottom}) overlaps ${b.javaClass.simpleName}(${b.left},${b.top}..${b.right},${b.bottom})",
+                                overlaps,
+                            )
+                        }
+                        val layout = checkNotNull(line.layout) { "$tag: missing line layout" }
+                        assertTrue("$tag: vertical clip layout=${layout.height} > view=${line.height}", layout.height <= line.height)
+                        for (i in 0 until layout.lineCount) {
+                            val lineWidth = layout.getLineMax(i)
+                            assertTrue("$tag: line $i width=$lineWidth > viewWidth=${line.width}", lineWidth <= line.width + 1f)
+                            val visualMargin = (w - lineWidth) / 2f
+                            assertTrue("$tag: line $i cramped to edges (margin=$visualMargin)", visualMargin >= 16f)
+                        }
+                        if (label != "denied-long") {
+                            assertEquals("$tag: line truncated", o.lineText.length, layout.getLineEnd(layout.lineCount - 1))
+                            for (i in 0 until layout.lineCount) assertEquals("$tag: line $i ellipsized", 0, layout.getEllipsisCount(i))
+                        }
+                        if (s is LoadingOverlay.State.Offline) {
+                            for (btnText in listOfNotNull(s.action, s.secondaryAction)) {
+                                val btn = Mockup.label(o, btnText)
+                                val bl = checkNotNull(btn.layout)
+                                assertEquals("$tag: button '$btnText' truncated", btnText.length, bl.getLineEnd(bl.lineCount - 1))
+                                for (i in 0 until bl.lineCount) assertEquals("$tag: button '$btnText' ellipsized", 0, bl.getEllipsisCount(i))
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
         }
     }
 }
