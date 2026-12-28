@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
@@ -155,7 +156,7 @@ class EntitiesCardView(
 
     private fun build(config: CardConfig) {
         // hui-entities-card: a 20 / 16 / 24 header (24 px title) whose content is pulled up 8 px, then 40 px rows
-        // 8 px apart in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their
+        // 8 px apart by default in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their
         // unrounded heights ([FractionalColumn]): the header's 64.8 px, a divider's 1 px, a two-line row's 44.8 and an
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
@@ -249,7 +250,7 @@ class EntitiesCardView(
             fitTitle()
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
-                masterSwitch.contentDescription = "Toggle entities"
+                masterSwitch.contentDescription = HaText.ui("ui.panel.lovelace.card.entities.toggle").ifEmpty { "Toggle entities" }
                 masterSwitch.setGuardedClickListener {
                     val ids = headerToggleIds()
                     if (ids.isEmpty()) return@setGuardedClickListener
@@ -313,12 +314,13 @@ class EntitiesCardView(
         // One paint for every row this card draws as one view ([EntityRowView]).
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
         val badgeInset by lazy(LazyThreadSafetyMode.NONE) { SpecialRows.badgeIconInsetAu(rowPaint, ctx.dp) }
-        // The rows (entity or special) that take the 8 px gap after another row.
+        // The rows (entity or special) that take the gap after another row.
         val gapRows = HashSet<View>()
         // The divider lines among them, which take the gap after anything that shows, a section heading included.
         val dividerRows = HashSet<View>()
         val rowVisible = ArrayList<Boolean>()
-        // HA's `#states` is a flex column with an 8 px gap: between two rows that show, none around a hidden one.
+        // HA's #states is a flex column. Apply its gap once after building and whenever a row shows or hides.
+        val rowGap = ctx.cssVarSize("entities-card-row-gap") ?: ctx.cssVarSize("card-row-gap") ?: 8f
         fun fixGaps() {
             var prevRow = false
             var prevAny = false
@@ -328,7 +330,7 @@ class EntitiesCardView(
                 val after = prevAny
                 prevAny = true
                 if (child in gapRows) {
-                    col.cssMarginAbove(ctx, child, if (prevRow || (after && child in dividerRows)) 8f else 0f)
+                    col.cssMarginAbove(ctx, child, if (prevRow || (after && child in dividerRows)) rowGap else 0f)
                     prevRow = true
                 } else {
                     prevRow = false
@@ -729,51 +731,37 @@ class EntitiesCardView(
             return holder
         }
 
-        var prevWasDivider = false
-        var prevWasRow = false
         for (rowCfg in rows) {
             if (rowCfg.rowType == "divider") {
                 // hui-divider-row is a 1 px line and nothing else: what keeps it from its neighbours is the card's
-                // 8 px row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
+                // row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
                 // s-row-divider-base, #1056).
                 // Its 1 px is 1.5 device px at 1.5: Gecko draws it over the 2 px its edges snap to, and the rows under
                 // it start half a px lower (the device run's `entities`, a px high at every width as a whole 1 px line).
                 val line = dividerLine(ctx)
                 col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                    if (col.childCount > (if (headerView?.parent === col) 1 else 0)) topMargin = ctx.px(8f)
                 })
                 col.exactHeight(line) { ctx.dp }
                 gapRows += line
                 dividerRows += line
-                prevWasDivider = true
-                prevWasRow = true
                 continue
             }
             if (rowCfg.rowType == "section") {
                 val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0
                 val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
-                val gapAbove = prevWasRow
-                prevWasDivider = false
-                prevWasRow = true
                 gapRows += sec
-                col.addView(sec, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
+                col.addView(sec, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 continue
             }
             if (!rowCfg.isEntity) {
                 val built = specialRow(rowCfg) ?: continue
-                prevWasDivider = false
-                val gapAbove = prevWasRow
-                prevWasRow = true
                 gapRows += built
                 if (rowCfg.inner?.rowType == "divider") dividerRows += built
-                col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
+                col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 continue
             }
-            prevWasDivider = false
-            val gapAbove = prevWasRow
-            prevWasRow = true
-            col.addView(entityRow(rowCfg), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
+            col.addView(entityRow(rowCfg), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             if (rowCfg.countsForHeaderToggle()) {
                 val idx = rowViews.lastIndex
                 toggleRows += rowCfg.entity to { rowVisible[idx] }
