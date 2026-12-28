@@ -3210,6 +3210,70 @@ class IslandSessionsTest {
         }
     }
 
+    @Test fun reattachRestoresOrderEvenWhenANewerSocketHasTheCurrentSnapshot() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val store = EntityStore()
+        fun snapshot(first: String, second: String) = store.applyCompressedEvent(
+            JSONObject().put("a", JSONObject().put(first, JSONObject().put("s", "on")).put(second, JSONObject().put("s", "on"))),
+            snapshotScope = emptySet(),
+        )
+        val a = "light.a"
+        val b = "light.b"
+        snapshot(a, b)
+        val card = WebIslandCardView(context(store, islands, true, ArrayList()),
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","filter":{}}""")))
+        val root = viewport(card)
+        val slot = slots(islands).values.single()
+        val first = ArrayList<JSONObject>()
+        val second = ArrayList<JSONObject>()
+        fun order(messages: List<JSONObject>) = messages.single { it.getString("type") == "snapshot" }
+            .getJSONObject("states").keys().asSequence().toList()
+        slot.onConnected { first += it }
+        assertEquals(listOf(a, b), order(first))
+        first.clear()
+        assertTrue("only the order changed", snapshot(b, a).isEmpty())
+        slot.onConnected { second += it }
+        assertEquals(listOf(b, a), order(second))
+        assertTrue(first.none { it.optString("type") == "snapshot" })
+        root.removeView(card)
+        root.addView(card)
+        assertEquals(listOf(b, a), order(first))
+        first.clear()
+        root.removeView(card)
+        root.addView(card)
+        assertTrue("both sockets are up to date", first.none { it.optString("type") == "snapshot" })
+    }
+
+    @Test fun reattachFollowsGroupMembersThatBecameAvailableWhileAttached() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val store = EntityStore().apply {
+            putLocal(lamp("on"))
+            applyCompressedEvent(JSONObject("""{"a":{"group.downstairs":{"s":"on"}}}"""))
+        }
+        val watched = ArrayList<String>()
+        val card = WebIslandCardView(context(store, islands, true, ArrayList(), watched = watched),
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:group-card","entity":"group.downstairs"}""")))
+        val root = viewport(card)
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        store.applyCompressedEvent(JSONObject("""{"c":{"group.downstairs":{"+":{"a":{"entity_id":["light.lounge_lamp","light.hall"]}}}}}"""))
+        fun moveAndCheck(id: String) {
+            sent.clear()
+            root.removeView(card)
+            root.addView(card)
+            assertTrue("the new member is followed", id in watched)
+            val snapshot = sent.single { it.optString("type") == "snapshot" }
+            assertEquals("on", snapshot.getJSONObject("states").getJSONObject(id).getString("state"))
+            sent.clear()
+            store.applyCompressedEvent(JSONObject("""{"c":{"$id":{"+":{"s":"off"}}}}"""))
+            val patch = sent.single { it.optString("type") == "patch" }
+            assertEquals("off", patch.getJSONObject("states").getJSONObject(id).getString("state"))
+        }
+        moveAndCheck("light.lounge_lamp")
+        store.applyCompressedEvent(JSONObject("""{"a":{"light.hall":{"s":"on"}}}"""))
+        moveAndCheck("light.hall")
+    }
+
     @Test fun steadyStatePatchesSkipUserJsonSerializationWhenUserReferenceIsUnchanged() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
         val store = EntityStore().apply { putLocal(lamp("on")) }
