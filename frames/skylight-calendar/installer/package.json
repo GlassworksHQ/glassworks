@@ -1,0 +1,22 @@
+{
+  "name": "@glassworks/skylight-calendar-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's app-only USB installer for the Skylight Calendar 15 (D156).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0"
+  }
+}

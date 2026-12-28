@@ -110,6 +110,8 @@ export type GenericPhase =
 
 export interface GenericOptions {
   apk: Uint8Array;
+  /** A device frame can require a specific stock build and a working way back before the first write. */
+  checkPlan?: (plan: Plan) => Promise<void>;
   haUrl?: string;
   /** e.g. en-US; the app applies it */
   locale?: string;
@@ -130,7 +132,10 @@ export interface GenericOptions {
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const prop = async (p: PanelShell, k: string) => (await p.run(`getprop ${k}`)).out.trim();
+async function prop(p: PanelShell, k: string): Promise<string> {
+  const result = await p.run(`getprop ${k}`);
+  return result.code === 0 ? result.out.trim() : '';
+}
 const HOME_INTENT = '-a android.intent.action.MAIN -c android.intent.category.HOME';
 /** The app's web port: its Manage and setup pages (#34). */
 const WEB_PORT = 8099;
@@ -144,7 +149,7 @@ export async function readDevice(p: PanelShell): Promise<DeviceFacts> {
     manufacturer: await prop(p, 'ro.product.manufacturer'),
     model: await prop(p, 'ro.product.model'),
     fingerprint: await prop(p, 'ro.build.fingerprint'),
-    hardware: await (async () => { const r = await p.run('getprop ro.hardware'); return r.code === 0 ? r.out.trim() : ''; })(),
+    hardware: await prop(p, 'ro.hardware'),
   };
 }
 
@@ -458,6 +463,7 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   phase({ step: 'read' });
   r.step('Reading the device');
   const plan = await planInstall(p, o.apk);
+  await o.checkPlan?.(plan);
   const { device, app } = plan;
   r.detail(`${device.manufacturer} ${device.model}, Android ${device.release} (API ${device.sdk}), ${device.abis.join(', ')}`);
   r.detail(`${plan.identified.model?.name ?? plan.identified.brand?.name ?? 'untested device'}; APK ${plan.apk.package}${plan.abi ? ` for ${plan.abi}` : ''}`);
@@ -499,10 +505,10 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
  * Undo: the app's device admin taken back, the app removed. Android then opens the home app it had, or
  * asks. Throws if the app stays installed.
  */
-export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void> } = {}): Promise<{ removed: GenericApp[] }> {
+export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; apps?: readonly GenericApp[] } = {}): Promise<{ removed: GenericApp[] }> {
   const r = new Steps(p, o.onStep);
   const removed: GenericApp[] = [];
-  for (const app of APPS) {
+  for (const app of o.apps ?? APPS) {
     if (!(await kioskVersion(p, undefined, app))) continue;
     r.step(`Removing ${app.name}`);
     r.detail(await dropAdmin(p, o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');

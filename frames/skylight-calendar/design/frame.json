@@ -1,0 +1,95 @@
+{
+  "id": "skylight-calendar",
+  "kind": "device",
+  "name": "Skylight Calendar 15",
+  "brand": "Skylight",
+  "aka": "150-CAL, D156",
+  "status": "alpha",
+  "unverified": true,
+  "summary": "Turn the original 15-inch Skylight Calendar (D156) into a Home Assistant dashboard while keeping the Skylight app.",
+  "tagline": "Your dashboard on the 15-inch D156.",
+  "notice": "Experimental. Only for the D156 running stock Android 12 with USB debugging available. This installer still needs testing on a stock unit. Leave Skylight and its watchdog enabled or the calendar may get stuck starting up.",
+  "kiln": "/skylight-calendar",
+  "model": {
+    "body": { "shape": "rect", "width": 390, "height": 238, "depth": 32, "radius": 7 },
+    "bezel": 22,
+    "screen": { "width": 345, "height": 194, "top": 22, "radius": 1 },
+    "sides": { "dark": "#b7b6b1", "light": "#f5f4ef" },
+    "face": "#f7f6f2",
+    "finish": "glass",
+    "mount": "wall"
+  },
+  "render": "render.webp",
+  "display": { "width": 1920, "height": 1080 },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    { "label": "Size", "value": "15-inch Calendar (150-CAL, D156), about 390 × 238 × 32 mm" },
+    { "label": "SoC", "value": "Rockchip RK3566, 2 GB RAM, 16 GB storage" },
+    { "label": "Android", "value": "Android 12 (arm64-v8a)" },
+    { "label": "Screen", "value": "1920 × 1080 touchscreen" },
+    { "label": "Radio", "value": "Wi-Fi and Bluetooth" },
+    { "label": "Audio", "value": "Speaker. No built-in microphone reported." },
+    { "label": "Mount", "value": "Wall or tabletop, powered by the wall adapter" }
+  ],
+  "provides": ["speaker"],
+  "panes": {
+    "assist": { "support": "no", "note": "The original Calendar has no reported built-in microphone." },
+    "timers": { "support": "no", "note": "Requires Assist." },
+    "sendspin": { "support": "alpha", "note": "Uses the calendar's speaker." },
+    "notifications": { "support": "alpha" },
+    "video": { "support": "alpha" },
+    "diagnostics": { "support": "alpha" },
+    "bluetooth-proxy": { "support": "unknown", "note": "Bluetooth LE access on stock Android still needs testing." },
+    "camera": { "support": "unknown", "note": "No camera confirmed on this model." }
+  },
+  "install": {
+    "how": "Use Chrome or Edge on a computer and a Micro-USB data cable. Kiln installs Glassworks for Android as the Home app. Undo removes Glassworks.",
+    "compatibility": "D156 on Android 12 only. Check the model before you start. The Calendar 2, Calendar Max and RK3562 models are outside this recipe."
+  },
+  "ratings": {
+    "difficulty": { "value": "medium", "detail": "Some firmware hides Android Settings. You need access to USB debugging." },
+    "reversible": { "value": "yes", "detail": "Keep Skylight enabled. Undo removes Glassworks and Android can open Skylight again." },
+    "modifiesAndroid": { "value": "no" },
+    "root": { "value": "none" },
+    "opensDevice": { "value": "no" },
+    "vendorApps": { "value": "kept", "detail": "Skylight and its watchdog stay in place." },
+    "wipes": { "value": "no" },
+    "backup": { "value": "none", "detail": "Kiln installs an app without flashing any partitions." },
+    "updates": { "value": "ha", "detail": "Android may ask you to confirm an app update on the calendar." }
+  },
+  "credits": [
+    {
+      "id": "d156-report",
+      "who": { "name": "r/homeassistant contributors", "href": "https://www.reddit.com/r/homeassistant/" },
+      "what": "D156 Home app and recovery report",
+      "project": { "name": "Smart home hub on Skylight", "href": "https://www.reddit.com/r/homeassistant/comments/1york8f/smart_home_hub_on_skylight/" },
+      "uses": "The installer keeps the vendor apps enabled and points to the individual app's Home setting."
+    },
+    {
+      "id": "calendar-max-adb",
+      "who": { "name": "dinewby88", "href": "https://github.com/dinewby88" },
+      "what": "Android Settings research",
+      "project": { "name": "SkylightMaxCalendarADB", "href": "https://github.com/dinewby88/SkylightMaxCalendarADB" },
+      "uses": "The D156 owner credited this Calendar Max guide for finding Android Settings."
+    },
+    {
+      "id": "photo-frame-dashboard",
+      "who": { "name": "Wes Bos and contributors", "href": "https://github.com/wesbos" },
+      "what": "D156 hardware and firmware research",
+      "project": { "name": "Photo Frame Dashboard", "href": "https://github.com/wesbos/photo-frame-dashboard" },
+      "uses": "The device checks and full-frame assessment draw on reports from stock Android 12 calendars."
+    },
+    {
+      "id": "techo5",
+      "who": { "name": "HuskerMinion and contributors", "href": "https://github.com/HuskerMinion" },
+      "what": "150-CAL hardware research",
+      "project": { "name": "TECHO5", "href": "https://github.com/HuskerMinion/techo5" },
+      "uses": "The hardware notes compare the D156.V1.3 board and its recovery limits."
+    }
+  ],
+  "release": { "app": ["generic-android"] }
+}

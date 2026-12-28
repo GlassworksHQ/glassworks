@@ -8,6 +8,7 @@
 import { useDisplayFrame } from '../i18n/frameNames';
 import { UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
+import { BuiltOn, stepCredits } from '../components/Credit';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
@@ -56,6 +57,11 @@ import './usb.css';
 /** The frame the screens are for: its words, brands and grants. */
 const UsbFrameContext = createContext<UsbFrame | undefined>(undefined);
 const useDevice = (): UsbFrame => useContext(UsbFrameContext)!;
+
+function UsbCredits({ step }: { step?: 'connect' | 'install' }) {
+  const dev = useDevice();
+  return dev.credits ? <BuiltOn credits={stepCredits(dev.id, dev.credits, step ? [step] : undefined)} /> : null;
+}
 
 const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_KILN_DEMO === '1';
 const SITE = 'https://www.glassworks.dev/frames';
@@ -200,7 +206,8 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
       {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
       {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
-      {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
+      {s.flow === 'install' && !dev.prepared && <p className="small">{dev.needs.note ?? t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
+      {s.flow === 'install' && <UsbCredits />}
       <div className="usb-options">
         {s.flow === 'install' && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
         {!dev.prepared && <button type="button" className="link" onClick={() => { session.brands(); }}>{t('usb.find.brand')}</button>}
@@ -330,6 +337,7 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
       <p className="small">
         {rich(t, 'usb.debug.sources', { sources: st.sources.map((src, i) => <span key={src.href}>{i > 0 && ` ${t('usb.debug.and')} `}<a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a></span>) })}
       </p>
+      <UsbCredits step="connect" />
       <Foot back={{ run: () => session.backFromSteps() }}>
         <button type="button" className="btn ghost" onClick={() => session.brands()}>{t('usb.debug.different')}</button>
         <button type="button" className="btn ember" onClick={() => void session.connect()}>{t('usb.debug.on')}</button>
@@ -472,6 +480,7 @@ function Working({ s }: { s: UsbState }) {
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
         <h2 id="h">{t('usb.home.title', { the: dev.the })}</h2>
         <p className="lede">{rich(t, 'usb.home.lede', { pick: <b className="fg">{pick}</b>, always: <b className="fg">{t('usb.home.always')}</b> })}</p>
+        {dev.homeHelp && <p className="small">{dev.homeHelp.waiting}</p>}
       </> : <>
         <h2 id="h">{t('firing.title')}</h2>
         <Hands the={dev.the} />
@@ -484,6 +493,7 @@ function Working({ s }: { s: UsbState }) {
       {grants && <GrantList grants={grants} updates={s.granted?.silentUpdates} />}
       {grants && <Refusals grants={grants} updates={s.granted?.silentUpdates} />}
       {pick ? <span className="chip inline"><span className="pulse" />{t('usb.home.waiting')}</span> : <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>}
+      <UsbCredits step="install" />
       <Log s={s} />
     </section>
   );
@@ -514,7 +524,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <Outcome>{t('done.title')}</Outcome>
       <p className="lede">
         {home && f ? t('usb.done.home', { name }) : t('usb.done.installed', { name })}
-        {!home && ` ${t('usb.done.noHome', { the: dev.the })}`}
+        {!home && ` ${dev.homeHelp?.unconfirmed ?? t('usb.done.noHome', { the: dev.the })}`}
       </p>
       {f ? (
         <div className="fc">
@@ -528,6 +538,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
         </div>
       )}
       <SilentUpdates words={dev.silent(installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
+      <UsbCredits />
       <ScreenLockBlock lock={installed.screenLock} words={dev.screenLock} />
       <Refusals grants={installed.grants} />
       {page ? <>
@@ -665,7 +676,7 @@ export function usbStandard(dev: UsbFrame, app: UsbApp, installed?: UsbInstalled
   return {
     id: dev.id, name: dev.name, short: dev.short, the: dev.the, app: app.name, appId: app,
     connect: { ...dev.connect, pick: model ?? dev.connect.pick },
-    credits: {},
+    credits: dev.credits ?? {},
     silent: { install: dev.silent(installed?.silentUpdates, release) ?? dev.silent(undefined, release)! },
     wifiName: (p, signal) => wifiSsid(p, signal),
     updates: async () => ({ state: 'install', log: 'silent updates: as the install read them back' }),
@@ -703,7 +714,7 @@ function UsbOutcome({ session }: { session: UsbSession }) {
   const f = frameOf(s.identified);
   return (
     <UsbFrameContext.Provider value={dev}>
-      {installed.home.state !== 'set' && <p className="small" role="alert">{t('usb.outcome.noHome', { the: dev.the })}</p>}
+      {installed.home.state !== 'set' && <p className="small" role="alert">{dev.homeHelp?.unconfirmed ?? t('usb.outcome.noHome', { the: dev.the })}</p>}
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>

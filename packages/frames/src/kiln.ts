@@ -15,6 +15,8 @@ export const KILN: Record<string, () => Promise<KilnEntry>> = {
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
   'generic-android': () => Promise.all([import('@glassworks/generic-android-installer/kiln'), import('@glassworks/generic-android-installer/sim')])
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
+  'skylight-calendar': () => Promise.all([import('@glassworks/skylight-calendar-installer/kiln'), import('@glassworks/skylight-calendar-installer/sim')])
+    .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'sonoff-nspanel-pro-120': () => Promise.all([import('@glassworks/sonoff-nspanel-pro-120-installer/kiln'), import('@glassworks/sonoff-nspanel-pro-120-installer/sim')])
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
   'sonoff-nspanel-pro-gen2': () => Promise.all([import('@glassworks/sonoff-nspanel-pro-gen2-installer/kiln'), import('@glassworks/sonoff-nspanel-pro-gen2-installer/sim')])

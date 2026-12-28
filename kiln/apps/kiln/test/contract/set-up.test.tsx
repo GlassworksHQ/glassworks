@@ -14,6 +14,7 @@ import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { kilnFrame as apolosignCalendarFrame } from '@glassworks/apolosign-calendar-installer/kiln';
+import { kilnFrame as skylightCalendarFrame } from '@glassworks/skylight-calendar-installer/kiln';
 import { VTH_APP } from '@glassworks/dahua-vth5341g-installer';
 import { kilnFrame as vthFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
@@ -49,6 +50,7 @@ const PACKAGES: Record<string, string> = {
   [mirror11Frame.id]: MIRROR11_APP.package,
   [android.id]: android.apps[0]!.package,
   [apolosignCalendarFrame.id]: apolosignCalendarFrame.apps[0]!.package,
+  [skylightCalendarFrame.id]: skylightCalendarFrame.apps[0]!.package,
   [x1iFrame.id]: X1I_APP.package,
   [x2iFrame.id]: X2I_APP.package,
   [xlFrame.id]: XL_APP.package,

@@ -159,6 +159,37 @@ class DeviceFrameTest {
         }
     }
 
+    @Test fun stockSkylightCalendarsKeepTheirExistingNodeAndHaveNoFrameAgent() {
+        val generic = device("rockchip", "D156")
+        for (build in listOf("D156.V0.10:userdebug", "skylightOS-D156-user-release-keys-20250311.212629:user")) {
+            val props = mapOf("ro.hardware" to "rk30board", "ro.build.fingerprint" to "rockchip/D156/D156:12/AndroidS/$build/release-keys")
+            val frame = device("rockchip", "D156", props)
+            assertEquals("skylight-calendar", frame.board)
+            assertEquals("Skylight", frame.hardware.manufacturer)
+            assertEquals("Calendar 15", frame.hardware.model)
+            assertEquals(generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals(generic.friendlyName(), frame.friendlyName())
+            assertEquals(false, frame.mayHaveBattery)
+            assertEquals(Orientation.ANY, frame.orientation)
+            assertNull(frame.frameRelease)
+            assertTrue(frame.agent.declared.isEmpty())
+        }
+    }
+
+    @Test fun neitherTheD156ModelNorTheRockchipBoardAloneIdentifiesACalendar() {
+        val fingerprint = "rockchip/D156/D156:12/AndroidS/D156.V1.3:userdebug/release-keys"
+        for ((hardware, build) in listOf(
+            "rk30board" to "",
+            "rk30board" to fingerprint.replace("D156:", "D156Max:"),
+            "rk30board" to fingerprint.replace("D156/D156", "rk3562_15_inch/rk3562_15_inch"),
+            "rk30board" to fingerprint.replace(":12/", ":14/"),
+            "other" to fingerprint,
+        )) {
+            val props = mapOf("ro.hardware" to hardware, "ro.build.fingerprint" to build, "ro.product.model" to "D156")
+            assertNull("$hardware $build", DeviceFrame.of { props[it].orEmpty() })
+        }
+    }
+
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {
         val props = mirror + ("ro.board.platform" to "msm8953")
         assertNull(DeviceFrame.of { props[it].orEmpty() })

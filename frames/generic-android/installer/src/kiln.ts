@@ -15,7 +15,7 @@ const { why: _, ...grants } = d.grants;
  * Done's Silent updates block (issue 422, the maintainer, 2026-11-18): in place of the grants list's row, what Kiln did
  * and what it means, with a word in the grants list's colours. Null where this build doesn't ask.
  */
-function silent(u: UsbSilentUpdates | undefined, release: string): SilentWords | null {
+export function silentWords(d: Pick<UsbFrame, 'short' | 'the'>, u: UsbSilentUpdates | undefined, release: string): SilentWords | null {
   if (!u) return { word: 'Not confirmed', tone: 'n', line: `Glassworks' Device page on ${d.the} says whether updates install by themselves.` };
   switch (u.state) {
     case 'allowed':
@@ -49,7 +49,7 @@ export const kilnFrame: UsbFrame = {
   grants,
   connect: d.connect,
   screenLock: d.screenLock,
-  silent,
+  silent: (u, release) => silentWords(d, u, release),
   androidName,
   onDevice: { route: installer.onDevice.route, identify: identifyBrowser, lines: installer.onDevice.lines, needs: installer.onDevice.needs },
   identifyUsb,

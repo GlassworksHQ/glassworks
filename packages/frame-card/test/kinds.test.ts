@@ -34,6 +34,7 @@ describe('kindProblems', () => {
       'shelly-wall-display-x1i': 'full',
       'shelly-wall-display-x2i': 'full',
       'shelly-wall-display-xl': 'full',
+      'skylight-calendar': 'device',
       'sonoff-nspanel-pro-120': 'full',
       'sonoff-nspanel-pro-gen2': 'full',
     });

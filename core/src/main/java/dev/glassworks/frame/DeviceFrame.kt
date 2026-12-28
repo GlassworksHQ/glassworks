@@ -148,7 +148,22 @@ class DeviceFrame(
             namedBy = NamedBy.MODEL,
         )
 
-        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR)
+        // The D156's stock Android 12 builds share this product fingerprint. Many unrelated panels
+        // also report rk30board. See frames/skylight-calendar/research/hardware.md.
+        val SKYLIGHT_CALENDAR = DeviceFrame(
+            id = "skylight-calendar",
+            brand = "Skylight",
+            modelName = "Calendar 15",
+            mark = { prop ->
+                prop("ro.hardware") == "rk30board" &&
+                    prop("ro.build.fingerprint").startsWith("rockchip/D156/D156:12/AndroidS/")
+            },
+            mayHaveBattery = false,
+            // Keep the existing ESPHome node and action names on calendars already running the app.
+            namedBy = NamedBy.MODEL,
+        )
+
+        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR, SKYLIGHT_CALENDAR)
 
         /** The device frame whose mark this device carries, by its system properties ([prop]); null for any other device. */
         fun of(prop: (String) -> String): DeviceFrame? = ALL.firstOrNull { it.mark(prop) }
