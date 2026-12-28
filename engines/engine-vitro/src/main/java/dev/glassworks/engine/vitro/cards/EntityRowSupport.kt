@@ -556,14 +556,14 @@ internal object EntityRowSupport {
     fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
 
     /** state-badge.ts getClass: cameras moved from media to ordinary pictures when those stopped being circles. */
-    fun badgeCorners(ctx: VitroCardContext, entityId: String): Float {
-        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(40f)?.coerceIn(0f, 20f)
+    fun badgeCorners(ctx: VitroCardContext, entityId: String, sizeCss: Float = 40f): Float {
+        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(sizeCss)?.coerceIn(0f, sizeCss / 2)
         val domain = entityId.substringBefore('.')
         val modern = HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())
         return when {
             domain == "update" -> radius("ha-border-radius-square") ?: 0f
-            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: 3.2f
-            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else 20f
+            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: sizeCss * 8 / 100
+            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else sizeCss / 2
         }
     }
 

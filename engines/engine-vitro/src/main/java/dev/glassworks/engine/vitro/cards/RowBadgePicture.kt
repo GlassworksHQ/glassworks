@@ -14,8 +14,8 @@ import android.view.View
 import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
-/** Draws a 40×40 cover-scaled `state-badge` image, its corners rounded ([EntityRowSupport.badgeCorners]), on its owner's Canvas. */
-internal class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
+/** Draws a cover-scaled `state-badge` image, its corners rounded ([EntityRowSupport.badgeCorners]), on its owner's Canvas. */
+internal class RowBadgePicture(private val owner: View, private val sizeCss: Float = 40f, private val onChanged: () -> Unit = {}) {
     /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
     val hidesIcon: Boolean get() = bitmap != null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -65,7 +65,7 @@ internal class RowBadgePicture(private val owner: View, private val onChanged: (
 
     private fun watchCorners(ctx: VitroCardContext, id: String) {
         fun refresh() {
-            val radius = EntityRowSupport.badgeCorners(ctx, id)
+            val radius = EntityRowSupport.badgeCorners(ctx, id, sizeCss)
             if (radius == corners) return
             corners = radius
             owner.invalidate()
@@ -104,7 +104,7 @@ internal class RowBadgePicture(private val owner: View, private val onChanged: (
         loading = u
         val gen = PictureFallback.started()
         small?.clear()
-        small = SmallPicture(ctx, owner, usual = 40f) { side to side }.also { it.load(u) { bmp ->
+        small = SmallPicture(ctx, owner, usual = sizeCss) { side to side }.also { it.load(u) { bmp ->
             if (loading == u) loading = null
             PictureFallback.ended(u, gen, bmp)
             if (url != u || bmp == null) return@load

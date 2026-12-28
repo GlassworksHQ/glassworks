@@ -14,6 +14,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.ButtonChip
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
@@ -339,14 +340,33 @@ class EntityRowViewTest {
         assertEquals("Kitchen Pendant", shownLetters(t))
     }
 
-    private fun pictureUrl(): String {
+    private fun pictureUrl(sizeCss: Int = 40): String {
         val url = FakeHaServer.BASE + "/local/restart-picture.png"
         val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
-        // As a 40 CSS px picture is kept: in full color, for its size.
-        val side = Math.round(40 * activity.resources.displayMetrics.density)
+        // As a badge picture is kept: in full color, for its size.
+        val side = Math.round(sizeCss * activity.resources.displayMetrics.density)
         val key = VitroImageCache.accessKey(url, false) + "#argb8888" + VitroImageCache.boxKey(url, PictureBox(side, side, fills = true, most = 720, small = true))
         VitroImageCache.putBitmap(key, picture, VitroImageCache.generation)
         return url
+    }
+
+    @Test fun buttonStripsUseLocalPicturesUnlessAnIconIsSpecifiedAndClearThemOnChange() {
+        val picture = pictureUrl(18)
+        put("sensor.a", "1")
+        put("person.sam", "home", "entity_picture_local" to picture, "entity_picture" to "/local/other.png")
+        val strip = """{"type":"buttons","entities":["person.sam",{"entity":"person.sam","icon":"mdi:star"}]}"""
+        val (card, _) = render("""{"type":"entities","header":$strip,"entities":["sensor.a",$strip],"footer":$strip}""")
+        showWindow(activity.window.decorView)
+        idle()
+        val chips = all(card).filterIsInstance<ButtonChip>()
+        fun portraits() = chips.map { chip -> pixels(chip).any { it == Color.MAGENTA } }
+        assertEquals(List(3) { listOf(true, false) }.flatten(), portraits())
+        put("person.sam", "away")
+        idle()
+        assertEquals(List(6) { false }, portraits())
+        put("person.sam", "home", "entity_picture" to picture)
+        idle()
+        assertEquals(List(3) { listOf(true, false) }.flatten(), portraits())
     }
 
     private fun assertPictureBounds(row: View) {

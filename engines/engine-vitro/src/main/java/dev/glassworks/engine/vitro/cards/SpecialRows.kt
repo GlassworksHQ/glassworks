@@ -644,6 +644,7 @@ internal object SpecialRows {
         }
         chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)
+        val overrideIcon = conf.optString("icon", "").ifEmpty { null }
         val nameSpec = conf.opt("name")
         val showName = conf.opt("show_name")
         fun render(s: EntityState?) {
@@ -656,8 +657,9 @@ internal object SpecialRows {
             // 8 + 18 + 8 + 16 px wide, parity cases s-row-buttons-*, #1051).
             label.text = text
             chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
+            if (showIcon && entity != null && overrideIcon == null) chip.setPicture(EntityRowSupport.badgePictureUrl(s), entity)
             // state-badge with neither a state nor an override icon or image: `.missing`, `mdi:alert` in #fce588.
-            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && conf.optString("icon", "").isEmpty() &&
+            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && overrideIcon == null &&
                 conf.optString("image", "").isEmpty()) {
                 icon.setIcon("mdi:alert", MISSING_BADGE)
                 return
@@ -667,7 +669,7 @@ internal object SpecialRows {
                 // under the brightness filter (a dimmed light's icon is darker); where the state gives no color
                 // (`--state-inactive-color: initial`), the `--secondary-text-color` hui-buttons-base sets on the badge.
                 val color = stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true, iconColor = ctx.theme.secondaryTextColor))
-                icon.setIcon(MdiIcons.resolveIconName(conf.optString("icon", "").ifEmpty { null }, s), color)
+                icon.setIcon(MdiIcons.resolveIconName(overrideIcon, s), color)
             }
         }
         if (entity != null) observe(entity, ::render) else render(null)
