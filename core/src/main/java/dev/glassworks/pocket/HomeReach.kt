@@ -232,7 +232,7 @@ object HomeReach {
      */
     internal fun mayBeHome(context: Context, homes: Homes, home: Home): Boolean {
         val net = seen(home, HomeNetwork.now(context))
-        return canConfirm(home, net) && !net.portal && !sure(home, net) && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
+        return canConfirm(home, net) && !net.portal && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
     }
 
     /** Forgets what's in use: another home opens. */

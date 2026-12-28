@@ -1019,6 +1019,42 @@ class HomesSignInTest {
         }
     }
 
+    @Test fun savingALocalAddressDoesNotConfirmTheWifiThatRelayedItsLink() {
+        val (a, _) = two(secured("one"))
+        homes.change(a) { it.copy(networks = listOf("home")) }
+        y.relays = x
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
+        homes.change(a) { it.copy(other = HomeAddress(y.base, "manual", checked = true)) }
+        HaAuth.addressKept(a, y.base)
+        assertTrue(homes.get(a)!!.byLink)
+        assertEquals(y.base, (look() as HomeReach.Way.At).url)
+        // Editing the same local address from the page that's now open cannot clear that restriction.
+        assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
+        HaAuth.addressKept(a, y.base)
+        val h = homes.get(a)!!
+        assertTrue(h.byLink)
+        assertFalse(HomeReach.mayBeHome(app, homes, h))
+        assertTrue(HomeReach.silent(app, homes, h))
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertTrue("can confirm if the outside address also fails", HomeReach.mayBeHome(app, homes, h))
+        assertTrue(HaAuth.imHome(net))
+        assertFalse(homes.get(a)!!.byLink)
+        assertFalse(HomeReach.mayBeHome(app, homes, homes.get(a)!!))
+        y.gotNoSignIn()
+    }
+
+    @Test fun savingAnAddressChecksTheWholeNetworkIncludingTheVpnRoutes() {
+        val (a, _) = two()
+        token()
+        homes.change(a) { it.copy(sure = null) }
+        net = home.copy(vpn = true, routes = listOf(HomeNetwork.Route("192.0.2.0", 24)))
+        assertEquals(HaAuth.Checked.Same(x.base), check(a, x.base))
+        net = net.copy(routes = emptyList())
+        HaAuth.addressKept(a, x.base)
+        assertNull(homes.get(a)!!.sure)
+    }
+
     /** Anyone can answer "200, welcome" to every request, and send someone on to where the link is taken. */
     @Test fun aStrangerThatTakesEverythingIsNotTheHomes() {
         val (a, _) = two()
@@ -1400,6 +1436,26 @@ class HomesSignInTest {
         until("the new login page") { "failed" in host.said }
         assertTrue(posts.isEmpty())
         assertNull(homes.signIn(a))
+    }
+
+    @Test fun retryingAHttpsLoginAtANewAddressUsesTheNewPagesNetwork() {
+        val (a, _) = two()
+        val host = Around()
+        val page = PageAuth(prefs, host).apply { pageOpened() }
+        fun back(login: String) {
+            val state = OAuth.parseQuery(java.net.URI(login).rawQuery).getValue("state")
+            assertEquals("about:blank", page.redirect("$secure/glassworks/callback?code=code&state=${OAuth.enc(state)}"))
+        }
+        val first = page.loginPageAt(secure, Where.AWAY, plain = false)
+        net = away
+        back(first)
+        until("a fresh page on the new network") { host.retry != null }
+        assertTrue(posts.isEmpty())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        back(requireNotNull(host.retry))
+        until("the retry signed in") { homes.signIn(a)?.haBase == secure }
+        finished("panel-signin")
+        assertEquals("x-new", homes.signIn(a)!!.refreshToken)
     }
 
     /** The login page sent someone back at home, and the phone was on another network before the code went out. */
@@ -1860,7 +1916,8 @@ class HomesSignInTest {
         val said = CopyOnWriteArrayList<String>()
         override fun stopWaiting(reason: String) { said += reason }
         override fun signInFinishing(url: String) { said += "finishing" }
-        override fun signInFailed(loginPage: String?) { said += "failed" }
+        @Volatile var retry: String? = null
+        override fun signInFailed(loginPage: String?) { retry = loginPage; said += "failed" }
         override fun state() = JSONObject()
         override fun config() = JSONObject()
         override val keepsPageStorage = true

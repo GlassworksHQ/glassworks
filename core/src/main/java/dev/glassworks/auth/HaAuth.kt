@@ -750,23 +750,32 @@ object HaAuth {
     fun checkAddress(id: String, where: Where, urls: List<String>, done: (Checked) -> Unit): () -> Unit {
         val over = AtomicBoolean()
         val end = clock() + CHECK_MS
-        fun say(c: Checked) { if (over.compareAndSet(false, true)) done(c) }
+        fun say(c: Checked, proof: Answered? = null) {
+            if (!over.compareAndSet(false, true)) return
+            answered = proof
+            done(c)
+        }
         val late = Runnable { say(Checked.NoAnswer) }
         main.postDelayed(late, CHECK_MS)
         apart {
             val net = here()
-            val auth = prefs.homes?.signIn(id)
-            val found = if (auth == null) Checked.NoAnswer else runCatching {
-                compare(auth, prefs.homes?.run { get(id)?.let(::signInNow) }?.haBase ?: auth.haBase, { token(id, end) }, where, urls, end, net) { !over.get() && signedInAs(id, auth) }
+            val homes = prefs.homes
+            val auth = homes?.signIn(id)
+            val base = homes?.run { get(id)?.let(::signInNow) }?.haBase ?: auth?.haBase
+            val found = if (auth == null || base == null || net == null) Checked.NoAnswer else runCatching {
+                compare(auth, base, { token(id, end) }, where, urls, end, net) { !over.get() && signedInAs(id, auth) }
             }.getOrElse { Checked.NoAnswer }
-            answered = (found as? Checked.Same)?.takeIf { net != null && stillOn(net) }?.let { Triple(id, it.url, net?.which) }
-            main.post { main.removeCallbacks(late); say(found) }
+            val proof = if (found is Checked.Same && net != null && stillOn(net)) {
+                Answered(id, found.url, net, byLink = base?.startsWith("https://") == true)
+            } else null
+            main.post { main.removeCallbacks(late); say(found, proof) }
         }
         return { over.set(true); main.removeCallbacks(late) }
     }
 
     /** The home, the address and the connection where [checkAddress] last found the home's own Home Assistant. */
-    @Volatile private var answered: Triple<String, String, Long?>? = null
+    private class Answered(val home: String, val url: String, val net: HomeNetwork, val byLink: Boolean)
+    @Volatile private var answered: Answered? = null
 
     /** An access token for the home [id] while it's the open one, by [end]. Blocks. */
     private fun token(id: String, end: Long): Access.Ok? {
@@ -779,9 +788,8 @@ object HaAuth {
      * Which of [urls] is the Home Assistant that [base] is, signed in to as [auth]: it has to take the link that one made, and
      * say the same of itself. Whoever answers may also have passed both on from the real one ([HomeProof]). [going] is asked right before anything goes out. Blocks, until [end] at most.
      */
-    private fun compare(auth: StoredAuth, base: String, token: () -> Access.Ok?, where: Where, urls: List<String>, end: Long, net: HomeNetwork?, going: () -> Boolean): Checked {
+    private fun compare(auth: StoredAuth, base: String, token: () -> Access.Ok?, where: Where, urls: List<String>, end: Long, net: HomeNetwork, going: () -> Boolean): Checked {
         val context = app ?: return Checked.NoAnswer
-        if (net == null) return Checked.NoAnswer
         fun left() = (end - clock()).toInt()
         fun on() = left() > 0 && going() && stillOn(net)
         val there = urls.filter { on() && http.getWithin("$it/manifest.json", 32 * 1024, minOf(left(), EACH_MS)).let { (status, body) -> HaUrls.looksLikeHaManifest(status, body) } }
@@ -1238,7 +1246,18 @@ object HaAuth {
      */
     internal fun addressKept(home: String, url: String) {
         val net = HomeNetwork.now(app ?: return)
-        if (answered == Triple(home, url, net.which) && prefs.homes?.get(home)?.let { val seen = HomeReach.seen(it, net); HomeReach.looks(it, seen) || HomeReach.sure(it, seen, url) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
+        val proof = answered
+        val h = prefs.homes?.get(home)
+        if (h != null && proof?.home == home && proof.url == url && proof.net == net) {
+            val seen = HomeReach.seen(h, net)
+            if (HomeReach.looks(h, seen) || HomeReach.sure(h, seen, url)) {
+                // Saving an address isn't confirmation of the Wi-Fi, even when editing it from the local page.
+                learnt(home, url, net, byLink = proof.byLink || h.byLink && h.sure == net.which)
+                return
+            }
+        }
+        lookedOn = null
+        if (home() == home) lookAround()
     }
 
     /**
