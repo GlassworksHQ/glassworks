@@ -83,9 +83,11 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
     // Both lines sit on HA's 1.6 line height (26.88 CSS px). Round instead of truncating via px(), so 1x keeps 27 px instead of 26 (#4908).
     private val brightnessLinePx = 1.6f * 16.8f * ctx.dp
+    // The name starts where the brightness line ends. Carry its fraction through wrapped lines too.
+    private val nameOrigin = brightnessLinePx - brightnessLinePx.roundToInt()
     private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
-        minHeight = (brightnessLinePx * ctx.theme.fontScale).roundToInt()
+        minHeight = (nameOrigin + brightnessLinePx * ctx.theme.fontScale).roundToInt()
         cssWrap()
     }
     private val labels: LinearLayout
@@ -207,7 +209,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
-            lineBox(ctx, nameView, 16.8f, 1.6f, cumulative = true)
+            lineBox(ctx, nameView, 16.8f, 1.6f, cumulative = true, origin = nameOrigin)
             nameText = nameView.text
             nameBox = -1
         }
