@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "296a5d19e58a1c7dfa88edacb74386cf225309dbf5fc568c40349b4a3a6afb9c",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -342,7 +343,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "gate",
     "original_icon": null
    }
   }

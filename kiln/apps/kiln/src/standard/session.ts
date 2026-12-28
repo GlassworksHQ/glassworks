@@ -165,7 +165,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     console.error(e);
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
-    const written = this.s.wrote ? 'verified' : this.s.touched ? 'maybe' : 'none';
+    const written = this.s.wrote ? 'verified' : this.s.touched ? 'maybe' : this.s.putBack ? 'putBack' : 'none';
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt());
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);

@@ -1,0 +1,153 @@
+{
+ "title": "Bubble standalone sub-buttons, rtl (#4975)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "main": [
+      {
+       "entity": "light.desk",
+       "show_name": true
+      }
+     ],
+     "bottom": [
+      {
+       "entity": "scene.movie_night"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "light.desk"
+      },
+      {
+       "entity": "scene.movie_night",
+       "icon": "mdi:movie-open"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "scene.movie_night",
+       "width": 90,
+       "custom_height": 42,
+       "fill_width": false
+      }
+     ]
+    },
+    "hide_main_background": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "group": [
+        {
+         "entity": "light.desk",
+         "show_name": true
+        }
+       ]
+      },
+      {
+       "group": [
+        {
+         "icon": "mdi:home",
+         "tap_action": {
+          "action": "navigate",
+          "navigation_path": "/lovelace/home"
+         }
+        }
+       ]
+      }
+     ],
+     "bottom_layout": "rows"
+    },
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "show_state": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "main": [
+      {
+       "entity": "light.desk",
+       "show_name": true
+      }
+     ],
+     "bottom": [
+      {
+       "entity": "scene.movie_night"
+      }
+     ]
+    },
+    "styles": ".bubble-container { background: #408090 !important; border: 3px solid red; border-radius: 12px !important } .bubble-sub-button-1 { background: #007777 }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "scene.movie_night": {
+    "state": "unknown",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Movie night"
+    }
+   },
+   "input_select.mode": {
+    "state": "Day",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Day",
+      "Evening"
+     ]
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

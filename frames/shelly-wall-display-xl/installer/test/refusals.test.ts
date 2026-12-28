@@ -1,7 +1,7 @@
 // What stops the install before it writes, and what a failed write leaves: the refusal points kiln/AGENTS.md keeps from
 // the CLI (wrong chip, unexpected layout, a backup boot already patched), and this frame's own (a Copy A that is neither
 // stock nor Kiln's, a read back that differs, a temporary loader that didn't start).
-import { InstallFlow, RockUsbInstaller, RockUsbLoader, checkRockUsbLayout } from '@glassworks/kiln-core';
+import { InstallFlow, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, checkRockUsbLayout } from '@glassworks/kiln-core';
 import { parseGpt } from '@glassworks/rockusb';
 import { describe, expect, it } from 'vitest';
 import { SIM_LAYOUT, XL_LAYOUT } from '../src/layout';
@@ -113,6 +113,7 @@ describe('the installer link', () => {
     expect(equal(x.part('boot'), bootBefore)).toBe(true);
     expect(x.device.resetLog).toHaveLength(2);
     expect(w.r.logs.some((l) => l.includes('uboot_a restored to stock and verified'))).toBe(true);
+    expect(w.r.logs.at(-1)?.endsWith(LOADER_PUT_BACK)).toBe(true);
   });
 
   it('keeps the temporary loader intact when boot flashing fails so recovery stays reachable', async () => {
@@ -131,5 +132,6 @@ describe('the installer link', () => {
     expect(equal(x.copyA(), x.temporary)).toBe(true);
     expect(equal(x.copyB(), x.stock)).toBe(true);
     expect(x.device.resetLog).toHaveLength(1);
+    expect(w.r.logs.some((l) => l.endsWith(LOADER_PUT_BACK))).toBe(false);
   });
 });

@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.cards.BubbleFrame
 import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleStyles
 import dev.glassworks.engine.vitro.cards.BubbleUses
-import dev.glassworks.engine.vitro.cards.bubbleType
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -70,7 +69,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         // One auto-entities makes gets an entity when it's built; which one makes no difference here ([BubbleLook]).
         val card = c.around.last()
         val made = c.around.getOrNull(c.around.size - 3)?.let(CardRouter::generatesCards) == true
-        return BubbleFrame.of(bubbleType(card), theme, outer).unreadable ||
+        return BubbleFrame.of(card, theme, outer).unreadable ||
             BubbleLook.of(card, theme, outer, card.entity ?: if (made) "auto.entities" else null).unreadable
     }
 

@@ -53,7 +53,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const huiElement = { shadowRoot: huiRoot, wrappedJSObject: { hass } };
   // What ha-panel-lovelace shows, by selector: hui-root unless the test puts something else there ([panelHolds]).
   const panelHolds = { "hui-root": huiElement };
-  const lovelace = { shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
+  const lovelace = { localName: panel, shadowRoot: { querySelector: (sel) => sel.split(", ").map((s) => panelHolds[s]).find(Boolean) ?? null }, wrappedJSObject: {} };
   // [sidebar]: home-assistant-main's ha-sidebar, beside the panel.
   const main = { shadowRoot: { querySelector: (sel) => (sel.split(", ").includes(panel) ? lovelace : sel === "ha-sidebar" ? sidebar
     : sel === "partial-panel-resolver" ? { lastElementChild: haPanel ? haPanel() : lovelace } : null) } };
@@ -1099,6 +1099,66 @@ test("HA's own dashboards can go too: Home, and the panels without an editor", (
     p.advance(600);
     assert.equal(idle(), 1, panel);
   }
+});
+
+test("only Energy's load error can answer whenIdle without a view", () => {
+  for (const panel of ["ha-panel-light", "ha-panel-energy"]) {
+    const p = page({ hui: true, search: "", panel, pathname: panel === "ha-panel-energy" ? "/energy" : "/light" });
+    const answers = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+    delete p.panelHolds["hui-root"];
+    p.panelHolds["ha-spinner"] = {};
+    p.send({ type: "whenIdle" });
+    p.advance(600);
+    assert.equal(answers(), 0, "still loading");
+    delete p.panelHolds["ha-spinner"];
+    p.panelHolds['ha-alert[alert-type="error"]'] = {};
+    p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+    p.advance(600);
+    assert.equal(answers(), 0, "a dialog over the error stays open");
+    p.emit("dialog-closed", {}, "ha-more-info-dialog");
+    p.advance(600);
+    assert.equal(answers(), panel === "ha-panel-energy" ? 1 : 0, panel);
+  }
+});
+
+test("Energy answers whenIdle from hui-root, after setup, dialogs, edits and the date picker close", () => {
+  const p = page({ hui: true, panel: "ha-panel-energy", pathname: "/energy/electricity", search: "?historyBack=1" });
+  const picker = el("ha-date-range-picker", { shadow: [] });
+  const period = el("hui-energy-period-selector", { shadow: [picker] });
+  const date = el("hui-energy-date-selection-card", { shadow: [period] });
+  const footer = el("hui-view-footer", { shadow: [el("hui-card", { children: [date] })] });
+  const view = el("hui-view", { children: [el("hui-sections-view", { shadow: [footer] })] });
+  const query = p.huiRoot.querySelector;
+  p.huiRoot.querySelector = (sel) => sel === "hui-view" ? view : query(sel);
+  const answers = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+  const waitFor = (why, close) => {
+    const before = answers();
+    p.send({ type: "whenIdle" });
+    p.advance(1000);
+    assert.equal(answers(), before, why);
+    close();
+    p.advance(600);
+    assert.equal(answers(), before + 1, "idle after " + why);
+  };
+  p.send({ type: "whenIdle" });
+  assert.equal(answers(), 1, "Energy is idle");
+  p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+  waitFor("More Info", () => p.emit("dialog-closed", {}, "ha-more-info-dialog"));
+  p.edit(true);
+  waitFor("edit mode", () => p.edit(false));
+  const input = { localName: "input", type: "text", value: "Meter", isConnected: true };
+  p.emit("input", null, [input]);
+  waitFor("unsent text", () => { input.value = ""; });
+  for (const tag of ["ha-bottom-sheet", "wa-popover"]) {
+    picker.shadowRoot.children.push(el(tag));
+    waitFor(tag, () => picker.shadowRoot.children.pop());
+  }
+  p.location.pathname = "/energy/setup";
+  waitFor("setup", () => { p.location.pathname = "/energy/gas"; });
+  // HA builds the wizard before replacing the address.
+  const first = { path: "setup" };
+  p.lovelace.wrappedJSObject._lovelace = { config: { views: [first] } };
+  waitFor("wizard before navigation", () => { first.path = "gas"; });
 });
 
 test("text typed and left in a field holds the page until it's sent, cleared or gone", () => {
