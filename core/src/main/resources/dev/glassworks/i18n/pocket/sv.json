@@ -66,7 +66,7 @@
   "pocket.reach.vpnOff": "Adressen utanför hemmet fungerar bara med en VPN, och din är av.",
   "pocket.reach.add": "Lägg till en adress",
   "pocket.reach.vpn": "Min VPN leder hem",
-  "pocket.reach.vpn.body": "Med en VPN på använder appen adressen hemma.",
+  "pocket.reach.vpn.body": "Använd adressen hemma om VPN täcker dess IP-adress. Det räcker inte med ett namn.",
   "pocket.reach.portal": "Det här wifi-nätet vill att du loggar in först",
   "pocket.reach.portal.why": "Till dess skickar appen ingenting.",
   "pocket.near.opened": "{home}, du är på dess wifi",

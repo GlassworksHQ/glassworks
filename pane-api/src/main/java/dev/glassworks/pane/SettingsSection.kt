@@ -276,6 +276,8 @@ sealed interface SettingsItem {
         val see: String? = null,
         /** This panel's own, as [Text.perPanel]: what is wired to it (a relay), so copying settings never switches it. */
         val perPanel: Boolean = false,
+        /** Whether this row is shown in the UI now (for example, hidden while another choice already decides it). Still kept in backups and All panels. */
+        val shown: () -> Boolean = { true },
         val save: (Boolean, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

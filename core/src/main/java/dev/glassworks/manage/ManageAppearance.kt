@@ -35,9 +35,10 @@ internal object ManageAppearance {
         return HTML.fill("stage", "id" to id, "title" to over.choice.title, "fields_html" to fields, "count" to s.themes.size.toString(), "themes_html" to themes)
     }
 
-    /** The picked theme's light or dark variant; grayed out while Home Assistant decides. */
+    /** The picked theme's light or dark variant; hidden while Home Assistant is picked, grayed out while Follow dark mode decides. */
     fun variants(over: LampThemes, id: String, fields: String): String {
         val s = over.now()
+        if (s.auto) return ""
         val t = s.picked ?: return ""
         val options = listOf(t.lightId to settingsText("settings.appearance.variantLight"), t.darkId to settingsText("settings.appearance.variantDark"))
         return two(settingsText("settings.appearance.variant"), "", options, if (s.dark) 1 else 0, s.fixed, id, fields)

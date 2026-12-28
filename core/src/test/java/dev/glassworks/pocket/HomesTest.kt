@@ -585,7 +585,7 @@ class HomesTest {
         }
         val haAuth = HaAuthForATest(app)
         val real = SetupHome.revoke
-        SetupHome.revoke = {}
+        SetupHome.revoke = { _, _ -> }
         try {
             for (writes in 0..40) {
                 wipe()

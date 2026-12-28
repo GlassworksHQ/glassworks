@@ -99,7 +99,7 @@ class MainActivitySignInTest {
     private val fallback = RecordingEngine()
     private val server = FakeHaServer()
     private lateinit var realHttp: HttpPoster
-    private lateinit var realDashboards: (String, String) -> List<dev.glassworks.dashboard.Dashboard>?
+    private var realDashboards: ((String, String) -> List<dev.glassworks.dashboard.Dashboard>?)? = null
     private lateinit var app: MainActivitySignInApp
     private lateinit var prefs: KioskPrefs
     private var controller: ActivityController<MainActivity>? = null
