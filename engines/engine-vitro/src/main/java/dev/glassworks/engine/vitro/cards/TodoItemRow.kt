@@ -143,11 +143,12 @@ internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): 
     text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
     if (modern) {
         // HA's p.empty has a 1em margin above and below, and 16px 32px padding.
-        val inset = 16f + 14f * ctx.theme.fontScale
+        val bodySize = ctx.pageSize(PageSize.M)
+        val inset = 16f + ctx.pageCssPx(PageSize.M)
         val topAfterListPadding = inset - TODO_LIST_TOP
         setPadding(ctx.px(32f), ctx.px(topAfterListPadding), ctx.px(32f), ctx.px(inset))
         cssWrap()
-        lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
+        lineBox(ctx, this, bodySize, 1.6f, cumulative = true, gecko = true)
     } else {
         // The same box, on Material's 21 px lines. Its places are the page's own (GeckoView, frontend 20261028.8): the text's
         // line 38 px down the card, which has 16 px of padding, and the next header 31 px under the last line.

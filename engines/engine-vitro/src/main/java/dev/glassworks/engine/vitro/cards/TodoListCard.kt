@@ -227,7 +227,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
     private fun headerCss(h: LinearLayout): Float {
         // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
-        val em = if (h is TodoHeaderRow) 14f * ctx.theme.fontScale else 14f
+        val em = if (h is TodoHeaderRow) ctx.pageCssPx(PageSize.M) else 14f
         val margin = (0.83f * em * 60f).roundToInt() / 60f
         val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
         return if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, title) else title
@@ -258,7 +258,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Made while [rows] may not be yet (the headers are the card's first fields). */
     private fun sectionTitle(): TextView = if (modern) {
-        extLabel(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale) }
+        val bodySize = ctx.pageSize(PageSize.M)
+        extLabel(ctx, bodySize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+            .apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodySize * ctx.theme.fontScale) }
     } else {
         // Its longest word stays whole beside the menu, as a flex item's does.
         cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
@@ -645,7 +647,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // A row that was kept says when it's due as of then.
         if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {
-            activeBox.addView(rows.todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
+            val emptySize = if (modern) ctx.pageSize(PageSize.M) else 14f
+            activeBox.addView(rows.todoLabel(emptySize, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
         }
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
         show(activeHeader, active.isNotEmpty())
