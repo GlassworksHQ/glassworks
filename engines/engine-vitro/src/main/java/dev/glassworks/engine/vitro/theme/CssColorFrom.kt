@@ -119,8 +119,7 @@ internal object CssColorFrom {
         val v = when {
             word == "none" -> 0.0
             word.endsWith('%') -> whole?.let { w -> CssColor4.number(word.dropLast(1))?.let { it * w / 100 } }
-            word.startsWith("calc(") -> Calc(word, letters).read()
-            else -> letters[word] ?: CssColor4.number(word)
+            else -> letters[word] ?: CssNumber.read(word, letters)
         }
         return v?.takeIf { it.isFinite() }
     }
@@ -145,6 +144,12 @@ internal object CssColorFrom {
         end()
         return if (depth == 0) out else null
     }
+}
+
+/** Unitless CSS numbers, including expressions in font scales and relative color channels. */
+internal object CssNumber {
+    fun read(text: String, letters: Map<String, Double> = emptyMap()): Double? =
+        if (text.startsWith("calc(")) Calc(text, letters).read() else CssColor4.number(text)
 
     /** `calc()` over numbers and [letters]: `+ - * /` and brackets, with the space CSS wants round a plus and a minus. */
     private class Calc(private val text: String, private val letters: Map<String, Double>) {

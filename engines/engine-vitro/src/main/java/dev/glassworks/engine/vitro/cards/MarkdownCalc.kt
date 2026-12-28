@@ -29,7 +29,7 @@ data class CssLen(val value: Float, val percentage: Float? = null) {
 internal const val MD_CSS_NUMBER = """[+-]?(?:[0-9]*\.)?[0-9]+(?:e[+-]?[0-9]+)?"""
 
 /** Fold calc() once during the cascade. Measurement only supplies the missing percentage base. */
-internal class MarkdownCalc(expression: String, private val em: Float, private val numbersOnly: Boolean = false) {
+internal class MarkdownCalc(expression: String, private val em: Float) {
     private val tokens = tokenize(expression)
     private var pos = 0
 
@@ -40,7 +40,6 @@ internal class MarkdownCalc(expression: String, private val em: Float, private v
             if (tokens.getOrNull(pos++) != ")") return null
             return v
         }
-        if (numbersOnly) return t.toFloatOrNull()?.let { CssLen(it) }
         if (t.endsWith('%')) return t.dropLast(1).toFloatOrNull()?.let { CssLen(0f, it) }
         return CssLen(t.toFloatOrNull() ?: MdCascade.length(t, em, 0f) ?: return null)
     }
