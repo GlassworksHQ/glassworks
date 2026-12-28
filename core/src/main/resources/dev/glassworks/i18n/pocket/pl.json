@@ -66,7 +66,7 @@
   "pocket.reach.vpnOff": "Adres na zewnątrz działa tylko z VPN, a Twój jest wyłączony.",
   "pocket.reach.add": "Dodaj adres",
   "pocket.reach.vpn": "Mój VPN prowadzi do domu",
-  "pocket.reach.vpn.body": "Przy włączonym VPN aplikacja używa adresu w domu.",
+  "pocket.reach.vpn.body": "Użyj adresu domowego, jeśli VPN obsługuje jego adres IP. Sama nazwa nie wystarczy.",
   "pocket.reach.portal": "Ta sieć Wi-Fi wymaga najpierw logowania",
   "pocket.reach.portal.why": "Do tego czasu aplikacja nic nie wysyła.",
   "pocket.near.opened": "{home}, jesteś w tej sieci Wi-Fi",

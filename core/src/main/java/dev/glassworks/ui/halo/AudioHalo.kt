@@ -931,12 +931,20 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         l.cover(owner, place?.let { RectF(dp(it.center - it.width / 2f), height - dp(HaloMath.TOUCH_H_DP), dp(it.center + it.width / 2f), height.toFloat()) })
     }
 
+    private var kiosk: dev.glassworks.KioskPrefs? = null
+    private val themeChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in dev.glassworks.KioskPrefs.THEME_KEYS) post { if (isAttachedToWindow && content != null) refresh() }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        kiosk = runCatching { dev.glassworks.KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
         if (released) { released = false; tick() }
     }
 
     override fun onDetachedFromWindow() {
+        kiosk?.unregisterListener(themeChanged)
+        kiosk = null
         removeCallbacks(ticker)
         super.onDetachedFromWindow()
     }
