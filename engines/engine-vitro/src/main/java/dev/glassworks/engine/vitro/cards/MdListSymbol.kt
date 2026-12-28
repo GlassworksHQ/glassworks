@@ -67,7 +67,7 @@ class MdListSymbol(
     val boxWidth: Int = kotlin.math.ceil(advance).toInt()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path().apply { fillType = Path.FillType.EVEN_ODD }
+    private val path = Path()
     private val oval = RectF()
     private var rightEdgeOffset = 0f
 
@@ -99,7 +99,8 @@ class MdListSymbol(
             1 -> {
                 path.rewind()
                 box(105f, 134f, 473f, 502f); path.addOval(oval, Path.Direction.CW)
-                box(128f, 158f, 449f, 479f); path.addOval(oval, Path.Direction.CW)
+                // Opposite winding keeps the center open even when rewind resets the path's fill type.
+                box(128f, 158f, 449f, 479f); path.addOval(oval, Path.Direction.CCW)
                 canvas.drawPath(path, paint)
             }
             else -> { box(123f, 142f, 450f, 469f); canvas.drawRect(oval, paint) }
