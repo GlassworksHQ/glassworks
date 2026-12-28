@@ -89,14 +89,9 @@ internal class BubblePopUpSheet(
 
     private fun popUpBackgroundDrawable(): android.graphics.drawable.Drawable {
         val r = (px(bgVars, "bubble-pop-up-border-radius") ?: px(bgVars, "bubble-border-radius") ?: 42f) * ctx.dp
-        val round: GradientDrawable.() -> Unit = if (bgOwnRadius != null) {
-            { cornerRadius = bgOwnRadius }
-        } else {
-            { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-        }
-        val fill = GradientDrawable().apply { round(); setColor(popUpBackgroundColor()) }
+        val corners = BubbleCorners(bgOwnRadius ?: r, topOnly = bgOwnRadius == null)
         val border = look.border(BubbleStyles.POP_UP_BACKGROUND, BubbleFrame.of(ctx, "pop-up").border)
-        return border?.over(fill, ctx.dp, round) ?: fill
+        return corners.background(popUpBackgroundColor(), border, ctx.dp)
     }
 
     /** `.bubble-pop-up-background`: inset 0 behind the header and scroller (`styles.css:555`), or [shell] itself when both share one layer. */
@@ -121,13 +116,8 @@ internal class BubblePopUpSheet(
     }.apply {
         if (separateBackground) {
             val r = (px(vars, "bubble-pop-up-border-radius") ?: px(vars, "bubble-border-radius") ?: 42f) * ctx.dp
-            val round: GradientDrawable.() -> Unit = if (shellOwnRadius != null) {
-                { cornerRadius = shellOwnRadius }
-            } else {
-                { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-            }
-            val fill = GradientDrawable().apply { round(); setColor(shellBg ?: 0) }
-            background = shellBorder?.over(fill, ctx.dp, round) ?: fill
+            val corners = BubbleCorners(shellOwnRadius ?: r, topOnly = shellOwnRadius == null)
+            background = corners.background(shellBg ?: 0, shellBorder, ctx.dp)
             if (shellBorderPx > 0) setPadding(shellBorderPx, shellBorderPx, shellBorderPx, shellBorderPx)
             // `.bubble-pop-up` has no `overflow: hidden` in CSS, so its radius never clips `.bubble-pop-up-background` or content.
             clipToOutline = false
@@ -219,17 +209,12 @@ internal class BubblePopUpSheet(
     private fun closeButton(): View = FrameLayout(ctx.context).apply {
         val givenRadius = look.radius(BubbleStyles.CLOSE_BUTTON)
         val defaultRadius = (px(vars, "bubble-pop-up-border-radius") ?: px(vars, "bubble-border-radius") ?: 42f) * ctx.dp
-        val round: GradientDrawable.() -> Unit = when {
-            givenRadius == BubbleLook.ROUND -> { { shape = GradientDrawable.OVAL } }
-            givenRadius != null -> { { cornerRadius = givenRadius * ctx.dp } }
-            else -> { { cornerRadius = defaultRadius } }
-        }
+        val corners = BubbleCorners(givenRadius?.times(ctx.dp) ?: defaultRadius, oval = givenRadius == BubbleLook.ROUND)
         val bg = look.background(BubbleStyles.CLOSE_BUTTON)
             ?: color("bubble-pop-up-main-background-color") ?: color("bubble-secondary-background-color") ?: color("background-color")
             ?: ctx.theme.secondaryBackgroundColor
-        val fill = GradientDrawable().apply { round(); setColor(bg) }
         val border = look.border(BubbleStyles.CLOSE_BUTTON, BubbleFrame.ofCloseButton(ctx.theme, ctx.cardVars).border)
-        background = border?.over(fill, ctx.dp, round) ?: fill
+        background = corners.background(bg, border, ctx.dp)
         alpha = look.number(BubbleStyles.CLOSE_BUTTON, "opacity") ?: 1f
         clipToOutline = true
         addView(closeIcon, LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))

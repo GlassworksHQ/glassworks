@@ -205,13 +205,9 @@ internal class BubbleSubButtonView(
     private val icon = MdiIconView(ctx.context)
     private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
     private val layout = raw.text("content_layout") ?: "icon-left"
-    private val fill = GradientDrawable().apply {
-        if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
-    }
-    /** Pre-built fill + stroke layer when a border is styled, reused across state updates. */
-    private val framedBg: android.graphics.drawable.Drawable? = subBorder?.over(fill, ctx.dp) {
-        if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
-    }
+    private val corners = BubbleCorners(radius * ctx.dp, oval = subRadius == BubbleLook.ROUND)
+    private val fill = corners.fill(0)
+    private val framedBg = subBorder?.over(fill, ctx.dp, corners)
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
     private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }

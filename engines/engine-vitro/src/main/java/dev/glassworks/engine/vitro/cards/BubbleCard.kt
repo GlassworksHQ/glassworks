@@ -308,8 +308,7 @@ class BubbleCardView internal constructor(
         val wrapped: View = if (containerBg == null && containerBorder == null) {
             blockView
         } else {
-            val fill = GradientDrawable().apply { cornerRadius = containerRadius; setColor(containerBg ?: 0) }
-            val bg = containerBorder?.over(fill, ctx.dp) { cornerRadius = containerRadius } ?: fill
+            val bg = BubbleCorners(containerRadius).background(containerBg ?: 0, containerBorder, ctx.dp)
             if (containerBorder == null) {
                 blockView.background = bg
                 blockView

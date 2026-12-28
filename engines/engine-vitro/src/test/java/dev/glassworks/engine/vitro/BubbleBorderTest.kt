@@ -8,7 +8,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
+import dev.glassworks.engine.vitro.cards.BubbleCorners
 import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.over
 import org.junit.Assert.assertEquals
@@ -39,13 +39,9 @@ class BubbleBorderTest {
             val h = (36 * dp).roundToInt()
             val r = radius * dp
             val inset = (width * dp).toInt()
-            val round: GradientDrawable.() -> Unit = {
-                if (oval) shape = GradientDrawable.OVAL
-                else if (topOnly) cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                else cornerRadius = r
-            }
-            val fill = GradientDrawable().apply { round(); setColor(Color.BLUE) }
-            val ring = BubbleLook.Border(width.toFloat(), Color.argb(alpha, 255, 0, 0)).over(fill, dp, round)
+            val corners = BubbleCorners(r, topOnly, oval)
+            val fill = corners.fill(Color.BLUE)
+            val ring = BubbleLook.Border(width.toFloat(), Color.argb(alpha, 255, 0, 0)).over(fill, dp, corners)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             ring.setBounds(0, 0, w, h)
             ring.draw(Canvas(bitmap))

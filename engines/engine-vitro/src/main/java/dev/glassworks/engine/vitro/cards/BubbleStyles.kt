@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.model.BubbleMenu
@@ -643,17 +642,17 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
  * box around it with the [border], which is over the background and leaves the content the room inside it.
  */
 internal fun bubbleBox(content: FrameLayout, corner: Float, fill: Int, border: BubbleLook.Border?, dp: Float): FrameLayout {
-    fun shape(radius: Float, color: Int) = GradientDrawable().apply { cornerRadius = radius; setColor(color) }
+    val corners = BubbleCorners(corner)
     if (border == null) {
-        content.background = shape(corner, fill)
+        content.background = corners.fill(fill)
         content.clipToOutline = true
         return content
     }
     val width = border.widthPx(dp)
-    content.background = shape((corner - width).coerceAtLeast(0f), 0)
+    content.background = BubbleCorners((corner - width).coerceAtLeast(0f)).fill(0)
     content.clipToOutline = true
     return FrameLayout(content.context).apply {
-        background = border.over(shape(corner, fill), dp) { cornerRadius = corner }
+        background = corners.background(fill, border, dp)
         setPadding(width, width, width, width)
         addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
