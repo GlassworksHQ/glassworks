@@ -848,11 +848,19 @@ class DashboardSubscriptionTest {
         )
         assertTrue("other views stay deferred", subs().none { "sensor.kitchen_temp" in ids(it) })
 
-        // Now release resources while holding snapshots so onViewSelected runs while still deferred.
+        // Part 2: sidebar change AFTER onViewSelected (while view 0 is still held waiting on its first states).
+        page.close()
+        host.portMessages.clear()
+        server.received.clear()
+        server.holdTypes.remove("lovelace/resources")
         server.holdEntitySnapshot = true
-        server.release("lovelace/resources")
-        awaitMain("onViewSelected ran") { vv.currentViewIndex == 0 }
-        vv.sidebar.follow(setOf("update.sidebar_fw2"))
+        val page2 = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
+        val vv2 = vitroView(page2)
+        page2.load("$base/wall-test/living")
+        awaitMain("onViewSelected ran while view 0 waits for its states") {
+            subs().size == 1 && vv2.dashboard != null && vv2.currentViewIndex == 0
+        }
+        vv2.sidebar.follow(setOf("update.sidebar_fw2"))
         awaitMain("sidebar change after onViewSelected includes active view and new sidebar entity") {
             subs().any { "update.sidebar_fw2" in ids(it) && "light.lounge_lamp" in ids(it) }
         }

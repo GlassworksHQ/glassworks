@@ -5488,11 +5488,12 @@ class HaDashboardClientTest {
 
     @Test
     fun aThrowingSnapshotListenerStillSettlesPendingSnapshots() {
-        val c = connected()
+        server.holdEntitySnapshot = true
+        val c = newClient()
         val settled = AtomicInteger(0)
         c.onEntitySnapshotsSettled = { settled.incrementAndGet() }
-        server.holdEntitySnapshot = true
         c.followEntities(setOf("light.lounge_lamp"), first = setOf("light.lounge_lamp"), additive = true)
+        c.start(null)
         awaitCondition("subscribe sent") { server.commands("subscribe_entities").isNotEmpty() }
         assertTrue("snapshot is pending before first event", c.hasPendingEntitySnapshots())
 
