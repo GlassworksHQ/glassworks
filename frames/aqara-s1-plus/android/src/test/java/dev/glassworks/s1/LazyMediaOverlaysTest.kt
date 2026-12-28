@@ -5,7 +5,11 @@
 package dev.glassworks.s1
 
 import android.content.Intent
+import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import dev.glassworks.TimerOverlay
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.engine.gecko.GeckoPinHarness
@@ -16,6 +20,8 @@ import dev.glassworks.setup.ThreadJoinOverlay
 import dev.glassworks.speaker.MusicNow
 import dev.glassworks.speaker.MusicOverlay
 import dev.glassworks.speaker.SendspinPrefs
+import dev.glassworks.testing.FreshFrames
+import dev.glassworks.ui.halo.AudioHalo
 import dev.glassworks.video.Phase
 import dev.glassworks.video.VideoControls
 import dev.glassworks.video.VideoItem
@@ -25,9 +31,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -46,6 +54,8 @@ import org.robolectric.annotation.Config
     ],
 )
 class LazyMediaOverlaysTest {
+    @get:Rule val frames = FreshFrames()
+
     private val dash = "http://homeassistant.local:8123/lovelace/0"
     private val item = VideoItem("https://example.com/clip.mp4", "Clip")
     private val playingVideo = VideoState(item, Phase.PLAYING, generation = 1, durationMs = 60_000, videoWidth = 1280, videoHeight = 720)
@@ -62,6 +72,23 @@ class LazyMediaOverlaysTest {
     private fun panes(h: GeckoPinHarness): S1Panes = (h.app as KioskApp).glassworks.app as S1Panes
     private fun videoOrNull(h: GeckoPinHarness): VideoOverlay? = h.rootChildren().filterIsInstance<VideoOverlay>().singleOrNull()
     private fun musicOrNull(h: GeckoPinHarness): MusicOverlay? = h.rootChildren().filterIsInstance<MusicOverlay>().singleOrNull()
+
+    private fun assertPill(h: GeckoPinHarness, layer: View, halo: AudioHalo, title: String) {
+        h.advance(400) // Allow the activity to lay out its new child and finish the entrance.
+        val kids = h.rootChildren()
+        val lights = kids.filterIsInstance<EdgeLights>().single()
+        val timers = kids.filterIsInstance<TimerOverlay>().single()
+        val setup = kids.filterIsInstance<SetupOverlay>().single()
+        assertTrue(kids.indexOf(layer) in (kids.indexOf(setup) + 1) until kids.indexOf(lights))
+        assertTrue(layer.elevation > lights.elevation && layer.elevation < timers.elevation)
+        assertTrue(halo.isShown && halo.peeking)
+        val pill = halo.getChildAt(0)
+        assertTrue(pill.isShown && pill.alpha > 0f && pill.width > 0 && pill.height > 0)
+        val target = requireNotNull(halo.rect(AudioHalo.Part.OPEN))
+        assertTrue(!target.isEmpty && target.left >= 0 && target.top >= 0 &&
+            target.right <= layer.width && target.bottom <= layer.height)
+        assertTrue(halo.contentDescription.toString().contains(title))
+    }
 
     private class FakeControls : VideoControls {
         var closed = 0
@@ -122,6 +149,70 @@ class LazyMediaOverlaysTest {
     }
 
     @Test
+    fun firstAudioLinkMountsAVisiblePillInTheVideoSlot() = harness().use { h ->
+        val p = panes(h)
+        val controls = FakeControls()
+        p.video.attach(controls)
+        try {
+            assertNull(videoOrNull(h))
+            val podcast = VideoItem("https://example.com/show.mp3", "Morning show")
+            p.video.publish(VideoState(podcast, Phase.PLAYING, generation = 1, durationMs = 60_000, hasVideo = false))
+            h.idle()
+            val video = requireNotNull(videoOrNull(h))
+            assertPill(h, video, video.halo, podcast.title)
+            assertNull(musicOrNull(h))
+        } finally {
+            p.video.publish(VideoState())
+            p.video.detach(controls)
+        }
+    }
+
+    @Test
+    fun firstSongMountsOnceWithOneAnnouncementAndOnePeek() = harness().use { h ->
+        val p = panes(h)
+        val prefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+        prefs.card = true
+        val src = { playingMusic }
+        val root = h.rootChildren().first().parent as ViewGroup
+        val manager = h.activity.getSystemService(AccessibilityManager::class.java)
+        val enabled = manager.isEnabled
+        val delegate = root.accessibilityDelegate
+        val heard = mutableListOf<String>()
+        try {
+            shadowOf(manager).setEnabled(true)
+            root.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+                    if (child is MusicOverlay && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                        event.contentDescription?.let { heard += it.toString() }
+                    }
+                    return true
+                }
+            }
+            assertNull(musicOrNull(h))
+            val start = SystemClock.uptimeMillis()
+            p.music.attach(src)
+            h.idle()
+            val music = requireNotNull(musicOrNull(h))
+            assertPill(h, music, music.halo, "Track")
+            h.advance(1_000)
+            p.music.changed()
+            h.idle()
+            h.advance(start + AudioHalo.PEEK_MS - SystemClock.uptimeMillis() - 300)
+            assertTrue(music.halo.peeking)
+            assertEquals(listOf("Track. Artist"), heard)
+            h.advance(350)
+            assertTrue("the original deadline leaves just the handle", !music.halo.peeking)
+            assertNotNull(music.halo.rect(AudioHalo.Part.OPEN))
+            assertNull(music.halo.contentDescription)
+        } finally {
+            root.accessibilityDelegate = delegate
+            shadowOf(manager).setEnabled(enabled)
+            p.music.detach(src)
+            prefs.card = false
+        }
+    }
+
+    @Test
     fun musicStaysUnbuiltWhenCardIsOffAndBuildsWhenEnabled() = harness().use { h ->
         val p = panes(h)
         val sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
@@ -138,12 +229,7 @@ class LazyMediaOverlaysTest {
 
             val music = musicOrNull(h)
             assertNotNull("MusicOverlay built once card is enabled while playing", music)
-            assertEquals(View.VISIBLE, music!!.visibility)
-            val kids = h.rootChildren()
-            val setupIdx = kids.indexOfFirst { it is SetupOverlay }
-            val musicIdx = kids.indexOf(music)
-            val lightsIdx = kids.indexOfFirst { it is EdgeLights }
-            assertTrue("MusicOverlay sits between SetupOverlay and EdgeLights", musicIdx in (setupIdx + 1) until lightsIdx)
+            assertPill(h, music!!, music.halo, "Track")
         } finally {
             p.music.detach(src)
             sendspinPrefs.card = false
@@ -208,8 +294,7 @@ class LazyMediaOverlaysTest {
             }
         }
 
-        // Order B: Video plays first, then Music starts while covered (stays unbuilt), then Video stops -> Music builds
-        // directly before VideoOverlay in root.
+        // Order B: Music starts behind video, follows playback there and appears once video ends.
         harness().use { h ->
             val p = panes(h)
             val sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
@@ -222,12 +307,13 @@ class LazyMediaOverlaysTest {
 
                 p.music.attach(src)
                 h.idle()
-                assertNull("Music stays unbuilt while covered by Video", musicOrNull(h))
+                val music = requireNotNull(musicOrNull(h))
+                assertEquals(View.GONE, music.visibility)
+                assertNull(music.halo.rect(AudioHalo.Part.OPEN))
 
                 p.video.publish(VideoState(generation = 1))
                 h.idle()
-                val music = musicOrNull(h)!!
-                assertEquals(View.VISIBLE, music.visibility)
+                assertPill(h, music, music.halo, "Track")
 
                 val kids = h.rootChildren()
                 val setupIdx = kids.indexOfFirst { it is SetupOverlay }
@@ -241,6 +327,68 @@ class LazyMediaOverlaysTest {
                 p.music.detach(src)
                 sendspinPrefs.card = false
             }
+        }
+    }
+
+    @Test
+    fun aPauseBehindVideoCountsFromThePauseEvenBeforeMusicWasEverVisible() = harness().use { h ->
+        val p = panes(h)
+        val prefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+        prefs.card = true
+        var song = playingMusic
+        val src = { song }
+        try {
+            p.video.publish(playingVideo)
+            h.idle()
+            assertNull(musicOrNull(h))
+            p.music.attach(src)
+            h.idle()
+            val music = requireNotNull(musicOrNull(h))
+            music.clock = SystemClock::uptimeMillis
+            music.halo.motion = { false }
+            assertEquals(View.GONE, music.visibility)
+            h.advance(400)
+            assertNull(music.halo.contentDescription)
+            val pauseAt = SystemClock.uptimeMillis()
+            song = song.copy(playing = false)
+            p.music.changed()
+            h.idle()
+            h.advance(2_000)
+            assertEquals(View.GONE, music.visibility)
+            assertNull(music.halo.rect(AudioHalo.Part.OPEN))
+            p.video.publish(VideoState(generation = 1))
+            h.idle()
+            assertPill(h, music, music.halo, "Track")
+            fun elapsed() = SystemClock.uptimeMillis() - pauseAt
+            h.advance(5_999 - elapsed())
+            assertEquals("after ${elapsed()} ms", View.VISIBLE, music.visibility)
+            h.advance(6_000 - elapsed())
+            assertEquals("after ${elapsed()} ms", View.GONE, music.visibility)
+        } finally {
+            p.video.publish(VideoState())
+            p.music.detach(src)
+            prefs.card = false
+        }
+    }
+
+    @Test
+    fun anAlreadyPausedTrackNeverBuildsALayer() = harness().use { h ->
+        val p = panes(h)
+        val prefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+        prefs.card = true
+        val src = { playingMusic.copy(playing = false) }
+        try {
+            p.music.attach(src)
+            h.idle()
+            assertNull(musicOrNull(h))
+            p.video.publish(playingVideo)
+            h.idle()
+            p.video.publish(VideoState())
+            h.idle()
+            assertNull(musicOrNull(h))
+        } finally {
+            p.music.detach(src)
+            prefs.card = false
         }
     }
 

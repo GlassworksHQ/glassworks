@@ -12,6 +12,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import java.lang.ref.WeakReference
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
 
@@ -24,8 +25,8 @@ import java.util.WeakHashMap
  * collector's. A view that has a freed one all the same draws nothing ([PhotoView]). Main thread.
  */
 internal object SharpPictures {
-    /** The sharp picture each card shows. A card that's gone without a word drops out by itself. */
-    private val shown = WeakHashMap<SizedPicture, Bitmap>()
+    /** The card keeps its picture alive. A weak key alone would keep the photo until the next map access, even on an idle page. */
+    private val shown = WeakHashMap<SizedPicture, WeakReference<Bitmap>>()
 
     /** Those a small copy is being made of, and how many at once. */
     private val copied = IdentityHashMap<Bitmap, Int>()
@@ -39,7 +40,7 @@ internal object SharpPictures {
     /** [owner] shows [bitmap] now, null for one that isn't sharp: what it showed before may go. */
     fun shows(owner: SizedPicture, bitmap: Bitmap?) {
         VitroThreads.assertMain("SharpPictures.shows")
-        val before = if (bitmap == null) shown.remove(owner) else shown.put(owner, bitmap)
+        val before = (if (bitmap == null) shown.remove(owner) else shown.put(owner, WeakReference(bitmap)))?.get()
         if (before != null && before !== bitmap) letGo(before, owner.view)
     }
 
@@ -61,7 +62,9 @@ internal object SharpPictures {
         letGo(bitmap, view, released)
     }
 
-    private fun used(bitmap: Bitmap) = bitmap in copied || shown.values.any { it === bitmap }
+    fun isShown(bitmap: Bitmap) = shown.values.any { it.get() === bitmap }
+
+    private fun used(bitmap: Bitmap) = bitmap in copied || isShown(bitmap)
 
     /** A newly read sharp picture may have been refused, or taken by one or more other cards. */
     fun unused(bitmap: Bitmap, view: View) = letGo(bitmap, view)
