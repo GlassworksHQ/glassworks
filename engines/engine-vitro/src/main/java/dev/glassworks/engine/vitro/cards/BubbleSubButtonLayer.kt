@@ -5,7 +5,12 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -198,7 +203,7 @@ internal class BubbleSubButtonView(
     private val lineHeight = textLook.size * if (scrolls) 1.6f else 1.1f
     private val line = BubbleTextLine(ctx, textLook, scrolls, lineHeight, spills = false)
     private val icon = MdiIconView(ctx.context)
-    private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE; clipToOutline = true }
+    private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
     private val layout = raw.text("content_layout") ?: "icon-left"
     private val fill = GradientDrawable().apply {
         if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
@@ -207,10 +212,6 @@ internal class BubbleSubButtonView(
     private val framedBg: android.graphics.drawable.Drawable? = subBorder?.over(fill, ctx.dp) {
         if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
     }
-    private val avatarOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-    private val fullPictureShape = if (borderPx > 0) GradientDrawable().apply {
-        if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = (radius * ctx.dp - borderPx).coerceAtLeast(0f)
-    } else null
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
     private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
@@ -410,18 +411,19 @@ internal class BubbleSubButtonView(
         }
         val mark: View = if (hasImage) picture else icon
         if (fullPicture) {
+            picture.oval = subRadius == BubbleLook.ROUND
+            picture.cornerRadius = radius * ctx.dp
             if (borderPx > 0) {
-                if (picture.background !== fullPictureShape) picture.background = fullPictureShape
-                picture.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
                 picture.layout(borderPx, borderPx, (r - l - borderPx).coerceAtLeast(borderPx), (b - t - borderPx).coerceAtLeast(borderPx))
             } else {
-                picture.outlineProvider = null
                 picture.layout(0, 0, r - l, b - t)
             }
             return
         }
-        picture.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        if (hasImage && picture.background !== avatarOval) picture.background = avatarOval
+        if (hasImage) {
+            picture.oval = true
+            picture.cornerRadius = 0f
+        }
         val size = iconSize
         // One line's exact height; two lines', as measured.
         val height = if (!hasText) 0f else if (line.lineCount > 1) line.measuredHeight / ctx.dp else lineHeight * ctx.theme.fontScale
@@ -454,5 +456,60 @@ internal class BubbleSubButtonView(
         val NO_ARROW = setOf<Any?>(false, 0, "")
         /** CSS's `ease`. */
         val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+    }
+}
+
+/**
+ * Draws a sub-button's entity picture center-cropped into an oval or rounded rect via a cached [BitmapShader]: works
+ * identically on API 23–35 (including non-square 50% ovals where `Outline.setOval` cannot clip before API 33) and
+ * inherits the full outer corner radius (`border-radius: inherit` on `.image-full`).
+ */
+private class SubButtonPictureView(context: android.content.Context) : ImageView(context) {
+    var oval: Boolean = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var cornerRadius: Float = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    private var bmp: Bitmap? = null
+    private var shader: BitmapShader? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val cropMatrix = Matrix()
+    private val bounds = RectF()
+    private var matrixW = -1
+    private var matrixH = -1
+
+    override fun setImageBitmap(bm: Bitmap?) {
+        bmp = bm
+        shader = bm?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        paint.shader = shader
+        matrixW = -1
+        super.setImageBitmap(bm)
+    }
+
+    override fun setImageDrawable(drawable: android.graphics.drawable.Drawable?) {
+        if (drawable == null) {
+            bmp = null
+            shader = null
+            paint.shader = null
+            matrixW = -1
+        }
+        super.setImageDrawable(drawable)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val b = bmp ?: return
+        val s = shader ?: return
+        val w = width; val h = height
+        if (w <= 0 || h <= 0 || b.width <= 0 || b.height <= 0) return
+        if (w != matrixW || h != matrixH) {
+            matrixW = w; matrixH = h
+            val bw = b.width.toFloat(); val bh = b.height.toFloat()
+            val scale = maxOf(w / bw, h / bh)
+            cropMatrix.setScale(scale, scale)
+            cropMatrix.postTranslate((w - bw * scale) * 0.5f, (h - bh * scale) * 0.5f)
+            s.setLocalMatrix(cropMatrix)
+            bounds.set(0f, 0f, w.toFloat(), h.toFloat())
+        }
+        if (oval) canvas.drawOval(bounds, paint) else canvas.drawRoundRect(bounds, cornerRadius, cornerRadius, paint)
     }
 }

@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -403,6 +404,13 @@ internal class BubbleSliderFrame(
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fillRadius = look.number(BubbleStyles.RANGE_FILL, "border-radius")?.times(ctx.dp) ?: 0f
         private var shaderFor: String? = null
+        private val fillPath = Path()
+        private val cardPath = Path()
+        private val shiftedPath = Path()
+        private var fillPathW = -1f
+        private var fillPathH = -1f
+        private var fillPathV = -1f
+        private var fillPathDir: Fill? = null
 
         internal val paintedColor: Int get() = paint.color
 
@@ -416,26 +424,34 @@ internal class BubbleSliderFrame(
             if (slider.color != null) return drawColors(canvas, slider.color)
             val w = width.toFloat(); val h = height.toFloat(); val v = at / 100
             if (v <= 0f) return
+            if (fillRadius > 0f) {
+                val dir = fill
+                if (w != fillPathW || h != fillPathH || v != fillPathV || dir != fillPathDir) {
+                    fillPathW = w; fillPathH = h; fillPathV = v; fillPathDir = dir
+                    cardPath.rewind()
+                    cardPath.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)
+                    shiftedPath.rewind()
+                    when (dir) {
+                        Fill.LEFT -> shiftedPath.addRoundRect(snap(w * v) - w, 0f, snap(w * v), h, fillRadius, fillRadius, Path.Direction.CW)
+                        Fill.RIGHT -> shiftedPath.addRoundRect(snap(w - w * v), 0f, snap(w - w * v) + w, h, fillRadius, fillRadius, Path.Direction.CW)
+                        Fill.TOP -> shiftedPath.addRoundRect(0f, snap(h * v) - h, w, snap(h * v), fillRadius, fillRadius, Path.Direction.CW)
+                        Fill.BOTTOM -> shiftedPath.addRoundRect(0f, snap(h - h * v), w, snap(h - h * v) + h, fillRadius, fillRadius, Path.Direction.CW)
+                    }
+                    fillPath.rewind()
+                    fillPath.op(cardPath, shiftedPath, Path.Op.INTERSECT)
+                }
+                canvas.drawPath(fillPath, paint)
+                return
+            }
             // Cut to the card's round ends itself: an outline clips it only on the screen's own surface.
             canvas.save()
-            if (fillRadius > 0f) {
-                // The parent container clips to its outer corners via clipToOutline on hardware surfaces; draw the
-                // shifted fill with its own corner radius directly without a software clipPath.
-                when (fill) {
-                    Fill.LEFT -> canvas.drawRoundRect(snap(w * v) - w, 0f, snap(w * v), h, fillRadius, fillRadius, paint)
-                    Fill.RIGHT -> canvas.drawRoundRect(snap(w - w * v), 0f, snap(w - w * v) + w, h, fillRadius, fillRadius, paint)
-                    Fill.TOP -> canvas.drawRoundRect(0f, snap(h * v) - h, w, snap(h * v), fillRadius, fillRadius, paint)
-                    Fill.BOTTOM -> canvas.drawRoundRect(0f, snap(h - h * v), w, snap(h - h * v) + h, fillRadius, fillRadius, paint)
-                }
-            } else {
-                when (fill) {
-                    Fill.LEFT -> canvas.clipRect(0f, 0f, snap(w * v), h)
-                    Fill.RIGHT -> canvas.clipRect(snap(w - w * v), 0f, w, h)
-                    Fill.TOP -> canvas.clipRect(0f, 0f, w, snap(h * v))
-                    Fill.BOTTOM -> canvas.clipRect(0f, snap(h - h * v), w, h)
-                }
-                canvas.drawRoundRect(0f, 0f, w, h, radius, radius, paint)
+            when (fill) {
+                Fill.LEFT -> canvas.clipRect(0f, 0f, snap(w * v), h)
+                Fill.RIGHT -> canvas.clipRect(snap(w - w * v), 0f, w, h)
+                Fill.TOP -> canvas.clipRect(0f, 0f, w, snap(h * v))
+                Fill.BOTTOM -> canvas.clipRect(0f, snap(h - h * v), w, h)
             }
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, paint)
             canvas.restore()
         }
 

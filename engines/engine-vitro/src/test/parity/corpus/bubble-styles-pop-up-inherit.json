@@ -22,13 +22,26 @@
     "hash": "#kitchen",
     "name": "Kitchen",
     "icon": "mdi:fridge",
-    "styles": ".bubble-pop-up { --bubble-accent-color: #d32f2f; --bubble-main-background-color: #1c2833; --bubble-pop-up-gap: 24px } .bubble-pop-up-background { background: #101820 }",
+    "styles": ".bubble-pop-up { --bubble-accent-color: #d32f2f; --bubble-light-color: #d32f2f; --bubble-main-background-color: #1c2833; --bubble-pop-up-gap: 24px } .bubble-pop-up-background { background: #101820 }",
     "cards": [
      {
       "type": "custom:bubble-card",
       "card_type": "button",
       "entity": "switch.fan",
-      "name": "Native inner Bubble"
+      "name": "Native inner Bubble",
+      "sub_button": [
+       {
+        "entity": "switch.fan",
+        "show_background": true,
+        "state_background": true
+       }
+      ]
+     },
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "light.rgb_lamp",
+      "name": "Lit RGB light"
      },
      {
       "type": "vertical-stack",
@@ -67,6 +80,23 @@
       "brightness"
      ],
      "supported_features": 40
+    }
+   },
+   "light.rgb_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "RGB lamp",
+     "brightness": 220,
+     "color_mode": "rgb",
+     "rgb_color": [
+      0,
+      200,
+      255
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ]
     }
    },
    "switch.fan": {

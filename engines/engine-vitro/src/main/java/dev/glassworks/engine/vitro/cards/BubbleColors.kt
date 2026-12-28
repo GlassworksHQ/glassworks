@@ -23,23 +23,37 @@ import org.json.JSONObject
  * Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. [own]: the `--bubble-*`
  * the card's `styles` set on itself ([BubbleLook.vars]).
  */
-internal class BubbleColors(
-    private val ctx: VitroCardContext, own: Map<String, String> = emptyMap(),
+internal class BubbleColors private constructor(
+    private val ctx: VitroCardContext,
+    private val vars: Map<String, String>,
     /** The card type in its stylesheet's own names (`--bubble-button-border-radius`). */
-    private val type: String = "button",
-    /** A pop-up's header button reads `--bubble-pop-up-main-background-color` (`cards/pop-up/styles.css:856`), not `--bubble-main-background-color`. */
-    private val popUpHeader: Boolean = false,
-) {
+    private val type: String,
     /**
-     * The same without the card's own: Bubble's scripts read a color to compare or mix with from the page's `<body>`
-     * (`resolveCssVariable`, tools/utils.js), where its stylesheets read it on the card.
+     * A pop-up's header button reads `--bubble-pop-up-main-background-color` (`cards/pop-up/styles.css:856`), not
+     * `--bubble-main-background-color`: `_createOrReusePopUpContainer` (`cards/pop-up/create.js:145`) moves the
+     * pop-up stylesheet into `.bubble-pop-up-container` after `.bubble-header-container`, so in DOM tree order
+     * `.bubble-button-card-container` beats `base-card/styles.css:76` `.bubble-container`.
      */
-    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type, popUpHeader = popUpHeader)
+    private val popUpHeader: Boolean,
+    pageOnly: Boolean,
+) {
+    constructor(
+        ctx: VitroCardContext,
+        own: Map<String, String> = emptyMap(),
+        type: String = "button",
+        popUpHeader: Boolean = false,
+    ) : this(ctx, ctx.styleVars(own), type, popUpHeader, pageOnly = own.isEmpty() && ctx.cardVars.isEmpty())
+
+    /**
+     * Page-level (`<body>`) variables alone: Bubble's scripts read a color to compare or mix with from the page's
+     * `<body>` (`resolveCssVariable`, tools/utils.js), never seeing the card's own or an enclosing pop-up's variables,
+     * where its stylesheets read them on the card.
+     */
+    private val page: BubbleColors = if (pageOnly) this else BubbleColors(ctx, ctx.theme.vars, type, popUpHeader, pageOnly = true)
 
     /** The card type's own variable for [part]. */
     private fun mine(part: String): String = "bubble-" + type + "-" + part
 
-    private val vars = ctx.styleVars(own)
     private fun v(name: String): String? = vars[name]?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
