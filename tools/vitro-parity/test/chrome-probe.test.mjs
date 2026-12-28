@@ -259,7 +259,7 @@ test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or bac
   const backBtn = new El('ha-icon-button-arrow-prev', { shadow: [backIcon], rect: backIcon._rect });
   const barEl = new El('header', { classes: ['top-app-bar'], children: [backBtn], rect: { x: 0, y: 0, width, height: 56 } });
   const card = new El('hui-card', { rect: { x: 16, y: 72, width: 320, height: 80 } });
-  const huiView = new El('hui-view', { shadow: [card], rect: { x: 0, y: 56, width, height: height - 56 } });
+  const huiView = new El('hui-view', { children: [card], rect: { x: 0, y: 56, width, height: height - 56 } });
   const topBar = new El('ha-top-app-bar-fixed', { shadow: [barEl], children: [huiView] });
   const lightPanel = new El('ha-panel-light', { shadow: [topBar] });
   const sidebar = new El('ha-sidebar', { rect: { x: -256, y: 0, width: 256, height }, props: { narrow: true, alwaysExpand: false } });

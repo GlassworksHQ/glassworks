@@ -2961,7 +2961,7 @@ export function chromeState(opts) {
     }
     return false;
   };
-  const viewRoot = hui ? hui.shadowRoot : (find(document, 'hui-view')?.shadowRoot || null);
+  const viewRoot = hui ? hui.shadowRoot : find(document, 'hui-view');
   if (!hasShownCard(viewRoot)) pending++;
 
   const wantDock = opts.chrome.sidebar || 'always_hidden';
