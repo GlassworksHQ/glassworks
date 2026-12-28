@@ -269,14 +269,10 @@ class HaDashboardClient(
         displayIds = { entities.displayIds() },
     )
 
-    /**
-     * The entity states ([HaEntitySync]): which entities the page follows, their `subscribe_entities`, and the
-     * snapshots and diffs written to [store]. A first snapshot loads its entities' display data
-     * ([HaBootstrapMetadata.loadDisplayFor]).
-     */
     /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
     @Volatile internal var onEntitySnapshotsSettled: (() -> Unit)? = null
 
+    /** The entity states ([HaEntitySync]): followed ids, `subscribe_entities`, and snapshots written to [store]. */
     private val entities: HaEntitySync = HaEntitySync(
         store = store,
         transport = transport,
@@ -406,13 +402,9 @@ class HaDashboardClient(
     fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
 
-    /** True when the client's current entity scope already covers [id]. */
+    /** Current entity-scope checks and pending-snapshot status ([HaEntitySync]). */
     internal fun coversEntity(id: String): Boolean = entities.coversEntity(id)
-
-    /** True when the client's current entity scope already covers any entity in [ids]. */
     internal fun coversAny(ids: Set<String>): Boolean = entities.coversAny(ids)
-
-    /** True while any live `subscribe_entities` part of the current scope still awaits its first snapshot. */
     internal fun hasPendingEntitySnapshots(): Boolean = entities.hasPendingSnapshots()
 
     /**

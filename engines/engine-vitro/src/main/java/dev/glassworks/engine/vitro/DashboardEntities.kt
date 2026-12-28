@@ -44,7 +44,8 @@ internal class DashboardEntities(
 ) {
     /** The selected view's own entities, and whether it follows every entity. */
     private var selectedRefs: Set<String> = emptySet()
-    private var selectedFollowsAll = false
+    internal var selectedFollowsAll = false
+        private set
 
     /**
      * Every entity the shown dashboard references, in all its views and subviews ([CardRouter.dashboardEntities]):
