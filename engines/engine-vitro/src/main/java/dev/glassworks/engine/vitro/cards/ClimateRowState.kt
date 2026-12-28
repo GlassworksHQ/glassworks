@@ -12,7 +12,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -54,7 +53,7 @@ internal object ClimateRowState {
         val current = line(ctx.secondaryInk)
         ctx.onColors(target) { target.setTextColor(ctx.cardInk) }
         ctx.onColors(current) { current.setTextColor(ctx.secondaryInk) }
-        val bold = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), 14f)
+        val bold = PageFont.of(ctx.pageWeight(PageWeight.BOLD))
         // `.unit { direction: ltr }`.
         fun unit(text: String) = if (pageRtl(target)) "\u2066$text\u2069" else text
         return EntityRowControls.Control(EventEndBox(ctx, target, current, wraps = false), update = { s ->
@@ -75,7 +74,7 @@ internal object ClimateRowState {
                 target.text = SpannableString(text).apply {
                     val start = if (ltr) 1 else 0
                     val end = lines?.state.orEmpty().length
-                    if (end > 0) setSpan(MdTypefaceSpan(bold), start, start + end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (end > 0) setSpan(MdTypefaceSpan(ctx, bold, target.textSize / ctx.dp), start, start + end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
             val now = lines?.now

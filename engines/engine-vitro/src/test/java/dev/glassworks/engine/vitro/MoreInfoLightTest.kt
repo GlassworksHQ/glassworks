@@ -171,6 +171,25 @@ class MoreInfoLightTest {
     }
 
     @Test
+    fun aLateFontKeepsAnUnfinishedColorEditOpen() {
+        val button = colorButton("rgb")
+        val sheet = generateSequence(button) { it.parent as? View }.filterIsInstance<MoreInfoSheet>().single()
+        button.performClick()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        val field = all(dialog.window!!.decorView).filterIsInstance<EditText>().single()
+        field.setText("#00")
+        sheet.rebuildForFonts()
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(dialog.isShowing)
+        assertEquals("#00", field.text.toString())
+        assertTrue(services.isEmpty())
+        field.append("00FF")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""light.turn_on {"entity_id":"$ID","rgb_color":[0,0,255]}"""), services)
+    }
+
+    @Test
     fun theNativeColorInputCancelsCleanlyAndAnRgbLightReceivesRgb() {
         val button = colorButton("rgb")
         button.performClick()

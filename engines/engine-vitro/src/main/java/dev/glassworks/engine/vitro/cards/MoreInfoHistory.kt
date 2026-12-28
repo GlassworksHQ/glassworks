@@ -21,11 +21,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.PageParagraph
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.PausableTimer
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -570,7 +568,7 @@ internal fun moreInfoShowMoreLink(ctx: VitroCardContext, open: () -> Unit): Text
     GeckoUnderlineText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
         setTextColor(ctx.theme.primaryColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         transformationMethod = PageParagraph
         underlineAll = true

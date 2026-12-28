@@ -26,8 +26,13 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Inter
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -165,6 +170,24 @@ class TodoRowGeometryTest {
         assertEquals(30f, (top(row.summary) - top(row)).toFloat(), 1f)
         assertEquals(30f, (top(row) + row.height - top(due) - due.height).toFloat(), 1f)
         assertEquals(68.46f * scale, (top(row) - 13).toFloat(), 1f)
+    }
+
+    @Test fun opticalSizesFollowTheRenderedSummaryDateAndSectionTitle() {
+        val family = VitroFonts.family
+        val load = Inter.load
+        try {
+            Inter.load = { File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes() }
+            VitroFonts.family = "Inter"
+            val list = card(true, scale = 1.5f)
+            val row = descendants(list).filterIsInstance<TodoItemRow>().first()
+            val title = descendants(list).filterIsInstance<TodoHeaderRow>().first().getChildAt(0) as TextView
+            assertSame(Inter.typeface(activity, Inter.REGULAR, 21f), row.summary.typeface)
+            assertSame(Inter.typeface(activity, Inter.REGULAR, 18f), requireNotNull(row.due).typeface)
+            assertSame(Inter.typeface(activity, Inter.MEDIUM, 21f), title.typeface)
+        } finally {
+            VitroFonts.family = family
+            Inter.load = load
+        }
     }
 
     @Test fun oneAndAHalfSizeDatesIncreaseTheRowPitch() = assertScaledRows(1.5f)
