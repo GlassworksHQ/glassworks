@@ -7,16 +7,24 @@ package dev.glassworks.assist
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** #691: the timers hear one "voice is on screen" from both Assist looks, true while either shows. */
+/** VoiceShowing forwards Assist visibility changes and invokes [VoiceShowing.onReveal] once per run reveal. */
 class VoiceShowingTest {
-    @Test fun aSwitchOfLookMidRunKeepsItShowing() {
+    @Test fun reportsChangesAndRevealsOncePerRun() {
         val heard = ArrayList<Boolean>()
-        val s = VoiceShowing { heard += it }
-        s.glow(true)
-        s.orb(true) // the look changed mid-run: the orb comes
-        s.glow(false) // and the glow goes
-        assertEquals(listOf(true, true, true), heard)
-        s.orb(false)
-        assertEquals(false, heard.last())
+        var reveals = 0
+        val s = VoiceShowing(onReveal = { reveals++ }) { heard += it }
+        s.showing(true)
+        s.showing(true) // duplicate true within the same run does not re-trigger onReveal
+        assertEquals(listOf(true), heard)
+        assertEquals(1, reveals)
+
+        s.showing(false)
+        s.showing(false)
+        assertEquals(listOf(true, false), heard)
+        assertEquals(1, reveals)
+
+        s.showing(true)
+        assertEquals(listOf(true, false, true), heard)
+        assertEquals(2, reveals)
     }
 }

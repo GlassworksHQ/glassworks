@@ -99,7 +99,7 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }

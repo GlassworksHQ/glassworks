@@ -17,6 +17,7 @@ import org.robolectric.util.ReflectionHelpers
  */
 class CountedWindow(activity: Activity) : FrameLayout(activity) {
     var frames = 0
+    val invalidated = LinkedHashSet<View>()
     private var waiting = false
     private val canvas = Canvas(Bitmap.createBitmap(1_000, 1_000, Bitmap.Config.ARGB_8888))
 
@@ -26,8 +27,20 @@ class CountedWindow(activity: Activity) : FrameLayout(activity) {
         ReflectionHelpers.setField(window, "mWindowVisibility", View.VISIBLE)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun invalidateChildInParent(location: IntArray?, dirty: android.graphics.Rect?): android.view.ViewParent? {
+        scheduleDraw()
+        @Suppress("DEPRECATION")
+        return super.invalidateChildInParent(location, dirty)
+    }
+
     override fun onDescendantInvalidated(child: View, target: View) {
         super.onDescendantInvalidated(child, target)
+        invalidated += target
+        scheduleDraw()
+    }
+
+    private fun scheduleDraw() {
         if (waiting) return
         waiting = true
         postDelayed({ waiting = false; frames++; draw(canvas) }, 16)
