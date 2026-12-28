@@ -15,11 +15,13 @@ import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.pocket.HomeAddress
 import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeProof
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.pocket.Where
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
@@ -45,6 +47,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * Glassworks Pocket's homes and their tokens: each goes to the Home Assistant that issued it, and what one home still had
@@ -107,6 +110,7 @@ class HomesSignInTest {
     private val homes get() = prefs.homes!!
     private val dashboards = HaAuth.dashboardClient
     private val http = HaAuth.http
+    private val posts = CopyOnWriteArrayList<String>()
 
     /** [x] behind a certificate: what goes to it over https reaches the same server. */
     private val secure = "https://x.example"
@@ -142,7 +146,10 @@ class HomesSignInTest {
         val plain = UrlConnectionPoster()
         HaAuth.http = object : HttpPoster {
             private fun at(url: String) = url.replace(secure, x.base).replace(stranger, y.base)
-            override fun postForm(url: String, body: String) = plain.postForm(at(url), body)
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                posts += url
+                return plain.postForm(at(url), body)
+            }
             override fun get(url: String, maxBytes: Int) = plain.get(at(url), maxBytes)
         }
         Dashboards.clear()
@@ -1013,6 +1020,42 @@ class HomesSignInTest {
         }
     }
 
+    @Test fun savingALocalAddressDoesNotConfirmTheWifiThatRelayedItsLink() {
+        val (a, _) = two(secured("one"))
+        homes.change(a) { it.copy(networks = listOf("home")) }
+        y.relays = x
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
+        homes.change(a) { it.copy(other = HomeAddress(y.base, "manual", checked = true)) }
+        HaAuth.addressKept(a, y.base)
+        assertTrue(homes.get(a)!!.byLink)
+        assertEquals(y.base, (look() as HomeReach.Way.At).url)
+        // Editing the same local address from the page that's now open cannot clear that restriction.
+        assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
+        HaAuth.addressKept(a, y.base)
+        val h = homes.get(a)!!
+        assertTrue(h.byLink)
+        assertFalse(HomeReach.mayBeHome(app, homes, h))
+        assertTrue(HomeReach.silent(app, homes, h))
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertTrue("can confirm if the outside address also fails", HomeReach.mayBeHome(app, homes, h))
+        assertTrue(HaAuth.imHome(net))
+        assertFalse(homes.get(a)!!.byLink)
+        assertFalse(HomeReach.mayBeHome(app, homes, homes.get(a)!!))
+        y.gotNoSignIn()
+    }
+
+    @Test fun savingAnAddressChecksTheWholeNetworkIncludingTheVpnRoutes() {
+        val (a, _) = two()
+        token()
+        homes.change(a) { it.copy(sure = null) }
+        net = home.copy(vpn = true, routes = listOf(HomeNetwork.Route("192.0.2.0", 24)))
+        assertEquals(HaAuth.Checked.Same(x.base), check(a, x.base))
+        net = net.copy(routes = emptyList())
+        HaAuth.addressKept(a, x.base)
+        assertNull(homes.get(a)!!.sure)
+    }
+
     /** Anyone can answer "200, welcome" to every request, and send someone on to where the link is taken. */
     @Test fun aStrangerThatTakesEverythingIsNotTheHomes() {
         val (a, _) = two()
@@ -1198,8 +1241,92 @@ class HomesSignInTest {
         val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
         homes.change(a) { it.copy(other = HomeAddress(secure, source, checked = true)) }
         assertTrue(HaAuth.openHome(a))
-        homes.change(a) { it.copy(sure = home.which) }
+        homes.change(a) { it.copy(sure = home.which, networks = listOf("home")) }
         return a
+    }
+
+    @Test fun localDashboardRefreshAndSignOutUseTheVerifiedHttpsAddress() {
+        val a = twoWays()
+        homes.change(a) { it.copy(networks = emptyList()) }
+        assertEquals(x.base, (look() as HomeReach.Way.At).url)
+        val fresh = ask().get() as HaAuth.Access.Ok
+        assertEquals(x.base, fresh.base)
+        assertEquals("x for x-one", fresh.accessToken)
+        assertTrue(fresh.connection != null)
+        assertTrue(HaAuth.stillFor(fresh, x.base))
+        assertFalse(HaAuth.stillFor(fresh, secure))
+        val cached = ask().get() as HaAuth.Access.Ok
+        assertEquals(fresh.base, cached.base)
+        assertTrue(cached.connection != null)
+        assertEquals("no local knowledge from a remote refresh", emptyList<String>(), homes.get(a)!!.networks)
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        assertEquals(listOf("$secure/auth/token"), posts.toList())
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        x.await { it.startsWith("/auth/revoke") }
+        assertEquals(listOf("$secure/auth/token", "$secure/auth/revoke"), posts.toList())
+    }
+
+    @Test fun anAnnouncedHomeKeepsItsLongLivedSignInOffTheLookalikeWifi() {
+        val (first, second) = two(secured("one"), secured("two"))
+        homes.change(second) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
+        y.relays = x
+        val next = requireNotNull(HomeNear.here(homes.signedIn, homes.get(first), net, setOf(second)))
+        assertTrue(next.open)
+        assertEquals(second, next.home.id)
+        assertTrue(HaAuth.openHome(second))
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        HaAuth.lookAround()
+        until("the signed link answered") { homes.get(second)!!.byLink }
+        assertEquals(y.base, (look() as HomeReach.Way.At).url)
+        val access = ask(force = true).get() as HaAuth.Access.Ok
+        assertEquals("x for x-two", access.accessToken)
+        assertEquals(y.base, access.base)
+        assertTrue(HaAuth.openHome(first))
+        assertTrue(HaAuth.removeHome(second))
+        x.await { it.startsWith("/auth/revoke") && "x-two" in it }
+        assertEquals(listOf("$secure/auth/token", "$secure/auth/token", "$secure/auth/revoke"), posts.toList())
+        y.gotNoSignIn()
+    }
+
+    @Test fun aRefusalFromThePreferredAddressNeverTriesHttpOrEndsTheLocalSignIn() {
+        val a = twoWays()
+        look()
+        x.ended += "x-one"
+        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask().get())
+        assertEquals(listOf("$secure/auth/token"), posts.toList())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        assertTrue("the recovery question stays available", HaAuth.homeRefused)
+        assertTrue(homes.get(a)!!.other!!.checked)
+        HaAuth.onNetworkChanged()
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
+    }
+
+    @Test fun aDeniedHttpsRefreshKeepsRetriesAndSignOutOnHttps() {
+        val a = twoWays()
+        assertEquals(x.base, (look() as HomeReach.Way.At).url)
+        for (denial in listOf(403 to "access_denied", 400 to "invalid_request", 401 to "unauthorized")) {
+            posts.clear()
+            x.refusal = denial
+            assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+            x.refusal = null
+            val retry = ask(force = true).get()
+            assertEquals("wait before trying again", listOf("$secure/auth/token"), posts.toList())
+            assertTrue(retry is HaAuth.Access.Failed)
+            assertTrue(homes.get(a)!!.other!!.checked)
+            assertTrue(HaAuth.retryNow())
+            assertEquals(x.base, (ask(force = true).get() as HaAuth.Access.Ok).base)
+            assertEquals(listOf("$secure/auth/token", "$secure/auth/token"), posts.toList())
+        }
+        x.refusal = 403 to "access_denied"
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        x.await { it.startsWith("/auth/revoke") }
+        assertEquals("$secure/auth/revoke", posts.last())
     }
 
     /** As the app does when it comes to the front. */
@@ -1271,7 +1398,7 @@ class HomesSignInTest {
         HaAuth.dashboardClient = { base, _ -> sent += "dashboards $base"; null }
         HaAuth.homeFactsClient = { base, _ -> sent += "facts $base"; null }
         val proof = HaAuth.homeProofClient
-        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; proof(base, token) }
+        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; requireNotNull(proof)(base, token) }
         fun gone() { net = away; look(); assertEquals(secure, prefs.haBase) }
         look()
         x.slow = "x-one"
@@ -1304,7 +1431,9 @@ class HomesSignInTest {
     }
 
     /** Who someone is, and whether the home has a Thread network: asked at home, and the phone is elsewhere once the token is there and before the question goes out. */
+    @Config(shadows = [LoopbackNetwork::class])
     @Test fun whatSetupAsksGoesOutOnlyWhereItsTokenMay() {
+        net = home.copy(active = ShadowNetwork.newInstance(7))
         two()
         token()
         val threads = setOf("ha-greeting", "ha-thread-known")
@@ -1317,12 +1446,51 @@ class HomesSignInTest {
             return x.asked.count { it.startsWith("/api/websocket") }
         }
         assertEquals("at home both go out: ${x.asked}", 2, askBoth())
-        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else home }
+        assertEquals(2, shadowOf(net.active!!).boundSocketCount())
+        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else net }
         assertEquals("and here neither does: ${x.asked}", 0, askBoth())
     }
 
+    @Test fun aLoginThatStartedOnAnotherNetworkCannotTradeItsCodeEvenOverHttps() {
+        val a = homes.add(secure, "manual")!!.id
+        assertTrue(HaAuth.openHome(a))
+        val host = Around()
+        val page = PageAuth(prefs, host).apply { pageOpened() }
+        val login = page.loginPage()!!
+        val state = OAuth.parseQuery(java.net.URI(login).rawQuery).getValue("state")
+        net = away
+        assertEquals("about:blank", page.redirect("$secure/glassworks/callback?code=made-up&state=${OAuth.enc(state)}"))
+        until("the new login page") { "failed" in host.said }
+        assertTrue(posts.isEmpty())
+        assertNull(homes.signIn(a))
+    }
+
+    @Test fun retryingAHttpsLoginAtANewAddressUsesTheNewPagesNetwork() {
+        val (a, _) = two()
+        val host = Around()
+        val page = PageAuth(prefs, host).apply { pageOpened() }
+        fun back(login: String) {
+            val state = OAuth.parseQuery(java.net.URI(login).rawQuery).getValue("state")
+            assertEquals("about:blank", page.redirect("$secure/glassworks/callback?code=code&state=${OAuth.enc(state)}"))
+        }
+        val first = page.loginPageAt(secure, Where.AWAY, plain = false)
+        net = away
+        back(first)
+        until("a fresh page on the new network") { host.retry != null }
+        assertTrue(posts.isEmpty())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        back(requireNotNull(host.retry))
+        until("the retry signed in") { homes.signIn(a)?.haBase == secure }
+        finished("panel-signin")
+        assertEquals("x-new", homes.signIn(a)!!.refreshToken)
+    }
+
     /** The login page sent someone back at home, and the phone was on another network before the code went out. */
+    @Config(shadows = [LoopbackNetwork::class])
     @Test fun aCodeIsTradedOnlyOnTheNetworkItCameBackOn() {
+        val approved = home.copy(active = ShadowNetwork.newInstance(7))
+        net = approved
+        HaAuth.http = UrlConnectionPoster()
         val a = homes.add(x.base, "manual")!!.id
         assertTrue(HaAuth.openHome(a))
         val posted = LinkedBlockingQueue<() -> Unit>()
@@ -1332,7 +1500,10 @@ class HomesSignInTest {
             override val alive = true
             override fun stopWaiting(reason: String) {}
             override fun signInFinishing(url: String) {}
-            override fun signInFailed(loginPage: String?) { failed.countDown() }
+            override fun signInFailed(loginPage: String?) {
+                assertNull("no automatic reload of the old http login page on the new Wi-Fi", loginPage)
+                failed.countDown()
+            }
         })
         page.pageOpened()
         fun back() = page.redirect("${x.base}/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(java.net.URI(page.loginPage()!!).rawQuery).getValue("state"))}")
@@ -1343,11 +1514,22 @@ class HomesSignInTest {
         assertTrue(failed.await(10, TimeUnit.SECONDS))
         assertFalse("${x.asked}", x.asked.any { "code=" in it })
         assertNull(homes.signIn(a))
-        net = home
+        val bindings = shadowOf(approved.active!!)
+        assertEquals(0, bindings.boundSocketCount())
+        net = approved
+        // Once the code exchange succeeds, loading the dashboard can bind a second socket.
+        x.slow = "/auth/token"
         back()
         posted.poll(10, TimeUnit.SECONDS)!!()
+        try {
+            assertTrue("code reached the server", x.waiting.await(10, TimeUnit.SECONDS))
+            assertEquals(1, bindings.boundSocketCount())
+        } finally {
+            x.go.countDown()
+        }
         until("signed in") { homes.signIn(a) != null }
         finished("panel-signin")
+        assertEquals(1, x.asked.count { "code=" in it })
         assertEquals("and that's the home's network", listOf("home"), homes.get(a)!!.networks)
         assertEquals(home.which, homes.get(a)!!.sure)
     }
@@ -1771,7 +1953,8 @@ class HomesSignInTest {
         val said = CopyOnWriteArrayList<String>()
         override fun stopWaiting(reason: String) { said += reason }
         override fun signInFinishing(url: String) { said += "finishing" }
-        override fun signInFailed(loginPage: String?) { said += "failed" }
+        @Volatile var retry: String? = null
+        override fun signInFailed(loginPage: String?) { retry = loginPage; said += "failed" }
         override fun state() = JSONObject()
         override fun config() = JSONObject()
         override val keepsPageStorage = true

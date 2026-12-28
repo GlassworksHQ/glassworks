@@ -61,6 +61,15 @@ class UplightTest {
         assertTrue("warm: more red than blue", dune[0] > dune[2])
     }
 
+    @Test fun neutralOverlayLampUsesSofterGainAndNeutralWhite() {
+        assertEquals(0xffd8dce4.toInt(), LampLight.NEUTRAL.a)
+        assertEquals(0xff949aa6.toInt(), LampLight.NEUTRAL.b)
+        assertEquals(0.72f, LampLight.NEUTRAL.gain, 0.001f)
+        val full = FloatArray(4).also { UplightMath(LampLight.NEUTRAL.copy(gain = 1f)).colorAt(w / 2, h * 3 / 4, w, h, it) }
+        val soft = FloatArray(4).also { UplightMath(LampLight.NEUTRAL).colorAt(w / 2, h * 3 / 4, w, h, it) }
+        assertTrue("softer gain lowers alpha: ${soft[3]} < ${full[3]}", soft[3] < full[3] && soft[3] > 0.1f)
+    }
+
     @Test fun everyThemeGlowsOnNight() {
         val night = Themes.GLASSWORKS.dark.ground
         val dark = Themes.ha(Themes.Palette(0xff101030.toInt(), 0xff000000.toInt(), 0xffffffff.toInt()))

@@ -104,5 +104,20 @@ class CustomThemeTest {
         assertEquals(dark.dark, Themes.decodePalette(Themes.encode(dark.dark)))
         assertEquals(null, Themes.decodePalette("#123456,#abcdef"))
     }
+
+    @Test fun neutralHaPalettesBeforeColorsArriveAreGrayNotSkyAndViolet() {
+        val dark = Themes.pick(Themes.HA_PICK, ha = Themes.haNeutral(dark = true))
+        val light = Themes.pick(Themes.HA_PICK, ha = Themes.haNeutral(dark = false))
+        assertEquals(Themes.HA_PICK, dark.id)
+        assertEquals(Themes.HA_PICK, light.id)
+        assertTrue(dark.dark)
+        assertFalse(light.dark)
+        assertEquals(0xff101012.toInt(), dark.palette.ground)
+        assertEquals(0xfffafafa.toInt(), light.palette.ground)
+        assertTrue(Themes.contrast(dark.palette.ink, dark.palette.ground) >= 4.5)
+        assertTrue(Themes.contrast(light.palette.ink, light.palette.ground) >= 4.5)
+        assertTrue(Themes.contrast(dark.palette.readable(dark.palette.a), dark.palette.ground) >= 3.0)
+        assertTrue(Themes.contrast(light.palette.readable(light.palette.a), light.palette.ground) >= 3.0)
+    }
 }
 
