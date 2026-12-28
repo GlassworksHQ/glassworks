@@ -121,7 +121,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private lateinit var threadJoinOverlay: dev.glassworks.setup.ThreadJoinOverlay
     private var setupOverlay: SetupOverlay? = null
     private val setupShowing get() = setupOverlay?.isShowing == true
-    private lateinit var belowSetup: View
     private var signingInToSetup = false
     private lateinit var wifiStatus: ImprovWifiStatus
     private var extensionLayer: PanelExtensions.Layer? = null
@@ -657,7 +656,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 hideSettings()
             }, page = shardPage)
-            belowSetup = getChildAt(childCount - 1)
             setupOverlay?.let { addView(it, android.widget.FrameLayout.LayoutParams(-1, -1)) }
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
             overlays.filterNot { it.aboveMenus }.forEach(::addOverlayAtStart)
@@ -967,8 +965,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** When this activity was made: the app's start where Android 6 can't say it (#198). */
     private val createdAt = SystemClock.elapsedRealtime()
 
-    /** Only the welcome, a handoff or a real setup screen needs the views. Keep the same slot
-     * over the extension layer, even when Settings or a pane has attached in the meantime. */
+    /** The setup screen, built when the welcome, a handoff or a real step first needs it. */
     private fun setup(warmLamp: SetupLamp? = null): SetupOverlay = setupOverlay ?:
         SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this), warmLamp).apply {
             onApprovalStep = { SetupSignals.screen(setupWindow, it) }
@@ -1001,9 +998,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             justSignedIn = signingInToSetup
         }.also { screen ->
             setupOverlay = screen
-            if (::belowSetup.isInitialized) {
+            if (::root.isInitialized) {
                 screen.screenChanged(glassworks.screen.screenOn)
-                root.addView(screen, root.indexOfChild(belowSetup) + 1, android.widget.FrameLayout.LayoutParams(-1, -1))
+                root.addView(screen, android.widget.FrameLayout.LayoutParams(-1, -1)) // it comes to the front each time it shows
             }
         }
 

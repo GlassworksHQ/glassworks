@@ -1,8 +1,10 @@
 package dev.glassworks.engine.gecko
 
+import android.content.Intent
 import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -106,6 +108,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         if (setup == null || !setup.isShowing) return out
         val root = setup.parent as View
         assertEquals("it fills the panel", Rect(0, 0, root.width, root.height), Rect(setup.left, setup.top, setup.right, setup.bottom))
+        out += "awake ${SetupOverlay::class.java.getDeclaredField("screenOn").apply { isAccessible = true }.get(setup)}"
         assertTrue("laid out: root ${root.width}x${root.height}, window ${activity.window.decorView.width}x${activity.window.decorView.height}, ${why()}", setup.width > 0 && setup.height > 0)
         for (v in views(setup).filter { it.isShown }) {
             val at = IntArray(2).also(v::getLocationInWindow)
@@ -193,6 +196,38 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         advance(10_000)
         assertFalse("signed in: the dashboard: ${why()}", up)
         look()
+    }
+
+    /** Home Assistant no longer has this panel, and the sign-in is what brings the next step up: with "Hi", as on a screen that was up. */
+    @Test fun signingInIsWhatBringsItUp() = bothWays { look ->
+        drawn()
+        advance(130_000) // past the time Home Assistant has to say hello
+        assertFalse("nothing to ask: ${why()}", up)
+        KioskPrefs(app).haSeen = false
+        signedIn(true)
+        assertTrue("the sign-in brought it up: ${why()}", up)
+        look()
+        advance(300)
+        look()
+        advance(10_000)
+        look()
+    }
+
+    @Test fun signedOutInTheDark() = bothWays { look ->
+        dashboard()
+        dark(true)
+        signedIn(false)
+        advance(3_000)
+        look()
+        dark(false)
+        advance(3_000)
+        look()
+    }
+
+    private fun GeckoPinHarness.dark(on: Boolean) {
+        shadowOf(app.getSystemService(PowerManager::class.java)).turnScreenOn(!on)
+        app.sendBroadcast(Intent(if (on) Intent.ACTION_SCREEN_OFF else Intent.ACTION_SCREEN_ON))
+        idle()
     }
 
     @Test fun signingOut() = bothWays { look ->
