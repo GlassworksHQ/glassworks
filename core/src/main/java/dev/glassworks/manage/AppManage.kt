@@ -312,7 +312,7 @@ open class AppManage(
                     manageText("manage.about.source") to "github.com/GlassworksHQ/glassworks",
                 ),
                 legacy = runtime.engine.lockedDown,
-                theme = prefs.overlayPick.theme,
+                theme = prefs.ownTheme,
                 aspect = if (dm.heightPixels > 0) dm.widthPixels / dm.heightPixels.toFloat() else PanelStatus.WIDE,
                 gitCommit = buildCommit.ifEmpty { runtime.build.testBuild },
                 display = display,

@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import android.os.Handler
 import android.view.View
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.ui.onScreenAfterPopUpSlide
+import dev.glassworks.engine.vitro.ui.openingPopUp
 import kotlin.math.max
 
 /**
@@ -32,15 +34,22 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
     }
 
     /** The card is [away] px off screen, 0 for on it, where a screen is [screen] px. */
-    fun seen(away: Int, screen: Int) {
+    fun seen(away: Int, screen: Int, scrolled: Boolean = true) {
         if (away == this.away) return
         val closer = away < this.away
         this.away = away
-        if (resting && (away == 0 || closer && away <= screen && mayWake())) {
+        if (resting && (away == 0 || scrolled && closer && away <= screen && mayWake())) {
             resting = false
             changed()
         }
         restLater()
+    }
+
+    /** Starts already resting (card off screen after first layout): wakes once scrolled into the wake band or on screen. */
+    fun startResting(away: Int, screen: Int) {
+        main.removeCallbacks(rest)
+        this.away = away.coerceAtLeast(1)
+        resting = true
     }
 
     /** The camera starts: out of sight already, maybe. */
@@ -66,6 +75,72 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
         const val SLOW_HLS_MS = 6_000L
 
         fun slow(kind: CameraStreamKind, firstPictureMs: Long) = firstPictureMs > if (kind == CameraStreamKind.HLS) SLOW_HLS_MS else SLOW_MS
+
+        /** Time from the player's surface to its first frame, excluding view-build time before the surface existed. */
+        fun sinceSurfaceMs(startedAt: Long, surfaceAt: Long, sinceStartMs: Long, nowMs: Long): Long =
+            if (surfaceAt >= 0L && startedAt >= 0L && surfaceAt > startedAt) minOf(sinceStartMs, (nowMs - surfaceAt).coerceAtLeast(0L)) else sinceStartMs
+
+        /** Shared first-layout / scroll visibility step for dashboard camera cards (`PictureCardView`, `PictureImageElement`). */
+        fun followView(
+            view: View,
+            feed: LiveCameraFeed,
+            stream: Boolean,
+            unavailable: Boolean,
+            windowVisible: Boolean,
+            visibleRect: android.graphics.Rect,
+            scrolled: Boolean,
+            earlyStarted: Boolean = false,
+            clearEarly: () -> Unit = {},
+            markEarly: () -> Unit = {},
+        ) {
+            if (!view.isAttachedToWindow || view.width == 0 || view.height == 0 || !view.isShown || !windowVisible) return
+            val screen = view.rootView.height
+            val opening = view.openingPopUp()
+            val on = if (opening != null) view.onScreenAfterPopUpSlide(opening, screen) else view.getGlobalVisibleRect(visibleRect)
+            val away = if (on) 0 else awayOf(view)
+            when {
+                !feed.isRunning -> if (!unavailable) {
+                    if (!stream || on) {
+                        if (stream && opening != null) markEarly()
+                        feed.start()
+                        feed.setActive(true)
+                    } else {
+                        feed.startOffScreen(away, screen)
+                    }
+                }
+                earlyStarted -> {
+                    if (opening == null) clearEarly()
+                    if (!on) feed.restImmediately(away, screen) else feed.seen(0, screen, scrolled)
+                }
+                feed.isHidden && !on -> feed.restImmediately(away, screen, onlyIfMayRest = true)
+                else -> feed.seen(away, screen, scrolled)
+            }
+        }
+
+        /** Shared shown/window visibility step for dashboard camera cards (`PictureCardView`, `PictureImageElement`). */
+        fun followShown(
+            view: View,
+            feed: LiveCameraFeed,
+            stream: Boolean,
+            unavailable: Boolean,
+            windowVisible: Boolean,
+            onSized: () -> Unit,
+        ) {
+            if (unavailable) return
+            if (view.isShown && windowVisible) {
+                if (!stream) {
+                    feed.start()
+                    feed.setActive(true)
+                } else if (view.width > 0 && view.height > 0) {
+                    onSized()
+                    if (feed.isRunning) feed.setActive(true)
+                } else if (feed.isRunning) {
+                    feed.setActive(true)
+                }
+            } else {
+                feed.setActive(false)
+            }
+        }
 
         /** How far [v], which is out of sight, is above or below its window, px: at least 1, as one scrolled away sideways is. */
         fun awayOf(v: View): Int {

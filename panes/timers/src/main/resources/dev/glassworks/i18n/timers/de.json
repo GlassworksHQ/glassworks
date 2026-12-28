@@ -8,7 +8,6 @@
   "timers.done.length": "{length}-Timer",
   "timers.done.lengths": "{lengths}-Timer",
   "timers.done.still_running": "Läuft noch",
-  "timers.done.tap_to_dismiss": "Zum Schließen irgendwo tippen",
   "timers.done.closes_by_itself": "Schließt sich nach einer Minute von selbst",
   "timers.running.paused": "{name} {time} pausiert",
   "timers.more": "+{count} weitere",
@@ -24,5 +23,6 @@
   "timers.unit.minutes": "{n} min",
   "timers.unit.seconds": "{n} s",
   "timers.list.separator": ", ",
-  "timers.running": "{name} {time}"
+  "timers.running": "{name} {time}",
+  "timers.done.stop": "Stopp"
 }
