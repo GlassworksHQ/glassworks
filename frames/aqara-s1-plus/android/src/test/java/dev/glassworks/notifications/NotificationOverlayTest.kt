@@ -645,10 +645,14 @@ class NotificationOverlayTest {
 
     @Test @Config(sdk = [23, 34])
     fun turningOffAnimationsFinishesEntryAndStopsThePulse() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
         layout()
         try {
-            assertTrue(stage.content.alpha < 1f)
+            pass(64)
+            assertTrue(stage.content.alpha > 0f && stage.content.alpha < 1f)
+            assertNull(announcement.contentDescription)
             animationScale(0f)
             pass(80)
             assertEquals(1f, stage.content.alpha, 0f)

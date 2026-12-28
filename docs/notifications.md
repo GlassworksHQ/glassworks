@@ -178,7 +178,7 @@ data:
 - **Full-screen or half-screen layout:** Without `size`, the view takes over the whole display. With `"size": "half"`, it appears as a side panel on landscape screens (like the Aqara S1 Plus) or a bottom sheet on portrait screens, laid over a dimmed snapshot of your dashboard. If the snapshot takes longer than 0.75 seconds to capture—or if the screen was asleep—the panel falls back smoothly to a dark backdrop until the screen wakes.
 - **Footer bar:** A slim bar at the bottom shows the view title, countdown timer, and an action button (*Next* if another view is queued, *Back now* on the last full-screen view, or *Close* on a half-screen view). Tapping outside a half-screen view, pressing Back, or letting the timeout expire also closes it.
 - **One view at a time:** An active view stays on screen while any newly arriving views wait in a queue (the footer shows *"Next in 0:24 · 1 more waiting"*). A replacement notification with a matching `tag` updates its queued entry in place, and waiting views continue counting down their timeouts so stale views do not pop up later. Tapping a button `uri` or an item from the notification list opens it immediately in front.
-- **Critical notifications:** A `critical` notification takes the whole screen. A small rose dot pulses beside the label, and the light at the bottom matches your dashboard. The dot stays still with reduced motion. If the alert includes a `url`, tap **Open the view** to see it full screen.
+- **Critical notifications:** A `critical` notification closes the notification list and takes the whole screen. You can reopen the list once the alert clears. A small rose dot pulses beside the label, and the light at the bottom matches your dashboard. The dot stays still with reduced motion. If the alert includes a `url`, tap **Open the view** to see it full screen.
 - **Non-touch displays (such as the lululemon Studio Mirror):** Because nobody can tap to dismiss an alert on a mirror, views without a `timeout` close automatically after 2 minutes, as do `high` or `critical` notifications that have neither a `timeout` nor a `tag`. Give an alert a `tag` if you want it to stay up until Home Assistant clears it. Cards and alerts there show no buttons and no close, since nobody could press them, and there is no *Show all* pill: a `normal` or `low` card disappears once it has been on screen for its usual 15 or 10 seconds.
 - **Do not disturb:** While Do not disturb is active, incoming views are held in the notification list instead of interrupting the screen, and can still be opened from there manually.
 
@@ -237,7 +237,7 @@ All notification tones are synthesized cleanly inside the app from sine waves ([
 
 High and critical notifications keep the screen awake for up to 10 minutes while unanswered, ensuring an alert does not leave a room lit all night. Playing a notification sound briefly pauses active music just like Assist voice runs do. The critical alert tone plays at full volume, even when the panel's volume is low or muted, and the volume goes back to where it was after each tone.
 
-Cards, badges, and the list use Home Assistant's colors unless you pick another **Theme** on the **Appearance** page, light or dark. So does the critical alert, which stays rose in every theme.
+Cards, badges, the list, and critical alerts use Home Assistant's colors unless you pick another **Theme** on the **Appearance** page, light or dark. The dot beside a critical alert stays rose in every theme.
 
 ## Do not disturb
 
