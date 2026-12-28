@@ -593,19 +593,20 @@ internal class RecorderHeading(private val ctx: VitroCardContext) : MirrorLinear
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        exactHeightPx = measuredHeight.toFloat()
         val titles = getChildAt(0) as? ViewGroup
-        val heading = (titles?.getChildAt(0) ?: getChildAt(0)) as TextView
+        val heading = (titles?.getChildAt(0) ?: getChildAt(0)) as? TextView ?: return
+        val link = getChildAt(1) as? TextView ?: return
         val note = titles?.getChildAt(1) as? TextView
         val titleSize = heading.textSize + if (note?.visibility == VISIBLE) note.textSize else 0f
-        val link = getChildAt(1) as TextView
         val line = maxOf(titleSize, link.textSize) * 1.6f
         // At a narrow width the heading or the link can wrap. Keep its measured height then.
-        exactHeightPx = if (kotlin.math.abs(line - measuredHeight) <= 1f) line else measuredHeight.toFloat()
+        if (kotlin.math.abs(line - measuredHeight) <= 1f) exactHeightPx = line
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val link = getChildAt(1) as TextView
+        val link = getChildAt(1) as? TextView ?: return
         val dp = ctx.dp
         link.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(exactHeightPx, dp), GeckoSnap.lineAu(link.paint, dp), link.paint, dp))
     }
