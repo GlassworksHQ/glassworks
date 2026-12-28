@@ -194,7 +194,7 @@ class SectionsReflowTest {
         assertEquals("$label must match full rebuild pixel-for-pixel ($first bbox=[$minX..$maxX,$minY..$maxY] maxCh=$maxCh)", 0, diffs)
     }
 
-    /** Captures exact (left, top, right, bottom) of every card in every section & sidebar relative to [frame], including below the viewport. */
+    /** Capture snapped bounds and unsnapped cell heights throughout the view, including below the viewport. */
     private fun allSectionCardBounds(frame: SectionsViewLayout): List<String> {
         fun relRect(v: View, root: View): Rect {
             var x = 0
@@ -220,7 +220,8 @@ class SectionsReflowTest {
             for (cIdx in 0 until secGrid.childCount) {
                 val child = secGrid.getChildAt(cIdx)
                 val cr = relRect(child, frame)
-                out += "sec[$sIdx].child[$cIdx](${child.javaClass.simpleName},${child.visibility}):${cr.left},${cr.top},${cr.right},${cr.bottom}"
+                val exact = (child.layoutParams as HaGridLayout.LayoutParams).exactHeightPx
+                out += "sec[$sIdx].child[$cIdx](${child.javaClass.simpleName},${child.visibility}):${cr.left},${cr.top},${cr.right},${cr.bottom} measured=${child.measuredHeight} exact=$exact"
             }
         }
         frame.footer?.let { f ->
@@ -274,8 +275,11 @@ class SectionsReflowTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun dockReflowMatchesFullRebuildForPixelsAndAllCardBoundsAcrossColumnCountsDensitiesAndRtl() {
+        val sections = richSections()
+        // A fractional slot exercises the exact cell height passed to the tile, even if its bounds round identically.
+        sections.getJSONObject(0).getJSONArray("cards").getJSONObject(0).getJSONObject("grid_options").put("rows", 1.3)
         val dash = sectionsDashboard(
-            richSections(),
+            sections,
             maxColumns = 4,
             sidebar = JSONObject().put("sections", JSONArray().put(section("Side", tile("sensor.temp", 12)))),
             footer = JSONObject().put("card", JSONObject().put("type", "markdown").put("content", "Footer")),
@@ -319,6 +323,9 @@ class SectionsReflowTest {
                         assertSame("$c $step must reuse section views", initialFirstSection, (frameNow.content as HaGridLayout).getChildAt(0))
                         assertEquals("$c $step columnCount", expectedCols, frameNow.columnCount)
 
+                        val firstTile = all(initialFirstSection).filterIsInstance<TileCardView>().first()
+                        val slot = firstTile.layoutParams as HaGridLayout.LayoutParams
+                        assertEquals("$c $step tile height for 1.3 rows", 75.2f * c.density, slot.exactHeightPx, 0.001f)
                         val actualBounds = allSectionCardBounds(frameNow)
                         val actualBmp = renderBitmap(owner)
                         lateinit var expectedBounds: List<String>
