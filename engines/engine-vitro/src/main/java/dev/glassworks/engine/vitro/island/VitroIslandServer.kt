@@ -538,22 +538,22 @@ class VitroIslandServer(
                         targetUrl = next
                         continue
                     }
-                    if (req.method == "GET" && code == 200 && IslandProxyStream.isMjpeg(conn.contentType)) {
+                    val headers = LinkedHashMap<String, String>()
+                    // Only a public asset at the final URL may be cached across sign-in changes.
+                    headers["Cache-Control"] = if (publicAsset(URL(targetUrl).path)) conn.getHeaderField("Cache-Control") ?: "no-cache" else "no-store"
+                    IslandProxyStream.copyRangeHeaders(conn, headers)
+                    if (code == 204 || code == 205) return@runCatching HttpResponse(code, headers, ByteArray(0))
+                    headers["Content-Type"] = conn.contentType ?: IslandProxyStream.guessMime(path)
+                    if (IslandProxyStream.shouldStream(req, code, conn, headers)) {
                         streamOwned = true
-                        return@runCatching streams.stream(conn, conn.contentType!!) {
+                        return@runCatching streams.stream(conn, code, headers) {
                             val (o, t, sn) = sessionId()
                             sameBase(o, base) && (firstSignIn == null || sn == firstSignIn) && (firstToken.isNullOrEmpty() || !t.isNullOrEmpty())
                         }
                     }
-                    val headers = LinkedHashMap<String, String>()
-                    headers["Cache-Control"] = if (publicAsset(URL(targetUrl).path)) conn.getHeaderField("Cache-Control") ?: "no-cache" else "no-store"
-                    IslandProxyStream.copyRangeHeaders(conn, headers)
-                    // `hass.callApi('DELETE', …)` and friends: 204/205 carry no body, and asking for one can throw.
-                    if (code == 204 || code == 205) return@runCatching HttpResponse(code, headers, ByteArray(0))
                     val stream = if (code in 200..399) conn.inputStream else conn.errorStream
                     val bytes = stream?.use { readCapped(it, MAX_PROXY_BODY, proxyBudget, held) }
                         ?: ByteArray(0)
-                    headers["Content-Type"] = conn.contentType ?: IslandProxyStream.guessMime(path)
                     // The body stays in memory until it's written: its share of the budget goes with it, released by
                     // the server once the write ends (or fails), not when this returns.
                     val permits = held[0]

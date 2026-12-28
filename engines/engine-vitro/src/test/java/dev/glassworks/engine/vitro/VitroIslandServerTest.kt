@@ -1762,6 +1762,11 @@ class VitroIslandServerTest {
             assertEquals("\"v1\"", seenHeaders.last()["if-range"])
             assertEquals("Bearer fake-tok", seenHeaders.last()["authorization"])
 
+            val full = get("$base${mediaServer.capPath}/api/media/clip.mp4", capability = false,
+                headers = mapOf("Range" to "bytes=1-", "If-Range" to "\"old\""))
+            assertEquals("a stale If-Range returns the whole file", 200, full.code)
+            assertEquals("0123456789", String(full.body, Charsets.US_ASCII))
+
             val c416 = (URL("$base${mediaServer.capPath}/api/media/clip.mp4").openConnection() as HttpURLConnection).apply {
                 setRequestProperty("Range", "bytes=99-120")
             }
@@ -1917,11 +1922,13 @@ class VitroIslandServerTest {
     @Test
     fun mjpegStreamCapsConcurrencyAndClosesUpstreamOnSignOutAndStop() {
         val activeUpstreams = java.util.concurrent.atomic.AtomicInteger(0)
-        val allClosedAfterSignOut = CountDownLatch(VitroIslandServer.MAX_STREAMS)
+        // The rejected ninth request also opens an upstream to see the content type. Wait for all nine.
+        val allClosedAfterSignOut = CountDownLatch(VitroIslandServer.MAX_STREAMS + 1)
         val stopClosed = CountDownLatch(1)
         val phase = java.util.concurrent.atomic.AtomicInteger(0)
         val streamHa = HttpServer(0, { req ->
             when (req.path) {
+                "/api/states" -> HttpResponse.text(200, "[]")
                 "/api/camera_proxy_stream/away" -> HttpResponse(302, mapOf("Location" to "http://192.0.2.99:9999/stream"), ByteArray(0))
                 "/api/camera_proxy_stream/cam" -> HttpResponse(
                     200,
@@ -1973,10 +1980,13 @@ class VitroIslandServerTest {
                 over.disconnect()
             }
 
+            assertEquals("ordinary requests still work", 200, get("$base${srv.capPath}/api/states", capability = false).code)
+
             // Sign-out closes all active upstreams and frees stream slots.
             sessionRef.set(Triple(origin, "tok-2", 2L))
             srv.closeStreams()
             assertTrue("all upstreams closed on sign-out", allClosedAfterSignOut.await(3, TimeUnit.SECONDS))
+            assertEquals(0, activeUpstreams.get())
             openConns.forEach { it.disconnect() }
             openConns.clear()
 
