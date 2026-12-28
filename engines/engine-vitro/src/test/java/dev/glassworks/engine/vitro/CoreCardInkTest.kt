@@ -10,10 +10,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.view.View
-import dev.glassworks.engine.vitro.cards.BrightnessDialView
 import android.os.Looper
+import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BrightnessDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -46,7 +46,13 @@ class CoreCardInkTest {
     }
     private val view = VitroView(activity, store, Color.BLACK)
     private var answer: ((String) -> Unit)? = null
-    private val session = view.useTestSession(subscribeTemplate = { _, send -> answer = send; { answer = null } })
+    private val session = view.useTestSession(
+        callWs = { msg, done ->
+            val error = if (msg.optString("type") == "recorder/statistic_during_period") JSONObject().put("message", "No data") else null
+            done(false, null, error)
+        },
+        subscribeTemplate = { _, send -> answer = send; { answer = null } },
+    )
     private val ctx = testContext(activity, store, session = session)
 
     private fun stack(json: String, check: (View, (String) -> Unit) -> Unit) {
@@ -142,6 +148,22 @@ class CoreCardInkTest {
             assertEquals(Color.GREEN, ParityViews.all(root).filterIsInstance<MdiIconView>().single().tintColor)
         } finally {
             releaseBuildListeners(root)
+        }
+    }
+
+    @Test fun statisticErrorInheritsHostColorOutsideTheCard() {
+        var host = Color.MAGENTA
+        ctx.scope.hostInk = { host }
+        stack("""{"type":"statistic","entity":"sensor.level","stat_type":"mean","period":{"calendar":{"period":"month"}},
+            "card_mod":{"style":"ha-card { color: lime; }"}}""") { root, send ->
+            shadowOf(Looper.getMainLooper()).idle()
+            val message = ParityViews.all(root).filterIsInstance<TextView>().single { it.text.toString() == "No data" }
+            assertEquals(Color.MAGENTA, message.currentTextColor)
+            send("--primary-text-color: red;")
+            assertEquals(Color.MAGENTA, message.currentTextColor)
+            host = Color.CYAN
+            send("")
+            assertEquals(Color.CYAN, message.currentTextColor)
         }
     }
 

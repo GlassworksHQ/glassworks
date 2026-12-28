@@ -327,7 +327,10 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * (dimmer with the brightness); the state icon color while off; HA's disabled button color while unavailable.
      */
     private fun lightButtonColor(s: EntityState?): Int = when {
-        s?.state == "unavailable" -> disabledButtonColor(ctx.theme)
+        // ha-button's disabled plain button sets its own color inside .state-unavailable.
+        s?.state == "unavailable" -> ctx.colorOverride("ha-color-on-disabled-quiet")?.let {
+            CardSurface.withAlpha(it, 0.5f * android.graphics.Color.alpha(it) / 255f)
+        } ?: disabledButtonColor(ctx.theme)
         s?.state == "on" -> stateColorBrightness(s, rgbColor(s) ?: ctx.colorOverride("state-light-active-color") ?: ctx.theme.activeColor("light"))
         else -> ctx.iconInk
     }

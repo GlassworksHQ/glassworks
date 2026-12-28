@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
@@ -174,13 +175,19 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 grid.cells += glanceCell
                 val cellRipple = cell.background
                 var warned = false
-                fun updateTextColor() {
+                fun warning() = ctx.colorOverride("warning-color") ?: haWarningColor(ctx)
+                fun updateColors() {
                     // The positioned .warning::before also covers the text (#4408).
-                    val ink = if (warned) ButtonCardColors.mixColors(ctx.cardInk, haWarningColor(ctx), 12f) else ctx.cardInk
+                    val ink = if (warned) {
+                        val tint = warning()
+                        val opacity = 0.12f * Color.alpha(tint) / 255f
+                        (cell.background as GradientDrawable).setColor(withAlpha(tint, opacity))
+                        ButtonCardColors.mixColors(ctx.cardInk, tint or Color.BLACK, opacity * 100f)
+                    } else ctx.cardInk
                     name.setTextColor(ink)
                     state.setTextColor(ink)
                 }
-                ctx.onColors(cell) { updateTextColor() }
+                ctx.onColors(cell) { updateColors() }
                 // The cell's tap and hold as built, put aside while it warns and given back as they were.
                 var actionsAside: Pair<Boolean, Boolean>? = null
                 /**
@@ -206,9 +213,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     }
                     cell.background = if (missing) GradientDrawable().apply {
                         cornerRadius = 4f * ctx.dp
-                        setColor(withAlpha(haWarningColor(ctx), 0.12f))
                     } else cellRipple
-                    updateTextColor()
+                    updateColors()
                     if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
                     cellLp.rightMargin = cellLp.leftMargin
@@ -233,12 +239,12 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 fun tintOf(s: EntityState?) = HaStateColor.badge(ctx, s, color) {
                     stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
                 }
-                ctx.onColors(icon) { if (!warned) icon.tintColor = tintOf(ctx.store[e.entity]) }
+                ctx.onColors(icon) { icon.tintColor = if (warned) warning() else tintOf(ctx.store[e.entity]) }
                 observe(e.entity, { StateDraws.mayWait(config) }) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
                         cell.setPicture(null, e.entity)
-                        icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                        icon.setIcon("mdi:alert-outline", warning())
                         name.setTextIfChanged(HaText.ui("ui.card.common.entity_not_found"))
                         ctx.showTimestampOr(state, null, e.entity)
                         return@observe

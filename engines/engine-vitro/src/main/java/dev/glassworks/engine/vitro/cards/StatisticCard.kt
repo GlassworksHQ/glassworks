@@ -55,7 +55,9 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val valueView = smallText(ctx, 28f, ctx.cardInk)
     private val unitView = smallText(ctx, largeCss, ctx.secondaryInk)
     private val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val error = smallText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    // On error HA returns ha-alert instead of ha-card. Its message inherits the host's color.
+    private fun alertInk() = ctx.scope.hostInk?.invoke() ?: ctx.theme.hostText
+    private val error = smallText(ctx, 14f, alertInk()).apply {
         maxLines = 3
         visibility = GONE
         val p = ctx.px(16f)
@@ -96,6 +98,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             nameView.setTextColor(ctx.secondaryInk)
             unitView.setTextColor(ctx.secondaryInk)
             valueView.setTextColor(ctx.cardInk)
+            error.setTextColor(alertInk())
             iconView.tintColor = ctx.iconInk
         }
         for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
