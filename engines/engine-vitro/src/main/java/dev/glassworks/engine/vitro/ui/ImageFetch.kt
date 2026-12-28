@@ -104,8 +104,15 @@ internal class CardRead(var full: Boolean, private val choose: ((Int, Int) -> Bo
     var received = false
 
     fun response(conn: HttpURLConnection) {
+        // A busy spool can send this load back for a different response.
+        expires = 0L
+        bytes = null
         received = true
-        val policy = conn.headerFields.filterKeys { it.equals("Cache-Control", true) }.values.flatten().joinToString(",")
+        val headers = conn.headerFields
+        for ((name, values) in headers) {
+            if (name.equals("Vary", true) && values.any { value -> value.split(',').any { it.trim() == "*" } }) return
+        }
+        val policy = headers.filterKeys { it.equals("Cache-Control", true) }.values.flatten().joinToString(",")
         val rules = policy.lowercase().split(',').map { it.trim() }
         if (rules.any { it.startsWith("no-store") || it.startsWith("no-cache") }) return
         val life = rules.singleOrNull { it.startsWith("max-age=") }?.substringAfter('=')?.toLongOrNull() ?: return

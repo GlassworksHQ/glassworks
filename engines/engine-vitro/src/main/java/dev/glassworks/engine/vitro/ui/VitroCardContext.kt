@@ -539,12 +539,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         var answered = true
         val finish = { got: Bitmap?, refused: Boolean ->
             val color = card?.full ?: full
-            val end = LoadedPicture(got, answered, refused, card?.bytes, color.takeIf { got == null && card?.received == true })
+            // Even a partial JPEG can decode. All depths must wait for the connection in that case.
+            val end = if (!answered) LoadedPicture(null, answered = false)
+            else LoadedPicture(got, refused = refused, body = card?.bytes, failedDepth = color.takeIf { got == null && card?.received == true })
             if (cacheable) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
                 // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
                 val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                    if (got != null && generation == VitroImageCache.generation) {
+                    if (answered && got != null && generation == VitroImageCache.generation) {
                         VitroImageCache.putBitmap(depth(color) + VitroImageCache.sizeKey(accessKey, maxDim, got) + VitroImageCache.boxKey(accessKey, box, got, fullColor = color), got, generation, trimEpoch)
                         card?.bytes?.let { VitroImageCache.keepEncoded(accessKey, it, card.expires, generation, trimEpoch) }
                     }
