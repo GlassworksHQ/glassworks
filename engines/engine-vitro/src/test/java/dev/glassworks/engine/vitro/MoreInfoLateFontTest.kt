@@ -77,13 +77,14 @@ class MoreInfoLateFontTest {
         val body = View(activity)
         scroll.addView(body, 200, 500)
         fun layout(height: Int) {
-            body.layoutParams = body.layoutParams.apply { this.height = height }
+            body.minimumHeight = height
             val exact = View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)
             scroll.measure(exact, exact)
             scroll.layout(0, 0, 200, 200)
         }
         layout(500)
         scroll.scrollTo(0, 120)
+        assertEquals(120, scroll.scrollY)
         val observed = mutableListOf<Int>()
         body.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> observed += scroll.scrollY }
         MoreInfoScrollRestore(scroll, body, 120).start()
