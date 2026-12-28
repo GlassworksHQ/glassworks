@@ -14,8 +14,8 @@ import kotlin.math.sqrt
 
 /**
  * The light a lamp at the bottom of the glass throws up it: a pale core, [LampLight.a] at the lamp, [LampLight.b] as it
- * climbs, with the first leaning left and the second right as in the brand's 135° light. Computed in float and dithered,
- * like the backdrop ([dev.glassworks.setup.BackdropMath]): on this dark ground a plain gradient draws rings. Pure JVM.
+ * climbs, with the first leaning left and the second right as in the brand's 135° light. Computed in float and dithered
+ * ([Dither]): on this dark ground 8 bits have too few steps for a plain gradient, which draws rings. Pure JVM.
  */
 class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
     /** An ellipse centred at [cx] of the width, just under the bottom edge; radii as shares of the width and the height. */
