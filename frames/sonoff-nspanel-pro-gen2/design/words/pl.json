@@ -8,6 +8,13 @@
       "ins": "panelem",
       "loc": "panelu"
     },
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Zostaw panel włączony i podłączony, żeby Kiln mógł przywrócić radio Zigbee i oddać ekran główny aplikacji eWeLink. Jeśli pominiesz ten krok, Kiln przywróci tylko oprogramowanie rozruchowe. Glassworks pozostanie na panelu, a radio będzie działać jak dotąd.",
+        "back": "Glassworks został odinstalowany lub wyłączony",
+        "stillOn": "Glassworks jest nadal aktywny"
+      }
+    }
   }
 }

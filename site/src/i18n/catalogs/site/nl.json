@@ -145,7 +145,7 @@
   "home.kiln.1.title": "Kies je apparaat",
   "home.kiln.1.detail": "Kiln laat zien hoe je Glassworks op jouw model installeert en hoe je weer terug kunt. Kijk vóór je begint wat je kunt terugzetten.",
   "home.kiln.2.title": "Sla je back-up op",
-  "home.kiln.2.detail": "Ondersteunt je apparaat een back-up of herstelpunt, dan maakt Kiln er een voordat er iets verandert. Bewaar een kopie op een veilige plek.",
+  "home.kiln.2.detail": "Bewaar een kopie van je eerste back-up of herstelpunt. Op de originele Mirror wist de installatie op het systeem van lululemon de appgegevens voordat Kiln de systeembestanden opslaat.",
   "home.kiln.3.title": "Verbind met Home Assistant",
   "home.kiln.3.detail": "Kiln controleert de download en installeert Glassworks. Volg de stappen om verbinding te maken met wifi en je dashboard te openen.",
   "vitro.metric.grade": "Clarity-score",

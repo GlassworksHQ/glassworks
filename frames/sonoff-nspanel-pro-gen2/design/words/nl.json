@@ -1,6 +1,13 @@
 {
   "words": {
     "the": "het paneel",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Laat je paneel aan en aangesloten zodat Kiln de Zigbee-radio kan herstellen en het startscherm kan teruggeven aan eWeLink. Sla je deze stap over, dan herstelt Kiln alleen de opstartsoftware. Glassworks blijft geïnstalleerd en de radio blijft zoals hij is.",
+        "back": "Glassworks is verwijderd of uitgeschakeld",
+        "stillOn": "Glassworks is nog actief"
+      }
+    }
   }
 }

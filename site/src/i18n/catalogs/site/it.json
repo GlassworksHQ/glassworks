@@ -145,7 +145,7 @@
   "home.kiln.1.title": "Scegli il dispositivo",
   "home.kiln.1.detail": "Kiln mostra le opzioni di installazione e ripristino per il tuo modello. Prima di iniziare, controlla cosa potrai ripristinare.",
   "home.kiln.2.title": "Salva il backup",
-  "home.kiln.2.detail": "Se il tuo dispositivo supporta un backup o un punto di ripristino, Kiln lo crea prima di apportare modifiche. Conservane una copia al sicuro.",
+  "home.kiln.2.detail": "Conserva una copia del primo backup o punto di ripristino. Sul Mirror originale, l’installazione sul sistema di lululemon cancella i dati delle app prima che Kiln salvi i file di sistema.",
   "home.kiln.3.title": "Collegati a Home Assistant",
   "home.kiln.3.detail": "Kiln verifica il download e installa Glassworks. Segui le istruzioni per connetterti al Wi-Fi e aprire la plancia.",
   "vitro.metric.grade": "Voto Clarity",

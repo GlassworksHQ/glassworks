@@ -25,7 +25,7 @@ Glassworks uses standard ESPHome Noise encryption (`Noise_NNpsk0_25519_ChaChaPol
 
 - **Fresh panel (no key yet):** Accepts plaintext and zero-PSK Noise connections and advertises `api_encryption_supported` and `api_provisioning=zero-psk`. When you add the panel in **Home Assistant 2026.11 or newer**, Home Assistant generates a random encryption key and sends it over a zero-PSK Noise session (`NoiseEncryptionSetKeyRequest`). The panel saves it securely in the Android Keystore, activates encryption 100 ms later, drops older sessions, and reconnects encrypted—you never have to touch a key.
 - **Once keyed:** Only encrypted Noise connections using that key are accepted. Logs display only a 4-hex fingerprint, never the key itself.
-- **Fail-closed security:** If the Android Keystore is temporarily unavailable ([secrets.md](secrets.md#when-the-key-is-gone)), the panel refuses all connections rather than falling back to plaintext, retrying until the key is readable again.
+- **If Android Keystore is unavailable:** A panel that can’t read its stored key refuses new connections. A panel without a key still accepts plaintext and zero-PSK setup connections, but can’t save a new key during a [Keystore outage](secrets.md#when-the-key-is-gone).
 - **Removing the device:** Deleting the ESPHome integration entry in Home Assistant clears the encryption key only when Home Assistant can reach the panel. If the panel is offline when you delete the entry, the old key remains on the panel and it will refuse automatic re-provisioning until you clear encryption manually (see **Manual key control** below).
 - **Manual key control (adb only):** Set a manual key with `--es api_key $(openssl rand -base64 32) --ez api_encryption true`, or clear encryption to start over with `--ez api_encryption false` (only on a trusted network).
 
@@ -76,7 +76,7 @@ Home Assistant keys each device and all of its entities by the panel's MAC addre
 | **Generic Android (Android 6–7)** | Same device | Derived deterministically from `ro.serialno`. |
 | **Generic Android (Android 8+)** | Same device (unless factory reset or signing key changes) | Derived from `ANDROID_ID`, which stays stable for the app's signing key until a factory reset. |
 
-**Preserving the ESPHome encryption key across reflashes:** When reflashing a Mirror (or switching a rooted S1 Plus from a debug build to a release), wiping app data would normally erase the API key and cause Home Assistant to prompt for re-authentication. To avoid that interruption, Kiln and the CLI installers read the existing key over the adb-only `@glassworks_api_key` socket right before flashing, keep it strictly in memory (never written to disk or logs), signal the fresh app via `ro.glassworks.api_key.handover=1` (or `files/secrets-handover` on S1) to hold its ESPHome API closed for up to 15 minutes until handover completes, and inject the key back on first boot so Home Assistant reconnects automatically without prompting.
+**Preserving the ESPHome encryption key across reflashes:** When reflashing a Mirror (or switching a rooted S1 Plus from a debug build to a release), wiping app data would normally erase the API key and cause Home Assistant to prompt for re-authentication. When the installer can reach a compatible running app, it can read the key over the adb-only `@glassworks_api_key` socket and hold it in memory. For a handover, `ro.glassworks.api_key.handover=1` on the Mirror or `files/secrets-handover` on the S1 tells the new app to wait up to 15 minutes before opening the API. If the key can’t be read or the new app doesn’t accept it, you may need to pair again.
 
 ## Entities
 
@@ -132,7 +132,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | CPU usage, CPU temperature, Wi-Fi signal, Uptime | `cpu_usage`, `cpu_temperature`, `wifi_signal`, `uptime` | Diagnostics | Diagnostic | Yes | Everyday health metrics ([Diagnostics](#diagnostics)) |
 | Diagnostics (pane switch) | `diagnostics` | Diagnostics | Config | No | Pane on/off |
 | App CPU usage, RAM available, App RAM, Storage free, Wi-Fi link speed, App uptime, Web content processes, Last restart reason | `app_cpu_usage`, `memory_available`, `app_memory`, `storage_free`, `wifi_link_speed`, `app_uptime`, `web_content_processes`, `last_restart_reason` | Diagnostics | Diagnostic | No | Detailed troubleshooting |
-| Mute microphone | `mute_microphone` | Assist | Config | Yes | Everyday privacy toggle |
+| Mute microphone | `mute_microphone` | Assist | Config | Yes | Mute Assist |
 | Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
 | Custom wake word URL | `custom_wake_word_url` | Assist | Config | No | Add or remove your own microWakeWord model by its manifest address |
@@ -205,7 +205,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Show what's playing** | `music_card` | Shows the current track on the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
 | `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
-| `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
+| `switch` **Mute microphone** | `mute_microphone` | Stops Assist and blocks Vitro’s Assist dialog and camera talk. Intercom calls and trusted pages in Browser can still use the microphone. |
 | `switch` **Wake sound** | `wake_sound` | Plays a short two-tone chime when the wake word fires (default on). |
 | `switch` **Voice overlay** | `voice_overlay` | Displays the full-screen Assist overlay during voice interactions; tap anywhere to cancel (default on). |
 | `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
@@ -332,13 +332,13 @@ Channel names stay fixed (`Base relay 1`, etc.) rather than pulling Aqara app la
 
 ### Camera entities
 
-Available only on camera-equipped devices (hidden automatically on the Aqara S1 Plus). Starts turned off until you enable it. Motion detection uses lighting-insensitive processing locally on the device, and no image ever leaves the panel while set to **Presence only**:
+Available only on camera-equipped devices (hidden automatically on the Aqara S1 Plus). Starts turned off until you enable it. **Presence only** keeps motion detection local and disables the Camera pane’s snapshots and stream. A shard such as Intercom can still send video if you turn that on. **Camera privacy** stops the shared camera feed too.
 
 | Entity | `object_id` | Category / default | Behavior |
 |---|---|---|---|
 | `camera` **Camera** | `camera` | None / On | Serves on-demand snapshots to Home Assistant in **Presence + camera** mode over encrypted connections only |
 | `binary_sensor` **Camera presence** (`occupancy`) | `camera_presence` | None / On | Triggers on movement in view and clears 8 seconds after motion stops |
-| `switch` **Camera privacy** | `camera_privacy` | None / On | Closes the camera completely (stops presence, snapshots, and streaming) |
+| `switch` **Camera privacy** | `camera_privacy` | None / On | Stops presence detection, snapshots, streaming and the camera feed shared with shards |
 | `select` **Camera use** | `camera_use` | Config / Off | `Presence only` or `Presence + camera` (enables snapshots and optional ONVIF stream) |
 | `switch` **ONVIF stream** | `onvif_stream` | Config / Off | Exposes H.264 RTSP (port `8554`) and ONVIF (port `8000`) for Home Assistant ONVIF, Frigate, or UniFi Protect once credentials are set (encrypted HA connection required) |
 | `number` **Camera sensitivity** | `camera_sensitivity` | Config / Off | Motion sensitivity from `1` (least) to `10` (most), default `5` |

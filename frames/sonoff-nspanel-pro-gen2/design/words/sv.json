@@ -1,6 +1,13 @@
 {
   "words": {
     "the": "panelen",
-    "app": "Glassworks"
+    "app": "Glassworks",
+    "undo": {
+      "giveBack": {
+        "lede": "Låt panelen vara på och inkopplad så att Kiln kan återställa Zigbee-radion och ge tillbaka startskärmen till eWeLink. Om du hoppar över det här steget återställer Kiln bara startprogramvaran. Glassworks finns kvar och radion förblir oförändrad.",
+        "back": "Glassworks har avinstallerats eller stängts av",
+        "stillOn": "Glassworks är fortfarande aktivt"
+      }
+    }
   }
 }
