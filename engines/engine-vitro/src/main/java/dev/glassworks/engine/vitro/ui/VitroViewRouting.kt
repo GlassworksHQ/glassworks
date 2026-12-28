@@ -439,6 +439,8 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         built = null
         viewRoot = cached
     } else {
+        // dropView notes the returning grid's fields before showView normally switches the field tracker.
+        if (rebuildGrid) typedFields.shown(index)
         built = buildView(index, viewCfg, theme, iconWeb) ?: return closePooledIslands()
         viewRoot = built.root
         if (scrollShare != null) currentScroll()?.restoreScrollShare(scrollShare)

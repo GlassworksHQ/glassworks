@@ -145,7 +145,7 @@ internal fun ScrollView.restoreScrollShare(share: Float) {
             val now = sectionRange()
             if (now <= 0) return
             removeOnLayoutChangeListener(this)
-            scrollTo(0, Math.round(share * now))
+            if (scrollY == 0) scrollTo(0, Math.round(share * now))
         }
     })
 }
