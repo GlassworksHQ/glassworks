@@ -748,7 +748,14 @@ class BubbleStylesTest {
         assertNull("hidden backdrop ignored", reason(".bubble-backdrop { background: var(--my-glow) }", """"hide_backdrop": true,"""))
         assertNull("hidden close button ignored", reason(".bubble-close-button { background: var(--my-glow) }", """"show_close_button": false,"""))
         assertNull("plain color stays native", reason(".bubble-pop-up-background { background: var(--my-glow) }", t = theme("my-glow" to "#123456")))
-        assertNull("card style overrides theme gradient on close button", reason(".bubble-close-button { background: #123456 }", t = theme("bubble-pop-up-main-background-color" to gradient)))
+        val shaded = theme("bubble-pop-up-main-background-color" to gradient)
+        val close = ".bubble-close-button { background: #123456 }"
+        val header = ".bubble-container { background: #0f0 }"
+        assertNotNull("the header still needs the gradient", reason(close, t = shaded))
+        assertNotNull("the close button still needs the gradient", reason(header, t = shaded))
+        assertNull(reason("$header $close", t = shaded))
+        assertNull(reason(close, """"show_header":false,""", shaded))
+        assertNull(reason(header, """"show_close_button":false,""", shaded))
     }
 
     @Test @Config(qualifiers = "mdpi") fun popUpAndSubButtonStylesScaleAtMdpi() = assertScaledGeometry(1f, rtl = false)
@@ -764,17 +771,60 @@ class BubbleStylesTest {
     @Test @Config(qualifiers = "ldrtl-xhdpi") fun popUpAndSubButtonStylesHoldInRtl() = assertScaledGeometry(2f, rtl = true)
 
     // The slider takes its fill direction from the HA language when the card is built.
-    private fun sliderTrack(json: String, width: Int, rtl: Boolean): View {
+    @Test fun scriptColorsComeFromBodyEvenWhenTheViewOrCardHasATheme() {
+        val page = theme("bubble-light-color" to "#00ff00")
+        val local = context(theme("bubble-light-color" to "#0000ff", "bubble-main-background-color" to "#ff0000"))
+        val scoped = VitroCardContext(local.session, local.scope.copy(build = local.scope.build.copy(pageTheme = { page })))
+        val colors = BubbleColors(scoped)
+        assertEquals(Color.RED, colors.mainBackground())
+        val body = BubbleColors(context(page)).buttonBackground("switch", lamp, JSONObject())
+        assertEquals(body, colors.buttonBackground("switch", lamp, JSONObject()))
+    }
+
+    @Test fun inlinePopupSurfaceReachesAnInnerCardWithoutShellStyles() {
+        val inner = """{"type":"custom:bubble-card","card_type":"button","name":"Check","styles":".bubble-container { background: var(--bubble-pop-up-background-color, #ff0000) }"}"""
+        val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#surface","name":"Colors","bg_color":"#006400","bg_opacity":50,"cards":[$inner]}"""
+        val host = host(themes("bubble-pop-up-background-color" to "#0000ff"), popUp)
+        host.popUps.follow(host.dashboard!!.views[0], "https://ha.example/lovelace/0#surface")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        val sheet = host.popUps.sheet!!
+        val card = all(sheet.scroller).filterIsInstance<BubbleCardView>().single()
+        assertEquals(Color.argb(128, 0, 102, 0), fill(card.container()))
+    }
+
+    private fun assertSliderCorners(dp: Float) {
+        store.putLocal(EntityState("input_number.dim", "60", mapOf("min" to 0, "max" to 100)))
+        for (rtl in listOf(false, true)) for (small in listOf(false, true)) {
+            val radius = if (small) 6 else 22
+            val defaults = theme("bubble-button-border-radius" to if (small) "28px" else "6px")
+            for (kind in listOf("plain", "styled", "hue", "saturation", "white_temp")) {
+                val opts = if (kind == "plain" || kind == "styled") """"entity":"input_number.dim",""" else """"entity":"light.lamp","light_slider_type":"$kind","""
+                val range = if (kind == "styled") ".bubble-range-fill { border-radius: 5px }" else ""
+                val json = card(".bubble-container { border-radius: ${radius}px !important } $range", """"button_type":"slider",$opts""")
+                val track = sliderTrack(json, (300 * dp).roundToInt(), rtl, defaults)
+                val bitmap = Bitmap.createBitmap(track.width, track.height, Bitmap.Config.ARGB_8888)
+                track.draw(Canvas(bitmap))
+                val edge = (4 * dp).toInt()
+                val x = if (rtl) bitmap.width - 1 - edge else edge
+                val label = "kind=$kind radius=$radius rtl=$rtl dp=$dp"
+                assertTrue(label, Color.alpha(bitmap.getPixel(x, track.height / 2)) > 0)
+                assertEquals(label, small, Color.alpha(bitmap.getPixel(x, edge)) > 0)
+            }
+        }
+    }
+
+    private fun sliderTrack(json: String, width: Int, rtl: Boolean, t: ResolvedTheme = theme()): View {
         val previous = HaLocale.current
         return try {
             HaLocale.set(previous.copy(language = if (rtl) "he" else "en"), notify = false)
-            build(json, width = width).first<BubbleSliderFrame>().track
+            build(json, t, width).first<BubbleSliderFrame>().track
         } finally {
             HaLocale.set(previous, notify = false)
         }
     }
 
     private fun assertScaledGeometry(dp: Float, rtl: Boolean) {
+        if (!rtl) assertSliderCorners(dp)
         val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "A", "show_name": true}], "styles": ".bubble-pop-up { border: 2px solid #0f0 } .bubble-pop-up-background { border-radius: 12px } .bubble-sub-button-1 { background: #00f; border: 2px solid #fff }"}""")
         val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false)
         val sheet = BubblePopUpSheet(context(theme()), popUp, View(activity), onClose = {}, onClosed = {})
