@@ -519,7 +519,6 @@ class PictureElementsStyleTest {
         val icon = all(card).filterIsInstance<MdiIconView>().single()
         val halo = icon.parent as View
         assertTrue(icon.width > halo.width)
-        checkHalfOpacity(halo)
         var drawn: Int? = null
         icon.foreground = object : android.graphics.drawable.ColorDrawable() {
             override fun draw(canvas: android.graphics.Canvas) {
@@ -533,6 +532,7 @@ class PictureElementsStyleTest {
         hardwareFrame(card)
         assertNotEquals(off, icon.tintColor)
         assertEquals("the icon records its new tint inside the translucent badge", icon.tintColor, drawn)
+        checkHalfOpacity(halo)
     }
 
     @Test
@@ -542,7 +542,6 @@ class PictureElementsStyleTest {
         val card = card("""{"type":"state-badge","entity":"sensor.t","name":null,"style":{"left":"50%","top":"50%","opacity":0.5}}""")
         val badge = all(card).filterIsInstance<PictureStateBadge>().single()
         assertTrue(badge.visualBottomPx > badge.height)
-        checkHalfOpacity(badge)
         var drawn: String? = null
         badge.foreground = object : android.graphics.drawable.ColorDrawable() {
             override fun draw(canvas: android.graphics.Canvas) {
@@ -569,6 +568,7 @@ class PictureElementsStyleTest {
         }
         assertEquals("75", badge.shown.first())
         assertEquals("the new reading was drawn on the hardware canvas", "75", drawn)
+        checkHalfOpacity(badge)
     }
 
     @Test
