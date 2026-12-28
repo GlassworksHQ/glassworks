@@ -1929,6 +1929,10 @@ class VitroIslandServerTest {
         val streamHa = HttpServer(0, { req ->
             when (req.path) {
                 "/api/states" -> HttpResponse.text(200, "[]")
+                "/hacsfiles/card.js" -> HttpResponse(
+                    200, mapOf("Content-Type" to "application/javascript", "Connection" to "close"), ByteArray(0),
+                    HttpResponse.Upgrade(0) { _, out -> out.write("export default 42".toByteArray()) },
+                )
                 "/api/camera_proxy_stream/away" -> HttpResponse(302, mapOf("Location" to "http://192.0.2.99:9999/stream"), ByteArray(0))
                 "/api/camera_proxy_stream/cam" -> HttpResponse(
                     200,
@@ -1981,6 +1985,12 @@ class VitroIslandServerTest {
             }
 
             assertEquals("ordinary requests still work", 200, get("$base${srv.capPath}/api/states", capability = false).code)
+
+            // Android strips Content-Length when it transparently decompresses a script.
+            val script = get("$base${srv.capPath}/hacsfiles/card.js", capability = false)
+            assertEquals("a script without Content-Length must not use a stream slot", 200, script.code)
+            assertEquals("export default 42", script.text)
+            assertEquals(script.body.size.toString(), script.all["content-length"])
 
             // Sign-out closes all active upstreams and frees stream slots.
             sessionRef.set(Triple(origin, "tok-2", 2L))
