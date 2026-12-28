@@ -2798,4 +2798,405 @@ class IslandSessionsTest {
         buildAndCheck("slidesPerView=2", """{"slidesPerView":2}""", count = 3, activeIndices = setOf(0, 1))
         buildAndCheck("slidesPerView=1.5", """{"slidesPerView":1.5}""", count = 3, activeIndices = setOf(0, 1))
     }
+
+    @Test
+    fun themeRebuildOnNativeOnlyDashboardIsSynchronousWithZeroFrameDelay() {
+        showWindow(activity.window.decorView)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("native view built") { readyCount() == 1 }
+        val vv = vitroView(p)
+        val before = vv.viewCache[0]
+        assertNotNull(before)
+
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            vv.setUserTheme("night", true)
+            assertNotSame("native-only view rebuilds synchronously without waiting for a frame", before, vv.viewCache[0])
+            assertTrue("native-only view is immediately built", vv.currentViewBuilt)
+            // Let the rebuild's layout pass run: until then its sync barrier holds back what other threads post, font jobs too.
+            idleFor(16)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
+
+    @Test
+    fun themeRebuildCoversLiveIslandForOneFrameThenAdoptsCoveredAndOrdersThemeBeforeFrame() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val vv = vitroView(p)
+        val oldCard = islandCards(p).single()
+        val island = islandPages().single()
+        val sv = LoadWhenSized.surfaceIn(island.view)!!
+        val load = IslandLoad.of(island.view)!!
+        val oldSent = mutableListOf<JSONObject>()
+        slots(engines.single().islandServer).values.single().onConnected { oldSent += it }
+        idle()
+        hostOf(island).onFirstPaint()
+        assertFalse("island starts live and uncovered", load.covered)
+        oldSent.clear()
+
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            vv.setThemes(
+                vv.themeCatalog.copy(
+                    themes = vv.themeCatalog.themes + (
+                        "grad" to ThemeCatalog.ThemeDefinition(
+                            mapOf(
+                                "lovelace-background" to "linear-gradient(to right, #263452, #4c5870)",
+                                "card-background-color" to "#1c1c1c",
+                                "primary-background-color" to "#111111",
+                            ),
+                        )
+                    ),
+                ),
+            )
+            vv.setUserTheme("grad", true)
+
+            // Frame 0 (call frame): old card is STILL attached and IMMEDIATELY covered; no frame requested on old bridge.
+            assertSame("old card stays attached on the cover frame", oldCard, islandCards(p).single())
+            assertTrue("old card covers immediately before detach", load.covered)
+            assertTrue("old card hides its page view while covered", load.hides(island.view))
+            assertFalse("currentViewBuilt is false while deferred rebuild waits", vv.currentViewBuilt)
+            assertEquals("no premature frame request on old bridge before detach", 0, oldSent.count { it.optString("type") == "frame" })
+
+            // Advance 1 vsync (VSync #1 draws the cover frame): rebuild must wait until after that frame.
+            idleFor(16)
+            assertSame("old card stays through VSync #1 so the cover draws", oldCard, islandCards(p).single())
+            assertTrue(load.covered)
+
+            // Advance 2nd vsync (afterAFrame): rebuild runs, hands off page, adopts already covered.
+            idleFor(16)
+            val newCard = islandCards(p).single()
+            assertNotSame("new card built after the cover frame", oldCard, newCard)
+            assertEquals("single browser page reused across theme rebuild", 1, islandPages().size)
+            assertSame("IslandLoad stays attached to the handed-off page", load, IslandLoad.of(island.view))
+            assertTrue("adopting card attaches already covered", load.covered)
+            assertEquals("adopting card sets null compositor clear for gradient theme", null, island.surfaceFill)
+
+            // Simulate Android SurfaceView lifecycle during reparent (surfaceDestroyed -> surfaceChanged).
+            shadowOf(sv).fakeSurfaceHolder.callbacks.toList().forEach { it.surfaceDestroyed(sv.holder) }
+            shadowOf(sv).fakeSurfaceHolder.callbacks.toList().forEach { it.surfaceChanged(sv.holder, 0, 320, 160) }
+
+            // Page reconnects its bridge to the adopting card: theme + backdrop MUST precede frame (frames=2).
+            val newSent = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+            slots(engines.single().islandServer).values.single().onConnected { newSent += it }
+            idle()
+            val types = newSent.map { it.optString("type") }
+            val themeIdx = types.indexOf("theme")
+            val frameIdx = types.indexOf("frame")
+            assertTrue("theme must be sent on adopting bridge: $types", themeIdx >= 0)
+            assertTrue("frame must be requested on adopting bridge: $types", frameIdx >= 0)
+            assertTrue("theme must precede frame ($types)", themeIdx < frameIdx)
+            val frameMsg = newSent[frameIdx]
+            assertEquals(load.surfaceGen, frameMsg.getInt("id"))
+            assertEquals("rebuild handoff must request 2 visible frames, not 1", 2, frameMsg.getInt("frames"))
+
+            // Early onFirstComposite alone does not uncover; JS frame + composite uncovers cleanly.
+            hostOf(island).onFirstComposite()
+            assertTrue("onFirstComposite alone must not uncover adopted web island", load.covered)
+            load.frame(load.surfaceGen)
+            assertFalse("JS frame reply lifts cover", load.covered)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
+
+    @Test
+    fun doubleThemeRebuildBeforeDeferredFrameCoalescesIntoOne() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val vv = vitroView(p)
+        val oldCard = islandCards(p).single()
+        val island = islandPages().single()
+        slots(engines.single().islandServer).values.single().onConnected {}
+        idle()
+        hostOf(island).onFirstPaint()
+        var builds = 0
+        val prevMetrics = vv.onMetrics
+        vv.onMetrics = { m -> builds++; prevMetrics?.invoke(m) }
+
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            vv.setUserTheme("night", true)
+            vv.setUserTheme("default", false)
+            assertSame("both theme changes stay coalesced before the frame", oldCard, islandCards(p).single())
+            assertEquals(0, builds)
+
+            idleFor(16)
+            assertSame("still waiting through VSync #1", oldCard, islandCards(p).single())
+            idleFor(16)
+            assertEquals("two theme changes before the frame run exactly one rebuild", 1, builds)
+            assertNotSame(oldCard, islandCards(p).single())
+            assertFalse("final theme (light) won", vv.darkMode)
+            assertEquals(1, islandPages().size)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
+
+    @Test
+    fun detachingDuringDeferredThemeRebuildCancelsFrameAndFlushesOnReattach() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val vv = vitroView(p)
+        val oldCard = islandCards(p).single()
+        val island = islandPages().single()
+        slots(engines.single().islandServer).values.single().onConnected {}
+        idle()
+        hostOf(island).onFirstPaint()
+        var builds = 0
+        val prevMetrics = vv.onMetrics
+        vv.onMetrics = { m -> builds++; prevMetrics?.invoke(m) }
+
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            vv.setUserTheme("night", true)
+            assertSame(oldCard, islandCards(p).single())
+            val parent = vv.parent as ViewGroup
+            parent.removeView(vv)
+
+            // Advancing frames while detached must not rebuild, crash, or leak.
+            idleFor(16)
+            idleFor(16)
+            idleFor(16)
+            assertEquals("no rebuild runs while detached", 0, builds)
+            assertFalse("old card is still detached inside vv", oldCard.isAttachedToWindow)
+
+            // Re-attaching flushes the deferred rebuild in the new theme immediately.
+            parent.addView(vv)
+            assertEquals("re-attaching flushes the deferred rebuild once", 1, builds)
+            assertNotSame(oldCard, islandCards(p).single())
+            assertTrue(vv.darkMode)
+
+            // closeIslands() during a deferred rebuild cancels it so advancing frames runs nothing.
+            val live = islandPages().last { !it.closed }
+            slots(engines.single().islandServer).values.last().onConnected {}
+            idle()
+            hostOf(live).onFirstPaint()
+            vv.setUserTheme("default", false)
+            vv.closeIslands()
+            idleFor(16)
+            idleFor(16)
+            assertEquals("closeIslands cancels deferred rebuild", 1, builds)
+            assertTrue("all islands closed", openIslandPages().isEmpty())
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
+
+    @Test
+    fun dashboardEditWithLiveIslandCoversForOneFrameAndAdoptsCovered() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "tile", "entity": "light.lounge_lamp", "name": "Before"},
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val vv = vitroView(p)
+        val oldCard = islandCards(p).single()
+        val island = islandPages().single()
+        val load = IslandLoad.of(island.view)!!
+        slots(engines.single().islandServer).values.single().onConnected {}
+        idle()
+        hostOf(island).onFirstPaint()
+        assertFalse(load.covered)
+
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            val edited = LovelaceParser.parseDashboard(
+                JSONObject("""{"views": [{"path": "a", "cards": [
+                    {"type": "tile", "entity": "light.lounge_lamp", "name": "After"},
+                    {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}"""),
+            )
+            vv.setDashboard(edited, "a")
+            assertSame("live island stays attached on the cover frame during dashboard edit", oldCard, islandCards(p).single())
+            assertTrue("live island covers immediately before detach", load.covered)
+            assertFalse("currentViewBuilt stays false until deferred dashboard rebuild runs", vv.currentViewBuilt)
+
+            idleFor(16)
+            assertSame("stays attached through VSync #1", oldCard, islandCards(p).single())
+            idleFor(16)
+            assertNotSame("edited dashboard builds after the cover frame", oldCard, islandCards(p).single())
+            assertEquals("unchanged island keeps its single page", 1, islandPages().size)
+            assertTrue("adopted island stays covered until JS frame or 5s cap", load.covered)
+            idleFor(IslandLoad.STALLED_MS + 50)
+            assertFalse("5s cap lifts cover if page never replies", load.covered)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
+
+    @Test
+    fun setDashboardDroppingCoveredIslandAndSwitchingViewLeavesNoStaleCoverOrRebuildingFlag() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [
+            {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]},
+            {"path": "b", "cards": [{"type": "custom:acme-b-card", "entity": "sensor.kitchen_temp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val pageA = islandPages().single()
+        slots(engines.single().islandServer).values.single().onConnected {}
+        idle()
+        hostOf(pageA).onFirstPaint()
+        // Also populate view b in viewCache so its island B is cached and painted.
+        p.load("$base/wall-test/b")
+        awaitMain("view b built") { islandPages().size == 2 }
+        val pageB = islandPages()[1]
+        slots(engines.single().islandServer).values.forEach { it.onConnected {} }
+        idle()
+        hostOf(pageB).onFirstPaint()
+        // Return to view a so island A is live and uncovered on screen.
+        p.load("$base/wall-test/a")
+        idle()
+        val loadA = IslandLoad.of(pageA.view)!!
+        val loadB = IslandLoad.of(pageB.view)!!
+        assertFalse(loadA.covered)
+
+        val vv = vitroView(p)
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            // 1. setDashboard drops island A and opens view b (different view index) keeping island B.
+            val next = LovelaceParser.parseDashboard(
+                JSONObject("""{"views": [
+                    {"path": "a", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
+                    {"path": "b", "cards": [{"type": "custom:acme-b-card", "entity": "sensor.kitchen_temp"}]}]}"""),
+            )
+            vv.setDashboard(next, "b")
+            assertTrue("island A covers immediately before detach", loadA.covered)
+            idleFor(16)
+            idleFor(16)
+            assertEquals("switched to view index 1", 1, vv.currentViewIndex)
+            assertTrue("dropped island A's page closed cleanly", pageA.closed)
+            assertFalse("kept island B stays open", pageB.closed)
+            assertTrue("kept island B attaches covered until its frame arrives", loadB.covered)
+
+            // Kept island B must not have a stuck rebuilding flag: connecting its bridge sends frame and uncovers.
+            val sentB = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+            slots(engines.single().islandServer).values.single().onConnected { sentB += it }
+            idle()
+            val frameReqs = sentB.filter { it.optString("type") == "frame" }
+            assertEquals("kept island B requests its frame cleanly (rebuilding not stuck)", 1, frameReqs.size)
+            loadB.frame(loadB.surfaceGen)
+            assertFalse("kept island B uncovers cleanly on frame reply", loadB.covered)
+
+            // 2. setDashboard dropping island B completely to a native-only view leaves zero open pages.
+            val nativeOnly = LovelaceParser.parseDashboard(
+                JSONObject("""{"views": [{"path": "only", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}"""),
+            )
+            vv.setDashboard(nativeOnly, "only")
+            assertTrue("island B covers on frame 0 before being dropped", loadB.covered)
+            idleFor(16)
+            idleFor(16)
+            assertEquals(0, vv.currentViewIndex)
+            assertTrue("island B closed when removed by setDashboard", pageB.closed)
+            assertTrue("no open island pages remain", openIslandPages().isEmpty())
+            assertTrue(vv.currentViewBuilt)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
+
+    @Test
+    fun stateRebuildBetweenSetDashboardOrThemeAndDeferredFrameDoesNotLeakOldTreeOrStuckCover() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        // View 0 includes a tile whose entity is not yet in EntityStore, so BuildScheduler registers a stateRebuild for it.
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "tile", "entity": "sensor.late_state"},
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val vv = vitroView(p)
+        val island = islandPages().single()
+        val load = IslandLoad.of(island.view)!!
+        slots(engines.single().islandServer).values.single().onConnected {}
+        idle()
+        hostOf(island).onFirstPaint()
+        assertFalse(load.covered)
+
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        try {
+            // Case A: a stateRebuild registered on the old dashboard (even one already posted before setDashboard)
+            // must not rebuild the old config's tree between setDashboard and the deferred frame.
+            vv.scheduler.rebuildWhenStatesLand(0, setOf("sensor.late_state"))
+            val edited = LovelaceParser.parseDashboard(
+                JSONObject("""{"views": [
+                    {"path": "a", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]},
+                    {"path": "b", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}"""),
+            )
+            var builds = 0
+            val prevMetrics = vv.onMetrics
+            vv.onMetrics = { m -> builds++; prevMetrics?.invoke(m) }
+            // Queue the old config's stateRebuild onto main before setDashboard, and also deliver a state after it.
+            vv.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.late_state", "41", emptyMap()))
+            vv.setDashboard(edited, "b")
+            assertTrue(load.covered)
+            vv.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.late_state", "42", emptyMap()))
+            idle()
+            assertEquals("forgotten stateRebuild must not rebuild old config before deferred frame", 0, builds)
+            idleFor(16)
+            idleFor(16)
+            assertEquals("deferred setDashboard runs once for view b", 1, builds)
+            assertEquals(1, vv.currentViewIndex)
+            val sent1 = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+            slots(engines.single().islandServer).values.single().onConnected { sent1 += it }
+            idle()
+            assertEquals("adopted island on view b requests frame", 1, sent1.count { it.optString("type") == "frame" })
+            load.frame(load.surfaceGen)
+            assertFalse("adopted island on view b uncovers cleanly", load.covered)
+
+            // Case B: stateRebuild fires during a deferred rebuildForTheme -> renderView flushes deferred rebuild
+            // once in the new theme, clears rebuilding, and advancing frames does not rebuild a second time.
+            vv.scheduler.rebuildWhenStatesLand(1, setOf("sensor.late_state_2"))
+            builds = 0
+            vv.setUserTheme("night", true)
+            assertTrue("theme rebuild covers live island", load.covered)
+            vv.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.late_state_2", "99", emptyMap()))
+            idle()
+            assertEquals("stateRebuild flushes deferred theme rebuild immediately once", 1, builds)
+            assertTrue("flushed build uses the new dark theme", vv.darkMode)
+            val sent3 = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+            slots(engines.single().islandServer).values.single().onConnected { sent3 += it }
+            // Advance one Choreographer frame to clear ViewRootImpl's traversal sync barrier while Choreographer is paused.
+            idleFor(16)
+            assertEquals("rebuilding flag cleared so flushed island requests frame", 1, sent3.count { it.optString("type") == "frame" })
+            load.frame(load.surfaceGen)
+            assertFalse("flushed island uncovers cleanly", load.covered)
+            idleFor(16)
+            idleFor(16)
+            assertEquals("no second rebuild after deferred callback was flushed", 1, builds)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.reset()
+        }
+    }
 }
