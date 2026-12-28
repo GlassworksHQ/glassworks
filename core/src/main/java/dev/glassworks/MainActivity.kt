@@ -64,7 +64,6 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.SettingsMenu
-import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
@@ -595,8 +594,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val opening = lastNonConfigurationInstance as? SetupPrefs.Opening ?: SetupPrefs(this).takeOpening()
         // Bake in parallel with the font read and view construction, in the lamp the plate will use.
         val warmLamp = if (opening != null && screenLit()) SetupLamp(this).apply { warm(opening.light, wide, high) } else null
-        if (opening == null) Backdrop.prewarm(wide, high)
-        else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
+        if (opening != null) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
         // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
