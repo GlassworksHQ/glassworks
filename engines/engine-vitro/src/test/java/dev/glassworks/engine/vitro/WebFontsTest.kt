@@ -1559,7 +1559,9 @@ class WebFontsTest {
             return VitroFonts.typeface(activity, weight, size, fontFamily = "$family, sans-serif")
         }
         fun measure(tf: Typeface, size: Float): Float =
-            Paint().apply { typeface = tf; textSize = size }.measureText("Ωμέγα".repeat(20))
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.LINEAR_TEXT_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+                .apply { typeface = tf; textSize = size }
+                .measureText("Typography 0123456789".repeat(10))
         fun direct(weight: Int, opsz: Float): Typeface =
             Typeface.Builder(interFile).setFontVariationSettings("'wght' $weight, 'opsz' $opsz").setWeight(weight).build()!!
 
@@ -1596,7 +1598,7 @@ class WebFontsTest {
                 dev.glassworks.engine.vitro.data.EntityState(
                     "light.desk",
                     "on",
-                    mapOf("friendly_name" to "Desk Lamp", "brightness" to 200),
+                    mapOf("friendly_name" to "Desk Lamp"),
                 ),
             )
         }
