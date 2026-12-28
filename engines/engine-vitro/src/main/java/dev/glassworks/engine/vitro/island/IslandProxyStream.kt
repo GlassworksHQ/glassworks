@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.island
 
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
 import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -63,12 +64,12 @@ internal class IslandProxyStream {
     ): HttpResponse {
         if (!slots.tryAcquire()) {
             runCatching { conn.disconnect() }
-            return HttpResponse.text(503, "Too many streams")
+            return HttpResponse.text(503, HttpServer.reason(503))
         }
         val entry = Active(conn)
         active += entry
         headers["Referrer-Policy"] = "same-origin"
-        headers["Connection"] = "close"
+        headers["connection"] = "close"
         return HttpResponse(
             code,
             headers,
@@ -126,7 +127,7 @@ internal class IslandProxyStream {
             req.headers["x-requested-with"]?.let { conn.setRequestProperty("X-Requested-With", it) }
             if (req.method == "GET" || req.method == "HEAD") {
                 req.headers["range"]?.let { range ->
-                    conn.setRequestProperty("Range", range)
+                    conn.setRequestProperty("range", range)
                     req.headers["if-range"]?.let { conn.setRequestProperty("If-Range", it) }
                 }
             }
