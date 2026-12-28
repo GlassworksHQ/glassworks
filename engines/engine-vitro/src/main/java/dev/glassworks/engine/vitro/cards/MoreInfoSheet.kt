@@ -427,7 +427,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 anim.setListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         anim.setListener(null)
-                        guarded("update") { entering = false }
+                        // A drag cancels this animation. Hold the chart through the snap-back too.
+                        if (!swipeDragging) guarded("update") { entering = false }
                     }
                 })
                 if (!hasLayerUnsafeChild(panel)) anim.withLayer()
@@ -527,7 +528,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     // ---- ha-bottom-sheet's drag to close (the bottom sheet only; HA's centred dialog has none) ----
 
-    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss)
+    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss).apply {
+        onSettled = { guarded("update") { entering = false } }
+    }
     internal val swipeDragging get() = drag.swipeDragging
 
     /** A drag or snap-back belongs to the old viewport. A late release must not dismiss the resized sheet. */

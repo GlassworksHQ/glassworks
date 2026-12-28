@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -472,6 +473,40 @@ class HistoryWorkTest {
         assertTrue("entrance finished", trace.shown)
         assertSame(hosts(sheet).single().chart, trace.chart)
     }
+
+    private fun dragDuringEnter(close: Boolean) = opening { sheet, trace ->
+        val panel = sheet.surface
+        assertTrue(trace.wide == false && !trace.shown)
+        val x = panel.left + panel.width / 3f
+        val y = panel.top + panel.translationY + 30f
+        val start = android.os.SystemClock.uptimeMillis()
+        fun touch(action: Int, ms: Long, delta: Float) {
+            val event = MotionEvent.obtain(start, start + ms, action, x, y + delta, 0)
+            try { sheet.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        touch(MotionEvent.ACTION_DOWN, 0, 0f)
+        touch(MotionEvent.ACTION_MOVE, 16, 24f)
+        touch(MotionEvent.ACTION_MOVE, 32, 56f)
+        assertTrue("the finger took over the entrance", sheet.swipeDragging)
+        assertTrue("no chart while dragging", trace.chart == null)
+        touch(MotionEvent.ACTION_UP, if (close) 40L else 240L, 56f)
+        assertEquals(close, sheet.isDismissed)
+        repeat(4) { main.idleFor(Duration.ofMillis(16)) }
+        assertTrue("no chart during snap-back or dismissal", trace.chart == null)
+        repeat(24) { main.idleFor(Duration.ofMillis(16)) }
+        if (close) {
+            assertTrue(trace.chart == null && hosts(sheet).isEmpty())
+        } else {
+            assertEquals(0f, panel.translationY, 0.5f)
+            assertSame(hosts(sheet).single().chart, trace.chart)
+        }
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun draggingDuringEnterWaitsForSnapBack() = dragDuringEnter(close = false)
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun swipingAwayDuringEnterDropsTheChart() = dragDuringEnter(close = true)
 
     @Test fun closingDuringEnterDropsThePendingChart() = opening { sheet, trace ->
         sheet.dismiss()
