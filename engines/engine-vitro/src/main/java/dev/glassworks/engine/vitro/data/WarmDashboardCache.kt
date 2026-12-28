@@ -115,7 +115,11 @@ internal class WarmDashboardCache(
                 val o = arr.optJSONObject(i) ?: continue
                 items += LovelaceResource(o.optString("url"), o.optString("type", "module"))
             }
-            LovelaceResourceList(items, r.optBoolean("bubble_modules", false))
+            val extraArr = r.optJSONArray("extra_modules")
+            val extra = if (extraArr == null) emptyList() else (0 until extraArr.length()).mapNotNull { i ->
+                extraArr.optString(i, "").takeIf { it.isNotEmpty() }
+            }
+            LovelaceResourceList(items, r.optBoolean("bubble_modules", false), extra)
         }
         // Home needs the live user's key. Never use a legacy copy written under the sign-in alone.
         val config = if (path == HomeDashboardStrategy.PANEL) null else config(key, path)
@@ -148,7 +152,11 @@ internal class WarmDashboardCache(
     fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key, "resources") {
         val items = JSONArray()
         resources.forEach { items.put(JSONObject().put("url", it.url).put("type", it.type)) }
-        JSONObject().put("items", items).put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true)
+        val extra = (resources as? LovelaceResourceList)?.extraModules.orEmpty()
+        JSONObject()
+            .put("items", items)
+            .put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true)
+            .apply { if (extra.isNotEmpty()) put("extra_modules", JSONArray(extra)) }
     }
 
     /**

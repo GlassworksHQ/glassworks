@@ -38,6 +38,7 @@ internal class DisplayRequests(
     private val wordsIn: (gen: Int) -> Unit,
     /** `components` array from connection [gen]'s initial `get_config`, or null when unavailable. */
     private val loadedComponents: (gen: Int) -> JSONArray? = { null },
+    private val onComponentsSettled: () -> Unit = {},
 ) {
     private val lock = Any()
 
@@ -288,11 +289,11 @@ internal class DisplayRequests(
     /** The burst whose last event was [event] is over: its components' words, in one request of each category. */
     private fun componentsLoaded(gen: Int, event: Int) {
         val names = synchronized(lock) {
-            if (event != loadedEvents) return
-            // Before this connection's connect request is out (the user's language not known yet), it asks for them with
-            // the rest; a connection that has ended since has another's (and [ask] sends nothing on it).
-            loaded.toList().also { loaded.clear() }.takeIf { allWordsGen == gen } ?: return
+            if (event != loadedEvents || gen != transport.generation) return
+            if (allWordsGen == gen) loaded.toList().also { loaded.clear() } else emptyList()
         }
+        onComponentsSettled()
+        if (names.isEmpty()) return
         // Asked again even if Vitro has them: an answer before the component loaded had none of its words.
         ask(gen, "frontend/get_translations", "entity_component", names) { HaDisplay.applyTranslations(it, true, names) }
         // An integration's `entity` words once since it loaded (`pw:`, [loadIntegrationWords]'s too): a registry update

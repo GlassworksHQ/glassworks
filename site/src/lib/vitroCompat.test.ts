@@ -16,7 +16,8 @@ import {
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
 import { cssPaint } from "./vitroCssPaint";
-import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
+import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
+import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes, gridNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -1481,5 +1482,89 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       "font-weight",
     );
     island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
+
+  it("matches CSS var() case-insensitively and ignores strings, comments, and url() payloads", () => {
+    expect(hasCssVar("VAR(--accent)")).toBe(true);
+    expect(hasCssVar("Var(--accent, red)")).toBe(true);
+    expect(hasCssVar("my-var(--accent)")).toBe(false);
+    expect(hasCssVar('url("var(--bg)")')).toBe(false);
+    expect(hasCssVar("url(var(--bg))")).toBe(false);
+    expect(hasCssVar("/* var(--bg) */ red")).toBe(false);
+    expect(hasCssVar("url(/local/a(1.png); color: VAR(--x)")).toBe(true);
+    expect(cssVarNames("VAR(--Foo, Var(--bar))")).toEqual(["Foo", "bar"]);
+    expect(cssVarNames("var(--my\\.color, red)")).toEqual(["my.color"]);
+    const escaped = "var(--a\\,b, red)";
+    const close = findCssVarClose(escaped, 4);
+    const comma = findCssVarComma(escaped, 4, close);
+    expect(close).toBe(escaped.length - 1);
+    expect(comma).toBe(escaped.indexOf(", red"));
+    expect(cssCustomPropertyName(escaped, 4, comma)).toBe("a,b");
+
+    // Escaped quotes/parens, backslash+CRLF in strings & hex escapes, and Unicode >= U+0080 identifiers
+    const escapedQuote = "var(--a\\'b, red)";
+    expect(findCssVarClose(escapedQuote, 4)).toBe(escapedQuote.length - 1);
+    expect(cssCustomPropertyName(escapedQuote, 4, findCssVarComma(escapedQuote, 4, escapedQuote.length - 1))).toBe("a'b");
+    const crlfQuoted = '"hello\\\r\nvar(--x)"';
+    expect(hasCssVar(crlfQuoted)).toBe(false);
+    expect(cssVarNames(`${crlfQuoted} var(--after)`)).toEqual(["after"]);
+    expect(cssCustomPropertyName("--a\\62\r\nc")).toBe("abc");
+    expect(cssCustomPropertyName("--a\\62\nc")).toBe("abc");
+    expect(cssCustomPropertyName("--a\u1680b")).toBe("a\u1680b");
+    expect(cssCustomPropertyName("--a\u00a0b")).toBe("a\u00a0b");
+
+    // mini-graph-card: uppercase/mixed-case var() and case-sensitive custom property matching
+    const miniReasons = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers.flatMap((t) => t.reasons);
+    };
+    for (const c of ["VAR(--p1-color)", "Var(--x, red)", "VAR( --x , Var(--y, #fff) )", "rgb(VAR(--rgb-x))", "rgba(Var(--rgb-x), 0.5)", "VAR(--my\\2d color)"]) {
+      expect(miniReasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
+    }
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--x, notacolor)" })).toEqual([
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
+    ]);
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--foo)", card_mod: { style: "ha-card { --\\66 oo: red; }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--Mine)", card_mod: { style: "ha-card { --mine: red }" } })).toEqual([]);
+
+    // card_mod: url("var(--bg)") isn't treated as a var() call, while VAR(--bg) is
+    const urlCardMod = auditDashboard(
+      JSON.stringify({
+        views: [{ cards: [{ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: 'ha-card { background: url("var(--bg)"); }' } }] }],
+      }),
+    );
+    expect(urlCardMod.triggers).toHaveLength(1);
+    expect(urlCardMod.triggers[0].reasons.join()).toContain("background images");
+    native({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: "ha-card { background: VAR(--bg); }" } });
+
+    // analog clock face background: url("var(--bg)") still triggers, VAR(--bg) stays native
+    const clockUrl = auditDashboard(
+      JSON.stringify({
+        views: [{ cards: [{ type: "clock", clock_style: "analog", card_mod: { style: 'ha-card { --ha-clock-card-analog-face-background: url("var(--bg)"); }' } }] }],
+      }),
+    );
+    expect(clockUrl.triggers).toHaveLength(1);
+    native({ type: "clock", clock_style: "analog", card_mod: { style: "ha-card { --ha-clock-card-analog-face-background: VAR(--bg); }" } });
+
+    // custom:button-card: url("var(--bg)") on icon still triggers, VAR(--c) stays native
+    island(
+      { type: "custom:button-card", entity: "light.a", styles: { icon: [{ background: 'url("var(--bg)")' }] } },
+      "background",
+    );
+    native({ type: "custom:button-card", entity: "light.a", styles: { card: [{ color: "VAR(--my-color)" }] } });
+
+    // cssPaint / box-shadow / layout-card grid-gap with uppercase VAR(
+    expect(cssPaint("rgba(VAR(--rgb-x), 0.5)", "color", new Set())).toBe(true);
+    expect(shadowKind("0 2px 4px VAR(--shadow-color)")).toBe("read");
+    expect(shadowKind("0px 2px 6px red /* var( */")).toBe("read");
+    expect(shadowKind("0 2px 4px my-var(--shadow-color)")).toBe("invalid");
+    expect(gridNotes(VITRO_COMPAT.nativeOptions as never, { "grid-gap": "VAR(--g)" }, [])).toEqual([GRID_GAP_NOTE]);
+    expect(gridNotes(VITRO_COMPAT.nativeOptions as never, { "grid-gap": 'url("var(--g)")' }, [])).toEqual([]);
   });
 });

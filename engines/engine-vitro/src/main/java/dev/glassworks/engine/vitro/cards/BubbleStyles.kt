@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -272,7 +273,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
                 // The theme's own are in `vars` worked out, and missing there when they're invalid: a `var()` then takes its fallback.
                 else -> if (key in theme.themeDeclared) theme.vars[key] else root[key]?.let {
                     when {
-                        "var(" !in it -> it
+                        !CssVarCalls.contains(it) -> it
                         ThemeResolver.needsMissing(it) { name -> this[name] != null } -> null
                         else -> ThemeResolver.resolveValue(it, this, 0)
                     }
