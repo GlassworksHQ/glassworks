@@ -86,7 +86,7 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
                 if (animator !== animation) return
                 animator = null
                 if (!drawer) clearDock()
-                if (!drawer || !show) sidebar.refresh()
+                if (!drawer || !show) sidebar.motionSettled()
             }
         })
         clock.start()

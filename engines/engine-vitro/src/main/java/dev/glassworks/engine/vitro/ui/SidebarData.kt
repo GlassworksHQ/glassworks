@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.SidebarPreferences
@@ -24,12 +25,80 @@ internal class SidebarData(
     private val notices = mutableSetOf<String>()
     private var repairs = 0
     private var request = 0
+
+    // Cached active update.* count and person avatar lookup so toggle/switch layouts never scan view.store.all().
+    private val cacheLock = Any()
+    private val activeUpdates = HashSet<String>()
+    private val dirtyUpdateIds = HashSet<String>()
+    private var updatesNeedFullScan = true
+    private var cachedAvatarUserId: String? = null
+    private var cachedAvatarPicture: String? = null
+    private var avatarDirty = true
+    internal var avatarScans = 0
+        private set
+
+    private var cachedPrefsInput: Array<Any?>? = null
+    private var cachedPrefs: SidebarPreferences? = null
+
     val notifications get() = notices.size
-    val problems get() = repairs + view.store.all().values.count { state ->
-        state.entityId.startsWith("update.") && state.state == "on" && HaDisplay.registry[state.entityId]?.hidden != true &&
-            ((state.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0
+
+    val problems: Int
+        get() = repairs + updateProblemCount()
+
+    fun preferences(storage: JSONObject?): SidebarPreferences {
+        val prev = cachedPrefsInput
+        val existing = cachedPrefs
+        if (existing != null && prev != null && prev[0] === settings && prev[1] == user && prev[2] == system && prev[3] === storage) {
+            return existing
+        }
+        return SidebarPreferences.read(settings, user, system, storage).also {
+            cachedPrefsInput = arrayOf(settings, user, system, storage)
+            cachedPrefs = it
+        }
     }
-    fun preferences(storage: JSONObject?) = SidebarPreferences.read(settings, user, system, storage)
+
+    /** Cached `person.*` entity_picture for [userId], invalidated only when a person entity or display registry changes. */
+    fun avatarPicture(userId: String?): String? {
+        if (userId == null) return null
+        synchronized(cacheLock) {
+            if (!avatarDirty && cachedAvatarUserId == userId) return cachedAvatarPicture
+            avatarScans++
+            val pic = view.store.all().values.firstOrNull {
+                it.entityId.startsWith("person.") && it.attributes["user_id"] == userId
+            }?.entityPicture
+            cachedAvatarUserId = userId
+            cachedAvatarPicture = pic
+            avatarDirty = false
+            return pic
+        }
+    }
+
+    private fun isActiveUpdate(state: EntityState): Boolean =
+        state.entityId.startsWith("update.") &&
+            state.state == "on" &&
+            HaDisplay.registry[state.entityId]?.hidden != true &&
+            ((state.attributes["supported_features"] as? Number)?.toInt() ?: 0) and 1 != 0
+
+    private fun updateProblemCount(): Int {
+        if (!admin) return 0
+        synchronized(cacheLock) {
+            if (updatesNeedFullScan) {
+                activeUpdates.clear()
+                dirtyUpdateIds.clear()
+                for (state in view.store.all().values) {
+                    if (isActiveUpdate(state)) activeUpdates += state.entityId
+                }
+                updatesNeedFullScan = false
+            } else if (dirtyUpdateIds.isNotEmpty()) {
+                for (id in dirtyUpdateIds) {
+                    val state = view.store[id]
+                    if (state != null && isActiveUpdate(state)) activeUpdates += id else activeUpdates -= id
+                }
+                dirtyUpdateIds.clear()
+            }
+            return activeUpdates.size
+        }
+    }
 
     private fun post(block: () -> Unit) {
         view.mainHandler.post { if (live && view.session === session) block() }
@@ -61,10 +130,42 @@ internal class SidebarData(
                 { post { fetchIssues() } }, {})
             fetchIssues()
         }
-        stops += view.store.subscribeAny { ids -> if (ids.any(::interested)) post(changed) }
+        stops += view.store.subscribeAny { ids ->
+            var personTouched = false
+            var updateTouched = false
+            synchronized(cacheLock) {
+                for (id in ids) {
+                    if (id.startsWith("person.")) {
+                        personTouched = true
+                        avatarDirty = true
+                    } else if (admin && id.startsWith("update.")) {
+                        updateTouched = true
+                        if (!updatesNeedFullScan) dirtyUpdateIds += id
+                    }
+                }
+            }
+            if (personTouched || updateTouched) {
+                post {
+                    if (personTouched) {
+                        changed()
+                    } else {
+                        val before = synchronized(cacheLock) { activeUpdates.size }
+                        val after = updateProblemCount()
+                        if (after != before) changed()
+                    }
+                }
+            }
+        }
         // Registry-only changes don't reach subscribeAny. A new person or a hidden
         // update can change the avatar or Settings count without changing state.
-        stops += view.store.subscribe(EntityStore.DISPLAY_KEY) { post { watchEntities(); changed() } }
+        stops += view.store.subscribe(EntityStore.DISPLAY_KEY) {
+            synchronized(cacheLock) {
+                updatesNeedFullScan = true
+                avatarDirty = true
+            }
+            post { watchEntities(); changed() }
+        }
+        updateProblemCount()
         watchEntities()
     }
 
