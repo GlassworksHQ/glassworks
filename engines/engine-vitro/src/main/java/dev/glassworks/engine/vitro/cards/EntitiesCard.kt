@@ -250,7 +250,8 @@ class EntitiesCardView(
             fitTitle()
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
-                masterSwitch.contentDescription = HaText.ui("ui.panel.lovelace.card.entities.toggle").ifEmpty { "Toggle entities" }
+                // The switch asks for card.entities.toggle, but HA ships this phrase under editor.card in all three releases.
+                masterSwitch.contentDescription = HaText.ui("ui.panel.lovelace.editor.card.entities.toggle").removeSuffix(".").ifEmpty { "Toggle entities" }
                 masterSwitch.setGuardedClickListener {
                     val ids = headerToggleIds()
                     if (ids.isEmpty()) return@setGuardedClickListener

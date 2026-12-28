@@ -134,7 +134,7 @@ class EntityRows3aTest {
         val language = HaText.language
         val previous = HaText.installed()
         try {
-            HaText.install("es", mapOf("ui.panel.lovelace.card.entities.toggle" to "Alternar entidades"))
+            HaText.install("es", mapOf("ui.panel.lovelace.editor.card.entities.toggle" to "Alternar entidades."))
             put("light.a", "on")
             put("light.b", "off")
             val card = entities("\"light.a\"", "\"light.b\"", title = "Luces")
