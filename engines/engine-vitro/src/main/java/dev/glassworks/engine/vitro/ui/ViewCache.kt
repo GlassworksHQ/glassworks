@@ -108,6 +108,9 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */
     val builtScripts = HashMap<Int, IslandScripts>()
 
+    /** Test probe for the per-card walk, separate from the cached set of icon names. */
+    var onIconWalk: (() -> Unit)? = null
+
     /** For each cached view, custom cards built as web islands due to unreadable icon sets (#4356). */
     val builtIconWeb = HashMap<Int, List<IconWebCard>>()
 

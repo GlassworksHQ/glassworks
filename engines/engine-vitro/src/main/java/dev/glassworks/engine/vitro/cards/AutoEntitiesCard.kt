@@ -73,6 +73,8 @@ object AutoEntitiesFilter {
     /** Input length cap for regex/glob matching, matching `EntityFilterConfig.MAX_REGEX_INPUT`. */
     internal const val MAX_REGEX_INPUT = 4096
 
+    internal var onEvaluate: ((JSONObject) -> Unit)? = null
+
     /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
     fun evaluate(
         raw: JSONObject,
@@ -81,6 +83,7 @@ object AutoEntitiesFilter {
         now: () -> Long = VitroClock::now,
         formatState: (EntityState) -> String = HaStateDisplay::formatEntityState,
     ): List<Match> {
+        onEvaluate?.invoke(raw)
         val out = ArrayList<Match>()
         // Plain `entities:` first, as auto-entities lists them — passing through entries without `entity` (section/divider).
         raw.optJSONArray("entities")?.let { arr ->

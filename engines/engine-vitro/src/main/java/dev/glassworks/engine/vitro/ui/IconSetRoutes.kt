@@ -91,6 +91,7 @@ private fun iconSetCardsRoute(
 
 /** Routes unreadable icon sets on [view]: custom cards with their script become islands, built-in cards/badges fall back. */
 internal fun VitroView.iconSetRoute(view: ViewConfig, scripts: IslandScripts): IconSetRoute {
+    viewCache.onIconWalk?.invoke()
     val urls = resourcesList.map { it.url }
     if (view.type != "panel" && view.layoutCardType == null) {
         for (badge in view.badges) {
@@ -107,6 +108,7 @@ internal fun VitroView.iconSetRoute(view: ViewConfig, scripts: IslandScripts): I
 
 /** Routes unreadable icon sets on [popUp]: the pop-up header itself falls back; custom content cards with scripts become islands. */
 internal fun VitroView.iconSetPopUpRoute(popUp: BubblePopUp, scripts: IslandScripts): IconSetRoute {
+    viewCache.onIconWalk?.invoke()
     val urls = resourcesList.map { it.url }
     val headerIcons = NamedIcons.own(popUp.card)
     if (headerIcons.isNotEmpty()) {
