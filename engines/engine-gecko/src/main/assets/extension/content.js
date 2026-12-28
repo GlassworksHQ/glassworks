@@ -817,11 +817,19 @@
     return null;
   }
 
+  // Pocket can change addresses when HA loses its socket. Reuse the theme check and send
+  // only state changes from the dashboard itself, with no new timer or network request.
+  let sentConnection;
   function reportTheme() {
     const theme = { type: "haTheme" };
     try {
       const ha = document.querySelector("home-assistant");
       const hass = ha && ha.wrappedJSObject && ha.wrappedJSObject.hass;
+      if (port && cfg.watchConnection && window === window.top && typeof hass?.connected === "boolean" &&
+          hass.connected !== sentConnection) {
+        port.postMessage({ type: "dashboardConnection", connected: hass.connected });
+        sentConnection = hass.connected;
+      }
       if (hass && hass.themes && typeof hass.themes.darkMode === "boolean") theme.dark = hass.themes.darkMode;
       if (hass) {
         const css = getComputedStyle(document.documentElement);

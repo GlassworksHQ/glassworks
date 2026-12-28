@@ -67,9 +67,9 @@ Protocol versions `2025-06-18` and `2025-03-26` are supported. Standard flow: `i
 
 | Scope | Tool | Backing Manage API endpoint | Notes |
 |---|---|---|---|
-| `diagnostics` | `panel_health` | `GET /manage/api/health` | Compact health tiles, problem panes, updates, offered shards |
-| `diagnostics` | `panel_capabilities` | `GET /manage/api/capabilities` | Panel metadata, caller scopes, operation matrix, panes, shards |
-| `diagnostics` | `panel_diagnostics` | `GET /manage/api/diagnostics` | Redacted tiles, panes, recent logs, and shard diagnostics (`shard: "intercom"`) |
+| `diagnostics` | `panel_health` | `GET /manage/api/health` | Compact health tiles, `git_commit`, physical `display` pixels/density, problem panes, updates, offered shards |
+| `diagnostics` | `panel_capabilities` | `GET /manage/api/capabilities` | Panel metadata (`git_commit`, `display`), caller scopes, operation matrix, panes, shards |
+| `diagnostics` | `panel_diagnostics` | `GET /manage/api/diagnostics` | Redacted panel metadata, tiles, panes, Vitro `engine` view/island breakdown, recent logs, and shard diagnostics (`shard: "intercom"`) |
 | `diagnostics` | `panel_logs` | `GET /manage/api/logs` | Bounded, redacted log entries (`level`, `source`, `q`, `limit`, `since_ms`) |
 | `diagnostics` | `panel_settings` | `GET /manage/api/settings` | Settings metadata and current values (never passwords or PINs) |
 | `diagnostics` | `preview_setting_change` | `POST /manage/api/settings/preview` | Non-mutating validation, restart impact, confirmation/local-only checks |
@@ -93,6 +93,14 @@ With a read-only `diagnostics` token (`service: "mcp"`), call `panel_diagnostics
 2. Call `apply_setting_change` with the same parameters and an explicit `idempotency_key` (for example `"idle-timeout-60-1"`). Supplying the same `idempotency_key` on retry prevents double-application across disconnects and app restarts; if omitted, the shard generates a fresh key per call.
 3. If Core returns `confirmation_required` with an `ask` prompt, show the prompt to the owner first and only retry with `answer: ask.id` after explicit approval. Never auto-confirm.
 4. Call `panel_settings` (`{"section": "screen", "key": "Turn off when idle"}`) to verify the live value.
+
+### Checking and verifying a Vitro dashboard
+
+With `diagnostics` (plus optional `actions` and `screen`) scopes:
+
+1. Call `panel_capabilities` to read `panel.display` (`width × height`, `density`, `dpi`) and `panel.git_commit` so you design at the panel's exact screen dimensions and audit against that exact Glassworks commit.
+2. After reloading (`run_panel_action` with `{"action": "reload"}`), call `panel_diagnostics` (`{"log_limit": 0}`) and inspect `engine.shown` and `engine.views` to confirm every view reports `mode: "native"` and `island_count: 0` (no GeckoView islands or Home Assistant frontend fallbacks).
+3. Optionally call `capture_screen` to visually verify the live panel layout without needing `adb`.
 
 ## Revocation and recovery
 
