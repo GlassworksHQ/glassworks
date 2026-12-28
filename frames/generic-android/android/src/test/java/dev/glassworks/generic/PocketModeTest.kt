@@ -1984,6 +1984,15 @@ class PocketModeTest {
         assertEquals(0, ended())
     }
 
+    @Test fun aVpnWithoutARouteDoesNotOfferAButtonThatCannotOpenTheHome() {
+        on(null, vpn = true)
+        val a = atHome(outside = null)
+        assertTrue(loads().isEmpty())
+        assertFalse("My VPN leads home" in texts(a))
+        tap(a, "Add an address")
+        assertTrue("At home" in texts(a))
+    }
+
     @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {
         val local = "http://192.0.2.10:8123"
         on(null, vpn = true)

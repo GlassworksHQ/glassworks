@@ -351,13 +351,16 @@ class PocketActivity : Activity() {
         val net = HomeNetwork.now(this)
         val name = home.title
         val why = if (!net.vpn && home.away?.let { HomeReach.needsVpn(home, it) } == true) T("pocket.reach.vpnOff") else T("pocket.reach.out.why")
+        val confirm = HomeReach.canConfirm(home, net)
+        val viaVpn = net.vpn && !home.vpnHome &&
+            HomeReach.way(home.copy(vpnHome = true), homes.reach(home), HomeReach.seen(home, net)) is HomeReach.Way.At
         when {
             way == HomeReach.Way.Portal -> loading.stuck(T("pocket.reach.portal"), T("pocket.reach.portal.why"), T("pocket.loading.tryNow"), net.which, ::tryNow)
-            net.local -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here"), net.which) { imHome(net) }
-            net.vpn -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.vpn"), net.which) { if (HaAuth.vpnLeadsHome()) openThere() else toast(T("pocket.notDone")) }
+            confirm -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here"), net.which) { imHome(net) }
+            viaVpn -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.vpn"), net.which) { if (HaAuth.vpnLeadsHome()) openThere() else toast(T("pocket.notDone")) }
             else -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.add"), net.which, ::showAddresses)
         }
-        addsThere = way != HomeReach.Way.Portal && !net.local && !net.vpn
+        addsThere = way != HomeReach.Way.Portal && !confirm && !viaVpn
         showWayOut()
         true
     } == true
@@ -917,7 +920,7 @@ class PocketActivity : Activity() {
                 else changeHome { if (!HaAuth.moveHome(id, url, plain = plain)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
             }
             override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
-            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).takeIf { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, HomeReach.seen(it, net)) } == true }
+            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).takeIf { net -> prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && HomeReach.canConfirm(it, net) } == true }
             override fun here(on: HomeNetwork): Boolean {
                 if (!HaAuth.stillOn(on)) return false
                 closeFinder()

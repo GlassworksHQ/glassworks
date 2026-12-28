@@ -68,6 +68,10 @@ object HomeReach {
         return home.sure == net.which
     }
 
+    /** A person can confirm a Wi-Fi, including one recognised only by a signed link. This can't add a VPN route. */
+    internal fun canConfirm(home: Home, net: HomeNetwork) =
+        net.local && !(net.vpn && home.vpnHome) && (home.byLink || !sure(home, seen(home, net)))
+
     /** [net] looks like one the home was reached on before. */
     fun looks(home: Home, net: HomeNetwork) = !net.stranger && net.look != null && net.look in home.networks
 
@@ -225,7 +229,7 @@ object HomeReach {
      */
     internal fun mayBeHome(context: Context, homes: Homes, home: Home): Boolean {
         val net = seen(home, HomeNetwork.now(context))
-        return net.local && !net.portal && !sure(home, net) && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
+        return canConfirm(home, net) && !net.portal && !sure(home, net) && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
     }
 
     /** Forgets what's in use: another home opens. */
