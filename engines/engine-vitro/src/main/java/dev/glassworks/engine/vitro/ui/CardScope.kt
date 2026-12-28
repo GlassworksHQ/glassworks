@@ -90,8 +90,6 @@ data class CardScope(
     val gate: CardGate? = null,
     /** Set for a card in a view beside the page ([IdleBlock]). */
     val beside: Beside? = null,
-    /** A hui-grid-section ancestor re-applies haStyle. A header, footer or dialog has none. */
-    internal val inGridSection: Boolean = false,
 ) {
     /** The card's title as its card_mod has it now. A copy for another card or theme starts anew; one for a font or a gate is the same card's. */
     internal var title = Title()
@@ -152,6 +150,10 @@ data class CardScope(
     internal var fixedSlot = false
         private set
 
+    /** Whether the card sits inside `hui-grid-section` (not `header.card`/`footer.card`), which re-applies `haStyle`. */
+    internal var inGridSection = false
+        private set
+
     internal var colors: LiveColors? = null
     internal var ownColors = false
 
@@ -175,10 +177,18 @@ data class CardScope(
     }
 
     /** What a copy for the same card, or for one in it, takes along. */
-    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors; it.hostInk = this@CardScope.hostInk }
+    private fun CardScope.alike(): CardScope = also {
+        it.fixedSlot = this@CardScope.fixedSlot
+        it.inGridSection = this@CardScope.inGridSection
+        it.colors = this@CardScope.colors
+        it.hostInk = this@CardScope.hostInk
+    }
 
     /** This scope for a card with a height given to it. */
     fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.fixedSlot = true }
+
+    /** This scope for a card inside `hui-grid-section` (`hui-grid-section.ts:223`). */
+    fun inGridSection(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors; it.inGridSection = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -217,8 +227,9 @@ data class CardScope(
      */
     fun forDialog(): CardScope {
         if (beside != null) return this
-        val page = build.pageTheme?.invoke() ?: return if (inGridSection) copy(inGridSection = false) else this
-        return copy(theme = page, cardVars = emptyMap(), inGridSection = false).withFontFamily(VitroFonts.familyFor(page))
+        // A dialog leaves its section even in a context with no page theme provider.
+        val page = build.pageTheme?.invoke() ?: return if (inGridSection) copy() else this
+        return copy(theme = page, cardVars = emptyMap()).withFontFamily(VitroFonts.familyFor(page))
     }
 
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */

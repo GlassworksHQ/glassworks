@@ -221,9 +221,8 @@ internal class PopUpHost(private val owner: VitroView) {
         val build = if (iconWeb.isEmpty()) base.scope.build else base.scope.build.copy(iconWebCards = iconWeb.map { it.card })
         // Bubble 3.4.3 keeps the shell in its card's shadow root (pop-up/create.js:479 and
         // helpers.js:1885), or the original stack. Its own CSS grid adds no hui-grid-section.
-        return VitroCardContext(base.session, base.scope.copy(
-            popUpHashes = hashes, normalLines = !popUp.old, build = build, inGridSection = popUp.inGridSection,
-        ))
+        val scope = base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old, build = build)
+        return VitroCardContext(base.session, if (popUp.inGridSection) scope.inGridSection() else scope)
     }
 
     /** Keys and TalkBack stay off the pop-up while a dialog is [over] it, and off the dashboard while it's open. */

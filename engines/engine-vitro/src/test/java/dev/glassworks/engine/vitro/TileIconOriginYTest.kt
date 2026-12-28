@@ -988,7 +988,7 @@ class TileIconOriginYTest {
     @Test fun moreInfoLeavesTheSectionEvenWithoutAPageThemeProvider() {
         val page = ctx().theme
         for (base in listOf(ctx(), ctx(theme = largeCatalog(), pageTheme = { page }))) {
-            val section = VitroCardContext(base.session, base.scope.copy(inGridSection = true))
+            val section = VitroCardContext(base.session, base.scope.inGridSection())
             val dialog = section.forDialog()
             assertTrue(section.scope.inGridSection)
             assertEquals(false, dialog.scope.inGridSection)
