@@ -372,9 +372,11 @@ class SendspinRunsTest {
         assertEquals("First", player.track?.title)
         // A gapless change: the next track's metadata arrives ahead of its audio.
         c.hooks.onMetadata(SendspinPlayer.Track("Second", "An artist"), System.nanoTime() + 300_000_000)
+        assertTrue(player.nextTrackAtNanos != null)
         assertEquals("still the first until its time", "First", player.track?.title)
         Thread.sleep(400)
         assertEquals("Second", player.track?.title)
+        assertEquals(null, player.nextTrackAtNanos)
         // Nothing reads the track while one update is due and the next arrives: the due one still applies first.
         c.hooks.onMetadata(SendspinPlayer.Track("Third", "An artist"), System.nanoTime() + 100_000_000)
         Thread.sleep(200)
@@ -384,6 +386,7 @@ class SendspinRunsTest {
         c.hooks.onMetadata(SendspinPlayer.Track("Later"), System.nanoTime() + 60_000_000_000)
         c.hooks.onMetadata(SendspinPlayer.Track("Now"), System.nanoTime())
         assertEquals("Now", player.track?.title)
+        assertEquals(null, player.nextTrackAtNanos)
         player.stop()
         assertEquals("gone with the run", null, player.track)
     }
