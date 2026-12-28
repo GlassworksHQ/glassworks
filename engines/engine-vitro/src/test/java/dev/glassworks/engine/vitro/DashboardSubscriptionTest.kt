@@ -1020,4 +1020,46 @@ class DashboardSubscriptionTest {
             subs().size == 4 && "sensor.garage_temp" in ids(subs()[3])
         }
     }
+
+    @Test
+    fun subscribeSelectedKeepsSelectedRefsWhenDashboardEntitiesForIsNull() {
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.solo_only", JSONObject("""{"s":"42","a":{},"lc":1700000000.0,"lu":1700000000.0}"""))
+        val page = readyPage()
+        settleOtherViews()
+        awaitMain("settled") { subs().size == 2 }
+        val client = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
+        val entities = DashboardEntities(
+            main = android.os.Handler(Looper.getMainLooper()),
+            client = { client },
+            disposed = { false },
+            sidebarEntities = { emptySet() },
+            isAttached = { false },
+            postOnAnimation = {},
+            setAwaitingOtherViews = { _, _ -> },
+        )
+        val parsed = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(JSONObject(dashboard))
+        entities.armEarlyDeferral(
+            forClient = client,
+            config = parsed,
+            viewIndex = 0,
+            all = setOf("light.lounge_lamp", "sensor.not_live_yet"),
+            first = setOf("light.lounge_lamp"),
+        )
+        idle()
+
+        val soloView = dev.glassworks.engine.vitro.model.LovelaceParser.parseView(
+            0,
+            JSONObject("""{"title": "Solo", "path": "solo", "cards": [{"type": "tile", "entity": "sensor.solo_only"}]}"""),
+        )
+        val before = subs().size
+        // dashboard is null -> dashboardEntitiesFor stays null while selectedRefs is non-empty.
+        entities.onViewSelected(soloView, dashboard = null, walkedViews = emptySet())
+        awaitMain("subscribeSelected sends updated subscription") { subs().size > before }
+        assertEquals(
+            "non-empty selectedRefs must win over deferredFallbackFirst when dashboardEntitiesFor is null",
+            setOf("sensor.solo_only"),
+            ids(subs().last()),
+        )
+    }
 }
