@@ -193,9 +193,16 @@ internal object VitroImageCache {
     /** Who the cached images were fetched as: the sign-in of the last token used ([noteToken]). */
     private var signIn: String? = null
 
-    /** An unsampled still whose two depth requests produce identical pixels. Never share a scaled or filtered copy here. */
-    fun fullOriginal(key: String): Bitmap? {
-        val picture = getBitmap(key) ?: return null
+    /**
+     * ImageBody keeps small originals in full color either way. A second download would wait
+     * for the single disk spool (#1783). Only try the other depth for an ordinary-sized box
+     * request with no size suffix, and never share a scaled or filtered copy here.
+     */
+    fun forRequest(key: String, depthKey: String, accessKey: String, box: PictureBox?): Bitmap? {
+        getBitmap(key)?.let { return it }
+        if (box == null || box.small || key != depthKey) return null
+        val other = if (depthKey == accessKey) "$accessKey#argb8888" else accessKey
+        val picture = getBitmap(other) ?: return null
         val shape = shapeOf(picture) ?: return null
         return picture.takeIf {
             shape.width.toLong() * shape.height <= ImageBody.FEW_PX && it.config == Bitmap.Config.ARGB_8888 &&

@@ -495,8 +495,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // Public and signed-in fetches never share a response. Learn the source shape once per access mode.
         val accessKey = VitroImageCache.accessKey(fullUrl, public)
         val depthKey = if (fullColor || box?.small == true) "$accessKey#argb8888" else accessKey
-        val size = VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box, fullColor = fullColor)
-        val cacheKey = depthKey + size
+        val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, accessKey) else null
         if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box) }, none = done) == true) return
         val load = ImageLoads.start("image", fullUrl)
@@ -523,13 +522,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val key = InFlight.Key(generation, cacheKey)
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
-                val cached = VitroImageCache.getBitmap(cacheKey)
-                // ImageBody keeps small originals in full color either way. A second download of
-                // a large file would queue behind the first on the single disk spool (#1783).
-                val original = if (cached == null && box != null && !box.small && size.isEmpty()) {
-                    VitroImageCache.fullOriginal(if (fullColor) accessKey else "$accessKey#argb8888")
-                } else null
-                cached ?: original ?: run {
+                VitroImageCache.forRequest(cacheKey, depthKey, accessKey, box) ?: run {
                     if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
