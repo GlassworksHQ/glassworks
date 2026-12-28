@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
 import android.text.Spanned
@@ -377,7 +379,16 @@ class MarkdownActionsTest {
     fun mixedTaskListsKeepOrdinaryBulletsNestedCheckboxesAndClickableLinks() {
         val card = alertCard("- Groceries\n- [ ] [Filters](/filters)\n  - [x] Bulbs\n  - Tape\n- Soap")
         val views = allViews(card)
-        assertEquals("only ordinary entries have bullets", 3, views.filterIsInstance<MdListSymbol>().size)
+        val markers = views.filterIsInstance<MdListSymbol>()
+        assertEquals("only ordinary entries have bullets", 3, markers.size)
+        // The task hides its own marker. Tape, an ordinary nested item, has Gecko's hollow circle.
+        val tape = markers[1]
+        val image = Bitmap.createBitmap(tape.width, tape.height, Bitmap.Config.ARGB_8888)
+        tape.draw(Canvas(image))
+        assertTrue("Tape has a ring with a clear center", (0 until image.height).any { y ->
+            val ink = (0 until image.width).filter { x -> image.getPixel(x, y) != 0 }
+            ink.isNotEmpty() && image.getPixel((ink.first() + ink.last()) / 2, y) == 0
+        })
         val texts = views.filterIsInstance<TextView>()
         fun checked(label: String): Boolean {
             val s = texts.single { it.text.contains(label) }.text as Spanned
