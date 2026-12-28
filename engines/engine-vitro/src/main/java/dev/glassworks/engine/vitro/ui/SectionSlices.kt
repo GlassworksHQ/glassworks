@@ -203,7 +203,7 @@ internal fun VitroView.sectionSlices(
                 val ownTop = plan.firstRow[k].takeIf { it >= 0 }?.let { sectionTop[i] + plan.rowTops[it] }
                 val cutInside = bandBottoms[b] > cut + viewportPx && ownTop != null && ownTop >= cut
                 later[k] = (bandTops[b] >= cut || cutInside) && !live[b]
-                earlyCamera[k] = (ownTop ?: bandTops[b]) < cut
+                earlyCamera[k] = (ownTop ?: bandTops[b]) < viewportPx
                 queueAt[k] = bandTops[b]
             }
         }

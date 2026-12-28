@@ -703,7 +703,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         // A live camera below the first screen is made and attached in its place, without opening a stream early;
         // after first layout it prefetches a snapshot and defers streaming until scrolled into the wake band.
         if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
-            column.addView(make(configIndex, card, earlyCameras = top < firstScreenDp), cardMarginParams(ctx))
+            column.addView(make(configIndex, card, earlyCameras = top < viewportDp), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx))
@@ -728,7 +728,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val side = if (split) cardColumn(ctx) else main
     val states = CardStates(store, ::stateForBuild)
     val margin = cardMargin(ctx)
-    val firstScreenDp = viewport.heightPx / dp * FIRST_SCREEN_SHARE
+    val viewportDp = (viewport.heightPx / dp).toDouble()
     var mainTop = 4.0
     var sideTop = 4.0
     for ((cardIndex, card) in cards.withIndex()) {
@@ -743,7 +743,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
-        if (top < firstScreenDp) startCamerasEarly(v)
+        if (top < viewportDp) startCamerasEarly(v)
         column.addView(v, cardMarginParams(ctx))
     }
     if (!split) {

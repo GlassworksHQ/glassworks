@@ -202,6 +202,34 @@ class CameraOffScreenAndOverlayTest {
     }
 
     @Test
+    fun warmCapabilitiesCameraAtOnePointOneScreensOpensNoStreamDuringBuild() {
+        val store = storeWith("camera.just_below")
+        val ctx = cardCtx(store)
+        // Warm capabilities in CameraKnowledge (warm open on a 360x640 dp viewport).
+        CameraKnowledge.of(store).ask("camera.just_below", { cb -> cb(true, caps) }) { _, _ -> }
+        ShadowLooper.idleMainLooper()
+
+        // 12 tile cards ≈ 700 dp (~1.09x the 640 dp viewport: past 1.0x real first screen, inside 1.25x build slice).
+        val cards = JSONArray()
+        for (i in 0 until 12) cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$i"))
+        cards.put(JSONObject().put("type", "picture-entity").put("entity", "camera.just_below").put("camera_view", "live").put("aspect_ratio", "16:9"))
+
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+        }
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "home").put("cards", cards)
+        ))), null)
+        assertTrue("camera at ~1.1x screen must open no stream during build, got ${made.map { it.entityId }}", made.isEmpty())
+
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertTrue("camera at ~1.1x screen must open no stream after first layout, got ${made.map { it.entityId }}", made.isEmpty())
+    }
+
+    @Test
     fun preparedUnshownViewOpensNoStreamUntilShown() {
         val store = storeWith("camera.prepared")
         val ctx = cardCtx(store)

@@ -112,7 +112,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
         fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext): PopUpCards {
             val cards = popUp.content
             val states = CardStates(owner.store)
-            val firstScreenDp = owner.viewport.heightPx / ctx.dp * VitroView.FIRST_SCREEN_SHARE
+            val firstScreenDp = (owner.viewport.heightPx / ctx.dp).toDouble()
             if (popUp.old) {
                 val gap = (BubblePopUps.OLD_GAP * ctx.dp).toInt()
                 val stack = ExactStackColumn(owner.context).apply {
