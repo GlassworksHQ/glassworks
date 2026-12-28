@@ -1417,7 +1417,10 @@ class HomesSignInTest {
             override val alive = true
             override fun stopWaiting(reason: String) {}
             override fun signInFinishing(url: String) {}
-            override fun signInFailed(loginPage: String?) { failed.countDown() }
+            override fun signInFailed(loginPage: String?) {
+                assertNull("no automatic reload of the old http login page on the new Wi-Fi", loginPage)
+                failed.countDown()
+            }
         })
         page.pageOpened()
         fun back() = page.redirect("${x.base}/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(java.net.URI(page.loginPage()!!).rawQuery).getValue("state"))}")

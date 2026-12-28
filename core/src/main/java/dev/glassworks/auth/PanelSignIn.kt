@@ -52,6 +52,9 @@ class PanelSignIn(private val tokens: HaTokenClient, private val states: StateSt
     }
 
     companion object {
+        /** Pocket displays one login page. A callback left over from an older network can't borrow the new one's permission. */
+        internal fun pocket(http: HttpPoster) = PanelSignIn(HaTokenClient(http), StateStore(max = 1))
+
         const val CLIENT = "/glassworks/"
         const val CALLBACK = "/glassworks/callback"
 

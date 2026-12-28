@@ -88,22 +88,25 @@ class HomeNetworkTest {
     @Test fun neitherOfTwoWifisUnderTheVpnIdentifiesTheHouse() {
         val cm = shadowOf(app.getSystemService(ConnectivityManager::class.java))
         val wifi = ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED)
-        fun add(id: Int, vpn: Boolean = false) {
+        fun add(id: Int, vpn: Boolean = false): android.net.Network {
             val network = ShadowNetwork.newInstance(id)
             cm.addNetwork(network, wifi)
             cm.setNetworkCapabilities(network, ShadowNetworkCapabilities.newInstance().also {
                 shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 if (vpn) shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_VPN)
             })
+            return network
         }
-        add(1, vpn = true)
+        val active = add(1, vpn = true)
         cm.setActiveNetworkInfo(wifi)
         add(3)
         val one = HomeNetwork.now(app)
         assertTrue(one.vpn && one.local)
+        assertEquals(active, one.active)
         add(4)
         val both = HomeNetwork.now(app)
         assertTrue(both.vpn)
+        assertEquals(one.active, both.active)
         assertFalse(both.local)
         assertNull(both.look)
         assertNotEquals(one.which, both.which)

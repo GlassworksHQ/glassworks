@@ -31,7 +31,6 @@ import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaSocket
-import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.PanelSignIn
 import dev.glassworks.auth.StoredAuth
@@ -87,7 +86,7 @@ class PocketSetupActivity : Activity() {
     private val answers = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "pocket-setup").apply { isDaemon = true } }
     private val loginHttp = http(10_000)
-    private val signIn = PanelSignIn(HaTokenClient(loginHttp))
+    private val signIn = PanelSignIn.pocket(loginHttp)
     private lateinit var stage: SetupStage
     private lateinit var scenes: SetupScenes
     private lateinit var sheet: SignInSheet

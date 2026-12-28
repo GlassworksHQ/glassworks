@@ -1259,7 +1259,13 @@ class PocketActivity : Activity() {
         /** Not over a load that failed or a page that's gone: there's nothing to show, and [open] still has to come. */
         override fun stopWaiting(reason: String) { if (!failed && !pageGone) reveal(reason, shown = false) }
         override fun signInFinishing(url: String) = showConnecting(url)
-        override fun signInFailed(loginPage: String?) { loginPage?.let { page?.load(it) } }
+        override fun signInFailed(loginPage: String?) {
+            if (loginPage != null) page?.load(loginPage)
+            else if (!pageGone && auth.lostLogin) {
+                closeForNow()
+                networkChanged()
+            }
+        }
 
         /** What a panel's sensors say: a phone in front of someone has nothing to add. */
         override fun state(): JSONObject = JSONObject().put("presence", true).put("proximityRaw", JSONObject.NULL)
