@@ -637,7 +637,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val double = actionFor("double_tap_action", null)
         val clickable = tap != null || hold != null || double != null
         val ripple = raw.opt("show_ripple").let { if (it is Boolean) it else clickable }
-        if (ripple) applyCardRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.theme.secondaryTextColor, { c, v -> resolveColor(c, v) }) }
+        if (ripple) applyCardRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.secondaryInk, { c, v -> resolveColor(c, v) }) }
         if (!clickable) return
         // The tap runs through the view's click, so an accessibility or keyboard activation (`performClick`) runs it
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a
@@ -1075,7 +1075,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         init {
             addView(iconView, LayoutParams(px(24f), px(24f), Gravity.TOP or Gravity.END))
             alpha = 0.5f
-            iconView.setIcon(lockIcon, ctx.theme.primaryTextColor)
+            iconView.setIcon(lockIcon, ctx.primaryInk)
             val detector = GestureDetector(ctx.context, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapUp(e: MotionEvent): Boolean { if (unlock == "tap") tryUnlock(); return true }
@@ -1109,7 +1109,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         fun style(decls: Map<String, ButtonCardCss.Decl>, fontColor: Int?, vars: Map<String, String>) {
-            val color = decls["color"]?.let { resolveColor(it.value, vars) } ?: fontColor ?: ctx.theme.primaryTextColor
+            val color = decls["color"]?.let { resolveColor(it.value, vars) } ?: fontColor ?: ctx.primaryInk
             iconView.tintColor = color
             alpha = decls["opacity"]?.let { opacity(it.value) } ?: 0.5f
             val pad = sides(decls["padding"]?.let { css.box(it.value) } ?: LOCK_PADDING, decls, "padding", vars)
