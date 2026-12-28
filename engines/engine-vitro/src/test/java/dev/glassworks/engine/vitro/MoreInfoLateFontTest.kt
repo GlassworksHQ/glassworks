@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
@@ -191,6 +192,26 @@ class MoreInfoLateFontTest {
         assertSame(VitroFonts.typeface(activity, Inter.MEDIUM, 14f), face())
     }
 
+    @Test fun aSelectWithoutAValueTakesTheOpticalSizeOfItsLargerLabel() {
+        val inter = Inter.load
+        try {
+            Inter.load = { File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes() }
+            VitroFonts.family = "Inter"
+            val theme = ThemeCatalog.ThemeDefinition(base = mapOf("vitro-font-scale" to "1.5"))
+            val ctx = testContext(activity, theme = testTheme(catalog = ThemeCatalog(themes = mapOf("m" to theme)), name = "m"))
+            val menu = HaControlSelectMenu(ctx, "mdi:fan", "Speed")
+            val label = all(menu).filterIsInstance<TextView>().single { it.text.toString() == "Speed" }
+            for (choice in listOf(null, "fast", null)) {
+                menu.bind(listOf("fast" to "Fast"), choice, true)
+                val used = if (choice == null) 20f else 18f
+                assertEquals(used, label.textSize / ctx.dp, 0.001f)
+                assertSame(Inter.typeface(activity, Inter.REGULAR, used), label.typeface)
+            }
+        } finally {
+            Inter.load = inter
+        }
+    }
+
     @Test fun initialAndRefreshedTextUseTheSameOpticalSize() {
         val inter = Inter.load
         try {
@@ -236,6 +257,19 @@ class MoreInfoLateFontTest {
 
     @Test fun aLightReadsItsFavoritesOnlyOnce() {
         val view = sheet("light.test", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 170))
+        assertEquals(1, registry().size)
+        arrive(view)
+        assertEquals(1, registry().size)
+    }
+
+    @Test fun legacyCoverKeepsItsFavoritesRequest() {
+        val id = "cover.test"
+        store.putLocal(EntityState(id, "open", mapOf("supported_features" to 15, "current_position" to 50)))
+        val session = testSession(store = store, haConfig = { JSONObject().put("version", "2026.11.3") },
+            callWs = { msg, done -> requests += msg.getString("type") to done })
+        val view = MoreInfoSheet(testContext(activity, store = store, session = session)) {}
+        activity.setContentView(view)
+        view.show(id)
         assertEquals(1, registry().size)
         arrive(view)
         assertEquals(1, registry().size)

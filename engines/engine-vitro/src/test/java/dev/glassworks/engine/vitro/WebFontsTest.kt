@@ -16,6 +16,10 @@ import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
+import dev.glassworks.engine.vitro.cards.refreshMoreInfoFontsInPlace
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MdStyle
@@ -143,6 +147,54 @@ class WebFontsTest {
         WebFonts.configure(base, sheets.map { LovelaceResource("/local/$it", "css") } + LovelaceResource("/local/card.js", "module"), cache)
 
     private fun width(tf: Typeface) = Paint().apply { typeface = tf; textSize = 40f }.measureText("Entryway ceiling")
+
+    private fun startPacifico() {
+        css("fonts.css", "@font-face { font-family: Pacifico; src: url(p.ttf) }")
+        font("p.ttf", "pacifico.ttf")
+        configure("fonts.css")
+        VitroFonts.family = "Pacifico, sans-serif"
+    }
+
+    @Test fun aRetainedMenuRemeasuresBothLinesAfterPacificoArrives() {
+        startPacifico()
+        val ctx = testContext(activity)
+        fun menu() = HaControlSelectMenu(ctx, "mdi:fan", "Mode").apply {
+            bind(listOf("auto" to "Auto"), "auto", true)
+        }
+        fun lines(v: View) = ParityViews.all(v).filterIsInstance<TextView>().map { it.layoutParams.height }.toList()
+        val kept = menu()
+        val before = lines(kept)
+        drain()
+        val fresh = lines(menu())
+        assertNotEquals(before, fresh)
+        refreshMoreInfoFontsInPlace(ctx, kept)
+        assertEquals(fresh, lines(kept))
+    }
+
+    @Test fun updateAndItsMarkdownUseTheSameLineMetricsAsAFreshOpen() {
+        startPacifico()
+        val ctx = testContext(activity)
+        val state = EntityState("update.test", "on", mapOf(
+            "installed_version" to "1.0", "latest_version" to "2.0", "title" to "Install",
+            "release_summary" to "Faster **start**",
+        ))
+        fun build() = MoreInfoUpdateView(ctx, state.entityId, true) {}.apply { update(state) }
+        fun find(root: View, words: String) = ParityViews.all(root).filterIsInstance<TextView>().first { it.text.toString() == words }
+        fun metrics(root: View): List<Int> {
+            val notes = find(root, "Faster start")
+            notes.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), 0)
+            return listOf(find(root, "1.0").minHeight, notes.measuredHeight, notes.baseline)
+        }
+        val kept = build()
+        val notes = find(kept, "Faster start")
+        val before = metrics(kept)
+        drain()
+        val fresh = metrics(build())
+        assertNotEquals(before, fresh)
+        refreshMoreInfoFontsInPlace(ctx, kept)
+        assertSame(notes, find(kept, "Faster start"))
+        assertEquals(fresh, metrics(kept))
+    }
 
     @Test
     fun builtInFamiliesFetchNoFontAndNoStylesheetsMeansNoRequest() {

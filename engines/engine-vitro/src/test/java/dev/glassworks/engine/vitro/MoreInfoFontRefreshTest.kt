@@ -300,6 +300,40 @@ class MoreInfoFontRefreshTest {
         }
     }
 
+    @Test fun backFromPendingYamlDoesNotScrollTheNextBody() {
+        val attrs = (1..60).associate { "attr_$it" to "long text ".repeat(40) }
+        val store = EntityStore().apply { putLocal(EntityState("light.det", "on", attrs + ("brightness" to 180))) }
+        val saved = MoreInfoDetails.worker
+        try {
+            MoreInfoDetails.worker = java.util.concurrent.Executor { it.run() }
+            val sheet = MoreInfoSheet(testContext(activity, store = store)) {}
+            activity.setContentView(sheet)
+            sheet.show("light.det", details = true)
+            all(sheet).filterIsInstance<MoreInfoDetailsView>().single().toggleYaml()
+            shadowOf(Looper.getMainLooper()).idle()
+            layoutSheet(sheet, h = 320)
+            val scroll = all(sheet).filterIsInstance<ScrollView>().single()
+            scroll.scrollTo(0, 120)
+            assertEquals(120, scroll.scrollY)
+            val held = mutableListOf<Runnable>()
+            MoreInfoDetails.worker = java.util.concurrent.Executor { held += it }
+            sheet.rebuildForFonts()
+            flushBatch()
+            layoutSheet(sheet, h = 320)
+            assertTrue(held.isNotEmpty())
+            scroll.scrollTo(0, 0)
+            sheet.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+            layoutSheet(sheet, h = 240)
+            held.forEach { it.run() }
+            shadowOf(Looper.getMainLooper()).idle()
+            layoutSheet(sheet, h = 240)
+            assertTrue(all(sheet).none { it is MoreInfoDetailsView })
+            assertEquals("new body starts at the top", 0, scroll.scrollY)
+        } finally {
+            MoreInfoDetails.worker = saved
+        }
+    }
+
     /** (b) A font arrival while a finger is down defers the rebuild until ACTION_UP, then runs once. */
     @Test
     fun rebuildWaitsWhileFingerIsDownAndRunsOnRelease() {
