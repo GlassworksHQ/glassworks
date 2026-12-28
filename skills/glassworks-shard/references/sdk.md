@@ -662,6 +662,12 @@ enum class SettingEntity
 Call on the main thread. Supply your own view, or let the panel draw text. The panel owns placement,
 the shard name, close control and timing. A new overlay replaces this shard's previous one. A refusal
 (rate limit or no screen) returns a dismissed handle.
+Ordinary views and all text messages sit at the top right, clear of timers, live activities and
+notifications when space allows. Allow 324 dp of content in a 360 dp card, less on narrow screens.
+Up to 520 dp in both dimensions the card fills the width with 12 dp margins and 14 dp inner padding.
+Prefer a flexible width and wrapping text. Tall content scrolls. A wider fixed-width child
+in the Android view hierarchy makes the card scroll sideways. Handle overflow inside Compose
+yourself because the host sees only the Compose root. Urgent custom views use the full screen.
 The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
 
 ```kotlin
@@ -669,7 +675,7 @@ interface OverlayHost
 ```
 
 - `fun show(view: View, options: OverlayOptions): Overlay`: Shows `view` above the dashboard and below voice, timers and setup.
-- `fun showText(title: String, message: String, options: OverlayOptions): Overlay`: Shows a title and message in the panel's style. Always includes Close.
+- `fun showText(title: String, message: String, options: OverlayOptions): Overlay`: Shows a title and message in the panel's style. Always includes a close control on touch panels.
 
 ### OverlayOptions
 
@@ -696,7 +702,7 @@ One overlay. Main thread.
 interface Overlay
 ```
 
-- `val isShowing: Boolean`: Whether the panel is showing it now. False while waiting for Do not disturb to end.
+- `val isShowing: Boolean`: Whether the panel is showing it now. False while waiting for Do not disturb to end or for room on the screen.
 - `fun update(view: View, options: OverlayOptions)`: Replaces content and options without extending a running deadline. Does nothing after dismissal.
 - `fun dismiss()`: Takes it down. Does nothing once it's dismissed.
 
