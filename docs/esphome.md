@@ -429,7 +429,7 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 | HA → panel | `RUN_START`, `STT_VAD_END`, `INTENT_PROGRESS`, `INTENT_END`, `TTS_END`, `RUN_END`, `ERROR` | Drives overlay states, streaming TTS playback, and 5-minute continued conversations |
 | panel → HA | `VoiceAssistantAnnounceFinished` | Signals playback completion (re-triggers listening automatically when `continue_conversation` is set) |
 | HA → panel | `VoiceAssistantAnnounceRequest` | Plays optional pre-announce chime and announcement media, optionally starting a conversation |
-| HA → panel | `VoiceAssistantTimerEventResponse` | Updates on-screen timer orbs; wakes screen and rings 3 chimes when a timer finishes |
+| HA → panel | `VoiceAssistantTimerEventResponse` | Updates on-screen timer pills; wakes screen and rings 3 chimes when a timer finishes |
 
 Safety watchdogs cap audio streaming at 15 seconds, start replies at 10 seconds, and response waits at 60 seconds, with a 3-second cooldown between detections.
 
@@ -467,10 +467,10 @@ Technical benchmarks and implementation notes live in [research/microwakeword.md
 
 Home Assistant owns all timer state, and the panel renders active timers natively (`TimerOverlay`, `TimerBoard`, `panes/timers`):
 
-- **Running & paused timers:** Start at the top center and adapt to the **Appearance** page's theme and **Assist** look—showing a single-edge countdown beam with theme-tinted glass pills in **Edge glow** mode (default), or circular glass rings in **Orb** mode. Three or more timers gather into a single board; the final 10 seconds escalate to amber.
+- **Running & paused timers:** Start at the top center as quiet tinted glass pills with a thin progress line in your home's colors (or your picked **Appearance** theme). Three or more timers gather into a single quiet board; the final 10 seconds enlarge the pill and digits in the same calm colors without flashing the edges.
 - **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
-- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into the docked edge (leaving a quiet countdown beam and compact chip in **Edge glow** mode, or a half-orb in **Orb** mode); tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
-- **Completion screen:** Wakes the display, shows a full-perimeter theme glow with a floating caption in **Edge glow** mode (or a full-screen orb stage in **Orb** mode), groups simultaneous finishes, and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
+- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into a compact edge chip; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
+- **Completion screen:** Wakes the display and fades in over the dashboard with a soft light along the bottom edge (or a thin accent line on light themes), groups simultaneous finishes, shows a **Stop** button (or a self-closing note on screens without touch), and chimes three times (~3 seconds apart). Tap **Stop** or anywhere on the screen to dismiss, or it closes automatically after 60 seconds.
 
 ### Announce on every panel
 
