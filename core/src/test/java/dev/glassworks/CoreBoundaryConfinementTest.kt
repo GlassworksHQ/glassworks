@@ -6,7 +6,6 @@ package dev.glassworks
 
 import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -78,7 +77,6 @@ class CoreBoundaryConfinementTest {
         )
         val kept = stripComments(sample)
         assertEquals(listOf(5 to "val x = GlassworksRuntime::class"), kept)
-        assertTrue(kept.single().second.contains("GlassworksRuntime"))
     }
 
     private fun stripComments(lines: List<String>): List<Pair<Int, String>> {

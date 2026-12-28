@@ -125,6 +125,26 @@ internal class BuildScheduler(private val view: VitroView) {
     /** The wait in progress. Each wait is its own object: a late callback of an older wait never ends a newer one. */
     private var holding: Wait? = null
 
+    /**
+     * True while the other views' `subscribe_entities` is deferred until the active view is usable or waiting for its
+     * first snapshot. Off-screen view preparation (#4802 Part C) waits for this to clear so it never builds before the
+     * second snapshot lands.
+     */
+    var awaitingOtherViewsStates: Boolean = false
+        private set
+
+    /** Invoked on the main thread when [awaitingOtherViewsStates] flips from true to false. */
+    var onOtherViewsStatesReady: (() -> Unit)? = null
+
+    internal fun setAwaitingOtherViewsStates(awaiting: Boolean, notify: Boolean = true) {
+        VitroThreads.assertMain("BuildScheduler.setAwaitingOtherViewsStates")
+        if (awaitingOtherViewsStates == awaiting) return
+        awaitingOtherViewsStates = awaiting
+        if (!awaiting && notify) {
+            view.mainHandler.post { if (!awaitingOtherViewsStates) onOtherViewsStatesReady?.invoke() }
+        }
+    }
+
     /** Views of this dashboard that have waited once: past the wait (states or not), they build. */
     private val waited = HashSet<Int>()
 
@@ -285,12 +305,78 @@ internal class BuildScheduler(private val view: VitroView) {
     fun cancelPending() {
         VitroThreads.assertMain("BuildScheduler.cancelPending")
         routeLog.invalidate(replan = false)
+        cancelDeferredRebuild()
         cancelBuild(dropPartial = false)
         holding?.cancel?.invoke()
         holding = null
         dropResourceHold()
         stateRebuilds.values.forEach { it() }
         stateRebuilds.clear()
+    }
+
+    // ---- Deferred rebuilds (one displayed cover frame before detaching live islands) ----
+
+    private var deferredRebuild: (() -> Unit)? = null
+    private var cancelDeferredFrame: (() -> Unit)? = null
+    private var flushDeferredOnAttach = false
+
+    val hasDeferredRebuild: Boolean get() = deferredRebuild != null
+
+    /**
+     * Runs [action] after one full frame has been displayed so covered live islands paint before their
+     * surfaces detach. Repeated calls before that frame coalesce into a single rebuild.
+     */
+    fun deferRebuild(replace: Boolean, action: () -> Unit) {
+        VitroThreads.assertMain("BuildScheduler.deferRebuild")
+        if (deferredRebuild != null && !replace) return
+        deferredRebuild = action
+        flushDeferredOnAttach = false
+        if (cancelDeferredFrame != null) return
+        val choreographer = android.view.Choreographer.getInstance()
+        lateinit var second: android.view.Choreographer.FrameCallback
+        second = android.view.Choreographer.FrameCallback {
+            if (cancelDeferredFrame == null) return@FrameCallback
+            cancelDeferredFrame = null
+            val task = deferredRebuild
+            deferredRebuild = null
+            flushDeferredOnAttach = false
+            task?.invoke()
+        }
+        val first = android.view.Choreographer.FrameCallback {
+            if (cancelDeferredFrame != null) postFrame(second)
+        }
+        cancelDeferredFrame = {
+            choreographer.removeFrameCallback(first)
+            choreographer.removeFrameCallback(second)
+        }
+        postFrame(first)
+    }
+
+    fun cancelDeferredRebuild() {
+        VitroThreads.assertMain("BuildScheduler.cancelDeferredRebuild")
+        cancelDeferredFrame?.invoke()
+        cancelDeferredFrame = null
+        deferredRebuild = null
+        flushDeferredOnAttach = false
+    }
+
+    fun onDetached() {
+        VitroThreads.assertMain("BuildScheduler.onDetached")
+        routeLog.invalidate(replan = false)
+        if (deferredRebuild != null) {
+            cancelDeferredFrame?.invoke()
+            cancelDeferredFrame = null
+            flushDeferredOnAttach = true
+        }
+    }
+
+    fun onAttached() {
+        VitroThreads.assertMain("BuildScheduler.onAttached")
+        if (!flushDeferredOnAttach) return
+        flushDeferredOnAttach = false
+        val task = deferredRebuild ?: return
+        deferredRebuild = null
+        task()
     }
 
     // ---- The build in progress ----

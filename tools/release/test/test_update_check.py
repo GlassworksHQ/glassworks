@@ -70,6 +70,63 @@ class Comparison(unittest.TestCase):
         self.assertNotIn("secret", "".join(bad) + said)
 
 
+class OwnStops(unittest.TestCase):
+    """The shards' count of failed starts: the script's own force-stops move it where the app can't ask why it ended."""
+    def compare(self, a, b, own_stops=True, key="glassworks_shard_sentinel|strikes"):
+        side = lambda v: (STORED | ({} if v is None else {key: v}), None)  # noqa: E731
+        with contextlib.redirect_stdout(io.StringIO()):
+            return U.compare("After", side(a), side(b), own_stops)
+
+    def test_one_start_counted_or_cleared_is_the_scripts_doing(self):
+        self.assertEqual(self.compare(("int", "0"), ("int", "1")), [])
+        self.assertEqual(self.compare(("int", "1"), ("int", "0")), [])
+
+    def test_it_counts_where_the_app_can_ask_why_it_ended(self):
+        self.assertEqual(len(self.compare(("int", "0"), ("int", "1"), own_stops=False)), 1)
+
+    def test_any_other_change_of_it_counts(self):
+        for a, b in ((("int", "0"), ("int", "2")), (("int", "1"), None), (("int", "0"), ("string", "1"))):
+            with self.subTest(f"{a} {b}"):
+                self.assertEqual(len(self.compare(a, b)), 1)
+
+    def test_no_other_value_gets_that(self):
+        for key in ("glassworks_shard_sentinel|paused", "glassworks_shard_sentinel|off.photos", "kiosk|vitro_crash_strikes", "kiosk|strikes"):
+            with self.subTest(key):
+                self.assertEqual(len(self.compare(("int", "0"), ("int", "1"), key=key)), 1)
+
+
+class Setup(unittest.TestCase):
+    """What the script taps, screen by screen: the words are from runs on emulators."""
+    BEHIND = [("Living room", 100, 90), ("Kitchen light 0", 100, 200)]
+
+    def tap(self, *words, engine="vitro", picked=False):
+        got = U.next_tap([w if isinstance(w, tuple) else (w, 300, 10 * i) for i, w in enumerate(words)], engine, picked)
+        return got and got[0]
+
+    def test_the_welcome_before_the_login_page_under_it(self):
+        self.assertEqual(self.tap("Made-up login", "Log in", "Welcome to Glassworks", "Get started"), "Get started")
+        self.assertEqual(self.tap("Log in", "Back", "Scan to sign in", "Sign in on this panel instead"), "Sign in on this panel instead")
+        self.assertEqual(self.tap("Made-up login", "Log in"), "Log in")
+
+    def test_the_engine_is_picked_once_and_is_the_one_asked_for(self):
+        ask = (*self.BEHIND, "Familiar", "Faster", "Continue")
+        self.assertEqual(self.tap(*ask), "Faster")
+        self.assertEqual(self.tap(*ask, engine="web"), "Familiar")
+        self.assertEqual(self.tap(*ask, picked=True), "Continue")
+        self.assertEqual(self.tap(*ask, engine="web", picked=True), "Continue")
+
+    def test_the_last_screen_opens_the_dashboard_by_its_name(self):
+        self.assertEqual(self.tap(*self.BEHIND, "Open Clarity", picked=True), "Open")
+
+    def test_nothing_on_the_dashboard(self):
+        self.assertIsNone(self.tap(*self.BEHIND, "Opening hours", picked=True))
+
+    def test_the_older_setup_right_of_its_list(self):
+        steps = [("Panes", 80, 100), ("Dashboard", 80, 200), ("Continue", 90, 300)]
+        self.assertIsNone(self.tap(*steps))
+        self.assertEqual(U.next_tap([*steps, ("Continue", 700, 500)], "vitro", False), ("Continue", 700, 500))
+
+
 class OnTheScreen(unittest.TestCase):
     def test_a_view_counts_only_while_it_is_visible(self):
         dump = "    View Hierarchy:\n      android.widget.FrameLayout{9a1 V.E...... ........ 0,0-800,1280}\n        dev.x.photos.PhotoView{1f2e3d %s.E...... ........ 0,0-800,1280}\n"

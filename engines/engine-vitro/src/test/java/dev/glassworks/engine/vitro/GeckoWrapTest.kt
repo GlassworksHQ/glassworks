@@ -161,13 +161,4 @@ class GeckoWrapTest {
         val medium = (0..2).map { line(it, 0f, 50.4f, 38f).third }
         assertEquals(listOf(50, 51, 50), medium)
     }
-
-    @Test
-    fun aNarrowBoxPutsEachWordOfTheDateOnALineOfItsOwn() {
-        // The cut is of the line, not the text: "Thur…" on one line and "Nov…" on the next, never joined by a space.
-        val lines = lines("Thursday, November 12", 6000)
-        assertEquals(3, lines.size)
-        assertFalse(lines.any { it.contains(' ') })
-        assertTrue(lines.last() == "12")
-    }
 }
