@@ -38,8 +38,16 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
+import dev.glassworks.web.WebSocketStreams
+import java.net.InetAddress
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,7 +65,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * Glassworks Pocket (#1878), the app's other mode: what picking it changes, that a wall panel never meets it, and that
@@ -1987,42 +1997,56 @@ class PocketModeTest {
         assertEquals(0, ended())
     }
 
-    /** The retry after auth_invalid must keep the fresh token's network, including across the reader loop. */
-    @Test fun aVitroRetryCannotOpenOnTheNextWifi() = withBothAddresses {
-        atHome()
-        val tokens = java.util.concurrent.LinkedBlockingQueue<HaToken>()
-        HaToken.panel(true) { tokens += it }
-        val fresh = tokens.poll(10, java.util.concurrent.TimeUnit.SECONDS)
-        assertTrue(fresh is HaToken.Ok && fresh.connection != null)
-        on("other")
-        val first = HaToken.Ok("expired")
-        val attempts = java.util.concurrent.atomic.AtomicInteger()
-        val requested = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
-        val stopped = java.util.concurrent.CountDownLatch(1)
-        val client = HaDashboardClient(
-            haBase = local,
-            tokenProvider = { force, done -> requested += force; done(if (force) requireNotNull(fresh) else first) },
-            store = EntityStore(),
-            connect = {
-                if (attempts.incrementAndGet() > 1) throw java.io.IOException("unexpected default socket")
-                object : dev.glassworks.auth.HaSocket {
-                    private var greeted = false
-                    override fun receive() = JSONObject().put("type", if (greeted) "auth_invalid" else "auth_required").toString().also { greeted = true }
-                    override fun send(text: String) {}
-                    override fun close() {}
+    /** Both WebSocket upgrades use the approved network. It goes away just before the second auth_required. */
+    @Config(shadows = [LoopbackNetwork::class])
+    @Test fun aVitroRetryCannotSendOnTheNextWifi() = withBothAddresses {
+        val active = ShadowNetwork.newInstance(7)
+        val lookup = Shadow.extract<LoopbackNetwork>(active)
+        val approved = HomeNetwork(any = true, local = true, look = "home", which = HOME, active = active)
+        network.set(null, { _: android.content.Context -> approved })
+        val sent = LinkedBlockingQueue<Int>()
+        val server = HttpServer(0, { req ->
+            HttpResponse.webSocket(requireNotNull(WebSocketStreams.key(req)), 5_000) { ws ->
+                val retry = lookup.names.size == 2
+                if (retry) on("other")
+                ws.output.write("""{"type":"auth_required"}""".toByteArray())
+                ws.output.flush()
+                val count = ws.input.read(ByteArray(1024))
+                sent += count
+                if (!retry) {
+                    ws.output.write("""{"type":"auth_invalid"}""".toByteArray())
+                    ws.output.flush()
                 }
-            },
-            listener = object : HaDashboardClient.Listener {
-                override fun onDisconnected(reason: String) { stopped.countDown() }
-            },
-        )
+            }
+        }, InetAddress.getLoopbackAddress())
+        server.start()
         try {
-            client.start(null)
-            assertTrue(stopped.await(10, java.util.concurrent.TimeUnit.SECONDS))
-            assertEquals(listOf(false, true), requested.toList())
-            assertEquals("only the initial connection", 1, attempts.get())
+            val address = "http://homeassistant.local:${server.localPort}"
+            atHome(inside = address)
+            val tokens = LinkedBlockingQueue<HaToken>()
+            HaToken.panel(true) { tokens += it }
+            val fresh = tokens.poll(10, TimeUnit.SECONDS) as HaToken.Ok
+            val first = HaToken.Ok("expired", connection = requireNotNull(fresh.connection))
+            val requested = CopyOnWriteArrayList<Boolean>()
+            val client = HaDashboardClient(
+                haBase = address,
+                tokenProvider = { force, done -> requested += force; done(if (force) fresh else first) },
+                store = EntityStore(),
+                connect = { error("unbound socket") },
+                listener = object : HaDashboardClient.Listener {},
+            )
+            try {
+                client.start(null)
+                assertTrue("first login", (sent.poll(10, TimeUnit.SECONDS) ?: -1) > 0)
+                assertEquals("closed before sending the fresh token", -1, sent.poll(10, TimeUnit.SECONDS))
+                assertEquals(listOf(false, true), requested.toList())
+                assertEquals(listOf("homeassistant.local", "homeassistant.local"), lookup.names.toList())
+                assertEquals(2, lookup.boundSocketCount())
+            } finally {
+                client.close()
+            }
         } finally {
-            client.close()
+            server.stop()
         }
     }
 

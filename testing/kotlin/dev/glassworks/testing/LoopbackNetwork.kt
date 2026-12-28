@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.pocket
+package dev.glassworks.testing
 
 import android.net.Network
 import java.net.InetAddress
@@ -15,7 +15,7 @@ import org.robolectric.shadows.ShadowNetwork
 
 /** Only DNS and binding are simulated. Connections go to this test's loopback server. */
 @Implements(Network::class)
-class TestHomeNetwork : ShadowNetwork() {
+class LoopbackNetwork : ShadowNetwork() {
     val names = CopyOnWriteArrayList<String>()
     var lookup: (String) -> Array<InetAddress> = { arrayOf(InetAddress.getLoopbackAddress()) }
     var lost = false

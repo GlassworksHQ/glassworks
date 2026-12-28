@@ -20,8 +20,8 @@ import dev.glassworks.pocket.HomeProof
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
-import dev.glassworks.pocket.TestHomeNetwork
 import dev.glassworks.pocket.Where
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
@@ -1368,7 +1368,7 @@ class HomesSignInTest {
     }
 
     /** Who someone is, and whether the home has a Thread network: asked at home, and the phone is elsewhere once the token is there and before the question goes out. */
-    @Config(shadows = [TestHomeNetwork::class])
+    @Config(shadows = [LoopbackNetwork::class])
     @Test fun whatSetupAsksGoesOutOnlyWhereItsTokenMay() {
         net = home.copy(active = ShadowNetwork.newInstance(7))
         two()
@@ -1403,7 +1403,7 @@ class HomesSignInTest {
     }
 
     /** The login page sent someone back at home, and the phone was on another network before the code went out. */
-    @Config(shadows = [TestHomeNetwork::class])
+    @Config(shadows = [LoopbackNetwork::class])
     @Test fun aCodeIsTradedOnlyOnTheNetworkItCameBackOn() {
         val approved = home.copy(active = ShadowNetwork.newInstance(7))
         net = approved

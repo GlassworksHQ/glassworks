@@ -13,6 +13,7 @@ import dev.glassworks.auth.StoredAuth
 import dev.glassworks.auth.TokenResult
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.auth.WsHaSocket
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import java.io.IOException
@@ -37,12 +38,12 @@ import org.robolectric.shadows.ShadowNetwork
 
 /** Real loopback requests. Only Android's network-specific DNS and socket binding are simulated. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, shadows = [TestHomeNetwork::class])
+@Config(sdk = [34], application = Application::class, shadows = [LoopbackNetwork::class])
 class HomeConnectionTest {
     private val app = RuntimeEnvironment.getApplication()
     private val read = HomeNetwork.read
     private val vpn = ShadowNetwork.newInstance(7)
-    private val lookup = Shadow.extract<TestHomeNetwork>(vpn)
+    private val lookup = Shadow.extract<LoopbackNetwork>(vpn)
     private val on = HomeNetwork(any = true, local = true, vpn = true, which = 1, active = vpn)
     @Volatile private var now = on
     private val paths = CopyOnWriteArrayList<String>()
