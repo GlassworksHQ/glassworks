@@ -166,13 +166,11 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             contentDescription = null
             hidden = false
             peekAt = if (c != null && !isOpen) now() else -1L
-            if (changed) {
-                cancelPress()
-                if (before != null && c != null) {
-                    onArtwork(false)
-                    cover = null
-                }
-            }
+            if (changed) cancelPress()
+        }
+        if (before != null && c != null && before.artworkKey != c.artworkKey) {
+            onArtwork(false)
+            cover = null
         }
         if (before?.playing != c?.playing || before?.controls != c?.controls) {
             cancelPress()
@@ -267,13 +265,17 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             RectF(panel.left.toFloat(), panel.top.toFloat(), panel.right.toFloat(), panel.bottom.toFloat()) else null)
         importantForAccessibility = if (touch) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
         accessibilityLiveRegion = if (state == Kind.PILL || isOpen) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
-        contentDescription = when {
+        val description = when {
             panel.visibility != VISIBLE || state == Kind.HANDLE -> null
             isOpen -> listOf(T("ui.halo.controls_for", "title" to n.title), n.subtitle, panel.guidance)
                 .filter { it.isNotBlank() }.joinToString(". ")
             else -> listOf(n.title, n.artist).filter { it.isNotBlank() }.joinToString(". ")
         }
-        nodesChanged(n)
+        // Android announces a changed live-region description itself. Send a separate event
+        // only when controls change without changing the description, such as Pause becoming Play.
+        val descriptionChanged = contentDescription != description
+        contentDescription = description
+        nodesChanged(n, descriptionChanged)
         tick()
     }
 
@@ -511,12 +513,12 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     }
 
     /** Tells TalkBack when the card's controls changed (a button came or went, Play became Pause). */
-    private fun nodesChanged(c: Content) {
+    private fun nodesChanged(c: Content, descriptionChanged: Boolean = false) {
         if (getAccessibilityNodeProvider() == null || a11yManager?.isEnabled != true) return
         val seen = c.key + nodeParts().joinToString(",") { if (it == Part.RAIL) it.name else label(it, c) }
         if (seen == nodesSeen) return
         nodesSeen = seen
-        post { sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
+        if (!descriptionChanged) post { sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
     }
 
     private fun sendNodeEvent(id: Int, type: Int) {

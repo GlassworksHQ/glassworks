@@ -161,7 +161,7 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
             Kind.HANDLE -> dp(44)
             Kind.PILL -> max(dp(62), header + dp(20))
             Kind.CARD -> row + controlHeight + extra + dp(if (compact) 10 else 12)
-            Kind.MIRROR -> row + extra + dp(12)
+            Kind.MIRROR -> row + extra + dp(20)
         }
         wi = w.roundToInt()
         hi = h.roundToInt()

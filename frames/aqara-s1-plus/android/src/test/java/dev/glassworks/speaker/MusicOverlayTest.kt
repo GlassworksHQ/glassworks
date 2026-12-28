@@ -262,6 +262,23 @@ class MusicOverlayTest {
         assertNull(o.halo.contentDescription)
     }
 
+    @Test fun theNextSongOnTheSameAlbumKeepsTheCoverThroughTheTrackChange() {
+        val o = overlay()
+        val cover = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        var fetches = 0
+        o.fetch = { _, done -> fetches++; done(cover) }
+        now = now.copy(album = "Night Swims", cover = Cover.Link("https://example.com/album.jpg"))
+        o.refresh()
+        advance(AudioHalo.PEEK_MS)
+        assertEquals(cover, o.halo.cover)
+        now = now.copy(title = "Low Tide")
+        o.refresh()
+        assertTrue(o.halo.peeking)
+        assertTrue(o.halo.contentDescription.toString().contains("Low Tide"))
+        assertEquals(cover, o.halo.cover)
+        assertEquals(1, fetches)
+    }
+
     @Test fun openingTheSameTrackReusesItsCoverAndChangingOrHidingItReleasesIt() {
         val o = overlay()
         var fetches = 0
