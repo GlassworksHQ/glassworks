@@ -49,6 +49,38 @@ object ParityGates {
     const val MIN_WIDTH_SLACK_CSS = 1.5
 
     /**
+     * Below this density (the 1x draw, docs/ci.md) a stroke of text is about one device px wide, and each engine rounds it
+     * its own way: on the 2026-12-27 pilot (724 cards at 1x and 1.5x) 20 texts that look the same were 6 to 22% apart in
+     * weight, and 3 were 5 to 7% apart in width. So they get [LOW_WEIGHT] and [LOW_WIDTH]. A word drawn bold instead of
+     * regular is at least 32% heavier (12 to 28 px) and still fails, and a lost glyph fails by its width. What can pass at
+     * 1x, the 1.5x run finds (LowDensityGatesTest): medium for regular, 10 to 27% heavier, and a bold run of one to three
+     * characters ("°C", "74%"), whose limit is wider.
+     */
+    private const val LOW_DENSITY = 1.25f
+    private const val LOW_WEIGHT = 0.24
+    private const val LOW_WEIGHT_MOST = 0.40
+    private const val LOW_WIDTH = 0.07
+    private const val LOW_WIDTH_SLACK_CSS = 2.5
+
+    /**
+     * The weight gate for a run of [text]: [MAX_WEIGHT], wider for a run of one to three glyphs (°C,
+     * 74%, a fan's "3"). Where each engine puts the first glyph within its pixel moves a few percent of so short a run's
+     * ink across the profile's contrast cutoff, though the two crops look the same (#1156): ±24% for one glyph, ±12% for
+     * two, ±8% for three, so a run that short fails only when its strokes are visibly heavier.
+     */
+    fun weightTolerance(text: String, density: Float): Double {
+        val low = density < LOW_DENSITY
+        val most = if (low) LOW_WEIGHT else MAX_WEIGHT
+        val glyphs = text.count { !it.isWhitespace() }
+        val short = if (glyphs in 1..3) most * 4.0 / glyphs else most
+        return if (low) min(short, LOW_WEIGHT_MOST) else short
+    }
+
+    fun widthTolerance(density: Float): Double = if (density < LOW_DENSITY) LOW_WIDTH else MAX_WIDTH
+
+    fun widthSlackCss(density: Float): Double = if (density < LOW_DENSITY) LOW_WIDTH_SLACK_CSS else MIN_WIDTH_SLACK_CSS
+
+    /**
      * The worst ink square's SSIM may not fall below this. On the 2026-11-29 full device run the squares split in two:
      * a shape that differs (a missing badge, another icon) scores under 0.2 (910 cards), the same shape antialiased by
      * two engines 0.6 and up, and only 131 cards fall between 0.2 and 0.5.

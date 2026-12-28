@@ -84,6 +84,7 @@ function parse(argv) {
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
     o[name] = v;
   }
+  if (o['web-cache'] && CANVAS.density !== 1.5) fail(`--web-cache: the stored pictures are 1.5x, this run is ${CANVAS.density}x`);
   if (o['web-cache-mode'] && !['read', 'write', 'read-write'].includes(o['web-cache-mode'])) {
     fail(`--web-cache-mode ${o['web-cache-mode']}: read, write, or read-write`);
   }
