@@ -98,7 +98,7 @@ internal sealed class CssPaint {
             if (!eat('(')) return if (word.isEmpty()) null else CssColors.parse(word)?.let(::Literal)
             if (word == "var") return variable(depth)
             space()
-            if ((word == "rgb" || word == "rgba") && text.startsWith("var(", at)) return triple()
+            if ((word == "rgb" || word == "rgba") && CssVarCalls.startsWith(text, at)) return triple()
             while (at < text.length && text[at] != ')' && text[at] != '(') at++
             if (!eat(')')) return null
             val whole = text.substring(from, at)

@@ -151,7 +151,9 @@ data class CardScope(
     internal var hostInk: (() -> Int)? = null
 
     /** This card's computed `ha-card { color }` (or inherited parent color on invalid var); shared across same-card copies. */
-    internal class SurfaceInk(var color: Int? = null, var inherits: Boolean = false)
+    internal class SurfaceInk(var color: Int? = null, var inherits: Boolean = false) {
+        val isSet: Boolean get() = color != null || inherits
+    }
 
     internal var surface = SurfaceInk()
         private set

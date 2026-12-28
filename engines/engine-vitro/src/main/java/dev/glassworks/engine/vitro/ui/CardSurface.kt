@@ -156,12 +156,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     // Declared before init, as outlineClip is.
     var contentSpills: Boolean = false
         protected set(v) {
+            if (field == v) return
             field = v
-            // Nor are its children cut at the card's bounds.
-            // A ViewGroup with padding (the card's border inset) also clips its children to its padding box, whatever
-            // `clipChildren` says (ViewGroup.dispatchDraw): the digits of a 150 px clock cut at the card's inside edge.
+            // Nor are its children cut at the card's bounds, nor at its padding box (border inset).
             if (v) { clipChildren = false; clipToPadding = false }
             applyOutlineClip()
+            if (isAttachedToWindow) IslandSpill.treeChanged()
         }
 
     /**

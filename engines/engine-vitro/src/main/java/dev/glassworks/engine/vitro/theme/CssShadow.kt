@@ -17,13 +17,13 @@ internal class CssShadow private constructor(val lengths: List<Float>, val color
 
     companion object {
         /** [css]'s kind. What a variable stands for shows only on the page: it counts as read. */
-        fun kind(css: String): Kind = if (css.contains("var(", ignoreCase = true)) Kind.READ else parse(css, CssLength.HA_ROOT_FONT_PX).first
+        fun kind(css: String): Kind = if (CssVarCalls.contains(css)) Kind.READ else parse(css, CssLength.HA_ROOT_FONT_PX).first
 
         /** The layers of [css], an em being [em] px (NaN: not known); null when it isn't one Vitro reads. */
         fun read(css: String?, em: Float = CssLength.HA_ROOT_FONT_PX): List<CssShadow>? = parse(css.orEmpty(), em).second
 
         private fun parse(css: String, em: Float): Pair<Kind, List<CssShadow>?> {
-            val value = css.trim().lowercase(Locale.ROOT)
+            val value = ThemeResolver.stripCssComments(css).trim().lowercase(Locale.ROOT)
             if (value in NONE) return Kind.READ to emptyList()
             if (value.endsWith(',')) return Kind.INVALID to null
             var kind = Kind.READ

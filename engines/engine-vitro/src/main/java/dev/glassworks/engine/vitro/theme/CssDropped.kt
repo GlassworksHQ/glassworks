@@ -23,5 +23,5 @@ internal object CssDropped {
     /** True when a winning `color` declaration that parsed to no color inherits from the parent (`inherit`/`unset`/`currentcolor` or invalid `var()`). */
     fun textColorInherits(raw: String, css: String): Boolean =
         raw.equals("inherit", true) || raw.equals("unset", true) || raw.equals("currentcolor", true) ||
-            ("var(" in raw && "{{" !in css && "{%" !in css)
+            (CssVarCalls.contains(raw) && "{{" !in css && "{%" !in css)
 }

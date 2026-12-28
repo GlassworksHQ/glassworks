@@ -101,6 +101,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
 
     fun clear() {
         menu.close()
+        if (childCount == 0 && visibility == GONE && config == null) return
         removeAllViews()
         navigation = null
         actions = null
@@ -113,7 +114,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
 
     fun show(dashboard: DashboardConfig, selected: Int, style: ResolvedTheme) {
         if ((owner.hideHeader && !hasBackArrow) || dashboard.views.getOrNull(selected)?.subview == true) {
-            visibility = GONE
+            if (visibility != GONE) visibility = GONE
             return
         }
         if (config !== dashboard || theme != style || words != HaText.version) {

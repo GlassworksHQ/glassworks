@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -161,10 +162,10 @@ internal object HaStateColor {
     /** Raw CSS color (including `var(...)` resolved against theme/root/card vars), without HA theme color names. */
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (v.startsWith("var(", ignoreCase = true)) {
+        if (CssVarCalls.contains(v)) {
             val scope = CssVariables.page(ctx.scope.colors?.current() ?: ctx.styleVars(), ctx.theme)
             val resolved = ThemeResolver.resolveValue(v, scope, 0)
-            if (resolved.isNotEmpty() && !resolved.startsWith("var(", ignoreCase = true)) {
+            if (resolved.isNotEmpty() && !CssVarCalls.contains(resolved)) {
                 CssColors.parse(resolved)?.let { return it }
             }
             badgeColor(ctx.theme, v, ctx.cardVars)?.let { return it }
@@ -297,8 +298,14 @@ internal object HaStateColor {
         }
     }
 
-    internal fun badgeThemeName(value: String) = value.removePrefix("var(--").removeSuffix("-color)")
-        .takeIf { it in NAMED || it in BADGE_THEME_NAMES }
+    internal fun badgeThemeName(value: String): String? {
+        val varName = CssVarCalls.singleName(value)
+        val name = if (varName != null) {
+            if (!varName.endsWith("-color")) return null
+            varName.removeSuffix("-color")
+        } else value
+        return name.takeIf { it in NAMED || it in BADGE_THEME_NAMES }
+    }
 
     private val BADGE_THEME_NAMES = setOf("primary", "accent", "primary-text", "secondary-text")
 

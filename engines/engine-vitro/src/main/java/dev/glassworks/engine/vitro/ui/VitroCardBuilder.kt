@@ -255,6 +255,9 @@ internal fun VitroView.makeCard(
         // the font in force outside the card.
         val family = VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context)
         VitroCardContext(parentCtx.session, parentCtx.scope.withCardTheme(overrideTheme).withFontFamily(family))
+    } else if (parentCtx.scope.surface.isSet) {
+        // A child card has its own ha-card and never inherits its parent card's SurfaceInk.
+        VitroCardContext(parentCtx.session, parentCtx.scope.forChild(parentCtx.cardVars, parentCtx.cardLayout))
     } else {
         parentCtx
     }
@@ -283,7 +286,8 @@ internal fun VitroView.makeCard(
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
     val wrapper = card.type == "custom:stack-in-card" || card.type == "custom:vertical-stack-in-card" || card.type == "custom:mod-card"
-    val setsColor = staticMod.textColor != null || staticMod.textColorInherits
+    val hasHaCard = card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid"
+    val setsColor = hasHaCard && (staticMod.textColor != null || staticMod.textColorInherits)
     val ctx = if (!wrapper && !setsColor && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {

@@ -922,6 +922,71 @@ class CardTextColorsTest {
             "elements":[{"type":"state-label","entity":"switch.a","style":{}}]}""")), profile, false)
         assertEquals("invalid substituted ha-card color inherits page color", profileInk,
             invalidStandalone.all<StateLabelView>().single().label.currentTextColor)
+
+        // Uppercase VAR(--nope) also resolves as an inheriting color via CssVarCalls.
+        val upperVarInWrapper = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"custom:mod-card",
+            "card_mod":{"style":"ha-card { color: cyan; }"},
+            "card":{"type":"entities",
+                "card_mod":{"style":"ha-card { --primary-text-color: lime; color: VAR(--nope); }"},
+                "entities":["light.desk"]}}""")), profile, false)
+        val upperVarRow = upperVarInWrapper.all<EntityRowView>().single()
+        upperVarInWrapper.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        upperVarInWrapper.layout(0, 0, 440, upperVarInWrapper.measuredHeight)
+        assertEquals("uppercase VAR(--nope) inherits wrapper color", Color.CYAN, upperVarRow.drawnTexts().first().paint.color)
+
+        // Plain stacks (vertical-stack / grid) have no ha-card: setting color on them must not leak into child cards,
+        // either on first build or after a template answer.
+        for (stackType in listOf("vertical-stack", "grid")) {
+            val staticStack = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"$stackType",
+                "card_mod":{"style":":host { color: red; }"},
+                "cards":[{"type":"entities","entities":["light.desk"]}]}""")), profile, false)
+            val sRow = staticStack.all<EntityRowView>().single()
+            staticStack.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+            staticStack.layout(0, 0, 440, staticStack.measuredHeight)
+            assertEquals("static $stackType color does not leak to entities child", profileInk, sRow.drawnTexts().first().paint.color)
+
+            val templatedStack = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"$stackType",
+                "card_mod":{"style":":host { {{ stack_col_$stackType }} }"},
+                "cards":[{"type":"entities","entities":["light.desk"]}]}""")), profile, false)
+            val tRow = templatedStack.all<EntityRowView>().single()
+            templatedStack.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+            templatedStack.layout(0, 0, 440, templatedStack.measuredHeight)
+            assertEquals("templated $stackType before answer keeps default", profileInk, tRow.drawnTexts().first().paint.color)
+            answer("stack_col_$stackType", ":host { color: red; }")
+            assertEquals("templated $stackType after answer keeps default", profileInk, tRow.drawnTexts().first().paint.color)
+            releaseBuildListeners(templatedStack)
+        }
+
+        // A child card that sets only font-family inside a card that sets color keeps its own default text color.
+        for (wrapType in listOf("custom:mod-card", "custom:stack-in-card")) {
+            val slot = if (wrapType == "custom:mod-card") {
+                """"card":{"type":"entities","card_mod":{"style":"ha-card { font-family: monospace; }"},"entities":["light.desk"]}"""
+            } else {
+                """"cards":[{"type":"entities","card_mod":{"style":"ha-card { font-family: monospace; }"},"entities":["light.desk"]}]"""
+            }
+            val fontChildInWrap = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"$wrapType",
+                "card_mod":{"style":"ha-card { color: red; }"},$slot}""")), profile, false)
+            val wrapChildRow = fontChildInWrap.all<EntityRowView>().single()
+            fontChildInWrap.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+            fontChildInWrap.layout(0, 0, 440, fontChildInWrap.measuredHeight)
+            assertEquals("font-family-only child inside $wrapType keeps default color", profileInk, wrapChildRow.drawnTexts().first().paint.color)
+            assertEquals("font-family-only child inside $wrapType keeps monospace", "monospace",
+                dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(wrapChildRow.context))
+        }
+
+        val fontChildInEntities = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"entities",
+            "card_mod":{"style":"ha-card { color: red; }"},
+            "entities":["light.desk",
+                {"type":"custom:mushroom-template-card","primary":"Inner","card_mod":{"style":"ha-card { font-family: monospace; }"}}]}""")), profile, false)
+        val outerRow = fontChildInEntities.all<EntityRowView>().single()
+        val innerSurface = fontChildInEntities.all<CardSurface>().single { it.cardType == "custom:mushroom-template-card" }
+        fontChildInEntities.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        fontChildInEntities.layout(0, 0, 440, fontChildInEntities.measuredHeight)
+        assertEquals("outer entities row keeps red", Color.RED, outerRow.drawnTexts().first().paint.color)
+        assertEquals("font-family-only card row inside entities does not inherit parent surfaceColor", null, innerSurface.cardScope.surfaceColor)
+        assertEquals("font-family-only card row inside entities keeps default text color", profileInk, fontChildInEntities.text("Inner"))
+        assertEquals("font-family-only card row inside entities keeps monospace", "monospace",
+            dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(innerSurface.context))
     }
 
     @Test fun buttonCardFollowsLiveStackTemplateWithoutPilingUpStateStyles() {
