@@ -288,6 +288,7 @@ class Density1xGeometryTest {
         for (dpi in allDpis) {
             val (_, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
             val dp = ctx.dp
+            assertEquals("actual density at $dpi dpi", dpi / 160f, dp, 0.0001f)
 
             // Gauge height across borders 0, 1, 4 CSS px at every density.
             val innerW = 245f * dp
@@ -334,7 +335,7 @@ class Density1xGeometryTest {
             assertEquals("$dpi dpi name starts at round(exact bottom of first)", brightness.top + lineRounded, name.top)
             assertTrue("$dpi dpi name height within 1 px of 26.88*dp (${name.height} vs $lineExact)", name.height in floor(lineExact).toInt()..ceil(lineExact).toInt())
             assertEquals("$dpi dpi labels height = padding + sum of lines", labels.paddingTop + labels.paddingBottom + brightness.height + name.height, labels.height)
-            assertTrue("$dpi dpi labels text sum matches rounded exact sum within 1 px", abs((brightness.height + name.height) - (2f * lineExact).roundToInt()) <= 1)
+            assertEquals("$dpi dpi labels end at the rounded exact sum", (2f * lineExact).roundToInt(), name.bottom - brightness.top)
             assertTrue("$dpi dpi name unclipped inside labels", name.bottom <= labels.height)
             assertTrue("$dpi dpi name unclipped inside card", topIn(name, card) + name.height <= card.height)
             assertTrue("$dpi dpi Hall baseline inside card", topIn(name, card) + name.baseline < card.height)
