@@ -9,6 +9,20 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.shard.PanelControls
+import dev.glassworks.shard.ShardContext
+
+/** Photos runs on API 1. Even a guarded direct call would link its dex to API 2, so look up only the public getters. */
+internal fun ShardContext.roomLux(): Float? {
+    if (apiVersion < 2) return null
+    return try {
+        val light = PanelControls::class.java.getMethod("getRoomLight").invoke(panel) ?: return null
+        light.javaClass.getMethod("getLux").invoke(light) as? Float
+    } catch (_: ReflectiveOperationException) {
+        // Some development builds advertised API 2 before it had room light.
+        null
+    }
+}
 
 /**
  * Whether the room is dark, from the panel's light sensor, for a night mode that turns on by itself. It listens only
@@ -17,7 +31,11 @@ import android.os.Looper
  * Dark and light have a gap between them ([DARK_LUX], [LIGHT_LUX]), so a photo's own glow on the wall can't switch it
  * back and forth. Someone passing the sensor doesn't count as night either: it has to stay dark for [DARK_FOR_MS].
  */
-internal class RoomLight(private val context: Context, private val changed: () -> Unit) {
+internal class RoomLight(
+    private val context: Context,
+    private val initialLux: () -> Float? = { null },
+    private val changed: () -> Unit,
+) {
     private var sensors = manager(context)
 
     /**
@@ -34,13 +52,14 @@ internal class RoomLight(private val context: Context, private val changed: () -
     private val main = Handler(Looper.getMainLooper())
 
     /** Whether the panel has a light sensor. */
-    val available: Boolean get() = sensor != null
+    val available: Boolean get() = sensor != null || initialLux() != null
 
     /** As it was when last looked at: the next screensaver starts from it until its first reading,
      * which decides anew. */
     var dark = false
         private set
 
+    private var active = false
     private var listening = false
     private var first = true
     private var waiting: Boolean? = null
@@ -54,16 +73,21 @@ internal class RoomLight(private val context: Context, private val changed: () -
     }
 
     fun start() {
+        if (active) return
         val sensor = sensor
-        if (listening || sensor == null) return
+        val initial = initialLux()
         first = true
-        listening = sensors?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, main) == true
+        listening = sensor != null && sensors?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, main) == true
+        active = listening || initial != null
+        // The panel may already know the light even when Android sends no event until it changes.
+        initial?.let(::read)
     }
 
     fun stop() {
-        if (!listening) return
+        if (!active) return
+        active = false
+        if (listening) sensors?.unregisterListener(listener)
         listening = false
-        sensors?.unregisterListener(listener)
         settle()
     }
 
