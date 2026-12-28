@@ -19,13 +19,23 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.vitro.cards.DialogCorners
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.hasLayerUnsafeChild
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.dashboardContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -587,6 +597,92 @@ class MoreInfoDialogShadowTest {
         val before = BoxShadows.made
         DialogShadow.prewarm(dark = true, dp = 1.5f, radiusPx = 42f)
         assertEquals("API 23 prewarm allocates nothing", 0, BoxShadows.made - before)
+    }
+
+    /** With dashboard zoom active, VitroView's idle prewarm uses the dialogs' zoomed ctx.dp so opening More Info hits the warmed tile. */
+    @Test
+    fun prewarmUnderDashboardZoomMatchesDialogDp() {
+        val zoomedCtx = dashboardContext(activity, EngineSettings(emptyList(), zoom = 1.5f, remoteDebugging = false))
+        try {
+            BoxShadows.tiles.clear()
+            val store = EntityStore().apply {
+                putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 180)))
+            }
+            val vitro = VitroView(zoomedCtx, store, Color.WHITE).apply { useTestSession() }
+            (activity.window.decorView as ViewGroup).addView(vitro, ViewGroup.LayoutParams(960, 600))
+            val cfg = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[{"type":"tile","entity":"light.desk"}]}]}"""))
+            vitro.setDashboard(cfg)
+            vitro.measure(
+                View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+            )
+            vitro.layout(0, 0, 960, 600)
+            ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+
+            val dialogDp = vitro.cardContext(vitro.headerTheme(), viewIndex = -1)!!.dp
+            assertTrue("zoomed dialog dp differs from unzoomed activity density", dialogDp != activity.resources.displayMetrics.density)
+            val beforeOpen = BoxShadows.made
+            vitro.openMoreInfo("light.desk")
+            ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+            val sheet = vitro.openSheet!!
+            sheet.measure(
+                View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+            )
+            sheet.layout(0, 0, 960, 600)
+            sheet.surface.alpha = 1f
+            sheet.draw(Canvas(Bitmap.createBitmap(960, 600, Bitmap.Config.ARGB_8888)))
+            assertEquals("opening More Info under zoom reuses the prewarmed tile", 0, BoxShadows.made - beforeOpen)
+        } finally {
+            dashboardContext(activity, EngineSettings(emptyList(), zoom = 0f, remoteDebugging = false))
+        }
+    }
+
+    /** Optionally writes before/after open-dialog PNGs (light & dark) when -PvitroMockupDir=<dir> is set. */
+    @Test
+    fun openDialogBeforeAfterSnapshots() {
+        val dir = System.getProperty("vitro.mockupDir")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
+        dir.mkdirs()
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk Lamp", "brightness" to 180, "supported_color_modes" to listOf("color_temp", "rgb"))))
+        }
+        val zoomed = dashboardContext(activity, EngineSettings(emptyList(), zoom = 1.5f, remoteDebugging = false))
+        try {
+            for (dark in listOf(false, true)) {
+                val theme = ThemeResolver.resolve(ThemeCatalog(), dark)
+                val ctx = testContext(zoomed, store, theme = theme)
+                val sheet = MoreInfoSheet(ctx) {}
+                sheet.show("light.desk")
+                sheet.measure(
+                    View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+                )
+                sheet.layout(0, 0, 960, 640)
+                sheet.surface.alpha = 1f
+                sheet.surface.scaleX = 1f
+                sheet.surface.scaleY = 1f
+                val bg = if (dark) 0xFF1C1C1C.toInt() else 0xFFF2F2F2.toInt()
+                val label = if (dark) "dark" else "light"
+
+                // After (cached BoxShadows DialogShadow)
+                val after = Bitmap.createBitmap(960, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(bg) }
+                sheet.draw(Canvas(after))
+                FileOutputStream(File(dir, "after-$label.png")).use { after.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+                // Before (legacy in-place DialogShadow + dialog surface/scrim)
+                val before = Bitmap.createBitmap(960, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(bg) }
+                val c = Canvas(before)
+                sheet.background?.let { it.setBounds(0, 0, 960, 640); it.draw(c) }
+                drawLegacy(c, sheet.surface, dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, medium = false)
+                c.save()
+                c.translate(sheet.surface.left.toFloat(), sheet.surface.top.toFloat())
+                sheet.surface.draw(c)
+                c.restore()
+                FileOutputStream(File(dir, "before-$label.png")).use { before.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        } finally {
+            dashboardContext(activity, EngineSettings(emptyList(), zoom = 0f, remoteDebugging = false))
+        }
     }
 
     /** Logs More Info first-frame phase timings (construct, show/build, measure+layout, cold vs warm shadow tile, first draw). */
