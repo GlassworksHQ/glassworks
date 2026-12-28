@@ -82,7 +82,9 @@ class CameraOffScreenAndOverlayTest {
     private val made = ArrayList<RecordingStream>()
     private var caps = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc").put("hls"))
 
-    private fun storeWith(vararg cams: String) = EntityStore().apply {
+    private fun storeWith(vararg cams: String) = storeWith(cams.asList())
+
+    private fun storeWith(cams: Iterable<String>) = EntityStore().apply {
         for (id in cams) {
             putLocal(EntityState(id, "streaming", mapOf("supported_features" to 2, "entity_picture" to "/api/camera_proxy/$id?token=t")))
         }
@@ -330,7 +332,7 @@ class CameraOffScreenAndOverlayTest {
     @Test
     fun tallPopUpFirstOpenWithUnknownCapabilitiesDoesNotStreamBelowFoldCameras() {
         val camIds = (0 until 6).map { "camera.pop$it" }
-        val store = storeWith(*camIds.toTypedArray())
+        val store = storeWith(camIds)
         val ctx = cardCtx(store)
         val popCards = JSONArray()
         for (id in camIds) {
