@@ -515,6 +515,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             }
             for (p in pieces) p.back?.fillsItself = p in colored
             if (!casts) {
+                // An off-screen shadow can reattach both sheets before its deferred draw.
+                // Neither may replay the last visible shadow in the meantime.
+                under.renew()
+                over.renew()
                 waiting.setEmpty()
                 for (p in pieces) p.waits = false
                 if (moving.parent != null) (view as? ViewGroup)?.overlay?.remove(moving)
