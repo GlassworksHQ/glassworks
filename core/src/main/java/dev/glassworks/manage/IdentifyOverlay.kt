@@ -110,12 +110,12 @@ class IdentifyOverlay(
             val mark = PlateStack(context, 60f, 60f, 9f).apply {
                 setColors(look.glassAccent, Themes.mix(look.glassAccent, look.glass, .12f), look.glassAccent)
                 // The mark's outline plates are white. Tint their alpha on pale glass.
-                if (look.light) setLayerType(LAYER_TYPE_HARDWARE, Paint().apply {
+                if (look.light) setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply {
                     colorFilter = PorterDuffColorFilter(look.glassAccent, PorterDuff.Mode.SRC_IN)
                 })
                 val at = PlateStack.Place(0f, 0f, side / 120f)
                 plates.forEachIndexed { i, plate -> stacked(i, at, plate.pose) }
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val align = if (narrow) Gravity.CENTER_HORIZONTAL else Gravity.START
             val gap = px(if (compact) 12 else if (narrow) 20 else 36)
@@ -166,7 +166,7 @@ class IdentifyOverlay(
                     if (narrow) bottomMargin = gap else rightMargin = gap
                 })
                 addView(words, LinearLayout.LayoutParams(-2, -2))
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
             return FrameLayout(context).apply {
                 val margin = px(16)
