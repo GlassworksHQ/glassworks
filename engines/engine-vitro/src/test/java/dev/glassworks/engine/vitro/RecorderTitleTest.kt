@@ -206,7 +206,6 @@ class RecorderTitleTest {
                 dark = false,
                 dp = lightCtx.dp,
                 radiusPx = 8f * lightCtx.dp,
-                surface = lightTheme.cardBackgroundColor,
                 medium = medium,
             ).draw(c, lightPicker.sheetSurface)
             return ref
@@ -260,12 +259,15 @@ class RecorderTitleTest {
                 shadowLayerDraws++
                 super.drawRoundRect(rect, rx, ry, paint)
             }
+            override fun drawBitmap(bitmap: android.graphics.Bitmap, src: android.graphics.Rect?, dst: android.graphics.RectF, paint: android.graphics.Paint?) {
+                shadowLayerDraws++
+                super.drawBitmap(bitmap, src, dst, paint)
+            }
         }
         dev.glassworks.engine.vitro.cards.DialogShadow(
             dark = ctx.theme.dark,
             dp = ctx.dp,
             radiusPx = 8f * ctx.dp,
-            surface = ctx.theme.cardBackgroundColor,
             medium = true,
         ).draw(hwCanvas, picker.sheetSurface)
         assertEquals("DialogShadow skips hardware canvas below API 28", 0, shadowLayerDraws)

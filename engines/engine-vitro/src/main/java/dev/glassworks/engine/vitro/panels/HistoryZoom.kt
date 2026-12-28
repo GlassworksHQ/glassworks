@@ -54,7 +54,7 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         setState(enabled = true, loading = false)
         setOnClickListener { reset() }
     }
-    private val buttonShadow = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f, android.graphics.Color.TRANSPARENT)
+    private val buttonShadow = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f)
     private val charts = ArrayList<Drawn>()
     private var measureLabels: (ChartZoom) -> Float = { 0f }
 
