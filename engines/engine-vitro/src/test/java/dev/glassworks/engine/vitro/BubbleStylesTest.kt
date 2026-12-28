@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
@@ -764,6 +765,17 @@ class BubbleStylesTest {
 
     @Test @Config(qualifiers = "ldrtl-xhdpi") fun popUpAndSubButtonStylesHoldInRtl() = assertScaledGeometry(2f, rtl = true)
 
+    // The slider takes its fill direction from the HA language when the card is built.
+    private fun sliderTrack(json: String, width: Int, rtl: Boolean): View {
+        val previous = HaLocale.current
+        return try {
+            HaLocale.set(previous.copy(language = if (rtl) "he" else "en"), notify = false)
+            build(json, width = width).first<BubbleSliderFrame>().track
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
     private fun assertScaledGeometry(dp: Float, rtl: Boolean) {
         val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "A", "show_name": true}], "styles": ".bubble-pop-up { border: 2px solid #0f0 } .bubble-pop-up-background { border-radius: 12px } .bubble-sub-button-1 { background: #00f; border: 2px solid #fff }"}""")
         val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false)
@@ -782,12 +794,10 @@ class BubbleStylesTest {
 
         // Slider fill with border-radius scales cleanly and clips start corner at every density.
         store.putLocal(EntityState("input_number.dim", "60", mapOf("friendly_name" to "Dim", "min" to 0, "max" to 100)))
-        val sliderCard = build(
+        val track = sliderTrack(
             card(".bubble-range-fill { background: #0000ff !important; opacity: 1 !important; border-radius: 6px }", """"entity": "input_number.dim", "button_type": "slider","""),
-            width = (300 * dp).roundToInt(),
+            width = (300 * dp).roundToInt(), rtl = rtl,
         )
-        if (rtl) sliderCard.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val track = sliderCard.first<BubbleSliderFrame>().track
         val sBmp = Bitmap.createBitmap(track.width, track.height, Bitmap.Config.ARGB_8888)
         track.draw(Canvas(sBmp))
         val startX = if (rtl) track.width - 2 else 1
@@ -796,8 +806,7 @@ class BubbleStylesTest {
         assertEquals("fill painted at dp=$dp rtl=$rtl", BLUE, sBmp.getPixel(insideX, track.height / 2))
 
         // Wide 50% oval avatar sub-button scales border inset and clips oval at every density.
-        val solidRedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-        store.putLocal(EntityState("person.scaled", "home", mapOf("friendly_name" to "Scaled", "entity_picture" to solidRedPng)))
+        store.putLocal(EntityState("person.scaled", "home", mapOf("friendly_name" to "Scaled", "entity_picture" to AVATAR_PNG)))
         val avatarCard = build(
             card(".bubble-sub-button { border: 2px solid #00ff00; border-radius: 50% }", """"entity": "switch.fan", "sub_button": [{"entity": "person.scaled", "width": 80}],"""),
             width = (300 * dp).roundToInt(),
@@ -816,7 +825,7 @@ class BubbleStylesTest {
         assertEquals(avatarSub.height - 2 * borderPx, avatarPic.height)
         val aBmp = Bitmap.createBitmap(avatarPic.width, avatarPic.height, Bitmap.Config.ARGB_8888)
         avatarPic.draw(Canvas(aBmp))
-        assertEquals("oval center solid at dp=$dp", RED, aBmp.getPixel(avatarPic.width / 2, avatarPic.height / 2))
+        assertEquals("oval center at dp=$dp", AVATAR_PIXEL, aBmp.getPixel(avatarPic.width / 2, avatarPic.height / 2))
         assertEquals("oval corner clipped at dp=$dp", 0, Color.alpha(aBmp.getPixel(1, 1)))
     }
 
@@ -844,7 +853,7 @@ class BubbleStylesTest {
         val switchBg = (switchOnLayer.background as? ColorDrawable)?.color ?: fill(switchOnLayer)
         assertEquals("switch card takes pop-up red accent", Color.RED, Color.rgb(Color.red(switchBg), Color.green(switchBg), Color.blue(switchBg)))
         val subBg = fill(switchCard.subLayer!!.views.values.single())
-        assertTrue("same-entity sub-button stays on page blue accent, not pop-up red (got #${Integer.toHexString(subBg)})", Color.blue(subBg) > 150 && Color.red(subBg) < 80)
+        assertEquals("same-entity sub-button takes the page accent with Bubble's contrast adjustment", 0xff51bfff.toInt(), subBg)
         // Lit RGB light card background computes surface from <body> (its cyan RGB, not pop-up --bubble-light-color red), while icon CSS inherits red.
         val lightCard = inner[1]
         val lightOnLayer = (lightCard.container() as ViewGroup).getChildAt(0)
@@ -884,8 +893,7 @@ class BubbleStylesTest {
         store.putLocal(EntityState("input_number.dim", "60", mapOf("friendly_name" to "Dim", "min" to 0, "max" to 100)))
         val sliderJson = card(".bubble-range-fill { background: #0000ff !important; opacity: 1 !important; border-radius: 6px }", """"entity": "input_number.dim", "button_type": "slider",""")
         // LTR (Fill.LEFT): start corners at left are rounded to card radius (25px), end corners at x=180 are rounded to 6px.
-        val ltr = build(sliderJson, width = 300)
-        val track = ltr.first<BubbleSliderFrame>().track
+        val track = sliderTrack(sliderJson, width = 300, rtl = false)
         val bmp = Bitmap.createBitmap(track.width, track.height, Bitmap.Config.ARGB_8888)
         track.draw(Canvas(bmp))
         assertEquals("top-left card corner clipped in software draw", 0, Color.alpha(bmp.getPixel(1, 1)))
@@ -896,9 +904,9 @@ class BubbleStylesTest {
         assertEquals("fill end middle is blue", BLUE, bmp.getPixel(fillEnd - 1, track.height / 2))
         assertEquals("past fill end is transparent", 0, Color.alpha(bmp.getPixel(fillEnd + 2, track.height / 2)))
         // RTL (Fill.RIGHT): start corners at right are rounded to card radius, end corners at left edge of fill are rounded to 6px.
-        ltr.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val rtlBmp = Bitmap.createBitmap(track.width, track.height, Bitmap.Config.ARGB_8888)
-        track.draw(Canvas(rtlBmp))
+        val rtl = sliderTrack(sliderJson, width = 300, rtl = true)
+        val rtlBmp = Bitmap.createBitmap(rtl.width, rtl.height, Bitmap.Config.ARGB_8888)
+        rtl.draw(Canvas(rtlBmp))
         assertEquals("RTL top-right card corner clipped", 0, Color.alpha(rtlBmp.getPixel(track.width - 2, 1)))
         assertEquals("RTL fill interior is blue", BLUE, rtlBmp.getPixel(track.width - 90, track.height / 2))
         val rtlEnd = track.width - fillEnd
@@ -906,8 +914,7 @@ class BubbleStylesTest {
     }
 
     @Test fun fullPictureSubButtonInheritsBorderRadiusAndClipsNonSquareOval() {
-        val solidRedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-        store.putLocal(EntityState("person.solid", "home", mapOf("friendly_name" to "Solid", "entity_picture" to solidRedPng)))
+        store.putLocal(EntityState("person.solid", "home", mapOf("friendly_name" to "Solid", "entity_picture" to AVATAR_PNG)))
         fun awaitSub(css: String, subExtra: String = ""): Pair<BubbleSubButtonView, ImageView> {
             val v = build(card(css, """"entity": "switch.fan", "sub_button": [{"entity": "person.solid"$subExtra}],"""), width = 300)
             val sub = v.subLayer!!.views.values.single()
@@ -928,7 +935,7 @@ class BubbleStylesTest {
         assertEquals(18, thickPic.height)
         val thickBmp = Bitmap.createBitmap(thickPic.width, thickPic.height, Bitmap.Config.ARGB_8888)
         thickPic.draw(Canvas(thickBmp))
-        assertEquals("center of 18x18 picture is solid red", RED, thickBmp.getPixel(9, 9))
+        assertEquals("center of 18x18 picture is the source pixel", AVATAR_PIXEL, thickBmp.getPixel(9, 9))
         assertEquals("corner (1, 1) outside 9px inherited circle is transparent", 0, Color.alpha(thickBmp.getPixel(1, 1)))
         assertEquals("corner (16, 16) outside 9px inherited circle is transparent", 0, Color.alpha(thickBmp.getPixel(16, 16)))
 
@@ -938,7 +945,7 @@ class BubbleStylesTest {
         assertEquals(32, wideBorderPic.height)
         val wideBmp = Bitmap.createBitmap(wideBorderPic.width, wideBorderPic.height, Bitmap.Config.ARGB_8888)
         wideBorderPic.draw(Canvas(wideBmp))
-        assertEquals("center of wide oval picture is solid red", RED, wideBmp.getPixel(38, 16))
+        assertEquals("center of wide oval picture is the source pixel", AVATAR_PIXEL, wideBmp.getPixel(38, 16))
         assertEquals("top-left corner outside wide oval is transparent", 0, Color.alpha(wideBmp.getPixel(2, 2)))
         assertEquals("bottom-right corner outside wide oval is transparent", 0, Color.alpha(wideBmp.getPixel(73, 29)))
 
@@ -948,7 +955,7 @@ class BubbleStylesTest {
         assertEquals(36, widePlainPic.height)
         val plainBmp = Bitmap.createBitmap(widePlainPic.width, widePlainPic.height, Bitmap.Config.ARGB_8888)
         widePlainPic.draw(Canvas(plainBmp))
-        assertEquals("center of unbordered wide oval is solid red", RED, plainBmp.getPixel(40, 18))
+        assertEquals("center of unbordered wide oval is the source pixel", AVATAR_PIXEL, plainBmp.getPixel(40, 18))
         assertEquals("corner outside unbordered wide oval is transparent", 0, Color.alpha(plainBmp.getPixel(2, 2)))
     }
 
@@ -1020,8 +1027,7 @@ class BubbleStylesTest {
     }
 
     @Test fun fullPictureSubButtonInsetsImageInsideBorderAndReusesBackgroundDrawable() {
-        val tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to tinyPng)))
+        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to AVATAR_PNG)))
         val subJson = """"entity": "switch.fan", "sub_button": [{"entity": "person.ana"}],"""
         val v = build(card(".bubble-sub-button { border: 2px solid #f00 }", subJson))
         val sub = v.subLayer!!.views.values.single()
@@ -1037,13 +1043,13 @@ class BubbleStylesTest {
         assertEquals("inset inside 2px border on all sides", listOf(2, 2, sub.width - 2, sub.height - 2), listOf(pic.left, pic.top, pic.right, pic.bottom))
         val bmp = Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.ARGB_8888)
         pic.draw(Canvas(bmp))
-        assertEquals("center of inset picture is solid red", RED, bmp.getPixel(pic.width / 2, pic.height / 2))
+        assertEquals("center of inset picture is the source pixel", AVATAR_PIXEL, bmp.getPixel(pic.width / 2, pic.height / 2))
         assertEquals("corner outside inherited 18px circle is transparent", 0, Color.alpha(bmp.getPixel(1, 1)))
 
         // State updates mutate only fill color without allocating a new LayerDrawable.
         val firstBg = sub.background
         assertTrue(firstBg is LayerDrawable)
-        store.putLocal(EntityState("person.ana", "not_home", mapOf("friendly_name" to "Ana", "entity_picture" to tinyPng)))
+        store.putLocal(EntityState("person.ana", "not_home", mapOf("friendly_name" to "Ana", "entity_picture" to AVATAR_PNG)))
         ShadowLooper.idleMainLooper()
         assertSame("reuses LayerDrawable across state updates", firstBg, sub.background)
     }
@@ -1125,6 +1131,8 @@ class BubbleStylesTest {
     }
 
     private companion object {
+        const val AVATAR_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        const val AVATAR_PIXEL = 0x7fff0000
         const val GREEN = 0xFF00FF00.toInt()
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
