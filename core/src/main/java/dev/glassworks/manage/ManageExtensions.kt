@@ -12,7 +12,7 @@ interface ManageExtensions {
     val uploadPath: String
     val actions: Set<String>
     fun checkUpdates()
-    fun content(session: String, viewer: ManagePages.Viewer): Content
+    fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String> = emptyMap()): Content
     data class Content(val lead: String, val cards: String)
     fun post(server: ManageServer, req: HttpRequest, session: Session, viewer: ManagePages.Viewer): HttpResponse
 }

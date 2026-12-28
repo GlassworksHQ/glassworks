@@ -86,7 +86,7 @@ describe('frame text at the flow boundary', () => {
     const view = displayFrame(frame, patch);
     expect(view.recoverySteps[1]).toContain('9 Schrauben');
     expect(view.time).toEqual({ total: 'etwa 10 Minuten', steps: { install: 'a minute' } });
-    expect(view.drivers.win).toContain('Verbinden');
+    expect(view.drivers.win).toContain('WinUSB-Treiber');
     expect(view.undo.keep.detail).toContain('Einstellungen');
     expect(view.the).toBe('the panel');
     expect(frame.recoverySteps[1]).toBe('Unscrew');
@@ -230,16 +230,16 @@ function Show({ s }: { s?: string }) {
 
 describe('frame names', () => {
   it.each([
-    ['the panel', 'Überspringen, auf dem Panel erledigen'],
-    ['the Mirror', 'Überspringen, auf dem Mirror erledigen'],
-    ['the tablet', 'Überspringen, auf dem Tablet erledigen'],
-    [undefined, 'Überspringen, auf dem Panel erledigen'],
-    ['my device', 'Überspringen, auf my device erledigen'],
+    ['the panel', 'Auf dem Panel erledigen'],
+    ['the Mirror', 'Auf dem Mirror erledigen'],
+    ['the tablet', 'Auf dem Tablet erledigen'],
+    [undefined, 'Auf dem Panel erledigen'],
+    ['my device', 'Auf my device erledigen'],
   ])('names %s in the dative on the Wi-Fi step', async (the, skip) => {
     localStorage.setItem(LANG_KEY, 'de');
     const wifi = { the, click: vi.fn(), wifi: vi.fn(), scanWifi: vi.fn(), joinWifi: vi.fn(), homeAssistant: vi.fn() };
     render(<KilnI18n><Wifi busy={false} steps={wifi} setup={{ phase: 'wifi', status: '' }} /></KilnI18n>);
-    expect(screen.getByRole('button', { name: `Skip, do it on ${the ?? 'the panel'}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Do it on ${the ?? 'the panel'}` })).toBeTruthy();
     expect(await screen.findByRole('button', { name: skip })).toBeTruthy();
   });
 
@@ -259,11 +259,11 @@ describe('frame names', () => {
   it('shows English arguments from a session in the current language', async () => {
     localStorage.setItem(LANG_KEY, 'de');
     const note = kilnText('standard.connecting', { the: 'the Mirror' });
-    expect(note).toBe('Connecting to the Mirror. It should be running and plugged in.');
+    expect(note).toBe('Connecting to the Mirror. Make sure it\'s powered on and plugged in.');
     render(<KilnI18n><Show s={note} /></KilnI18n>);
     expect(await screen.findByText('Verbindung zu dem Mirror wird hergestellt. Achte darauf, dass der Mirror läuft und angeschlossen ist.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'en' }));
-    expect(await screen.findByText('Connecting to the Mirror. It should be running and plugged in.')).toBeTruthy();
+    expect(await screen.findByText('Connecting to the Mirror. Make sure it\'s powered on and plugged in.')).toBeTruthy();
   });
 });
 
@@ -281,7 +281,7 @@ describe('text made outside React', () => {
   it("translates the arguments it names as made, and leaves the panel's own words as they are", () => {
     const nested = setupText('radio.status', { status: setupText('radio.switching') }, ['status']);
     const { rerender } = render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={nested} /></I18nProvider>);
-    expect(screen.getByTestId('shown').textContent).toBe('Aktueller Status: Funk wird umgeschaltet…');
+    expect(screen.getByTestId('shown').textContent).toBe('Status: Funk wird umgeschaltet…');
     rerender(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s="Zigbee coordinator, 3 devices" /></I18nProvider>);
     expect(screen.getByTestId('shown').textContent).toBe('Zigbee coordinator, 3 devices');
   });
@@ -295,10 +295,10 @@ describe('text made outside React', () => {
   it("names the device by its Noun: English's text in the state, the language's own on screen (#1948)", () => {
     const panel = { text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel' }, en: 'the panel' };
     const skip = setupText('wifi.skip', { the: panel });
-    expect(skip).toBe('Skip, do it on the panel');
+    expect(skip).toBe('Do it on the panel');
     render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={skip} /></I18nProvider>);
     // the German asks for the dative (`auf {the.dat}`), and the Noun has it
-    expect(screen.getByTestId('shown').textContent).toBe('Überspringen, auf dem Panel erledigen');
+    expect(screen.getByTestId('shown').textContent).toBe('Auf dem Panel erledigen');
   });
 
   it('carries a radio plan whole into another language', () => {

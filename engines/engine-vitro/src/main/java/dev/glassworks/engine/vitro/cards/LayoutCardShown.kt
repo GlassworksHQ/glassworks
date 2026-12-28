@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
@@ -58,7 +59,7 @@ internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key
 /** The gap [layout] sets, the variables in force for it ([vars]) in it; a variable that isn't there leaves none, as in the browser. Null: none is set. */
 internal fun gapText(layout: JSONObject, vars: Map<String, String>): String? {
     val raw = layout.cssBoxText("grid-gap") ?: layout.text("gap") ?: layout.text("grid-column-gap") ?: return null
-    return if ("var(" in raw) MdCascade.resolveVars(raw, emptyMap(), vars) ?: "0" else raw
+    return if (CssVarCalls.contains(raw)) MdCascade.resolveVars(raw, emptyMap(), vars) ?: "0" else raw
 }
 
 /** The rows' gap of [gap] ([gapText]): its first value. Null when Vitro can't read it. */

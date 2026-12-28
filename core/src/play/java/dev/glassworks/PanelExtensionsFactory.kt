@@ -121,7 +121,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
         override val uploadPath = "/shards/upload"
         override val actions = emptySet<String>()
         override fun checkUpdates() {}
-        override fun content(session: String, viewer: ManagePages.Viewer) = ManageExtensions.Content("", "")
+        override fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String>) = ManageExtensions.Content("", "")
         override fun post(server: ManageServer, req: HttpRequest, session: Session, viewer: ManagePages.Viewer): HttpResponse =
             HttpResponse.text(404, "")
     }

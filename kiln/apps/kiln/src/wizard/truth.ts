@@ -53,6 +53,25 @@ export function canProveOriginal(frame?: Pick<KilnFrame, 'recipe'>): boolean {
   return frame ? frame.recipe.backup.restore.includes('boot') : true;
 }
 
+/**
+ * True only when the real panel is known to be showing Glassworks' welcome screen right now:
+ * a touch wall panel on the Wi-Fi step, after the app's Improv socket has answered with scanned networks,
+ * while the panel has no Wi-Fi yet and no join has been sent (SetupOverlay keeps Welcome up for 20 s on
+ * touch panels until tapped or helped; no-touch frames auto-advance in 3 s, so we never claim it there).
+ */
+export function showsPanelWelcome(
+  s: Pick<WizardState, 'screen' | 'setup'>,
+  touch?: boolean,
+): boolean {
+  if (s.screen !== 'setup' || touch === false) return false;
+  if (s.setup.phase !== 'wifi') return false;
+  return !s.setup.unreachable
+    && !s.setup.on
+    && !s.setup.joining
+    && s.setup.networks !== undefined
+    && s.setup.over !== 'lan';
+}
+
 /** True while Kiln is still identifying / catching the panel over USB or UART before chip/prompt verification passes (install & Undo). */
 export function isIdentifying(s: Pick<WizardState, 'screen' | 'progress'>): boolean {
   return s.screen === 'firing' && s.progress.phase === 'boot' && s.progress.overall > 0 && s.progress.overall < 0.01;
