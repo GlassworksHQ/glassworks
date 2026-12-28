@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -107,6 +108,52 @@ class TodoRowGeometryTest {
     private fun relayout(list: TodoListCardView, width: Int = 960) {
         list.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         list.layout(0, 0, list.measuredWidth, list.measuredHeight)
+    }
+
+    @Test fun taskDescriptionsLeaveTheWholeSummaryVisible() {
+        // Both entries are active. The check mark belongs to their Markdown.
+        val items = listOf(null, "2030-01-15").flatMapIndexed { i, due ->
+            listOf(
+                TodoItem("open$i", "Open task", false, due = due, description = "- [ ] Filters"),
+                TodoItem("done$i", "Done task", false, due = due, description = "- [x] Bulbs"),
+            )
+        }
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val scales = listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560).map { it / 160f } + 1.33f
+            for (dp in scales) {
+                metrics.density = dp
+                for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+                    val list = card(true, version = version)
+                    list.setItemsForTest(items)
+                    for (dir in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                        list.layoutDirection = dir
+                        relayout(list, Math.round(324 * dp))
+                        val rows = descendants(list).filterIsInstance<TodoItemRow>().toList()
+                        assertEquals(items.size, rows.size)
+                        rows.forEachIndexed { i, row ->
+                            assertEquals(dir, row.layoutDirection)
+                            assertWholeSummary(row, "$version $dp $dir ${items[i].uid}")
+                        }
+                    }
+                }
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+            metrics.density = original
+        }
+    }
+
+    private fun assertWholeSummary(row: TodoItemRow, tag: String) {
+        // Compare the label drawn on its own with the same pixels through the column's clip.
+        val label = row.summary
+        val box = Rect(0, 0, label.width, label.height)
+        row.offsetDescendantRectToMyCoords(label, box)
+        val drawn = Bitmap.createBitmap(bitmap(row), box.left, box.top, box.width(), box.height())
+        assertTrue("Clipped summary at $tag", bitmap(label).sameAs(drawn))
     }
 
     private fun assertScaledRows(scale: Float) {
