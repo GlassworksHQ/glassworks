@@ -75,10 +75,15 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         }
         val id = m.optInt("id", -1)
         if (id < 0) return
+        val pageSignIn = auth.signInNumber
         fun reply(o: JSONObject?) {
-            val out = o ?: JSONObject().put("success", false)
-            out.put("type", "reply").put("id", id)
-            host.post { runCatching { port.post(out) } }
+            host.post {
+                // The account can change at the same address while the main thread is busy.
+                val stale = o?.has("access_token") == true && pageSignIn != HaAuth.signInGeneration
+                val out = if (o == null || stale) JSONObject().put("success", false) else o
+                out.put("type", "reply").put("id", id)
+                runCatching { port.post(out) }
+            }
         }
         when (m.optString("type")) {
             "config" -> reply(JSONObject().put("config", host.config()))

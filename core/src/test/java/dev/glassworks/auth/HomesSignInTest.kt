@@ -2013,6 +2013,67 @@ class HomesSignInTest {
         app.getSharedPreferences("homes", 0).getString("homes", "")!!.let { assertTrue(it, """"networks":["one","two"]""" in it) }
     }
 
+    @Test fun queuedPanelRequestsCannotUseTheNextSignIn() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(x.base, "manual")
+            HaAuth.storeSignIn(x.signIn("one"), "first", notify = false)
+            val dashboards = CopyOnWriteArrayList<String>()
+            HaAuth.dashboardClient = { at, _ -> dashboards += at; emptyList() }
+            x.slow = "x-one"
+            val busy = ask(force = true)
+            assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+            val account = CountDownLatch(1)
+            HaAuth.askAccount(x.base) { account.countDown() }
+            HaAuth.ensureDashboards()
+            val page = Port("${x.base}/lovelace/0")
+            val host = Around()
+            PageMessages(app, prefs, PageAuth(prefs, host), host).onMessage(JSONObject().put("type", "getExternalAuth").put("id", 1), page)
+            val queued = ask()
+
+            prefs.setHaUrl(y.base, "manual")
+            HaAuth.storeSignIn(y.signIn("two"), "next", notify = false)
+            x.go.countDown()
+            assertTrue(busy.get() is HaAuth.Access.Failed)
+            val reply = requireNotNull(page.posted.poll(10, TimeUnit.SECONDS))
+            val answer = queued.get()
+            assertTrue(account.await(10, TimeUnit.SECONDS))
+            finished("ha-dashboards")
+            assertFalse("account lookup at the old server", x.asked.any { it.startsWith("/api/websocket") })
+            assertTrue("no dashboard request for the old sign-in", dashboards.isEmpty())
+            assertFalse(reply.getBoolean("success"))
+            assertFalse(reply.has("access_token"))
+            assertTrue(answer is HaAuth.Access.Failed && !answer.signedOut)
+            assertEquals("y for y-two", token())
+            HaAuth.ensureDashboards()
+            ask().get()
+            finished("ha-dashboards")
+            assertEquals("the new sign-in can fetch its own list", listOf(y.base), dashboards.toList())
+        } finally {
+            x.go.countDown()
+            HaAuth.clearSignIn("test over")
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun aPanelAccountLookupMustMatchTheReturnedTokensOrigin() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(y.base, "manual")
+            HaAuth.storeSignIn(y.signIn("two"), "next", notify = false)
+            val account = CountDownLatch(1)
+            HaAuth.askAccount(x.base) { account.countDown() }
+            assertTrue(account.await(10, TimeUnit.SECONDS))
+            assertFalse(x.asked.any { it.startsWith("/api/websocket") })
+            val access = ask().get() as HaAuth.Access.Ok
+            assertTrue(HaAuth.stillFor(access, "${y.base}/lovelace/0"))
+            assertFalse(HaAuth.stillFor(access, x.base))
+        } finally {
+            HaAuth.clearSignIn("test over")
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
     @Test fun aTokenOnlyEverGoesToTheHomeAssistantItIsFrom() {
         val (a, b) = two(x.signIn("one"), y.signIn("two"))
         HaAuth.dashboardClient = { base, token -> (if (base == x.base) x else y).asked += "/api/websocket $token"; null }
