@@ -131,7 +131,7 @@ Every JSON error includes a stable `code` alongside the localized `problem` stri
 
 ## Engine & Vitro diagnostics
 
-When the panel reports engine state, `GET /manage/api/diagnostics` includes an `engine` object (also returned by the MCP shard's `get_panel_diagnostics` tool) with live Vitro rendering details:
+When the panel reports engine state, `GET /manage/api/diagnostics` includes an `engine` object (also returned by the MCP shard's `panel_diagnostics` tool) with live Vitro rendering details:
 
 ```json
 {

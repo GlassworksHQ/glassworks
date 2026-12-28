@@ -784,7 +784,7 @@ class ManageApi(
                 }
         }
 
-        val drawing = ed.drawing
+        val drawing = ed.drawing.takeIf { ed.vitroActive }
         val allViews = drawing?.views.orEmpty()
         val viewsCapped = allViews.size > MAX_ENGINE_VIEWS
         val allIconSets = drawing?.unreadIconSets.orEmpty()
@@ -793,7 +793,7 @@ class ManageApi(
         return JSONObject()
             .put("name", safe(ed.name))
             .put("vitro_enabled", ed.vitroEnabled)
-            .put("vitro_active", ed.vitroActive && drawing != null)
+            .put("vitro_active", drawing != null)
             .put("sentinel_disabled", ed.sentinelDisabled)
             .put("views", JSONArray(allViews.take(MAX_ENGINE_VIEWS).map(::viewJson)))
             .put("unread_icon_sets", JSONArray(allIconSets.take(MAX_ENGINE_ICON_SETS).map(::safe)))

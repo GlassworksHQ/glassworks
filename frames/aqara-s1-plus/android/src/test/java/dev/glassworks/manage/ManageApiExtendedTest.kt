@@ -885,13 +885,17 @@ class ManageApiExtendedTest {
         val iconSets = engine.getJSONArray("unread_icon_sets")
         assertEquals(listOf("phu", "bha"), (0 until iconSets.length()).map { iconSets.getString(it) })
 
-        // Sentinel-disabled / inactive Vitro omits `shown` and exposes `sentinel_disabled: true`.
+        // Sentinel-disabled / inactive Vitro omits `shown` and empties `views`/`unread_icon_sets` even if a stale drawing is passed.
         f.engineDiagnostic = EngineDiagnostic(
             name = "GeckoView 159",
             vitroEnabled = true,
             vitroActive = false,
             sentinelDisabled = true,
-            drawing = null,
+            drawing = dev.glassworks.engine.Drawing(
+                shown = homeView,
+                iconSets = { listOf("phu") },
+                views = { listOf(homeView) },
+            ),
         )
         val offEngine = json(c.get("${ManageApi.DIAGNOSTICS}?log_limit=0")).getJSONObject("engine")
         assertEquals("GeckoView 159", offEngine.getString("name"))
@@ -900,5 +904,23 @@ class ManageApiExtendedTest {
         assertTrue(offEngine.getBoolean("sentinel_disabled"))
         assertFalse(offEngine.has("shown"))
         assertEquals(0, offEngine.getJSONArray("views").length())
+        assertEquals(0, offEngine.getJSONArray("unread_icon_sets").length())
+
+        // Bounds capping on views (>64) and unread_icon_sets (>32).
+        f.engineDiagnostic = EngineDiagnostic(
+            name = "Vitro",
+            vitroEnabled = true,
+            vitroActive = true,
+            drawing = dev.glassworks.engine.Drawing(
+                shown = cleanView,
+                iconSets = { (1..35).map { "set$it" } },
+                views = { (1..70).map { dev.glassworks.engine.ViewDrawing("View $it") } },
+            ),
+        )
+        val capped = json(c.get("${ManageApi.DIAGNOSTICS}?log_limit=0")).getJSONObject("engine")
+        assertEquals(64, capped.getJSONArray("views").length())
+        assertTrue(capped.getBoolean("views_truncated"))
+        assertEquals(32, capped.getJSONArray("unread_icon_sets").length())
+        assertTrue(capped.getBoolean("unread_icon_sets_truncated"))
     }
 }
