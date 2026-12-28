@@ -179,11 +179,7 @@ object Inter {
     }
 
     private fun buildTypeface(file: File, weight: Int, settings: String): Typeface? =
-        Typeface.Builder(file)
-            .setFontVariationSettings(settings)
-            .setWeight(weight)
-            .setItalic(false)
-            .build()
+        Platform.typefaceWithVariations(file, weight, italic = false, variationSettings = settings)
 
     private fun failLegacy(t: Throwable?): Typeface? {
         if (t != null) Log.w("Glassworks", "Inter unavailable, using sans-serif", t)
@@ -254,8 +250,8 @@ object Inter {
                 }
             }
             if (total < 12L || !validSfntMagic(header)) return false
-            if (!replaceFile(tmp, target)) return false
             stampTmp.writeText("$expectedStamp\n$total\n${crc.value}\n")
+            if (!replaceFile(tmp, target)) return false
             if (!replaceFile(stampTmp, stampFile)) {
                 target.delete()
                 return false
