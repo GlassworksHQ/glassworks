@@ -140,7 +140,31 @@ interface ManageHost {
      * Empty where the frame or test does not host shards.
      */
     fun shardDiagnostics(): List<ShardDiagnostic> = emptyList()
+
+    /**
+     * Structured dashboard engine & live Vitro drawing diagnostics, or null when not provided.
+     * Exposed in `GET /manage/api/diagnostics` so clients can inspect native views, browser islands,
+     * and frontend fallbacks without parsing localized text or logs.
+     */
+    fun engineDiagnostics(): EngineDiagnostic? = null
 }
+
+/**
+ * Redacted snapshot of the dashboard engine (and Vitro's live drawing breakdown when active),
+ * for the Manage API. Never carries credentials, media, or private entity state.
+ */
+data class EngineDiagnostic(
+    /** Engine display name (e.g. `"Vitro"`, `"GeckoView 159"`). */
+    val name: String,
+    /** Whether Vitro is enabled in panel settings. */
+    val vitroEnabled: Boolean = false,
+    /** Whether Vitro is actively drawing the dashboard right now (`drawing != null`). */
+    val vitroActive: Boolean = false,
+    /** Whether VitroSentinel automatically disabled Vitro after a crash or loop. */
+    val sentinelDisabled: Boolean = false,
+    /** Live Vitro drawing snapshot when [vitroActive] is true, else null. */
+    val drawing: dev.glassworks.engine.Drawing? = null,
+)
 
 /**
  * Redacted status and optional structured diagnostics contributed by a shard, for the Manage API.

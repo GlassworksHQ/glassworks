@@ -89,7 +89,7 @@ describe('the image flow', () => {
     expect(railLinks()).toEqual([]);
     expect(locked()).toEqual([]); // one note, not a lock on every step
     expect(foot().querySelector('.foot-lock')!.textContent).toBe('Glassworks is written to the Mirror');
-    expect(document.querySelector('.rail-note')!.textContent).toBe('Glassworks is written to the Mirror, so the steps before this one are done for good.');
+    expect(document.querySelector('.rail-note')!.textContent).toBe("Glassworks is written to the Mirror, so you can't go back to earlier steps.");
     // writing it again is a real button, not a sentence with a link
     expect(within(foot()).getByRole('button', { name: 'Write the image again' }).className).toMatch(/btn ghost/);
   });
@@ -168,7 +168,7 @@ describe('on a phone', () => {
     fireEvent.click(steps);
     const sheet = screen.getByRole('dialog', { name: 'Steps' });
     expect(within(sheet).getByRole('button', { name: 'Start over' })).toBeTruthy();
-    expect(sheet.querySelector('.rail-note')!.textContent).toBe('The setup helper is on the Mirror, so the steps before this one are done for good.');
+    expect(sheet.querySelector('.rail-note')!.textContent).toBe("The setup helper is on the Mirror, so you can't go back to earlier steps.");
     fireEvent.click(within(sheet).getByRole('button', { name: 'Start over' }));
     expect(screen.queryByRole('dialog', { name: 'Steps' })).toBeNull(); // the sheet goes; Start over's dialog opens
     expect(screen.getByRole('dialog', { name: 'Start over?' })).toBeTruthy();

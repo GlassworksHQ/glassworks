@@ -278,7 +278,7 @@ object NativeOptions {
                     else check(value, image.get("otherwise"), path, extra)
                 }
                 spec.has("pattern") -> {
-                    if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
+                    if (value !is String || !patternRegex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
                 spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
                 spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
@@ -407,7 +407,22 @@ object NativeOptions {
         }
     }
 
-    private val colorFunction by lazy { Regex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
+    /** Compiled schema regexes (`"pattern"` entries from `native-options.json` only, never user text). */
+    private val patterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    /** How many `"pattern"` regexes have been compiled (tests and benchmarks). */
+    @Volatile internal var compiledPatterns = 0
+        private set
+
+    private fun patternRegex(pattern: String): Regex {
+        patterns[pattern]?.let { return it }
+        val compiled = Regex(pattern)
+        val existing = patterns.putIfAbsent(pattern, compiled)
+        if (existing == null) compiledPatterns++
+        return existing ?: compiled
+    }
+
+    private val colorFunction by lazy { patternRegex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
 
     /** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
     private val INTEGER = Regex("""[+-]?[0-9]+""")

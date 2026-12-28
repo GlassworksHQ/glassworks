@@ -339,6 +339,17 @@ open class AppManage(
 
         override fun shardDiagnostics(): List<ShardDiagnostic> = runtime.extensions?.diagnostics(app).orEmpty()
 
+        override fun engineDiagnostics(): EngineDiagnostic {
+            val drawing = runCatching { runtime.engine.drawing() }.getOrNull()
+            return EngineDiagnostic(
+                name = runtime.engine.name,
+                vitroEnabled = prefs.vitroEnabled,
+                vitroActive = drawing != null,
+                sentinelDisabled = prefs.vitroTurnedOff != null,
+                drawing = drawing,
+            )
+        }
+
         override fun diagnostics(): String = buildString {
             val s = status()
             appendLine("Version: ${runtime.build.product} ${s.version} (${runtime.build.versionCode})")

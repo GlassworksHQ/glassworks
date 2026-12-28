@@ -249,8 +249,8 @@ describe('the page', () => {
     vi.stubGlobal('fetch', route('none'));
     history.replaceState(null, '', '/android?apk=release');
     render(<AndroidWizard />);
-    await screen.findByText('No compatible Glassworks for Android release yet');
-    expect(screen.getByRole('alert').textContent).toMatch(/No compatible release package for this device is available on GitHub yet\. Nothing was written to the tablet/);
+    await screen.findByText('No download for Glassworks for Android yet');
+    expect(screen.getByRole('alert').textContent).toMatch(/There isn't a download for this device on GitHub yet\. Nothing was written to the tablet/);
     expect(document.querySelector('input[type=file]')).toBeNull();
   });
 
