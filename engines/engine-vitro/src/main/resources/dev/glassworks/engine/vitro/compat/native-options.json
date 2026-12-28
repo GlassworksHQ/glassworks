@@ -187,6 +187,10 @@
       "why": "an icon is a set and a name, such as `mdi:lamp`",
       "note": "Another set's icon is read out of the set's own files on Home Assistant (#3350, IconSets). A set Vitro can't find or read sends the view to HA's frontend when it opens (IconSets.unread), which a checker can't know. HA's own hassio: and hademo: aren't sets a dashboard names."
     },
+    "optionalIcon": {
+      "anyOf": ["@icon", {"values": [""]}],
+      "note": "Empty string `icon: \"\"` (left behind when cleared in HA's editor, #4894) is falsy in HA's ha-state-icon / state-badge / ha-icon / truthy checks across 2026.10–2026.12 and draws the same as `null`; whitespace-only `\" \"` is truthy in JS and still falls back."
+    },
     "rowEntity": {
       "entity": ["*"],
       "note": "A domain HA has no row for gets its simple row (`_domain_not_found`, create-row-element.ts), and so it does here, whatever it is. A Home Assistant newer than rowConfig's `own` (2026.12) may have given one a row: the simple row is a fair guess until Vitro follows, and branches.mjs --check compares the table with each new frontend pin. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's, weather's is WeatherRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
@@ -215,7 +219,7 @@
         "type": "any",
         "entity": "@rowEntity",
         "name": "@name",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "secondary_info": "@rowSecondaryInfo",
         "time_format": "@rowTimeFormat",
         "format": "@rowTimeFormat",
@@ -246,7 +250,7 @@
             "entity": {"entity": ["*"]},
             "attribute": "text",
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "prefix": "text",
             "suffix": "text",
             "secondary_info": "@rowSecondaryInfo",
@@ -264,7 +268,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "secondary_info": "@rowSecondaryInfo",
             "time_format": "@rowTimeFormat",
             "format": "@rowTimeFormat",
@@ -280,7 +284,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "secondary_info": "@rowSecondaryInfo",
             "time_format": "@rowTimeFormat",
             "format": "@rowTimeFormat",
@@ -296,7 +300,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "action_name": "text",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
@@ -308,7 +312,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "action_name": "text",
             "action": "text",
             "service": "text",
@@ -324,7 +328,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "action_name": "text",
             "action": "text",
             "service": "text",
@@ -335,13 +339,13 @@
             "double_tap_action": "@haAction"
           }
         },
-        "text": {"keys": {"type": "any", "name": "text", "text": "text", "icon": "@icon"}},
+        "text": {"keys": {"type": "any", "name": "text", "text": "text", "icon": "@optionalIcon"}},
         "weblink": {
           "keys": {
             "type": "any",
             "name": "text",
             "url": "text",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "new_tab": "@bool",
             "download": "@bool"
           }
@@ -350,7 +354,7 @@
           "keys": {
             "type": "any",
             "name": "text",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "view": "any",
             "dashboard": "any",
             "hide_if_unavailable": "any"
@@ -842,7 +846,7 @@
             "type": "any",
             "text": "text",
             "label": "text",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "color": "@cssColor",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
@@ -855,7 +859,7 @@
             "type": "any",
             "entity": "@stateEntity",
             "name": "@name",
-            "icon": "@icon",
+            "icon": "@optionalIcon",
             "show_state": "@displayFlag",
             "show_icon": "@displayFlag",
             "color": {"anyOf": [{"values": ["none", "state"]}, "@cssColor"]},
@@ -2525,7 +2529,7 @@
         "color": "@cssColor",
         "state_content": {"list": "@stateContent"},
         "name": "@name",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "vertical": {"values": [true, false]},
         "hide_state": {"values": [true, false]},
         "show_entity_picture": {"values": [true, false]},
@@ -2543,7 +2547,7 @@
     "entities": {
       "keys": {
         "title": "text",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "entities": {"list": "@entityRow"},
         "header": "@entitiesHeaderFooter",
         "footer": "@entitiesHeaderFooter",
@@ -2579,7 +2583,7 @@
       "keys": {
         "heading": "text",
         "heading_style": {"values": ["title", "subtitle"]},
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "tap_action": "@entitylessAction",
         "badges": {"list": "@headingBadge"},
         "entities": {"list": "@headingBadge", "note": "HA's deprecated alias: migrateHeadingCardConfig (hui-heading-card.ts) appends them to `badges`, and so does HeadingCardView.headingBadges"}
@@ -2589,7 +2593,7 @@
       "keys": {
         "entity": {"entity": ["counter", "input_number", "number", "sensor"], "why": "HA shows an error for another domain"},
         "name": "@name",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "graph": "any",
         "detail": {"values": [1, 2]},
         "hours_to_show": {"range": [0, null]},
@@ -2605,7 +2609,7 @@
       "keys": {
         "entity": {"entity": ["*"]},
         "name": "@name",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "state_color": {"values": [false]},
         "attribute": "text",
         "unit": "@configString",
@@ -2739,7 +2743,7 @@
       "keys": {
         "entity": {"entity": ["light"], "why": "HA shows an error for another domain"},
         "name": "@name",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "tap_action": "@haAction",
         "hold_action": "@haAction",
         "double_tap_action": "@haAction"
@@ -2858,7 +2862,7 @@
       "keys": {
         "entity": "any",
         "name": "@name",
-        "icon": "@icon",
+        "icon": "@optionalIcon",
         "unit": "text",
         "stat_type": {"values": ["change", "max", "mean", "min"]},
         "period": {

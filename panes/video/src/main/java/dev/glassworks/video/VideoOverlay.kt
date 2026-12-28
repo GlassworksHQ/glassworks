@@ -211,12 +211,20 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         post { if (isAttachedToWindow) refresh() }
     }
 
+    private var kiosk: KioskPrefs? = null
+    private val themeChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in KioskPrefs.THEME_KEYS) post { if (isAttachedToWindow) refresh() }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Language.addListener(languageChanged)
+        kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
     }
 
     override fun onDetachedFromWindow() {
+        kiosk?.unregisterListener(themeChanged)
+        kiosk = null
         Language.removeListener(languageChanged)
         super.onDetachedFromWindow()
     }

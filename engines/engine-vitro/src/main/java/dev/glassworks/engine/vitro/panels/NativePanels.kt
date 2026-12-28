@@ -114,7 +114,7 @@ internal fun VitroView.showRecorderPanel(
     panel.saveSources = saveSources
     addView(panel, indexOfChild(sidebar), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     panel.applyBottomCover(bottomCover.area)
-    sidebar.refresh()
+    sidebar.selectionChanged()
     return true
 }
 
@@ -123,6 +123,6 @@ internal fun VitroView.closeNativePanel(): Boolean {
     val panel = nativePanel ?: return false
     panel.stop()
     removeView(panel as View)
-    sidebar.refresh()
+    sidebar.selectionChanged()
     return true
 }

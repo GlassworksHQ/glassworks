@@ -282,14 +282,14 @@ data class ResolvedTheme(
     fun color(name: String): Int = colors.getOrPut(name) {
         if (name == "primary-text-color") return@getOrPut primaryTextColor
         val own = vars[name]
-        (if (own != null) ThemeResolver.parseColor(if ("var(" in own) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
+        (if (own != null) ThemeResolver.parseColor(if (CssVarCalls.contains(own)) ThemeResolver.resolveValue(own, vars, 0) else own) else haDeclared(name))
             ?: ThemeDefaults.color(name, dark) ?: android.graphics.Color.TRANSPARENT
     }
 
     private fun haDeclared(name: String): Int? {
         val ha = HaRootVars.of(dark)
         val declared = ha[name] ?: return null
-        return ThemeResolver.parseColor(if ("var(" in declared) ThemeResolver.resolveValue(declared, CssVariables(ha, vars), 0) else declared)
+        return ThemeResolver.parseColor(if (CssVarCalls.contains(declared)) ThemeResolver.resolveValue(declared, CssVariables(ha, vars), 0) else declared)
     }
 
     /**
@@ -825,7 +825,7 @@ object ThemeResolver {
 
     /** Recursively substitutes `var(--name, fallback)` up to depth 8. */
     fun resolveValue(input: String, map: Map<String, String>, depth: Int): String {
-        if (depth >= 8 || "var(" !in input) return input.trim()
+        if (depth >= 8 || !CssVarCalls.contains(input)) return input.trim()
         // Bounded like the browser's: substitution that grows a value by more than the limit in one pass
         // (`--a: var(--a) var(--a)` doubles every pass) makes it invalid, an empty value, instead of filling the heap
         // on the main thread. The growth is what's capped, not the length: a long card-mod stylesheet stays whole.
@@ -843,11 +843,10 @@ object ThemeResolver {
         val queue = ArrayDeque(raw.values)
         while (queue.isNotEmpty()) {
             val v = queue.removeFirst()
-            if ("var(" !in v) continue
-            for (m in VAR_NAME.findAll(v)) {
-                val name = m.groupValues[1]
-                if (name in out) continue
-                val haValue = ha[name] ?: continue
+            if (!CssVarCalls.contains(v)) continue
+            CssVarCalls.forEachName(v) { name ->
+                if (name in out) return@forEachName
+                val haValue = ha[name] ?: return@forEachName
                 out[name] = haValue
                 queue.addLast(haValue)
             }
@@ -874,7 +873,7 @@ object ThemeResolver {
 
     /** [needsMissing] with [known] saying which names there are. */
     internal fun needsMissing(value: String, depth: Int = 0, known: (String) -> Boolean): Boolean {
-        if ("var(" !in value || depth >= 8) return false
+        if (depth >= 8 || !CssVarCalls.contains(value)) return false
         var missing = false
         substituteVars(value, Int.MAX_VALUE) { key, fallback, hasFallback ->
             if (!known(key) && (!hasFallback || needsMissing(fallback, depth + 1, known))) missing = true
@@ -886,15 +885,16 @@ object ThemeResolver {
     /** How much a value may grow in one substitution pass. */
     private const val MAX_VAR_EXPANSION = 16 * 1024
 
-    private val VAR_NAME = Regex("""var\(\s*--([\w-]+)""")
-
     /**
      * The names in [raw] (name -> value, no `--`) that take part in a reference cycle (`--a: var(--a)`,
      * `--a: var(--b); --b: var(--a)`). As in CSS they are invalid at computed-value time: a `var()` of one
      * takes its fallback, as for a name that isn't there.
      */
     internal fun cyclicNames(raw: Map<String, String>): Set<String> {
-        val refs = raw.mapValues { (_, v) -> VAR_NAME.findAll(v).map { it.groupValues[1] }.filter { it in raw }.toSet() }
+        val refs = raw.mapValues { (_, v) ->
+            if (!CssVarCalls.contains(v)) emptySet()
+            else buildSet { CssVarCalls.forEachName(v) { if (it in raw) add(it) } }
+        }
         val cyclic = HashSet<String>()
         for (start in raw.keys) {
             // Does a path from start's references lead back to start?
@@ -919,47 +919,30 @@ object ThemeResolver {
         val out = StringBuilder(s.length)
         var i = 0
         while (i < s.length) {
-            val at = s.indexOf("var(", i)
+            val at = CssVarCalls.indexOf(s, i)
             if (at < 0) {
                 out.append(s, i, s.length)
                 break
             }
             out.append(s, i, at)
-            var j = at + 4
-            var depth = 1
-            while (j < s.length && depth > 0) {
-                when (s[j]) {
-                    '(' -> depth++
-                    ')' -> depth--
-                }
-                j++
-            }
-            if (depth != 0) {
+            val close = CssVarCalls.findClose(s, at + 4)
+            if (close < 0) {
                 out.append(s, at, s.length) // unbalanced: left as it is
                 break
             }
-            val inner = s.substring(at + 4, j - 1)
-            var comma = -1
-            var d = 0
-            for (k in inner.indices) {
-                when (inner[k]) {
-                    '(' -> d++
-                    ')' -> d--
-                    ',' -> if (d == 0) { comma = k; break }
-                }
-            }
-            val name = (if (comma < 0) inner else inner.substring(0, comma)).trim()
-            if (!name.startsWith("--")) {
-                out.append(s, at, j) // not a custom property reference: left as it is
-                i = j
+            val comma = CssVarCalls.findComma(s, at + 4, close)
+            val key = CssVarCalls.customPropertyName(s, at + 4, if (comma < 0) close else comma)
+            if (key == null) {
+                out.append(s, at, close + 1) // not a custom property reference: left as it is
+                i = close + 1
                 continue
             }
-            val v = value(name.removePrefix("--"), if (comma < 0) "" else inner.substring(comma + 1).trim(), comma >= 0)
+            val v = value(key, if (comma < 0) "" else s.substring(comma + 1, close).trim(), comma >= 0)
             // The output so far is bounded by the whole input plus the budget at every append (so a later part that
             // shrinks it can still count), and the finished value by its net growth.
             if (out.length.toLong() + v.length > s.length.toLong() + maxGrowth) return null
             out.append(v)
-            i = j
+            i = close + 1
         }
         if (out.length.toLong() - s.length > maxGrowth) return null
         return out.toString()
@@ -1065,7 +1048,7 @@ object ThemeResolver {
     private fun borderDeclValid(name: String, value: String): Boolean {
         if (value.isEmpty()) return false
         val lower = value.lowercase(Locale.ROOT)
-        if ("var(" in lower || lower in CSS_WIDE_KEYWORDS) return true
+        if (CssVarCalls.contains(value) || lower in CSS_WIDE_KEYWORDS) return true
         fun width(t: String) = t in BORDER_WIDTH_KEYWORDS || BORDER_LENGTH.matches(t) || t.startsWith("calc(")
         fun color(t: String) = CssColors.parse(t) != null || t == "currentcolor" || t == "transparent" ||
             COLOR_FUNCTION.containsMatchIn(t)
@@ -1121,7 +1104,7 @@ object ThemeResolver {
      */
     fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle =
         CardModCache.getOrParse(css, vars, theme) {
-            val scope = if ("var(" in css) CssVariables.page(vars, theme) else vars
+            val scope = if (CssVarCalls.contains(css)) CssVariables.page(vars, theme) else vars
             val reads = CssVariables.Reads(scope)
             parseCardModUncached(css, reads, theme != null, theme?.fontScale ?: 1f).also { it.inputs = reads.inputs }
         }
@@ -1187,7 +1170,7 @@ object ThemeResolver {
             if (name.startsWith("border")) return name to resolveValue(value, scope, 0)
             val result = computed(name, value) ?: return null
             // An invalid value after substitution clears the fill. Leave valid shorthands and unsupported functions as before.
-            if ((name == "background" || name == "background-color") && "var(" in value && !JINJA_PATTERN.containsMatchIn(css) &&
+            if ((name == "background" || name == "background-color") && CssVarCalls.contains(value) && !JINJA_PATTERN.containsMatchIn(css) &&
                 !needsMissing(value) { it in scope } && CardModUnset.certainlyInvalidBackground(name, result)
             ) return name to "none"
             return name to result
@@ -1326,7 +1309,7 @@ object ThemeResolver {
             borderSides = parseBorderSides(
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
-                exists = { "var(" !in it || !needsMissing(it) { key -> key in scope } },
+                exists = { !CssVarCalls.contains(it) || !needsMissing(it) { key -> key in scope } },
                 currentInk = { prop("color")?.let(CssColors::parse) ?: parseColor(scope["primary-text-color"]) },
             ),
         )
@@ -1382,7 +1365,7 @@ object ThemeResolver {
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
             name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1 ||
-                (name == "border" || name == "border-width" || name == "border-color") && "var(" in raw && !exists(raw)
+                (name == "border" || name == "border-width" || name == "border-color") && CssVarCalls.contains(raw) && !exists(raw)
         }
         if (!engaged) return null
         val currentColor = currentInk()
@@ -1406,7 +1389,7 @@ object ThemeResolver {
             val side = BORDER_SIDES.indexOfFirst { name == "border-$it" || name.startsWith("border-$it-") }
             // A variable that doesn't exist: the declaration still wins, and its parts are `unset`, so a side has no style.
             if (value.isEmpty() || !exists(raw)) {
-                if ("var(" !in raw) continue
+                if (!CssVarCalls.contains(raw)) continue
                 val only = listOf("-width", "-style", "-color").indexOfFirst(name::endsWith)
                 for (s in if (side >= 0) listOf(side) else (0..3).toList()) for (part in if (only >= 0) listOf(only) else listOf(0, 1, 2)) {
                     put(part, s, when (part) { 0 -> INITIAL_WIDTH; 1 -> "none"; else -> currentColor }, k)

@@ -482,6 +482,11 @@ class ParityHarnessSelfTest {
     @Test
     fun energyUsesItsGeneratorToDecideTheRoute() {
         val root = ParityFiles.committed
+        val panels = java.io.File(root, "corpus").listFiles()!!.filter { it.name.startsWith("energy-panel-") && it.extension == "json" }
+        for (file in panels) {
+            val panel = ParityCase.parse(file.nameWithoutExtension, JSONObject(file.readText()))
+            assertEquals(file.name, panel.route, ParityRoute.of(panel, root)?.first)
+        }
         val id = "energy-panel-grid-wide"
         val raw = JSONObject(java.io.File(root, "corpus/$id.json").readText())
         val case = ParityCase.parse(id, raw)

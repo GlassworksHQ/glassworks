@@ -491,6 +491,8 @@ class IslandBackdropTest {
         val baseBackground = card.background
         show(card)
         val load = IslandLoad.of(page.view)!!
+        assertTrue("iframe covers its cold load until first paint", load.covered)
+        load.painted()
         assertFalse(load.covered)
         assertEquals(1, surfaces.trackedCount)
 
@@ -1353,5 +1355,106 @@ class IslandBackdropTest {
         val island = WebIslandCardView(ctx, lockCard())
         assertEquals(Math.round(171.33 * ctx.dp).toInt(), island.islandHeightPx(171.33))
         assertEquals(1, island.islandHeightPx(0.0))
+    }
+
+    @Test
+    @Config(sdk = [27, 34])
+    fun iframeColdLoadCoversWithCardSurfaceAcrossThemesAndBackdrops() {
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"http://192.0.2.20/panel","title":"Monitor"}"""))
+        // Dark theme: card keeps its own dark CardSurface while covering, sets compositor surface color, and paints wrapper with it.
+        lateinit var darkPage: RecordingPage
+        val darkCtx = context(dark = true) { darkPage = it }
+        val darkCard = IframeCardView(darkCtx, cfg)
+        val darkBg = darkCard.background
+        show(darkCard)
+        val darkLoad = IslandLoad.of(darkPage.view)!!
+        assertTrue("iframe cold load must cover until its frame is ready", darkLoad.covered)
+        assertTrue("covered iframe skips drawing its GeckoView child", darkLoad.hides(darkPage.view))
+        assertEquals("no IslandFill: native CardSurface draws the background", null, darkLoad.fill)
+        assertTrue("card background is untouched", darkBg === darkCard.background)
+        assertEquals("dark card compositor surface color matches card background", darkCtx.theme.cardBackgroundColor, darkPage.surfaceFill)
+        assertTrue("wrapper HTML paints dark card background for transparent pages", darkCard.html.contains("background: ${darkCtx.theme.hex(darkCtx.theme.cardBackgroundColor)};"))
+        // First contentful paint lifts the cover without waiting for window.load (streams, slow subresources).
+        darkLoad.painted()
+        assertFalse("first paint lifts iframe cold cover", darkLoad.covered)
+
+        // Light theme: uses light card surface color, never dark or hardcoded.
+        lateinit var lightPage: RecordingPage
+        val lightCtx = context(dark = false) { lightPage = it }
+        val lightCard = IframeCardView(lightCtx, cfg)
+        show(lightCard)
+        val lightLoad = IslandLoad.of(lightPage.view)!!
+        assertTrue("light iframe cold load covers", lightLoad.covered)
+        assertEquals(lightCtx.theme.cardBackgroundColor, lightPage.surfaceFill)
+        assertTrue(lightCard.html.contains("background: ${lightCtx.theme.hex(lightCtx.theme.cardBackgroundColor)};"))
+
+        // hide_background on a solid dark view: card is transparent natively, wrapper & clear color use the view's dark background.
+        val hiddenCfg = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"http://192.0.2.20/panel","hide_background":true}"""))
+        lateinit var hiddenPage: RecordingPage
+        val hiddenCard = IframeCardView(context(dark = true) { hiddenPage = it }, hiddenCfg)
+        show(hiddenCard)
+        assertTrue(IslandLoad.of(hiddenPage.view)!!.covered)
+        assertEquals(darkCtx.theme.backgroundColor, hiddenPage.surfaceFill)
+        assertTrue(hiddenCard.html.contains("background: ${darkCtx.theme.hex(darkCtx.theme.backgroundColor)};"))
+
+        // hide_background on a gradient/picture view: neither cover nor wrapper paints a wrong solid color.
+        lateinit var gradPage: RecordingPage
+        val gradCtx = context(dark = true, viewBackground = "linear-gradient(180deg, #111, #333)") { gradPage = it }
+        val gradCard = IframeCardView(gradCtx, hiddenCfg)
+        show(gradCard)
+        assertTrue(IslandLoad.of(gradPage.view)!!.covered)
+        assertEquals("gradient backdrop leaves compositor surface transparent", null, gradPage.surfaceFill)
+        assertTrue("gradient backdrop keeps wrapper background transparent", gradCard.html.contains("background: transparent;"))
+    }
+
+    @Test
+    @Config(sdk = [27, 34])
+    fun iframeColdLoadHandlesFirstPaintTimeoutAndHandOff() {
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"http://192.0.2.20/panel","title":"Monitor"}"""))
+
+        // Slow page / stream: covered until first paint, then uncovers and lets input through.
+        lateinit var page1: RecordingPage
+        val touches = mutableListOf<Int>()
+        val card1 = IframeCardView(context(dark = true) { p ->
+            page1 = p
+            p.view.setOnTouchListener { _, ev -> touches += ev.actionMasked; true }
+        }, cfg)
+        show(card1)
+        val load1 = IslandLoad.of(page1.view)!!
+        assertTrue(load1.covered)
+        val at = android.os.SystemClock.uptimeMillis()
+        val blockedDown = MotionEvent.obtain(at, at, MotionEvent.ACTION_DOWN, 40f, 40f, 0)
+        try { card1.dispatchTouchEvent(blockedDown) } finally { blockedDown.recycle() }
+        assertTrue("touches blocked while cold-covered", touches.isEmpty())
+        load1.painted()
+        assertFalse("first paint lifts cover", load1.covered)
+        assertFalse(load1.hides(page1.view))
+
+        // Page that never paints uncovers at STALLED_MS (5 s) and unblocks focus/input.
+        lateinit var hangPage: RecordingPage
+        val hangCard = IframeCardView(context(dark = true) { hangPage = it }, cfg)
+        show(hangCard)
+        val hangLoad = IslandLoad.of(hangPage.view)!!
+        assertTrue(hangLoad.covered)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(IslandLoad.STALLED_MS + 50))
+        assertFalse("hung iframe uncovers after STALLED_MS", hangLoad.covered)
+        assertNotEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, hangCard.descendantFocusability)
+
+        // Hand-off mid-cold-load keeps the cover, and does not re-cover an already-painted iframe.
+        lateinit var handedPage: RecordingPage
+        val before = IframeCardView(context(dark = true) { handedPage = it }, cfg)
+        show(before)
+        val handedLoad = IslandLoad.of(handedPage.view)!!
+        assertTrue(handedLoad.covered)
+        val parked = checkNotNull(before.handOff())
+        val adopted = IframeCardView(context(dark = true), cfg, adopted = parked)
+        show(adopted)
+        assertTrue("adopted cold iframe stays covered", handedLoad.covered)
+        handedLoad.painted()
+        assertFalse("first paint lifts adopted iframe cover", handedLoad.covered)
+        val parkedPainted = checkNotNull(adopted.handOff())
+        val adoptedPainted = IframeCardView(context(dark = true), cfg, adopted = parkedPainted)
+        show(adoptedPainted)
+        assertFalse("already-painted adopted iframe stays uncovered", handedLoad.covered)
     }
 }

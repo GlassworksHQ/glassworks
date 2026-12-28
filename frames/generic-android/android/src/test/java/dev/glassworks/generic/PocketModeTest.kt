@@ -23,6 +23,9 @@ import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.glassworksRuntime
@@ -35,8 +38,16 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
+import dev.glassworks.web.WebSocketStreams
+import java.net.InetAddress
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,7 +65,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * Glassworks Pocket (#1878), the app's other mode: what picking it changes, that a wall panel never meets it, and that
@@ -120,7 +133,8 @@ class PocketModeTest {
 
     /** The phone's network, by what it looks like; null is mobile data. */
     private fun on(look: String?, vpn: Boolean = false, portal: Boolean = false, which: Long = look.hashCode().toLong()) {
-        val net = HomeNetwork(any = true, local = look != null, look = look, vpn = vpn, portal = portal, which = which)
+        val net = HomeNetwork(any = true, local = look != null, look = look, vpn = vpn, portal = portal, which = which,
+            routes = if (vpn) listOf(HomeNetwork.Route("192.0.2.0", 24)) else emptyList())
         network.set(null, { _: android.content.Context -> net })
     }
     private val network = HomeNetwork::class.java.getDeclaredField("read").apply { isAccessible = true }
@@ -1873,8 +1887,9 @@ class PocketModeTest {
 
     /** The page is only at the address at home because of that word. */
     @Test fun aVpnThatNoLongerLeadsHomeTakesThePageWithIt() {
+        val local = "http://192.0.2.10:8123"
         on(null, vpn = true)
-        atHome().finish()
+        atHome(inside = local).finish()
         opened!!.pause().stop().destroy()
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(vpnHome = true) }
         val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
@@ -1982,9 +1997,72 @@ class PocketModeTest {
         assertEquals(0, ended())
     }
 
-    @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {
+    /** Both WebSocket upgrades use the approved network. It goes away just before the second auth_required. */
+    @Config(shadows = [LoopbackNetwork::class])
+    @Test fun aVitroRetryCannotSendOnTheNextWifi() = withBothAddresses {
+        val active = ShadowNetwork.newInstance(7)
+        val lookup = Shadow.extract<LoopbackNetwork>(active)
+        val approved = HomeNetwork(any = true, local = true, look = "home", which = HOME, active = active)
+        network.set(null, { _: android.content.Context -> approved })
+        val sent = LinkedBlockingQueue<Int>()
+        val server = HttpServer(0, { req ->
+            HttpResponse.webSocket(requireNotNull(WebSocketStreams.key(req)), 5_000) { ws ->
+                val retry = lookup.names.size == 2
+                if (retry) on("other")
+                ws.output.write("""{"type":"auth_required"}""".toByteArray())
+                ws.output.flush()
+                val count = ws.input.read(ByteArray(1024))
+                sent += count
+                if (!retry) {
+                    ws.output.write("""{"type":"auth_invalid"}""".toByteArray())
+                    ws.output.flush()
+                }
+            }
+        }, InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val address = "http://homeassistant.local:${server.localPort}"
+            atHome(inside = address)
+            val tokens = LinkedBlockingQueue<HaToken>()
+            HaToken.panel(true) { tokens += it }
+            val fresh = tokens.poll(10, TimeUnit.SECONDS) as HaToken.Ok
+            val first = HaToken.Ok("expired", connection = requireNotNull(fresh.connection))
+            val requested = CopyOnWriteArrayList<Boolean>()
+            val client = HaDashboardClient(
+                haBase = address,
+                tokenProvider = { force, done -> requested += force; done(if (force) fresh else first) },
+                store = EntityStore(),
+                connect = { error("unbound socket") },
+                listener = object : HaDashboardClient.Listener {},
+            )
+            try {
+                client.start(null)
+                assertTrue("first login", (sent.poll(10, TimeUnit.SECONDS) ?: -1) > 0)
+                assertEquals("closed before sending the fresh token", -1, sent.poll(10, TimeUnit.SECONDS))
+                assertEquals(listOf(false, true), requested.toList())
+                assertEquals(listOf("homeassistant.local", "homeassistant.local"), lookup.names.toList())
+                assertEquals(2, lookup.boundSocketCount())
+            } finally {
+                client.close()
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun aVpnWithoutARouteDoesNotOfferAButtonThatCannotOpenTheHome() {
         on(null, vpn = true)
-        val a = atHome()
+        val a = atHome(outside = null)
+        assertTrue(loads().isEmpty())
+        assertFalse("My VPN leads home" in texts(a))
+        tap(a, "Add an address")
+        assertTrue("At home" in texts(a))
+    }
+
+    @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {
+        val local = "http://192.0.2.10:8123"
+        on(null, vpn = true)
+        val a = atHome(inside = local)
         drawn()
         settings("$remote/lovelace/0")
         tap(a, "Addresses")

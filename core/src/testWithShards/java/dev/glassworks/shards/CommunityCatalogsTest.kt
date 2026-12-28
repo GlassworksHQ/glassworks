@@ -160,4 +160,33 @@ class CommunityCatalogsTest {
         assertTrue(cc.urls().isEmpty())
         assertNull(prefs.getString("${CommunityCatalogs.keyFor(customUrl)}.json", null))
     }
+
+    @Test fun `add aborts cleanly across factory reset and handles RuntimeException from fetch`() {
+        val customUrl = "https://shards.example.com/private/index.json?token=secret"
+        val prefs = app.getSharedPreferences("cc_test_4", Context.MODE_PRIVATE)
+        lateinit var cc: CommunityCatalogs
+        var clearDuringFetch = true
+        val links = ShardLinks { _, _, _ ->
+            if (clearDuringFetch) {
+                cc.clear()
+                ShardLinks.Fetched(ByteArrayInputStream(catalogJson(communityEntry("bell")).toByteArray()), null, null)
+            } else {
+                throw IllegalStateException("unexpected transport error")
+            }
+        }
+        cc = CommunityCatalogs(links, { prefs }, { it() }, now = { clock })
+
+        assertEquals(
+            CommunityCatalogs.AddResult.Kind.FETCH,
+            (cc.add(customUrl) as CommunityCatalogs.AddResult.Refused).kind,
+        )
+        assertTrue(cc.urls().isEmpty())
+
+        clearDuringFetch = false
+        assertEquals(
+            CommunityCatalogs.AddResult.Kind.FETCH,
+            (cc.add(customUrl) as CommunityCatalogs.AddResult.Refused).kind,
+        )
+        assertTrue(cc.urls().isEmpty())
+    }
 }

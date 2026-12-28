@@ -15,6 +15,12 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
+/** Opens an already connected socket. Pocket supplies one tied to the network that allowed the request. */
+fun interface SocketConnector {
+    @Throws(IOException::class)
+    fun connect(host: String, port: Int, timeoutMs: Int): Socket
+}
+
 /**
  * Opens a TCP connection to a host name the way a browser does (Happy Eyeballs, RFC 8305). A name such as
  * `homeassistant.local` can resolve to an IPv6 address the device can't reach, for example Home Assistant's
@@ -33,13 +39,13 @@ class HappyEyeballs(
     private val resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
     private val attemptDelayMs: Long = ATTEMPT_DELAY_MS,
     private val connectOne: (Socket, InetSocketAddress, Int) -> Unit = { s, a, t -> s.connect(a, t) },
-) {
+) : SocketConnector {
     /**
      * A socket connected to [host]:[port] within [timeoutMs], not counting the name lookup. Blocking. Throws the
      * last attempt's [IOException] when every address failed, or [SocketTimeoutException] at the deadline.
      */
     @Throws(IOException::class)
-    fun connect(host: String, port: Int, timeoutMs: Int): Socket {
+    override fun connect(host: String, port: Int, timeoutMs: Int): Socket {
         if (port !in 0..65535) throw IOException("port $port is out of range")
         val addresses = order(resolve(host.removeSurrounding("[", "]")))
         if (addresses.isEmpty()) throw ConnectException("$host has no address this device can reach")
