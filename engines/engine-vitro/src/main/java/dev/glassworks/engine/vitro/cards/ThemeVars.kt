@@ -48,6 +48,15 @@ internal fun ResolvedTheme.cssVar(name: String): String? {
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }
 
+/** A CSS number (unitless), plain or `calc(...)` (e.g. `line-height: calc(1.8)`). */
+private fun cssNumber(v: String): Float? {
+    val t = v.trim().lowercase(Locale.ROOT)
+    if (t.startsWith("calc(") && t.endsWith(")")) {
+        return MarkdownCalc(t.substring(5, t.length - 1), 0f).parseNumber()?.takeIf { it.isFinite() }
+    }
+    return t.toFloatOrNull()?.takeIf { it.isFinite() }
+}
+
 private fun normalizeCalc(trimmed: String): String =
     if (trimmed.startsWith("calc(", ignoreCase = true)) "calc" + trimmed.replace("calc(", "(", ignoreCase = true) else trimmed
 
@@ -75,7 +84,7 @@ internal fun parseCssFontLength(value: String, em: Float): Float? {
  */
 internal fun parseCssLineHeightPx(raw: String?, inheritedSizeCss: Float, ownSizeCss: Float = inheritedSizeCss): Float? {
     val value = raw?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS } ?: return null
-    return MdCascade.number(normalizeCalc(value))?.takeIf { it > 0f }?.let { it * ownSizeCss }
+    return cssNumber(normalizeCalc(value))?.takeIf { it > 0f }?.let { it * ownSizeCss }
         ?: parseCssFontLength(value, inheritedSizeCss)?.takeIf { it > 0f }
 }
 
