@@ -563,7 +563,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(current?.marquee_ms ? { marqueeMs: current.marquee_ms } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -761,6 +761,8 @@ async function main() {
           ...(current.card_tap ? { cardTap: current.card_tap } : {}),
           // Its charts zoomed (`card_zoom`): the page's by its probe, Vitro's once they're drawn.
           ...(current.card_zoom ? { cardZoom: true } : {}),
+          // Bubble marquee held partway through its scroll (`marquee_ms`, #4025).
+          ...(current.marquee_ms ? { marqueeMs: current.marquee_ms } : {}),
           // The comparison the energy cards show, asked for once they have drawn (EnergyCompareStep), and HA's kept choices.
           ...(current.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {}),
           ...(current.storage ? { storage: current.storage } : {}),

@@ -33,7 +33,7 @@
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
 import { cardTap, cardZoom } from './cardtap.mjs';
-import { beforeAsTransition, caseStorage, energyCompare } from './casekeys.mjs';
+import { beforeAsTransition, caseStorage, energyCompare, marqueeMs } from './casekeys.mjs';
 import { within } from './localestrings.mjs';
 import { oracleStamp } from './args.mjs';
 
@@ -392,6 +392,7 @@ export function batchKey(c) {
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     // Asked of the page's energy collections, and kept in its storage: every card on the screen would follow.
     ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(marqueeMs(c) ? { marquee_ms: marqueeMs(c) } : {}),
     ...(caseStorage(c) ? { storage: c.storage } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
     ...(fx.components ? { components: fx.components } : {}),
@@ -786,6 +787,7 @@ export function screenExtras(c) {
     ...(cardZoom(c) ? { card_zoom: true } : {}),
     // What the cards' energy period is compared with, once they have drawn (#4229), and what HA's page has kept before it loads.
     ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(marqueeMs(c) ? { marquee_ms: marqueeMs(c) } : {}),
     ...(caseStorage(c) ? { storage: c.storage } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
@@ -825,6 +827,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.card_tap ? { card_tap: batch.card_tap } : {}),
     ...(batch.card_zoom ? { card_zoom: true } : {}),
     ...(batch.energy_compare ? { energy_compare: batch.energy_compare } : {}),
+    ...(batch.marquee_ms ? { marquee_ms: batch.marquee_ms } : {}),
     ...(batch.storage ? { storage: batch.storage } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
