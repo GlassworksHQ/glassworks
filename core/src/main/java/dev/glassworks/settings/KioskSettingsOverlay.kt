@@ -274,9 +274,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     fun show(m: Model) {
         val opens = !isShowing
+        unlocks = null
         if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.elapsedRealtime(); lights.open = true }
-        if (locked) askPin(m) else draw(m, opens)
-        if (opens) {
+        if (locked) askPin { closePad(); draw(reload?.invoke() ?: m, opens = true) } else draw(m, opens)
+        appear()
+    }
+
+    private fun appear() {
+        if (!isShowing) {
             isShowing = true
             animate().cancel()
             if (visibility != View.VISIBLE) alpha = 0f
@@ -287,14 +292,29 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         requestFocus()
     }
 
-    private fun askPin(m: Model) {
+    /**
+     * Asks for the PIN for something other than the menu ("Use another account", #4789): [then] runs once it's entered.
+     * Closed as the menu's keypad is: Back, Cancel, the screen off, or left alone.
+     */
+    fun unlock(then: () -> Unit) {
+        if (lock?.isSet != true) return then()
+        unlocks = then
+        locked = true
+        touchedAt = SystemClock.elapsedRealtime()
+        askPin { hide(); then() }
+        appear()
+    }
+
+    /** What the keypad is up for, when that isn't the menu ([unlock]). */
+    private var unlocks: (() -> Unit)? = null
+
+    private fun askPin(then: () -> Unit) {
         val l = lock ?: return
         menu.visibility = View.GONE
         pad.colors = themeLight()
         pad.ask(l, overview?.address?.invoke(), l.trustsHome(), opened = {
             locked = false
-            closePad()
-            draw(reload?.invoke() ?: m, opens = true)
+            then()
         }, canceled = ::hide)
     }
 
@@ -332,6 +352,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     fun languageChanged() {
         if (!isShowing) return
+        unlocks?.let { return unlock(it) }
         overviewPage.reset()
         reload?.invoke()?.let(::show)
     }
@@ -359,6 +380,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun hide() {
         if (!isShowing) return
         isShowing = false
+        unlocks = null
         natives.values.forEach { it.reset() }
         sheet.close()
         pad.close()

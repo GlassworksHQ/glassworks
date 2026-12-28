@@ -158,7 +158,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var setupHidForLogin = false
 
     /** The page's sign-in: its tokens, its `external_auth=1`, and Home Assistant's login page on the panel (#633). */
-    private val pageAuth by lazy { PageAuth(prefs, pageAround) }
+    private val pageAuth: PageAuth by lazy { PageAuth(prefs, pageAround) }
     private val pageMessages by lazy { PageMessages(this, prefs, pageAuth, pageAround) }
 
     /** Signed out on this panel (HA button / frontend logout) and not signed in again (this process). */
@@ -209,8 +209,171 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
+    private var deniedShown = false
+    private var stopped = false
+    private var lastScreenOn = true
+    private var deniedNetCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private val deniedRetry = Runnable { probeDenied() }
+    private val switchIdle = Runnable { cancelAccountSwitch() }
+
+    private val deniedListener: (String?) -> Unit = { reason ->
+        if (!isDestroyed) {
+            if (reason != null) showAccessDenied(reason) else clearAccessDenied()
+        }
+    }
+
+    /** Home Assistant's login page is up over a kept sign-in ("Use another account"), until [endAccountSwitch]. */
+    private fun beginAccountSwitch() {
+        pageAuth.switchingAccount = true
+        resetSwitchIdle()
+    }
+
+    /** Someone is at the login page: a touch, a key, or a letter from the keyboard ([typed]). */
+    private fun resetSwitchIdle() {
+        if (!pageAuth.switchingAccount) return
+        handler.removeCallbacks(switchIdle)
+        handler.postDelayed(switchIdle, SWITCH_IDLE_MS)
+    }
+
+    private fun endAccountSwitch() {
+        pageAuth.switchingAccount = false
+        handler.removeCallbacks(switchIdle)
+    }
+
+    /** Nobody finished it: the login page doesn't stay for the next person. */
+    private fun cancelAccountSwitch() {
+        if (pageAuth.switchingAccount) loadDashboard() // which ends it, and shows "Not allowed" while that's so
+    }
+
+    /** The denied screen is over, or something else comes over it: its tries end with it. */
+    private fun leaveDenied() {
+        deniedShown = false
+        handler.removeCallbacks(deniedRetry)
+        unwatchDeniedNetwork()
+        if (::setupOverlay.isInitialized && ::loadingOverlay.isInitialized) syncSetupScreenStay()
+    }
+
+    private fun scheduleDeniedRetry() {
+        handler.removeCallbacks(deniedRetry)
+        if (stopped) return // nobody is looking: [onResume] asks
+        val wait = HaAuth.nextRetryWaitMs()
+        if (wait < Long.MAX_VALUE) handler.postDelayed(deniedRetry, wait.coerceAtLeast(HaAuth.DENIED_PROBE_FLOOR_MS))
+    }
+
+    private fun showAccessDenied(reason: String) {
+        if (pageAuth.switchingAccount || HaAuth.movedAway || glassworks.screen.testDashboard != null) return
+        val wasDenied = deniedShown
+        deniedShown = true
+        offlineShown = false
+        frontendLoading = false
+        notDrawnAfterAll()
+        handler.removeCallbacks(retryLoad)
+        handler.removeCallbacks(hideLoading)
+        handler.removeCallbacks(deniedRetry)
+        dropHold(fade = false)
+        // Drop both Vitro session and GeckoView content/socket so old dashboard states never stay visible (#4789).
+        if (!wasDenied) {
+            page?.onSignedOut()
+            if (runtime.engine.drawing() == null) page?.restart()
+        }
+        showLoadingScreen(
+            LoadingOverlay.State.Offline(
+                HaAuth.deniedTitle(),
+                HaAuth.deniedMessage(reason),
+                HaAuth.deniedRetry(),
+                HaAuth.deniedSwitchAccount(),
+            ),
+        )
+        if (::setupOverlay.isInitialized && ::loadingOverlay.isInitialized) syncSetupScreenStay()
+        watchDeniedNetwork()
+        scheduleDeniedRetry()
+    }
+
+    private fun clearAccessDenied() {
+        val was = deniedShown || pageAuth.switchingAccount
+        leaveDenied()
+        endAccountSwitch()
+        if (HaAuth.signInGeneration != pageAuth.signInNumber) return // another sign-in: [authListener] loads its dashboard
+        if (was && HaAuth.signedIn && glassworks.screen.testDashboard == null) loadDashboard()
+    }
+
+    private fun probeDenied() {
+        if (!deniedShown || isDestroyed) return
+        handler.removeCallbacks(deniedRetry)
+        HaAuth.accessToken(force = true) { access ->
+            handler.post {
+                if (isDestroyed || !deniedShown) return@post
+                if (access is HaAuth.Access.Ok) clearAccessDenied()
+                else if (HaAuth.accessDenied != null) scheduleDeniedRetry()
+            }
+        }
+    }
+
+    /** Single shared handler for [loadingOverlay]'s primary button and the offline relay strip's button (#4789). */
+    private fun onLoadingOverlayAction() {
+        if (deniedShown) {
+            if (HaAuth.retryNow()) probeDenied()
+        } else {
+            openWifiSettings()
+        }
+    }
+
+    /** Opens HA's login page without clearing the kept sign-in; asks for the settings PIN first when one is set (#4789). */
+    private fun onSwitchAccount() {
+        if (glassworks.pinLock(this).isSet) {
+            val menu = settings()
+            menu.overview = settingsOverview()
+            menu.unlock { if (deniedShown) startSwitchAccount() } // the account may be allowed again by now
+            handler.removeCallbacks(settingsTick)
+            handler.postDelayed(settingsTick, 500)
+        } else startSwitchAccount()
+    }
+
+    private fun startSwitchAccount() {
+        val login = pageAuth.loginPage() ?: return
+        leaveDenied()
+        offlineShown = false
+        beginAccountSwitch()
+        showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost()))
+        page?.load(login)
+    }
+
+    private fun watchDeniedNetwork() {
+        if (deniedNetCallback != null) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        // Ignore the immediate initial onAvailable callback for the already-active network (#4789).
+        var seen: android.net.Network? = cm.activeNetwork
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                handler.post {
+                    if (!deniedShown || isDestroyed) return@post
+                    if (seen == network) return@post
+                    seen = network
+                    if (stopped) return@post // Wi-Fi comes and goes while the panel sleeps: [onResume] asks
+                    HaAuth.onNetworkChanged()
+                    probeDenied()
+                }
+            }
+
+            override fun onLost(network: android.net.Network) {
+                handler.post {
+                    if (seen == network) seen = null
+                }
+            }
+        }
+        if (runCatching { Platform.registerDefaultNetworkCallback(cm, cb) }.isSuccess) deniedNetCallback = cb
+    }
+
+    private fun unwatchDeniedNetwork() {
+        val cb = deniedNetCallback ?: return
+        deniedNetCallback = null
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+    }
+
     private val authListener: (Boolean) -> Unit = { signedIn ->
         greeted = false
+        leaveDenied()
+        endAccountSwitch()
         // The sign-in changed: the next page is another one's (the dashboard, or the sign-in page), shown in full.
         pageShown = false
         // A test's dashboard stays on screen: the page follows the sign-in once the test ends (onTestDashboard).
@@ -275,7 +438,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // #449: a frame with no presence sensor has nothing to wake it, so it stays on through setup and the
         // connecting screen. The S1's sensor wakes it as before. Setup, which covers the connecting screen, only until
         // Home Assistant has added the panel: a set-up panel that lost Wi-Fi sleeps on its idle timeout (#484).
-        val notReady = !presenceSensor && if (setupOverlay.isShowing) setupOverlay.needsHomeAssistant else loadingOverlay.isShowing
+        // On "Not allowed" the screen may sleep as well (#4789).
+        val notReady = !presenceSensor && if (setupOverlay.isShowing) setupOverlay.needsHomeAssistant else loadingOverlay.isShowing && !deniedShown
         glassworks.screen.stayOn(NOT_READY, notReady)
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
         // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
@@ -316,7 +480,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** What the panel shows while Home Assistant is unreachable asks nothing of anyone: the time may cover it. */
     private fun nothingToDoOffline(): Boolean {
-        if (setupOverlay.isShowing) return false
+        if (setupOverlay.isShowing || deniedShown) return false
         return when (val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }) {
             is LoadingOverlay.State.Offline -> s.action == null
             is LoadingOverlay.State.Unreachable -> !s.other
@@ -327,12 +491,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** What the relays' screen says for the one under it, and that one's way on: they cover its text and its button. */
     private fun offlineStatus(): OfflineStatus {
         if (setupOverlay.isShowing) return OfflineStatus(action = OfflineStatus.Action(OfflineText.SETUP_ACTION, aside = true))
+        if (deniedShown) return OfflineStatus(HaAuth.deniedTitle(), OfflineStatus.Action(HaAuth.deniedRetry(), run = ::onLoadingOverlayAction))
         val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
             ?: return OfflineStatus(action = OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
         return when (s) {
             is LoadingOverlay.State.Unreachable ->
                 OfflineStatus(action = OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
-            is LoadingOverlay.State.Offline -> OfflineStatus(s.title, s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
+            is LoadingOverlay.State.Offline -> OfflineStatus(s.title, s.action?.let { OfflineStatus.Action(it, run = ::onLoadingOverlayAction) })
             is LoadingOverlay.State.Connecting -> OfflineStatus()
         }
     }
@@ -445,7 +610,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             (rotation == ScreenRotation.DEFAULT && (orientation != Orientation.ANY || real.x >= real.y)) ||
                 rotation == bootRotation
         }
-        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
+        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply {
+            onAction = ::onLoadingOverlayAction
+            onSecondaryAction = ::onSwitchAccount
+        }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
@@ -520,12 +688,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
         window.decorView.post { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt())) }
-        val connecting = if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
-            else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false)
-        if (opening == null) {
-            showLoadingScreen(connecting)
-            if (welcomeDue) loadingOverlay.hold()
-        } else behindPlate = connecting
+        val deniedAtCreate = HaAuth.accessDenied.takeIf { glassworks.screen.testDashboard == null }
+        if (deniedAtCreate == null) {
+            val connecting = if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
+                else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false)
+            if (opening == null) {
+                showLoadingScreen(connecting)
+                if (welcomeDue) loadingOverlay.hold()
+            } else behindPlate = connecting
+        }
         glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
         if (opening != null) {
             // A scene transition keeps Android's starting window away. Its default enter fade
@@ -539,6 +710,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)
+        HaAuth.addDeniedListener(deniedListener)
         HaAuth.threadJoin.addListener(threadJoinListener)
         // Recreated while the QR code was up: show it again (posted, so a newer update still wins).
         (HaAuth.threadJoin.state as? dev.glassworks.auth.ThreadJoin.State.NeedsAdmin)?.let(threadJoinListener)
@@ -546,6 +718,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         wifiStatus.observe { refreshSetup() }
         ImprovController.inlineHost = improvHost
         glassworks.screen.start(this)
+        lastScreenOn = glassworks.screen.screenOn
         // A start in the dark gets no screen-off broadcast.
         setupOverlay.screenChanged(glassworks.screen.screenOn)
         glassworks.screen.onKeepScreenOn = { on ->
@@ -559,9 +732,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onStateChanged = {
             pushState()
+            val wasScreenOn = lastScreenOn
+            lastScreenOn = glassworks.screen.screenOn
+            if (!wasScreenOn && lastScreenOn && deniedShown) {
+                HaAuth.lookAgain()
+                probeDenied()
+            }
             if (!glassworks.screen.screenOn) {
                 settingsOverlay?.screenOff()
                 if (wifiSetupUnlocked && wifiSetupPinLocked()) closeWifiSetup(instant = true)
+                cancelAccountSwitch()
             }
             if (::setupOverlay.isInitialized) setupOverlay.screenChanged(glassworks.screen.screenOn)
             overlays.forEach { it.screenChanged() }
@@ -583,6 +763,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
         })
         startSession()
+        if (!deniedShown && !HaAuth.movedAway && glassworks.screen.testDashboard == null) HaAuth.accessDenied?.let(::showAccessDenied)
         intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
         // The app's upkeep on each start (the S1's direct-boot splash).
@@ -618,16 +799,27 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun loadDashboard(home: Boolean = false) {
         OpeningTime.mark("load")
         if (addressing) return
+        endAccountSwitch()
         pageAuth.pageLoaded()
         if (!home) firstDashboardView = null
         awaitingDashboardView = false
         fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
         glassworks.screen.testDashboard?.let { test ->
+            if (deniedShown) {
+                leaveDenied()
+                showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(test)))
+            }
             Log.i(TAG, "Showing the test's dashboard (its hold); the saved dashboard and the sign-in stay as they are")
             dashboardLoadAt = SystemClock.elapsedRealtime()
             go(test)
             return
         }
+        if (!HaAuth.movedAway) {
+            HaAuth.accessDenied?.let { reason ->
+                showAccessDenied(reason)
+                return
+            }
+        } else if (deniedShown) leaveDenied()
         val url = prefs.url
         if (url.isEmpty()) {
             Log.i(TAG, "No dashboard URL yet (auto, Home Assistant not found)")
@@ -1201,6 +1393,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      */
     private val hideLoading: Runnable = object : Runnable {
         override fun run() {
+            if (deniedShown) return
             val waited = SystemClock.uptimeMillis() - pageStoppedAt
             if (frontendLoading && waited < LAUNCH_FALLBACK_MS) handler.postDelayed(this, LAUNCH_FALLBACK_MS - waited)
             else {
@@ -1220,6 +1413,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Hides the connecting screen, and says why in the log (one line per reason, for panel runs). */
     private fun hideConnecting(reason: String) {
+        if (deniedShown) return
         behindPlate = null
         glassworks.afterFirstFrame.reached("connecting screen hidden: $reason")
         hideLoadingBar(reason)
@@ -1393,7 +1587,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Every setup tick while the no-network text is up: network back -> load now; else keep the text current. */
     private fun refreshOffline() {
-        if (!offlineShown || (!loadingOverlay.isShowing && behindPlate == null)) return
+        if (deniedShown || !offlineShown || (!loadingOverlay.isShowing && behindPlate == null)) return
         if (hasNetwork()) {
             offlineShown = false
             handler.removeCallbacks(retryLoad)
@@ -1491,9 +1685,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (setupPreview) closeSetupPreview()
         usePanelLogin = true
         setupOverlay.hide()
-        // HA's login page for the panel's own sign-in, also when the page still has a session of its own: that session
-        // isn't the panel's sign-in, and the next start would ask again (#633).
-        if (!HaAuth.signedIn) pageAuth.loginPage()?.let { page?.load(it) }
+        if (deniedShown || HaAuth.accessDenied != null) {
+            leaveDenied()
+            offlineShown = false
+            pageAuth.loginPage()?.let { login ->
+                if (!HaAuth.movedAway) beginAccountSwitch()
+                showLoadingScreen(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost()))
+                page?.load(login)
+            }
+        } else if (!HaAuth.signedIn) {
+            // HA's login page for the panel's own sign-in, also when the page still has a session of its own: that session
+            // isn't the panel's sign-in, and the next start would ask again (#633).
+            pageAuth.loginPage()?.let { page?.load(it) }
+        }
         refreshSetup()
     }
 
@@ -1660,7 +1864,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun goHome() {
         val dashboard = homeTarget() ?: return
-        if (currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
+        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
         Log.i(TAG, "Home: back to the dashboard")
         loadDashboard(home = true)
     }
@@ -1835,6 +2039,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun onResume() {
         super.onResume()
         if (handedOver) return
+        val returning = stopped
+        stopped = false
         resumed = true
         focusDue = !hasWindowFocus()
         // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
@@ -1845,7 +2051,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             it.bindIdle(prefs)
         }
         glassworks.screen.pageInFront()
-        HaAuth.lookAgain()
+        if (returning || !deniedShown) HaAuth.lookAgain()
+        if (deniedShown) {
+            if (returning) probeDenied() else scheduleDeniedRetry()
+        }
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         window.hideBars()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
@@ -1875,7 +2084,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The panel's own screens for the person in front of it. */
     private fun ownPrivate() =
         // Home Assistant's login page, where someone types their name and password: setup's, or after a sign-out.
-        (usePanelLogin && !HaAuth.signedIn) || FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase) ||
+        (usePanelLogin && !HaAuth.signedIn) || pageAuth.switchingAccount || FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase) ||
             // On screen, not only open: each of them fades out after it's closed, and shows all it had until then.
             setupOverlay.isShown || settingsOverlay?.isShown == true || threadJoinOverlay.isShown
 
@@ -1955,6 +2164,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return wakesByKey(event) || super.dispatchKeyEvent(event)
     }
 
+    /** Every touch and key that gets as far as the page. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (!handedOver) resetSwitchIdle()
+    }
+
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
         takesOverIdle = { x, y ->
@@ -2023,7 +2238,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun takesDialogKey(event: android.view.KeyEvent) = wakesByKey(event)
-    override fun typed() = glassworks.screen.userActivity()
+    override fun typed() {
+        glassworks.screen.userActivity()
+        resetSwitchIdle()
+    }
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it
@@ -2115,13 +2333,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         val menu = settings()
         menu.reload = ::settingsModel
-        menu.overview = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere) {
-            dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" }
-        } }
+        menu.overview = settingsOverview()
         menu.show(settingsModel())
         handler.removeCallbacks(settingsTick)
         handler.postDelayed(settingsTick, 500)
     }
+
+    private fun settingsOverview() = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere) {
+        dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" }
+    } }
 
     /**
      * The panel's language (docs/i18n.md): the Android one, read again here since a new one recreates the activity,
@@ -2229,6 +2449,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onStop() {
         super.onStop()
+        stopped = true
+        handler.removeCallbacks(deniedRetry)
         if (exitWhenCovered) {
             finishAffinity()
             exitProcess(0)
@@ -2251,6 +2473,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             return
         }
         if (::setupOverlay.isInitialized && setupOverlay.isShowing) return // no arrow, no way back: the page is under it
+        if (pageAuth.switchingAccount && HaAuth.accessDenied != null) {
+            cancelAccountSwitch()
+            return
+        }
         if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
         page?.goBack()
     }
@@ -2383,6 +2609,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             OpeningTime.mark("paint")
             if (webPageStarted) glassworks.afterFirstFrame.reached("first paint")
             handler.post {
+                if (deniedShown) return@post
                 handler.removeCallbacks(hideLoading)
                 pageStoppedAt = SystemClock.uptimeMillis()
                 handler.postDelayed(hideLoading, READY_FALLBACK_MS)
@@ -2416,6 +2643,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun redirect(url: String): String? = pageAuth.redirect(url)
 
         override fun onPageStart(url: String) {
+            if (deniedShown) return
             notDrawnAfterAll()
             handler.removeCallbacks(retryLoad)
             handler.removeCallbacks(hideLoading)
@@ -2441,6 +2669,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
 
         override fun onPageStop(success: Boolean) {
+            if (deniedShown) return
             if (webPageStarted) glassworks.afterFirstFrame.reached(if (success) "page loaded" else "page failed")
             if (success) {
                 offlineRelays.pageLoaded()
@@ -2483,7 +2712,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         // The Sign-in step comes back over the new login page.
         override fun signInFailed(loginPage: String?) {
+            // The switch ended meanwhile: "Not allowed" again in place of [signInFinishing]'s words, and no login page under it.
+            if (deniedShown) return HaAuth.accessDenied?.let(::showAccessDenied) ?: Unit
             usePanelLogin = false
+            if (pageAuth.switchingAccount) return if (loginPage != null) page?.load(loginPage) ?: Unit else cancelAccountSwitch()
             loginPage?.let { page?.load(it) }
             refreshSetup()
         }
@@ -2502,6 +2734,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page won't say that it's drawn: the connecting screen goes now, for [reason]. */
     private fun stopWaiting(reason: String) {
+        if (deniedShown) return
         frontendLoading = false
         handler.removeCallbacks(hideLoading)
         hideConnecting(reason)
@@ -2539,6 +2772,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page is drawn ([PageMessages.Host.ready]): the connecting screen cross-fades into it, once its frame shows. */
     private fun onPageReady(why: String, settleMs: Long, signInPage: Boolean) {
+        if (deniedShown) return
         OpeningTime.mark("ready")
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
         val shown = !signInPage
@@ -2548,6 +2782,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         val drawn = Runnable {
             pageDrawn = null
+            if (deniedShown) return@Runnable
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
             nowShown(shown)
@@ -2565,6 +2800,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         SetupSignals.screen(setupWindow, ApprovalStep.END)
         if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
+        HaAuth.removeDeniedListener(deniedListener)
+        endAccountSwitch()
+        unwatchDeniedNetwork()
         Language.removeListener(languageListener)
         extensionLayer?.detach()
         if (::root.isInitialized) offlineRelays.destroy()
@@ -2657,6 +2895,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val SETUP_TICK_MS = 2_000L
 
         private const val SETTINGS_TICK_MS = 2_000L
+        /** Abandoned account switch returns to "Not allowed" after this long without touch or typing (#4789). */
+        internal const val SWITCH_IDLE_MS = 3 * 60_000L
         /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */
         private const val NOT_READY = "not ready"
         private const val SETUP_NO_TOUCH = "setup without touch"

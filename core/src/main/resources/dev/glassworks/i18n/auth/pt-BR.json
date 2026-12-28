@@ -99,5 +99,10 @@
   "auth.store.cant_store": "O painel não pode armazenar o login agora",
   "auth.store.cant_remove": "O login não pode ser removido agora",
   "auth.store.cant_store_pending": "Não é possível salvar os logins pendentes agora",
-  "auth.thread.no_address": "O endereço do Home Assistant ainda não é conhecido"
+  "auth.thread.no_address": "O endereço do Home Assistant ainda não é conhecido",
+  "auth.denied.title": "Não permitido",
+  "auth.denied.body": "O Home Assistant não está permitindo esta conta agora.",
+  "auth.denied.reason": "O Home Assistant não permite esta conta: {reason}",
+  "auth.denied.retry": "Tentar novamente",
+  "auth.denied.switch_account": "Usar outra conta"
 }
