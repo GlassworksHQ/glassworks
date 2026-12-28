@@ -515,6 +515,7 @@ class VitroEngine(
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
             mine = { toolbarVisit == null && linkState.editView == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !webStrategy(it) },
+            listed = ::panelListed,
             fetch = { path, done -> client?.readConfig(path) { config, none -> main.post { if (!disposed) done(config, none) } } },
             draws = ::drawsEdited,
             later = { ms, run -> main.postDelayed({ if (!disposed) run() }, ms) },
@@ -532,6 +533,11 @@ class VitroEngine(
         private val handoff = HandoffPicture(container, vitroView) { Log.i(logTag, it) }
 
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
+
+        private fun panelListed(path: String): Boolean {
+            val current = client ?: return false
+            return current.accessKnown() && !StrategyPanels.unlisted(path, current.panels()?.components)
+        }
 
         private fun webStrategy(url: String) =
             StrategyPanels.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
@@ -1541,11 +1547,14 @@ class VitroEngine(
                     if (fallbackInFront()) {
                         linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                         fallbackLocation?.let { url ->
-                            val path = LovelaceParser.parseRoute(url).first
+                            val path = LovelaceParser.parseRoute(url).first ?: return@let
+                            if (path !in StrategyPanels.ALL || !panelListed(path)) return@let
                             val key = OAuth.origin(url) to path
-                            if (path in StrategyPanels.ALL && frontendDashboards.failed(key) && !StrategyPanels.unlisted(path, client?.panels()?.components)) {
+                            if (frontendDashboards.failed(key)) {
                                 frontendDashboards.edited(key)
                                 edited.reconnected(failed = true)
+                            } else if (edited.waitsForIdle(url)) {
+                                edited.look() // Reconnected before HA answered get_panels.
                             }
                         }
                     }
