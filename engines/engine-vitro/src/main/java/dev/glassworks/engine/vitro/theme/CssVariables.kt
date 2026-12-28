@@ -41,7 +41,7 @@ internal class CssVariables(
         }
 
         fun cascade(parent: Map<String, String>, rules: Map<String, String>, theme: Boolean = false): Map<String, String> {
-            if (rules.isEmpty() || !theme && rules.values.none { "var(" in it }) return rules
+            if (rules.isEmpty() || !theme && rules.values.none(CssVarCalls::contains)) return rules
             val invalid = ThemeResolver.invalidNames(rules) { it in parent }
             val raw = CssVariables(parent, if (invalid.isEmpty()) rules else rules.mapValues { (k, v) ->
                 if (k in invalid) "initial" else v
