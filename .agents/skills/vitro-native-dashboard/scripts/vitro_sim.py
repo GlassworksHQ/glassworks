@@ -319,9 +319,14 @@ class StandaloneHub:
         return c
 
     def _apply(self, eid, state, attrs, now, replace_attrs=False):
-        if eid not in self.states:
+        created = eid not in self.states
+        if created:
             st0, a0 = _stub_entity(eid)
-            self.states[eid] = {"entity_id": eid, "state": st0, "attributes": a0, "lc": now, "lu": now, "c": self._next_ctx()}
+            merged = dict(a0, **(attrs or {}))
+            self.states[eid] = {"entity_id": eid, "state": state, "attributes": merged, "lc": now, "lu": now, "c": self._next_ctx()}
+            s = self.states[eid]
+            return {"entity_id": eid, "added": {"s": s["state"], "a": s["attributes"], "c": s["c"], "lc": s["lc"], "lu": s["lu"]},
+                    "old": None, "new": self.state_obj(s)}
         s = self.states[eid]
         old = self.state_obj(s)
         old_attrs = dict(s["attributes"])
@@ -487,8 +492,12 @@ class _WsConn:
     def notify(self, changes, removed=()):
         for sub_id in list(self.ent_subs):
             ev = {}
-            if changes:
-                ev["c"] = {ch["entity_id"]: ch["diff"] for ch in changes}
+            added = {ch["entity_id"]: ch["added"] for ch in changes if "added" in ch}
+            changed = {ch["entity_id"]: ch["diff"] for ch in changes if "diff" in ch}
+            if added:
+                ev["a"] = added
+            if changed:
+                ev["c"] = changed
             if removed:
                 ev["r"] = list(removed)
             if not ev:
@@ -750,11 +759,18 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                 hub.conns.discard(conn)
 
 
+class _SimHTTPServer(ThreadingHTTPServer):
+    """High-backlog loopback HTTP server so HA's frontend can fetch dozens of ES modules concurrently."""
+
+    request_queue_size = 256
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 def serve_standalone(dashboard_config, slug, port=8091, states=None, themes=None, local_dir=None, overrides=None, no_frontend=False):
     front = None if no_frontend else os.path.realpath(ensure_frontend_root())
     index = b"<!doctype html><title>Vitro Sim (no frontend)</title>" if front is None else render_index(front)
-    srv = ThreadingHTTPServer(("127.0.0.1", port), StandaloneHandler)
-    srv.daemon_threads = True
+    srv = _SimHTTPServer(("127.0.0.1", port), StandaloneHandler)
     srv.front = front
     srv.index = index
     srv.local_dir = local_dir
@@ -763,6 +779,19 @@ def serve_standalone(dashboard_config, slug, port=8091, states=None, themes=None
 
 
 def _run_auditor(dashboard_path):
+    if not os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR"):
+        repo_root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+        compat_probe = os.path.join(
+            repo_root, "engines", "engine-vitro", "src", "main", "resources",
+            "dev", "glassworks", "engine", "vitro", "compat", "native-options.json",
+        )
+        if not os.path.isfile(compat_probe):
+            print(
+                "vitro_sim: --audit outside a Glassworks checkout requires GLASSWORKS_VITRO_COMPAT_DIR "
+                "(run panel_manage.py audit --panel <url> or --commit <sha> to fetch compat manifests first)",
+                file=sys.stderr,
+            )
+            return 2
     old_argv = list(sys.argv)
     try:
         sys.argv = [AUDITOR, dashboard_path]

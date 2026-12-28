@@ -22,19 +22,23 @@ import urllib.parse
 import urllib.request
 
 SECRET_ATTR_RE = re.compile(
-    r"(token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|bssid|mac|latitude|longitude|gps|pin|code)",
+    r"(token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|bssid|mac|latitude|longitude|gps|pin|geocoded|thoroughfare|postal_?code|street|address|\blocation\b|^(?:access_)?code$)",
     re.IGNORECASE,
 )
+SAFE_ATTR_NAMES = frozenset({"code_format", "code_arm_required", "color_mode", "supported_color_modes"})
 SECRET_STATE_ENTITY_RE = re.compile(
-    r"(?:^|[._\s-])(ssid|bssid|mac(?:_?address)?|password|passwd|secret|token|api_?key|private_?key|passcode|pin_?code|webhook|wifi_?name)(?:$|[._\s-])",
+    r"(?:^|[._\s-])(ssid|bssid|mac(?:_?address)?|password|passwd|secret|token|api_?key|private_?key|passcode|pin_?code|webhook|wifi_?name|wi_?fi_?connection|geocoded_?location|(?:public|external|internal|ip)_?address)(?:$|[._\s-])",
     re.IGNORECASE,
 )
 QUERY_SECRET_RE = re.compile(
     r"([?&](?:token|access_token|authSig|key|api_key|apikey|x-plex-token|password|secret|code)=)[^&\s#]+",
     re.IGNORECASE,
 )
-URL_USERINFO_RE = re.compile(r"((?:https?|rtsps?|wss?)://)[^/\s@]+@", re.IGNORECASE)
+URL_USERINFO_RE = re.compile(r"([a-z][a-z0-9+.-]*://)[^\s/]+@", re.IGNORECASE)
 JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}")
+BEARER_RE = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}", re.IGNORECASE)
+WIFI_QR_RE = re.compile(r"(WIFI:[^\s]*?;P:)[^;]*", re.IGNORECASE)
+MAC_ADDR_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
 CORE_DOMAINS = (
     "light", "switch", "climate", "media_player", "cover", "fan", "lock",
     "button", "weather", "camera", "scene", "script", "person", "sun",
@@ -67,10 +71,13 @@ _OPENER = _http_opener()
 
 
 def scrub_text(text):
-    """Scrub query tokens, URL userinfo credentials, and JWTs from any string."""
+    """Scrub query tokens, URL userinfo credentials, Bearer tokens, Wi-Fi QR strings, MACs, and JWTs."""
     s = QUERY_SECRET_RE.sub(r"\1REDACTED", text)
     s = URL_USERINFO_RE.sub(r"\1REDACTED@", s)
     s = JWT_RE.sub("REDACTED_JWT", s)
+    s = BEARER_RE.sub(r"\1REDACTED", s)
+    s = WIFI_QR_RE.sub(r"\1REDACTED", s)
+    s = MAC_ADDR_RE.sub("REDACTED_MAC", s)
     return s
 
 
@@ -87,9 +94,10 @@ def sanitize_value(v, depth=0):
     if isinstance(v, dict):
         clean = {}
         for k, val in v.items():
-            if SECRET_ATTR_RE.search(str(k)):
+            ks = str(k)
+            if ks.lower() not in SAFE_ATTR_NAMES and SECRET_ATTR_RE.search(ks):
                 continue
-            clean[str(k)] = sanitize_value(val, depth + 1)
+            clean[ks] = sanitize_value(val, depth + 1)
         return clean
     return str(v)
 

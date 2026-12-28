@@ -256,6 +256,11 @@ def _validate_compat_json(local_name, raw):
     return parsed
 
 
+def _local_repo_compat_exists():
+    repo_root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+    return all(os.path.isfile(os.path.join(repo_root, repo_path)) for _, repo_path in COMPAT_FILES)
+
+
 def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
     """Download & cache ONLY the 3 static JSON compat manifests for an exact commit (never executable code)."""
     commit = commit.strip().lower()
@@ -266,10 +271,14 @@ def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
 
     target_dir = os.path.join(cache_dir, commit)
     if all(os.path.isfile(os.path.join(target_dir, local_name)) for local_name, _ in COMPAT_FILES):
-        for local_name, _ in COMPAT_FILES:
-            with open(os.path.join(target_dir, local_name), "rb") as f:
-                _validate_compat_json(local_name, f.read())
-        return target_dir
+        try:
+            for local_name, _ in COMPAT_FILES:
+                with open(os.path.join(target_dir, local_name), "rb") as f:
+                    _validate_compat_json(local_name, f.read())
+            return target_dir
+        except (ValueError, OSError):
+            # Re-fetch if a cached manifest was corrupted or written by an older schema.
+            pass
 
     fetched = {}
     for local_name, repo_path in COMPAT_FILES:
@@ -329,6 +338,12 @@ def cmd_audit(args):
             )
     else:
         print("Auditing with local Vitro compat manifests (no panel git_commit provided)", file=sys.stderr)
+
+    if compat_dir is None and not _local_repo_compat_exists():
+        raise SystemExit(
+            "Vitro compat JSON manifests were not found in a local checkout and could not be fetched for a commit. "
+            "Pass --panel <url> or --commit <sha> (with network access to raw.githubusercontent.com) to audit outside a checkout."
+        )
 
     rc = run_local_auditor(args.dashboard, compat_dir=compat_dir)
     raise SystemExit(rc)

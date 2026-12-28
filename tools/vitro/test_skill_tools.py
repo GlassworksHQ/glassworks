@@ -229,6 +229,12 @@ class PanelManageTest(unittest.TestCase):
             for local_name, _ in panel_manage.COMPAT_FILES:
                 self.assertTrue(os.path.isfile(os.path.join(compat_dir, local_name)))
 
+            # A corrupted cached manifest is transparently re-downloaded instead of permanently breaking.
+            Path(compat_dir, "ha-reads.json").write_text("{corrupt", encoding="utf-8")
+            compat_dir2 = panel_manage.fetch_compat_for_commit("abcdef1234567", cache_dir=td, raw_base=base)
+            self.assertEqual(compat_dir, compat_dir2)
+            self.assertIn("cards", json.loads(Path(compat_dir, "ha-reads.json").read_text()))
+
             # Run the real local auditor against a native dashboard AND a Tier-3 dashboard using the cached JSON dir.
             good_dash = Path(td) / "good.json"
             good_dash.write_text(json.dumps({
@@ -281,6 +287,22 @@ class HaSnapshotTest(unittest.TestCase):
                 "entity_id": "sensor.phone_wifi_ssid",
                 "state": "PrivateHomeWiFi5G",
                 "attributes": {"friendly_name": "Phone WiFi SSID"},
+            },
+            {
+                "entity_id": "sensor.phone_wi_fi_connection",
+                "state": "HiddenCorpNet",
+                "attributes": {"friendly_name": "Phone Wi-Fi Connection"},
+            },
+            {
+                "entity_id": "sensor.phone_geocoded_location",
+                "state": "742 Evergreen Terrace, Springfield",
+                "attributes": {
+                    "friendly_name": "Phone Geocoded Location",
+                    "Location": [37.1234, -122.5678],
+                    "host": "de:ad:be:ef:11:22",
+                    "note": "Bearer topsecret_bearer_999 WIFI:T:WPA;S:Net;P:wifiPass123;; mqtt://usr:p@ss@broker.local/topic",
+                    "code_format": "number",
+                },
             },
         ]
         mcp_methods = []
@@ -346,6 +368,15 @@ class HaSnapshotTest(unittest.TestCase):
             self.assertNotIn("36.51", raw_text)
             self.assertNotIn("super_pw_42", raw_text)
             self.assertNotIn("PrivateHomeWiFi5G", raw_text)
+            self.assertNotIn("HiddenCorpNet", raw_text)
+            self.assertNotIn("742 Evergreen Terrace", raw_text)
+            self.assertNotIn("37.1234", raw_text)
+            self.assertNotIn("de:ad:be:ef:11:22", raw_text)
+            self.assertNotIn("topsecret_bearer_999", raw_text)
+            self.assertNotIn("wifiPass123", raw_text)
+            self.assertNotIn("p@ss", raw_text)
+            parsed_out = {e["entity_id"]: e for e in json.loads(raw_text)}
+            self.assertEqual("number", parsed_out["sensor.phone_geocoded_location"]["attributes"].get("code_format"))
             self.assertEqual(0o600, stat.S_IMODE(out_rest.stat().st_mode))
             self.assertIn("light.living", summary.read_text())
 
@@ -393,6 +424,7 @@ class VitroSimStandaloneTest(unittest.TestCase):
             "sun.sun": ("above_horizon", {}),
         }
         srv = vitro_sim.serve_standalone(dash, "beach-house", port=0, states=states, no_frontend=True)
+        self.assertGreaterEqual(srv.request_queue_size, 128)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
