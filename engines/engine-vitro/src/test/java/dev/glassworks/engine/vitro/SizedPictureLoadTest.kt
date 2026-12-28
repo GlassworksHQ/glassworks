@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroSession
+import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,6 +46,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
@@ -98,13 +100,14 @@ class SizedPictureLoadTest {
     }
 
     /** The long sides that cards [widths] px wide show of [path], in one row. */
-    private fun shown(path: String, widths: List<Int>): List<Int> = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+    private fun shown(path: String, widths: List<Int>, room: Long? = null): List<Int> = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val store = EntityStore()
         val session = VitroSession(
             haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
             openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { msg: JSONObject, done -> if (msg.optString("type") == "media_source/resolve_media") done(true, JSONObject().put("url", "/" + msg.getString("media_content_id").substringAfterLast('/')), null) else done(false, null, null) },
         )
         val ctx = testContext(a.get(), store, session = session)
+        room?.let { session.big = BigPictures(it) }
         val row = LinearLayout(a.get())
         val seen = IntArray(widths.size)
         val cards = widths.map { w -> View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(w, 100)) } }
@@ -138,6 +141,43 @@ class SizedPictureLoadTest {
         assertEquals(listOf(path), asked)
         for (image in images) v.tapMarkdownAt(text.getSpanStart(image))
         assertEquals(listOf("/png", "/svg"), taps)
+    }
+
+    @Test fun aSharpPhotoThatCannotFitStillShowsItsOrdinaryCopy() {
+        files["/wide.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        assertEquals(listOf(480), shown("/wide.jpg", listOf(1008), room = 1024L * 1024))
+    }
+
+    @Test fun oversizedAlbumAtFourWidthsWithLittleRoomLeft() {
+        val path = "/album.oversized.png"
+        val png = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/images/album.png").readBytes()
+        files[path] = padded(png, 13 shl 20)
+        // Enough room for the first 1008 × 567 estimate alone in the original loader.
+        val widths = listOf(1008, 486, 747, 225)
+        assertEquals(listOf(300, 300, 300, 300), shown(path, widths, room = 4_700_000L))
+        assertEquals("one file spool for all four widths", 1, asked.size)
+    }
+
+    @Test fun oversizedAlbumNeedsOneSpoolEvenWhenOnlyTheFirstCardReservesColor() {
+        val path = "/album.oversized.png"
+        val png = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/images/album.png").readBytes()
+        files[path] = padded(png, 13 shl 20)
+        Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+            val session = testSession(haBase = "http://127.0.0.1:${server.address.port}")
+            val ctx = testContext(a.get(), session.store, session = session)
+            // Draw 14, batch 1088. All four widths can use the original 300 px square.
+            val widths = listOf(1008, 486, 747, 225)
+            val seen = arrayOfNulls<Bitmap>(widths.size)
+            widths.forEachIndexed { i, w ->
+                val box = PictureBox(w, 0, fills = true, most = 8100, filterPng = true)
+                ctx.loadImage(path, fullColor = i == 0, box = box) { seen[i] = it }
+            }
+            val end = System.currentTimeMillis() + 20_000
+            while (seen.any { it == null } && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+            assertEquals(listOf(300, 300, 300, 300), seen.map { it?.width })
+            assertEquals("another download can block on the one file spool", 1, asked.size)
+            assertTrue(seen.all { it === seen[0] })
+        }
     }
 
     @Test fun aPictureTooLargeForMemoryReachesEveryCard() {

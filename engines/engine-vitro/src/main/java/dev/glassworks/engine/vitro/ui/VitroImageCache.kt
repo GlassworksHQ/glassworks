@@ -193,6 +193,16 @@ internal object VitroImageCache {
     /** Who the cached images were fetched as: the sign-in of the last token used ([noteToken]). */
     private var signIn: String? = null
 
+    /** An unsampled still whose two depth requests produce identical pixels. Never share a scaled or filtered copy here. */
+    fun fullOriginal(key: String): Bitmap? {
+        val picture = getBitmap(key) ?: return null
+        val shape = shapeOf(picture) ?: return null
+        return picture.takeIf {
+            shape.width.toLong() * shape.height <= ImageBody.FEW_PX && it.config == Bitmap.Config.ARGB_8888 &&
+                it.width == shape.width && it.height == shape.height
+        }
+    }
+
     fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key))?.takeIf { !it.isRecycled } }
 
     fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch): Unit = synchronized(bitmaps) {
