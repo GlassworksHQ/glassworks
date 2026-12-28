@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -108,7 +107,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
         background = null
         setPadding(0, 0, 0, 0)
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         setTextColor(ctx.theme.primaryTextColor)
         setSingleLine(true)
@@ -319,7 +318,7 @@ internal class HaInputField(
             t.minLines = 2
             t.maxLines = 6
         }
-        t.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f) // a password's input type sets a face of its own
+        t.pageFont(ctx, Inter.REGULAR) // a password's input type sets a face of its own
         t.filters = listOfNotNull(rules.max?.let { InputFilter.LengthFilter(it) }).toTypedArray()
         if (!multiline) t.takesOneLine()
     }
@@ -441,7 +440,7 @@ internal class HaInputField(
         )
         val size = if (raised) 10f else 14f
         label.tag = raised
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+        label.pageTextSize(ctx, size)
         label.text = labelText
         lineBox(ctx, label, size, 1.2f, gecko = true)
         val fade = if (disabled) HaInputLook.DISABLED else 1f
