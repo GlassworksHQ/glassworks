@@ -243,9 +243,11 @@ class ExactRowsGeometryTest {
                 activity.setContentView(body)
                 val events = JSONArray()
                 val thai = "พร้อมใช้งาน"
-                repeat(6) { i ->
+                // The stream sends oldest first. The list puts the newest entry at the top.
+                for (minutesAgo in 6 downTo 1) {
                     events.put(JSONObject().put("entity_id", "sensor.laundry")
-                        .put("state", if (i == 0) thai else "Waiting for the rinse cycle to start").put("when", nowSec - (i + 1) * 60))
+                        .put("state", if (minutesAgo == 1) thai else "Waiting for the rinse cycle to start")
+                        .put("when", nowSec - minutesAgo * 60))
                 }
                 emit!!.invoke(JSONObject().put("events", events), true)
                 ShadowLooper.idleMainLooper()
