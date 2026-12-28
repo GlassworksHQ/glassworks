@@ -31,8 +31,6 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -508,7 +506,7 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         background = null
         setPadding(0, 0, 0, 0)
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         setTextColor(ctx.theme.primaryTextColor)
         gravity = Gravity.CENTER

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.os.SystemClock
 import android.text.Spanned
 import android.text.style.UnderlineSpan
@@ -16,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.MdCheckboxSpan
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.TodoItem
@@ -343,6 +345,26 @@ class TodoDescriptionTest {
         tap(card, text, "me@example.com")
         assertEquals("mailto tap never navigates", emptyList<String>(), navigated)
         assertNotNull("tap on email opens the item", card.editDialog)
+    }
+
+    @Test fun taskCheckboxesSitOnTheContentEdgeInBothStates() {
+        // Gecko's native 14 CSS px square exports a baseline at its lower content edge,
+        // one CSS px inside its border. Paint both states against the same text baseline.
+        val baseline = 64
+        for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            for (checked in listOf(false, true)) {
+                val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+                val span = MdCheckboxSpan(checked, dp, dark = true)
+                span.draw(Canvas(bitmap), " ", 0, 1, 0f, 0, baseline, bitmap.height, Paint())
+                val x = span.getSize(Paint(), " ", 0, 1, null) / 2
+                val rows = (0 until bitmap.height).filter { bitmap.getPixel(x, it) != 0 }
+                val tag = "dp=$dp checked=$checked"
+                assertEquals("top $tag", baseline - 13f * dp, rows.first().toFloat(), 1f)
+                assertEquals("bottom $tag", baseline + dp, rows.last() + 1f, 1f)
+                assertEquals("height $tag", 14f * dp, rows.size.toFloat(), 1f)
+                assertEquals("browser margins $tag", 21f * dp, span.getSize(Paint(), " ", 0, 1, null).toFloat(), 0.5f)
+            }
+        }
     }
 
     @Test
