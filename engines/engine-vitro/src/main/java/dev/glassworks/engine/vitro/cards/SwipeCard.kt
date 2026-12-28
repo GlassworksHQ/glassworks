@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -217,20 +218,42 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     /** Distance to shift a wrapped copy during a `loop` drag/animation; 0 when no wrap copy is active. */
     private fun loopWrapPx(): Float = if (loop && drag + animated != 0f && slides.size >= perView) slides.size * step() else 0f
 
-    /** Whether a horizontal span `[left, right]` in this pager's coordinates intersects `[0, width)`, including any `loop` wrap copy. */
-    internal fun overlapsViewportX(left: Float, right: Float): Boolean {
-        if (left < width && right > 0f) return true
+    /** A span in pager coordinates, including its loop copy, against the whole pager or its visible part. */
+    internal fun overlapsViewportX(left: Float, right: Float, viewport: Rect? = null): Boolean {
+        val start = viewport?.left ?: 0
+        val end = viewport?.right ?: width
+        if (left < end && right > start) return true
         val round = loopWrapPx()
         if (round <= 0f) return false
-        return if (pageRtl(this)) right - round > 0f && left - round < width else left + round < width && right + round > 0f
+        val shift = if (pageRtl(this)) -round else round
+        return left + shift < end && right + shift > start
     }
+
+    /** Android clips the real child before drawTheOtherEnd paints its copy. Check the camera's own
+     * bounds against the part of the pager still visible inside any surrounding scroller. */
+    internal fun showsLoopCamera(camera: View, viewport: Rect): Boolean {
+        if (loopWrapPx() <= 0f || !getLocalVisibleRect(viewport)) return false
+        cameraBounds.set(0f, 0f, camera.width.toFloat(), camera.height.toFloat())
+        var child = camera
+        while (child !== this) {
+            val group = child.parent as? ViewGroup ?: return false
+            if (!child.matrix.isIdentity) child.matrix.mapRect(cameraBounds)
+            cameraBounds.offset((child.left - group.scrollX).toFloat(), (child.top - group.scrollY).toFloat())
+            if (group !== this && group.clipChildren &&
+                !cameraBounds.intersect(0f, 0f, group.width.toFloat(), group.height.toFloat())) return false
+            child = group
+        }
+        return cameraBounds.top < viewport.bottom && cameraBounds.bottom > viewport.top &&
+            overlapsViewportX(cameraBounds.left, cameraBounds.right, viewport)
+    }
+
+    private val cameraBounds = RectF()
 
     private fun place() {
         val n = slides.size
         if (n == 0) return
         val rtl = pageRtl(this)
         val stepPx = step()
-        val round = loopWrapPx()
         val origin = (if (centered) (width - slideW) / 2f else 0f) + drag + animated
         for ((i, s) in slides.withIndex()) {
             var x = origin + i * stepPx - shift(index)
@@ -242,11 +265,8 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             val moved = left != s.left
             s.layout(left, 0, right, s.measuredHeight)
             if (width > 0) {
-                val mainVisible = s.visibility != GONE && left < width && right > 0
-                val wrappedVisible = round > 0f && s.visibility != GONE &&
-                    (if (rtl) right - round > 0f && left - round < width else left + round < width && right + round > 0f)
                 val wasHidden = slideHidden[i]
-                updateSlideHidden(i, !(mainVisible || wrappedVisible))
+                updateSlideHidden(i, s.visibility == GONE || !overlapsViewportX(left.toFloat(), right.toFloat()))
                 // A camera in the second column can enter later than the slide, after its pause ends.
                 if (moved && (!wasHidden || !slideHidden[i])) {
                     nestedCameras[i]?.forEach { it.recheckVisibility() }

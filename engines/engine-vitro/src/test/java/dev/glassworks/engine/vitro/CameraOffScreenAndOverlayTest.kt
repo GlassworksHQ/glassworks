@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.app.Dialog
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
@@ -610,24 +612,86 @@ class CameraOffScreenAndOverlayTest {
         assertEquals(360, pager.getChildAt(1).left)
         assertTrue("a later slide starts with a still", made.isEmpty())
 
-        val down = android.os.SystemClock.uptimeMillis()
-        fun send(action: Int, x: Float, elapsed: Long) {
-            val event = android.view.MotionEvent.obtain(down, down + elapsed, action, x, 50f, 0)
-            try { pager.dispatchTouchEvent(event) } finally { event.recycle() }
-        }
+        val send = swipeEvents(pager)
         // The stack moves, but its children keep exactly the same bounds. No global layout or scroll.
-        send(android.view.MotionEvent.ACTION_DOWN, 340f, 0)
-        send(android.view.MotionEvent.ACTION_MOVE, 250f, 40)
+        send(MotionEvent.ACTION_DOWN, 340f, 0)
+        send(MotionEvent.ACTION_MOVE, 250f, 40)
         assertTrue(pager.getChildAt(1).left in 181..359)
         assertEquals("only the first part of the slide is visible", firstHalfVisible, made.isNotEmpty())
-        send(android.view.MotionEvent.ACTION_MOVE, 20f, 100)
+        send(MotionEvent.ACTION_MOVE, 20f, 100)
         assertEquals("the camera itself is now visible", 1, made.size)
         val stream = made.single()
         assertEquals(WEB_RTC, stream.kind)
         stream.listener!!.onFirstFrame(60)
-        send(android.view.MotionEvent.ACTION_MOVE, 340f, 160)
+        send(MotionEvent.ACTION_MOVE, 340f, 160)
         assertEquals("the camera has left the pager", "rendering false", stream.calls.last())
-        send(android.view.MotionEvent.ACTION_UP, 340f, 180)
+        send(MotionEvent.ACTION_UP, 340f, 180)
+    }
+
+    private fun swipeEvents(pager: SwipeCardView): (Int, Float, Long) -> Unit {
+        val down = android.os.SystemClock.uptimeMillis()
+        return { action, x, elapsed ->
+            val event = MotionEvent.obtain(down, down + elapsed, action, x, 50f, 0)
+            try { pager.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+    }
+
+    @Test
+    fun wrappedCameraKeepsDrawingDuringDrag() = dragLoop(rtl = false)
+
+    @Test
+    fun wrappedCameraKeepsDrawingDuringRtlDrag() {
+        val saved = HaLocale.current
+        HaLocale.set(saved.copy(language = "he"), notify = false)
+        try {
+            dragLoop(rtl = true)
+        } finally {
+            HaLocale.set(saved, notify = false)
+        }
+    }
+
+    @Test
+    fun wrappedSlideStopsDrawingACameraOutsideBothCopies() = dragLoop(rtl = false, middle = true)
+
+    private fun dragLoop(rtl: Boolean, middle: Boolean = false) {
+        val store = storeWith("camera.slide")
+        val ctx = cardCtx(store)
+        val builder = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession(ctx.session) }
+        val tile = """{"type":"tile","entity":"light.lamp"}"""
+        val camera = """{"type":"picture-entity","entity":"camera.slide","camera_view":"live","aspect_ratio":"16:9"}"""
+        val columns = if (middle) "$tile,$camera,$tile" else "$camera,$tile"
+        val perView = if (middle) 1.5 else 2.0
+        val config = LovelaceParser.parseCard(JSONObject("""
+            {"type":"custom:swipe-card","parameters":{"loop":true,"slidesPerView":$perView},
+             "cards":[{"type":"horizontal-stack","cards":[$columns]},$tile]}
+        """))
+        val pager = SwipeCardView(ctx, config) { builder.buildCard(it, ctx, fillViewport = false) }
+        activity.setContentView(pager, ViewGroup.LayoutParams(360, 320))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        val stream = made.single()
+        stream.listener!!.onFirstFrame(60)
+        stream.calls.clear()
+
+        // At -120 the first column wraps fully. At -175 only 55 px of a 240 px slide
+        // wrap, so its middle camera is out of view at both ends.
+        val send = swipeEvents(pager)
+        send(MotionEvent.ACTION_DOWN, if (rtl) 20f else 340f, 0)
+        val distance = if (middle) 175f else 120f
+        send(MotionEvent.ACTION_MOVE, if (rtl) 20f + distance else 340f - distance, 50)
+        fun cameraIn(view: View): PictureCardView? {
+            if (view is PictureCardView) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) cameraIn(view.getChildAt(i))?.let { return it }
+            return null
+        }
+        val cam = checkNotNull(cameraIn(pager.getChildAt(0)))
+        assertFalse("the real camera has left the pager", cam.getGlobalVisibleRect(android.graphics.Rect()))
+        assertEquals("only the camera's own wrapped area counts", middle, "rendering false" in stream.calls)
+        if (middle) {
+            send(MotionEvent.ACTION_MOVE, 115f, 70)
+            assertEquals("the wrapped middle column has entered", "rendering true", stream.calls.last())
+        }
+        send(MotionEvent.ACTION_CANCEL, 180f, 90)
     }
 
     @Test
