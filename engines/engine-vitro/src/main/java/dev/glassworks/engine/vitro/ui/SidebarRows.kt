@@ -147,17 +147,19 @@ internal class SidebarRows(
             contentDescription = name
             holdFrom(this)
         }
+        val rule = owner.px(1f).coerceAtLeast(1)
         if (expanded) {
             // ha-sidebar's menu clips a single line at the drawer edge, without an ellipsis.
             // From the menu's edge, drawn from its exact CSS origin (SidebarLabel, #2198).
+            // `.menu` uses `box-sizing: border-box` with `border-bottom: 1px solid`, so its flex
+            // content box is `header - border` tall (ha-sidebar.ts:673-685).
             val start = if (drawer) 20 else 55
             val title = label(name, theme.headerSize(true), 400,
-                color("sidebar-menu-button-text-color", theme.primaryTextColor), SidebarLabel(context, owner.dp * start, 0, headerAu / 2))
+                color("sidebar-menu-button-text-color", theme.primaryTextColor), SidebarLabel(context, owner.dp * start, 0, (headerAu - rule * perPx) / 2))
             labels += title
             title.ellipsize = null
             bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, start))
         }
-        val rule = owner.px(1f).coerceAtLeast(1)
         addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
     }
