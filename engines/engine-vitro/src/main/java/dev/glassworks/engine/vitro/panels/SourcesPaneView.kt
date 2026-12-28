@@ -260,7 +260,7 @@ internal class SourcesPaneView(
         }
         if (ids.isNotEmpty()) picker.addView(groups(ids), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.add-target-wrapper`: 12 px over `ha-generic-picker`'s add button (`size="s"`, `appearance="filled"`).
-        val add = HaButton(ctx, accent = false, small = true, filled = true).apply {
+        val add = HaButton(ctx, accent = false, small = true, filled = true, labelSize = bodySize).apply {
             setLabel(HaText.ui("ui.components.target-picker.add_target"))
             setStartIcon("mdi:playlist-plus")
             setState(enabled = true, loading = false)
