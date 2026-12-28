@@ -290,13 +290,3 @@ internal class MoreInfoSheetHeader(
         const val HEIGHT_DP = 68f
     }
 }
-
-/**
- * Names this view for TalkBack as a pane of its own, said as it shows and as the name changes. False before Android 9,
- * which has no pane titles: the caller says it another way, or not. The one place that sets it.
- */
-internal fun View.setPaneTitle(text: CharSequence): Boolean {
-    if (!dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) return false
-    accessibilityPaneTitle = text
-    return true
-}
