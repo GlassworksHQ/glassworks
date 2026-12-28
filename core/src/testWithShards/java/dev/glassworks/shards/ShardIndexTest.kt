@@ -177,8 +177,15 @@ class ShardIndexTest {
         assertEquals(ShardIndex.MAX_OFFICIAL, oIdx.official.size)
     }
 
-    @Test fun `wrong format and deeply nested JSON are refused cleanly`() {
+    @Test fun `wrong format, non-number format, and deeply nested JSON are refused cleanly without leaking payload`() {
         refused(JSONObject().put("format", 2).put("shards", JSONArray()).toString(), "format 2")
+        refused(JSONObject().put("format", JSONArray().put("secret-marker")).put("shards", JSONArray()).toString(), "format unknown")
+        try {
+            ShardIndex.parse("{bad secret-token-payload")
+            fail("accepted malformed JSON")
+        } catch (e: ShardIndex.Refused) {
+            assertEquals("not a JSON object", e.message)
+        }
         val nested = "[".repeat(10000) + "]".repeat(10000)
         try {
             ShardIndex.parse(nested)

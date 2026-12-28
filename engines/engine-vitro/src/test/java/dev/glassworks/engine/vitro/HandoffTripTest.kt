@@ -518,6 +518,24 @@ class HandoffTripTest {
         assertEquals(1, fp.loads.size)
     }
 
+    @Test fun anAdminSecurityPanelStaysHomeAssistantsAcrossReconnect() {
+        // An administrator's bare `/security` needs HA's editor (`ADMIN_EDITS`): kept for the session, never reloaded on reconnect.
+        server.otherPanels = mapOf("security" to "security")
+        server.pushPanelsUpdated()
+        awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "security" } }
+        open("$base/security")
+        awaitCondition("HA's Security panel", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == "$base/security" }
+        val doc = document("$base/security").also { it.says("ready") }
+        uncovered("admin edits")
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        doc.says("frontendIdle")
+        repeat(20) { Thread.sleep(20); after(50) }
+        uncovered("still HA's Security panel")
+        assertEquals("never reloaded on reconnect", 1, fp.loads.size)
+    }
+
     @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
         val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
         server.failAreaRegistry = true

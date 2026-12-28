@@ -15,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import kotlin.math.roundToInt
 
@@ -48,7 +49,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         setPadding(px(12f), px(12f), px(12f), px(12f))
         contentDescription = HaText.ui("ui.common.back").ifEmpty { "Back" }
         isClickable = true
-        setOnClickListener { subviewBack(ctx.navigateReplace) }
+        setOnClickListener { if (!subviewBack(ctx.navigateReplace)) pageBack?.invoke() }
     }
     val sidebarToggle = if (panel) SidebarToggle(this, theme, panel = true) else null
     val size = if (panel) 20f else theme.headerSize(true)
@@ -85,7 +86,7 @@ internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
     val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: "1px solid var(--divider-color)"
     val m = HEADER_BORDER.find(value) ?: return 0f to 0
     val colorText = m.groupValues[2].trim()
-    val color = ThemeResolver.parseColor(if (colorText.startsWith("var(--divider-color")) divider else colorText)
+    val color = ThemeResolver.parseColor(if (CssVarCalls.nameAt(colorText) == "divider-color") divider else colorText)
     return if (color == null) 0f to 0 else m.groupValues[1].toFloat() to color
 }
 
@@ -136,8 +137,9 @@ internal class SubviewToolbar(
     }
 
     private fun syncNavigationForWidth(narrow: Boolean) {
-        val showBack = !panel || StrategyPanels.historyBack(owner.session?.pageUrl().orEmpty())
         val kioskNoSidebar = owner.hideHeader && owner.header.hideSidebar
+        // In full kiosk, a page reached from another view keeps a back arrow so the user has a way out (#1001, #4870).
+        val showBack = !panel || StrategyPanels.historyBack(owner.session?.pageUrl().orEmpty()) || (kioskNoSidebar && owner.hasPageBack())
         val showToggle = !showBack && !kioskNoSidebar && (!owner.header.dockedSidebarRendered || narrow || owner.header.hideSidebar)
         backButton.visibility = if (showBack) VISIBLE else GONE
         sidebarToggle?.visibility = if (showToggle) VISIBLE else GONE

@@ -2814,25 +2814,15 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    /** Kiosk (hidden header & sidebar) hides the menu toggle on bare strategy panels while keeping the Back arrow for ?historyBack=1. */
+    /** Full kiosk (header & sidebar hidden): title only on cold start, Back arrow when opened from another page (#1001, #4870). */
     @Test fun kioskHidesSidebarToggleOnBareStrategyPanelsAndKeepsBackArrow() {
         gridMeter()
         server.otherPanels = summaryPanels + ("home" to "home")
         val fb = RecordingEngine()
         val page = readyPage(fb, "$base/light")
         val view = vitroView(page)
-        // Default kiosk: hideHeader = true, hideSidebar = true.
+        // Cold start in full kiosk (default hideHeader = true, hideSidebar = true): no history -> title only.
         val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
-        assertEquals(View.GONE, bar.backButton.visibility)
-        assertEquals(View.GONE, bar.sidebarToggle?.visibility)
-
-        page.load("$base/light?historyBack=1")
-        awaitMain("kiosk light with historyBack") { host.locations.last() == "$base/light?historyBack=1" }
-        assertEquals(View.VISIBLE, bar.backButton.visibility)
-        assertEquals(View.GONE, bar.sidebarToggle?.visibility)
-
-        page.load("$base/light")
-        awaitMain("kiosk bare light again") { host.locations.last() == "$base/light" }
         assertEquals(View.GONE, bar.backButton.visibility)
         assertEquals(View.GONE, bar.sidebarToggle?.visibility)
 
@@ -2840,18 +2830,81 @@ class VitroFallbackReturnTest {
         page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
         idle()
         assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
-
-        // Bare Energy in kiosk hides the header completely; ?historyBack=1 shows the Back arrow.
         page.post(JSONObject("""{"type":"config","config":{"hideHeader":true,"hideSidebar":true}}"""))
-        val energyReady = host.messages("ready").size
+        idle()
+        assertEquals(View.GONE, bar.sidebarToggle?.visibility)
+
+        // Cold start bare /energy in full kiosk keeps its header with no dead menu button (and no actions).
+        val energyCold = host.messages("ready").size
+        page.loadHome("$base/energy")
+        awaitMain("kiosk cold bare energy") { host.messages("ready").size > energyCold }
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 720)
+        assertTrue("bare Energy keeps its header in kiosk", view.header.isShown)
+        assertEquals("no dead menu button on cold start", View.GONE, view.header.navigationView?.visibility)
+
+        // Opened from another page in full kiosk: both bare /light and bare /energy show a Back arrow returning via pageBack.
+        val homeReady = host.messages("ready").size
+        page.loadHome("$base/home")
+        awaitMain("Home panel") { host.messages("ready").size > homeReady }
+
+        val lightFromHome = host.messages("ready").size
+        page.load("$base/light")
+        awaitMain("bare /light from Home") { host.messages("ready").size > lightFromHome }
+        val lightBar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        assertEquals("way out in full kiosk", View.VISIBLE, lightBar.backButton.visibility)
+        assertEquals(View.GONE, lightBar.sidebarToggle?.visibility)
+        val backFromLight = host.messages("ready").size
+        lightBar.backButton.performClick()
+        awaitMain("Back arrow returns from bare /light to Home") { host.messages("ready").size > backFromLight }
+        assertEquals("$base/home/overview", host.locations.last())
+
+        val energyFromHome = host.messages("ready").size
         page.load("$base/energy")
-        awaitMain("kiosk bare energy") { host.messages("ready").size > energyReady }
-        assertFalse(view.header.isShown)
-        page.load("$base/energy?historyBack=1&backPath=/home")
-        awaitMain("kiosk energy with historyBack") { host.locations.last() == "$base/energy/electricity?historyBack=1&backPath=/home" }
+        awaitMain("bare /energy from Home") { host.messages("ready").size > energyFromHome }
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 720)
         assertTrue(view.header.isShown)
-        assertTrue(view.header.hasBackArrow)
+        assertEquals(View.VISIBLE, view.header.navigationView?.visibility)
+        assertEquals("Back", view.header.navigationView?.contentDescription)
+        val backFromEnergy = host.messages("ready").size
+        view.header.navigationView!!.performClick()
+        awaitMain("Back arrow returns from bare /energy to Home") { host.messages("ready").size > backFromEnergy }
+        assertEquals("$base/home/overview", host.locations.last())
         assertTrue(fb.opens.isEmpty())
+    }
+
+    /** Reconnecting while Home Assistant is still starting (light not yet listed) keeps an open native panel and waits for panels. */
+    @Test fun reconnectingWhileHomeAssistantStartsKeepsOpenLightPanelNative() {
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        assertEquals("$base/light", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+
+        // Home Assistant restarts and reconnects while still starting without listing `light` yet.
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.otherPanels = emptyMap()
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected while starting", tick = { after(50) }) { server.connectUrls.size > before }
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("stays native while HA is starting", fb.opens.isEmpty())
+        assertEquals(View.VISIBLE, view.visibility)
+
+        // Home Assistant finishes starting and lists `light` again.
+        server.otherPanels = summaryPanels
+        server.haConfig.put("state", "RUNNING")
+        server.pushPanelsUpdated()
+        server.eventSubscriptionId("core_config_updated")?.let {
+            server.pushEvent(it, JSONObject().put("event_type", "core_config_updated"))
+        }
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("never handed off to HA", fb.opens.isEmpty())
+        assertEquals("$base/light", host.locations.last())
     }
 
     /** Older-release bare /energy and any unlisted bare strategy panel stay in Home Assistant without looping. */

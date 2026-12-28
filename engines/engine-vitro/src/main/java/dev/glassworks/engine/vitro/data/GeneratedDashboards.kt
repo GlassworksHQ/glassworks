@@ -641,7 +641,12 @@ internal class GeneratedDashboards(
             return false
         }
         if (StrategyPanels.unlisted(panel, panelsNow)) {
-            done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+            val wait = lock.locked {
+                val starting = core.answer?.optString("state", "RUNNING")?.let { it != "RUNNING" } ?: (delivered != null)
+                if (starting && epoch == mine) awaitingPanels = true
+                starting
+            }
+            done(null, if (wait) null else HaDashboardClient.CONFIG_NOT_FOUND)
             return false
         }
         return true

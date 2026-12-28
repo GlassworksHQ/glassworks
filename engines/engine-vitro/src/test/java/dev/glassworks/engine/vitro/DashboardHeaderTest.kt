@@ -385,6 +385,31 @@ class DashboardHeaderTest {
     }
 
     @Test
+    fun bareEnergyInFullKioskKeepsHeaderWithBackArrowOnlyWhenHistoryExists() = dashboard("""{"title":"Electricity","path":"electricity"}""") {
+        var canBack = false
+        var backed = 0
+        drawnDashboard = { "energy" }
+        hasPageBack = { canBack }
+        pageBack = { backed++; true }
+        useTestSession(testSession(store = store, pageUrl = { "http://192.0.2.10:8123/energy/electricity" }))
+        header.hideSidebar = true
+        hideHeader = true
+        setDashboard(dashboard!!, "electricity")
+        measureAt(960)
+        assertTrue("bare Energy keeps its header in full kiosk", header.isShown)
+        assertEquals("no dead menu button without history", View.GONE, header.navigationView?.visibility)
+        assertTrue(label("Electricity").isShown)
+
+        canBack = true
+        refreshHeader()
+        measureAt(960)
+        assertEquals(View.VISIBLE, header.navigationView?.visibility)
+        assertEquals("Back", header.navigationView?.contentDescription)
+        header.navigationView!!.performClick()
+        assertEquals(1, backed)
+    }
+
+    @Test
     fun aTappedOverflowKeepsTheTriggerTintWithoutHighlightingAnAction() = dashboard(views("single"), conversation = true) {
         val trigger = openOverflow(w = 672, tap = true)
         val item = label(HeaderAction.ADD.label).parent as View
