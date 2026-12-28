@@ -409,6 +409,8 @@ class IslandSessionsTest {
         (island.view as ViewGroup).addView(object : View(activity), dev.glassworks.engine.ShowsPrivate {})
         val islandLoad = IslandLoad.of(island.view)!!
         val iframeLoad = IslandLoad.of(iframe.view)!!
+        assertTrue("iframe starts covered until first paint", iframeLoad.covered)
+        hostOf(iframe).onFirstPaint()
         assertFalse(islandLoad.covered)
         assertFalse(iframeLoad.covered)
 
@@ -618,6 +620,8 @@ class IslandSessionsTest {
         assertEquals(View.VISIBLE, LoadWhenSized.surfaceIn(otherIframe.view)!!.visibility)
         assertTrue("new iframe on destination view awaits composite after restore", otherLoad.covered)
         hostOf(otherIframe).onFirstComposite()
+        assertTrue("new cold iframe stays covered until first paint after composite", otherLoad.covered)
+        hostOf(otherIframe).onFirstPaint()
         assertFalse(otherLoad.covered)
 
         // Cached destination view (view a is GONE while on b, then return from HA to cached view a).
@@ -2698,5 +2702,45 @@ class IslandSessionsTest {
         assertFalse("a GONE surface must stay not shown", load.surfaceShown)
         assertEquals("a GONE surface must not bump generation", genBefore, load.surfaceGen)
         assertTrue("a GONE surface must not request a frame", frames.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [27, 34])
+    fun iframeViewSwitchWhileLoadingCoversAndRecoversAcrossApi27And34() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [
+            {"path": "a", "cards": [{"type": "iframe", "url": "http://192.0.2.20/slow", "title": "Slow"}]},
+            {"path": "b", "cards": [{"type": "markdown", "content": "Native"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val iframe = islandPages().single()
+        val sv = LoadWhenSized.surfaceIn(iframe.view)!!
+        val load = IslandLoad.of(iframe.view)!!
+        assertTrue("cold iframe starts covered", load.covered)
+
+        // Switch away to view b while still loading; staying hidden past STALLED_MS must not burn the timeout.
+        p.load("$base/wall-test/b")
+        idle()
+        val hidesWithParent = dev.glassworks.platform.Platform.surfaceViewHidesWithParent
+        if (!hidesWithParent) {
+            assertEquals("API 27 hides SurfaceView on view switch", View.INVISIBLE, sv.visibility)
+            shadowOf(sv).fakeSurfaceHolder.callbacks.toList().forEach { it.surfaceDestroyed(sv.holder) }
+        }
+        idleFor(IslandLoad.STALLED_MS + 1_000)
+
+        // Switch back while still loading: stays covered even after surface restore + composite until first paint arrives.
+        p.load("$base/wall-test/a")
+        idle()
+        if (!hidesWithParent) {
+            assertEquals(View.VISIBLE, sv.visibility)
+            shadowOf(sv).fakeSurfaceHolder.callbacks.toList()
+                .forEach { it.surfaceChanged(sv.holder, android.graphics.PixelFormat.RGBA_8888, 300, 180) }
+            hostOf(iframe).onFirstComposite()
+        }
+        assertTrue("still loading after view switch back: stays covered", load.covered)
+        hostOf(iframe).onFirstPaint()
+        assertFalse("first paint lifts cover after view switch back", load.covered)
     }
 }

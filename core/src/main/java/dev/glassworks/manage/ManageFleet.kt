@@ -95,6 +95,8 @@ class ManageFleet(
         fun safe(text: String) = if (redactForClient) Redact.text(text, keepAdbKeys = false) else text
         val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
             .put("aspect", (s.aspect * 1000).roundToInt() / 1000.0)
+        normalizedCommit(s.gitCommit)?.let { o.put("git_commit", it) }
+        s.display?.let { o.put("display", displayJson(it)) }
         o.put(
             "tiles",
             JSONArray(
@@ -224,6 +226,16 @@ class ManageFleet(
         const val BACKUP = "/manage/api/backup"
         const val SHARDS = "${ManageApi.PREFIX}$SHARDS_PAGE"
         private val PATHS = setOf(HEALTH, SCREEN, IDENTIFY, ACTION, BACKUP, SHARDS)
+        private val COMMIT_HEX = Regex("^[0-9a-f]{7,40}$")
+
+        internal fun normalizedCommit(raw: String?): String? =
+            raw?.trim()?.lowercase()?.takeIf { COMMIT_HEX.matches(it) }
+
+        internal fun displayJson(d: PanelDisplay): JSONObject = JSONObject()
+            .put("width", d.widthPx)
+            .put("height", d.heightPx)
+            .put("density", (d.density * 1000).roundToInt() / 1000.0)
+            .put("dpi", d.densityDpi)
 
         /** The Shards page's own copy keys for an official shard's button. */
         private val OFFERS = setOf("install", "update")

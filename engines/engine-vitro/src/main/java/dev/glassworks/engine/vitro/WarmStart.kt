@@ -221,6 +221,7 @@ internal class WarmStart(
     /** The cache's thread: the kept look goes on screen; the kept config waits for HA's access check ([take]). */
     private fun loaded(bundle: WarmDashboardCache.Bundle) {
         if (bundle.isEmpty || !current() || !stillSignedIn()) return
+        bundle.resources?.extraModules?.takeIf { it.isNotEmpty() }?.let { client()?.seedExtraModules(it) }
         post { if (stillSignedIn()) applyLook(bundle) }
         val kept = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
         if (liveConfigIn || !stillSignedIn()) return

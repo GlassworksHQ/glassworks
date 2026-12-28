@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.pocket.HomeConnection
 
 /**
  * What the panel's sign-in gives Vitro's connection when it asks for a token: one, or why there is none. The two
@@ -16,7 +17,7 @@ sealed class HaToken {
      * An access token to send. [signIn] names the sign-in it belongs to ([HaAuth.Access.Ok.signIn]): it changes when
      * the panel is signed in again, as another user or the same one anew, and stays the same across refreshes.
      */
-    class Ok(val token: String, val signIn: Long = 0L) : HaToken() {
+    class Ok(val token: String, val signIn: Long = 0L, val connection: HomeConnection? = null) : HaToken() {
         override fun toString() = "Ok(signIn=$signIn)"
     }
 
@@ -39,7 +40,7 @@ sealed class HaToken {
     companion object {
         /** [HaAuth]'s answer: a sign-in it deleted (Home Assistant refused the refresh token) is [SignedOut]. */
         fun of(access: HaAuth.Access): HaToken = when (access) {
-            is HaAuth.Access.Ok -> Ok(access.accessToken, access.signIn)
+            is HaAuth.Access.Ok -> Ok(access.accessToken, access.signIn, access.connection)
             is HaAuth.Access.Failed -> if (access.signedOut) SignedOut(access.reason, access.signIn) else Transient(access.reason, access.signIn)
         }
 

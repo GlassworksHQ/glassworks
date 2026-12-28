@@ -55,7 +55,9 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
-| A live camera that's been scrolled out of sight for half a minute | Its stream goes on (read in the source, not tried) | It closes, and opens again as its card comes within a screen of being seen; a still picture shows until it's live. One that takes long to start (over 3 s, 6 s with HLS) stays open | Four cameras nobody sees kept 90 % of a processor core busy on an Aqara S1 Plus | #1549, `LiveCameraFeedTest` |
+| A live camera that's been scrolled out of sight for half a minute | Its stream goes on (read in the source, not tried) | It closes, and opens again as its card comes within a screen of being seen; a still picture shows until it's live. One that takes long to start (over 3 s, 6 s with HLS, counted from its surface) stays open | Four cameras nobody sees kept 90 % of a processor core busy on an Aqara S1 Plus | #1549, #4861, `LiveCameraFeedTest` |
+| A live camera card below the fold when a view opens | Its stream starts at once (read in the source, not tried) | Prefetches a still snapshot and opens no stream or hardware decoder until scrolled into the wake band or onto the screen. Cameras on screen at open start at once as before | Off-screen cameras burned decoders and frame time while scrolling on slow panels | #4861, `LiveCameraFeedTest` |
+| Live dashboard cameras behind an open sheet, pop-up or modal dialog | Their videos keep drawing behind the overlay (read in the source, not tried) | Dashboard camera cards pause drawing while covered and keep their last frame on screen, resuming on the next frame when the overlay closes. More Info's own foreground camera, doorbell and intercom stay untouched | Avoids extra GPU texture copies behind dialogs without reconnecting | #4861, `LiveCameraFeedTest` |
 
 ## Themes
 

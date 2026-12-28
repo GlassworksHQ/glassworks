@@ -2,6 +2,7 @@
 // com.android.application, and its own build file keeps only its namespace, its dependencies and what differs
 // (minSdk 23 for the libraries, the apps' testing/gecko). Its android {} block runs after this, so it wins.
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.gradle.tasks.PackageAndroidArtifact
 
 // The libraries in libs/ test on their own: no RepoFiles, no repo inputs (RepoFiles.libraries: a module in libs/).
@@ -66,6 +67,30 @@ tasks.withType<Test>().configureEach {
 // (:engine-vitro, :kiosk) override this in their own build files.
 tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
+}
+
+// Bake the checked-out Git commit SHA into application assets (`glassworks-build-commit.txt`) so Manage
+// API clients can audit Vitro against the panel's exact commit, without placing a per-commit file on
+// library/engine unit-test classpaths or weakening Gradle classpath normalization.
+pluginManager.withPlugin("com.android.application") {
+    val resolvedGitCommit = providers.gradleProperty("glassworks.gitCommit")
+        .map(::normalizeGitCommit)
+        .orElse(
+            providers.of(GitHeadValueSource::class.java) {
+                parameters.repoDir.set(rootProject.layout.projectDirectory)
+            }.map(::normalizeGitCommit).zip(
+                providers.environmentVariable("GITHUB_SHA")
+                    .orElse(providers.environmentVariable("S1_TEST_BUILD"))
+                    .orElse("")
+                    .map(::normalizeGitCommit),
+            ) { head, env -> head.ifEmpty { env } },
+        )
+    val buildCommitAsset = tasks.register<BuildCommitAsset>("buildCommitAsset") {
+        commit.set(resolvedGitCommit)
+    }
+    extensions.getByType(ApplicationAndroidComponentsExtension::class.java).onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildCommitAsset, BuildCommitAsset::output)
+    }
 }
 
 // These panes use only their test classpath, Android resources and local fixtures. Keep new modules
