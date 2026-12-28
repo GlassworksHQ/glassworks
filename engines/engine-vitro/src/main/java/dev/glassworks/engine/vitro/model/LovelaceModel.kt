@@ -769,8 +769,9 @@ object LovelaceParser {
         val inferredType = when {
             explicitType != null -> explicitType
             raw.optBoolean("panel", false) -> "panel"
-            raw.has("sections") && !raw.isNull("sections") -> "sections"
-            else -> "masonry"
+            jsTruthy(raw.opt("sections")) -> "sections"
+            jsTruthy(raw.opt("cards")) -> "masonry"
+            else -> "sections"
         }
         val backgroundObj = raw.optJSONObject("background")
         return ViewConfig(
