@@ -306,8 +306,8 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         if (active) return
         active = true
         forgetAnnounced() // also while the last one is still fading out
+        dropPress()
         isClickable = touch
-        stopButton.isClickable = true
         val now = SystemClock.uptimeMillis()
         if (visibility != View.VISIBLE) {
             vis.snap(0f)
@@ -328,8 +328,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         if (!active) return
         active = false
         dropPress()
-        isClickable = false
-        stopButton.isClickable = false
+        isClickable = false // Stop still takes taps until it's gone, or a second one would land on the dashboard under it
         if (!Motion.animatorsOn(context)) {
             vis.snap(0f)
             finishHide()
@@ -341,7 +340,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         startLoop()
     }
 
-    /** Lets go of a finger still down on Stop, so lifting it can't dismiss a timer that finishes during the fade. */
+    /** Lets go of a finger still down on Stop, so lifting it can't dismiss the next timer to finish. */
     private fun dropPress() {
         val now = SystemClock.uptimeMillis()
         val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)

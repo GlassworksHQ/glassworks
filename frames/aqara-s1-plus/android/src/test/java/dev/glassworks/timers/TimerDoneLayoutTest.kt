@@ -321,8 +321,13 @@ class TimerDoneLayoutTest {
             TimerBoard.reset()
             val v = done(1440, 720)
             val stop = field(v, "stopButton")
-            val at = screenPos(stop).let { p -> screenPos(v).let { o -> (p[0] - o[0] + stop.width / 2f) to (p[1] - o[1] + stop.height / 2f) } }
-            fun touch(action: Int) = MotionEvent.obtain(0L, 0L, action, at.first, at.second, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+            // A dashboard tile under it all, and touches that go in where Android's do.
+            val root = v.parent as FrameLayout
+            var tileTaps = 0
+            root.addView(View(root.context).apply { setOnClickListener { tileTaps++ } }, 0, FrameLayout.LayoutParams(-1, -1))
+            Mockup.layout(root, 1440, 720)
+            val at = screenPos(stop).let { p -> screenPos(root).let { o -> (p[0] - o[0] + stop.width / 2f) to (p[1] - o[1] + stop.height / 2f) } }
+            fun touch(action: Int) = MotionEvent.obtain(0L, 0L, action, at.first, at.second, 0).let { root.dispatchTouchEvent(it); it.recycle() }
             if (!downDuringFade) { touch(MotionEvent.ACTION_DOWN); assertTrue("the press lands on Stop", stop.isPressed) }
             TimerBoard.dismissFinished()
             v.refresh()
@@ -343,6 +348,16 @@ class TimerDoneLayoutTest {
             touch(MotionEvent.ACTION_UP)
             idle(60)
             assertFalse("a tap of its own dismisses it", v.showing)
+            assertEquals("still fading out", View.VISIBLE, v.visibility)
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_UP)
+            idle()
+            assertEquals("a second quick tap doesn't reach the dashboard", 0, tileTaps)
+            assertEquals(View.GONE, v.visibility)
+            touch(MotionEvent.ACTION_DOWN)
+            touch(MotionEvent.ACTION_UP)
+            idle()
+            assertEquals("once it's gone, the dashboard takes taps again", 1, tileTaps)
         }
     }
 
