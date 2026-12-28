@@ -142,11 +142,11 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
      * them ("Temperat…"). The value and the label are read by their ink (#3414's device run: HA's cut name had nothing
      * to match while the badge drew its name on its canvas, out of the dump's reach).
      */
-    override fun drawnTexts(): List<EntityRowView.DrawnText> {
+    override fun drawnTexts(): List<DrawnText> {
         val t = title() ?: return emptyList()
         val left = ((width - t.width) / 2f).roundToInt()
         val top = (OUTER * dp + TITLE_GAP * dp + titleLine()[1] - t.getLineBaseline(0)).roundToInt()
-        return listOf(EntityRowView.DrawnText(t.text, t, left, top, t.paint, t.width, height - top))
+        return listOf(DrawnText(t.text, t, left, top, t.paint, t.width, height - top))
     }
 
     /** Shows [s] (null: not known yet), or HA's warning while the entity is [gone]. */

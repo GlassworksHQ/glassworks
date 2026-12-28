@@ -76,10 +76,10 @@ internal class BubbleSliderNumber(private val ctx: VitroCardContext, size: Float
         canvas.restore()
     }
 
-    override fun drawnTexts(): List<EntityRowView.DrawnText> {
+    override fun drawnTexts(): List<DrawnText> {
         if (!shown || text.isBlank()) return emptyList()
         val layout = paragraph()
-        return listOf(EntityRowView.DrawnText(text, layout, (left() - layout.getLineLeft(0)).roundToInt(),
+        return listOf(DrawnText(text, layout, (left() - layout.getLineLeft(0)).roundToInt(),
             baseline() - layout.getLineBaseline(0), line.paint, layout.width, layout.height))
     }
 

@@ -1373,9 +1373,9 @@ class ParityHarnessSelfTest {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f }
         val custom = object : android.view.View(ctx), dev.glassworks.engine.vitro.cards.DrawnTextSource {
-            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText> {
+            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.DrawnText> {
                 val layout = android.text.StaticLayout.Builder.obtain("Canvas run", 0, 10, paint, 120).build()
-                return listOf(dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
+                return listOf(dev.glassworks.engine.vitro.cards.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
             }
         }
         val slot = android.widget.FrameLayout(ctx).apply { addView(custom, android.widget.FrameLayout.LayoutParams(140, 40)) }
