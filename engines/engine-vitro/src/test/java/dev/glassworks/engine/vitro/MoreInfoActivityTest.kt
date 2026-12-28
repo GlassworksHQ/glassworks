@@ -239,6 +239,31 @@ class MoreInfoActivityTest {
     }
 
     @Test
+    fun historyAddsActivityOnTheFirstStateWithoutRestartingTheChart() {
+        val store = store()
+        val id = "light.desk"
+        val sheet = open(store, id, components = listOf("history", "logbook"))
+        sheet.historyTabButton.performClick()
+        idle()
+        val history = subs.single { it.message().getString("type") == "history/stream" }
+        assertFalse("Activity" in texts(sheet))
+        val light = EntityState(id, "on", mapOf("supported_color_modes" to listOf("onoff")))
+        store.putLocal(light)
+        idle()
+        assertTrue("Activity" in texts(sheet))
+        val activity = logbook()
+        assertEquals(id, activity.message().getJSONArray("entity_ids").getString(0))
+        store.putLocal(light.copy(state = "off"))
+        idle()
+        assertTrue(sheet.isShowingHistory)
+        assertEquals(history, subs.single { it.message().getString("type") == "history/stream" })
+        assertFalse(history.closed)
+        assertEquals(activity, logbook())
+        sheet.dismiss()
+        assertTrue(activity.closed)
+    }
+
+    @Test
     fun theHistoryTabShowsBackButtonHidesHistoryAndReturnsOnBack() {
         // #2338: HA's ha-more-info-dialog replaces Close with ha-icon-button-prev (back_to_info) and hides header
         // action buttons (including History) when _currView === "history"; tapping Back or pressing KEYCODE_BACK

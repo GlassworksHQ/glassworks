@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.MoreInfoBody
+import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoMembersView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -135,6 +136,34 @@ class MoreInfoFirstStateTest {
         dialog.store.putLocal(cover)
         main.idle()
         assertEquals(2, dialog.builds)
+        dialog.sheet.dismiss()
+    }
+
+    @Test fun firstUnavailableStateThenNewFeaturesBuildsTheAvailableControlsOnce() {
+        val dialog = Dialog()
+        dialog.sheet.show(cover.entityId)
+        dialog.store.putLocal(cover.copy(state = "unavailable", attributes = mapOf("supported_features" to 3)))
+        main.idle()
+        assertEquals(1, dialog.builds)
+        dialog.store.putLocal(cover)
+        main.idle()
+        assertEquals(2, dialog.builds)
+        dialog.store.putLocal(cover.copy(state = "closing"))
+        main.idle()
+        assertEquals(2, dialog.builds)
+        dialog.sheet.dismiss()
+    }
+
+    @Test fun defaultDialogBuildsAgainForActivityOnItsFirstState() {
+        val dialog = Dialog()
+        val state = EntityState("binary_sensor.door", "off", emptyMap())
+        fun activityCount() = (0 until dialog.body.childCount).count { dialog.body.getChildAt(it) is MoreInfoLogbookView }
+        dialog.sheet.show(state.entityId)
+        assertEquals(0, activityCount())
+        dialog.store.putLocal(state)
+        main.idle()
+        assertEquals(2, dialog.builds)
+        assertEquals(1, activityCount())
         dialog.sheet.dismiss()
     }
 
