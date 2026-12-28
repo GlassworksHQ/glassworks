@@ -4,6 +4,7 @@
 
 package dev.glassworks.shards
 
+import android.animation.ValueAnimator
 import android.app.Application
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -305,6 +306,27 @@ class ShardOverlaysTest {
         screen.overlays.detach(screen.shards)
     }
 
+    @Test fun promotingTheSameViewOnlyUsesTheFullWidthForAnExplicitMatchParentHeight() {
+        val screen = Screen()
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        val dp = screen.activity.resources.displayMetrics.density
+        for (wide in listOf(false, true)) {
+            val view = TextView(screen.activity).apply {
+                text = "Kitchen"
+                if (wide) layoutParams = FrameLayout.LayoutParams(-1, -1)
+            }
+            val overlay = call.show(view, OverlayOptions(5_000))
+            screen.layout()
+            val ordinaryHeight = view.height
+            overlay.update(view, urgent)
+            screen.layout()
+            assertEquals(if (wide) screen.root.width - (32 * dp).toInt() else (520 * dp).toInt(), view.width)
+            if (!wide) assertEquals(ordinaryHeight, view.height)
+            overlay.dismiss()
+        }
+        screen.overlays.detach(screen.shards)
+    }
+
     @Test fun aPressOnTheLastCallCannotReachTheNextCallOrTheDashboard() {
         val screen = Screen()
         timedFrames()
@@ -359,7 +381,9 @@ class ShardOverlaysTest {
         assertEquals(0f, stage.content.alpha, 0f)
         advance(140)
         assertTrue(stage.content.alpha in 0.1f..0.9f)
-        advance(180)
+        advance(105)
+        assertTrue(stage.content.alpha < 1f) // 245 ms into the 260 ms entrance.
+        advance(35)
         assertEquals(1f, stage.content.alpha, 0f)
         assertTrue(screen.overlays.back())
         assertFalse(overlay.isShowing)
@@ -369,7 +393,10 @@ class ShardOverlaysTest {
         assertTrue(stage.content.alpha in 0.01f..0.99f)
         assertTrue(screen.overlays.back())
         assertTrue(screen.overlays.cardAt(1f, 1f))
-        advance(140)
+        advance(65)
+        assertTrue(stage.content.alpha > 0f) // 165 ms into the 180 ms exit.
+        assertSame(stage, stage(screen.root))
+        advance(35)
         assertEquals(0, screen.shards.childCount)
         assertEquals(0, stage.lampBytes)
         assertFalse(screen.overlays.back())
@@ -417,6 +444,56 @@ class ShardOverlaysTest {
         assertTrue(screen.overlays.back())
         assertFalse(message.isShowing)
         screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun slowerFadeKeepsTheStagePastTheDoubleTapGuard() {
+        val screen = Screen()
+        timedFrames()
+        val scale = ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        scale.invoke(null, 2f)
+        try {
+            val call = screen.overlays.Host("intercom", "Intercom") { it() }
+            val overlay = call.show(View(screen.activity), urgent)
+            advance(550)
+            val stage = checkNotNull(stage(screen.root))
+            screen.tap(stage)
+            overlay.dismiss()
+            advance(340)
+            assertSame(stage, stage(screen.root))
+            assertEquals(View.VISIBLE, stage.visibility)
+            assertTrue(stage.content.alpha > 0f)
+            advance(40)
+            assertEquals(0, screen.shards.childCount)
+        } finally {
+            scale.invoke(null, 1f)
+            screen.overlays.detach(screen.shards)
+        }
+    }
+
+    @Test fun reducedMotionStillBlocksASecondTapForThreeHundredMilliseconds() {
+        val screen = Screen()
+        timedFrames()
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            val call = screen.overlays.Host("intercom", "Intercom") { it() }
+            var dashboard = false
+            screen.root.setOnTouchListener { _, _ -> dashboard = true; true }
+            val overlay = call.show(View(screen.activity), urgent)
+            val stage = checkNotNull(stage(screen.root))
+            screen.tap(stage)
+            overlay.dismiss()
+            assertEquals(View.GONE, stage.visibility)
+            advance(290)
+            screen.tap(screen.root)
+            assertFalse(dashboard)
+            advance(20)
+            screen.tap(screen.root)
+            assertTrue(dashboard)
+            assertEquals(0, screen.shards.childCount)
+        } finally {
+            screen.overlays.detach(screen.shards)
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
     }
 
     @Test fun reducedMotionSkipsBothFades() {

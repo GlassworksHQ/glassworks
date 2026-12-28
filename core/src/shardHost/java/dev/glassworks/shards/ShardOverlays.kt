@@ -269,7 +269,8 @@ class ShardOverlays {
                 val palette = currentPick(parent.context).palette
                 if (view.parent !== content) {
                     removeContent()
-                    if (full && view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
+                    // Only an explicit MATCH_PARENT height opts into the wide stage, even after a card update.
+                    if (view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
                 }
                 if (full) {
                     val screen = stage ?: openStage()
@@ -431,17 +432,24 @@ class ShardOverlays {
             closing = this
             screen.content.removeView(card)
             // The call thread can take a while to confirm Decline. Count the guard from dismissal, not the tap.
-            val guard = lastUp >= 0 && SystemClock.uptimeMillis() - lastUp in 0..1_000L
-            if (guard) main.postDelayed(endClose, 300L)
+            val now = SystemClock.uptimeMillis()
+            val guardUntil = if (lastUp >= 0 && now - lastUp in 0..1_000L) now + 300L else now
             if (Motion.animatorsOn(parent.context) && screen.content.alpha > 0f) {
-                fade(screen, screen.content.alpha, 0f, 180L) { finishFade(screen, guard) }
-            } else finishFade(screen, guard)
+                // If frames stop arriving, don't trap touches forever. Even a 10x exit takes only 1.8 s.
+                main.postDelayed(endClose, 3_000L)
+                fade(screen, screen.content.alpha, 0f, 180L) { finishFade(screen, guardUntil) }
+            } else {
+                cancelFade()
+                finishFade(screen, guardUntil)
+            }
         }
 
-        private fun finishFade(screen: OverlayStage, guard: Boolean) {
-            if (guard) {
+        private fun finishFade(screen: OverlayStage, guardUntil: Long) {
+            if (SystemClock.uptimeMillis() < guardUntil) {
                 screen.visibility = View.GONE
                 screen.releaseLamp()
+                main.removeCallbacks(endClose)
+                main.postAtTime(endClose, guardUntil)
             } else finishClose()
         }
 
