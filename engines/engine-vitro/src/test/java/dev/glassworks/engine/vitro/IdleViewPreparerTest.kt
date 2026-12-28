@@ -475,6 +475,10 @@ class IdleViewPreparerTest {
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
         assertEquals(setOf(1), vv.viewCache.preparedViews)
 
+        val old = checkNotNull(vv.viewCache[1])
+        vv.idlePreparer.onTiming = { phase, index, _ ->
+            if (phase == "buildView" && index == 4) assertFalse("the old tree must leave first", old.isAttachedToWindow)
+        }
         // Navigate to v2 (which directly links to subview v4). v0 is visited; v1 is still an unshown prepared view (tier 1).
         vv.navigateToView("v2")
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
@@ -668,9 +672,13 @@ class IdleViewPreparerTest {
         }
         assertEquals("Repeated touches must reuse cached plan", buildsAfterFill, vv.idlePreparer.planBuilds)
 
-        // Changing user invalidates the cached plan on the next tick.
+        val first = checkNotNull(vv.viewCache[1])
+        vv.userChanged()
+        assertSame(first, vv.viewCache[1])
+        assertFalse(vv.idlePreparer.isScheduled)
         userId = "bob"
-        vv.idlePreparer.onUserActivity()
+        vv.userChanged()
+        assertTrue(vv.viewCache.preparedViews.isEmpty())
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 200L)
         assertEquals("User change must invalidate cached plan", buildsAfterFill + 1, vv.idlePreparer.planBuilds)
     }
@@ -1152,16 +1160,31 @@ class IdleViewPreparerTest {
         assertTrue(1 !in vv.viewCache.preparedViews)
     }
 
+    @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
     @Test fun preparedViewMatchesFreshBuildAfterThemeSizeAndUserChanges() {
         val store = EntityStore()
         var userId = "alice"
-        val vv = makeVitro(store, userId = { userId })
+        val vv = makeVitro(store, userId = { userId }, haUser = { JSONObject().put("id", userId) })
+        fun gated(name: String, condition: String) =
+            markdownCard(name).put("visibility", JSONArray().put(JSONObject(condition)))
+        val narrow = gated("Narrow", """{"condition":"screen","media_query":"(max-width: 900px)"}""")
+        val personal = gated("Personal", """{"condition":"user","users":["bob"]}""")
         val dash = dashboard(
             listOf(
                 masonryView("home", "Home", listOf(markdownCard("Home"))),
-                masonryView("sub", "Sub", listOf(markdownCard("Alpha"), markdownCard("Beta"))),
+                masonryView("sub", "Sub", listOf(narrow, personal)),
             ),
         )
+        fun visibleTexts(v: View): List<String> = when {
+            v.visibility != View.VISIBLE -> emptyList()
+            v is TextView -> listOf(v.text.toString())
+            v is ViewGroup -> (0 until v.childCount).flatMap { visibleTexts(v.getChildAt(it)) }
+            else -> emptyList()
+        }
+        fun visibleTextsOfChildren(root: View): List<String> {
+            root as ViewGroup
+            return (0 until root.childCount).flatMap { visibleTexts(root.getChildAt(it)) }
+        }
         vv.setDashboard(dash, null)
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
         assertTrue(1 in vv.viewCache.preparedViews)
@@ -1172,21 +1195,34 @@ class IdleViewPreparerTest {
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
         assertTrue(1 in vv.viewCache.preparedViews)
 
-        // Viewport width resize + user change before opening prepared view.
+        val original = checkNotNull(vv.viewCache[1])
+        assertFalse(visibleTextsOfChildren(original).any { it.contains("Narrow") || it.contains("Personal") })
+        vv.layoutParams.width = 800
         vv.measure(
             View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
         )
         vv.layout(0, 0, 800, 600)
+        assertNull(vv.viewCache[1])
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        val resized = checkNotNull(vv.viewCache[1])
+        assertTrue(visibleTextsOfChildren(resized).any { it.contains("Narrow") })
+        assertFalse(visibleTextsOfChildren(resized).any { it.contains("Personal") })
         userId = "bob"
+        vv.userChanged()
+        assertNull(vv.viewCache[1])
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        val prepared = checkNotNull(vv.viewCache[1])
         vv.navigateToView("sub")
         idleMs(100)
-        val preparedTexts = collectTexts(vv.viewCache[1]!!).filter { it.isNotBlank() }
+        assertSame(prepared, vv.viewCache[1])
+        val preparedTexts = visibleTexts(prepared)
+        assertTrue(preparedTexts.any { it.contains("Narrow") })
+        assertTrue(preparedTexts.any { it.contains("Personal") })
 
-        // Compare against a fresh forced rebuild at the same theme, size, and user.
         vv.renderView(1, forceRebuild = true, pushHistory = false, inPlace = true)
         idleMs(100)
-        val freshTexts = collectTexts(vv.viewCache[1]!!).filter { it.isNotBlank() }
+        val freshTexts = visibleTexts(checkNotNull(vv.viewCache[1]))
         assertEquals(freshTexts, preparedTexts)
     }
 

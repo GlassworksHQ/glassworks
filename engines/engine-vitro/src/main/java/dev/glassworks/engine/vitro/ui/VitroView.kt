@@ -401,8 +401,14 @@ class VitroView(
     private val screenChecks = LinkedHashSet<Runnable>()
     internal fun addScreenCheck(check: Runnable) { screenChecks += check }
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
+    private var windowOrientation = resources.configuration.orientation
+
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
+        if (newConfig != null && windowOrientation != newConfig.orientation) {
+            windowOrientation = newConfig.orientation
+            idlePreparer.invalidatePrepared()
+        }
         androidTheme.changed()
         viewportChanged()
     }
@@ -480,11 +486,15 @@ class VitroView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mh = MeasureSpec.getSize(heightMeasureSpec)
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
-        if (viewport.page === this) viewport.resized(MeasureSpec.getSize(widthMeasureSpec), mh)
+        val mw = MeasureSpec.getSize(widthMeasureSpec)
+        if (viewport.page === this) viewport.resized(mw, mh)
         val previous = sidebar.inset
-        sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
+        sidebar.prepare(mw)
+        // A keyboard changes the height alone. The width can change without moving the dock.
+        if (sidebar.inset != previous || measuredWidth > 0 && mw > 0 && measuredWidth != mw) {
+            idlePreparer.invalidatePrepared()
+        }
         if (sidebar.inset != previous) {
-            idlePreparer.onSidebarWidthChanged()
             for (child in insetViews + listOfNotNull(popUps.sheet)) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
@@ -945,7 +955,10 @@ class VitroView(
     var currentUserId: () -> String? = { null }
 
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
-    fun userChanged() = refreshHeader()
+    fun userChanged() {
+        idlePreparer.onUserChanged()
+        refreshHeader()
+    }
 
     /** Clears generated Home views when the authenticated user, role, or sign-in changes. */
     internal fun clearHomeViews() {

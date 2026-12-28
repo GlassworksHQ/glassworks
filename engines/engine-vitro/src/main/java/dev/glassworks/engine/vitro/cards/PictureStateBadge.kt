@@ -108,7 +108,13 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private val metricsScratch = Paint()
 
     /** A timer's time left, once a second while it runs (`_startInterval`). */
-    private val tick = Runnable { state?.let { bind(it, missing) } }
+    private val tick = Runnable { refreshTimer() }
+
+    private fun refreshTimer() {
+        val timer = state ?: return
+        if (timer.domain != "timer" || timer.state != "active" || missing) return
+        if (isShown && windowVisibility == VISIBLE) bind(timer, false) else removeCallbacks(tick)
+    }
 
     /**
      * The direction its texts run in: `ha-label-badge.has-unit_of_measurement { direction: ltr }`, else the page's (a
@@ -156,7 +162,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         missing = gone
         if (s != null && !gone) compute(s)
         titleLayout = null
-        if (s?.domain == "timer" && s.state == "active" && !gone) postDelayed(tick, 1_000L)
+        if (s?.domain == "timer" && s.state == "active" && !gone && isShown && windowVisibility == VISIBLE) {
+            postDelayed(tick, 1_000L)
+        }
         requestLayout()
         invalidate()
     }
@@ -384,6 +392,16 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val glyph = MdiIcons.pathFor(name)
         if (glyph.isEmpty) IconSets.await(this, name)
         canvas.drawPath(MdiIcons.placed(glyph, side / 24f, cx - side / 2f, cy - side / 2f), fill)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        refreshTimer()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        refreshTimer()
     }
 
     override fun onDetachedFromWindow() {

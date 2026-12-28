@@ -92,6 +92,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     private val tick = Runnable { onIdleTick() }
     private var scheduled = false
+    private var waitingForDrops = false
     private var stepCancel: (() -> Unit)? = null
     private var stateWaitCancel: (() -> Unit)? = null
     private var pendingBuildIndex = -1
@@ -100,6 +101,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private val openCounts = HashMap<String, Int>()
     private var openVersion = 0
     private var planCache: PlanCache? = null
+    private var preparedUserId: String? = null
     private var warmedDashboard: DashboardConfig? = null
 
     /** Whether an idle check or frame-paced prepare step is currently queued (tests). */
@@ -229,12 +231,20 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         pauseOffscreen()
     }
 
-    /** A dock change can alter a hidden grid even when the visible view keeps its columns. */
-    fun onSidebarWidthChanged() {
-        if (owner.viewCache.preparedViews.isEmpty() && !isScheduled) return
+    /** A newly known user can change both the eligible tabs and the cards inside them. */
+    fun onUserChanged() {
+        // A new plan may already have been requested while older trees are still cached.
+        val previous = if (owner.viewCache.preparedViews.isEmpty()) (planCache ?: return).userId else preparedUserId
+        if (previous == owner.currentUserId()) return
+        planCache = null
+        openCounts.clear()
+        invalidatePrepared()
+    }
+
+    /** Drop partial trees too, before a tap can promote one built for another user or window. */
+    fun invalidatePrepared() {
         cancelTick()
         pauseOffscreen()
-        // Forget the old width before a tap can promote a partial tree. Detach its cards in idle slices.
         for (index in owner.viewCache.preparedViews.toList()) owner.keptViews.drop(index)
         scheduleLater(IDLE_DELAY_MS)
     }
@@ -250,6 +260,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         stop()
         openCounts.clear()
         openVersion++
+        preparedUserId = null
         planCache = null
     }
 
@@ -300,6 +311,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun cancelTick() {
         owner.mainHandler.removeCallbacks(tick)
         scheduled = false
+        waitingForDrops = false
         stepCancel?.invoke()
         stepCancel = null
         stateWaitCancel?.invoke()
@@ -360,12 +372,23 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     }
 
     private fun isTemporarilyBlocked(): Boolean =
-        OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) || owner.typedWithin(IDLE_DELAY_MS)
+        owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) || owner.typedWithin(IDLE_DELAY_MS)
+
+    /** Dismantling a dropped tree waits for the builder. Let it finish before reserving another tree. */
+    private fun waitForDrops(): Boolean {
+        waitingForDrops = owner.keptViews.hasPendingDrops
+        return waitingForDrops
+    }
+
+    fun onDropsFinished() {
+        if (waitingForDrops) scheduleLater(NEXT_VIEW_DELAY_MS)
+    }
 
     private fun onIdleTick() {
         scheduled = false
         ticksRun++
         if (!canScheduleNow()) return
+        if (waitForDrops()) return
         // Only prepare once the currently shown view has finished building.
         if (owner.currentViewIndex !in owner.viewCache || owner.currentViewIndex in owner.viewCache.unfinished) return
         if (isTemporarilyBlocked()) {
@@ -528,12 +551,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
         refreshPreparedBytes()
-        if (!ensureRoomFor(target, plan.tierByIndex, budget)) return
+        if (!ensureRoomFor(target, plan.tierByIndex, budget) || waitForDrops()) return
 
         val viewCfg = cfg.views.getOrNull(target.index) ?: return
         val theme = owner.resolveViewTheme(viewCfg)
         val timing = onTiming
         val buildT0 = if (timing != null) System.nanoTime() else 0L
+        if (owner.viewCache.preparedViews.isEmpty()) preparedUserId = plan.userId
         val built = owner.buildView(target.index, viewCfg, theme, sliceAll = true) ?: return
         if (timing != null) timing("buildView", target.index, System.nanoTime() - buildT0)
         owner.viewCache.preparedBytes[target.index] = estimateTreeBytes(target.index)

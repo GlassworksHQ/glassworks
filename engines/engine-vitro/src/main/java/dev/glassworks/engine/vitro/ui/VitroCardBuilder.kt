@@ -318,7 +318,13 @@ internal fun VitroView.makeCard(
         VitroCardContext(ctx.session, child)
     } else ctx
     val childBuilder: CardBuilder = { child ->
-        wrapVisibility(child, buildCard(child, insideCard, false, ignoreStackCardMod = card.type == "custom:mod-card"), insideCard)
+        val view = wrapVisibility(child, buildCard(child, insideCard, false, ignoreStackCardMod = card.type == "custom:mod-card"), insideCard)
+        // Filters can replace their inner card after the view's last visibility update.
+        if (buildFrames.get() == null) {
+            val root = viewCache[insideCard.scope.build.viewIndex]
+            if (root != null && viewCache.cardsHidden[root] == true) forEachCard(view) { it.setViewHidden(true) }
+        }
+        view
     }
     // The cards built inside this one's build (its children, at any depth through them): a build that fails lets them
     // go, and what they listen to from their build goes with them (#1829 review: an overflow passing up the levels).
@@ -739,7 +745,8 @@ internal fun VitroView.wrapConditions(
  */
 internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
     view.animate().cancel()
-    if (!view.isAttachedToWindow || durationMs <= 0L || !nativeShown || HaMotion.settling) {
+    // A card fading in is itself GONE. Its parent tells us whether anyone will see the fade.
+    if (!view.isAttachedToWindow || (view.parent as? View)?.isShown == false || durationMs <= 0L || !nativeShown || HaMotion.settling) {
         snapVisibility(view, show)
         return
     }

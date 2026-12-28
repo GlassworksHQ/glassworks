@@ -428,6 +428,7 @@ class SectionsReflowTest {
         withWarmingSections { owner ->
             ShadowLooper.idleMainLooper(4_000, TimeUnit.MILLISECONDS)
             assertTrue(1 in owner.viewCache.preparedViews)
+            val oldPrepared = checkNotNull(owner.viewCache[1])
             val frame = sectionsFrame(owner, 0)
             val scroll = checkNotNull(owner.viewCache[0]) as ScrollView
             val tile = all(frame).filterIsInstance<TileCardView>().first()
@@ -439,6 +440,7 @@ class SectionsReflowTest {
             val share = scroll.scrollY.toFloat() / range
             owner.sidebar.toggle()
             settleDock(owner, 1280, 360)
+            assertTrue("the hidden tree had the old dock width", owner.viewCache[1] !== oldPrepared)
             assertSame(frame, sectionsFrame(owner, 0))
             assertSame(tile, owner.findFocus())
             val newRange = scroll.getChildAt(0).height - scroll.height

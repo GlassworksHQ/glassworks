@@ -51,6 +51,7 @@ internal class KeptViews(private val owner: VitroView) {
 
     /** Dropped trees with cards still on them, hidden. */
     private val apart = ArrayDeque<View>()
+    val hasPendingDrops: Boolean get() = apart.isNotEmpty()
     private val takeApart = Runnable { takeApart() }
 
     /** The time a slice goes by (tests). */
@@ -132,6 +133,7 @@ internal class KeptViews(private val owner: VitroView) {
             if (card === tree) apart.removeFirst()
         }
         if (apart.isNotEmpty()) owner.mainHandler.postDelayed(takeApart, FRAME_MS)
+        else owner.idlePreparer.onDropsFinished()
     }
 
     /** The last card in [v], or what's left of a layout with none. */
