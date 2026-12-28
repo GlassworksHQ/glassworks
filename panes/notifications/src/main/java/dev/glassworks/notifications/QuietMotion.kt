@@ -35,19 +35,50 @@ internal class QuietMotion(private val host: NotificationOverlay, private val ch
         view.animate().translationY(0f).alpha(1f).setDuration(260).start()
     }
 
+    fun beginDrag(view: View): Boolean {
+        view.animate().cancel()
+        view.alpha = 1f
+        view.translationX = 0f
+        view.translationY = 0f
+        return Motion.animatorsOn(view.context)
+    }
+
+    fun settle(view: View) {
+        if (view.translationX == 0f && view.translationY == 0f) return
+        if (Motion.animatorsOn(view.context)) {
+            view.animate().translationX(0f).translationY(0f).setDuration(160).start()
+        } else {
+            view.translationX = 0f
+            view.translationY = 0f
+        }
+    }
+
     fun leave(view: View, animate: Boolean = true) {
         if (!view.isShown || view.width == 0 || !host.canTick()) return
         val area = Rect(0, 0, view.width, view.height)
         host.offsetDescendantRectToMyCoords(view, area)
+        // Even on timeout, replacement or with animations off, a tap aimed at the departing
+        // card must not toggle a dashboard control underneath it. Guard the original bounds.
         if (host.touch) {
             guards.add(area)
             main.postDelayed({ guards.remove(area); changed() }, 200)
         }
-        if (!animate || !Motion.animatorsOn(host.context)) return
+        val right = view is NotificationCard && view.swiped
+        if ((!animate && !right) || !Motion.animatorsOn(host.context)) return
         view.animate().cancel()
         leaving.add(view)
+        // Overlay.add offsets the child into the host's coordinates. Restore the drag on top.
+        val dx = view.translationX
+        val dy = view.translationY
+        view.translationX = 0f
+        view.translationY = 0f
         host.overlay.add(view)
-        view.animate().translationY(-host.px(6f).toFloat()).alpha(0f).setDuration(180).withEndAction {
+        view.translationX = dx
+        view.translationY = dy
+        val exit = view.animate().alpha(0f).setDuration(180)
+        if (right) exit.translationX(maxOf(dx, (host.width - area.left).toFloat()))
+        else exit.translationY(-host.px(6f).toFloat())
+        exit.withEndAction {
             host.overlay.remove(view)
             leaving.remove(view)
             changed()
@@ -90,6 +121,9 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
     private var downY = 0f
     private var tracking = false
     private var dragging = false
+    private var followsFinger = false
+    var swiped = false
+        private set
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -97,20 +131,32 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
             downY = e.rawY
             dragging = false
             tracking = dismiss != null && block?.let {
-                val bounds = Rect(0, 0, it.width, it.height)
-                offsetDescendantRectToMyCoords(it, bounds)
-                bounds.contains(e.x.toInt(), e.y.toInt())
+                // The scroller clips the dashboard block. Its offscreen part can extend behind the header.
+                val bounds = Rect()
+                it.getLocalVisibleRect(bounds) && run {
+                    offsetDescendantRectToMyCoords(it, bounds)
+                    bounds.contains(e.x.toInt(), e.y.toInt())
+                }
             } != true
         }
         return drag(e)
     }
 
     private fun drag(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            tracking = false
+            if (dragging) owner.motion.settle(this)
+            dragging = false
+        }
         if (tracking && e.actionMasked == MotionEvent.ACTION_MOVE) {
             val dx = e.rawX - downX
             val dy = abs(e.rawY - downY)
             if (!dragging && dy > slop && dy > dx) tracking = false
-            if (dx > slop && dx > dy) dragging = true
+            if (!dragging && tracking && dx > slop && dx > dy) {
+                followsFinger = owner.motion.beginDrag(this)
+                dragging = true
+            }
+            if (dragging && followsFinger) translationX = dx.coerceAtLeast(0f)
         }
         return dragging
     }
@@ -120,7 +166,8 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
             dragging = false
             isPressed = false
-            if (e.actionMasked == MotionEvent.ACTION_UP && e.rawX - downX >= owner.px(72f)) dismiss?.invoke()
+            swiped = e.actionMasked == MotionEvent.ACTION_UP && e.rawX - downX >= owner.px(72f)
+            if (swiped) dismiss?.invoke() else owner.motion.settle(this)
         }
         return true
     }

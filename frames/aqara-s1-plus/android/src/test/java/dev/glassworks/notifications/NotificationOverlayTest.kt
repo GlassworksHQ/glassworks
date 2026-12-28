@@ -225,6 +225,56 @@ class NotificationOverlayTest {
         assertFalse(tap(overlay, b.exactCenterX(), b.exactCenterY()))
     }
 
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun onlyTheSurfacesThatFitClearOfTheDockStayVisible() {
+        center.handle("m", "Door", "")
+        fun place(top: Float) {
+            overlay.keepClear = android.graphics.RectF(0f, top, 480f, 480f)
+            Mockup.layout(overlay.rootView, 480, 480)
+        }
+        place(180f)
+        val card = views(overlay).single { it.javaClass.simpleName == "NotificationCard" }
+        assertTrue(card.isShown && bounds(card).bottom <= 172)
+        place(80f)
+        assertFalse(card.isShown)
+        assertTrue(bounds(shown("1 notification")).bottom <= 72)
+        place(30f)
+        assertFalse(views(overlay).any { it is TextView && it.isShown })
+        place(80f)
+        overlay.update(hub.state.copy(doNotDisturb = true))
+        place(80f)
+        assertTrue(bounds(shown("Do not disturb")).bottom <= 72)
+        place(245f)
+        assertTrue(views(overlay).any { it is TextView && it.text == "Door" && it.isShown })
+    }
+
+    @Test fun anOpenActivityLetsTheFirstTapReachTheTimerAndNotifications() {
+        live("Washer", "washer", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        overlay.keepClear = android.graphics.RectF(0f, 0f, 150f, 100f)
+        layout()
+        assertFalse(tap(overlay, 70f, 60f))
+        assertTrue(expanded)
+        center.handle("m", "First", "")
+        center.handle("m", "Door", """{"tag":"door","sticky":true,"actions":[{"action":"lock","title":"Lock"}]}""")
+        pass(300)
+        layout()
+        gesture(shown("Lock"))
+        assertEquals(listOf(ActionReport("lock", "door")), reports)
+        assertTrue(expanded)
+        gesture(shown("1 more"))
+        assertTrue(overlay.listOpen)
+    }
+
+    @Test fun anOpenActivityLetsTheFirstTapReachDoNotDisturb() {
+        live("Washer", "washer")
+        gesture(badge("Washer")!!)
+        overlay.update(hub.state.copy(doNotDisturb = true))
+        layout()
+        gesture(shown("Do not disturb"))
+        assertTrue(overlay.listOpen)
+    }
+
     @Test fun openActivityStaysBelowItsPillAndClosesWithATapBesideIt() {
         live("Washer", "washer", message = "Rinsing")
         gesture(badge("Washer")!!)
@@ -234,7 +284,7 @@ class NotificationOverlayTest {
         assertTrue(tap(overlay, 30f, 400f))
         assertFalse(expanded)
         gesture(badge("Washer")!!)
-        click("Hide")
+        assertTrue(badge("Washer")!!.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS, null))
         assertTrue(hub.state.live.isEmpty())
         assertEquals(1, hub.state.list.size)
     }
@@ -988,6 +1038,59 @@ class NotificationOverlayTest {
         assertTrue(expanded)
     }
 
+    @Test fun liftingTheFirstFingerDoesNotTurnTheSecondIntoASwipe() {
+        fun fingers(v: View) {
+            fun send(action: Int, vararg ids: Int) {
+                val props = Array(ids.size) { MotionEvent.PointerProperties().apply { id = ids[it] } }
+                val coords = Array(ids.size) { MotionEvent.PointerCoords().apply { x = 5f + ids[it] * 150f; y = 5f } }
+                val e = MotionEvent.obtain(0, 10, action, ids.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+                v.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0)
+            send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0, 1)
+            send(MotionEvent.ACTION_POINTER_UP, 0, 1)
+            send(MotionEvent.ACTION_MOVE, 1)
+            send(MotionEvent.ACTION_UP, 1)
+            pass(300)
+        }
+        live("Washer", "washer")
+        fingers(badge("Washer")!!)
+        assertFalse(expanded)
+        assertEquals(1, hub.state.live.size)
+        center.handle("m", "Door", "")
+        layout()
+        fingers(views(overlay).single { it.javaClass.simpleName == "NotificationCard" })
+        assertEquals(1, hub.state.cards.size)
+    }
+
+    @Test fun shortDragsFollowTheFingerAndReturnUnlessMotionIsOff() {
+        live("Washer", "washer")
+        center.handle("m", "Door", "")
+        layout()
+        pass(300)
+        val card = views(overlay).single { it.javaClass.simpleName == "NotificationCard" }
+        val washer = badge("Washer")!!
+        try {
+            for (scale in listOf(1f, 0f)) {
+                animationScale(scale)
+                for (v in listOf(card, washer)) {
+                    fun send(action: Int, x: Float) {
+                        val e = MotionEvent.obtain(0, 10, action, x, 5f, 0)
+                        v.dispatchTouchEvent(e)
+                        e.recycle()
+                    }
+                    send(MotionEvent.ACTION_DOWN, 5f)
+                    send(MotionEvent.ACTION_MOVE, 45f)
+                    assertEquals(40f * scale, v.translationX, 0f)
+                    send(MotionEvent.ACTION_UP, 45f)
+                    pass(300)
+                    assertEquals(0f, v.translationX, 0f)
+                }
+            }
+        } finally { animationScale(1f) }
+    }
+
     @Test
     fun aSwipeSidewaysOrUpHidesABadgeAndAShortOneSpringsBack() {
         live("Washer", "washer")
@@ -1157,6 +1260,21 @@ class NotificationOverlayTest {
         overlay.keepClear = null
         layout()
         assertEquals(alone, card())
+    }
+
+    @Test fun theLiveClockResumesAfterTheTimerBoardSqueezesTheCardToTheLeft() {
+        live("Washer", "washer", ""","chronometer":true,"when":0,"when_relative":true""")
+        center.handle("m", "Door", "")
+        assertNotNull(badge("Washer"))
+        overlay.keepClear = android.graphics.RectF(760f, 15f, 1440f, 705f)
+        assertNull(badge("Washer"))
+        t += 60_000
+        pass(2_000)
+        overlay.keepClear = null
+        val back = badge("Washer")!!.contentDescription
+        t += 1_000
+        pass(1_100)
+        assertNotEquals(back, badge("Washer")!!.contentDescription)
     }
 
     @Test

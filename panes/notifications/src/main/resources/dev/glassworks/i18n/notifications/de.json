@@ -21,7 +21,6 @@
   "notifications.heldCount": "{held} zurückgehalten",
   "notifications.heldDetail": "Alle außer kritischen Meldungen bleiben lautlos in der Liste",
   "notifications.heldDnd": "Zurückgehalten · Nicht stören",
-  "notifications.hide": "Ausblenden",
   "notifications.hours": "vor {hours} Std.",
   "notifications.important": "Wichtig · ",
   "notifications.interruptions": "Unterbrechungen",

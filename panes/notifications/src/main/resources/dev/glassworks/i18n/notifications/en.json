@@ -21,7 +21,6 @@
   "notifications.heldCount": "{held} held",
   "notifications.heldDetail": "Holds everything but critical in the list, silent",
   "notifications.heldDnd": "Held · Do not disturb",
-  "notifications.hide": "Hide",
   "notifications.hours": "{hours} h ago",
   "notifications.important": "Important · ",
   "notifications.interruptions": "Interruptions",

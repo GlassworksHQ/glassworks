@@ -21,7 +21,6 @@
   "notifications.heldCount": "{held} en attente",
   "notifications.heldDetail": "Garde les notifications en attente dans la liste, sans son, sauf celles qui sont critiques",
   "notifications.heldDnd": "En attente · Ne pas déranger",
-  "notifications.hide": "Masquer",
   "notifications.hours": "il y a {hours} h",
   "notifications.important": "Importante · ",
   "notifications.interruptions": "Interruptions",

@@ -6,11 +6,8 @@ package dev.glassworks.timers
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Shader
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -45,7 +42,6 @@ class EdgePillView(context: Context) : View(context) {
         set(v) {
             if (v !== field) {
                 field = v
-                barShader = null
                 invalidate()
             }
         }
@@ -61,16 +57,13 @@ class EdgePillView(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pill = GlassPill(dp)
     private val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
         fontFeatureSettings = "tnum"
     }
     private val box = RectF()
-    private val barRect = RectF()
-    private val barMatrix = Matrix()
-    private var barShader: LinearGradient? = null
     private var lastHot = false
 
     init {
@@ -91,19 +84,19 @@ class EdgePillView(context: Context) : View(context) {
             compact -> HEIGHT_COMPACT_DP
             else -> HEIGHT_DP
         }
-        val padH = (if (hot) (if (compact) 16f else 22f) else (if (compact) 12f else PAD_H_DP)) * dp
-        val gap = (if (hot) (if (compact) 12f else 16f) else (if (compact) 8f else GAP_DP)) * dp
+        val padH = (if (hot) (if (compact) 16f else 22f) else (if (compact) GlassPill.COMPACT_PAD_H_DP else PAD_H_DP)) * dp
+        val gap = (if (hot) (if (compact) 12f else 16f) else (if (compact) GlassPill.COMPACT_GAP_DP else GAP_DP)) * dp
         val nameSp = when {
             hot -> 12f
-            compact -> 10f
+            compact -> GlassPill.COMPACT_NAME_SP
             else -> GlassPill.NAME_SP
         }
         namePaint.textSize = nameSp * dp
         namePaint.typeface = Inter.typeface(context, Inter.MEDIUM, nameSp)
-        namePaint.letterSpacing = if (compact) 0.13f else GlassPill.NAME_SPACING
+        namePaint.letterSpacing = if (compact) GlassPill.COMPACT_NAME_SPACING else GlassPill.NAME_SPACING
 
         val nameText = t?.let { TimerTexts.tag(it).uppercase(Locale.getDefault()) }.orEmpty()
-        val labelW = minOf(namePaint.measureText(nameText), (if (compact) 96f else GlassPill.NAME_MAX_DP) * dp)
+        val labelW = minOf(namePaint.measureText(nameText), (if (compact) GlassPill.COMPACT_NAME_MAX_DP else GlassPill.NAME_MAX_DP) * dp)
         val digitsText = t?.let { TimerBoard.format(it.secondsLeft(now)) } ?: "0:00"
         val digitsSp = digitsSizeSp(hot, t?.active == false, digitsText)
         timePaint.textSize = digitsSp * dp
@@ -130,7 +123,7 @@ class EdgePillView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val radius = (if (hot) 20f else if (compact) 14f else 16f) * dp
+        val radius = (if (hot) 20f else if (compact) GlassPill.COMPACT_RADIUS_DP else GlassPill.RADIUS_DP) * dp
         val strokeW = (if (highlighted) 1.5f else 1f) * dp
         val half = strokeW / 2f
         box.set(half, half, w - half, h - half)
@@ -146,8 +139,8 @@ class EdgePillView(context: Context) : View(context) {
         c.drawRoundRect(box, radius, radius, stroke)
 
         // 3. Timer name (left) + tabular digits (right) in theme ink
-        val padH = (if (hot) (if (compact) 16f else 22f) else (if (compact) 12f else PAD_H_DP)) * dp
-        val gap = (if (hot) (if (compact) 12f else 16f) else (if (compact) 8f else GAP_DP)) * dp
+        val padH = (if (hot) (if (compact) 16f else 22f) else (if (compact) GlassPill.COMPACT_PAD_H_DP else PAD_H_DP)) * dp
+        val gap = (if (hot) (if (compact) 12f else 16f) else (if (compact) GlassPill.COMPACT_GAP_DP else GAP_DP)) * dp
         val barReserve = (if (hot) 12f else 9f) * dp
         val contentCenterY = (h - barReserve) / 2f + 1f * dp
 
@@ -162,12 +155,12 @@ class EdgePillView(context: Context) : View(context) {
 
         val nameSp = when {
             hot -> 12f
-            compact -> 10f
+            compact -> GlassPill.COMPACT_NAME_SP
             else -> GlassPill.NAME_SP
         }
         namePaint.textSize = nameSp * dp
         namePaint.typeface = Inter.typeface(context, Inter.MEDIUM, nameSp)
-        namePaint.letterSpacing = if (compact) 0.13f else GlassPill.NAME_SPACING
+        namePaint.letterSpacing = if (compact) GlassPill.COMPACT_NAME_SPACING else GlassPill.NAME_SPACING
         val nameLeft = padH
         val nameRoom = max(0f, timeRight - timePaint.measureText(timeText) - gap - nameLeft)
         val rawTag = TimerTexts.tag(t).uppercase(Locale.getDefault())
@@ -176,45 +169,21 @@ class EdgePillView(context: Context) : View(context) {
         val nfm = namePaint.fontMetrics
         c.drawText(label, nameLeft, contentCenterY - (nfm.ascent + nfm.descent) / 2f, namePaint)
 
-        // 4. Thin centered theme progress line along the bottom edge (dimmed when paused)
-        val inset = (if (hot) 16f else 14f) * dp
-        val barH = 2.5f * dp
-        val barY = h - (if (hot) 7f else 5.5f) * dp - barH
-        val trackW = (w - 2f * inset).coerceAtLeast(1f)
-        barRect.set(inset, barY, inset + trackW, barY + barH)
-        fill.color = l.track
-        c.drawRoundRect(barRect, barH / 2f, barH / 2f, fill)
-
-        if (frac > 0f) {
-            val fillW = max(trackW * frac, barH)
-            val left = inset + (trackW - fillW) / 2f
-            barRect.set(left, barY, left + fillW, barY + barH)
-            val shader = barShader ?: LinearGradient(
-                0f, 0f, 1f, 0f, l.progressA, l.progressB, Shader.TileMode.CLAMP,
-            ).also { barShader = it }
-            barMatrix.setScale(fillW.coerceAtLeast(1f), 1f)
-            barMatrix.postTranslate(left, barY)
-            shader.setLocalMatrix(barMatrix)
-            barPaint.shader = shader
-            barPaint.alpha = if (paused) 64 else 255
-            c.drawRoundRect(barRect, barH / 2f, barH / 2f, barPaint)
-            barPaint.shader = null
-            barPaint.alpha = 255
-        }
+        pill.bar(c, w, h, l, frac, hot, paused)
     }
 
     private fun digitsSizeSp(hot: Boolean, paused: Boolean, timeText: String): Float = when {
         hot && compact -> 26f
         hot -> 32f
         paused -> if (compact) 15f else 17f
-        timeText.length > GlassPill.VALUE_LONG -> if (compact) 15f else GlassPill.VALUE_LONG_SP
-        compact -> 18f
+        timeText.length > GlassPill.VALUE_LONG -> if (compact) GlassPill.COMPACT_VALUE_LONG_SP else GlassPill.VALUE_LONG_SP
+        compact -> GlassPill.COMPACT_VALUE_SP
         else -> GlassPill.VALUE_SP
     }
 
     companion object {
         const val HEIGHT_DP = GlassPill.HEIGHT_DP
-        const val HEIGHT_COMPACT_DP = 42f
+        const val HEIGHT_COMPACT_DP = GlassPill.COMPACT_HEIGHT_DP
         const val HOT_HEIGHT_DP = 64f
         const val HOT_HEIGHT_COMPACT_DP = 56f
         const val MIN_WIDTH_DP = 148f

@@ -21,7 +21,6 @@
   "notifications.heldCount": "{held} vilande",
   "notifications.heldDetail": "Håller allt utom kritiska i listan, tyst",
   "notifications.heldDnd": "Vilande · Stör ej",
-  "notifications.hide": "Dölj",
   "notifications.hours": "för {hours} h sedan",
   "notifications.important": "Viktig · ",
   "notifications.interruptions": "Avbrott",

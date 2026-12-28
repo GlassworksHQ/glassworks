@@ -21,7 +21,6 @@
   "notifications.heldCount": "Wstrzymane: {held}",
   "notifications.heldDetail": "Wstrzymuje wszystko oprócz krytycznych na liście, bez dźwięku",
   "notifications.heldDnd": "Wstrzymane · Nie przeszkadzać",
-  "notifications.hide": "Ukryj",
   "notifications.hours": "{hours} h temu",
   "notifications.important": "Ważne · ",
   "notifications.interruptions": "Przerwania",

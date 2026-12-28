@@ -44,6 +44,7 @@ import dev.glassworks.frame.Input
 import dev.glassworks.notifications.NotificationStore.Entry
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
 import dev.glassworks.KioskPrefs
@@ -354,7 +355,6 @@ class NotificationOverlay(
     private fun renderLive() {
         renderPill()
         positionColumn()
-        column.visibility = if (listOpen || blocked || aside || previewId != null) INVISIBLE else VISIBLE
         live.update(state.live)
         renderList()
         syncVisibility()
@@ -368,6 +368,22 @@ class NotificationOverlay(
         listStale = listOpen && touching
         if (!listStale) (sheetLayer.getChildAt(1) as? LinearLayout)?.let { fillSheet(it) }
     }
+
+    /** A tap outside a live card may belong to another overlay in the same window. */
+    internal fun hitsOtherSurface(x: Float, y: Float): Boolean {
+        if (keepClear?.contains(x, y) == true) return true
+        if (!column.isShown) return false
+        val bounds = Rect()
+        fun hit(v: View): Boolean {
+            if (!v.isShown) return false
+            v.getDrawingRect(bounds)
+            offsetDescendantRectToMyCoords(v, bounds)
+            return bounds.contains(x.toInt(), y.toInt())
+        }
+        return hit(stack) || hit(pill)
+    }
+
+    internal fun compactPills() = GlassPill.compact(screenW(), screenH(), dp)
 
     private fun square() = screenW() <= px(520f) && screenH() <= px(520f)
     private fun cardMargin() = px(if (square() && inCard == null) 12f else MARGIN_DP)
@@ -388,25 +404,45 @@ class NotificationOverlay(
         var end = m
         val gap = px(8f)
         val dock = keepClear
-        if (dock != null && dock.right + gap > w - m - width && dock.left < w - m) {
-            val below = ceil(dock.bottom).toInt() + gap
+        fun fit(neededWidth: Int, neededHeight: Int): Boolean {
+            if (dock == null || dock.right + gap <= w - m - neededWidth || dock.left >= w - m) return true
             val above = dock.top.toInt() - gap
+            val below = ceil(dock.bottom).toInt() + gap
             when {
-                below <= h - px(240f) -> top = maxOf(m, below)
-                above >= px(240f) -> bottom = maxOf(m, h - above)
-                dock.left >= m + width + gap -> end = w - dock.left.toInt() + gap
-                else -> {
-                    // A board can take the whole screen. Leave the card in the list until it fits again.
-                    column.visibility = INVISIBLE
-                    blocked = true
-                    return
-                }
+                above - m >= neededHeight -> bottom = maxOf(m, h - above)
+                h - m - below >= neededHeight -> top = maxOf(m, below)
+                dock.left >= m + neededWidth + gap -> end = w - dock.left.toInt() + gap
+                else -> return false
             }
+            return true
         }
-        if (blocked) {
-            blocked = false
-            if (!aside && !listOpen && previewId == null) column.visibility = VISIBLE
+
+        // A short card only needs its actual height. Tall cards can scroll in the capped space.
+        val hasCard = front != null
+        var fitsCard = hasCard
+        val maxWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST)
+        if (hasCard && dock != null && dock.right + gap > w - m - width) {
+            stack.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(px(240f), MeasureSpec.AT_MOST))
+            // When only this card was hidden, its count pill will disappear as soon as it fits.
+            val withPill = pill.visibility == VISIBLE &&
+                (stack.visibility == VISIBLE || state.doNotDisturb || waitingCount(front?.id) > 0)
+            val extra = if (withPill) {
+                pill.measure(maxWidth, MeasureSpec.UNSPECIFIED)
+                gap + pill.measuredHeight
+            } else 0
+            fitsCard = fit(width, stack.measuredHeight + extra)
         }
+        if (fitsCard != (stack.visibility == VISIBLE)) {
+            stack.visibility = if (fitsCard) VISIBLE else GONE
+            renderPill() // Count the front card only while it doesn't fit.
+        }
+        blocked = false
+        if (stack.visibility != VISIBLE && pill.visibility == VISIBLE) {
+            pill.measure(maxWidth, MeasureSpec.UNSPECIFIED)
+            blocked = !fit(pill.measuredWidth, pill.measuredHeight)
+        }
+        column.visibility = if (blocked || aside || listOpen || previewId != null) INVISIBLE else VISIBLE
         if (lp.width == width && lp.marginEnd == end && lp.topMargin == top && lp.bottomMargin == bottom) return
         lp.width = width
         lp.marginEnd = end
@@ -420,14 +456,14 @@ class NotificationOverlay(
     /** Insets available to the live badges. Reserve the notification column before fitting the timer dock. */
     internal fun liveSpace(expanded: Boolean): Rect? {
         val margin = px(MARGIN_DP)
-        val top = px(LIVE_TOP_DP)
+        val top = px(if (compactPills()) GlassPill.COMPACT_TOP_DP else GlassPill.TOP_DP)
         if (state.page != null || stage.active || listOpen || previewId != null) return null
         val lp = column.layoutParams as LayoutParams
-        if (front != null) {
+        if (stack.visibility == VISIBLE) {
             val right = lp.width + lp.marginEnd
             return Rect(0, top, right, 0).takeIf { screenW() - right - margin * 2 >= px(LIVE_MIN_DP) }
         }
-        if (pill.visibility != VISIBLE) return Rect(0, top, 0, 0)
+        if (blocked || pill.visibility != VISIBLE) return Rect(0, top, 0, 0)
         pill.measure(MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
         val side = pill.measuredWidth + lp.marginEnd
         val need = if (expanded) px(CARD_DP) + 2 * margin else px(LIVE_MIN_DP)
@@ -496,7 +532,7 @@ class NotificationOverlay(
             stack.getChildAt(0)?.let { motion.leave(it, first == null && inCard == null) }
         }
         front = first
-        if (!listOpen) prunePictures()
+        prunePictures()
         if (kept == null) {
             stack.removeAllViews()
             dropView()
@@ -516,17 +552,21 @@ class NotificationOverlay(
         followView()
     }
 
+    // The open view and those waiting behind it have their own bar.
+    private fun waitingCount(visibleId: Long?) =
+        state.list.count { it.id != visibleId && it.id != state.page?.id && !it.queued && !it.isLive }
+
     private fun renderPill() {
         val held = state.list.count { it.held }
-        // The open view and the ones waiting behind it have their own bar: they aren't more to show.
-        val count = state.list.count { it.id != front?.id && it.id != state.page?.id && !it.queued && !it.isLive }
+        val visibleId = front?.id?.takeIf { stack.visibility == VISIBLE }
+        val count = waitingCount(visibleId)
         val text = when {
             // Held ones wait in a list a screen without touch can't open: Do not disturb's pill says only that it is on.
             state.doNotDisturb && !touch -> notificationText("notifications.dnd") to ""
             state.doNotDisturb -> notificationText("notifications.dnd") to if (held > 0) notificationText("notifications.pillHeld", "held" to held) else ""
             // Show all opens the list. Without touch nobody can, and the folded cards it counts never leave: no pill.
             !touch -> null
-            count > 0 && front != null -> notificationText("notifications.more", "count" to count) to notificationText("notifications.showAll")
+            count > 0 && visibleId != null -> notificationText("notifications.more", "count" to count) to notificationText("notifications.showAll")
             count > 0 -> notificationText("notifications.count", "count" to count) to notificationText("notifications.showAll")
             else -> null
         }
@@ -550,7 +590,7 @@ class NotificationOverlay(
         (pill.getChildAt(1) as TextView).text = text.first
         (pill.getChildAt(2) as TextView).text = text.second
         // Below the cards when there are some, at the top when there are none.
-        (pill.layoutParams as LinearLayout.LayoutParams).topMargin = if (front != null) px(8f) else 0
+        (pill.layoutParams as LinearLayout.LayoutParams).topMargin = if (visibleId != null) px(8f) else 0
     }
 
     /** Keep the body reachable even with three long translations in a short window. */
@@ -709,6 +749,7 @@ class NotificationOverlay(
             panelWidth = w
             panelHeight = h
             sheetLayer.getChildAt(1)?.layoutParams?.width = minOf(px(SHEET_DP), w - 2 * px(MARGIN_DP))
+            preview.getChildAt(1)?.layoutParams?.width = previewWidth()
             // Measuring a corner card must never reset a page's countdown or ask the engine to move it.
             if (restyle && front != null) renderStack(front)
             positionColumn()
@@ -804,9 +845,8 @@ class NotificationOverlay(
     }
 
     /**
-     * Behind a half view: the dashboard's still picture under the list's scrim, everywhere but the dialog, whose
-     * outer corners it rounds. A tap on it closes the view, as the button does; every tap inside the dialog goes
-     * through to the page.
+     * A half view leaves the dashboard capture at its original brightness. Its exposed half
+     * closes the view on a tap, while a touch inside the dialog goes through to the page.
      */
     private inner class HalfDialog(context: Context) : View(context) {
         private var pressedPage: Long? = null
@@ -838,6 +878,18 @@ class NotificationOverlay(
                 paint.color = SCRIM
                 c.drawPath(path, paint)
             }
+            // Straddle the seam on the dashboard side so the footer can't paint over it.
+            val edge = RectF(dialogRect(width, height))
+            if (side(width, height)) edge.left -= 0.5f else edge.top -= 0.5f
+            edge.right += 1f
+            edge.bottom += 1f
+            path.reset()
+            path.addRoundRect(edge, radii, Path.Direction.CW)
+            paint.color = OverlayLook.withAlpha(look.glassInk, 0.22f)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1f
+            c.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -926,7 +978,7 @@ class NotificationOverlay(
             content.addView(actions {
                 if (n.actions.size == 1) addView(smallPill(notificationText("notifications.dismiss")).apply { setOnClickListener { close() } })
                 n.actions.forEachIndexed { index, a ->
-                    addView(smallPill(a.title, white = index == n.actions.lastIndex).apply {
+                    addView(smallPill(a.title, white = index == 0).apply {
                         setOnClickListener { if (front?.id == e.id) tap(e, a.id, a.uri) }
                     })
                 }
@@ -940,12 +992,14 @@ class NotificationOverlay(
 
     internal fun closeButton(label: String, close: () -> Unit) = g.text(22f, look.glassMu, Inter.LIGHT).apply {
         text = "×"
-        gravity = Gravity.CENTER
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
         minimumWidth = px(44f)
         minimumHeight = px(44f)
         contentDescription = label
         setOnClickListener { close() }
     }
+
+    private fun previewWidth() = (screenW() - 2 * px(MARGIN_DP)).coerceIn(1, px(720f))
 
     private fun showPreview(e: Entry, bitmap: Bitmap) {
         if (front?.id != e.id || previewId != null) return
@@ -974,7 +1028,7 @@ class NotificationOverlay(
                 setOnClickListener { close() }
             }, LinearLayout.LayoutParams(-1, -2, 1f))
         }
-        preview.addView(frame, LayoutParams(minOf(screenW() - 2 * px(MARGIN_DP), px(720f)), -2, Gravity.CENTER).apply {
+        preview.addView(frame, LayoutParams(previewWidth(), -2, Gravity.CENTER).apply {
             topMargin = px(MARGIN_DP)
             bottomMargin = topMargin
         })
@@ -1019,7 +1073,9 @@ class NotificationOverlay(
 
     /** A folded card or a collapsed activity can be opened again. Don't keep its decoded camera frame in memory. */
     internal fun prunePictures() {
-        pictures.keys.removeAll { it != front?.activity && it != live.pictureActivity && it != previewId }
+        if (listOpen || pictures.isEmpty()) return
+        val previewActivity = previewId?.let { id -> state.list.firstOrNull { it.id == id }?.activity }
+        pictures.keys.removeAll { it != front?.activity && it != live.pictureActivity && it != previewActivity }
     }
 
     /** The last picture loaded from the address [e] names now, null for none yet. */
@@ -1310,8 +1366,6 @@ class NotificationOverlay(
         const val VIEW_WAIT_MS = 600L
         const val SHEET_DP = 396f
         const val MARGIN_DP = 16f
-        /** The live badges' distance from the top: a timer's from its edge, so the two are level side by side. */
-        const val LIVE_TOP_DP = 16f
         /** Less than this free beside the cards, and the live badges wait until they go. */
         const val LIVE_MIN_DP = 240f
         /** Fallback shade when there is no dashboard capture. */

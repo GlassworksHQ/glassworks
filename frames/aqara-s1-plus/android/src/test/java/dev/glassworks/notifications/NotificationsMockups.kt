@@ -156,6 +156,8 @@ class NotificationsMockups {
             o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e)))
             val first = Mockup.label(o, "Open")
             val second = Mockup.label(o, "Later")
+            check(first.currentTextColor != second.currentTextColor)
+            check((first.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor == second.currentTextColor)
             val row = first.parent as View
             row.layoutDirection = View.LAYOUT_DIRECTION_LTR
             Mockup.layout(o, 750, 1334)
@@ -310,6 +312,20 @@ class NotificationsMockups {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)) // it goes after 4 s
         }
         Mockup.save(name, root, w, h)
+        if (name.startsWith("quiet-pills")) {
+            val dock = checkNotNull(o.keepClear)
+            for (activity in live) {
+                val found = ArrayList<View>()
+                o.findViewsWithText(found, activity.notification.title, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+                val pill = found.single()
+                val at = android.graphics.Rect()
+                check(pill.isShown)
+                pill.getDrawingRect(at)
+                o.offsetDescendantRectToMyCoords(pill, at)
+                check(at.top == dock.top.toInt() && at.bottom == dock.bottom.toInt()) { "$at alongside $dock" }
+                check(at.right <= dock.left || at.left >= dock.right) { "$at overlaps $dock" }
+            }
+        }
         TimerBoard.reset()
     }
 
@@ -364,6 +380,7 @@ class NotificationsMockups {
         val three = listOf(door, parcel, washer)
         val dark = { c: Context -> Ha(c, Ha.HOME, dark = true) }
         liveShot("quiet-stack", emptyList(), cards = three, timers = Anchor.TOP, behind = dark)
+        liveShot("quiet-pills", listOf(cycle, car), timers = Anchor.TOP, behind = dark)
         liveShot("quiet-list", emptyList(), cards = three, drawer = true, behind = dark)
         liveShot("quiet-live", listOf(cycle, car), expand = "Washing machine", timers = Anchor.TOP,
             theme = "glassworks/light", cards = listOf(door)) { Ha(it, Ha.HOME) }
@@ -373,11 +390,14 @@ class NotificationsMockups {
             theme = "aurora/dark", behind = ::Photo)
         val half = view("Doorbell", "/dashboard-door/0", timeout = 90, half = true)
         viewShot("quiet-half", half, emptyList(), Ha.DOOR)
+        viewShot("quiet-half-dark", half, emptyList(), Ha.DOOR, dark = true)
     }
 
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
     fun quietGermanWithTimer() {
         assumeTrue(Mockup.dir != null)
+        liveShot("quiet-pills-square", listOf(live("Washer", progress = .62f, leftS = 1965)), w = 480, h = 480,
+            theme = "glassworks/light", timers = Anchor.TOP) { Ha(it, Ha.HOME) }
         try {
             Language.setProfile("de")
             val front = entry("Haustür ist nicht abgeschlossen", "Seit 20 Minuten.", actions = listOf("Abschließen"))
@@ -388,10 +408,12 @@ class NotificationsMockups {
         }
     }
 
-    @Test fun quietPictureOpensWithoutNavigating() {
+    @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun quietPictureOpensWithoutNavigating() {
         val hub = NotificationsHub()
         val o = Mockup.show(NotificationOverlay(Mockup.activity(), hub, images, now = { now }))
-        val state = NotificationsHub.State(cards = listOf(parcel), list = listOf(parcel))
+        val updated = parcel.copy(activity = 9001L)
+        val state = NotificationsHub.State(cards = listOf(updated), list = listOf(updated))
         o.update(state)
         val found = ArrayList<View>()
         val end = System.currentTimeMillis() + 5_000
@@ -404,9 +426,27 @@ class NotificationsMockups {
         }
         found.single().performClick()
         Mockup.layout(o)
+        found.clear()
+        o.findViewsWithText(found, "Parcel at the door", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        val frame = found.filterIsInstance<android.widget.ImageView>().single().parent as View
+        check(frame.width == 720)
+        Mockup.layout(o, 480, 480)
+        check(frame.width == 448)
+        Mockup.layout(o)
+        check(frame.width == 720)
         check(o.back())
         check(!o.back() && !o.listOpen)
         check(Mockup.label(o, "Parcel at the door").isShown)
+
+        val pictures = NotificationOverlay::class.java.getDeclaredField("pictures").apply { isAccessible = true }.get(o) as Map<*, *>
+        o.openList()
+        o.update(state.copy(cards = emptyList()))
+        Mockup.layout(o)
+        val row = Mockup.label(o, "Parcel at the door").parent.parent.parent as android.view.ViewGroup
+        check((0 until row.childCount).any { row.getChildAt(it).javaClass.simpleName == "Rounded" })
+        check(updated.activity in pictures)
+        o.closeList()
+        check(pictures.isEmpty())
     }
 
     @Test fun quietContrast() {
@@ -606,6 +646,7 @@ class NotificationsMockups {
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
         var clock = now
         val o = NotificationOverlay(root.context, NotificationsHub(), images, now = { clock })
+        o.theme = { Themes.pick(if (dark) "glassworks/dark" else "glassworks/light") }
         o.input = input
         o.capturePage = { done ->
             val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

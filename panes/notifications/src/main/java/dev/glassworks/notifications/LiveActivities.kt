@@ -52,6 +52,8 @@ import kotlin.math.roundToInt
 internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(o.context) {
     private val g get() = o.g
     private val dp = g.dp
+    private val compact get() = o.compactPills()
+    private val pillGap get() = px(if (compact) GlassPill.COMPACT_BETWEEN_DP else GlassPill.BETWEEN_DP)
     private fun px(v: Float) = o.px(v)
     private val main = Handler(Looper.getMainLooper())
 
@@ -115,7 +117,9 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     private var outside: Long? = null
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) outside = expandedActivity?.takeIf { openCard?.isShown == true }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            outside = expandedActivity?.takeIf { openCard?.isShown == true && !o.hitsOtherSurface(event.x, event.y) }
+        }
         val pressed = outside ?: return false
         if (event.actionMasked == MotionEvent.ACTION_UP && pressed == expandedActivity) collapse()
         return true
@@ -175,13 +179,15 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val card = openCard
         val space = o.liveSpace(card != null)
         if (space == null) {
+            pills.visibility = INVISIBLE
+            card?.visibility = INVISIBLE
             visibility = GONE
             main.removeCallbacks(tick)
             return
         }
         visibility = VISIBLE
         val margin = px(MARGIN_DP)
-        val gap = px(GAP_DP)
+        val gap = pillGap
         var left = space.left + margin
         var right = o.screenW() - space.right - margin
         var top = space.top
@@ -221,7 +227,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             pills.visibility = shown
             card?.visibility = shown
             main.removeCallbacks(tick)
-            if (fits) main.post(tick)
+            if (fits && clocks.isNotEmpty() && o.canTick()) main.post(tick)
         }
         if (!fits) return
         val x = (centerAt - naturalW / 2).coerceIn(left, right - naturalW)
@@ -230,7 +236,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             val width = minOf(px(NotificationOverlay.CARD_DP), right - left)
             val center = anchor?.let { child ->
                 val index = (pills as LinearLayout).indexOfChild(child)
-                val offset = (0 until index).sumOf { pills.getChildAt(it).measuredWidth + px(GlassPill.BETWEEN_DP) }
+                val offset = (0 until index).sumOf { pills.getChildAt(it).measuredWidth + pillGap }
                 x + offset + child.measuredWidth / 2
             } ?: (x + naturalW / 2)
             position(card, (center - width / 2).coerceIn(left, right - width), top + naturalH + gap, width, o.screenH() - bottom)
@@ -251,7 +257,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** The badges in one row at most [room] px wide. */
     private fun row(room: Int): View {
-        val gap = px(GlassPill.BETWEEN_DP)
+        val gap = pillGap
         val pills = badges.take(MAX_BADGES).map(::badge).toMutableList()
         val more = plus(badges.size)
         for (v in pills + more) v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
@@ -300,16 +306,20 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         gravity = Gravity.CENTER
         onPill(l.progress)
         addView(if (value == null) g.text(TITLE_ALONE_SP, weight = Inter.MEDIUM).apply { text = title; maxWidth = px(TITLE_ALONE_MAX_DP); oneLine() }
-        else g.text(14f, o.look.glassMu, Inter.MEDIUM).apply {
+        else g.text(if (compact) GlassPill.COMPACT_NAME_SP else GlassPill.NAME_SP, o.look.glassMu, Inter.MEDIUM).apply {
             text = title.uppercase(Language.locale)
-            letterSpacing = 0.04f
-            maxWidth = px(188f)
+            letterSpacing = if (compact) GlassPill.COMPACT_NAME_SPACING else GlassPill.NAME_SPACING
+            maxWidth = px(if (compact) GlassPill.COMPACT_NAME_MAX_DP else GlassPill.NAME_MAX_DP)
             oneLine()
         })
         contentDescription = listOfNotNull(title, value).joinToString(", ")
         if (value != null) {
-            val tv = valueView(value, if (value.length > GlassPill.VALUE_LONG) GlassPill.VALUE_LONG_SP else GlassPill.VALUE_SP)
-            addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(GlassPill.GAP_DP) })
+            val tv = valueView(value, when {
+                value.length > GlassPill.VALUE_LONG -> if (compact) GlassPill.COMPACT_VALUE_LONG_SP else GlassPill.VALUE_LONG_SP
+                compact -> GlassPill.COMPACT_VALUE_SP
+                else -> GlassPill.VALUE_SP
+            })
+            addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(if (compact) GlassPill.COMPACT_GAP_DP else GlassPill.GAP_DP) })
             if (l.clock != null) clocks += this to {
                 step(tv, valueText(e)).also { contentDescription = "$title, ${tv.text}" }
             }
@@ -337,10 +347,10 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** Makes this a timer's pill, with [progress] along its bottom when there is some: the words are centred above it. */
     private fun View.onPill(progress: Float?) {
-        minimumHeight = px(if (o.screenW() <= px(520f)) 46f else 50f)
-        background = Pill(dp, o.look, progress)
-        val side = px(GlassPill.PAD_H_DP)
-        if (progress == null) setPadding(side, 0, side, 0) else setPadding(side, px(2f), side, px(GlassPill.BAR_RESERVE_DP))
+        minimumHeight = px(if (compact) GlassPill.COMPACT_HEIGHT_DP else GlassPill.HEIGHT_DP)
+        background = Pill(dp, o.look, progress, compact)
+        val side = px(if (compact) GlassPill.COMPACT_PAD_H_DP else GlassPill.PAD_H_DP)
+        setPadding(side, 0, side, if (progress != null) px(GlassPill.BAR_RESERVE_DP) else 0)
     }
 
     // ------------------------------------------------------------------ the card
@@ -358,13 +368,6 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             addView(House(context, o.look.glassMu), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(7f) })
             val label = notificationText("notifications.live") + " · " + NotificationsDefinition.ago(o.now() - e.postedAt)
             addView(g.text(14f, o.look.glassMu, Inter.MEDIUM).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(g.text(14f, o.look.glassMu, Inter.MEDIUM).apply {
-                text = notificationText("notifications.hide")
-                minimumHeight = px(44f)
-                minimumWidth = px(44f)
-                gravity = Gravity.CENTER
-                setOnClickListener { current(e)?.let { o.hub.dismiss(it.id) } }
-            })
             addView(o.closeButton(notificationText("notifications.collapse"), ::collapse))
         })
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -469,7 +472,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     /** Starts or stops the clocks' steps, as something to step is on screen, the screen is on and the window is shown, or not. */
     fun scheduleTick() {
         main.removeCallbacks(tick)
-        if (clocks.isNotEmpty() && o.canTick() && getChildAt(0)?.visibility == VISIBLE) main.postDelayed(tick, TICK_MS)
+        if (clocks.isNotEmpty() && o.canTick() && visibility == VISIBLE && getChildAt(0)?.visibility == VISIBLE) main.postDelayed(tick, TICK_MS)
     }
 
     /** Whether [value] is wider or narrower than what [tv] says: then it waits while a finger is on the row, like the row's new place. */
@@ -499,8 +502,8 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     // ------------------------------------------------------------------ pieces
 
     /** Opaque glass with a single physical pixel around it, like the card. */
-    private class Pill(dp: Float, private val look: OverlayLook, private val progress: Float?) : Drawable() {
-        private val radius = 16f * dp
+    private class Pill(dp: Float, private val look: OverlayLook, private val progress: Float?, compact: Boolean) : Drawable() {
+        private val radius = (if (compact) GlassPill.COMPACT_RADIUS_DP else GlassPill.RADIUS_DP) * dp
         private val box = RectF()
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.glass }
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -508,8 +511,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             color = OverlayLook.withAlpha(look.glassInk, 0.22f)
             strokeWidth = 1f
         }
-        private val inset = 12f * dp
-        private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = 2.5f * dp }
+        private val pill = GlassPill(dp)
 
         override fun draw(c: Canvas) {
             val w = bounds.width().toFloat()
@@ -517,13 +519,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             box.set(0.5f, 0.5f, w - 0.5f, h - 0.5f)
             c.drawRoundRect(box, radius, radius, fill)
             c.drawRoundRect(box, radius, radius, stroke)
-            if (progress != null) {
-                val y = h - inset / 2
-                bar.color = look.track
-                c.drawLine(inset, y, w - inset, y, bar)
-                bar.color = look.glassProgressA
-                if (progress > 0) c.drawLine(inset, y, inset + (w - 2 * inset) * progress, y, bar)
-            }
+            if (progress != null) pill.bar(c, w, h, look, progress)
         }
 
         override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, radius)
@@ -557,10 +553,12 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
+        private var multiple = false
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY }
-            if (e.actionMasked != MotionEvent.ACTION_MOVE) return false
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY; multiple = false }
+            if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) multiple = true
+            if (multiple || e.actionMasked != MotionEvent.ACTION_MOVE) return false
             val dx = abs(e.rawX - downX)
             val up = downY - e.rawY
             val swiped = (dx > slop && dx > abs(up)) || (up > slop && scroller?.canScrollVertically(1) != true)
@@ -582,6 +580,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         private var downX = 0f
         private var downY = 0f
         private var press = Press.OVER
+        private var followsFinger = false
         private val hold = Runnable { if (view.performLongClick()) press = Press.OVER }
 
         /** The gesture that began at ([x], [y]) on something inside [view] turned out to be a swipe. */
@@ -589,6 +588,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             downX = x
             downY = y
             press = Press.DRAG
+            followsFinger = o.motion.beginDrag(view)
         }
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -599,12 +599,22 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                     downX = e.rawX
                     downY = e.rawY
                     press = Press.DOWN
+                    followsFinger = o.motion.beginDrag(view)
                     main.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    main.removeCallbacks(hold)
+                    if (press == Press.DRAG) o.motion.settle(v)
+                    press = Press.OVER
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (press == Press.DOWN && maxOf(abs(dx), abs(dy)) > slop) {
                         main.removeCallbacks(hold)
                         press = if (abs(dx) > slop || dy < 0) Press.DRAG else Press.OVER
+                    }
+                    if (press == Press.DRAG && followsFinger) {
+                        v.translationX = dx
+                        v.translationY = minOf(0f, dy)
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -613,6 +623,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                     val far = abs(dx) > SWIPE_DP * dp || (-dy > abs(dx) && -dy > minOf(SWIPE_DP * dp, downY / 2))
                     when {
                         press == Press.DRAG && up && far -> onSwipe()
+                        press == Press.DRAG -> o.motion.settle(v)
                         press == Press.DOWN && up -> v.performClick()
                     }
                     press = Press.OVER
@@ -626,7 +637,6 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         /** How many badges the row shows before its "+N" pill. */
         const val MAX_BADGES = 3
         const val MARGIN_DP = 16f
-        const val GAP_DP = 8f
         /** A badge that has no value: its title, larger. */
         const val TITLE_ALONE_SP = 15f
         const val TITLE_ALONE_MAX_DP = 180f

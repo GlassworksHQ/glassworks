@@ -21,7 +21,6 @@
   "notifications.heldCount": "{held} en espera",
   "notifications.heldDetail": "Guarda en silencio todas las notificaciones en la lista, salvo las críticas",
   "notifications.heldDnd": "En espera · No molestar",
-  "notifications.hide": "Ocultar",
   "notifications.hours": "hace {hours} h",
   "notifications.important": "Importante · ",
   "notifications.interruptions": "Interrupciones",
