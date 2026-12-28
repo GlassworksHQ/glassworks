@@ -15,7 +15,7 @@
   "settings.appearance.invalid": "Gib eine Farbe wie #38bdf8 ein.",
   "settings.appearance.light": "Eigene Farben, hell",
   "settings.appearance.lightName": "{name}, hell",
-  "settings.appearance.note": "Gilt für Sprachausgabe, Timer, Benachrichtigungen und Einrichtung. Dein Dashboard behält sein eigenes Design.",
+  "settings.appearance.note": "Farben für alles, was über deinem Dashboard erscheint, wie Timer und Benachrichtigungen. Das Dashboard behält sein eigenes Design.",
   "settings.appearance.orb": "Kugel",
   "settings.appearance.orbHint": "Bei Sprachinteraktionen und abgelaufenen Timern erscheint eine Glaskugel über dem abgedunkelten Dashboard. Ringe zeigen laufende Timer an.",
   "settings.appearance.second": "Zweite Akzentfarbe",

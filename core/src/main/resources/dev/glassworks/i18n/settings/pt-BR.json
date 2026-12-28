@@ -15,7 +15,7 @@
   "settings.appearance.invalid": "Use uma cor como #38bdf8.",
   "settings.appearance.light": "Tema personalizado, claro",
   "settings.appearance.lightName": "{name}, claro",
-  "settings.appearance.note": "Vale para voz, temporizadores, notificações e configuração. Seu dashboard mantém o próprio tema.",
+  "settings.appearance.note": "Cores para o que aparece sobre o seu dashboard, como temporizadores e notificações. O dashboard mantém o próprio tema.",
   "settings.appearance.orb": "Esfera",
   "settings.appearance.orbHint": "Uma esfera de vidro aparece sobre o dashboard escurecido durante interações por voz e quando os temporizadores terminam. Anéis indicam os temporizadores em andamento.",
   "settings.appearance.second": "Segunda cor de destaque",

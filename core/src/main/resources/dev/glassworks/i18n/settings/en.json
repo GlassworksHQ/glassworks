@@ -15,7 +15,7 @@
   "settings.appearance.invalid": "Use a color like #38bdf8.",
   "settings.appearance.light": "Custom theme, light",
   "settings.appearance.lightName": "{name}, light",
-  "settings.appearance.note": "Applies to voice, timers, notifications, and setup. Your dashboard keeps its own theme.",
+  "settings.appearance.note": "Colors for what appears over your dashboard, like timers and notifications. The dashboard keeps its own theme.",
   "settings.appearance.orb": "Orb",
   "settings.appearance.orbHint": "A glass orb over a dimmed dashboard for voice runs and finished timers, with circular rings for running timers.",
   "settings.appearance.second": "Second accent",

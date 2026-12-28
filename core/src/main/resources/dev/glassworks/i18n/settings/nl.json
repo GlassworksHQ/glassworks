@@ -15,7 +15,7 @@
   "settings.appearance.invalid": "Gebruik een kleur zoals #38bdf8.",
   "settings.appearance.light": "Aangepast thema, licht",
   "settings.appearance.lightName": "{name}, licht",
-  "settings.appearance.note": "Geldt voor spraak, timers, meldingen en installatie. Je dashboard houdt zijn eigen thema.",
+  "settings.appearance.note": "Kleuren voor wat over je dashboard verschijnt, zoals timers en meldingen. Het dashboard houdt zijn eigen thema.",
   "settings.appearance.orb": "Bol",
   "settings.appearance.orbHint": "Een glazen bol boven een gedimd dashboard voor spraak en afgelopen timers, met ronde ringen voor lopende timers.",
   "settings.appearance.second": "Tweede accent",

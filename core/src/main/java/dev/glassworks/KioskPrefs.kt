@@ -652,8 +652,10 @@ class KioskPrefs(
     /** [haColors] as a theme to pick, or null while the dashboard hasn't shown its colors. */
     val haTheme: dev.glassworks.theme.Themes.Theme? get() = haColors?.let(dev.glassworks.theme.Themes::ha)
 
-    /** Home Assistant's theme for overlays: its dashboard's colors once known, or neutral gray in HA's dark mode until then. */
-    val overlayHaTheme: dev.glassworks.theme.Themes.Theme get() = haTheme ?: dev.glassworks.theme.Themes.haNeutral(haDark != false)
+    /** Home Assistant's theme for overlays: its harmonized dashboard colors once known, or neutral gray in HA's dark mode until then. */
+    val overlayHaTheme: dev.glassworks.theme.Themes.Theme
+        get() = haColors?.let { dev.glassworks.theme.Themes.ha(dev.glassworks.ui.LampLight.harmonizeOverlay(it)) }
+            ?: dev.glassworks.theme.Themes.haNeutral(haDark != false)
 
     /**
      * Whether Home Assistant's frontend is in dark mode, as the dashboard last said (`hass.themes.darkMode`, read by the

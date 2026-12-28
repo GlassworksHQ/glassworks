@@ -600,7 +600,7 @@ class CoreSettings(
     ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
-     * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Glassworks, dark is the default.
+     * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Home Assistant is the default when nothing is saved.
      */
     private fun theme() = SettingsItem.Choice(
         THEME_TITLE,
@@ -648,11 +648,15 @@ class CoreSettings(
 
     /**
      * The picked theme turns light or dark with Home Assistant (#691): the variant follows the dashboard's dark mode, as
-     * the kiosk extension reads it. The picker then rings the variant shown now.
+     * the kiosk extension reads it. The picker then rings the variant shown now. Hidden while Home Assistant itself is picked.
      */
-    private fun followHaDark() = switch(FOLLOW_HA_DARK, "", { prefs.followHaDark }) {
-        prefs.followHaDark = it
+    private fun followHaDark() = SettingsItem.Switch(
+        FOLLOW_HA_DARK, "", { prefs.followHaDark },
+        shown = { prefs.overlayPick.theme.id != Themes.HA },
+    ) { v, done ->
+        prefs.followHaDark = v
         live.theme()
+        done(null)
     }
 
     private fun themeName(theme: Themes.Theme) =

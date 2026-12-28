@@ -15,7 +15,7 @@
   "settings.appearance.invalid": "Usa un color como #38bdf8.",
   "settings.appearance.light": "Tema personalizado, claro",
   "settings.appearance.lightName": "{name}, claro",
-  "settings.appearance.note": "Se aplica a la voz, los temporizadores, las notificaciones y la configuración. Tu panel de control conserva su propio tema.",
+  "settings.appearance.note": "Colores para lo que aparece sobre tu panel de control, como los temporizadores y las notificaciones. El panel de control conserva su propio tema.",
   "settings.appearance.orb": "Esfera",
   "settings.appearance.orbHint": "Al usar la voz o cuando termina un temporizador, aparece una esfera de cristal sobre el panel de control atenuado. Los temporizadores en curso se muestran como anillos.",
   "settings.appearance.second": "Segundo color de acento",

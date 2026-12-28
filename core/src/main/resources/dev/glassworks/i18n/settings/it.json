@@ -15,7 +15,7 @@
   "settings.appearance.invalid": "Usa un colore come #38bdf8.",
   "settings.appearance.light": "Tema personalizzato, chiaro",
   "settings.appearance.lightName": "{name}, tema chiaro",
-  "settings.appearance.note": "Si applica alla voce, ai timer, alle notifiche e alla configurazione. La plancia mantiene il proprio tema.",
+  "settings.appearance.note": "Colori per ciò che appare sopra la tua plancia, come timer e notifiche. La plancia mantiene il proprio tema.",
   "settings.appearance.orb": "Sfera",
   "settings.appearance.orbHint": "Una sfera di vetro appare sulla plancia oscurata durante le interazioni vocali e allo scadere dei timer. Gli anelli indicano i timer attivi.",
   "settings.appearance.second": "Secondo colore in risalto",

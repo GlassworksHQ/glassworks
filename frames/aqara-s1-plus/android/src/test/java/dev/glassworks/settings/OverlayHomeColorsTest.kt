@@ -18,6 +18,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
+import dev.glassworks.manage.ManageApi
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.SettingsBackup
 import dev.glassworks.manage.text
@@ -249,16 +250,17 @@ class OverlayHomeColorsTest {
         assertEquals(Themes.HA_NEUTRAL_DARK, fieldPalette(video, VideoOverlay::class.java))
         assertEquals(Themes.HA_NEUTRAL_DARK, fieldPalette(halo, AudioHalo::class.java))
 
-        // Live arrival of a light HA dashboard theme: every showing overlay flips to light.
+        // Live arrival of a light HA dashboard theme: every showing overlay flips to light (harmonized).
+        val harmonizedWarm = LampLight.harmonizeOverlay(warm)
         prefs.haColors = warm
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(warm, notificationPalette(notifications))
-        assertEquals(warm, voicePalette(voice))
-        assertEquals(warm, firstPillPalette(timers))
-        assertEquals(OverlayLook(warm).glass, firstCardColor(note))
-        assertEquals(OverlayLook(warm).glass, firstCardColor(hint))
-        assertEquals(warm, fieldPalette(video, VideoOverlay::class.java))
-        assertEquals(warm, fieldPalette(halo, AudioHalo::class.java))
+        assertEquals(harmonizedWarm, notificationPalette(notifications))
+        assertEquals(harmonizedWarm, voicePalette(voice))
+        assertEquals(harmonizedWarm, firstPillPalette(timers))
+        assertEquals(OverlayLook(harmonizedWarm).glass, firstCardColor(note))
+        assertEquals(OverlayLook(harmonizedWarm).glass, firstCardColor(hint))
+        assertEquals(harmonizedWarm, fieldPalette(video, VideoOverlay::class.java))
+        assertEquals(harmonizedWarm, fieldPalette(halo, AudioHalo::class.java))
 
         // Live switch to a dark colorful HA dashboard theme: every showing overlay flips to dark amber.
         prefs.haColors = lake
@@ -326,6 +328,147 @@ class OverlayHomeColorsTest {
         for (path in listOf("/", "/dashboard", "/screen", "/sound")) {
             assertEquals("Manage $path must be identical with nothing saved", manageHtml(path, Themes.GLASSWORKS), manageHtml(path, prefs.ownTheme))
         }
+    }
+
+    @Test fun plainHaHarmonizesWithoutMudWhileKeepingStorageOwnThemeCloseHuesAndCustomUnchanged() {
+        fun sat(c: Int): Float = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }[1]
+
+        // Plain HA dark & light (#03a9f4 + #ff9800): overlays get non-muddy second light, 50% mix stays saturated,
+        // light ground passes 3:1 contrast, stored haColors & haTheme & ownTheme stay untouched, and Appearance lamp matches.
+        for (raw in listOf(haDark, haLight)) {
+            sp.edit().clear().commit()
+            prefs.haColors = raw
+            assertEquals("haColors stored verbatim", raw, prefs.haColors)
+            assertEquals("haTheme keeps raw colors", raw, prefs.haTheme!!.dark)
+            assertEquals("ownTheme stays Glassworks when nothing saved", Themes.GLASSWORKS, prefs.ownTheme)
+
+            val p = prefs.overlayPick.palette
+            assertEquals(raw.a, p.a)
+            assertNotEquals("orange replaced for hue gap > 70", raw.b, p.b)
+            val mid = Themes.mix(p.a, p.b, 0.5f)
+            assertTrue("50% mix has no gray mud (sat=${sat(mid)})", sat(mid) >= 0.7f)
+
+            val look = OverlayLook(p)
+            val glowMid = Themes.mix(look.glowA, look.glowB, 0.5f)
+            assertTrue("glow 50% mix stays saturated (sat=${sat(glowMid)})", sat(glowMid) >= 0.7f)
+            if (!p.darkGround) {
+                assertTrue("second light passes 3:1 on light ground", Themes.contrast(p.b, p.ground) >= 3.0)
+                assertTrue("glowB passes 3:1 on light ground", Themes.contrast(look.glowB, p.ground) >= 3.0)
+            }
+
+            // Appearance lamp shows the exact same two colors the overlays use (both swatch for Manage and LampLight.forOverlay for panel).
+            val section = CoreSettings(
+                prefs, "1.0.0", status = { "" }, deviceSettings = null,
+                licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
+            ).sections().getValue(SettingsPlace.APPEARANCE)
+            val picker = SettingsChange.find(section, "${CoreSettings.THEME_TITLE}/${CoreSettings.THEME_TITLE}") as SettingsItem.Choice
+            val sw = picker.swatch!!(Themes.HA_PICK)
+            assertEquals("Appearance swatch a matches overlay a", p.a, sw.a)
+            assertEquals("Appearance swatch b matches overlay b", p.b, sw.b)
+            val lamp = LampLight.forOverlay(Themes.Palette(sw.a, sw.b, Themes.GLASSWORKS.dark.ground))
+            assertEquals("Appearance lamp a matches overlay a", p.a, lamp.a)
+            assertEquals("Appearance lamp b matches overlay b", p.b, lamp.b)
+
+            // Explicit HA pick still leaves ownTheme on raw haTheme.
+            prefs.overlayTheme = Themes.HA_PICK
+            assertEquals("ownTheme keeps raw haTheme on explicit HA pick", raw, prefs.ownTheme.dark)
+        }
+
+        // Equal hues (Lake) and close hues (teal/green) stay completely unchanged.
+        sp.edit().clear().commit()
+        prefs.haColors = lake
+        assertEquals(lake, prefs.overlayPick.palette)
+
+        val tealGreen = Themes.Palette(0xff14b8a6.toInt(), 0xff22c55e.toInt(), 0xff081412.toInt())
+        prefs.haColors = tealGreen
+        assertEquals(tealGreen, prefs.overlayPick.palette)
+
+        // Gray home unchanged in palette.
+        prefs.haColors = grayHome
+        assertEquals(grayHome, prefs.overlayPick.palette)
+
+        // Non-HA custom theme with opposite hues is NOT harmonized.
+        val customOpposite = Themes.custom(haDark, haLight)
+        prefs.customTheme = customOpposite
+        prefs.overlayTheme = "custom/dark"
+        assertEquals(haDark, prefs.overlayPick.palette)
+    }
+
+    @Test fun appearanceHidesVariantAndFollowRowsWhileHomeAssistantIsPickedWithoutLosingSavedStateOrBackupAndAllPanels() {
+        prefs.haColors = haDark
+        prefs.followHaDark = true
+        assertFalse(sp.contains("overlay_theme"))
+
+        // 1. On the panel: both rows hidden, excluded from focusables and visible views; saved followHaDark untouched.
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        val radio = radioDefinition(app, FixedReadout(null, running = false))
+        fun model() = MenuFixture.model(app, radio, panes = listOf(radio))
+        o.reload = ::model
+        o.theme = { prefs.ownTheme }
+        o.show(model())
+        o.previewSection(CoreSettings.APPEARANCE)
+        Mockup.idle()
+        Mockup.layout(o)
+
+        fun allViews(v: View): List<View> =
+            listOf(v) + ((v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::allViews) }.orEmpty())
+        fun visibleText(text: String) = allViews(o).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == text }
+        fun focusableViews(): List<View> = ArrayList<View>().also { o.addFocusables(it, View.FOCUS_DOWN) }
+
+        assertFalse("Light or dark hidden on panel", visibleText("Light or dark"))
+        assertFalse("Follow HA dark mode hidden on panel", visibleText(CoreSettings.FOLLOW_HA_DARK))
+        val hiddenSwitch = allViews(o).first { v -> v is ViewGroup && allViews(v).filterIsInstance<TextView>().any { it.text.toString() == CoreSettings.FOLLOW_HA_DARK } && v.visibility == View.GONE }
+        val hiddenVariant = allViews(o).first { v -> v is ViewGroup && allViews(v).filterIsInstance<TextView>().any { it.text.toString() == "Light or dark" } && v.visibility == View.GONE }
+        val focusables = focusableViews()
+        assertFalse("focus cannot land inside hidden Follow row", allViews(hiddenSwitch).any { it in focusables })
+        assertFalse("focus cannot land inside hidden Light or dark row", allViews(hiddenVariant).any { it in focusables })
+        assertTrue("followHaDark stays true while hidden", prefs.followHaDark)
+        assertFalse("hiding never writes overlay_theme", sp.contains("overlay_theme"))
+
+        // Picking Dusk brings both rows back immediately, with followHaDark still On.
+        val duskLamp = allViews(o).first { it.isShown && it.accessibilityClassName == android.widget.RadioButton::class.java.name && it.contentDescription?.toString() == "Dusk" }
+        duskLamp.performClick()
+        Mockup.idle()
+        Mockup.layout(o)
+        assertEquals("dusk/dark", prefs.overlayTheme)
+        assertTrue("Light or dark appears for Dusk", visibleText("Light or dark"))
+        assertTrue("Follow HA dark mode appears for Dusk", visibleText(CoreSettings.FOLLOW_HA_DARK))
+        assertTrue("followHaDark stayed true", prefs.followHaDark)
+
+        // Picking Home Assistant again hides both rows again, still leaving followHaDark intact.
+        val haLamp = allViews(o).first { it.isShown && it.accessibilityClassName == android.widget.RadioButton::class.java.name && it.contentDescription?.toString()?.startsWith("Home Assistant") == true }
+        haLamp.performClick()
+        Mockup.idle()
+        Mockup.layout(o)
+        assertEquals(Themes.HA_PICK, prefs.overlayTheme)
+        assertFalse("Light or dark hidden again for HA", visibleText("Light or dark"))
+        assertFalse("Follow HA dark mode hidden again for HA", visibleText(CoreSettings.FOLLOW_HA_DARK))
+        assertTrue("followHaDark still true", prefs.followHaDark)
+
+        // 2. Manage Appearance, All panels API, and Backup: hidden on Appearance page, still carried in All panels & backup!
+        val section = CoreSettings(
+            prefs, "1.0.0", status = { "" }, deviceSettings = null,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
+        ).sections().getValue(SettingsPlace.APPEARANCE)
+        val f = ManageFixture()
+        f.statusFn = { f.status.copy(sections = listOf(section), theme = prefs.ownTheme) }
+        val b = f.Browser().also { it.signInWithHa() }
+        val manageHa = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertFalse("Manage omits Light or dark for HA", manageHa.contains("Light or dark"))
+        assertFalse("Manage omits Follow HA dark mode for HA", manageHa.contains(CoreSettings.FOLLOW_HA_DARK))
+
+        // Backup still carries follow_ha_dark = "on".
+        val backup = SettingsBackup.of(f.statusFn!!(), 1_700_000_000_000L)
+        val followBackup = backup.entries.single { it.section == CoreSettings.APPEARANCE && it.key == "${CoreSettings.THEME_TITLE}/${CoreSettings.FOLLOW_HA_DARK}" }
+        assertEquals("on", followBackup.value)
+
+        // All panels settings API still carries follow_ha_dark = "on" and accepts changes while HA is picked.
+        val apiJson = ManageApi.settings(f.statusFn!!(), sectionFilter = CoreSettings.APPEARANCE)
+        val apiItems = apiJson.getJSONArray("sections").getJSONObject(0).getJSONArray("items")
+        val followApi = (0 until apiItems.length()).map { apiItems.getJSONObject(it) }
+            .single { it.getString("key") == "${CoreSettings.THEME_TITLE}/${CoreSettings.FOLLOW_HA_DARK}" }
+        assertEquals("on", followApi.getString("value"))
+        assertTrue(followApi.getBoolean("writable"))
     }
 
     private fun notificationPalette(v: NotificationOverlay): Themes.Palette =

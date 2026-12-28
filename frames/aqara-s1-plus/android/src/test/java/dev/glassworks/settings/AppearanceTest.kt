@@ -276,8 +276,13 @@ class AppearanceTest {
         prefs.haColors = haDarkColors
         prefs.overlayTheme = Themes.HA_PICK
         o.refresh()
-        assertFalse("its theme is light or dark by itself", word(o, "Light").isEnabled)
+        assertTrue("Light or dark row is hidden while Home Assistant is picked", choices(o).filterIsInstance<android.widget.TextView>().none { it.text.toString() == "Light" })
+        assertTrue("Follow HA dark mode row is hidden while Home Assistant is picked", views(o).filterIsInstance<android.widget.TextView>().none { it.isShown && it.text.toString() == CoreSettings.FOLLOW_HA_DARK })
         assertTrue(checked(lamp(o, "Home Assistant")))
+        // Picking another theme brings both rows back at once.
+        tap(o, lamp(o, "Dusk"))
+        assertTrue(word(o, "Light").isShown)
+        assertTrue(views(o).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == CoreSettings.FOLLOW_HA_DARK })
     }
 
     @Test fun theAssistLookIsPickedOnItsRow() {
@@ -444,10 +449,15 @@ class AppearanceTest {
     }
 
     @Test fun theSwitchIsUnderTheLampsOnManageToo() {
-        val s = section()
         val f = ManageFixture()
-        f.statusFn = { f.status.copy(sections = listOf(s)) }
+        f.statusFn = { f.status.copy(sections = listOf(section())) }
         val b = f.Browser().also { it.signInWithHa() }
+        // Hidden while Home Assistant is picked.
+        val haPage = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertFalse(haPage.contains(CoreSettings.FOLLOW_HA_DARK))
+        assertFalse(haPage.contains("Light or dark"))
+        // Visible under the lamps once another theme is picked.
+        prefs.overlayTheme = "dusk/dark"
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains(CoreSettings.FOLLOW_HA_DARK))
         assertTrue("under the lamps", page.indexOf(CoreSettings.FOLLOW_HA_DARK) > page.indexOf("""<button class="th"""))
@@ -488,35 +498,44 @@ class AppearanceTest {
 
     @Test fun pickedTheOverlaysTakeHomeAssistantsColorsAndFollowThem() {
         prefs.haColors = haDarkColors
+        val harmonizedDark = dev.glassworks.ui.LampLight.harmonizeOverlay(haDarkColors)
         var why: String? = "not called"
         SettingsChange.change(picker(section()), Themes.HA_PICK) { why = it }
         assertEquals(null, why)
         assertEquals(Themes.HA_PICK, prefs.overlayTheme)
-        assertEquals(haDarkColors, prefs.overlayPick.palette)
+        assertEquals(harmonizedDark, prefs.overlayPick.palette)
+        assertEquals("stored haColors stays raw", haDarkColors, prefs.haColors)
         assertTrue(prefs.overlayPick.dark)
         assertEquals("Home Assistant", SettingsChange.shown(picker(section())))
         // The dashboard turns light: so do the overlays, without the switch.
         val light = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        val harmonizedLight = dev.glassworks.ui.LampLight.harmonizeOverlay(light)
         prefs.haColors = light
-        assertEquals(light, prefs.overlayPick.palette)
+        assertEquals(harmonizedLight, prefs.overlayPick.palette)
         assertFalse(prefs.overlayPick.dark)
         // The switch changes nothing for HA's own theme.
         prefs.followHaDark = true; prefs.haDark = true
-        assertEquals(light, prefs.overlayPick.palette)
+        assertEquals(harmonizedLight, prefs.overlayPick.palette)
         assertEquals(Themes.HA_PICK, picker(section()).value())
     }
 
-    @Test fun onManageLightOrDarkIsHomeAssistantsForItsOwnTheme() {
+    @Test fun onManageLightOrDarkAndFollowAreHiddenForHomeAssistantsOwnTheme() {
         prefs.haColors = haDarkColors
         prefs.overlayTheme = Themes.HA_PICK
-        val s = section()
         val f = ManageFixture()
-        f.statusFn = { f.status.copy(sections = listOf(s)) }
+        f.statusFn = { f.status.copy(sections = listOf(section())) }
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains("""value="${Themes.HA_PICK}" aria-pressed="true""""))
-        assertEquals("both are grayed out", 2, Regex("""aria-pressed="(true|false)" disabled>""").findAll(page).count())
+        assertFalse("Light or dark hidden for HA", page.contains("Light or dark"))
+        assertFalse("Follow HA dark mode hidden for HA", page.contains(CoreSettings.FOLLOW_HA_DARK))
         assertTrue(page.contains("Home Assistant, light or dark as Home Assistant is"))
+        // Picking Dusk via POST brings both rows back on the redirected page.
+        val r = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to "dusk/dark"))
+        assertEquals(303, r.status)
+        val after = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertTrue("Light or dark shown for Dusk", after.contains("Light or dark"))
+        assertTrue("Follow HA dark mode shown for Dusk", after.contains(CoreSettings.FOLLOW_HA_DARK))
     }
 }
 

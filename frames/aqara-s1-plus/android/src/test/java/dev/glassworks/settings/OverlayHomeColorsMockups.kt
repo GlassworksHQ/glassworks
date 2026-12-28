@@ -7,7 +7,6 @@ package dev.glassworks.settings
 import android.app.Application
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -25,7 +24,6 @@ import dev.glassworks.radio.radioDefinition
 import dev.glassworks.relays.OfflineClock
 import dev.glassworks.relays.OfflineRelayScreen
 import dev.glassworks.relays.OfflineStatus
-import dev.glassworks.setup.ShardsInSetup
 import dev.glassworks.setup.ShardsNote
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.theme.Themes
@@ -46,8 +44,9 @@ import java.io.File
 
 /**
  * Before/after mockups for Overlays part A (home colors by default over a dashboard, Glassworks kept on own screens):
- * dark, light, colorful, and gray homes at 1440x720, 480x480, and 800x1280 upright, plus German, plus own screens
- * (offline, settings, Manage) before and after with nothing saved.
+ * plain HA dark & light, colorful, and gray homes at 1440x720, 480x480, and 800x1280 upright, separate shards note,
+ * Appearance on the panel (1440x720 and 480x480) and Manage with Home Assistant picked vs Dusk picked, German, and
+ * own screens (offline, settings, Manage) before and after with nothing saved.
  *
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*OverlayHomeColorsMockups*' -Ps1MockupDir=<dir>
  */
@@ -105,8 +104,8 @@ class OverlayHomeColorsMockups {
         }
     }
 
-    /** Renders a timer pill + ShardsNote + CornerHint over [dash] with either the old default (before) or nothing saved (after). */
-    private fun renderDashboardScene(name: String, dash: Themes.Palette, before: Boolean, w: Int, h: Int, cols: Int, lang: String = "en") {
+    /** Renders running timers cleanly over [dash] (no shards note stacked on top). */
+    private fun renderTimersScene(name: String, dash: Themes.Palette, before: Boolean, w: Int, h: Int, cols: Int, lang: String = "en") {
         Language.setProfile(lang)
         sp.edit().clear().commit()
         val prefs = KioskPrefs(app)
@@ -120,15 +119,33 @@ class OverlayHomeColorsMockups {
         val timers = TimerOverlay(a)
         root.addView(timers, timers.layoutParams())
 
-        val note = ShardsNote(a)
-        root.addView(note, FrameLayout.LayoutParams(-1, -1))
-
         a.setContentView(root, FrameLayout.LayoutParams(-1, -1))
         TimerBoard.update(listOf(
             TimerBoard.Entry("p", if (lang == "de") "Nudeln" else "Pasta", 600, 491, true),
             TimerBoard.Entry("e", if (lang == "de") "Eier" else "Eggs", 420, 220, true),
         ))
         timers.refresh()
+        Mockup.idle()
+        Mockup.save(name, root, w, h)
+        TimerBoard.reset()
+        Language.reset()
+    }
+
+    /** Renders ShardsNote by itself over [dash] so neither overlay obscures the other. */
+    private fun renderShardsNoteScene(name: String, dash: Themes.Palette, w: Int, h: Int, cols: Int, lang: String = "en") {
+        Language.setProfile(lang)
+        sp.edit().clear().commit()
+        val prefs = KioskPrefs(app)
+        prefs.haColors = dash
+
+        val a = Mockup.activity()
+        val root = FrameLayout(a)
+        root.addView(dashboard(a, dash, cols), FrameLayout.LayoutParams(-1, -1))
+
+        val note = ShardsNote(a)
+        root.addView(note, FrameLayout.LayoutParams(-1, -1))
+
+        a.setContentView(root, FrameLayout.LayoutParams(-1, -1))
         note.show(ShardsNote.Says(
             if (lang == "de") "Intercom ist bereit" else "Intercom is ready",
             if (lang == "de") "Startet nach dem nächsten Neustart." else "Starts the next time the app restarts.",
@@ -136,17 +153,24 @@ class OverlayHomeColorsMockups {
         ))
         Mockup.idle()
         Mockup.save(name, root, w, h)
-        TimerBoard.reset()
         Language.reset()
     }
 
-    /** Renders Appearance on the panel and writes Manage Appearance HTML, before (Glassworks) vs after (Home Assistant). */
-    private fun renderAppearance(name: String, dash: Themes.Palette, before: Boolean, w: Int = Mockup.W, h: Int = Mockup.H, lang: String = "en") {
+    /** Renders Appearance on the panel and optionally writes Manage Appearance HTML. */
+    private fun renderAppearance(
+        name: String,
+        dash: Themes.Palette,
+        pick: String? = null,
+        w: Int = Mockup.W,
+        h: Int = Mockup.H,
+        lang: String = "en",
+        writeManage: Boolean = true,
+    ) {
         Language.setProfile(lang)
         sp.edit().clear().commit()
         val prefs = KioskPrefs(app)
         prefs.haColors = dash
-        if (before) prefs.overlayTheme = "glassworks/dark"
+        if (pick != null) prefs.overlayTheme = pick
 
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         val radio = radioDefinition(app, FixedReadout(null, running = false))
@@ -156,35 +180,38 @@ class OverlayHomeColorsMockups {
         Mockup.idle()
         Mockup.save("appearance-$name", o, w, h)
 
-        val section = CoreSettings(
-            prefs, "1.0.0", status = { "" }, deviceSettings = null,
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
-        ).sections().getValue(SettingsPlace.APPEARANCE)
-        val f = ManageFixture()
-        f.statusFn = { f.status.copy(sections = listOf(section), theme = prefs.ownTheme) }
-        val b = f.Browser().also { it.signInWithHa() }
-        val html = b.get("/${CoreSettings.APPEARANCE}").text()
-        File(File(Mockup.dir!!, "manage").apply { mkdirs() }, "appearance-$name.html").writeText(html)
+        if (writeManage) {
+            val section = CoreSettings(
+                prefs, "1.0.0", status = { "" }, deviceSettings = null,
+                licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = MenuFixture.S1_HARDWARE,
+            ).sections().getValue(SettingsPlace.APPEARANCE)
+            val f = ManageFixture()
+            f.statusFn = { f.status.copy(sections = listOf(section), theme = prefs.ownTheme) }
+            val b = f.Browser().also { it.signInWithHa() }
+            val html = b.get("/${CoreSettings.APPEARANCE}").text()
+            File(File(Mockup.dir!!, "manage").apply { mkdirs() }, "appearance-$name.html").writeText(html)
+        }
         Language.reset()
     }
 
     @Test fun wide1440x720() {
-        // Dark, light, colorful (Lake House), and gray homes: before (old Glassworks default) vs after (nothing saved -> home colors).
-        renderDashboardScene("1440-dark-before", haDark, before = true, w = Mockup.W, h = Mockup.H, cols = 4)
-        renderDashboardScene("1440-dark-after", haDark, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
-        renderDashboardScene("1440-light-before", haLight, before = true, w = Mockup.W, h = Mockup.H, cols = 4)
-        renderDashboardScene("1440-light-after", haLight, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
-        renderDashboardScene("1440-colorful-before", lake, before = true, w = Mockup.W, h = Mockup.H, cols = 4)
-        renderDashboardScene("1440-colorful-after", lake, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
-        renderDashboardScene("1440-gray-after", grayHome, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
+        // Plain HA dark & light, colorful (Lake House), and gray homes: timers cleanly visible without stacked notes.
+        renderTimersScene("1440-ha-dark-before", haDark, before = true, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-ha-dark-after", haDark, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-ha-light-before", haLight, before = true, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-ha-light-after", haLight, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-colorful-before", lake, before = true, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-colorful-after", lake, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-gray-after", grayHome, before = false, w = Mockup.W, h = Mockup.H, cols = 4)
+        renderTimersScene("1440-ha-light-de-after", haLight, before = false, w = Mockup.W, h = Mockup.H, cols = 4, lang = "de")
 
-        // German at 1440x720 on a light dashboard.
-        renderDashboardScene("1440-light-de-after", haLight, before = false, w = Mockup.W, h = Mockup.H, cols = 4, lang = "de")
+        // Separate ShardsNote picture on a light home.
+        renderShardsNoteScene("1440-shards-note-light-after", haLight, w = Mockup.W, h = Mockup.H, cols = 4)
 
-        // Appearance before vs after on panel and Manage (with colorful home).
-        renderAppearance("colorful-before", lake, before = true)
-        renderAppearance("colorful-after", lake, before = false)
-        renderAppearance("de-after", lake, before = false, lang = "de")
+        // Appearance on panel (1440x720) and Manage: Home Assistant picked vs Dusk picked, plus German.
+        renderAppearance("1440-ha", haDark, pick = null)
+        renderAppearance("1440-dusk", haDark, pick = "dusk/dark")
+        renderAppearance("1440-ha-de", haDark, pick = null, lang = "de")
 
         // Own screens (offline, settings, Manage overview) with nothing saved + colorful home: before (Glassworks) vs after (ownTheme).
         sp.edit().clear().commit()
@@ -223,15 +250,17 @@ class OverlayHomeColorsMockups {
 
     @Config(qualifiers = "w480dp-h480dp-mdpi")
     @Test fun square480x480() {
-        renderDashboardScene("480-colorful-before", lake, before = true, w = 480, h = 480, cols = 2)
-        renderDashboardScene("480-colorful-after", lake, before = false, w = 480, h = 480, cols = 2)
-        renderDashboardScene("480-light-after", haLight, before = false, w = 480, h = 480, cols = 2)
+        renderTimersScene("480-ha-light-before", haLight, before = true, w = 480, h = 480, cols = 2)
+        renderTimersScene("480-ha-light-after", haLight, before = false, w = 480, h = 480, cols = 2)
+        renderTimersScene("480-colorful-after", lake, before = false, w = 480, h = 480, cols = 2)
+        renderAppearance("480-ha", haDark, pick = null, w = 480, h = 480, writeManage = false)
+        renderAppearance("480-dusk", haDark, pick = "dusk/dark", w = 480, h = 480, writeManage = false)
     }
 
     @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
     @Test fun upright800x1280() {
-        renderDashboardScene("upright-colorful-before", lake, before = true, w = 800, h = 1280, cols = 2)
-        renderDashboardScene("upright-colorful-after", lake, before = false, w = 800, h = 1280, cols = 2)
-        renderDashboardScene("upright-light-after", haLight, before = false, w = 800, h = 1280, cols = 2)
+        renderTimersScene("upright-colorful-before", lake, before = true, w = 800, h = 1280, cols = 2)
+        renderTimersScene("upright-colorful-after", lake, before = false, w = 800, h = 1280, cols = 2)
+        renderTimersScene("upright-ha-light-after", haLight, before = false, w = 800, h = 1280, cols = 2)
     }
 }
