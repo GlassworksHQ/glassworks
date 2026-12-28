@@ -66,7 +66,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
         val view = MoreInfoCoverView(ctx, entityId, wide = !host.bottomSheet) { host.inFrontend(entityId, "info", EDITS_FAVORITES) }
         MoreInfoFlex.mount(host, view)
         host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
-        return MoreInfoBinding(view::update)
+        return LateStateBinding(view::update)
     }
 }
 
