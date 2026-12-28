@@ -52,6 +52,7 @@ data class LovelaceResource(
 class LovelaceResourceList(
     private val items: List<LovelaceResource>,
     val bubbleModules: Boolean,
+    val extraModules: List<String> = emptyList(),
 ) : List<LovelaceResource> by items {
     // A List like any other: equal to a list of the same resources, and hashed as one. Whoever needs [bubbleModules]
     // compares it on its own (VitroView.resourcesList).

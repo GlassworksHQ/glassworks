@@ -27,8 +27,15 @@ internal object CssColorFrom {
     private val TURNED = Regex("""(hsla?|hwb)\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val BETWEEN = Regex("""[,/\s]+""")
 
+    /** How many times [fillIn] ran its [FROM] regex (tests and benchmarks). */
+    @Volatile internal var fillInRegexCalls = 0
+        private set
+
     /** [css] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read stays as it stands, and so does what's quoted or in a `url()`. The comments go first: one can have half a color in it, or an apostrophe ("don't"). */
     fun fillIn(css: String): String {
+        val open = css.indexOf('(')
+        if (open < 0 || css.indexOf(START, open + 1, ignoreCase = true) < 0) return css
+        fillInRegexCalls++
         if (!FROM.containsMatchIn(css)) return css
         val value = ThemeResolver.stripCssComments(css)
         val quoted = ThemeResolver.quotedChars(value)

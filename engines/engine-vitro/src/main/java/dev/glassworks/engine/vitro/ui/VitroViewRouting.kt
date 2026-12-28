@@ -56,6 +56,7 @@ internal fun VitroView.redrawForFonts() {
 internal fun VitroView.rebuildForFonts() {
     fontsStale = false
     header.clear()
+    sidebar.refresh()
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
     // HA's page re-renders in place: the view stays where it was scrolled.
@@ -356,11 +357,14 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollImageBg) applyBackdrop(theme)
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
+    var fontsChanged = false
     if (cached == null) session?.let {
         WebFonts.configure(it.haBase, resourcesList, HaPageData.cacheDir(context))
-        fontsFor = it.haBase to resourcesList
+        val nextFonts = it.haBase to resourcesList
+        fontsChanged = fontsFor != nextFonts
+        fontsFor = nextFonts
     }
-    refreshHeader()
+    refreshHeader(selectionOnly = !fontsChanged)
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
 

@@ -39,6 +39,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
@@ -262,6 +263,7 @@ open class AppManage(
     }
 
     private inner class Host : ManageHost {
+        private val buildCommit: String by lazy { BuildCommit.read(app) }
         override val actions: PanelActions = Actions()
 
         override val name = PageShell.PRODUCT_NAME
@@ -276,6 +278,20 @@ open class AppManage(
                 // Links in a new tab here: nothing opens on the panel.
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
             val panes = model.sections.filter { it.id in model.panes }
+            val dm = app.resources.displayMetrics
+            val real = android.graphics.Point().also { pt ->
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    app.getSystemService(android.view.WindowManager::class.java)?.defaultDisplay?.getRealSize(pt)
+                }
+            }
+            val widthPx = if (real.x > 0 && real.y > 0) real.x else dm.widthPixels
+            val heightPx = if (real.x > 0 && real.y > 0) real.y else dm.heightPixels
+            val display = if (widthPx > 0 && heightPx > 0) {
+                PanelDisplay(widthPx, heightPx, dm.density, dm.densityDpi)
+            } else {
+                null
+            }
             return PanelStatus(
                 name = name,
                 frame = model.frame,
@@ -297,7 +313,9 @@ open class AppManage(
                 ),
                 legacy = runtime.engine.lockedDown,
                 theme = prefs.ownTheme,
-                aspect = app.resources.displayMetrics.let { if (it.heightPixels > 0) it.widthPixels / it.heightPixels.toFloat() else PanelStatus.WIDE },
+                aspect = if (dm.heightPixels > 0) dm.widthPixels / dm.heightPixels.toFloat() else PanelStatus.WIDE,
+                gitCommit = buildCommit.ifEmpty { runtime.build.testBuild },
+                display = display,
             )
         }
 
@@ -321,6 +339,17 @@ open class AppManage(
         }
 
         override fun shardDiagnostics(): List<ShardDiagnostic> = runtime.extensions?.diagnostics(app).orEmpty()
+
+        override fun engineDiagnostics(): EngineDiagnostic {
+            val drawing = runCatching { runtime.engine.drawing() }.getOrNull()
+            return EngineDiagnostic(
+                name = runtime.engine.name,
+                vitroEnabled = prefs.vitroEnabled,
+                vitroActive = drawing != null,
+                sentinelDisabled = prefs.vitroTurnedOff != null,
+                drawing = drawing,
+            )
+        }
 
         override fun diagnostics(): String = buildString {
             val s = status()

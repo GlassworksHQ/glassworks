@@ -771,6 +771,43 @@ class IslandSpillTest {
         assertTrue("chip past the card", Color.alpha(bmp.getPixel(pastCard, y)) > 0)
     }
 
+    @Test
+    fun aCardThatStartsAndStopsSpillingAfterLayoutUpdatesTheIslandsSpill() {
+        // #4693: a card that isn't built to spill (and isn't inside a SpillsPastEdges container) discovers at layout
+        // that its content overflows and calls spillContent(), then later unspillContent(). IslandSpill must re-walk
+        // its tree on both transitions so the island receives the spill and clears it when spilling stops.
+        val ctx = context()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        val card = CardSurface(ctx)
+        val overflow = object : View(activity) {
+            override fun onDraw(canvas: Canvas) {
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), android.graphics.Paint().apply { color = RED })
+            }
+        }
+        card.addView(overflow, FrameLayout.LayoutParams(160, 100))
+        val island = WebIslandCardView(ctx, lockCard()).apply {
+            applyStyleCss("ha-card { background: none; border: none; }")
+        }
+        root.addView(card, LinearLayout.LayoutParams(100, 100))
+        root.addView(island, LinearLayout.LayoutParams(100, 100))
+        activity.setContentView(root)
+        val sent = connect(island)
+        settle(root, w = 200, h = 100)
+        assertNull("before spillContent, card is not tracked as spilling", spillOf(sent))
+
+        // Card starts spilling after layout without any attach/detach.
+        card.spillContent(overflow)
+        settle(root, w = 200, h = 100)
+        val spill = spillOf(sent)
+        assertTrue("island must discover card after spillContent", spill != null)
+        assertColor(RED, spill!!.getPixel(20, 50))
+
+        // Card stops spilling after layout without any attach/detach.
+        card.unspillContent(overflow)
+        settle(root, w = 200, h = 100)
+        assertNull("island must drop card and clear spill after unspillContent", spillOf(sent))
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private companion object {
