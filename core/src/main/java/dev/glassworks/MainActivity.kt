@@ -2466,7 +2466,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             return
         }
         finishAffinity()
-        exitProcess(0)
+        RestartActivity.exit()
     }
 
     private var exitWhenCovered = false
