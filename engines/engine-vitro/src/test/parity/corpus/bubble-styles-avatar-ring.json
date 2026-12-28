@@ -1,0 +1,64 @@
+{
+ "title": "Bubble Card styles: avatar sub-button with border ring (#3545)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Default circle ring",
+    "sub_button": [
+     {
+      "entity": "person.ana"
+     }
+    ],
+    "styles": ".bubble-sub-button { border: 2px solid #ff5252 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Rounded square ring",
+    "sub_button": [
+     {
+      "entity": "person.ana"
+     }
+    ],
+    "styles": ".bubble-sub-button { border: 3px solid #40c4ff; border-radius: 8px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Percent oval ring",
+    "sub_button": [
+     {
+      "entity": "person.ana"
+     }
+    ],
+    "styles": ".bubble-sub-button { border: 2px solid #69f0ae; border-radius: 50% }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "person.ana": {
+    "state": "home",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Ana",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png"
+    }
+   }
+  }
+ }
+}

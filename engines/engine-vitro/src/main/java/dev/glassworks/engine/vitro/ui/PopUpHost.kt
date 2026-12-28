@@ -91,7 +91,7 @@ internal class PopUpHost(private val owner: VitroView) {
         if (open?.let { it.view == view.index && it.hash == popUp.hash } != true) owner.iconSetReason(NamedIcons.of(popUp, scripts))?.let { return it }
         bubblePopUpReason(owner.viewTheme(view), popUp)?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, scripts)).also { themedIn[popUp] = it }).second
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp, scripts)).also { themedIn[popUp] = it }).second
         return owner.webCardReason(
             IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
             owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,

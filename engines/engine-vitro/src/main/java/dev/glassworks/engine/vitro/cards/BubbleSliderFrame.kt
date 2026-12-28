@@ -10,7 +10,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -403,7 +402,6 @@ internal class BubbleSliderFrame(
             set(v) { if (field != v) { field = v; invalidate(); cursor.invalidate() } }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fillRadius = look.number(BubbleStyles.RANGE_FILL, "border-radius")?.times(ctx.dp) ?: 0f
-        private val clipPath = Path()
         private var shaderFor: String? = null
 
         internal val paintedColor: Int get() = paint.color
@@ -421,9 +419,8 @@ internal class BubbleSliderFrame(
             // Cut to the card's round ends itself: an outline clips it only on the screen's own surface.
             canvas.save()
             if (fillRadius > 0f) {
-                clipPath.rewind()
-                clipPath.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)
-                canvas.clipPath(clipPath)
+                // The parent container clips to its outer corners via clipToOutline on hardware surfaces; draw the
+                // shifted fill with its own corner radius directly without a software clipPath.
                 when (fill) {
                     Fill.LEFT -> canvas.drawRoundRect(snap(w * v) - w, 0f, snap(w * v), h, fillRadius, fillRadius, paint)
                     Fill.RIGHT -> canvas.drawRoundRect(snap(w - w * v), 0f, snap(w - w * v) + w, h, fillRadius, fillRadius, paint)

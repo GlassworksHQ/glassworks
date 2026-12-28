@@ -17,8 +17,10 @@ import org.json.JSONObject
 internal class BubblePopUpShape(
     private val raw: JSONObject, private val old: Boolean, private val width: Float, private val height: Float,
     safeTop: Float = 0f, private val headerHeight: Float = 50f, private val button: Float = headerHeight, aside: Float = 0f,
-    /** `--bubble-pop-up-gap` in CSS px: sets the standalone header-to-content reserve (`styles.css:942`). */
+    /** `--bubble-pop-up-gap` in CSS px: sets the standalone header-to-content reserve (`styles.css:955`). */
     contentGap: Float = CONTENT_GAP,
+    /** `.bubble-pop-up-container`'s `gap` in CSS px: sits between the grid and the 66 px `::after` spacer (`styles.css:9, 313`). */
+    containerGap: Float = contentGap,
 ) {
     /** From 600 px the pop-up has its own width, centred; below it fills the window. */
     private val window = width + aside
@@ -49,7 +51,7 @@ internal class BubblePopUpShape(
     val containerHeight: Float = top + popUpHeight - containerTop
 
     val paddingTop: Float = if (old || !showsHeader) PADDING else maxOf(PADDING, PADDING + contentGap - SHELL_GAP)
-    val paddingBottom: Float = if (old) 140f + (top - 56f) else 84f
+    val paddingBottom: Float = if (old) 140f + (top - 56f) else 84f + containerGap
 
     /** How far its content fades at the scroller's top and end: always in the old format, else once it scrolls. */
     fun fades(scrolls: Boolean): Pair<Float, Float> = when {

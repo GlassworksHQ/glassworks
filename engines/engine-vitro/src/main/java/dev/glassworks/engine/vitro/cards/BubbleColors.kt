@@ -27,12 +27,14 @@ internal class BubbleColors(
     private val ctx: VitroCardContext, own: Map<String, String> = emptyMap(),
     /** The card type in its stylesheet's own names (`--bubble-button-border-radius`). */
     private val type: String = "button",
+    /** A pop-up's header button reads `--bubble-pop-up-main-background-color` (`cards/pop-up/styles.css:856`), not `--bubble-main-background-color`. */
+    private val popUpHeader: Boolean = false,
 ) {
     /**
      * The same without the card's own: Bubble's scripts read a color to compare or mix with from the page's `<body>`
      * (`resolveCssVariable`, tools/utils.js), where its stylesheets read it on the card.
      */
-    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type)
+    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type, popUpHeader = popUpHeader)
 
     /** The card type's own variable for [part]. */
     private fun mine(part: String): String = "bubble-" + type + "-" + part
@@ -56,9 +58,14 @@ internal class BubbleColors(
     private val primaryText: Int get() = ctx.theme.primaryTextColor
     private val textLight: Boolean get() = luminance(primaryText) > 0.5
 
-    /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
-        ?: ctx.theme.secondaryBackgroundColor
+    /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color` (pop-up header: `--bubble-pop-up-main-background-color`, `--bubble-secondary-background-color`, `--background-color`, `--secondary-background-color`). */
+    fun mainBackground(): Int = if (popUpHeader) {
+        paint("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color")
+            ?: ctx.theme.secondaryBackgroundColor
+    } else {
+        paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
+            ?: ctx.theme.secondaryBackgroundColor
+    }
 
     /** `--bubble-button-icon-background-color` … `--card-background-color`, then `--ha-card-background` when masked. */
     fun iconBackground(): Int = paint(

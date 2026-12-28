@@ -112,7 +112,8 @@ class BubbleCardView internal constructor(
     override val contentInsideBorder: Boolean get() = false
     private val raw = config.raw
     private val isMedia = raw.opt("card_type") == "media-player"
-    private val palette = BubbleColors(ctx, look.vars, if (isMedia) "media-player" else "button")
+    private val inPopUp = raw.opt("card_type") == "pop-up"
+    private val palette = BubbleColors(ctx, look.vars, if (isMedia) "media-player" else "button", popUpHeader = inPopUp)
 
     private val subs = BubbleSubButtons.of(raw)
     /** `.fixed-top` and `.with-bottom-buttons`: with sub-buttons along the bottom, the card's own parts keep to the top. */
@@ -143,8 +144,6 @@ class BubbleCardView internal constructor(
         return if (n.isFinite() && n >= BUBBLE_MIN_ROWS) minOf(n, BUBBLE_MAX_ROWS) else default
     }
 
-    /** It's a pop-up's header. */
-    private val inPopUp = raw.opt("card_type") == "pop-up"
     private val buttonType: String = if (isMedia) "media-player" else raw.text("button_type") ?: if (config.entity != null) "switch" else "name"
     /** Bubble writes it as HTML: one with a tag is a web card's (`bubbleName`), the characters its references stand for show. */
     private val ownName: String? = raw.text("name")?.let(ButtonCardCompat::decodeName)
@@ -186,7 +185,7 @@ class BubbleCardView internal constructor(
      * start at the nearest.
      */
     private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap).also { subLayer = it; it.after = after }
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap)).also { subLayer = it; it.after = after }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
@@ -301,18 +300,32 @@ class BubbleCardView internal constructor(
         // separator a 1-class `.bubble-container { border-radius }` needs `!important`.
         val containerRadius = look.number(BubbleStyles.PLAIN_CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: corner
         val clearsShadow = look.clearsShadow(BubbleStyles.PLAIN_CONTAINER)
-        if (containerBg != null || containerBorder != null) {
+        val blockView: View = if (subs == null) row else withSubButtons(
+            row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs,
+            subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end,
+            least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f,
+        )
+        val wrapped: View = if (containerBg == null && containerBorder == null) {
+            blockView
+        } else {
             val fill = GradientDrawable().apply { cornerRadius = containerRadius; setColor(containerBg ?: 0) }
-            row.background = containerBorder?.over(fill, ctx.dp) { cornerRadius = containerRadius } ?: fill
-            if (containerBorder != null) {
+            val bg = containerBorder?.over(fill, ctx.dp) { cornerRadius = containerRadius } ?: fill
+            if (containerBorder == null) {
+                blockView.background = bg
+                blockView
+            } else {
                 val bw = containerBorder.widthPx(ctx.dp)
-                row.setPaddingRelative(bw, bw, dpx(end) + bw, bw)
+                FrameLayout(ctx.context).apply {
+                    background = bg
+                    clipChildren = false
+                    clipToPadding = false
+                    setPadding(bw, bw, bw, bw)
+                    addView(blockView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                }
             }
         }
-        if (subs == null) return addBlock(row, height, containerRadius, clearsShadow)
-        // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
-        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height, containerRadius, clearsShadow)
-        followSubButtons { null }
+        addBlock(wrapped, height, containerRadius, clearsShadow)
+        if (subs != null) followSubButtons { null }
     }
 
     // ---- button (components/base-card, cards/button)

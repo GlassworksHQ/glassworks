@@ -134,7 +134,8 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
  * [BubbleStyles] in the theme there is now: what each `var()` is, and the `--bubble-*` a card sets for everything in it.
  * A theme change builds the view again, and this with it.
  */
-internal class BubbleLook private constructor(private val styles: BubbleStyles?, uses: BubbleUses?, page: (String) -> String?) {
+internal class BubbleLook private constructor(private val styles: BubbleStyles?, uses: BubbleUses?, pageMap: Map<String, String>) {
+    private val page: (String) -> String? = pageMap::get
     /**
      * Whether a color in these styles, of a part the card has ([BubbleUses]), names a variable that holds something Vitro
      * doesn't read as one (a gradient, `oklch()`): the card is a web card (or pop-up opens in HA's frontend), never half
@@ -154,6 +155,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
     /** Pop-up only: `--bubble-*` in force on `.bubble-backdrop` (separate shadow root: inherits from `:host`, not `.bubble-pop-up`). */
     val backdropVars: Map<String, String>
+
+    /** Pop-up only: raw/resolved custom properties inherited by cards inside `.bubble-pop-up-container` (for `cardVars`, web cards, and `ThemedBubbles`). */
+    private val popUpInherited: Map<String, String>
 
     /** Each color as this theme has it, worked out as the card is built: a state change only looks it up. */
     private val outcomes = HashMap<CssSheet.Declaration, CssPaint.Outcome>()
@@ -182,12 +186,14 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
             popUpBgVars = vars + computed(BubbleStyles.POP_UP_BACKGROUND, fromPopUp)
             popUpContainerVars = vars + computed(BubbleStyles.POP_UP_CONTAINER, fromPopUp)
             backdropVars = host + computed(BubbleStyles.BACKDROP, fromHost)
+            popUpInherited = computePopUpInherited(pageMap)
         } else {
             // Two elements: `:host` is around `ha-card`, which inherits from it and says its own over that, `!important` or not.
             vars = host + computed(BubbleStyles.CARD, fromHost)
             popUpBgVars = emptyMap()
             popUpContainerVars = emptyMap()
             backdropVars = emptyMap()
+            popUpInherited = emptyMap()
         }
 
         val defaultLookup = lookupFor(vars, page, popUpDynamic = isPopUp)
@@ -357,6 +363,52 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         return (outcomes[d] as? CssPaint.Outcome.Color)?.let { Border(width, it.argb) }
     }
 
+    /** Raw `--*` custom properties declared on [selector], respecting [inline] `!important` requirements. */
+    private fun rawVars(selector: String, inline: Set<String> = emptySet()): Map<String, String> {
+        val all = styles?.all(selector) ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for ((k, d) in all) {
+            if (!k.startsWith("--")) continue
+            val name = k.removePrefix("--")
+            if (d.important || name !in inline) out[name] = d.value
+        }
+        return out
+    }
+
+    /** Computes the CSS custom properties inherited by descendants of `.bubble-pop-up-container`. */
+    private fun computePopUpInherited(pageMap: Map<String, String>): Map<String, String> {
+        val hostRaw = rawVars(BubbleStyles.HOST)
+        val shellRaw = rawVars(BubbleStyles.POP_UP, POP_UP_INLINE_VARS)
+        val containerRaw = rawVars(BubbleStyles.POP_UP_CONTAINER)
+        if (hostRaw.isEmpty() && shellRaw.isEmpty() && containerRaw.isEmpty()) return emptyMap()
+        val h = CssVariables.cascade(pageMap, hostRaw)
+        val afterHost = if (h.isEmpty()) pageMap else CssVariables(pageMap, h)
+        val s = CssVariables.cascade(afterHost, shellRaw)
+        val hShell = (h - POP_UP_BG_VAR) + s
+        val afterShell = if (hShell.isEmpty()) pageMap else CssVariables(pageMap, hShell)
+        val c = CssVariables.cascade(afterShell, containerRaw)
+        return hShell + c
+    }
+
+    /**
+     * Custom properties in force on `.bubble-pop-up-container` for cards inside a pop-up (both native cards and web
+     * islands, and `ThemedBubbles`): the pop-up's own `--bubble-*` declarations plus the stack/grid gap variables Bubble
+     * derives from `--bubble-pop-up-gap` (`cards/pop-up/styles.css:11-14`).
+     */
+    fun popUpContentVars(theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): Map<String, String> {
+        val gap = popUpInherited["bubble-pop-up-gap"]?.takeUnless { it.equals("initial", true) }
+            ?: outer["bubble-pop-up-gap"]?.takeUnless { it.equals("initial", true) }
+            ?: theme.vars["bubble-pop-up-gap"]?.trim()?.ifEmpty { null }
+            ?: "${BubblePopUpShape.CONTENT_GAP.toInt()}px"
+        val derived = mapOf(
+            "grid-gap" to gap,
+            "vertical-stack-card-gap" to gap,
+            "horizontal-stack-card-gap" to gap,
+            "stack-card-gap" to gap,
+        )
+        return if (popUpInherited.isEmpty()) derived else popUpInherited + derived
+    }
+
     /** Pop-up content gap from `styles`, CSS px, or null when unset. [old]: legacy vertical-stack format also reads `.bubble-pop-up-container { gap }`. */
     fun popUpGap(old: Boolean): Float? {
         if (old) number(BubbleStyles.POP_UP_CONTAINER, "gap")?.let { return it }
@@ -462,11 +514,11 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         /** [uses]: the parts of the card it's for, or null for all there are. */
         fun of(styles: BubbleStyles?, theme: ResolvedTheme, outer: Map<String, String> = emptyMap(), uses: BubbleUses? = null): BubbleLook {
             val vars = if (outer.isEmpty()) Page(theme) else CssVariables(Page(theme), outer)
-            return BubbleLook(styles, uses, vars::get)
+            return BubbleLook(styles, uses, vars)
         }
 
         /** A card without `styles`. */
-        internal val NONE = BubbleLook(null, null) { null }
+        internal val NONE = BubbleLook(null, null, emptyMap())
 
         /**
          * The variables of Home Assistant's page: the theme's and its own, which name the theme's. Each is worked out there,
@@ -475,6 +527,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         private class Page(private val theme: ResolvedTheme) : AbstractMap<String, String>() {
             private val root = HaRootVars.of(theme.dark)
             override val entries: Set<Map.Entry<String, String>> get() = emptySet()
+            override fun containsKey(key: String): Boolean = get(key) != null
             override fun get(key: String): String? = when (key) {
                 // Bubble writes this one on the page (`createBubbleDefaultColor`).
                 "bubble-default-color" -> hex(BubbleColors.defaultColor(theme))
@@ -550,7 +603,10 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
             }
             if (hasHeader) {
                 val type = "bubble-" + if (media) "media-player" else "button"
-                if (!given(BubbleStyles.CONTAINER)) add(listOf(type + "-main-background-color", "bubble-main-background-color"))
+                if (!given(BubbleStyles.CONTAINER)) add(
+                    if (popUp) listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color")
+                    else listOf(type + "-main-background-color", "bubble-main-background-color"),
+                )
                 if (icon && !given(BubbleStyles.CIRCLE)) add(listOf(type + "-icon-background-color") + CIRCLE)
                 // Its volume slider lies on the same color.
                 if (media) add(CIRCLE)

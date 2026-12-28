@@ -454,12 +454,21 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     self.assertEqual(walk.reasons, reasons)
 
     def test_a_bubble_card_with_colors_from_the_theme_stays_native_with_a_note(self):
-        def audit(styles):
-            return run_audit({"views": [{"path": "home", "cards": [{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "styles": styles}]}]})
+        def audit(styles, card_type="separator", extra=None):
+            card = {"type": "custom:bubble-card", "card_type": card_type, "name": "Den", "styles": styles, **(extra or {})}
+            return run_audit({"views": [{"path": "home", "cards": [card]}]})
         rc, out, _ = audit(".bubble-line { background: var(--my-panel) }")
         self.assertEqual(rc, 0, out)
         self.assertIn("colors from your theme: check on the panel", out)
         self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
+        rc_p, out_p, _ = audit(".bubble-pop-up-background { background: var(--my-glow) }", card_type="pop-up", extra={"hash": "#den", "cards": []})
+        self.assertEqual(rc_p, 0, out_p)
+        self.assertIn("colors from your theme: check on the panel", out_p)
+        self.assertNotIn("colors from your theme", audit(".bubble-pop-up-background { background: #123456 }", card_type="pop-up", extra={"hash": "#den", "cards": []})[1])
+        old_pop_up = {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#old", "styles": ".bubble-pop-up-background { background: var(--my-glow) }"}]}
+        rc_o, out_o, _ = run_audit({"views": [{"path": "home", "cards": [old_pop_up]}]})
+        self.assertEqual(rc_o, 0, out_o)
+        self.assertIn("colors from your theme: check on the panel", out_o)
 
     def test_a_layout_card_grid_names_the_query_that_sends_it_away(self):
         card = {"type": "custom:layout-card", "layout_type": "grid", "cards": [{"type": "markdown", "content": "Hi", "view_layout": {"grid-area": "b"}}]}

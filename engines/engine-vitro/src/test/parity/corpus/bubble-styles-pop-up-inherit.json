@@ -1,0 +1,88 @@
+{
+ "title": "Bubble Card pop-up styles: variables inherit into inner Bubble cards, stacks, and web cards (#3545)",
+ "frames": [],
+ "dark": true,
+ "islands": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up inherit",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "styles": ".bubble-pop-up { --bubble-accent-color: #d32f2f; --bubble-main-background-color: #1c2833; --bubble-pop-up-gap: 24px } .bubble-pop-up-background { background: #101820 }",
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "switch.fan",
+      "name": "Native inner Bubble"
+     },
+     {
+      "type": "vertical-stack",
+      "cards": [
+       {
+        "type": "markdown",
+        "content": "Stack item one"
+       },
+       {
+        "type": "markdown",
+        "content": "Stack item two"
+       }
+      ]
+     },
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "switch.pump",
+      "show_name": false,
+      "styles": ".bubble-icon { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4) }"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}

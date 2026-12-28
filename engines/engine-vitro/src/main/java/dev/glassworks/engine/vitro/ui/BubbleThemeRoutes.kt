@@ -31,7 +31,7 @@ private const val BUBBLE = "custom:bubble-card"
  * ([BubbleFrame]): such a card is built as a web card (`BubbleCardSpec`). That follows from the theme there is now, so the config's own verdict can't say it, and this counts
  * them as the view opens and as its theme changes: they need Bubble's script, and a page each.
  */
-internal class ThemedBubbles private constructor(private val cards: List<Themed>) {
+internal class ThemedBubbles private constructor(private val cards: List<Themed>, private val popUp: CardConfig? = null) {
     /** [around]: the cards it's in, outermost first, and itself last. */
     private class Themed(val around: List<CardConfig>, val where: String)
 
@@ -47,13 +47,14 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         if (cards.isEmpty()) return emptyList()
         known?.let { (asked, answer) -> if (asked === themes.identity) return answer }
         val theme = themes.view(view)
-        return cards.filter { unreadable(it, themes, theme) }
+        val initial = popUp?.let { BubbleLook.of(it, theme).popUpContentVars(theme) }.orEmpty()
+        return cards.filter { unreadable(it, themes, theme, initial) }
             .map { Web(it.around.last(), it.where) }.also { known = themes.identity to it }
     }
 
-    private fun unreadable(c: Themed, themes: DashboardThemes, viewTheme: ResolvedTheme): Boolean {
+    private fun unreadable(c: Themed, themes: DashboardThemes, viewTheme: ResolvedTheme, initial: Map<String, String>): Boolean {
         var theme = viewTheme
-        var outer = emptyMap<String, String>()
+        var outer = initial
         var parent: CardConfig? = null
         for (card in c.around) {
             if (card.theme != null) {
@@ -76,6 +77,10 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         fun of(view: ViewConfig, scripts: IslandScripts): ThemedBubbles = ThemedBubbles(
             CardRouter.viewRoots(view).flatMap { root -> natives(listOf(root.card), CompatChecker.position(root), scripts) },
         )
+
+        /** The ones among [popUp]'s cards, evaluated under the pop-up's own inherited CSS variables. */
+        fun of(popUp: BubblePopUp, scripts: IslandScripts): ThemedBubbles =
+            ThemedBubbles(popUp.content.flatMap { natives(listOf(it), "pop-up", scripts) }, popUp.card)
 
         /** The ones among a pop-up's [cards]. */
         fun of(cards: List<CardConfig>, scripts: IslandScripts): ThemedBubbles =

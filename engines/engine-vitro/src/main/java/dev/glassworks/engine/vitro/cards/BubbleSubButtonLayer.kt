@@ -48,11 +48,13 @@ internal class BubbleSubButtonLayer(
     /** They show, and take a tap, where they run past the card (a separator's `overflow: visible`). */
     private val spills: Boolean,
     private val wire: BubbleSubButtonView.Wire,
-    /** The card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall, [rowHeight] each and [rowGap] apart. */
-    grid: BubbleSubButtons.Grid?, rowSize: Float, rowHeight: Float, rowGap: Float,
+    /** The card's layout puts the ones at its end in a grid, [Grid.rowSize] rows of the card tall (`--row-size`), each [Grid.rowHeight] with [Grid.rowGap] apart. */
+    grid: Grid,
 ) : ViewGroup(ctx.context), FollowsViewport {
+    class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
+
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
-        BubbleSubButtonView(ctx, card, b, colors, look, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
+        BubbleSubButtonView(ctx, card, b, colors, look, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid.kind == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
     /** The ones at the card's end, without those along its bottom. */
@@ -114,7 +116,7 @@ internal class BubbleSubButtonLayer(
         super.onDetachedFromWindow()
     }
 
-    private val layout = BubbleSubLayout(subs, grid, rowSize, rowHeight, rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
+    private val layout = BubbleSubLayout(subs, grid.kind, grid.rowSize, grid.rowHeight, grid.rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
     /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
     var after: () -> Float = { 0f }
@@ -186,7 +188,8 @@ internal class BubbleSubButtonView(
     private val content: List<String>? = BubbleStateLine.subContent(raw)
     private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
     private val subBorder = look.border(selectors)
-    private val borderCss = (subBorder?.widthPx(ctx.dp) ?: 0) / ctx.dp
+    private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
+    private val borderCss = borderPx / ctx.dp
     private val subRadius = look.radius(selectors)
     private val radius = if (subRadius == null) colors.subButtonRadius() else if (subRadius == BubbleLook.ROUND) 999f else subRadius
     private val textLook = look.text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)
@@ -200,6 +203,14 @@ internal class BubbleSubButtonView(
     private val fill = GradientDrawable().apply {
         if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
     }
+    /** Pre-built fill + stroke layer when a border is styled, reused across state updates. */
+    private val framedBg: android.graphics.drawable.Drawable? = subBorder?.over(fill, ctx.dp) {
+        if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
+    }
+    private val avatarOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val fullPictureShape = if (borderPx > 0) GradientDrawable().apply {
+        if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = (radius * ctx.dp - borderPx).coerceAtLeast(0f)
+    } else null
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
     private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
@@ -244,13 +255,8 @@ internal class BubbleSubButtonView(
         val bgColor = look.background(selectors, inline = activeMenu) ?: subLook.background
         val textColor = look.paint(selectors, "color", unset = subLook.text) ?: subLook.text
         fill.setColor(bgColor ?: 0)
-        background = when {
-            subBorder != null -> subBorder.over(fill, ctx.dp) {
-                if (subRadius == BubbleLook.ROUND) shape = GradientDrawable.OVAL else cornerRadius = radius * ctx.dp
-            }
-            bgColor == null -> null
-            else -> fill
-        }
+        val wanted = framedBg ?: if (bgColor == null) null else fill
+        if (background !== wanted) background = wanted
         line.setTextColor(textColor)
         picture(s?.takeIf { showsIcon }?.let(::pictureOf))
         val name = if (!showsIcon) "" else raw.text("icon") ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
@@ -376,7 +382,11 @@ internal class BubbleSubButtonView(
         val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
         line.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
-        if (fullPicture) picture.measure(widthMeasureSpec, heightMeasureSpec) else picture.measure(exactly(dpx(20f)), exactly(dpx(20f)))
+        if (fullPicture) {
+            picture.measure(exactly(MeasureSpec.getSize(widthMeasureSpec) - 2 * borderPx), exactly(MeasureSpec.getSize(heightMeasureSpec) - 2 * borderPx))
+        } else {
+            picture.measure(exactly(dpx(20f)), exactly(dpx(20f)))
+        }
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
         arrow?.measure(exactly(dpx(ARROW)), exactly(dpx(ARROW)))
     }
@@ -399,9 +409,19 @@ internal class BubbleSubButtonView(
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
         val mark: View = if (hasImage) picture else icon
-        picture.outlineProvider = if (fullPicture) null else android.view.ViewOutlineProvider.BACKGROUND
-        if (fullPicture) return picture.layout(0, 0, r - l, b - t)
-        if (hasImage) picture.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        if (fullPicture) {
+            if (borderPx > 0) {
+                if (picture.background !== fullPictureShape) picture.background = fullPictureShape
+                picture.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                picture.layout(borderPx, borderPx, (r - l - borderPx).coerceAtLeast(borderPx), (b - t - borderPx).coerceAtLeast(borderPx))
+            } else {
+                picture.outlineProvider = null
+                picture.layout(0, 0, r - l, b - t)
+            }
+            return
+        }
+        picture.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        if (hasImage && picture.background !== avatarOval) picture.background = avatarOval
         val size = iconSize
         // One line's exact height; two lines', as measured.
         val height = if (!hasText) 0f else if (line.lineCount > 1) line.measuredHeight / ctx.dp else lineHeight * ctx.theme.fontScale

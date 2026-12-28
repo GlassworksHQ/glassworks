@@ -112,27 +112,29 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
         /** New pop-ups hold a sections grid; an old one, the stack its cards were in: one under the other, 14 px apart. */
         fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext, look: BubbleLook = BubbleLook.of(ctx, popUp.card)): PopUpCards {
             val cards = popUp.content
+            val inherited = look.popUpContentVars(ctx.theme, ctx.cardVars)
+            val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited, ctx.cardLayout))
             if (popUp.old) {
-                val gap = ((look.popUpGap(old = true) ?: BubblePopUps.OLD_GAP) * ctx.dp).toInt()
+                val gap = ((look.popUpGap(old = true) ?: BubblePopUps.OLD_GAP) * contentCtx.dp).toInt()
                 val stack = ExactStackColumn(owner.context).apply {
                     orientation = LinearLayout.VERTICAL
                     clipChildren = false
                     clipToPadding = false
                 }
                 return PopUpCards(owner, stack, cards.mapTo(ArrayDeque()) { card ->
-                    CardStep(card, make = { owner.wrapVisibility(card, owner.buildCard(card, ctx, fillViewport = false), ctx) }, place = { v ->
+                    CardStep(card, make = { owner.wrapVisibility(card, owner.buildCard(card, contentCtx, fillViewport = false), contentCtx) }, place = { v ->
                         stack.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
                     })
                 })
             }
             val steps = ArrayList<Pair<Int, CardStep>>()
-            val pinned = BooleanArray(cards.size) { owner.layoutStyle(cards[it], ctx).positionFixed }
+            val pinned = BooleanArray(cards.size) { owner.layoutStyle(cards[it], contentCtx).positionFixed }
             val slices = SectionSlices(
-                placed = true, later = BooleanArray(cards.size) { true }, joinsNext = rowMates(owner, cards, pinned, ctx), queueAt = IntArray(cards.size) { it },
+                placed = true, later = BooleanArray(cards.size) { true }, joinsNext = rowMates(owner, cards, pinned, contentCtx), queueAt = IntArray(cards.size) { it },
                 pinned = pinned,
-                autoHeightPx = { k -> owner.px((HaCardSize.of(cards[k], { owner.shownNow(it, ctx) }, CardStates(owner.store)) * 50.0).toFloat()) },
+                autoHeightPx = { k -> owner.px((HaCardSize.of(cards[k], { owner.shownNow(it, contentCtx) }, CardStates(owner.store)) * 50.0).toFloat()) },
             )
-            val grid = owner.buildSection(SectionConfig("grid", null, 1, cards, emptyList()), ctx, span = 1, cardOffset = 0, slices, steps, alwaysShows = true)
+            val grid = owner.buildSection(SectionConfig("grid", null, 1, cards, emptyList()), contentCtx, span = 1, cardOffset = 0, slices, steps, alwaysShows = true)
             return PopUpCards(owner, grid, steps.mapTo(ArrayDeque()) { it.second })
         }
 
