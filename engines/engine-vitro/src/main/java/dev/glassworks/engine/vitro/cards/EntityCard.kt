@@ -293,8 +293,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
         if (rgb != null && rgb.size >= 3) return android.graphics.Color.rgb(rgb[0], rgb[1], rgb[2])
         if (!s.isActive) return ctx.iconInk
-        return ctx.colorOverride("state-${s.domain}-${s.state}-color")
-            ?: ctx.colorOverride("state-${s.domain}-active-color") ?: iconColorFor(ctx, s)
+        return HaStateColor.of(ctx, s) ?: iconColorFor(ctx, s)
     }
 
     private fun unavailableIconColor(): Int =

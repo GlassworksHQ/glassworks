@@ -76,6 +76,18 @@ class CoreCardInkTest {
     @Test fun date() = probe("""{"type":"date","title":"Today"}""", "Today")
     @Test fun gauge() = probe("""{"type":"gauge","entity":"sensor.level"}""", "Level")
 
+    @Test fun activeLightUsesItsOwnStateColorBeforeTheIconDefault() {
+        store.putLocal(EntityState("light.lamp", "on", emptyMap()))
+        val card = LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"light.lamp",
+            "card_mod":{"style":"ha-card { --state-light-on-color: lime; --state-icon-color: blue; }"}}"""))
+        val root = view.buildCard(card, ctx, false)
+        try {
+            assertEquals(Color.GREEN, ParityViews.all(root).filterIsInstance<MdiIconView>().single().tintColor)
+        } finally {
+            releaseBuildListeners(root)
+        }
+    }
+
     @Test fun statistic() {
         val card = LovelaceParser.parseCard(JSONObject("""{"type":"statistic","entity":"sensor.level","stat_type":"mean","period":{"calendar":{"period":"month"}},
             "card_mod":{"style":"ha-card { --secondary-text-color: blue; --state-icon-color: lime; }"}}"""))
