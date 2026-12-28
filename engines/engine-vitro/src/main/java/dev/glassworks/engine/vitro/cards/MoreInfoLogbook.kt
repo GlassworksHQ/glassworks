@@ -306,7 +306,13 @@ internal class MoreInfoLogbookView(
             (this as? GeckoCutText)?.pageParagraph = true
         }
         lineBox(ctx, primary, 14f, 1.6f, gecko = true)
-        val line = MirrorLinearLayout(ctx.context).apply {
+        val line = object : MirrorLinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                // The row can lay itself out before the list supplies its fractional origin.
+                primary.offsetTopAndBottom((height - primary.height + 1) / 2 - primary.top)
+            }
+        }.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false

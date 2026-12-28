@@ -133,10 +133,10 @@ class ExactRowsGeometryTest {
             place(host, 600)
 
             val border = CardSurface.borderPx(1f, dp)
-            // Title (20 + 28.8 = 48.8) + header (56) + 4 body rows (solar, grid in, grid out, grid total) = 48.8 + 264 = 312.8, plus 2 borders.
-            assertEquals(border * 2 + 48.8 + 56.0 + 4 * 52.0, ExactHeight.of(card, card.measuredHeight), 0.01)
+            // Title (20 + 28.8 = 48.8) + header (56) + 5 rows (solar, solar total, grid in, grid out, grid total), plus 2 borders.
+            assertEquals(border * 2 + 48.8 + 56.0 + 5 * 52.0, ExactHeight.of(card, card.measuredHeight), 0.01)
 
-            val texts = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+            val texts = all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
             val source = texts.first { it.text.toString() == "Source" }
             val roof = texts.first { it.text.toString() == "Roof solar" }
             val total = texts.first { it.text.toString() == "Grid total" }
@@ -150,7 +150,7 @@ class ExactRowsGeometryTest {
             assertEquals("Source baseline at 1x, -0.5 origin", expectedBaseline(tableTop, 56.0 - border, source), baselineIn(source, card))
             assertEquals("Roof solar baseline at 1x, -0.5 origin", expectedBaseline(tableTop + 56.0, 52.0 - border, roof), baselineIn(roof, card))
             // Grid total is last row: top border (over=true), no bottom border (under=false).
-            assertEquals("Grid total baseline at 1x, -0.5 origin", expectedBaseline(tableTop + 56.0 + 3 * 52.0 + border, 52.0 - border, total), baselineIn(total, card))
+            assertEquals("Grid total baseline at 1x, -0.5 origin", expectedBaseline(tableTop + 56.0 + 4 * 52.0 + border, 52.0 - border, total), baselineIn(total, card))
 
             // Changing originFractionY via layOutFromOriginY updates row baselines cleanly.
             lp.originFractionY = 0f
@@ -188,7 +188,7 @@ class ExactRowsGeometryTest {
             place(host, (600 * dp).toInt())
 
             val border = CardSurface.borderPx(1f, dp)
-            val texts = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+            val texts = all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
             val source = texts.first { it.text.toString() == "Source" }
             val roof = texts.first { it.text.toString() == "Roof solar" }
 
@@ -250,7 +250,7 @@ class ExactRowsGeometryTest {
                 assertEquals(40.0 * dp + dateH + 2 * rowH, ExactHeight.of(logbook, logbook.measuredHeight), 0.05)
 
                 val allViews = all(logbook).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
-                val today = allViews.first { it.text.toString() == "Today" }
+                val today = allViews.first { it.text.toString().startsWith("Today · ") }
                 val primaries = allViews.filter { it.text.toString().contains("detected", ignoreCase = true) }
                 assertEquals("two activity rows", 2, primaries.size)
                 val row0 = logbook.rows[0].first
