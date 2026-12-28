@@ -4,17 +4,16 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.platform.typefaceWeight
 
 /**
  * A view of its own inside the More Info dialog, as HA's `show-child-view` opens one (`ha-more-info-dialog`'s
@@ -43,11 +42,7 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     fun walk(v: View) {
         if (v is TextView) {
             val tf = v.typeface
-            val weight = if (Build.VERSION.SDK_INT >= 28) {
-                tf?.weight?.takeIf { it > 0 } ?: if (tf?.isBold == true) 700 else 400
-            } else {
-                if (tf?.isBold == true) 700 else 400
-            }
+            val weight = typefaceWeight(tf)
             val italic = tf?.isItalic == true
             val sizeCss = (v.textSize / ctx.dp).takeIf { it.isFinite() && it > 0f } ?: 14f
             v.cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss, italic = italic)
@@ -59,15 +54,12 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     root.invalidate()
 }
 
-/** Collects all [EditText] fields inside [root] in tree order so typed text survives a font rebuild (#3493). */
-internal fun collectMoreInfoEditTexts(root: View): List<EditText> {
-    val out = ArrayList<EditText>()
-    fun walk(v: View) {
-        if (v is EditText) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-    }
-    walk(root)
-    return out
+/** An editor owns its selection and IME connection. Lock and color prompts live in separate windows
+ * but depend on the original control to finish or cancel the edit. */
+private fun hasEditor(view: View): Boolean {
+    if (view is EditText || view is MoreInfoLockView || view is MoreInfoLightView && view.editingColor) return true
+    if (view is ViewGroup) for (i in 0 until view.childCount) if (hasEditor(view.getChildAt(i))) return true
+    return false
 }
 
 /**
@@ -188,7 +180,7 @@ internal class MoreInfoFontRefresher(
         guardedBuild {
             rebuilds++
             refreshHeader()
-            if (shouldRefreshInPlace()) {
+            if (shouldRefreshInPlace() || hasEditor(body)) {
                 refreshMoreInfoFontsInPlace(ctx, body)
                 return@guardedBuild
             }
@@ -202,13 +194,7 @@ internal class MoreInfoFontRefresher(
                 if (currentChild != null) {
                     currentChild.rebuild?.invoke() ?: refreshMoreInfoFontsInPlace(ctx, body)
                 } else {
-                    val inputs = collectMoreInfoEditTexts(body)
-                    val saved = if (inputs.isNotEmpty()) Typed.of(inputs, unsent = inputs.any { it.length() > 0 }) else null
                     buildBody()
-                    if (saved != null) {
-                        val rebuilt = collectMoreInfoEditTexts(body)
-                        if (rebuilt.size == inputs.size) saved.putIn(rebuilt) { et, text -> et.setText(text) }
-                    }
                 }
             } finally {
                 rebuilding = false

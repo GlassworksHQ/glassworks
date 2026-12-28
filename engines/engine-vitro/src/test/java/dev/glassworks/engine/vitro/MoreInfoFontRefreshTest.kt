@@ -115,7 +115,7 @@ class MoreInfoFontRefreshTest {
         flushBatch()
 
         val fieldAfter = all(sheet).filterIsInstance<TimerDurationField>().single()
-        assertNotSame("body rebuilt", fieldBefore, fieldAfter)
+        assertSame("duration editor retained", fieldBefore, fieldAfter)
         val inputsAfter = all(fieldAfter).filterIsInstance<EditText>()
         assertEquals("typed minutes kept", "45", inputsAfter[1].text.toString())
     }
@@ -145,13 +145,16 @@ class MoreInfoFontRefreshTest {
 
         val filterBefore = all(sheet).filterIsInstance<EditText>().single()
         filterBefore.setText("HDMI")
+        filterBefore.setSelection(1, 3)
         assertEquals(2, all(sheet).filterIsInstance<TextView>().count { it.tag is String && it.visibility == View.VISIBLE })
 
         sheet.rebuildForFonts()
         flushBatch()
 
         val filterAfter = all(sheet).filterIsInstance<EditText>().single()
-        assertNotSame("picker rebuilt", filterBefore, filterAfter)
+        assertSame("picker retained", filterBefore, filterAfter)
+        assertEquals(1, filterAfter.selectionStart)
+        assertEquals(3, filterAfter.selectionEnd)
         assertEquals("filter query kept", "HDMI", filterAfter.text.toString())
         assertEquals("filtered rows still visible", 2, all(sheet).filterIsInstance<TextView>().count { it.tag is String && it.visibility == View.VISIBLE })
     }

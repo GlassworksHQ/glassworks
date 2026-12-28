@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.panels.search.FuseIndex
 import dev.glassworks.engine.vitro.panels.search.FuseKey
 import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
 import dev.glassworks.engine.vitro.ui.HaDropdown
-import dev.glassworks.engine.vitro.ui.Typed
 import org.json.JSONObject
 
 /** HA's Source and Sound mode buttons. Up to four items use a dropdown, longer lists a searchable, unsorted picker. */
@@ -55,14 +54,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
 
     fun dismiss() = popup.dismiss()
 
-    private fun picker(
-        title: String,
-        initial: EntityState,
-        attribute: String,
-        feature: Int,
-        pick: (String) -> Unit,
-        initialFilter: Typed? = null,
-    ) {
+    private fun picker(title: String, initial: EntityState, attribute: String, feature: Int, pick: (String) -> Unit) {
         val body = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
@@ -154,16 +146,6 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = applyFilter()
         })
         bind(initial)
-        initialFilter?.putIn(listOf(filter)) { et, text -> et.setText(text) }
-        applyFilter()
-        host.showChild(MoreInfoChild(
-            title,
-            body,
-            bind = ::bind,
-            rebuild = {
-                val saved = Typed.of(listOf(filter), unsent = filter.length() > 0)
-                picker(title, ctx.store[id] ?: initial, attribute, feature, pick, saved)
-            },
-        ))
+        host.showChild(MoreInfoChild(title, body, bind = ::bind))
     }
 }
