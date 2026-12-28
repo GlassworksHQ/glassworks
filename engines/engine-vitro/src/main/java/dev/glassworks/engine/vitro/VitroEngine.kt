@@ -1336,6 +1336,7 @@ class VitroEngine(
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
+            islandServer.closeStreams()
             if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
@@ -1356,6 +1357,7 @@ class VitroEngine(
         /** Drops the active session, views, Assist, fallback, dialogs and back history on sign-out (#4789). */
         private fun clearForSignOut(base: String?) {
             pageSignIn = null
+            islandServer.closeStreams()
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
             assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
             fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }

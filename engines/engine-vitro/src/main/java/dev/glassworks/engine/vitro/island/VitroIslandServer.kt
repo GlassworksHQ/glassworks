@@ -102,6 +102,7 @@ class VitroIslandServer(
     private val sessionId: () -> Triple<String?, String?, Long?> = { session().let { Triple(it.first, it.second, null) } },
     private val renewSessionId: ((done: (Triple<String?, String?, Long?>) -> Unit) -> Unit)? = renewSession?.let { r -> { d -> r { p -> d(Triple(p.first, p.second, null)) } } },
     private val workers: Int = 16,
+    private val proxyReadTimeoutMs: Int = 15_000,
 ) {
     constructor(haBase: () -> String?, accessToken: () -> String?, log: (String) -> Unit = {}) :
         this({ haBase() to accessToken() }, log)
@@ -154,6 +155,7 @@ class VitroIslandServer(
 
     /** HA's ingress, on its own origin (#1923). */
     private val ingress = IslandIngressServer({ origin }, { runCatching { session().first }.getOrNull() }, log)
+    private val streams = IslandProxyStream()
 
     /** [IslandIngressServer]'s origin, once an ingress path started it. */
     internal val ingressOrigin: String? get() = ingress.origin
@@ -235,8 +237,11 @@ class VitroIslandServer(
             acceptTag = { sessionId().third ?: -1L },
         )
 
+    fun closeStreams() = streams.closeAll()
+
     @Synchronized
     fun stop() {
+        streams.closeAll()
         for (set in activeSockets.values) set.forEach { runCatching { it.abort() } }
         activeSockets.clear()
         ingress.stop()
@@ -489,18 +494,17 @@ class VitroIslandServer(
             var hops = 0
             while (true) {
                 val conn = URL(targetUrl).openConnection() as HttpURLConnection
+                var streamOwned = false
                 try {
                     conn.apply {
                         requestMethod = req.method
                         connectTimeout = 8_000
-                        readTimeout = 15_000
+                        readTimeout = proxyReadTimeoutMs
                         // Redirects are followed below, and only within Home Assistant's own origin.
                         instanceFollowRedirects = false
                         // The token read with [base], on every hop: never one read later for another origin.
                         token?.takeIf { it.isNotEmpty() }?.let { setRequestProperty("Authorization", "Bearer $it") }
-                        req.headers["content-type"]?.let { setRequestProperty("Content-Type", it) }
-                        req.headers["accept"]?.let { setRequestProperty("Accept", it) }
-                        req.headers["x-requested-with"]?.let { setRequestProperty("X-Requested-With", it) }
+                        IslandProxyStream.applyRequestHeaders(req, this)
                         if (req.body.isNotEmpty() && req.method in BODY_METHODS) {
                             doOutput = true
                             outputStream.use { it.write(req.body) }
@@ -534,26 +538,29 @@ class VitroIslandServer(
                         targetUrl = next
                         continue
                     }
+                    if (req.method == "GET" && code == 200 && IslandProxyStream.isMjpeg(conn.contentType)) {
+                        streamOwned = true
+                        return@runCatching streams.stream(conn, conn.contentType!!) {
+                            val (o, t, sn) = sessionId()
+                            sameBase(o, base) && (firstSignIn == null || sn == firstSignIn) && (firstToken.isNullOrEmpty() || !t.isNullOrEmpty())
+                        }
+                    }
                     val headers = LinkedHashMap<String, String>()
-                    // An answer made with the panel's token isn't kept by the browser: after a sign-in change it would
-                    // be served from the cache at the same loopback URL. Only HA's public files keep their caching.
-                    headers["Cache-Control"] =
-                        // The path the answer came from (after any redirect): a public file redirecting to a token-bearing
-                        // one is token-bearing.
-                        if (publicAsset(URL(targetUrl).path)) conn.getHeaderField("Cache-Control") ?: "no-cache" else "no-store"
+                    headers["Cache-Control"] = if (publicAsset(URL(targetUrl).path)) conn.getHeaderField("Cache-Control") ?: "no-cache" else "no-store"
+                    IslandProxyStream.copyRangeHeaders(conn, headers)
                     // `hass.callApi('DELETE', …)` and friends: 204/205 carry no body, and asking for one can throw.
                     if (code == 204 || code == 205) return@runCatching HttpResponse(code, headers, ByteArray(0))
                     val stream = if (code in 200..399) conn.inputStream else conn.errorStream
                     val bytes = stream?.use { readCapped(it, MAX_PROXY_BODY, proxyBudget, held) }
                         ?: ByteArray(0)
-                    headers["Content-Type"] = conn.contentType ?: guessMime(path)
+                    headers["Content-Type"] = conn.contentType ?: IslandProxyStream.guessMime(path)
                     // The body stays in memory until it's written: its share of the budget goes with it, released by
                     // the server once the write ends (or fails), not when this returns.
                     val permits = held[0]
                     handedOff = true
                     return@runCatching HttpResponse(code, headers, bytes, onDone = { if (permits > 0) proxyBudget.release(permits) })
                 } finally {
-                    conn.disconnect()
+                    if (!streamOwned) conn.disconnect()
                 }
             }
             @Suppress("UNREACHABLE_CODE")
@@ -782,6 +789,7 @@ class VitroIslandServer(
 
         /** Island bridges open at once, each on its own thread. */
         internal const val MAX_BRIDGES = 48
+        internal const val MAX_STREAMS = IslandProxyStream.MAX_STREAMS
 
         /** Messages queued for one island before it counts as not reading and its bridge is dropped. */
         internal const val MAX_QUEUED_MESSAGES = 512
@@ -889,17 +897,6 @@ class VitroIslandServer(
 
         /** Methods whose request body is forwarded (`hass.callApi('DELETE', …)` may carry one too). */
         private val BODY_METHODS = setOf("POST", "PUT", "PATCH", "DELETE")
-
-        private fun guessMime(path: String): String = when {
-            path.endsWith(".js", ignoreCase = true) || path.endsWith(".mjs", ignoreCase = true) -> "application/javascript; charset=utf-8"
-            path.endsWith(".css", ignoreCase = true) -> "text/css; charset=utf-8"
-            path.endsWith(".svg", ignoreCase = true) -> "image/svg+xml"
-            path.endsWith(".png", ignoreCase = true) -> "image/png"
-            path.endsWith(".jpg", ignoreCase = true) || path.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
-            path.endsWith(".webp", ignoreCase = true) -> "image/webp"
-            path.endsWith(".json", ignoreCase = true) -> "application/json; charset=utf-8"
-            else -> "application/octet-stream"
-        }
     }
 }
 

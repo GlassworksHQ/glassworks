@@ -1707,4 +1707,230 @@ class VitroIslandServerTest {
             fakeHa.stop()
         }
     }
+
+    @Test
+    fun rangeAndIfRangeHeadersReturn206And416WithoutLeakingExtraHeaders() {
+        val seenHeaders = CopyOnWriteArrayList<Map<String, String>>()
+        val mediaHa = HttpServer(0, { req ->
+            seenHeaders += req.headers
+            val data = "0123456789".toByteArray(Charsets.US_ASCII)
+            when (req.headers["range"]) {
+                "bytes=2-5" -> HttpResponse(
+                    206,
+                    mapOf(
+                        "Content-Type" to "video/mp4",
+                        "Content-Range" to "bytes 2-5/10",
+                        "Accept-Ranges" to "bytes",
+                        "Set-Cookie" to "secret=1",
+                        "X-Upstream-Secret" to "leak",
+                    ),
+                    data.copyOfRange(2, 6),
+                )
+                "bytes=99-120" -> HttpResponse(
+                    416,
+                    mapOf(
+                        "Content-Type" to "text/plain",
+                        "Content-Range" to "bytes */10",
+                        "Set-Cookie" to "secret=2",
+                    ),
+                    ByteArray(0),
+                )
+                else -> HttpResponse(200, mapOf("Content-Type" to "video/mp4", "Accept-Ranges" to "bytes"), data)
+            }
+        }, bindAddress = loopback, workers = 2)
+        mediaHa.start()
+        val mediaServer = VitroIslandServer(haBase = { "http://127.0.0.1:${mediaHa.localPort}" }, accessToken = { "fake-tok" })
+        try {
+            val base = mediaServer.ensureStarted()
+            val c206 = (URL("$base${mediaServer.capPath}/api/media/clip.mp4").openConnection() as HttpURLConnection).apply {
+                setRequestProperty("Range", "bytes=2-5")
+                setRequestProperty("If-Range", "\"v1\"")
+            }
+            try {
+                assertEquals(206, c206.responseCode)
+                assertEquals("2345", String(c206.inputStream.readBytes(), Charsets.US_ASCII))
+                assertEquals("bytes 2-5/10", c206.getHeaderField("Content-Range"))
+                assertEquals("bytes", c206.getHeaderField("Accept-Ranges"))
+                assertEquals("no-store", c206.getHeaderField("Cache-Control"))
+                assertEquals("same-origin", c206.getHeaderField("Referrer-Policy"))
+                assertNull("must not forward Set-Cookie", c206.getHeaderField("Set-Cookie"))
+                assertNull("must not forward arbitrary upstream headers", c206.getHeaderField("X-Upstream-Secret"))
+                assertNull("must not echo Authorization", c206.getHeaderField("Authorization"))
+            } finally {
+                c206.disconnect()
+            }
+            assertEquals("bytes=2-5", seenHeaders.last()["range"])
+            assertEquals("\"v1\"", seenHeaders.last()["if-range"])
+            assertEquals("Bearer fake-tok", seenHeaders.last()["authorization"])
+
+            val c416 = (URL("$base${mediaServer.capPath}/api/media/clip.mp4").openConnection() as HttpURLConnection).apply {
+                setRequestProperty("Range", "bytes=99-120")
+            }
+            try {
+                assertEquals(416, c416.responseCode)
+                assertEquals("bytes */10", c416.getHeaderField("Content-Range"))
+                assertNull(c416.getHeaderField("Set-Cookie"))
+            } finally {
+                c416.disconnect()
+            }
+        } finally {
+            mediaServer.stop()
+            mediaHa.stop()
+        }
+    }
+
+    @Test
+    fun mjpegStreamDeliversFramesWithoutBufferingSurvivesSlowTimeoutsAndClosesUpstreamOnClientClose() {
+        val sendFrame2 = CountDownLatch(1)
+        val upstreamClosed = CountDownLatch(1)
+        val streamHa = HttpServer(0, { req ->
+            if (req.path != "/api/camera_proxy_stream/cam") return@HttpServer HttpResponse.text(404, "no")
+            HttpResponse(
+                200,
+                mapOf(
+                    "Content-Type" to "multipart/x-mixed-replace; boundary=frame",
+                    "Set-Cookie" to "secret=1",
+                    "X-Secret" to "nope",
+                    "Connection" to "close",
+                ),
+                ByteArray(0),
+                HttpResponse.Upgrade(0) { inp, out ->
+                    try {
+                        out.write("--frame\r\nContent-Type: image/jpeg\r\n\r\nFRAME1\r\n".toByteArray(Charsets.US_ASCII))
+                        out.flush()
+                        assertTrue("client read frame 1 before frame 2 was sent", sendFrame2.await(5, TimeUnit.SECONDS))
+                        // Pause longer than the server's proxy readTimeout (120 ms) to verify slow alive streams stay open.
+                        Thread.sleep(360)
+                        out.write("--frame\r\nContent-Type: image/jpeg\r\n\r\nFRAME2\r\n".toByteArray(Charsets.US_ASCII))
+                        out.flush()
+                        // Stay silent until the proxy disconnects upstream when the client closes.
+                        while (inp.read() >= 0) {}
+                    } catch (_: IOException) {
+                    } finally {
+                        upstreamClosed.countDown()
+                    }
+                },
+            )
+        }, bindAddress = loopback, workers = 2, upgradeThreads = 4)
+        streamHa.start()
+        val srv = VitroIslandServer(
+            session = { "http://127.0.0.1:${streamHa.localPort}" to "fake-tok" },
+            proxyReadTimeoutMs = 120,
+        )
+        try {
+            val base = srv.ensureStarted()
+            val conn = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply {
+                readTimeout = 5_000
+            }
+            assertEquals(200, conn.responseCode)
+            assertEquals("multipart/x-mixed-replace; boundary=frame", conn.contentType)
+            assertEquals("no-store", conn.getHeaderField("Cache-Control"))
+            assertEquals("same-origin", conn.getHeaderField("Referrer-Policy"))
+            assertNull("must not forward Set-Cookie", conn.getHeaderField("Set-Cookie"))
+            assertNull("must not forward extra headers", conn.getHeaderField("X-Secret"))
+            assertEquals("stream must not buffer with Content-Length", -1, conn.contentLength)
+
+            val reader = conn.inputStream.bufferedReader(Charsets.US_ASCII)
+            val firstLines = buildString {
+                repeat(4) { append(reader.readLine()).append('\n') }
+            }
+            assertTrue("frame 1 arrived immediately while stream is still open: $firstLines", "FRAME1" in firstLines)
+            sendFrame2.countDown()
+
+            val secondLines = buildString {
+                repeat(4) { append(reader.readLine()).append('\n') }
+            }
+            assertTrue("frame 2 arrived after >3x readTimeout pause: $secondLines", "FRAME2" in secondLines)
+
+            // Client closes while upstream is completely silent -> upstream must be disconnected promptly.
+            conn.disconnect()
+            assertTrue("upstream closed promptly after client closed", upstreamClosed.await(3, TimeUnit.SECONDS))
+        } finally {
+            sendFrame2.countDown()
+            srv.stop()
+            streamHa.stop()
+        }
+    }
+
+    @Test
+    fun mjpegStreamCapsConcurrencyAndClosesUpstreamOnSignOutAndStop() {
+        val activeUpstreams = java.util.concurrent.atomic.AtomicInteger(0)
+        val allClosedAfterSignOut = CountDownLatch(VitroIslandServer.MAX_STREAMS)
+        val stopClosed = CountDownLatch(1)
+        val phase = java.util.concurrent.atomic.AtomicInteger(0)
+        val streamHa = HttpServer(0, { req ->
+            when (req.path) {
+                "/api/camera_proxy_stream/away" -> HttpResponse(302, mapOf("Location" to "http://192.0.2.99:9999/stream"), ByteArray(0))
+                "/api/camera_proxy_stream/cam" -> HttpResponse(
+                    200,
+                    mapOf("Content-Type" to "multipart/x-mixed-replace; boundary=f", "Connection" to "close"),
+                    ByteArray(0),
+                    HttpResponse.Upgrade(0) { inp, out ->
+                        activeUpstreams.incrementAndGet()
+                        try {
+                            out.write("--f\r\n\r\nOK\r\n".toByteArray(Charsets.US_ASCII))
+                            out.flush()
+                            while (inp.read() >= 0) {}
+                        } catch (_: IOException) {
+                        } finally {
+                            activeUpstreams.decrementAndGet()
+                            if (phase.get() == 0) allClosedAfterSignOut.countDown() else stopClosed.countDown()
+                        }
+                    },
+                )
+                else -> HttpResponse.text(404, "no")
+            }
+        }, bindAddress = loopback, workers = 4, upgradeThreads = 16)
+        streamHa.start()
+        val origin = "http://127.0.0.1:${streamHa.localPort}"
+        val sessionRef = java.util.concurrent.atomic.AtomicReference(Triple<String?, String?, Long?>(origin, "tok-1", 1L))
+        val srv = VitroIslandServer(
+            session = { sessionRef.get().let { it.first to it.second } },
+            sessionId = { sessionRef.get() },
+            proxyReadTimeoutMs = 120,
+        )
+        val openConns = ArrayList<HttpURLConnection>()
+        try {
+            val base = srv.ensureStarted()
+            // Cross-origin redirect to a stream is still refused with 502.
+            assertEquals(502, get("$base${srv.capPath}/api/camera_proxy_stream/away", capability = false).code)
+
+            // Open MAX_STREAMS concurrent streams.
+            repeat(VitroIslandServer.MAX_STREAMS) {
+                val c = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 5_000 }
+                assertEquals(200, c.responseCode)
+                assertEquals("--f", c.inputStream.bufferedReader(Charsets.US_ASCII).readLine())
+                openConns += c
+            }
+
+            // Next concurrent stream is rejected with 503 immediately.
+            val over = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 3_000 }
+            try {
+                assertEquals(503, over.responseCode)
+            } finally {
+                over.disconnect()
+            }
+
+            // Sign-out closes all active upstreams and frees stream slots.
+            sessionRef.set(Triple(origin, "tok-2", 2L))
+            srv.closeStreams()
+            assertTrue("all upstreams closed on sign-out", allClosedAfterSignOut.await(3, TimeUnit.SECONDS))
+            openConns.forEach { it.disconnect() }
+            openConns.clear()
+
+            // A fresh stream succeeds after slots are freed, and stop() closes its upstream.
+            phase.set(1)
+            val after = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 5_000 }
+            openConns += after
+            assertEquals(200, after.responseCode)
+            assertEquals("--f", after.inputStream.bufferedReader(Charsets.US_ASCII).readLine())
+            srv.stop()
+            assertTrue("active upstream closed on stop()", stopClosed.await(3, TimeUnit.SECONDS))
+            assertEquals(0, activeUpstreams.get())
+        } finally {
+            openConns.forEach { runCatching { it.disconnect() } }
+            srv.stop()
+            streamHa.stop()
+        }
+    }
 }
