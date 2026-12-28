@@ -349,6 +349,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                     if (!deniedShown || isDestroyed) return@post
                     if (seen == network) return@post
                     seen = network
+                    if (stopped) return@post // Wi-Fi comes and goes while the panel sleeps: [onResume] asks
                     HaAuth.onNetworkChanged()
                     probeDenied()
                 }
@@ -2711,7 +2712,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         // The Sign-in step comes back over the new login page.
         override fun signInFailed(loginPage: String?) {
-            if (deniedShown) return // the switch ended meanwhile: no login page under "Not allowed"
+            // The switch ended meanwhile: "Not allowed" again in place of [signInFinishing]'s words, and no login page under it.
+            if (deniedShown) return HaAuth.accessDenied?.let(::showAccessDenied) ?: Unit
             usePanelLogin = false
             if (pageAuth.switchingAccount) return if (loginPage != null) page?.load(loginPage) ?: Unit else cancelAccountSwitch()
             loginPage?.let { page?.load(it) }

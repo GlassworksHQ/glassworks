@@ -105,6 +105,35 @@ class AuthAndLoadingFixesTest {
     }
 
     @Test
+    fun `external auth failure hides loading overlay promptly and prevents authorize redirect loop`() {
+        // A proxy answers while Home Assistant restarts: the refresh fails, and the sign-in stays.
+        stubHttpServer(502, "502: Bad Gateway").use { server ->
+            val localBase = "http://127.0.0.1:${server.localPort}"
+            val localDash = "$localBase/lovelace/0"
+            harness(prefs = { it.urlSetting = localDash }).use { h ->
+                h.signIn(localBase)
+                h.progress.onPageStart(h.session, "$localDash?external_auth=1")
+                val port = h.connect("$localDash?external_auth=1")
+                h.send(port, JSONObject("""{"type":"launch"}"""), replies = 0)
+                h.progress.onPageStop(h.session, true)
+                assertTrue(h.loading.isShowing)
+
+                val reply = h.send(port, JSONObject().put("type", "getExternalAuth").put("id", 7).put("force", true)).single()
+                assertFalse(reply.getBoolean("success"))
+                h.idle()
+                assertTrue("panel is still marked signed in after 502", HaAuth.signedIn)
+                assertFalse("loading overlay hides immediately instead of waiting 45 s", h.loading.isShowing)
+                assertTrue(h.logs("Glassworks").any { it.startsWith("Connecting screen hidden: external auth failed: http_502") })
+
+                // Immediate /auth/authorize navigation after getExternalAuth failure does not bounce at all.
+                assertEquals(emptyList<String>(), h.eventsDuring {
+                    assertNull(h.navigation.onLoadRequest(h.session, h.loadRequest("$localBase/auth/authorize?client_id=x")))
+                })
+            }
+        }
+    }
+
+    @Test
     fun `a 403 for the token says Not allowed promptly and prevents authorize redirect loop`() {
         // Simulate an HTTP 403 IP ban: refresh fails, refresh token is NOT revoked (signedIn stays true).
         stubHttpServer(403, "403: Forbidden").use { server ->

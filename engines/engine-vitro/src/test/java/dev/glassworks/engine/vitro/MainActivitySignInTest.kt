@@ -498,6 +498,8 @@ class MainActivitySignInTest {
 
     /** What Home Assistant says to a refresh of the kept sign-in, how often it was asked, and what was revoked. */
     @Volatile private var answer = NOT_ACTIVE
+    /** And to the code from its login page. */
+    @Volatile private var codeAnswer = 200 to """{"access_token":"tok-new","refresh_token":"rt-new","expires_in":1800}"""
     private val asked = java.util.concurrent.atomic.AtomicInteger()
     private val revoked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -508,7 +510,7 @@ class MainActivitySignInTest {
         setHaHttp(object : HttpPoster {
             override fun postForm(url: String, body: String): Pair<Int, String> = when {
                 url.endsWith("/auth/revoke") -> { revoked += body; 200 to "" }
-                "grant_type=authorization_code" in body -> 200 to """{"access_token":"tok-new","refresh_token":"rt-new","expires_in":1800}"""
+                "grant_type=authorization_code" in body -> codeAnswer
                 "refresh_token=rt-new" in body -> 200 to """{"access_token":"tok-new","expires_in":1800}"""
                 else -> { asked.incrementAndGet(); answer }
             }
@@ -632,8 +634,11 @@ class MainActivitySignInTest {
         // Left there for good, it ends, and nobody is asked while nobody looks.
         controller!!.pause().stop()
         val before = asked.get()
-        repeat(60) { later(60_000) }
-        assertEquals("no tries in the background", before, asked.get())
+        repeat(60) {
+            later(60_000)
+            newNetwork(activity)
+        }
+        assertEquals("no tries in the background, whatever the Wi-Fi does", before, asked.get())
         controller!!.restart().resume()
         back(activity, "an hour later")
     }
@@ -688,6 +693,34 @@ class MainActivitySignInTest {
         assertEquals("one load", connections + 1, server.connectUrls.size)
         assertEquals("the replaced sign-in is revoked, and only that: $revoked", listOf(true), revoked.map { "rt-kept" in it })
         assertFalse(notAllowed(activity))
+    }
+
+    private var networks = 100
+
+    /** Another network comes up, as the watch of the denied screen hears it. */
+    private fun newNetwork(activity: MainActivity) {
+        val watch = MainActivity::class.java.getDeclaredField("deniedNetCallback").apply { isAccessible = true }.get(activity) as android.net.ConnectivityManager.NetworkCallback?
+        watch?.onAvailable(org.robolectric.shadows.ShadowNetwork.newInstance(networks++))
+        idle()
+        tokensAnswered()
+    }
+
+    @Test fun deniedAsksOnANewNetworkInFront() = denied { activity ->
+        newNetwork(activity)
+        assertEquals(2, asked.get())
+    }
+
+    /** The three minutes run out as Home Assistant sends the page back with a code, and that code is no good. */
+    @Test fun deniedComesBackWhenTheSignInFailsAfterTheSwitchEnded() = denied { activity ->
+        switching(activity)
+        codeAnswer = 400 to """{"error":"invalid_request","error_description":"Invalid code"}"""
+        signsIn() // the trade is posted, and hasn't begun
+        MainActivity::class.java.getDeclaredMethod("cancelAccountSwitch").apply { isAccessible = true }.invoke(activity)
+        idle()
+        assertTrue("on its way: ${loadingOverlayOf(activity).lineText}", loadingOverlayOf(activity).isShowing)
+        later(2_000)
+        awaitMain("Not allowed, and not Connecting for good: ${loadingOverlayOf(activity).state}") { idleFor(500); notAllowed(activity) }
+        back(activity, "the code was refused")
     }
 
     @Test fun deniedNoLoginPageUnderneathWhenItEndedMeanwhile() = denied { activity ->

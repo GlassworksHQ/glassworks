@@ -2585,6 +2585,34 @@ class HomesSignInTest {
         }
     }
 
+    /** A panel sleeps past its wait: its screen and its activity both ask as it wakes, and Home Assistant counts each refusal toward an IP ban. */
+    @Test fun oneWakeIsOneRefusedTryAndLeavesTheAutomaticOnes() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        var nowMs = 10_000L
+        var calls = 0
+        HaAuth.clock = { nowMs }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> { calls++; return 403 to """{"error":"access_denied"}""" }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val auth = x.signIn("one-wake")
+            assertTrue(HaAuth.openHome(homes.add(auth.haBase, "manual", signIn = auth)!!.id))
+            ask(force = true).get()
+            nowMs += 60 * 60_000L
+            repeat(2) { HaAuth.lookAgain(); ask(force = true).get() }
+            assertEquals("the first one and the wake's", 2, calls)
+            assertEquals("the wait starts over, and isn't a longer one", HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+            for (wait in HaAuth.AUTH_ERROR_WAITS_MS) { nowMs += wait; ask(force = true).get() }
+            assertEquals("all three automatic tries still come", 5, calls)
+            assertEquals(Long.MAX_VALUE, HaAuth.nextRetryWaitMs())
+        } finally {
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
     @Test fun invalidRequest400SetsSanitizedAccessDeniedAndCapsRetries() {
         val realClock = HaAuth.clock
         val realHttp = HaAuth.http

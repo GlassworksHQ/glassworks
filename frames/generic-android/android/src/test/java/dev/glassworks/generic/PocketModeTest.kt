@@ -3117,6 +3117,8 @@ class PocketModeTest {
 
     /** What Home Assistant says to a refresh of the kept sign-in, how often it was asked, and what was revoked. */
     @Volatile private var answer = NOT_ACTIVE
+    /** And to the code from its login page. */
+    @Volatile private var codeAnswer = 200 to """{"access_token":"made-up-new","refresh_token":"new-refresh","expires_in":1800}"""
     private val refreshes = java.util.concurrent.atomic.AtomicInteger()
     private val revoked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
@@ -3127,7 +3129,7 @@ class PocketModeTest {
         haAuth("http").set(null, object : dev.glassworks.auth.HttpPoster {
             override fun postForm(url: String, body: String): Pair<Int, String> = when {
                 url.endsWith("/auth/revoke") -> { revoked += body; 200 to "" }
-                "grant_type=authorization_code" in body -> 200 to """{"access_token":"made-up-new","refresh_token":"new-refresh","expires_in":1800}"""
+                "grant_type=authorization_code" in body -> codeAnswer
                 "refresh_token=new-refresh" in body -> 200 to """{"access_token":"made-up-new","expires_in":1800}"""
                 else -> { refreshes.incrementAndGet(); answer }
             }
@@ -3194,15 +3196,31 @@ class PocketModeTest {
         switching(a)
         val login = android.net.Uri.parse(loads().last())
         val pages = GeckoShadows.sessions.size
-        val back = GeckoShadows.allocate(org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest::class.java)
-        GeckoShadows.setField(back, back.javaClass, "uri", "${login.getQueryParameter("redirect_uri")}?code=made-up&state=${login.getQueryParameter("state")}")
-        GeckoShadows.setField(back, back.javaClass, "target", org.mozilla.geckoview.GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT)
-        session.navigationDelegate!!.onLoadRequest(session, back)
+        signsIn(login)
         await("the first one counts: ${loads().last()}") { idle(); true.takeIf { KioskPrefs(app).auth?.refreshToken == "new-refresh" && "external_auth=1" in loads().last() } }
         later(2_000)
         assertEquals("the dashboard, on one new page", pages + 1, GeckoShadows.sessions.size)
         await("the replaced sign-in is revoked, and only that: $revoked") { true.takeIf { revoked.size == 1 && "made-up-refresh" in revoked[0] } }
         assertFalse(notAllowed(a))
+    }
+
+    /** Home Assistant's login page sends the page back with a code. */
+    private fun signsIn(login: android.net.Uri) {
+        val back = GeckoShadows.allocate(org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest::class.java)
+        GeckoShadows.setField(back, back.javaClass, "uri", "${login.getQueryParameter("redirect_uri")}?code=made-up&state=${login.getQueryParameter("state")}")
+        GeckoShadows.setField(back, back.javaClass, "target", org.mozilla.geckoview.GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT)
+        session.navigationDelegate!!.onLoadRequest(session, back)
+    }
+
+    /** The three minutes run out as Home Assistant sends the page back with a code, and that code is no good. */
+    @Test fun deniedComesBackWhenTheSignInFailsAfterTheSwitchEnded() = denied { a ->
+        switching(a)
+        codeAnswer = 400 to """{"error":"invalid_request","error_description":"Invalid code"}"""
+        signsIn(android.net.Uri.parse(loads().last())) // the trade is posted, and hasn't begun
+        PocketActivity::class.java.getDeclaredMethod("cancelAccountSwitch").apply { isAccessible = true }.invoke(a)
+        later(2_000)
+        await<Boolean>("Not allowed, and not Connecting for good: ${texts(a)}") { idle(); true.takeIf { notAllowed(a) } }
+        backTo(a, "the code was refused")
     }
 
     @Test fun deniedSwitchLeftAloneEndsAfterThreeMinutes() = denied { a ->
@@ -3230,8 +3248,12 @@ class PocketModeTest {
         // Left there for good, it ends, and nobody is asked while nobody looks.
         opened!!.pause().stop()
         val before = refreshes.get()
-        repeat(60) { later(60_000) }
-        assertEquals("no tries in the background", before, refreshes.get())
+        repeat(60) {
+            later(60_000)
+            on(if (it % 2 == 0) "cafe" else "home")
+            networkSays()
+        }
+        assertEquals("no tries in the background, whatever the Wi-Fi does", before, refreshes.get())
         opened!!.restart().resume()
         backTo(a, "an hour later")
     }

@@ -1037,6 +1037,9 @@ object HaAuth {
             val wait = AUTH_ERROR_WAITS_MS.getOrNull(authFailures)
             authFailures++
             retryAfter = if (wait != null) clock() + wait else Long.MAX_VALUE
+        } else if (retryAfter <= clock()) {
+            // The wait ran out while the panel slept: this try stands in for the one that was due, or the next request goes out at once.
+            retryAfter = clock() + AUTH_ERROR_WAITS_MS[(authFailures - 1).coerceAtMost(AUTH_ERROR_WAITS_MS.lastIndex)]
         }
     }
 

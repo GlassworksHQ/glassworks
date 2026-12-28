@@ -1468,6 +1468,7 @@ class PocketActivity : Activity() {
         override fun stopWaiting(reason: String) { if (!deniedShown && !failed && !pageGone) reveal(reason, shown = false) }
         override fun signInFinishing(url: String) = showConnecting(url)
         override fun signInFailed(loginPage: String?) {
+            if (deniedShown) return HaAuth.accessDenied?.let(::showAccessDenied) ?: Unit // the switch ended meanwhile: in place of [signInFinishing]'s words
             if (loginPage != null) page?.load(loginPage)
             else if (!pageGone && auth.lostLogin) {
                 closeForNow()
