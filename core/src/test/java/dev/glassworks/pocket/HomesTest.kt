@@ -344,6 +344,70 @@ class HomesTest {
         assertEquals(setOf(Where.AT_HOME), after.hiddenSuggestions)
     }
 
+    @Test fun confirmingHttpForAnImportedAddressKeepsWhereItCameFrom() {
+        val homes = Homes(app, secrets)
+        val url = "http://harbour.example:8123"
+        val original = homes.add(url, "mdns", dashboard = "$url/lovelace/room", signIn = signIn("one", url))!!
+        assertTrue(homes.move(original.id, url, "manual", plain = true))
+        val saved = Homes(app, secrets)
+        assertEquals(original.copy(address = original.address!!.copy(plain = true)), saved.current)
+        assertEquals(signIn("one", url), saved.signIn(original.id))
+    }
+
+    @Test fun promotingTheFirstCheckedAddressPreservesPendingRowsAndAutomaticGrouping() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(pending, backup)) })
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        val moved = Homes(app, secrets).current!!
+        assertEquals(backup.url, moved.base)
+        assertEquals(listOf(pending, backup), moved.routes)
+
+        val inside = manualRoute(Where.AT_HOME, "https://inside.home.arpa", false)
+        val added = moved.replaceRoute(null, inside)
+        assertEquals("new home addresses still come first by default", listOf(inside, pending, backup), added.routes)
+        val away = HomeNetwork(any = true, which = 9)
+        assertEquals("off Wi-Fi the outside address still wins", listOf(backup.url, inside.url),
+            HomeReach.candidates(added, added.base, away).map { it.url })
+        val two = added.replaceRoute(pending, null)
+        assertEquals(listOf(inside, backup), two.routes)
+        assertEquals(listOf(backup, inside), two.shift(backup.url, -1).routes)
+    }
+
+    @Test fun automaticPositionFollowsAViewChangeButDoesNotCarryToAnotherServer() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(pending, backup)) })
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        assertTrue(homes.change(h.id) { it.copy(dashboard = backup.url + "/lovelace/lights") })
+        assertEquals(listOf(pending, backup), homes.current!!.routes)
+        val different = "https://cabin.example"
+        assertTrue(homes.change(h.id) { it.copy(dashboard = "$different/lovelace/lights") })
+        assertEquals(listOf(different, pending.url), homes.current!!.routes.map { it.url })
+        assertFalse(homes.current!!.alternatives.single().address.checked)
+
+        assertTrue(homes.change(h.id) { it.shift(pending.url, -1) })
+        assertTrue(homes.change(h.id) { it.copy(dashboard = "$local/lovelace/main") })
+        assertEquals("a deliberate order stays", listOf(pending.url, local), homes.current!!.routes.map { it.url })
+    }
+
+    @Test fun promotingACheckedAddressLeavesTheOtherRowsInOrder() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val waiting = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        val last = manualRoute(Where.AWAY, "https://last.example", false)
+        assertTrue(homes.change(h.id) { it.copy(alternatives = listOf(waiting, backup, last), customOrder = true) })
+        assertTrue(homes.move(h.id, backup.url, "manual", promote = true))
+        val moved = Homes(app, secrets).current!!
+        assertEquals(backup.url, moved.base)
+        assertEquals(listOf(waiting, backup, last), moved.routes)
+    }
+
     @Test fun aFreshSignInAtABackupTrustsOnlyThatOrigin() {
         val homes = Homes(app, secrets)
         val h = homes.add(local, "manual", signIn = signIn("one"))!!
@@ -382,6 +446,18 @@ class HomesTest {
             assertEquals(backup, next())
             assertFalse(failed())
             assertEquals(backup, next())
+            HomeReach.retry()
+
+            // A fast startup can begin at the end of the list and exhaust it in the middle.
+            HomeReach.prefer(homes, h, net, HomeReach.options(homes, h, net).last())
+            assertEquals(backup, next())
+            assertTrue(failed())
+            assertEquals(local, next())
+            assertTrue(failed())
+            assertEquals(remote, next())
+            assertFalse(failed())
+            assertEquals("keep the actual failed page until retry", remote, next())
+
             HomeReach.retry()
             assertEquals(local, next())
             assertTrue(failed())

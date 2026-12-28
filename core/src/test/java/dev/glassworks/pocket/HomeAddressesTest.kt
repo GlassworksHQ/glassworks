@@ -43,9 +43,17 @@ class HomeAddressesTest {
         HomeRoute(Where.AWAY, HomeAddress(away, HomeFacts.SOURCE, checked = true)),
         manualRoute(Where.AWAY, backup, false),
     ))
+    private val checked = mutableListOf<String>()
     private val actions = object : HomeAddresses.Actions {
-        override fun check(where: Where, urls: List<String>, done: (Checked) -> Unit): () -> Unit = error("unexpected check")
-        override fun set(previous: HomeRoute?, route: HomeRoute): Boolean = error("unexpected edit")
+        override fun check(where: Where, urls: List<String>, done: (Checked) -> Unit): () -> Unit {
+            checked += urls
+            done(Checked.Same(urls.first()))
+            return {}
+        }
+        override fun set(previous: HomeRoute?, route: HomeRoute): Boolean {
+            home = home.replaceRoute(previous, route)
+            return true
+        }
         override fun signInThere(previous: HomeRoute?, route: HomeRoute) = error("unexpected sign-in")
         override fun heard() = true
         override fun inUse() = away
@@ -104,6 +112,52 @@ class HomeAddressesTest {
         assertEquals(local, home.base)
     }
 
+    private fun edit(url: String) {
+        layout()
+        generateSequence<View>(text(url)) { it.parent as? View }.first { it.isClickable }.performClick()
+        layout()
+    }
+
+    @Test fun checkingASuggestionKeepsItsSourceAndFollowsFutureChanges() {
+        val suggestion = home.alternatives.first().checked(false)
+        home = home.copy(alternatives = listOf(suggestion))
+        edit(away)
+        assertTrue(text("Save").performClick())
+        assertEquals(away, checked.first())
+        assertEquals(suggestion.checked(true), home.alternatives.single())
+        assertEquals(View.VISIBLE, text("From Home Assistant").visibility)
+        val reported = HomeFacts(null, backup, null, null).learntBy(home)
+        assertEquals(listOf(backup), reported.alternatives.map { it.url })
+        assertFalse(reported.alternatives.single().address.checked)
+    }
+
+    @Test fun aPrefilledHttpAddressRequiresExplicitConsentForUseAway() {
+        val old = "http://harbour.example:8123"
+        home = home.copy(alternatives = listOf(manualRoute(Where.AWAY, old, false)))
+        edit(old)
+        screenshot("http")
+        val field = views().filterIsInstance<EditText>().single()
+        field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        assertFalse(home.alternatives.single().address.plain)
+        assertTrue(text("Allow HTTP away from home").performClick())
+        assertTrue(home.alternatives.single().address.plain)
+        assertTrue(HomeReach.mayCarry(home, old, HomeNetwork(any = true)))
+        assertTrue(checked.isEmpty())
+    }
+
+    @Test fun aLocalNameSavedAsAnAwayAddressDoesNotOfferHttpAway() {
+        val old = "http://inside.home.arpa:8123"
+        home = home.copy(alternatives = listOf(manualRoute(Where.AWAY, old, false)))
+        layout()
+        screenshot("local-only")
+        assertEquals(View.VISIBLE, text("That address only works at home.").visibility)
+        edit(old)
+        assertTrue(views().filterIsInstance<TextView>().none { it.text.toString() == "Allow HTTP away from home" })
+        assertTrue(text("Save").performClick())
+        assertFalse(home.alternatives.single().address.plain)
+        assertTrue(checked.isEmpty())
+    }
+
     @Test fun anExistingOriginIsRejectedBeforeAnyRequests() {
         layout()
         text("Add an address").performClick()
@@ -113,6 +167,7 @@ class HomeAddressesTest {
         views().filterIsInstance<EditText>().single().setText("$away/")
         text("Save").performClick()
         assertEquals(View.VISIBLE, text("This address is already on the list.").visibility)
+        assertTrue(checked.isEmpty())
         assertTrue(screen.back())
         assertFalse(screen.back())
         assertEquals(3, home.routes.size)

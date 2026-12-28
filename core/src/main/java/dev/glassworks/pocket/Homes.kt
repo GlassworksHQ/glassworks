@@ -48,7 +48,7 @@ data class HomeAddress(
     val chosen: Boolean = false,
     /** The home's own Home Assistant answered there, asked over a connection that works (`HaAuth.checkAddress`). */
     val checked: Boolean = false,
-    /** Someone typed the "http://" of it. For an address out on the internet nothing less will do: whoever is on the way can read what's sent. */
+    /** Someone typed "http://" or explicitly approved a saved HTTP address for use away from home. */
     val plain: Boolean = false,
 )
 
@@ -66,8 +66,10 @@ data class Home(
     val alternatives: List<HomeRoute> = emptyList(),
     /** Where [base] works. Remember the choice because a name alone can't tell us. */
     val baseAt: Where? = null,
-    /** Position of [base] in [routes]. Null until someone chooses an order, with home addresses first by default. */
-    val baseIndex: Int? = null,
+    /** Where [base] fits among the other addresses, before automatic grouping. */
+    val baseIndex: Int = 0,
+    /** A deliberate reorder overrides automatic grouping and the usual network preference. */
+    val customOrder: Boolean = false,
     /** If someone removes a suggested address, don't restore it on the next automatic check. */
     val hiddenSuggestions: Set<Where> = emptySet(),
     /** The networks it was reached on at home ([HomeNetwork.look]), the last one first. */
@@ -122,9 +124,8 @@ data class Home(
         val url = base ?: return emptyList()
         val main = HomeRoute(where, address?.copy(url = url) ?: HomeAddress(url, ""))
         val rest = alternatives.filterNot { it.url == url }.distinctBy { it.url }.toMutableList()
-        if (baseIndex == null) return (listOf(main) + rest).sortedBy { it.where }
         rest.add(baseIndex.coerceIn(0, rest.size), main)
-        return rest
+        return if (customOrder) rest else rest.sortedBy { it.where }
     }
 
     val atHome: String? get() = routes.firstOrNull { it.where == Where.AT_HOME }?.url
@@ -218,7 +219,10 @@ class Homes internal constructor(
         val home = s.home(id) ?: return false
         var next = edit(home).copy(id = home.id, space = home.space)
         // Set to another Home Assistant, a panel's or by adb: what was known of the last address says nothing of this one.
-        if (next.base != home.base && home.base != null) next = next.copy(baseAt = null, stranger = null).unverified()
+        if (next.base != home.base && home.base != null) {
+            // A promoted address's position only belongs to that address. Keep any order chosen by the user.
+            next = next.copy(baseAt = null, baseIndex = if (next.customOrder) next.baseIndex else 0, stranger = null).unverified()
+        }
         next = next.placed()
         next == home || save(s.with(homes = s.homes.map { if (it.id == id) next else it }))
     }
@@ -265,6 +269,11 @@ class Homes internal constructor(
         val s = state()
         val home = s.home(id) ?: return false
         val kept = signIns() ?: return false
+        // A panel can store a discovered IP alongside a .local dashboard. Only keep metadata for the same address.
+        val saved = home.address
+        if (!promote && signIn == null && url == home.base && url == saved?.url) return change(id) {
+            it.copy(address = saved.copy(plain = plain))
+        }
         val destination = if (promote) {
             if (kept[id]?.let { HomeFacts.boundTo(it.clientId) } != null) return false
             home.alternatives.firstOrNull { it.url == url && it.address.checked } ?: return false
@@ -499,7 +508,8 @@ class Homes internal constructor(
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
                     .put("addresses", JSONArray(listOfNotNull(h.address?.let(::encode))))
                     .put("alternatives", JSONArray(h.alternatives.map { encode(it.address).put("where", it.where.name.lowercase()) }))
-                    .putOpt("base_index", h.baseIndex)
+                    .putOpt("base_index", h.baseIndex.takeIf { h.customOrder })
+                    .putOpt("grouped_index", h.baseIndex.takeIf { !h.customOrder && it > 0 })
                     .putOpt("hidden_suggestions", h.hiddenSuggestions.takeIf { it.isNotEmpty() }?.map { it.name.lowercase() }?.let(::JSONArray))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("local_only", h.localOnly.takeIf { it }).putOpt("by_link", h.byLink.takeIf { it })
@@ -522,7 +532,8 @@ class Homes internal constructor(
                             place(row.optString("where"))?.let { HomeRoute(it, address(row)) }
                         },
                         baseAt = place(h.optString("base_at")),
-                        baseIndex = if (h.has("base_index")) h.optInt("base_index") else null,
+                        baseIndex = h.optInt("base_index", h.optInt("grouped_index")),
+                        customOrder = h.has("base_index"),
                         hiddenSuggestions = h.optJSONArray("hidden_suggestions").list(JSONArray::getString).mapNotNull(::place).toSet(),
                         localOnly = h.optBoolean("local_only"), byLink = h.optBoolean("by_link"),
                         networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String, stranger = if (h.has("stranger")) h.getLong("stranger") else null,

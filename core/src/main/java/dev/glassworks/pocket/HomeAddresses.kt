@@ -240,7 +240,8 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             if (!primary && !route.address.checked) addView(ui.text(12.5f, c.mu).apply { text = T("pocket.addresses.unchecked") }, top(4))
             val only = when {
                 HomeReach.needsVpn(h, url) -> T("pocket.reach.vpnOnly")
-                where == Where.AWAY && HomeReach.onlyAtHome(h, url) -> T("pocket.reach.homeOnly")
+                where == Where.AWAY && HomeReach.onlyAtHome(h, url) ->
+                    if (readable(url)) T("pocket.reach.homeOnly") else T("pocket.addresses.homeOnly")
                 else -> null
             }
             if (only != null) addView(ui.text(12.5f, c.mu).apply { text = only }, top(4))
@@ -361,19 +362,31 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         val plain = caution(T("pocket.addresses.plain"), 13.5f).also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(6) }) }
         val wrong = says("", rose, 13.5f, 6).apply { visibility = GONE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         fun plainly() = field.text.toString().trim().startsWith("http://", ignoreCase = true)
-        val save = ui.primary(T("pocket.addresses.save"))
+        // The scheme in a migrated address was filled in by Pocket. Only an explicit choice can allow it away.
+        fun needsConsent() = where == Where.AWAY && previous?.address?.plain == false && readable(now) && plainly()
+        var edited = false
+        fun explicitHttp() = if (edited || previous == null || needsConsent()) plainly() else previous.address.plain
+        fun action() = if (needsConsent()) T("pocket.addresses.allowHttp") else T("pocket.addresses.save")
+        val save = ui.primary(action())
         // Its Home Assistant can't be asked, or takes the sign-in nowhere else: a sign-in there is all that's left.
         var there: String? = null
-        val signIn = ui.ghost(T("pocket.addresses.signIn")).apply { visibility = GONE; setOnClickListener { there?.let { actions.signInThere(previous, manualRoute(where, it, plainly())) } } }
+        val signIn = ui.ghost(T("pocket.addresses.signIn")).apply { visibility = GONE; setOnClickListener { there?.let { actions.signInThere(previous, manualRoute(where, it, explicitHttp())) } } }
         fun offer(url: String?) { there = url; signIn.visibility = if (url == null) GONE else VISIBLE }
         fun say(words: String?) { wrong.text = words.orEmpty(); wrong.visibility = if (words == null) GONE else VISIBLE }
-        var edited = false
-        fun typed() { say(null); offer(null); plain.visibility = if (where == Where.AWAY && TypedAddress.candidates(field.text.toString()).any(::readable)) VISIBLE else GONE }
+        fun typed() {
+            say(null)
+            offer(null)
+            save.text = action()
+            plain.visibility = if (where == Where.AWAY && TypedAddress.candidates(field.text.toString()).any(::readable)) VISIBLE else GONE
+        }
         fun duplicate(url: String) = home()?.routes?.any { it.url != now && it.url == url } == true
         fun keep(url: String) {
             if (duplicate(url)) return say(T("pocket.addresses.duplicate"))
-            val explicit = if (!edited && previous != null) previous.address.plain else plainly()
-            if (actions.set(previous, manualRoute(where, url, explicit))) show(null)
+            val explicit = explicitHttp()
+            val route = if (previous?.url == url) {
+                previous.copy(address = previous.address.copy(checked = true, plain = explicit))
+            } else manualRoute(where, url, explicit)
+            if (actions.set(previous, route)) show(null)
             else say(T("pocket.homes.notSaved"))
         }
         fun check() {
@@ -384,7 +397,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                 where == Where.AWAY && urls.all { HomeFacts.onlyThere(TypedAddress.shown(it)) } -> return say(T("pocket.addresses.homeOnly"))
                 duplicate(urls.first()) -> return say(T("pocket.addresses.duplicate"))
                 now != null && now == urls.first() && (now == h.base || previous.address.checked) -> {
-                    if (edited && where == Where.AWAY && plainly() && !previous.address.plain) keep(now)
+                    if (where == Where.AWAY && !previous.address.plain && explicitHttp()) keep(now)
                     else show(null)
                     return
                 }
@@ -398,7 +411,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             stop = actions.check(where, urls) { found ->
                 save.isEnabled = true
                 field.isEnabled = true
-                save.text = T("pocket.addresses.save")
+                save.text = action()
                 val used = now == h.base
                 when (found) {
                     is Checked.Same -> keep(found.url)
@@ -416,7 +429,13 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             override fun afterTextChanged(s: Editable?) { edited = true; typed() }
         })
         typed()
-        field.setOnEditorActionListener { _, _, _ -> check(); true }
+        field.setOnEditorActionListener { _, _, _ ->
+            if (needsConsent()) {
+                context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+                save.requestFocus()
+            } else check()
+            true
+        }
         save.setOnClickListener { check() }
         body.addView(save, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
         body.addView(signIn, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })

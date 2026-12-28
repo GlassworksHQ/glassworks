@@ -63,7 +63,7 @@ object HomeReach {
             }
         }
         // An internal HTTPS name is safe to try elsewhere, but prefer an external URL when away by default.
-        if (home.baseIndex != null || !outside || looks(home, net)) return allowed
+        if (home.customOrder || !outside || looks(home, net)) return allowed
         return allowed.sortedBy { it.home && secure(it.url) && !sure(home, net, it.url) }
     }
 
@@ -238,8 +238,11 @@ object HomeReach {
 
     internal fun look(context: Context, homes: Homes, home: Home, net: HomeNetwork = HomeNetwork.now(context)): Way {
         preferred(homes, home, net)?.let { return it }
-        return options(homes, home, net).firstOrNull()
-            ?: candidates(home, homes.reach(home), seen(home, net)).lastOrNull() ?: unavailable(net)
+        options(homes, home, net).firstOrNull()?.let { return it }
+        // All failed. Keep the actual last page for its countdown, even if the first reply changed the order.
+        val ready = candidates(home, homes.reach(home), seen(home, net))
+        val current = using?.takeIf { it.home == home.id && it.network == net }?.way
+        return ready.firstOrNull { it == current } ?: ready.firstOrNull() ?: unavailable(net)
     }
 
     /** The phone is on another network than when [settle] looked, and [home] is reached another way there. Never with none at all. */

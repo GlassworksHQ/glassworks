@@ -24,7 +24,7 @@ import dev.glassworks.ui.Motion
  * in from its inner edge as its next page while the sidebar's rows move aside. With no sidebar to go over (Home Assistant's
  * page in the browser, or the rail of icons) it's a drawer of its own, over a dimmed page. Main thread.
  */
-internal class PocketMenu(context: Context) : FrameLayout(context) {
+internal class PocketMenu(context: Context, private val onDismiss: () -> Unit) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
 
     /** As wide as what it covers: cuts the page off at the sidebar's edge as it slides. */
@@ -127,7 +127,10 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
 
     private fun settle() {
         progress = target
-        if (target == 0f) finish() else draw()
+        if (target == 0f) {
+            finish()
+            onDismiss()
+        } else draw()
     }
 
     private val rtl get() = (place?.view ?: this).layoutDirection == LAYOUT_DIRECTION_RTL

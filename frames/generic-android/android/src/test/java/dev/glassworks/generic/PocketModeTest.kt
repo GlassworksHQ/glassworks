@@ -1099,7 +1099,7 @@ class PocketModeTest {
         tap(a, "Away from home")
         assertFalse(KioskPrefs(app).homes!!.get(id)!!.address?.plain == true)
         KioskPrefs(app).homes!!.change(id) { it.copy(networks = emptyList(), sure = null) } // out: at home it would open at the new one there
-        type(a, base)
+        tap(a, "Allow HTTP away from home")
         await("their word for plain http") { idle(); true.takeIf { KioskPrefs(app).homes!!.get(id)!!.address?.plain == true } }
         settings()
         tap(a, "Addresses")
@@ -1710,6 +1710,16 @@ class PocketModeTest {
         assertTrue("and again only where it's needed: ${loads()}, sure of ${KioskPrefs(app).homes!!.current!!.sure}", loads().last().startsWith("$remote/"))
     }
 
+    @Test fun confirmingHomeAfterAFailedLoadGivesTheRecoveredOutsideAddressAnotherTry() = withBothAddresses {
+        val a = atHome(sure = false)
+        failsToLoad()
+        pass(5_000)
+        tap(a, "I'm home here")
+        assertTrue(loads().last().startsWith("$local/"))
+        failsToLoad()
+        assertEquals(listOf(remote, local, remote), loads().map { it.substringBefore("/lovelace") })
+    }
+
     @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withBothAddresses {
         val a = atHome(sure = false)
         failsToLoad()
@@ -1848,7 +1858,7 @@ class PocketModeTest {
             }
             val route = HomeRoute(Where.AWAY, HomeAddress(second, "manual", checked = true))
             assertTrue(homes.change(homes.current!!.id) { h ->
-                h.copy(baseIndex = 0, alternatives = listOf(route) + h.alternatives)
+                h.copy(customOrder = true, alternatives = listOf(route) + h.alternatives)
             })
         }
         await("the second choice also proved it was this home") { loads().getOrNull(1) }
@@ -1957,6 +1967,18 @@ class PocketModeTest {
         opened!!.resume()
     }
 
+    @Test fun aPauseDuringCaptureDoesNotLoseTheReplacementWhenThePageReturns() = withBothAddresses {
+        GeckoShadows.capture = "never"
+        loseDashboard()
+        opened!!.pause()
+        pass(3_000)
+        assertEquals(1, loads().size)
+        opened!!.resume()
+        awaitStill("recheck after the interrupted capture") { true.takeIf { GeckoShadows.captures == 2 } }
+        pass(160)
+        assertEquals("$remote/lovelace/garden?external_auth=1", loads().last())
+    }
+
     @Test fun aLoginRedirectMustNotStayBehindAPictureOfTheDashboard() = withBothAddresses {
         loseDashboard()
         awaitStill("the replacement") { loads().getOrNull(1) }
@@ -2025,6 +2047,116 @@ class PocketModeTest {
         assertEquals("$backup/lovelace/0?external_auth=1", loads().last())
         assertEquals(initial.id, homes.current!!.id)
         assertEquals(initial.base, homes.current!!.base)
+    }
+
+    private fun returnAfterAllAddressesFailed(working: String) = withBothAddresses { ha ->
+        activeHomeNetwork()
+        val a = atHome(wait = 0)
+        awaitStill("the first address") { loads().firstOrNull() }
+        pass(3_000)
+        failsToLoad()
+        failsToLoad()
+        pass(3_000)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+        assertTrue("Try now" in texts(a))
+        leaveAndComeBack {
+            ha.asked.clear()
+            ha.answers = { it.startsWith("$working/") }
+        }
+        awaitStill("a new attempt on return") { loads().getOrNull(2) }
+        assertEquals("$working/lovelace/0?external_auth=1", loads().last())
+        assertTrue("the previous failures are no longer used", ha.asked.contains("$working/manifest.json"))
+    }
+
+    @Test fun returningTriesTheRecoveredPreferredAddressImmediately() = returnAfterAllAddressesFailed(local)
+
+    @Test fun returningStillFindsTheBackupWhenOnlyItRecovered() = returnAfterAllAddressesFailed(remote)
+
+    @Test fun forgettingTheSignInAddressPromotesTheFirstVerifiedRowOnScreen() = withHomeAssistant { ha ->
+        ha.facts = null
+        val a = atHome()
+        val homes = KioskPrefs(app).homes!!
+        val other = "https://inside.home.arpa"
+        assertTrue(homes.change(homes.current!!.id) { h ->
+            h.copy(alternatives = h.alternatives + HomeRoute(Where.AT_HOME, HomeAddress(other, "manual", checked = true)))
+        })
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        val shown = homes.current!!
+        assertEquals(listOf(remote, other), shown.alternatives.map { it.url })
+        assertEquals(listOf(local, other, remote), shown.routes.map { it.url })
+        tap(a, local)
+        tap(a, "Forget this address")
+        assertEquals(other, homes.current!!.base)
+        assertEquals("$other/lovelace/0", homes.current!!.dashboard)
+        assertEquals(listOf(other, remote), homes.current!!.routes.map { it.url })
+    }
+
+    // Add the verified backup after opening. Neither startup nor a refresh of HA's suggestions can probe it.
+    private fun dashboardWithBackup(ha: HomeAssistant): PocketActivity {
+        ha.facts = null
+        activeHomeNetwork()
+        val a = atHome(outside = null)
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        val backup = HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true))
+        assertTrue(homes.change(homes.current!!.id) { it.copy(alternatives = listOf(backup)) })
+        return a
+    }
+
+    private fun awaitBackupSwitch(before: Int) {
+        // The choice must happen now. Once the old session closes, let Gecko apply the new host list.
+        awaitStill("switch without the minute-long retry") { true.takeIf { closes() > before } }
+        await("the backup loads") { loads().getOrNull(1) }
+    }
+
+    private fun lossBehindOverlay(finderOpen: Boolean) = withHomeAssistant { ha ->
+        val a = dashboardWithBackup(ha)
+        val before = closes()
+        val port = if (finderOpen) {
+            homes("Harbour House", "Cabin")
+            fingers(a).down(3).move(0f, -200f).lift()
+            idle()
+            assertTrue("Open another home" in texts(a))
+            GeckoShadows.FakePort("$local/lovelace/0", true).also { GeckoShadows.messageDelegate!!.onConnect(it) }
+        } else settings("$local/lovelace/0").also { assertTrue("Opens with" in texts(a)) }
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        pass(3_000)
+        assertEquals("leave the open controls alone", 1, loads().size)
+        back(a)
+        assertFalse("the controls closed", (if (finderOpen) "Open another home" else "Opens with") in texts(a))
+        awaitBackupSwitch(before)
+        assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
+    }
+
+    @Test fun closingSettingsResumesALostConnectionPromptly() = lossBehindOverlay(finderOpen = false)
+
+    @Test fun closingTheFinderResumesALostConnectionPromptly() = lossBehindOverlay(finderOpen = true)
+
+    @Test fun anInFlightCheckAndAClosingMenuOpenTheBackupOnlyOnce() = withHomeAssistant { ha ->
+        val a = dashboardWithBackup(ha)
+        val before = closes()
+        val page = PocketActivity::class.java.getDeclaredField("thisPage").apply { isAccessible = true }
+            .get(a) as dev.glassworks.engine.PageHost
+        val answer = java.util.concurrent.CountDownLatch(1)
+        assertTrue("no startup probe", ha.asked.none { it.endsWith("/manifest.json") })
+        ha.answers = { url -> !url.endsWith("/manifest.json") || answer.await(10, TimeUnit.SECONDS) }
+        try {
+            page.onDashboardConnection(false)
+            pass(1_600)
+            awaitStill("checking the backup") { true.takeIf { "$remote/manifest.json" in ha.asked } }
+            settings("$local/lovelace/0")
+            back(a)
+            assertEquals(1, loads().size)
+        } finally {
+            answer.countDown()
+        }
+        awaitBackupSwitch(before)
+        drawn()
+        page.onDashboardConnection(false) // the native callback from the old page is stale
+        pass(3_000)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+        assertEquals(1, ha.asked.count { it == "$remote/manifest.json" })
     }
 
     @Test fun aThirdAddressOpensTheSameDashboardBeforeTheUsualRetry() = withBothAddresses {

@@ -198,7 +198,7 @@ class PocketActivity : Activity() {
         loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, atHome = { askedAbout?.let(::imHome) }, slow = ::showWayOut, over = { finderFrame })
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
-        menu = PocketMenu(this)
+        menu = PocketMenu(this, ::resumeLostCheck)
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         root.addView(backToQuestion, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (QUESTION_BOTTOM_DP * resources.displayMetrics.density).toInt() })
@@ -290,7 +290,7 @@ class PocketActivity : Activity() {
 
     private fun closePage() {
         stopChecks()
-        disconnected = false
+        disconnectedAt = null
         checkAfter = RECHECK_MS
         menu.finish() // it's over the old page's sidebar
         pageGone = false
@@ -558,7 +558,10 @@ class PocketActivity : Activity() {
     /** Someone says so of [on], the network they were asked about: that word is good for no other. */
     private fun imHome(on: HomeNetwork) = when {
         !HaAuth.imHome(on) -> if (HaAuth.stillOn(on)) toast(T("pocket.notDone")) else networkChanged()
-        failed || pageGone || !pageShown || withHome { homes, home -> HomeReach.stale(this, homes, home) } == true -> openThere()
+        failed || pageGone || !pageShown || withHome { homes, home -> HomeReach.stale(this, homes, home) } == true -> {
+            if (failed) HomeReach.retry()
+            openThere()
+        }
         else -> HaAuth.lookAround() // the address at home still has to prove itself
     }
 
@@ -681,13 +684,14 @@ class PocketActivity : Activity() {
         else if (pageShown) {
             HaAuth.lookAround()
             // The socket may have dropped with no active network, so no check could start then.
-            if (disconnected) checkLater(LOST_GRACE_MS)
+            resumeLostCheck()
         }
     }
 
     // The connection can drop without Android switching networks. Let a brief interruption
     // recover in place before looking elsewhere. A healthy fallback can move back on resume.
-    private var disconnected = false
+    private var disconnectedAt: Long? = null
+    private val disconnected get() = disconnectedAt != null
     private var checkAfter = RECHECK_MS
     private val checkRoute = Runnable { considerReplacement() }
 
@@ -712,14 +716,20 @@ class PocketActivity : Activity() {
         } == true) handler.postDelayed(checkRoute, delay)
     }
 
+    /** Time spent in Settings, the home picker or a brief pause counts toward the grace period. */
+    private fun resumeLostCheck() {
+        val since = disconnectedAt ?: return
+        checkLater((since + LOST_GRACE_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+    }
+
     /** When the current address is still safe, avoid closing its page for a better address that might be down. */
     private fun considerReplacement(reordered: Boolean = false) {
         val url = openedAt ?: return
         val lost = disconnected
         val lastTouch = usedAt
-        if (picker.busy || pendingPicture != null) return
-        if (!canReplace(lost, reordered)) {
-            if (lost && (menu.isOpen || addresses != null || finder != null)) checkLater()
+        if (lost && !resumed || !canReplace(lost, reordered)) return
+        if (picker.busy || pendingPicture != null) {
+            if (lost) checkLater(LOST_GRACE_MS)
             return
         }
         withHome { homes, home ->
@@ -937,7 +947,11 @@ class PocketActivity : Activity() {
         super.onStart()
         val returning = stopped
         stopped = false
-        if (returning) checkAfter = RECHECK_MS
+        if (returning) {
+            checkAfter = RECHECK_MS
+            // A failed pass stopped with the app. Reconsider every address before deciding whether its page can stay.
+            if (!handedOver && failed) HomeReach.retry()
+        }
         visible = true
         frontSince = SystemClock.elapsedRealtime()
         touched = false
@@ -977,13 +991,14 @@ class PocketActivity : Activity() {
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open() else if (!handedOver && pageShown) {
             HaAuth.lookAround()
-            if (returning) checkLater(if (disconnected) LOST_GRACE_MS else 0)
+            if (returning && !disconnected) checkLater(0)
         }
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        resumeLostCheck() // a pause can cancel a capture without stopping the activity
         VitroSentinel.checkStable()
     }
 
@@ -1245,7 +1260,7 @@ class PocketActivity : Activity() {
                 val h = prefs.homes?.get(id) ?: return
                 if (route !in h.routes) return
                 if (route.url == h.base) {
-                    val next = h.alternatives.firstOrNull { it.address.checked } ?: return
+                    val next = h.routes.firstOrNull { it.url != h.base && it.address.checked } ?: return
                     changeHome {
                         if (!HaAuth.moveHome(id, next.url, where = next.where, plain = next.address.plain, promote = true)) toast(T("pocket.homes.notSaved"))
                     }
@@ -1291,6 +1306,7 @@ class PocketActivity : Activity() {
     }
 
     private fun closeFinder() {
+        val wasOpen = finderFrame != null
         hush?.end()
         hush = null
         finderFrame?.let { (it.parent as? ViewGroup)?.removeView(it) }
@@ -1298,6 +1314,7 @@ class PocketActivity : Activity() {
         finder = null
         addresses = null
         showWayOut()
+        if (wasOpen) resumeLostCheck()
     }
 
     /** Three fingers to the next home, or the one before. Not under the settings or [finder], which have ways of their own. */
@@ -1641,7 +1658,7 @@ class PocketActivity : Activity() {
 
         override fun onDashboardConnection(connected: Boolean) {
             if (disconnected == !connected) return
-            disconnected = !connected
+            disconnectedAt = if (connected) null else SystemClock.elapsedRealtime()
             checkAfter = RECHECK_MS
             if (!pageShown) return
             stopChecks()

@@ -34,7 +34,7 @@ internal class HomePicker(context: Context) {
         if (options.size < 2) return false
         val last = HomeReach.preferred(homes, home, net)
         val order = if (last == null) options else listOf(last) + (options - last)
-        select(homes, home, net, order, ordered = last != null || home.baseIndex != null) { current, best ->
+        select(homes, home, net, order, ordered = last != null || home.customOrder) { current, best ->
             // A proxy may block the public manifest. In that case the dashboard still gets a try.
             if (best != null) HomeReach.prefer(homes, current, net, best)
             ready()
@@ -110,7 +110,7 @@ internal class HomePicker(context: Context) {
 
     private fun select(
         homes: Homes, home: Home, net: HomeNetwork, options: List<Way.At>,
-        ordered: Boolean = home.baseIndex != null,
+        ordered: Boolean = home.customOrder,
         ready: (Home, Way.At?) -> Unit,
     ) {
         cancel()

@@ -14,10 +14,10 @@ data class HomeRoute(val where: Where, val address: HomeAddress) {
 }
 
 /** Editing the order must never put a different origin under an existing sign-in or transfer an address check. */
-internal fun Home.withRoutes(ordered: List<HomeRoute>, explicit: Boolean = baseIndex != null): Home {
+internal fun Home.withRoutes(ordered: List<HomeRoute>, explicit: Boolean = customOrder): Home {
     val index = ordered.indexOfFirst { it.url == base }
     check(index >= 0)
-    return copy(alternatives = ordered.filterIndexed { i, _ -> i != index }, baseIndex = index.takeIf { explicit })
+    return copy(alternatives = ordered.filterIndexed { i, _ -> i != index }, baseIndex = index, customOrder = explicit)
 }
 
 internal fun Home.shift(url: String, by: Int): Home {
@@ -49,10 +49,18 @@ internal fun Home.replaceRoute(old: HomeRoute?, next: HomeRoute?): Home {
 
 /** A fresh sign-in may be at any address. Keep the others for rechecking, in the user's order. */
 internal fun Home.movedTo(next: HomeRoute, signedIn: Boolean, replaced: String?): Home {
-    val prior = routes
-    val ordered = prior.filterNot { it.url == replaced || it.url == next.url }.toMutableList()
-    val at = prior.indexOfFirst { it.url == next.url || it.url == replaced }.takeIf { it >= 0 } ?: ordered.size
-    ordered.add(at.coerceAtMost(ordered.size), next)
+    val ordered = routes.toMutableList()
+    val existing = ordered.indexOfFirst { it.url == next.url }
+    val old = ordered.indexOfFirst { it.url == replaced }
+    when {
+        existing >= 0 -> {
+            // Promoting a saved address leaves it in place relative to every surviving row.
+            ordered[existing] = next
+            if (old >= 0 && old != existing) ordered.removeAt(old)
+        }
+        old >= 0 -> ordered[old] = next
+        else -> ordered.add(next)
+    }
     val moved = copy(
         dashboard = if (isAuto) dashboard else Homes.moved(dashboard, next.url),
         address = next.address, baseAt = next.where, stranger = null, used = used || signedIn,
