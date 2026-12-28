@@ -6,7 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.text.Spanned
 import android.text.style.LineHeightSpan
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -24,7 +27,7 @@ class CssLineBoxSpan(
      * the device px nearest that exact place, as GeckoView snaps it, and not the rounded top plus the rounded split. NaN
      * keeps the rounded split.
      */
-    private val baselineAbove: Float = Float.NaN,
+    private var baselineAbove: Float = Float.NaN,
     /**
      * With [cumulative]: each line's baseline at the device px nearest its exact place, the line's top plus how far its
      * tallest box reaches above the baseline, unrounded, from an exact top of fraction [origin], as GeckoView snaps it
@@ -33,9 +36,46 @@ class CssLineBoxSpan(
      */
     private val snapsBaselines: Boolean = false,
 ) : LineHeightSpan {
-    /** One inline box: chars [start, end), extending [above] px over the baseline and [below] px under it. */
-    /** One inline box on a line. [above] and [topAligned] change once for an image that learns its natural size. */
-    class Run(var start: Int, var end: Int, var above: Float, val below: Float, var topAligned: Float = 0f)
+    /** An inline box. An image can learn its natural size and text can get a new face. */
+    open class Run(var start: Int, var end: Int, var above: Float, var below: Float, var topAligned: Float = 0f)
+
+    /** A Markdown text run. Images, icons and list markers keep their own geometry. */
+    internal class TextRun(start: Int, end: Int, above: Float, below: Float, val normal: Boolean) :
+        Run(start, end, above, below)
+
+    internal var multilineOnly = false
+
+    /** The view and its inline faces have changed. Keep the spans and their text ranges in place. */
+    internal fun refresh(text: Spanned, paint: Paint, dp: Float) {
+        if (strut is TextRun) {
+            strut.refit(paint)
+            if (runs.isEmpty()) return
+            val faces = text.getSpans(0, text.length, MdTypefaceSpan::class.java).associateBy { text.getSpanStart(it) }
+            val runPaint = Paint(paint)
+            for (run in runs) {
+                if (run !is TextRun) continue
+                val span = faces[run.start] ?: continue
+                runPaint.cssTypeface = span.face
+                runPaint.textSize = span.size * dp
+                run.refit(runPaint)
+            }
+        } else {
+            val total = strut.above + strut.below
+            if (total == 0f) return
+            val fm = paint.fontMetrics
+            strut.above = above(-fm.ascent, fm.descent, total, dp)
+            strut.below = total - strut.above
+            if (!baselineAbove.isNaN()) baselineAbove = geckoAbove(-fm.ascent, fm.descent, paint.textSize, total)
+        }
+    }
+
+    private fun TextRun.refit(paint: Paint) {
+        val fm = paint.primaryMetrics()
+        val line = if (normal) normalLine(-fm.ascent, fm.descent, paint.textSize, paint.typeface) else null
+        val height = line?.get(0) ?: (above + below)
+        above = line?.get(1) ?: geckoAbove(-fm.ascent, fm.descent, paint.textSize, height, paint.typeface)
+        below = height - above
+    }
 
     // With [cumulative]: the lines laid out so far in this pass, and where they end, in whole px and unrounded (a layout
     // pass is the lines in order from the first, whose start is never past the last pass's last line's).
@@ -73,6 +113,7 @@ class CssLineBoxSpan(
     }
 
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
+        if (multilineOnly && start == 0 && end == text.length) return
         var above = strut.above
         var below = strut.below
         firstLine?.takeIf { start == 0 }?.let {

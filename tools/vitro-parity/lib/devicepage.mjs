@@ -183,13 +183,23 @@ export async function pageProbe(opts, topLevelViewCards) {
     // Removing .visible starts the badge and fullscreen button's opacity transitions. Finish animations
     // after Lit renders that change, or the first frozen probe can still return two opaque controls (#3195).
     const seen = new Set();
+    const marqueeMs = opts.marqueeMs > 0 ? opts.marqueeMs : 0;
     for (const root of roots) {
       for (const a of root.getAnimations ? root.getAnimations() : []) {
         if (seen.has(a)) continue;
         seen.add(a);
         try {
           const t = a.effect && a.effect.getComputedTiming();
-          if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+          if (t && t.iterations === Infinity) {
+            if (marqueeMs > 0 && a.animationName === 'bubble-scroll') {
+              // Hold Bubble's marquee at the raw marqueeMs offset: Vitro matches Bubble Card v3.4.3's two-pass
+              // duration (`textWidth / 16` on first layout, `half / 16` after a resize or text change, #4025).
+              a.pause();
+              a.currentTime = marqueeMs;
+            } else {
+              a.cancel();
+            }
+          } else a.finish();
         } catch (e) { /* not ours to stop */ }
       }
     }
@@ -1153,7 +1163,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231). A pop-up scrolls
     // its cards the same way: what is past its bottom edge isn't read, as in Vitro's dump (#3362).
     const sheet = popUpMode ? opts.popUpInfo?.el : opts?.moreInfo && opts.dialog?.el;
-    const clip = sheet ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    const energyPanel = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-energy';
+    const clip = sheet || energyPanel ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;
     let clamp = 0;
     let clampEll = null;
@@ -1210,6 +1221,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       if ((sheet ? e === sheet : e === outerCard) || topLayer(e) || es.position === 'fixed') break;
     }
+    // A 0 px wide or tall clip hides every glyph and any ellipsis: nothing of the text shows in the picture (#4206).
+    if (clip.r <= clip.l || clip.b <= clip.t) return;
     // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
     // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
     // page, 110.963 in Vitro, against a scroll port's edge at 111.0), so such a character reads either way. The same
@@ -1417,8 +1430,19 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       });
       if (ellipsized && !out.includes('…')) {
-        out = out.replace(/\s+$/, '') + '…';
-        if (cutLine >= 0) drawnLines.add(cutLine);
+        // A clamped line with 0 px content width draws no visible "…" on either side of the page (#4206).
+        if (!ell || ell.right > ell.left) {
+          out = out.replace(/\s+$/, '') + '…';
+          if (cutLine >= 0) drawnLines.add(cutLine);
+          if (!bx && cutLine >= 0) {
+            const firstOn = chars.find((c) => c.line === cutLine && c.r);
+            if (firstOn) {
+              const w = ell ? ell.width : ellipsisWidth(st);
+              const l = ell && ell.rtl ? Math.max(clip.l, ell.left) : Math.min(clip.r - w, ell ? ell.right - w : firstOn.r.left);
+              bx = { l, t: firstOn.r.top, r: l + w, b: firstOn.r.bottom };
+            }
+          }
+        }
       }
       // The characters read with the clip's edges moved out by `d` CSS px (in, when negative), as
       // `shown` reads them: what shows for sure and what may, half a device px either side (#3079, ShownChars.EDGE in
@@ -1447,10 +1471,13 @@ export async function pageProbe(opts, topLevelViewCards) {
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
       // Whether something above or below cuts into the one line's glyphs, as a calendar's header does to the days its
-      // grid is scrolled behind (#4628). A fifth of the font's size at the box's top and bottom holds next to no ink.
+      // grid is scrolled behind (#4628), and by how much (CSS px, #4675). A fifth of the font's size at the box's top
+      // and bottom holds next to no ink.
       const blank = parseFloat(st.fontSize) / 5;
-      const cut = !!bx && drawnLines.size === 1 && (clip.t > bx.t + blank || clip.b < bx.b - blank);
-      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars, cut };
+      const cutTop = bx && drawnLines.size === 1 ? Math.max(0, clip.t - bx.t) : 0;
+      const cutBottom = bx && drawnLines.size === 1 ? Math.max(0, bx.b - clip.b) : 0;
+      const cut = cutTop > blank || cutBottom > blank;
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars, cut, cutTop, cutBottom };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -1494,7 +1521,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek, edgeChars, cut } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars, cut, cutTop, cutBottom } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const vis = out.replace(/\s+/g, ' ').trim();
@@ -1525,7 +1552,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
       ...edgeRun(edgeChars, out), ...(bx && faded(box, { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }) ? { faded: true } : {}),
-      ...(cut ? { cut: true } : {}),
+      ...(cut ? { cut: true } : {}), ...(cutTop > 0 ? { cutTop } : {}), ...(cutBottom > 0 ? { cutBottom } : {}),
     });
     holders.push(box);
   };
@@ -1803,6 +1830,31 @@ export async function pageProbe(opts, topLevelViewCards) {
             return hl && hl.textContent.replace(/\s+/g, ' ').trim() === spec.row;
           });
           if (hit) emitRow(spec.name, hit);
+        }
+      }
+    } else if (pe.localName === 'ha-panel-energy') {
+      // Energy's sticky date bar (`hui-view-footer`) sits over scrolled cards below it (#4767): drop texts whose
+      // center lies behind it and mark 1-line texts straddling its top edge as cut from below.
+      const vf = findViewFooterCard();
+      let fr = vf ? vf.cell.getBoundingClientRect() : null;
+      if (vf && (!fr || fr.width < 1 || fr.height < 1) && vf.inner) fr = vf.inner.getBoundingClientRect();
+      if (vf && fr && fr.width >= 1 && fr.height >= 1) {
+        addReg('view-footer', fr, false);
+        const insideFooter = (el) => {
+          for (let cur = el; cur; cur = up(cur)) if (cur === vf.cell) return true;
+          return false;
+        };
+        for (let i = texts.length - 1; i >= 0; i--) {
+          const b = texts[i].box;
+          if (!b || insideFooter(holders[i])) continue;
+          const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+          if (cx >= fr.left && cx <= fr.right && cy >= fr.top && cy <= fr.bottom) {
+            texts.splice(i, 1); holders.splice(i, 1);
+          } else if (texts[i].lines === 1 && b.x < fr.right && b.x + b.w > fr.left && b.y < fr.top && b.y + b.h > fr.top) {
+            const cb = Math.max(texts[i].cutBottom || 0, b.y + b.h - fr.top);
+            texts[i].cutBottom = cb;
+            if (cb > (texts[i].size || 0) / 5) texts[i].cut = true;
+          }
         }
       }
     } else if (pe.shadowRoot) {

@@ -41,12 +41,10 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 
@@ -372,7 +370,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** Back leaves History or a child view; Escape leaves a child view, else closes the sheet, as HA's dialog does. */
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        super.dispatchGenericMotionEvent(ev).also { if (ev.actionMasked == MotionEvent.ACTION_SCROLL) fontRefresher.cancelScroll() }
+
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
+        fontRefresher.beforeKey(event)
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
@@ -497,6 +499,17 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         reportDismissed()
     }
 
+    private val fontRefresher = MoreInfoFontRefresher(
+        ctx, body, { !dismissed && entityId != null }, { guarded("build", it) },
+        { header.refreshFonts(footerSlot, activityDetails?.shown?.view) },
+        { child == null && (showingHistory || historyView != null || logbookView != null || entityId?.startsWith("camera.") == true) },
+        { child }, ::buildBody,
+    )
+    internal val fontRebuilds get() = fontRefresher.rebuilds
+    internal fun rebuildForFonts() = fontRefresher.request()
+    override fun dispatchGuardedTouch(ev: MotionEvent): Boolean =
+        fontRefresher.beforeTouch(ev).let { super.dispatchGuardedTouch(ev).also { fontRefresher.resumePending() } }
+
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
         dismissed || (!panel.fullscreen && !wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
@@ -565,6 +578,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        fontRefresher.release()
         actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
@@ -582,6 +596,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var controlPadding = false
 
     private fun releaseBody() {
+        fontRefresher.cancelScroll()
         resizers.clear()
         controlPadding = false
         releasers.forEach { runCatching { it() } }
@@ -673,6 +688,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val full = exit != null
             leaveCamera = exit
             panel.fullscreen = full
+            fontRefresher.cameraFullscreen(full)
             panel.clipToOutline = !full
             header.bar.visibility = if (full) GONE else VISIBLE
             panel.layoutParams = panelParams()
@@ -771,7 +787,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showBackHeader()
         updater = { st -> words.beforeBind(); setTitle(id, st); c.bind(st); words.afterBind() }
         setTitle(id, ctx.store[id])
-        fadeIn(body)
+        if (!fontRefresher.rebuilding) fadeIn(body)
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
@@ -1288,7 +1304,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun addActivity(id: String, stateRow: Boolean, withHistory: Boolean) {
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
-        val details = LogbookDetails(ctx, leaving = ::dismiss)
+        val details = LogbookDetails(ctx, leaving = ::dismiss).also { activityDetails = it }
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
             onEntry = details::show,
             onShowMore = { href ->
@@ -1300,6 +1316,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         logbookView = activity
         releasers += {
             details.close()
+            activityDetails = null
             activity.stop()
             if (logbookView === activity) logbookView = null
         }
@@ -1309,6 +1326,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The Activity section showing, if any. */
     private var logbookView: MoreInfoLogbookView? = null
+    private var activityDetails: LogbookDetails? = null
 
     /**
      * Opens HA's own More Info dialog for an entity on one of its views (`more-info-view`: `info`, `history`), in
@@ -1352,7 +1370,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         (if (cut) dev.glassworks.engine.vitro.ui.GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        pageFont(ctx, weight)
         includeFontPadding = false
     }
 

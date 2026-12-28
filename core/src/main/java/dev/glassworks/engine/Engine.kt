@@ -297,6 +297,9 @@ interface PageHost {
 
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
+
+    /** The live dashboard lost or recovered its connection after opening. Main thread. */
+    fun onDashboardConnection(connected: Boolean) {}
     fun onFirstPaint()
 
     /** The compositor produced a frame after starting or restoring its surface. Main thread. */
