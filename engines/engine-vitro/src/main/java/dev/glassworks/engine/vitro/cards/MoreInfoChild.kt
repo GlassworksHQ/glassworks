@@ -40,8 +40,7 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     fun walk(v: View) {
         if (v is TextView) v.refreshPageFont(ctx)
         if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        // These controls size their children from the bound paint. Refresh after both
-        // faces are in place, without binding state or starting any new requests.
+        // Size controls from the new paints without rebinding state or starting requests.
         when (v) {
             is MoreInfoUpdateView -> v.normalLines()
             is HaControlSelectMenu -> v.fitLines()

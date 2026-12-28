@@ -187,12 +187,16 @@ class WebFontsTest {
         }
         val kept = build()
         val notes = find(kept, "Faster start")
+        notes.setTextIsSelectable(true)
+        android.text.Selection.setSelection(notes.text as android.text.Spannable, 2, 8)
         val before = metrics(kept)
         drain()
         val fresh = metrics(build())
         assertNotEquals(before, fresh)
         refreshMoreInfoFontsInPlace(ctx, kept)
         assertSame(notes, find(kept, "Faster start"))
+        assertEquals(2, notes.selectionStart)
+        assertEquals(8, notes.selectionEnd)
         assertEquals(fresh, metrics(kept))
     }
 
