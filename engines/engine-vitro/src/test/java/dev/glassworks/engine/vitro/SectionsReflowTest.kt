@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -24,12 +25,14 @@ import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
 import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.engine.vitro.ui.restoreScrollShare
 import dev.glassworks.engine.vitro.ui.viewColumnsStable
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,39 +69,79 @@ class SectionsReflowTest {
     @Test
     fun returningToACachedGridKeepsTheUnsentTextRow() = checkUnsentField(todo = false)
 
-    private fun checkUnsentField(todo: Boolean) {
+    @Test
+    fun aViewWaitingForStatesKeepsBothViewsUnsentTextSeparate() = checkUnsentField(todo = true, wait = true)
+
+    private fun checkUnsentField(todo: Boolean, wait: Boolean = false) {
         val st = store().apply {
             putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 127)))
             putLocal(EntityState("input_text.note", "old", mapOf("min" to 0, "max" to 100, "mode" to "text")))
         }
-        val card = if (todo) JSONObject("""{"type":"todo-list","entity":"todo.shopping"}""")
-            else JSONObject("""{"type":"entities","entities":["input_text.note"]}""")
+        val list = JSONObject("""{"type":"todo-list","entity":"todo.shopping"}""")
+        val card = if (todo) list else JSONObject("""{"type":"entities","entities":["input_text.note"]}""")
         val sections = JSONArray().put(section("Notes", card)).put(section("Wide", tile("light.lounge", 18), columnSpan = 3))
+        val other = section("Second", JSONObject(list.toString()), tile(if (wait) "light.late" else "light.lounge"))
         val dash = sectionsDashboard(sections)
         dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
-            .put("sections", JSONArray().put(section("Second", tile("light.lounge", 12)))))
+            .put("sections", JSONArray().put(other)))
         RuntimeEnvironment.setQualifiers("w1280dp-h500dp-mdpi")
         try {
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
                 val owner = buildDockedOwner(ctrl.get(), dash, 1280, 500, st = st)
-                fun input() = all(requireNotNull(owner.viewCache[0])).filterIsInstance<android.widget.EditText>().single()
+                fun input(index: Int = 0) = all(requireNotNull(owner.viewCache[index])).filterIsInstance<EditText>().single()
                 val before = input()
                 before.setText("unsent")
+                owner.holdFirstBuildForStatesMs = 5000
                 owner.renderView(1, forceRebuild = false)
+                if (wait) {
+                    assertNull(owner.viewCache[1])
+                    st.putLocal(EntityState("light.late", "on", emptyMap()))
+                }
                 settleDock(owner, 1280, 500)
                 assertSame(before, input())
                 assertEquals("still in the cached view", "unsent", before.text.toString())
+                assertEquals("", input(1).text.toString())
+                input(1).setText("other draft")
                 owner.sidebar.toggle()
                 owner.renderView(0, forceRebuild = false)
                 settleDock(owner, 1280, 500)
                 assertNotSame("the wide section now spans three columns", before, input())
                 assertEquals("after rebuilding", "unsent", input().text.toString())
+                owner.renderView(1, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                assertEquals("the view left behind", "other draft", input(1).text.toString())
             }
         } finally {
             RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
         }
     }
 
+    @Test
+    fun scrollShareWaitsForContentAndNeverOverridesANewerScroll() {
+        for (userScroll in listOf(0, 37)) {
+            val scroll = ScrollView(RuntimeEnvironment.getApplication())
+            val child = View(scroll.context)
+            scroll.addView(child, 100, 100)
+            fun layout() {
+                scroll.measure(MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, 100, 100)
+            }
+            scroll.restoreScrollShare(0.5f)
+            layout()
+            assertEquals(0, scroll.scrollY)
+            child.minimumHeight = 500
+            // The child grew before the scroller's next layout callback.
+            child.layout(0, 0, 100, 500)
+            scroll.scrollTo(0, userScroll)
+            assertEquals(userScroll, scroll.scrollY)
+            layout()
+            assertEquals(if (userScroll == 0) 200 else userScroll, scroll.scrollY)
+            scroll.scrollTo(0, 88)
+            scroll.requestLayout()
+            layout()
+            assertEquals(88, scroll.scrollY)
+        }
+    }
 
     @Test
     fun returningToACachedGridThatMustRebuildKeepsTheScrollShare() = checkGridReturn(250)
