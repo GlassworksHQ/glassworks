@@ -239,8 +239,15 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             val group = child.parent as? ViewGroup ?: return false
             if (!child.matrix.isIdentity) child.matrix.mapRect(cameraBounds)
             cameraBounds.offset((child.left - group.scrollX).toFloat(), (child.top - group.scrollY).toFloat())
-            if (group !== this && group.clipChildren &&
-                !cameraBounds.intersect(0f, 0f, group.width.toFloat(), group.height.toFloat())) return false
+            if (group !== this) {
+                if (group.clipChildren && !cameraBounds.intersect(0f, 0f, group.width.toFloat(), group.height.toFloat())) return false
+                // The offset above already accounts for scroll. An inner pager clips in these
+                // local coordinates even though it lets its children paint past their own edges.
+                if (group.getClipBounds(cameraClip)) {
+                    val clip = cameraClip
+                    if (!cameraBounds.intersect(clip.left.toFloat(), clip.top.toFloat(), clip.right.toFloat(), clip.bottom.toFloat())) return false
+                }
+            }
             child = group
         }
         return cameraBounds.top < viewport.bottom && cameraBounds.bottom > viewport.top &&
@@ -248,12 +255,17 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     }
 
     private val cameraBounds = RectF()
+    private val cameraClip = Rect()
+    private var hadLoopCopy = false
 
     private fun place() {
         val n = slides.size
         if (n == 0) return
         val rtl = pageRtl(this)
         val stepPx = step()
+        val hasLoopCopy = loopWrapPx() > 0f
+        val copyChanged = hasLoopCopy != hadLoopCopy
+        hadLoopCopy = hasLoopCopy
         val origin = (if (centered) (width - slideW) / 2f else 0f) + drag + animated
         for ((i, s) in slides.withIndex()) {
             var x = origin + i * stepPx - shift(index)
@@ -268,7 +280,8 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
                 val wasHidden = slideHidden[i]
                 updateSlideHidden(i, s.visibility == GONE || !overlapsViewportX(left.toFloat(), right.toFloat()))
                 // A camera in the second column can enter later than the slide, after its pause ends.
-                if (moved && (!wasHidden || !slideHidden[i])) {
+                // The copy can appear or disappear between two frames that round to the same pixel.
+                if (copyChanged || (moved && (!wasHidden || !slideHidden[i]))) {
                     nestedCameras[i]?.forEach { it.recheckVisibility() }
                 }
             }

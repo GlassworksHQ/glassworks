@@ -653,22 +653,69 @@ class CameraOffScreenAndOverlayTest {
     @Test
     fun wrappedSlideStopsDrawingACameraOutsideBothCopies() = dragLoop(rtl = false, middle = true)
 
-    private fun dragLoop(rtl: Boolean, middle: Boolean = false) {
+    private val loopTile = """{"type":"tile","entity":"light.lamp"}"""
+    private val loopCamera = """{"type":"picture-entity","entity":"camera.slide","camera_view":"live","aspect_ratio":"16:9"}"""
+
+    private fun loopPager(cards: String, perView: Double = 2.0, centered: Boolean = false): SwipeCardView {
         val store = storeWith("camera.slide")
         val ctx = cardCtx(store)
         val builder = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession(ctx.session) }
-        val tile = """{"type":"tile","entity":"light.lamp"}"""
-        val camera = """{"type":"picture-entity","entity":"camera.slide","camera_view":"live","aspect_ratio":"16:9"}"""
-        val columns = if (middle) "$tile,$camera,$tile" else "$camera,$tile"
-        val perView = if (middle) 1.5 else 2.0
         val config = LovelaceParser.parseCard(JSONObject("""
-            {"type":"custom:swipe-card","parameters":{"loop":true,"slidesPerView":$perView},
-             "cards":[{"type":"horizontal-stack","cards":[$columns]},$tile]}
+            {"type":"custom:swipe-card","parameters":{"loop":true,"slidesPerView":$perView,"centeredSlides":$centered},
+             "cards":[$cards]}
         """))
-        val pager = SwipeCardView(ctx, config) { builder.buildCard(it, ctx, fillViewport = false) }
+        val pager = SwipeCardView(ctx, config) { slide ->
+            if (slide.type == "custom:swipe-card") {
+                SwipeCardView(ctx, slide) { builder.buildCard(it, ctx, fillViewport = false) }
+            } else builder.buildCard(slide, ctx, fillViewport = false)
+        }
         activity.setContentView(pager, ViewGroup.LayoutParams(360, 320))
         showWindow(activity.window.decorView)
         ShadowLooper.idleMainLooper()
+        return pager
+    }
+
+    @Test
+    fun loopCopyRespectsTheInnerPagersClipEvenWhenClipChildrenIsFalse() {
+        val pager = loopPager("""{"type":"custom:swipe-card","cards":[$loopTile,$loopCamera]},$loopTile""")
+        val inner = pager.getChildAt(0) as SwipeCardView
+        assertFalse(inner.clipChildren)
+        assertEquals(inner.width, inner.getChildAt(1).left)
+        assertTrue(made.isEmpty())
+        val send = swipeEvents(pager)
+        send(MotionEvent.ACTION_DOWN, 340f, 0)
+        send(MotionEvent.ACTION_MOVE, 220f, 50)
+        assertEquals(-120, inner.left)
+        assertTrue("the inner pager still clips its second slide", made.isEmpty())
+        send(MotionEvent.ACTION_CANCEL, 220f, 70)
+    }
+
+    @Test
+    fun loopCopyDisappearsWithoutMovingAWholePixel() {
+        val pager = loopPager("""$loopTile,{"type":"horizontal-stack","cards":[$loopCamera,$loopTile]}""", centered = true)
+        val slide = pager.getChildAt(1)
+        assertEquals(-90, slide.left)
+        assertTrue(made.isEmpty())
+        val send = swipeEvents(pager)
+        send(MotionEvent.ACTION_DOWN, 340f, 0)
+        send(MotionEvent.ACTION_MOVE, 320f, 40)
+        val stream = made.single()
+        stream.listener!!.onFirstFrame(60)
+        stream.calls.clear()
+        send(MotionEvent.ACTION_MOVE, 339.75f, 60)
+        assertEquals(-90, slide.left)
+        assertFalse("the loop copy still shows the first column", "rendering false" in stream.calls)
+        send(MotionEvent.ACTION_MOVE, 340f, 80)
+        assertEquals(-90, slide.left)
+        assertTrue("the copy vanished at rest", "rendering false" in stream.calls)
+        send(MotionEvent.ACTION_MOVE, 339.75f, 100)
+        assertEquals("the copy returned at the same pixel", "rendering true", stream.calls.last())
+        send(MotionEvent.ACTION_CANCEL, 340f, 120)
+    }
+
+    private fun dragLoop(rtl: Boolean, middle: Boolean = false) {
+        val columns = if (middle) "$loopTile,$loopCamera,$loopTile" else "$loopCamera,$loopTile"
+        val pager = loopPager("""{"type":"horizontal-stack","cards":[$columns]},$loopTile""", if (middle) 1.5 else 2.0)
         val stream = made.single()
         stream.listener!!.onFirstFrame(60)
         stream.calls.clear()
