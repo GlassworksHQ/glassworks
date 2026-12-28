@@ -13,12 +13,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TileInfoStyle
 import dev.glassworks.engine.vitro.cards.cssVar
 import dev.glassworks.engine.vitro.cards.cssVarColor
 import dev.glassworks.engine.vitro.cards.cssVarFontSize
 import dev.glassworks.engine.vitro.cards.headerText
+import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.titleSize
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -86,6 +89,46 @@ class ThemeVarsTest {
         // `html { font-size: 14px }`, alone and in a calc().
         for (rem in listOf("1rem", "calc(1rem + 0px)", "calc(0.5rem * 2)")) assertEquals(rem, 14f, ctx(mapOf("s" to rem)).cssVarFontSize("s")!!, 0.01f)
         for (bad in listOf("big", "-4px", "red")) assertNull(bad, ctx(mapOf("s" to bad)).cssVarFontSize("s"))
+    }
+
+    private fun checkSizes(c: VitroCardContext, small: Float, medium: Float, large: Float, title: Float) {
+        assertEquals("S", small, c.scaledSp(c.pageSize(PageSize.S)), 0.001f)
+        assertEquals("M", medium, c.scaledSp(c.pageSize(PageSize.M)), 0.001f)
+        assertEquals("L", large, c.scaledSp(c.pageSize(PageSize.L)), 0.001f)
+        assertEquals("2xl header", title, c.scaledSp(c.titleSize()), 0.001f)
+    }
+
+    @Test fun aMediumOverrideLeavesTheOtherSizesAtTheirOwnDefaults() {
+        val theme = mapOf("ha-font-size-m" to "28px")
+        val c = ctx(theme)
+        assertEquals("unmigrated callers still use the legacy scale", 2f, c.theme.fontScale, 0f)
+        checkSizes(c, 12f, 28f, 16f, 24f)
+        checkSizes(ctx(theme, mapOf("ha-font-size-s" to "10px")), 10f, 28f, 16f, 24f)
+    }
+
+    @Test fun aTilesSecondaryTextStaysSmallWhenOnlyMediumChanges() {
+        val c = ctx(mapOf("ha-font-size-m" to "28px"))
+        c.store.putLocal(EntityState("sensor.a", "New", mapOf("friendly_name" to "Mail")))
+        val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"sensor.a"}""")))
+        shown(tile, "Mail")
+        assertEquals(28f, tile.titleView.textSize / c.dp, 0.01f)
+        assertEquals(12f, tile.stateView.textSize / c.dp, 0.01f)
+    }
+
+    @Test fun scaleChangesEachDefaultAndLeavesExplicitLengthsAlone() {
+        val scale = mapOf("ha-font-size-scale" to "1.3")
+        checkSizes(ctx(scale), 15.6f, 18.2f, 20.8f, 31.2f)
+        val own = scale + mapOf("ha-font-size-m" to "28px", "ha-font-size-l" to "1.25rem")
+        checkSizes(ctx(own), 15.6f, 28f, 17.5f, 31.2f)
+        checkSizes(ctx(own, mapOf("ha-font-size-s" to "0.8em")), 11.2f, 28f, 17.5f, 31.2f)
+    }
+
+    @Test fun aVitroMultiplierAppliesOnceAfterThePageTokensResolve() {
+        val theme = mapOf("vitro-font-scale" to "1.5x", "ha-font-size-m" to "28px")
+        checkSizes(ctx(theme), 18f, 42f, 24f, 36f)
+        val both = theme + mapOf("ha-font-size-scale" to "1.3", "ha-font-size-2xl" to "20px")
+        checkSizes(ctx(both), 23.4f, 42f, 31.2f, 30f)
+        checkSizes(ctx(both, mapOf("ha-card-header-font-size" to "19px")), 23.4f, 42f, 31.2f, 19f)
     }
 
     @Test fun onlyTitlesTakeTheTitleFont() {
