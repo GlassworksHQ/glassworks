@@ -129,13 +129,10 @@ internal object EntityRowControls {
     private fun themeColor(ctx: VitroCardContext, key: String): Int? =
         ThemeResolver.parseColor(ctx.theme.vars[key]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
 
-    private fun buttonInk(ctx: VitroCardContext, enabled: Boolean, cancel: Boolean = false): Int {
-        val key = when {
-            !enabled -> "ha-color-on-disabled-quiet"
-            cancel -> "ha-color-on-danger-normal"
-            else -> "ha-color-on-primary-normal"
-        }
-        return ctx.colorOverride(key) ?: ctx.theme.color(key)
+    private fun buttonInk(ctx: VitroCardContext, enabled: Boolean, cancel: Boolean = false): Int = when {
+        !enabled -> ctx.colorOverride("ha-color-on-disabled-quiet") ?: ctx.theme.color("ha-color-on-disabled-quiet")
+        cancel -> ctx.colorOverride("ha-color-on-danger-normal") ?: ctx.theme.color("ha-color-on-danger-normal")
+        else -> ctx.colorOverride("ha-color-on-primary-normal") ?: ctx.theme.color("ha-color-on-primary-normal")
     }
 
     /** `--ha-color-form-background` (neutral 20 dark, 95 light): a field's fill. */
