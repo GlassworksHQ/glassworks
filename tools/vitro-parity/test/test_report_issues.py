@@ -157,6 +157,12 @@ class FamilyTest(unittest.TestCase):
         # The number alone is in every result: only a color that failed is named.
         self.assertEqual(self.fams([dict(host("tile-a"), stray=0.41)]), {})
 
+    def test_a_wrong_text_color_files_its_own_host_family(self):
+        what = "“Desk lamp”: drawn color #f4f4f5 in Vitro against #ff5252 in Home Assistant (Δ163 > 16)"
+        r = dict(host("tile-a"), textColor=what, textColorDelta=163)
+        self.assertEqual(self.fams([r]), {"host · native · tile · text-color · far": ["s1/tile-a"]})
+        self.assertEqual(R.host_checks(r, {})[1]["text-color"], what)
+
     def test_a_missing_text_or_card_outranks_the_bounds(self):
         fams = self.fams([host("tile-a", bounds=30.0, missing=["On"]), host("tile-b", bounds=30.0, slots=(1, 0))])
         self.assertIn("host · native · tile · texts · one", fams)
