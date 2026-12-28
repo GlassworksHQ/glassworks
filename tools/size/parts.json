@@ -14,7 +14,7 @@
             "native": ["liblkjingle_peerconnection_so.so"], "files": ["dev/glassworks/engine/vitro/"],
             "_why": "Vitro, the native Lovelace renderer, its bundled Material Design icon table (vitro-mdi.tsv.gz, which the build stores decompressed) and its Java resources at its package path (the locale tables, native-options.json); and its WebRTC cameras in the apps that register them (engines/engine-vitro-webrtc), with libs/ha-webrtc and libwebrtc (webrtc-sdk's prefixed build: livekit.org.webrtc, liblkjingle_peerconnection_so.so)"}
  },
- "core_assets": ["assets/extension/", "assets/dexopt/", "assets/licenses/", "assets/blueprints.json", "assets/setup/", "assets/manage/"],
+ "core_assets": ["assets/extension/", "assets/dexopt/", "assets/licenses/", "assets/blueprints.json", "assets/glassworks-build-commit.txt", "assets/setup/", "assets/manage/"],
  "libraries": {
   "bouncycastle": {"dex": ["org.bouncycastle."], "files": ["org/bouncycastle/"], "used_by": ["core", "sendspin"],
                    "_why": "libs/esphome-api (Noise) brings it; Sendspin's encryption uses it too"},

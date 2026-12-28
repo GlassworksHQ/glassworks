@@ -56,25 +56,34 @@ abstract class GitHeadValueSource : ValueSource<String, GitHeadValueSource.Param
             }
             else -> return ""
         }
-        val head = runCatching { File(gitDir, "HEAD").readText().trim() }.getOrNull().orEmpty()
-        if (!head.startsWith("ref:")) return head
-        val ref = head.removePrefix("ref:").trim()
         val commonDir = runCatching { File(gitDir, "commondir").readText().trim() }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?.let { rel -> File(rel).let { if (it.isAbsolute) it else File(gitDir, rel) } }
             ?: gitDir
-        for (dir in listOf(gitDir, commonDir)) {
-            val loose = File(dir, ref)
-            if (loose.isFile) return runCatching { loose.readText().trim() }.getOrNull().orEmpty()
-        }
-        val packed = File(commonDir, "packed-refs")
-        if (packed.isFile) {
-            runCatching { packed.readLines() }.getOrNull().orEmpty().forEach { line ->
-                if (!line.startsWith("#") && !line.startsWith("^")) {
-                    val parts = line.trim().split(Regex("\\s+"), limit = 2)
-                    if (parts.size == 2 && parts[1] == ref) return parts[0]
+        var current = runCatching { File(gitDir, "HEAD").readText().trim() }.getOrNull().orEmpty()
+        val seen = HashSet<String>()
+        for (hop in 0 until 8) {
+            if (!current.startsWith("ref:")) return current
+            val ref = current.removePrefix("ref:").trim()
+            if (ref.isEmpty() || !seen.add(ref)) return ""
+            val looseValue = listOf(gitDir, commonDir)
+                .map { File(it, ref) }
+                .firstOrNull { it.isFile }
+                ?.let { runCatching { it.readText().trim() }.getOrNull().orEmpty() }
+            if (!looseValue.isNullOrEmpty()) {
+                current = looseValue
+                continue
+            }
+            val packed = File(commonDir, "packed-refs")
+            if (packed.isFile) {
+                runCatching { packed.readLines() }.getOrNull().orEmpty().forEach { line ->
+                    if (!line.startsWith("#") && !line.startsWith("^")) {
+                        val parts = line.trim().split(Regex("\\s+"), limit = 2)
+                        if (parts.size == 2 && parts[1] == ref) return parts[0]
+                    }
                 }
             }
+            return ""
         }
         return ""
     }
