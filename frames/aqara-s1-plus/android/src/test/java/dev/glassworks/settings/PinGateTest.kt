@@ -312,7 +312,7 @@ class PinGateTest {
             assertEquals(null, lock.set("2580"))
         }).use { h ->
             h.advance(35_000)
-            assertFalse(h.setup.isShowing)
+            assertTrue("no setup before the PIN", h.rootChildren().none { it is SetupOverlay && it.isShowing })
             h.openWifiSetupThroughPin()
             h.advance(3_000)
             assertEquals(SetupFlow.WIFI, h.setup.model?.step)
@@ -334,7 +334,7 @@ class PinGateTest {
             lock.clear()
         }).use { h ->
             h.advance(35_000)
-            assertFalse("no automatic setup over the dashboard", h.setup.isShowing)
+            assertTrue("no automatic setup over the dashboard", h.rootChildren().none { it is SetupOverlay && it.isShowing })
             h.cornerTaps()
             h.opened("settings")
             h.openWifiRow()
