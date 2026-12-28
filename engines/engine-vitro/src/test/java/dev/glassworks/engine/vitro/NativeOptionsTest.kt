@@ -362,11 +362,13 @@ class NativeOptionsTest {
     @Test
     fun aSheetsListsHoldWhatTheySayAndNothingElse() {
         val cases = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json")!!.readBytes().toString(Charsets.UTF_8))
-        val ok = cases.getJSONArray("ok")
-        for (i in 0 until ok.length()) assertEquals(ok.getString(i), emptyList<String>(), NativeOptions.defReasons("bubbleStyles", ok.getString(i)))
-        val no = cases.getJSONArray("no")
-        for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
-            assertEquals(c.getString("css"), listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons("bubbleStyles", c.getString("css")))
+        for ((def, okKey, noKey) in listOf(Triple("bubbleStyles", "ok", "no"), Triple("bubblePopUpStyles", "popUpOk", "popUpNo"))) {
+            val ok = cases.getJSONArray(okKey)
+            for (i in 0 until ok.length()) assertEquals("$def: ${ok.getString(i)}", emptyList<String>(), NativeOptions.defReasons(def, ok.getString(i)))
+            val no = cases.getJSONArray(noKey)
+            for (i in 0 until no.length()) no.getJSONObject(i).let { c ->
+                assertEquals("$def: ${c.getString("css")}", listOf("it (${c.getString("why")}) isn't drawn natively: Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"), NativeOptions.defReasons(def, c.getString("css")))
+            }
         }
     }
 }

@@ -7,11 +7,13 @@ package dev.glassworks.engine.vitro.ui
 import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.vitro.cards.BubbleFrame
 import dev.glassworks.engine.vitro.cards.BubbleLook
+import dev.glassworks.engine.vitro.cards.BubbleStyles
 import dev.glassworks.engine.vitro.cards.bubbleType
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
@@ -95,14 +97,19 @@ internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles =
     bubbles.web(themes(), view)
 
 /** A pop-up's close button has `background: var(--a, var(--b, …))`: what the theme has there is a gradient or an image, which CSS draws. */
-private fun paintsPopUpButton(theme: ResolvedTheme): Boolean =
-    listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color", "secondary-background-color")
-        .firstNotNullOfOrNull { n -> theme.vars[n]?.trim()?.takeIf { it.isNotEmpty() } }
+private fun paintsPopUpButton(theme: ResolvedTheme, look: BubbleLook? = null): Boolean {
+    if (look?.background(BubbleStyles.CLOSE_BUTTON) != null) return false
+    return listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color", "secondary-background-color")
+        .firstNotNullOfOrNull { n -> (look?.vars?.get(n) ?: theme.vars[n])?.trim()?.takeIf { it.isNotEmpty() } }
         ?.let { "gradient(" in it || it.startsWith("url(") } == true
+}
 
-/** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, or a background or border of its parts, that Vitro doesn't draw. */
-internal fun bubblePopUpReason(theme: ResolvedTheme): String? =
-    if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme)) T("vitro.styles.theme") else null
+/** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, a style variable Vitro doesn't read, or a background or border of its parts that Vitro doesn't draw. */
+internal fun bubblePopUpReason(theme: ResolvedTheme, popUp: BubblePopUp? = null): String? {
+    val look = popUp?.let { BubbleLook.of(it.card, theme) }
+    if (look?.unreadable == true) return T("vitro.styles.theme")
+    return if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme, look)) T("vitro.styles.theme") else null
+}
 
 /** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */
 internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts): WebFallback.Decision? =

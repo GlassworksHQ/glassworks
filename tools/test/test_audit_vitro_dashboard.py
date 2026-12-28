@@ -446,11 +446,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))
         why = "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"
-        for css, reasons in [(c, []) for c in cases["ok"]] + [(c["css"], [f"it ({c['why']}) isn't drawn natively: {why}"]) for c in cases["no"]]:
-            with self.subTest(css=css):
-                walk = auditor._Walk("it")
-                walk.check(css, "@bubbleStyles", "", None)
-                self.assertEqual(walk.reasons, reasons)
+        for def_name, ok_key, no_key in (("@bubbleStyles", "ok", "no"), ("@bubblePopUpStyles", "popUpOk", "popUpNo")):
+            for css, reasons in [(c, []) for c in cases[ok_key]] + [(c["css"], [f"it ({c['why']}) isn't drawn natively: {why}"]) for c in cases[no_key]]:
+                with self.subTest(def_name=def_name, css=css):
+                    walk = auditor._Walk("it")
+                    walk.check(css, def_name, "", None)
+                    self.assertEqual(walk.reasons, reasons)
 
     def test_a_bubble_card_with_colors_from_the_theme_stays_native_with_a_note(self):
         def audit(styles):

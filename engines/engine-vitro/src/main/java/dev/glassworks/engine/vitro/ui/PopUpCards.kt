@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
@@ -109,10 +110,10 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
         private const val JOINED_MS = BuildScheduler.REST_SLICE_BUDGET_MS * BuildScheduler.JOINED_OVERRUN
 
         /** New pop-ups hold a sections grid; an old one, the stack its cards were in: one under the other, 14 px apart. */
-        fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext): PopUpCards {
+        fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext, look: BubbleLook = BubbleLook.of(ctx, popUp.card)): PopUpCards {
             val cards = popUp.content
             if (popUp.old) {
-                val gap = (BubblePopUps.OLD_GAP * ctx.dp).toInt()
+                val gap = ((look.popUpGap(old = true) ?: BubblePopUps.OLD_GAP) * ctx.dp).toInt()
                 val stack = ExactStackColumn(owner.context).apply {
                     orientation = LinearLayout.VERTICAL
                     clipChildren = false

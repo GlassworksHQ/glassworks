@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
@@ -14,13 +15,19 @@ import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleColors
 import dev.glassworks.engine.vitro.cards.BubbleLook
+import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.BubbleStyles
+import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.cards.BubbleUses
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.BubblePopUp
+import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -548,6 +555,203 @@ class BubbleStylesTest {
             assertEquals("the view, with no script", web == 1, host.fallbackDecision(view) != null)
             assertEquals("its pop-up", web == 1, host.popUps.reason(view, view.popUps.getValue("#den")) != null)
         }
+    }
+
+    // ---- #3545: .bubble-container, .bubble-range-fill, .bubble-sub-button/-N, cursor, and pop-up styles
+
+    @Test fun bubbleContainerAliasesButtonContainerAndStylesMediaPlayerAndSeparator() {
+        val fanCard = """"entity": "switch.fan","""
+        // On a button, .bubble-container and .bubble-button-card-container compete by !important and rule order.
+        assertEquals(BLUE, fill(build(card(".bubble-container { background: #f00 } .bubble-button-card-container { background: #00f }", fanCard)).container()))
+        assertEquals(RED, fill(build(card(".bubble-button-card-container { background: #00f } .bubble-container { background: #f00 }", fanCard)).container()))
+        assertEquals(BLUE, fill(build(card(".bubble-button-card-container { background: #00f !important } .bubble-container { background: #f00 }", fanCard)).container()))
+        // box-shadow: none clears the theme's --bubble-box-shadow.
+        val shadowed = theme("bubble-box-shadow" to "0 2px 6px rgba(0, 0, 0, 0.3)")
+        assertNotNull(build(card(".bubble-name { color: #fff }", fanCard), shadowed).castShadow)
+        assertNull(build(card(".bubble-container { box-shadow: none; cursor: pointer }", fanCard), shadowed).castShadow)
+        // Media player carries .bubble-container (not .bubble-button-card-container).
+        store.putLocal(EntityState("media_player.tv", "playing", mapOf("friendly_name" to "TV")))
+        val mp = build(card(".bubble-button-card-container { background: #f00 } .bubble-container { background: #00f; border: 2px solid #0f0 }", """"entity": "media_player.tv",""", "media-player"))
+        assertEquals(BLUE, fill(mp.container()))
+        assertEquals(2, (mp.container() as ViewGroup).getChildAt(0).left)
+        // Separator carries .bubble-container, keeps overflow visible (no clipToOutline), and needs !important for border-radius in large layout.
+        val sep = build(card(".bubble-container { background: #00f; border-radius: 8px }", """"name": "Den", "card_layout": "normal",""", "separator"))
+        assertEquals(BLUE, fill(sep.container()))
+        assertEquals(8f, (sep.container().background as GradientDrawable).cornerRadius, 0f)
+        assertFalse(sep.container().clipToOutline)
+        val sepLarge = build(card(".bubble-container { background: #00f; border-radius: 8px }", """"name": "Den", "card_layout": "large",""", "separator"))
+        assertEquals(28f, (sepLarge.container().background as GradientDrawable).cornerRadius, 0f)
+        val sepLargeImp = build(card(".bubble-container { background: #00f; border-radius: 8px !important }", """"name": "Den", "card_layout": "large",""", "separator"))
+        assertEquals(8f, (sepLargeImp.container().background as GradientDrawable).cornerRadius, 0f)
+        // Unreadable var on .bubble-container overridden by .bubble-button-card-container does not trigger fallback.
+        val glow = theme("my-glow" to gradient)
+        assertFalse(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-container { background: var(--my-glow) } .bubble-button-card-container { background: #00f }", fanCard)))).unreadable)
+        assertTrue(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-container { background: var(--my-glow) }", """"entity": "media_player.tv",""", "media-player")))).unreadable)
+    }
+
+    @Test fun sliderRangeFillRespectsBubble343Specificity() {
+        store.putLocal(EntityState("input_number.dim", "50", mapOf("friendly_name" to "Dim", "min" to 0, "max" to 100)))
+        store.putLocal(EntityState("input_number.zero", "0", mapOf("friendly_name" to "Zero", "min" to 0, "max" to 100)))
+        val lightOn = """"entity": "light.lamp", "button_type": "slider","""
+        val numOn = """"entity": "input_number.dim", "button_type": "slider","""
+        val numOff = """"entity": "input_number.zero", "button_type": "slider", "invert_slider_value": true,"""
+
+        fun fillColor(css: String, more: String) = build(card(css, more)).first<BubbleSliderFrame>().track.paintedColor
+
+        // On light: .slider-use-light-color sets background-color !important and .is-light .bubble-range-fill is 2 classes for opacity.
+        val defaultLight = fillColor(".bubble-name { color: #fff }", lightOn)
+        assertEquals("without !important loses to .slider-use-light-color", defaultLight, fillColor(".bubble-range-fill { background: #00f; opacity: 0.4 }", lightOn))
+        val forcedLight = fillColor(".bubble-range-fill { background: #00f !important; opacity: 0.4 !important }", lightOn)
+        assertEquals(Color.argb(102, 0, 0, 255), forcedLight)
+
+        // On non-light: .slider-use-accent-color sets background-color !important (needs !important), opacity is 1-class (wins without !important).
+        val defaultNum = fillColor(".bubble-name { color: #fff }", numOn)
+        val nonImpNum = fillColor(".bubble-range-fill { background: #00f; opacity: 0.5 }", numOn)
+        assertEquals("bg stays accent without !important", Color.rgb(Color.red(defaultNum), Color.green(defaultNum), Color.blue(defaultNum)), Color.rgb(Color.red(nonImpNum), Color.green(nonImpNum), Color.blue(nonImpNum)))
+        assertEquals("opacity wins without !important on non-light", 128, Color.alpha(nonImpNum))
+        assertEquals(Color.argb(128, 0, 0, 255), fillColor(".bubble-range-fill { background: #00f !important; opacity: 0.5 }", numOn))
+
+        // Off non-light slider: neither .slider-use-*-color nor .is-light is set, so 1-class background wins without !important.
+        assertEquals(BLUE, fillColor(".bubble-range-fill { background: #00f }", numOff))
+
+        // Color slider (hue): .is-color-slider .bubble-range-fill is 2 classes + !important -> ignores 1-class .bubble-range-fill, even unreadable vars.
+        val glow = theme("my-glow" to gradient)
+        assertTrue(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-range-fill { background: var(--my-glow) !important }", lightOn)))).unreadable)
+        assertFalse(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-range-fill { background: var(--my-glow) !important }", """$lightOn "light_slider_type": "hue",""")))).unreadable)
+    }
+
+    @Test fun subButtonsFollowBubble343NumberingCascadeAndMenuSpecificity() {
+        store.putLocal(EntityState("select.mode", "auto", mapOf("friendly_name" to "Mode", "options" to listOf("auto", "off"))))
+        store.putLocal(EntityState("select.idle", "off", mapOf("friendly_name" to "Idle", "options" to listOf("off", "on"))))
+
+        // Bubble 3.4.3 changes.js numbering: explicit main groups first, then loose main buttons, then bottom groups, then loose bottom.
+        val mixedRaw = JSONObject("""{"sub_button": {"main": [{"name": "LooseMain"}, {"group": [{"name": "Grp1"}, {"name": "Grp2"}]}], "bottom": [{"name": "LooseBot"}, {"group": [{"name": "BotGrp"}]}]}}""")
+        val byName = BubbleSubButtons.of(mixedRaw)!!.all.associate { it.raw.getString("name") to it.index }
+        assertEquals(mapOf("Grp1" to 1, "Grp2" to 2, "LooseMain" to 3, "BotGrp" to 4, "LooseBot" to 5), byName)
+
+        // Generic .bubble-sub-button vs indexed .bubble-sub-button-2: same specificity, later rule / !important wins.
+        val subs = """"entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "one", "show_name": true}, {"entity": "switch.fan", "name": "two", "show_name": true}],"""
+        val v = build(card(".bubble-sub-button { background: #f00; color: #0f0; opacity: 0.8; border: 1px solid #fff; border-radius: 6px; text-transform: uppercase } .bubble-sub-button-2 { background: #00f }", subs))
+        val views = v.subLayer!!.views.values.toList()
+        assertEquals(RED, fill(views[0]))
+        assertEquals(BLUE, fill(views[1]))
+        assertEquals(0.8f, views[0].alpha, 0f)
+        assertEquals("ONE", all(views[0]).filterIsInstance<BubbleTextLine>().first().wholeText.toString())
+        assertEquals(GREEN, all(views[0]).filterIsInstance<BubbleTextLine>().first().currentTextColor)
+        assertTrue(views[0].background is LayerDrawable)
+
+        // Active menu (.bubble-sub-button.is-select.background-on = 3 classes) needs !important for background; off menu doesn't.
+        val menuOn = """"entity": "switch.fan", "sub_button": [{"entity": "select.mode"}],"""
+        val menuOff = """"entity": "switch.fan", "sub_button": [{"entity": "select.idle"}],"""
+        val plainMenuBg = fill(build(card(".bubble-name { color: #fff }", menuOn)).subLayer!!.views.values.first())
+        assertEquals("active menu loses without !important", plainMenuBg, fill(build(card(".bubble-sub-button-1 { background: #00f }", menuOn)).subLayer!!.views.values.first()))
+        assertEquals("active menu wins with !important", BLUE, fill(build(card(".bubble-sub-button-1 { background: #00f !important }", menuOn)).subLayer!!.views.values.first()))
+        assertEquals("off menu wins without !important", BLUE, fill(build(card(".bubble-sub-button-1 { background: #00f }", menuOff)).subLayer!!.views.values.first()))
+
+        // Unreadable var on unused sub-button index doesn't fall back; used index does; overridden generic doesn't.
+        val glow = theme("my-glow" to gradient)
+        assertFalse(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-sub-button-3 { background: var(--my-glow) }", subs)))).unreadable)
+        assertTrue(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-sub-button-2 { background: var(--my-glow) }", subs)))).unreadable)
+        assertFalse(BubbleLook.of(context(glow), LovelaceParser.parseCard(JSONObject(card(".bubble-sub-button { background: var(--my-glow) } .bubble-sub-button-1 { background: #00f }", """"entity": "switch.fan", "sub_button": [{"entity": "switch.fan"}],""")))).unreadable)
+    }
+
+    @Test fun popUpStylesFollowBubble343SpecificityLayeringAndFallback() {
+        fun popUpSheet(css: String, more: String = "", theme: ResolvedTheme = theme(), old: Boolean = false): BubblePopUpSheet {
+            val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", $more "styles": ${JSONObject.quote(css)}}""")
+            val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = old)
+            val sheet = BubblePopUpSheet(context(theme), popUp, View(activity), onClose = {}, onClosed = {})
+            ShadowLooper.idleMainLooper()
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 800, 600)
+            return sheet
+        }
+
+        // 1. .bubble-pop-up paints behind .bubble-pop-up-background; .bubble-pop-up-background: none reveals .bubble-pop-up.
+        val layered = popUpSheet(".bubble-pop-up { background: #f00; border: 2px solid #0f0; opacity: 0.9 } .bubble-pop-up-background { background: #00f; border-radius: 12px; opacity: 0.8 } .bubble-pop-up-container { background: #112233; opacity: 0.7 } .bubble-close-button { background: #223344; border-radius: 50%; opacity: 0.6 } .bubble-close-icon { color: #0f0; opacity: 0.5 } .bubble-backdrop { background: #010203; opacity: 0.4 }")
+        assertEquals(RED, fill(layered.shell))
+        assertEquals(0.9f, layered.shell.alpha, 0f)
+        assertEquals(2, layered.shell.paddingLeft)
+        assertEquals(BLUE, fill(layered.popUpBackground))
+        assertEquals(12f, (layered.popUpBackground.background as GradientDrawable).cornerRadius, 0f)
+        assertEquals(0.8f, layered.popUpBackground.alpha, 0f)
+        assertEquals(0xFF112233.toInt(), (layered.scroller.background as ColorDrawable).color)
+        assertEquals(0.7f, layered.scroller.alpha, 0f)
+        assertEquals(0xFF223344.toInt(), fill(layered.closeButton))
+        assertEquals(GradientDrawable.OVAL, (layered.closeButton.background as GradientDrawable).shape)
+        assertEquals(0.6f, layered.closeButton.alpha, 0f)
+        assertEquals(GREEN, layered.closeIcon.tintColor)
+        assertEquals(0.5f, layered.closeIcon.alpha, 0f)
+        assertEquals(0xFF010203.toInt(), (layered.scrim.background as ColorDrawable).color)
+        assertEquals("confined .bubble-backdrop is (0,2,0) after .bubble-backdrop.is-visible -> wins without !important", 0.4f, layered.scrim.alpha, 0f)
+
+        // 2. --bubble-pop-up-background-color is inline on .bubble-pop-up (create.js:356):
+        //    :host loses, .bubble-pop-up without !important loses, .bubble-pop-up !important wins, .bubble-pop-up-background wins without !important.
+        val defaultBg = fill(popUpSheet("").popUpBackground)
+        assertEquals(":host loses to inline", defaultBg, fill(popUpSheet(":host { --bubble-pop-up-background-color: #00f }").popUpBackground))
+        assertEquals(".bubble-pop-up without !important loses", defaultBg, fill(popUpSheet(".bubble-pop-up { --bubble-pop-up-background-color: #00f }").popUpBackground))
+        assertEquals(".bubble-pop-up with !important wins", BLUE, fill(popUpSheet(".bubble-pop-up { --bubble-pop-up-background-color: #00f !important }").popUpBackground))
+        assertEquals(".bubble-pop-up-background wins without !important", BLUE, fill(popUpSheet(".bubble-pop-up-background { --bubble-pop-up-background-color: #00f }").popUpBackground))
+        // --bubble-pop-up-main-background-color is not inline and wins from :host or .bubble-pop-up without !important, and reaches close button.
+        val mainVar = popUpSheet(":host { --bubble-pop-up-main-background-color: #00f }")
+        assertEquals(BLUE, fill(mainVar.popUpBackground))
+        assertEquals(BLUE, fill(mainVar.closeButton))
+
+        // 3. Backdrop shadow root: :host reaches .bubble-backdrop, .bubble-pop-up does not.
+        assertEquals(BLUE, (popUpSheet(":host { --bubble-backdrop-background-color: #00f }").scrim.background as ColorDrawable).color)
+        assertEquals(RED, (popUpSheet(".bubble-backdrop { --bubble-backdrop-background-color: #f00 }").scrim.background as ColorDrawable).color)
+
+        // 4. confineCssToPopupChrome boosts header selectors to (0,2,0): large border-radius & icon opacity win WITHOUT !important; inline icon color still needs !important.
+        val header = popUpSheet(".bubble-container { border-radius: 6px } .bubble-icon { opacity: 0.3; color: #00f }", """"card_layout": "large",""").header!!
+        assertEquals(6f, (header.container().background as GradientDrawable).cornerRadius, 0f)
+        assertEquals(0.3f, header.first<MdiIconView>().alpha, 0f)
+        assertFalse("inline icon color still needs !important", header.first<MdiIconView>().tintColor == BLUE)
+        val headerImp = popUpSheet(".bubble-icon { color: #00f !important }").header!!
+        assertEquals(BLUE, headerImp.first<MdiIconView>().tintColor)
+
+        // 5. --bubble-pop-up-gap adjusts standalone top padding (max(18, 18 + gap - 8)) and legacy card gap.
+        val wideGap = popUpSheet(".bubble-pop-up-container { --bubble-pop-up-gap: 24px }")
+        assertEquals(34, wideGap.scroller.getChildAt(0).paddingTop)
+        val smallGap = popUpSheet(".bubble-pop-up-container { --bubble-pop-up-gap: 4px }")
+        assertEquals(18, smallGap.scroller.getChildAt(0).paddingTop)
+
+        // 6. Fallback (Condition 1): unsupported property/selector OR unreadable var opens in HA's frontend; hidden parts don't.
+        val glow = theme("my-glow" to gradient)
+        fun reason(css: String, more: String = "", t: ResolvedTheme = glow): String? {
+            val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", $more "styles": ${JSONObject.quote(css)}}""")
+            val card = LovelaceParser.parseCard(raw)
+            val popUp = BubblePopUp(card, "#p", emptyList(), old = false)
+            return card.unsupportedOptions.firstOrNull() ?: dev.glassworks.engine.vitro.ui.bubblePopUpReason(t, popUp)
+        }
+        assertNotNull("unsupported property goes to web", reason(".bubble-pop-up { backdrop-filter: blur(8px) }", t = theme()))
+        assertNotNull("gradient in bg goes to web", reason(".bubble-pop-up-background { background: var(--my-glow) }"))
+        assertNotNull("gradient in backdrop goes to web", reason(".bubble-backdrop { background: var(--my-glow) }"))
+        assertNull("hidden backdrop ignored", reason(".bubble-backdrop { background: var(--my-glow) }", """"hide_backdrop": true,"""))
+        assertNull("hidden close button ignored", reason(".bubble-close-button { background: var(--my-glow) }", """"show_close_button": false,"""))
+        assertNull("plain color stays native", reason(".bubble-pop-up-background { background: var(--my-glow) }", t = theme("my-glow" to "#123456")))
+        assertNull("card style overrides theme gradient on close button", reason(".bubble-close-button { background: #123456 }", t = theme("bubble-pop-up-main-background-color" to gradient)))
+    }
+
+    @Test @Config(qualifiers = "hdpi") fun popUpAndSubButtonStylesScaleAtHdpi() = assertScaledGeometry(1.5f, rtl = false)
+
+    @Test @Config(qualifiers = "xhdpi") fun popUpAndSubButtonStylesScaleAtXhdpi() = assertScaledGeometry(2f, rtl = false)
+
+    @Test @Config(qualifiers = "ldrtl-xhdpi") fun popUpAndSubButtonStylesHoldInRtl() = assertScaledGeometry(2f, rtl = true)
+
+    private fun assertScaledGeometry(dp: Float, rtl: Boolean) {
+        val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "A", "show_name": true}], "styles": ".bubble-pop-up { border: 2px solid #0f0 } .bubble-pop-up-background { border-radius: 12px } .bubble-sub-button-1 { background: #00f; border: 2px solid #fff }"}""")
+        val popUp = BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false)
+        val sheet = BubblePopUpSheet(context(theme()), popUp, View(activity), onClose = {}, onClosed = {})
+        if (rtl) sheet.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        ShadowLooper.idleMainLooper()
+        val w = (800 * dp).toInt(); val h = (600 * dp).toInt()
+        sheet.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        sheet.layout(0, 0, w, h)
+        assertEquals((2 * dp).toInt(), sheet.shell.paddingLeft)
+        assertEquals(12f * dp, (sheet.popUpBackground.background as GradientDrawable).cornerRadius, 0.01f)
+        val sub = sheet.header!!.subLayer!!.views.values.single()
+        assertEquals(BLUE, fill(sub))
+        assertTrue(sub.background is LayerDrawable)
+        assertTrue(sub.measuredWidth > 0 && sub.measuredHeight > 0)
     }
 
     private companion object {

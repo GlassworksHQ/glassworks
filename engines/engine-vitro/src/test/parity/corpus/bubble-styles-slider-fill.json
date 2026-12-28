@@ -1,0 +1,59 @@
+{
+ "title": "Bubble Card styles: .bubble-range-fill specificity and radius (#3545)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.lamp",
+    "name": "Light no !important",
+    "styles": ".bubble-range-fill { background: #00897b; opacity: 0.4 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "light.lamp",
+    "name": "Light !important",
+    "styles": ".bubble-range-fill { background: #00897b !important; opacity: 0.9 !important; border-radius: 10px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "slider",
+    "entity": "input_number.level",
+    "name": "Number opacity",
+    "styles": ".bubble-range-fill { background: #7b1fa2 !important; opacity: 0.5 }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "input_number.level": {
+    "state": "60",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Level",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   }
+  }
+ }
+}

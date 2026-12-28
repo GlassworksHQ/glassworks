@@ -739,9 +739,12 @@ class _Walk:
             return problem
         for selectors, declarations in rules:
             for selector in selectors:
-                if selector not in lists:
+                entry = None if selector == ".bubble-sub-button-*" else lists.get(selector)
+                if entry is None and re.fullmatch(r"\.bubble-sub-button-[1-9][0-9]{0,3}", selector):
+                    entry = lists.get(".bubble-sub-button-*")
+                if entry is None:
                     return _named("selector", selector)
-                properties = self.resolve(lists[selector])["keys"]
+                properties = self.resolve(entry)["keys"]
                 for name, given in declarations:
                     if name not in properties:
                         return _named("property", name)
