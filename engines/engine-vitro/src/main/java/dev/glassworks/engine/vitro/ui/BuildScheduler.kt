@@ -79,6 +79,26 @@ internal class BuildScheduler(private val view: VitroView) {
         return !(refs.all { store[it] != null || store.isMissing(it) } && (!all || store.answeredAll))
     }
 
+    /**
+     * True while the other views' `subscribe_entities` is deferred until the active view is usable or waiting for its
+     * first snapshot. Off-screen view preparation (#4802 Part C) waits for this to clear so it never builds before the
+     * second snapshot lands.
+     */
+    var awaitingOtherViewsStates: Boolean = false
+        private set
+
+    /** Invoked on the main thread when [awaitingOtherViewsStates] flips from true to false. */
+    var onOtherViewsStatesReady: (() -> Unit)? = null
+
+    internal fun setAwaitingOtherViewsStates(awaiting: Boolean, notify: Boolean = true) {
+        VitroThreads.assertMain("BuildScheduler.setAwaitingOtherViewsStates")
+        if (awaitingOtherViewsStates == awaiting) return
+        awaitingOtherViewsStates = awaiting
+        if (!awaiting && notify) {
+            view.mainHandler.post { if (!awaitingOtherViewsStates) onOtherViewsStatesReady?.invoke() }
+        }
+    }
+
     /** Views of this dashboard that have waited once: past the wait (states or not), they build. */
     private val waited = HashSet<Int>()
 
@@ -446,7 +466,7 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /**
      * When the frame before the next chunk began its layout and draw ([postSlice]), on [sliceClock]; -1 when unknown
-     * (tests that post their own chunks). [restBudget] reads it once.
+     * (tests that post their own chunks). [SlicedBuild.restBudget] reads it once.
      */
     var frameWorkStartedAt = -1L
 
@@ -503,26 +523,6 @@ internal class BuildScheduler(private val view: VitroView) {
     }
 
     /**
-     * The next chunk gets what remains of [FRAME_TARGET_MS] after layout and draw, up to [REST_SLICE_BUDGET_MS].
-     * A chunk and the next frame's layout and draw share one frame interval. On the Shelly XL heavy view
-     * (2026-12-03), placing the cards took 31 ms and drawing them took about 24 ms more, so nearly every
-     * interval exceeded 50 ms. The preceding frame estimates that layout and draw cost.
-     *
-     * The usual floor is [MIN_REST_SLICE_MS] (8 ms). When two consecutive frames on [b] each use the whole
-     * target before the chunk starts, the floor rises to [SLICE_BUDGET_MS] (16 ms) to avoid a traversal per card.
-     * One frame under the target restores the usual floor.
-     */
-    fun restBudget(b: SlicedBuild): Long {
-        val began = frameWorkStartedAt
-        frameWorkStartedAt = -1L
-        val frameMs = if (began < 0) 0L else sliceClock() - began
-        val over = frameMs >= FRAME_TARGET_MS
-        val floor = if (over && b.previousFrameOverBudget) SLICE_BUDGET_MS else MIN_REST_SLICE_MS
-        b.previousFrameOverBudget = over
-        return (FRAME_TARGET_MS - frameMs).coerceIn(floor, REST_SLICE_BUDGET_MS)
-    }
-
-    /**
      * Stops the build in progress: no card is made or added after this. [dropPartial]: its half-built view goes too,
      * its islands closed (another view is shown, so none is handed over); else the caller drops or rebuilds it.
      */
@@ -553,7 +553,7 @@ internal class BuildScheduler(private val view: VitroView) {
         if (!b.foreground && runOffscreenPhase(b)) return
         val budgetMs = when {
             !b.foreground -> OFFSCREEN_SLICE_BUDGET_MS
-            start == null -> restBudget(b)
+            start == null -> b.restBudget()
             else -> SLICE_BUDGET_MS
         }
         // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
@@ -763,7 +763,7 @@ internal class BuildScheduler(private val view: VitroView) {
          */
         const val REST_SLICE_BUDGET_MS = 24L
 
-        /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([restBudget]). */
+        /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([SlicedBuild.restBudget]). */
         const val FRAME_TARGET_MS = 44L
 
         /**
@@ -772,7 +772,7 @@ internal class BuildScheduler(private val view: VitroView) {
          */
         const val JOINED_OVERRUN = 2
 
-        /** Usual floor for [restBudget]. Consecutive overruns raise it to [SLICE_BUDGET_MS] (16 ms). */
+        /** Usual floor for [SlicedBuild.restBudget]. Consecutive overruns raise it to [SLICE_BUDGET_MS] (16 ms). */
         const val MIN_REST_SLICE_MS = 8L
 
         /**

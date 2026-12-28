@@ -7,6 +7,10 @@ package dev.glassworks.engine.vitro.ui
 import android.view.View
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.BuildScheduler.Companion.FRAME_TARGET_MS
+import dev.glassworks.engine.vitro.ui.BuildScheduler.Companion.MIN_REST_SLICE_MS
+import dev.glassworks.engine.vitro.ui.BuildScheduler.Companion.REST_SLICE_BUDGET_MS
+import dev.glassworks.engine.vitro.ui.BuildScheduler.Companion.SLICE_BUDGET_MS
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 
 /**
@@ -65,9 +69,29 @@ internal class SlicedBuild(
     /** [VitroView.onFirstScreenDrawn] has been told for this build. */
     var firstScreenTold = false
     /** Whether the preceding chunk's frame used all of the frame target before that chunk began. */
-    var previousFrameOverBudget = false
+    private var previousFrameOverBudget = false
     val run = Runnable { scheduler.runSlice(this) }
     private var scheduled: (() -> Unit)? = null
+
+    /**
+     * The next chunk gets what remains of [FRAME_TARGET_MS] after layout and draw, up to [REST_SLICE_BUDGET_MS].
+     * A chunk and the next frame's layout and draw share one frame interval. On the Shelly XL heavy view
+     * (2026-12-03), placing the cards took 31 ms and drawing them took about 24 ms more, so nearly every
+     * interval exceeded 50 ms. The preceding frame estimates that layout and draw cost.
+     *
+     * The usual floor is [MIN_REST_SLICE_MS] (8 ms). When two consecutive frames on this build each use the whole
+     * target before the chunk starts, the floor rises to [SLICE_BUDGET_MS] (16 ms) to avoid a traversal per card.
+     * One frame under the target restores the usual floor.
+     */
+    fun restBudget(): Long {
+        val began = scheduler.frameWorkStartedAt
+        scheduler.frameWorkStartedAt = -1L
+        val frameMs = if (began < 0) 0L else scheduler.sliceClock() - began
+        val over = frameMs >= FRAME_TARGET_MS
+        val floor = if (over && previousFrameOverBudget) SLICE_BUDGET_MS else MIN_REST_SLICE_MS
+        previousFrameOverBudget = over
+        return (FRAME_TARGET_MS - frameMs).coerceIn(floor, REST_SLICE_BUDGET_MS)
+    }
 
     /** The next chunk; the first foreground chunk waits for the first screen to be drawn twice ([BuildScheduler.postSlice]). */
     fun schedule() {

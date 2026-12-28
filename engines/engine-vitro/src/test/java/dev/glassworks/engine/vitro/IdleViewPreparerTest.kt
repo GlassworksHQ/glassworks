@@ -165,6 +165,35 @@ class IdleViewPreparerTest {
 
     // ---- 1. Idle timing, immediate pause on input, resume & promotion ----
 
+    private fun waitingForOtherViews(): VitroView {
+        val vv = makeVitro(EntityStore())
+        vv.scheduler.setAwaitingOtherViewsStates(true)
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Rooms", "/lovelace/rooms"))),
+            masonryView("rooms", "Rooms", listOf(markdownCard("Kitchen"))),
+        )), null)
+        return vv
+    }
+
+    @Test fun warmingWaitsForTheOtherViewsSnapshotEvenWhenNoCardWouldWait() {
+        val vv = waitingForOtherViews()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertFalse(vv.idlePreparer.isScheduled)
+        assertFalse(vv.idlePreparer.mayContinueOffscreen())
+        assertNull(vv.viewCache[1])
+    }
+
+    @Test fun theOtherViewsSnapshotStartsWarmingWithoutAnotherTap() {
+        val vv = waitingForOtherViews()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        vv.scheduler.setAwaitingOtherViewsStates(false)
+        idleMs(1)
+        assertTrue(vv.idlePreparer.isScheduled)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertFalse(1 in vv.viewCache.unfinished)
+    }
+
     @Test fun deferredRebuildDiscardsPreparedViewsAndBlocksNewPreparation() {
         val vv = makeVitro(EntityStore())
         vv.setDashboard(dashboard(listOf(

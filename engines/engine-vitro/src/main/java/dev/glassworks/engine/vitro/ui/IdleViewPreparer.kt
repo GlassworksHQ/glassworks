@@ -341,6 +341,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (owner.cover.covered || owner.cover.dark) return false
         if (owner.webViewIndex != null || owner.sheetOpen || owner.nativePanel != null || owner.sidebar.open) return false
         if (activeTouch || owner.session?.stateDraws?.fingerOn == true) return false
+        if (owner.scheduler.awaitingOtherViewsStates) return false
         if (owner.scheduler.hasDeferredRebuild || owner.scheduler.resourceHold != null || owner.scheduler.isHoldingForStates) return false
         val b = owner.scheduler.building
         if (b != null && (!allowActiveOffscreen || b.foreground)) return false

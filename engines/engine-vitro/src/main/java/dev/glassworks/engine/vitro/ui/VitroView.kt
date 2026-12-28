@@ -218,7 +218,9 @@ class VitroView(
         internal set
 
     /** When each view's build runs, and the build in progress ([BuildScheduler]). Main thread. */
-    internal val scheduler = BuildScheduler(this)
+    internal val scheduler = BuildScheduler(this).apply {
+        onOtherViewsStatesReady = idlePreparer::onScreenStateChanged
+    }
 
     /** How long a first build waits for the resources' answer ([BuildScheduler.holdFirstBuildForResourcesMs]). The engine sets it. */
     var holdFirstBuildForResourcesMs: Long
