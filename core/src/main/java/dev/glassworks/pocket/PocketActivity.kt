@@ -163,10 +163,19 @@ class PocketActivity : Activity() {
     private fun withItsAddresses(then: () -> Unit) {
         val turn = Any().also { addressing = it }
         val engine = runtime.engine
-        if (!engine.addressOpen && engine.started?.secureHosts.let { it == null || it.toSet() == prefs.engineHosts().toSet() }) return then()
+        // An unconfirmed update may already have added a host. Even an HTTPS dashboard must
+        // wait for the browser to drop an old HTTP exception, or start with a fresh runtime.
+        val mayRemoveHosts = if (engine.addressOpen) true else {
+            val before = engine.started?.secureHosts?.toSet() ?: return then()
+            val after = prefs.engineHosts().toSet()
+            if (before == after) return then()
+            !after.containsAll(before)
+        }
         engine.readdress(this) { taken ->
             if (addressing !== turn || isDestroyed) return@readdress // another home since
-            if (!taken && lacksAddress()) handler.post(::restart) else then()
+            if (!taken && (mayRemoveHosts || lacksAddress())) {
+                handler.post { if (addressing === turn && !isDestroyed) restart() }
+            } else then()
         }
     }
     private var addressing: Any? = null

@@ -635,6 +635,40 @@ class PocketModeTest {
         assertTrue("192.0.2.77" in app.glassworks.engine.started!!.secureHosts)
     }
 
+    private fun leavingAnHttpBackup(answer: String) = withHomeAssistant { ha ->
+        ha.facts = null
+        on("home")
+        atHome(inside = remote, outside = null)
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        val backup = HomeRoute(Where.AT_HOME, HomeAddress(local, "manual", checked = true))
+        assertTrue(homes.change(homes.current!!.id) {
+            it.copy(baseAt = Where.AWAY, alternatives = listOf(backup), baseIndex = 1, customOrder = true)
+        })
+        leaveAndComeBack { on("home") }
+        assertTrue(loads().last(), loads().last().startsWith("$local/"))
+        assertTrue("homeassistant.local" in GeckoShadows.secureHosts.split(","))
+        drawn()
+        val before = loads().size
+        GeckoShadows.prefAnswer = answer
+        val restarts = ends { on(null); networkSays() }
+        assertFalse("homeassistant.local" in KioskPrefs(app).engineHosts())
+        if (answer == "ok") {
+            assertEquals(0, restarts)
+            assertFalse("homeassistant.local" in GeckoShadows.secureHosts.split(","))
+            assertEquals("$remote/lovelace/0?external_auth=1", loads().drop(before).single())
+        } else {
+            assertEquals("the browser must drop its old HTTP exception before loading HTTPS", 1, restarts)
+            assertEquals("no page in the old runtime", before, loads().size)
+        }
+    }
+
+    @Test fun aConfirmedHostRemovalOpensHttpsWithoutRestarting() = leavingAnHttpBackup("ok")
+
+    @Test fun aFailedHostRemovalRequiresANewBrowser() = leavingAnHttpBackup("fail")
+
+    @Test fun anUnconfirmedHostRemovalRequiresANewBrowser() = leavingAnHttpBackup("never")
+
     @Test fun aBrowserThatWontTakeTheAddressStartsTheAppAgain() {
         val a = pocket()
         val there = "http://192.0.2.77:8123"

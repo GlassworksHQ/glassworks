@@ -61,7 +61,9 @@ class HomeTokensTest {
     @Test fun aConfirmedHomeCanWorkOfflineAfterHttpsCouldNotConnect() {
         answer = { if (it.startsWith(away)) throw HomeConnection.Unreachable() else 200 to """{"access_token":"example"}""" }
         val tokens = request()
-        assertEquals(local, tokens.refresh(signIn)!!.at.haBase)
+        val reply = tokens.refresh(signIn)!!
+        assertEquals(local, reply.at.haBase)
+        assertFalse("the dashboard answered for itself", reply.fallback)
         assertEquals(listOf("$away/auth/token", "$local/auth/token"), attempts)
         assertTrue(tokens.revoke(signIn))
         assertEquals(listOf("$away/auth/revoke", "$local/auth/revoke"), attempts.takeLast(2))
@@ -87,7 +89,9 @@ class HomeTokensTest {
         val h = both.copy(alternatives = both.alternatives + backup)
         val auth = signIn.copy(haBase = away)
         answer = { if (it.startsWith(away)) throw HomeConnection.Unreachable() else 200 to """{"access_token":"example"}""" }
-        assertEquals(backup.url, request(h).refresh(auth)!!.at.haBase)
+        val reply = request(h).refresh(auth)!!
+        assertEquals(backup.url, reply.at.haBase)
+        assertTrue(reply.fallback)
         assertEquals(listOf("$away/auth/token", backup.url + "/auth/token"), attempts)
         answer = { throw HomeConnection.Unreachable() }
         assertFalse(request(h).revoke(auth))
@@ -95,6 +99,19 @@ class HomeTokensTest {
         answer = { 403 to "" }
         assertFalse(request(h).revoke(auth))
         assertEquals(listOf("$away/auth/revoke"), attempts)
+    }
+
+    @Test fun onlyTheLaterHttpsChoiceSpeaksAsAFallbackForAnHttpDashboard() {
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        val h = both.copy(alternatives = both.alternatives + backup)
+        val first = request(h).refresh(signIn)!!
+        assertEquals(away, first.at.haBase)
+        assertFalse(first.fallback)
+        answer = { if (it.startsWith(away)) throw HomeConnection.Unreachable() else 400 to """{"error":"invalid_grant"}""" }
+        val later = request(h).refresh(signIn)!!
+        assertEquals(backup.url, later.at.haBase)
+        assertTrue(later.fallback)
+        assertEquals(listOf("$away/auth/token", backup.url + "/auth/token"), attempts)
     }
 
     @Test fun aNewOrderOrRevokedPermissionStopsAnInFlightAttempt() {

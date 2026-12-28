@@ -1065,10 +1065,10 @@ object HaAuth {
         }
     }
 
-    private fun recordAuthErrorLocked(code: String, automatic: Boolean) {
+    private fun recordAuthErrorLocked(code: String, automatic: Boolean, fallback: Boolean) {
         serverBackoffMs = 0L
         backoffCode = code
-        cache.drop()
+        if (!fallback) cache.drop()
         // Only automatic requests (and the initial error before any backoff) consume the 3 automatic tries:
         // explicit "Try again" taps and wake/network probes never eat the scheduled 5 min / 30 min / 2 h tries (#4789).
         if (automatic || authFailures == 0) {
@@ -1286,8 +1286,8 @@ object HaAuth {
 
     /**
      * Gets an access token, cached until 60 s before `expires_in`. [force] skips the cache. [done] runs on the auth thread.
-     * Only a 400 `invalid_grant` can end the sign-in. In Pocket the home's own HTTPS address must vouch for it
-     * ([proves]). Otherwise Pocket keeps the sign-in and asks about the home ([homeRefused]).
+     * Only a 400 `invalid_grant` can end the sign-in. Pocket requires the home's own HTTPS address ([proves]).
+     * A fallback can delay retries but cannot sign the home out or put the dashboard into [homeRefused].
      * If another home opens while the refresh runs, it never gets this home's token.
      */
     fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
@@ -1430,22 +1430,25 @@ object HaAuth {
                     // counted by HA's @log_invalid_auth toward ip_ban, so only those take the 3-try (5 min, 30 min, 2 h)
                     // road. Other 4xx (e.g. reverse-proxy 404 while HA is down, 408, 421, 429) use the short server cap.
                     val authError = r.isDenied || r.httpStatus == 400 || r.httpStatus == 401 || r.httpStatus == 403
+                    // A backup may not know a token the dashboard still accepts, even when the backup
+                    // is where the sign-in was made. Keep the retry limit without refusing the home.
+                    val revoked = r.isRevoked && !refresh.fallback
                     if (!here && home != null) {
                         // Pocket switched to another home while this home's refresh was in flight: if its own HTTPS
                         // server revoked it (400 invalid_grant), clear only that background home's sign-in and never report signedOut for the open one.
-                        if (r.isRevoked) clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = true)
+                        if (revoked) clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = true)
                         done(ANOTHER_HOME)
                     } else if (authError && home != null &&
                         (takenOut(home, issuer.haBase) || atDashboard && notThere(home, issuer, r.code))
                     ) {
                         done(Access.Failed(r.code, signedOut = false, signIn = epoch))
-                    } else if (r.isRevoked && home != null && !proves(home, issuer.haBase)) {
+                    } else if (revoked && home != null && !proves(home, issuer.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
                         // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
                         // there says where they are ([homeRefused]).
                         refusedNow(home, true, epoch, issuer.haBase)
                         done(Access.Failed(r.code, signedOut = false, signIn = epoch))
-                    } else if (r.isRevoked) {
+                    } else if (revoked) {
                         // 400 invalid_grant: decided atomically with the generation under homeLock so a late
                         // refusal never deletes a newer sign-in or stamps signedOut onto it.
                         if (home == null) {
@@ -1461,7 +1464,7 @@ object HaAuth {
                         var deniedDesc: String? = null
                         synchronized(homeLock) {
                             if (stillHome(home) && cache.generation() == epoch) {
-                                recordAuthErrorLocked(r.code, automatic)
+                                recordAuthErrorLocked(r.code, automatic, refresh.fallback)
                                 // A backup can throttle this refresh, but only the dashboard can deny its own page.
                                 if (atDashboard && r.isDenied) {
                                     val reason = if (r.code == "access_denied" || r.code == "invalid_request") sanitizeDeniedReason(r.description) else ""

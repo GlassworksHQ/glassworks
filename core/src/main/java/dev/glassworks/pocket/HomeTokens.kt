@@ -23,12 +23,12 @@ internal class HomeTokens(
     private val on: HomeNetwork,
     private val current: () -> Home?,
 ) {
-    /** A refusal says something about the address that answered, which needn't be the dashboard's. */
-    class Refresh(val at: StoredAuth, val result: TokenResult)
+    /** A fallback answers only because an earlier endpoint could not be reached. */
+    class Refresh(val at: StoredAuth, val result: TokenResult, val fallback: Boolean = false)
 
-    fun refresh(auth: StoredAuth): Refresh? = send(auth) { client, at -> Refresh(at, client.refresh(at)) }
+    fun refresh(auth: StoredAuth): Refresh? = send(auth) { client, at, fallback -> Refresh(at, client.refresh(at), fallback) }
 
-    fun revoke(auth: StoredAuth): Boolean = send(auth) { client, at -> client.revoke(at) } == true
+    fun revoke(auth: StoredAuth): Boolean = send(auth) { client, at, _ -> client.revoke(at) } == true
 
     /** Never send the long-lived credential anywhere the current dashboard could not be opened. */
     private fun destinations(h: Home, auth: StoredAuth): List<String> {
@@ -43,14 +43,17 @@ internal class HomeTokens(
         return secure + auth.haBase
     }
 
-    private fun <T> send(auth: StoredAuth, post: (HaTokenClient, StoredAuth) -> T): T? {
+    private fun <T> send(auth: StoredAuth, post: (HaTokenClient, StoredAuth, Boolean) -> T): T? {
         val urls = destinations(home, auth)
         fun unchanged() = current()?.let { destinations(it, auth) == urls } == true
         for ((index, at) in urls.withIndex()) {
             if (on != HomeNetwork.now(context) || !unchanged()) return null
             val connection = HomeConnection(context, at, on, preferred = at != auth.haBase || index < urls.lastIndex, allowed = ::unchanged)
             try {
-                return post(HaTokenClient(http.on(connection)), auth.copy(haBase = at))
+                // A local HTTP dashboard normally asks HTTPS first. Neither that first choice nor the
+                // dashboard's own endpoint is a backup speaking for a different server.
+                val fallback = index > 0 && at != auth.haBase
+                return post(HaTokenClient(http.on(connection)), auth.copy(haBase = at), fallback)
             } catch (_: HomeConnection.Unreachable) {
                 // Only a DNS or TCP failure before writing anything. Any reply or TLS error ends this attempt.
             }

@@ -1358,6 +1358,92 @@ class HomesSignInTest {
         assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
     }
 
+    /** The dashboard is on a second HTTPS address. A connection failure there sends the refresh to a backup. */
+    private fun dashboardWithFallback(backup: String = secure): Pair<String, String> {
+        val pair = two(first = secured("one"), second = y.signIn("two"))
+        val alternatives = listOf(stranger, backup).filterNot { it == secure }.map {
+            HomeRoute(Where.AWAY, HomeAddress(it, "manual", checked = true))
+        }
+        assertTrue(homes.change(pair.first) { it.copy(alternatives = alternatives, baseIndex = alternatives.size, customOrder = true) })
+        assertEquals(stranger, (look() as HomeReach.Way.At).url)
+        return pair
+    }
+
+    private fun dashboardUnreachable(): HttpPoster {
+        val original = HaAuth.http
+        HaAuth.http = object : HttpPoster {
+            override fun get(url: String, maxBytes: Int) = original.get(url, maxBytes)
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if (url.startsWith(stranger)) {
+                    posts += url
+                    throw dev.glassworks.pocket.HomeConnection.Unreachable()
+                }
+                if (url.startsWith(secure)) return original.postForm(url, body)
+                posts += url
+                return 400 to """{"error":"invalid_grant"}"""
+            }
+        }
+        return original
+    }
+
+    @Test fun theSignInAddressCannotSignOutAnotherDashboardAsItsFallback() {
+        val (id, _) = dashboardWithFallback()
+        val original = dashboardUnreachable()
+        x.ended += "x-one"
+        val failed = ask().get() as HaAuth.Access.Failed
+        assertEquals("invalid_grant", failed.reason)
+        assertFalse(failed.signedOut)
+        assertEquals(secured("one"), homes.signIn(id))
+        assertFalse(HaAuth.homeRefused)
+        assertNull(HaAuth.accessDenied)
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        assertEquals("the retry limit still applies", listOf("$stranger/auth/token", "$secure/auth/token"), posts.toList())
+        HaAuth.http = original
+        HaAuth.onNetworkChanged()
+        assertEquals(stranger, (ask(force = true).get() as HaAuth.Access.Ok).base)
+
+        // Once the saved sign-in address is the dashboard again, it can report a genuine revocation.
+        assertTrue(homes.change(id) { it.copy(alternatives = emptyList(), baseIndex = 0) })
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
+        assertNull(homes.signIn(id))
+    }
+
+    @Test fun aLateFallbackRefusalDoesNotEraseTheHomeWeLeft() {
+        val (id, other) = dashboardWithFallback()
+        dashboardUnreachable()
+        x.ended += "x-one"
+        x.slow = "x-one"
+        val late = ask()
+        try {
+            assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+            assertTrue(HaAuth.openHome(other))
+        } finally {
+            x.go.countDown()
+        }
+        assertEquals(nothing, late.get())
+        assertEquals(secured("one"), homes.signIn(id))
+        assertEquals(y.signIn("two"), prefs.auth)
+        assertFalse(HaAuth.homeRefused)
+    }
+
+    @Test fun aThirdAddressCannotRefuseTheActiveHomeOrDiscardItsWorkingToken() {
+        val backup = "https://backup.example"
+        val (id, _) = dashboardWithFallback(backup)
+        val access = token()
+        posts.clear()
+        dashboardUnreachable()
+        val failed = ask(force = true).get() as HaAuth.Access.Failed
+        assertEquals("invalid_grant", failed.reason)
+        assertFalse(failed.signedOut)
+        assertEquals(listOf("$stranger/auth/token", "$backup/auth/token"), posts.toList())
+        assertFalse(HaAuth.homeRefused)
+        assertNull(HaAuth.accessDenied)
+        assertEquals(secured("one"), homes.signIn(id))
+        assertEquals(access, token())
+        assertEquals("only a forced refresh hit the network", 2, posts.size)
+    }
+
     @Test fun aBackupRefusalDoesNotDenyAccessToTheActiveDashboard() {
         val (id, _) = two(first = secured("one"))
         val backup = HomeRoute(Where.AWAY, HomeAddress(stranger, "manual", checked = true))
