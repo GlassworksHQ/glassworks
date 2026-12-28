@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.cards.BubbleFrame
 import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubbleStyles
 import dev.glassworks.engine.vitro.cards.BubbleUses
-import dev.glassworks.engine.vitro.cards.bubbleType
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -70,7 +69,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         // One auto-entities makes gets an entity when it's built; which one makes no difference here ([BubbleLook]).
         val card = c.around.last()
         val made = c.around.getOrNull(c.around.size - 3)?.let(CardRouter::generatesCards) == true
-        return BubbleFrame.of(bubbleType(card), theme, outer).unreadable ||
+        return BubbleFrame.of(card, theme, outer).unreadable ||
             BubbleLook.of(card, theme, outer, card.entity ?: if (made) "auto.entities" else null).unreadable
     }
 
@@ -122,10 +121,10 @@ internal fun bubblePopUpReason(theme: ResolvedTheme, popUp: BubblePopUp? = null)
     return if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme, look, popUp)) T("vitro.styles.theme") else null
 }
 
-/** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */
-internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts): WebFallback.Decision? =
+/** Why [islands] web cards by config, [themed] more Bubble cards by theme, and [extraIslands] other dynamic islands send a view to HA's frontend, or null. */
+internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts, extraIslands: Int = 0): WebFallback.Decision? =
     if (themed > 0 && !scripts.provides(BUBBLE)) {
         WebFallback.Decision(T("vitro.styles.theme_no_script"), BUBBLE)
     } else {
-        IslandBudget.reason(islands + themed, islandBudget)?.let { WebFallback.Decision(it) }
+        IslandBudget.reason(islands + themed + extraIslands, islandBudget)?.let { WebFallback.Decision(it) }
     }

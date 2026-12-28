@@ -111,12 +111,16 @@ class DenseScrollTest {
         assertEquals("an entirely skipped section draws no child", 0, reads)
         content.getChildAt(19).draw(canvas)
         assertTrue("the last section draws cards", reads > 0)
-        for (y in listOf(end, 385, 384, 383, 129, 128, 127, 0)) {
+        // After the downward sweep the last six cards remain drawn. Track both edges
+        // independently of the section cache through jumps and small reversals.
+        val skipped = BooleanArray(cards.size) { it < cards.size - 6 }
+        for (y in listOf(end, 385, 384, 383, 129, 128, 127, 0, 383, 416, 417, 385, end)) {
             scroll.scrollTo(0, y)
             cull.update()
             for ((i, card) in cards.withIndex()) {
-                val outside = (i + 1) * 64 <= y - 128 || i * 64 >= y + 384
-                assertEquals("card $i at $y", outside, cull.skips(card))
+                val margin = if (skipped[i]) 96 else 128
+                skipped[i] = (i + 1) * 64 <= y - margin || i * 64 >= y + 256 + margin
+                assertEquals("card $i at $y", skipped[i], cull.skips(card))
             }
         }
     }
@@ -160,6 +164,72 @@ class DenseScrollTest {
         assertNull(card.getTag(R.id.vitro_cull_state))
         assertFalse(card.culled)
         assertFalse(section.cull!!.allSkipped)
+    }
+
+    @Test fun appendedCardsFarBelowSkipTheirFirstDrawButJumpTargetsDrawAtOnce() {
+        val scroller = ViewportCull.Scroller(activity)
+        val owner = ViewportCull(scroller)
+        scroller.cull = owner
+        scroller.setOnScrollChangeListener { _, _, _, _, _ -> owner.onScrolled() }
+        scroller.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> owner.onLayout() }
+        val column = CardColumn(activity, 0, 0)
+        scroller.addView(column)
+        activity.setContentView(scroller, FrameLayout.LayoutParams(320, 256))
+        repeat(6) { column.addView(Card(), 320, 64) }
+        ShadowLooper.idleMainLooper()
+        fun layoutNow() {
+            scroller.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(256, View.MeasureSpec.EXACTLY))
+            scroller.layout(0, 0, 320, 256)
+        }
+        repeat(30) { column.addView(Card(), 320, 64) }
+        val far = column.getChildAt(35)
+        val live = TextureView(activity)
+        column.addView(live, 320, 64)
+        layoutNow()
+        assertTrue("before the posted update", owner.skips(far))
+        assertFalse("keep the first fling warm", owner.skips(column.getChildAt(7)))
+        assertFalse(owner.skips(live))
+        // Focus navigation can ask for a child rectangle before the posted pass, too.
+        far.requestRectangleOnScreen(android.graphics.Rect(0, 0, far.width, far.height), true)
+        assertTrue(scroller.scrollY > 0)
+        assertFalse(owner.skips(far))
+        for (y in listOf(2100, 0, 1024, 320, 2048, 0)) {
+            scroller.scrollTo(0, y)
+            for (i in 0 until column.childCount) {
+                val card = column.getChildAt(i)
+                if (card.bottom > y && card.top < y + 256) assertFalse("jump to $y, card $i", owner.skips(card))
+            }
+        }
+        assertTrue(owner.skips(far))
+        repeat(34) { column.getChildAt(it).visibility = View.GONE }
+        layoutNow()
+        assertFalse("moved into view by layout", owner.skips(far))
+    }
+
+    @Test fun aSmallScrollReversalKeepsTheLastDrawDecision() {
+        val column = CardColumn(activity, 0, 0)
+        repeat(30) { column.addView(Card(), 320, 64) }
+        show(column)
+        val card = column.getChildAt(10) // 640..704
+        fun at(y: Int, skipped: Boolean) {
+            scroll.scrollTo(0, y)
+            cull.onScrolled()
+            assertEquals("scrollY=$y", skipped, cull.skips(card))
+        }
+        at(0, true)
+        at(257, true)
+        at(300, false)
+        at(257, false)
+        at(256, true)
+        at(257, true)
+        at(800, true)
+        at(799, false)
+        at(832, true)
+        at(831, true)
+        at(790, false)
+        at(831, false)
+        at(832, true)
     }
 
     @Test fun aRemovedMasonryCardCanBeUsedOutsideItsColumn() {

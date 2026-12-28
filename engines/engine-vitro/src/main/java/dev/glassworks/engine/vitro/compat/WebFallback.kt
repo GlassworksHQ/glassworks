@@ -141,6 +141,12 @@ object WebFallback {
             wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
         }
         energyFollower(card.raw)?.let { return Decision("a `$it` card that follows Home Assistant's energy date picker", it) }
+        // cards/sub-buttons/create.js reserves space on the dashboard outside the card's own slot.
+        if (type == BubblePopUps.TYPE && card.raw.opt("card_type") == "sub-buttons" && truthy(card.raw.opt("footer_mode"))) {
+            val rule = NativeOptions.schema.getJSONObject("cards").getJSONObject(type).getJSONObject("cases")
+                .getJSONObject("sub-buttons").getJSONObject("keys").getJSONObject("footer_mode")
+            return Decision(rule.getString("why"), type)
+        }
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.
@@ -222,21 +228,36 @@ object WebFallback {
         scripts: IslandScripts,
         states: Collection<EntityState>,
         lookup: (String) -> EntityState?,
-    ): String? {
+    ): String? = matchedRowsDecision(view, scripts, states, lookup, null)?.reason
+
+    /** Reuse the actual matches for theme checks. A view without suspect colors needs no path or second evaluation. */
+    internal fun matchedRowsDecision(
+        view: ViewConfig,
+        scripts: IslandScripts,
+        states: Collection<EntityState>,
+        lookup: (String) -> EntityState?,
+        inspect: ((List<CardConfig>) -> Decision?)?,
+    ): Decision? {
         if (!view.hasAutoEntities) return null
-        fun walk(card: CardConfig): String? {
+        val path = if (inspect == null) null else ArrayList<CardConfig>()
+        fun walk(card: CardConfig, generated: Boolean, visible: Boolean): Decision? {
             if (card.inIsland(scripts)) return null
+            path?.add(card)
+            val shown = visible && path != null && !card.drawsNothing
             if (card.type == AUTO_ENTITIES) {
-                val inner = AutoEntitiesFilter.innerCard(card.raw, AutoEntitiesFilter.evaluate(card.raw, states, lookup))
-                matchedReason(inner)?.let { return it }
-                // The inner card can be (or hold) another auto-entities, which picks its own rows at run time from
-                // what this one wrote into it and its own filter: its matches are checked too, however deep.
-                return walk(inner)
+                val matches = AutoEntitiesFilter.evaluate(card.raw, states, lookup)
+                val inner = AutoEntitiesFilter.innerCard(card.raw, matches)
+                matchedReason(inner)?.let { return Decision(it, AUTO_ENTITIES) }
+                val displays = shown && (card.raw.optBoolean("show_empty", true) || matches.any { !it.isHiddenRow() })
+                walk(inner, true, displays)?.let { return it }
+            } else {
+                if (generated && shown && path != null) inspect?.invoke(path)?.let { return it }
+                for (child in CardRouter.producedCards(card, perEntity = false)) walk(child.value, generated, shown)?.let { return it }
             }
-            for (child in CardRouter.producedCards(card, perEntity = false)) walk(child.value)?.let { return it }
+            if (path != null) path.removeAt(path.lastIndex)
             return null
         }
-        for (root in CardRouter.viewRoots(view)) walk(root.card)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) walk(root.card, false, true)?.let { return it }
         return null
     }
 

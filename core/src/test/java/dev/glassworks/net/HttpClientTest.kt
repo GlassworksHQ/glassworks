@@ -74,6 +74,22 @@ class HttpClientTest {
         assertEquals("one in time is as ever", "ok", String(http.request("GET", url, withinMs = 5_000).body))
     }
 
+    @Test fun aShortRequestAlsoBoundsConnectionSetupAndSkipsALateWrite() {
+        var timeout = 0
+        var sending = false
+        val client = HttpClient(SocketConnector { _, _, ms ->
+            timeout = ms
+            Thread.sleep(100)
+            java.net.Socket(server.inetAddress, server.localPort)
+        })
+        try {
+            client.request("GET", url, withinMs = 50, beforeSend = { sending = true })
+            fail()
+        } catch (_: IOException) {}
+        assertTrue("TCP received a finite share of the deadline", timeout in 1..50)
+        assertFalse(sending)
+    }
+
     @Test fun `a port out of range is an IOException`() {
         try { http.request("GET", "http://127.0.0.1:65536/auth/token"); fail() } catch (_: IOException) {}
     }

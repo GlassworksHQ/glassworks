@@ -599,7 +599,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             if (size != timeSize) {
                 timeSize = size
                 clockSize = size
-                timeView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+                timeView.pageTextSize(ctx, size)
                 lined(timeView, size, 1f, HEADER_INK)
             }
             // The rows' edges where Gecko rounds them: at their exact running sum (two ~22.6 px icon lines, 2 px gaps and

@@ -472,6 +472,11 @@ class Hub:
             hook(conns, after)
 
 
+def selected_entities(states, wanted):
+    """Keep the home's order. A missing or empty entity_ids filter follows every entity."""
+    return {eid: value for eid, value in states.items() if eid in wanted} if wanted else states
+
+
 def compressed(state):
     """An entity as subscribe_entities sends it (home-assistant-js-websocket's compressed form)."""
     return {"s": state["state"], "a": state["attributes"], "c": state.get("context_id", D.context()),
@@ -507,7 +512,7 @@ class Conn:
 
     def __init__(self, hub, sock):
         self.hub, self.sock = hub, sock
-        self.entity_subs = []
+        self.entity_subs = {}       # subscribe_entities id -> requested ids (empty: all)
         self.event_subs = {}        # subscribe_events id -> its event type (None: every event)
         self.webrtc = {}            # camera/webrtc/offer subscription id -> its session
         # Each item: (a frame's bytes, a function that makes the message when it's written, or a barrier Event;
@@ -623,17 +628,22 @@ class Conn:
     def entities_changed(self, changes):
         """Queues a subscribe_entities diff for each subscription. A live change's context (a Slot) is
         stamped when the frame is made, right before it's written. Returns how many frames carry a Slot."""
-        slots = tuple(d["+"]["c"] for d in changes.values() if hasattr(d["+"].get("c"), "stamp"))
-        if not slots:
-            for mid in list(self.entity_subs):
-                self.event(mid, {"c": changes})
-            return 0
-
-        def made(mid):
+        def made(mid, selected):
             return lambda: {"id": mid, "type": "event", "event": {"c": {
-                e: dict(d, **{"+": dict(d["+"], c=d["+"]["c"].stamp() if hasattr(d["+"]["c"], "stamp") else d["+"]["c"])})
-                for e, d in changes.items()}}}
-        return sum(self._queue(made(mid), slots) for mid in list(self.entity_subs))
+                e: {**d, "+": {**d["+"], "c": d["+"]["c"].stamp()}} if hasattr(d.get("+", {}).get("c"), "stamp") else d
+                for e, d in selected.items()}}}
+
+        frames = 0
+        for mid, wanted in self.entity_subs.items():
+            selected = selected_entities(changes, wanted)
+            if not selected:
+                continue
+            slots = tuple(d["+"]["c"] for d in selected.values() if hasattr(d.get("+", {}).get("c"), "stamp"))
+            if slots:
+                frames += self._queue(made(mid, selected), slots)
+            else:
+                self.event(mid, {"c": selected})
+        return frames
 
     def release_preauth(self):
         """Gives back this connection's place among the ones not signed in yet (Handler.websocket took it)."""
@@ -714,17 +724,19 @@ def _sub_events(c, m):
 
 
 def _sub_entities(c, m):
+    wanted = frozenset(m.get("entity_ids") or ())
     c.result(m["id"])
+    # Queue the snapshot and start following changes together, in set_state's order.
     with c.hub.lock:
-        everything = {e: compressed(s) for e, s in c.hub.states.items()}
-    c.event(m["id"], {"a": everything})
-    c.entity_subs.append(m["id"])
+        states = selected_entities(c.hub.states, wanted)
+        c.event(m["id"], {"a": {e: compressed(s) for e, s in states.items()}})
+        c.entity_subs[m["id"]] = wanted
 
 
 def _unsub(c, m):
     sub = m.get("subscription")
-    if sub in c.entity_subs:
-        c.entity_subs.remove(sub)
+    with c.hub.lock:
+        c.entity_subs.pop(sub, None)
     c.event_subs.pop(sub, None)
     sid = c.webrtc.pop(sub, None)
     if sid and c.hub.webrtc:

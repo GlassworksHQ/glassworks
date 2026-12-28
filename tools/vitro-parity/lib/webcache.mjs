@@ -204,6 +204,7 @@ export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemp
     card_tap: batch.card_tap ?? null,
     ...(batch.card_zoom ? { card_zoom: true } : {}),
     ...(batch.energy_compare ? { energy_compare: batch.energy_compare } : {}),
+    ...(batch.marquee_ms ? { marquee_ms: batch.marquee_ms } : {}),
     ...(batch.storage ? { storage: batch.storage } : {}),
     more_info: batch.more_info ?? null,
     more_info_tab: batch.more_info_tab ?? null,

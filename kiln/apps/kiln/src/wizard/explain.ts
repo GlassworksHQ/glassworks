@@ -87,11 +87,12 @@ const cleanTips = (): [string, string][] => [
 
 /**
  * What this attempt wrote before it stopped: `verified`, a write was flashed and read back; `maybe`, a
- * write started and didn't finish; `none`. `installed`: the new software was already in place (the
+ * write started and didn't finish; `putBack`, what it wrote was put back and read back, so it left the panel
+ * as it was (WizardState.putBack); `none`. `installed`: the new software was already in place (the
  * setup step), so nothing more could break. `earlier`: an earlier step may have changed the panel
  * (WizardState.changed), so `none` isn't "nothing was written".
  */
-export type Written = 'none' | 'maybe' | 'verified';
+export type Written = 'none' | 'maybe' | 'verified' | 'putBack';
 
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
 export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1): Failure {
@@ -101,9 +102,10 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
     : rules().find((r) => r.test(e, raw));
   const known = earlier === 'written' || earlier === 'apps';
-  const before = written === 'none' && !installed && known;
-  const unsure = written === 'none' && !installed && earlier === 'unknown';
-  const changed = !installed && (written !== 'none' || known);
+  const none = written === 'none' || written === 'putBack';
+  const before = none && !installed && known;
+  const unsure = none && !installed && earlier === 'unknown';
+  const changed = !installed && (!none || known);
   const said = e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
     : installed ? t('explain.said.installed')
@@ -111,6 +113,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : written === 'maybe' ? t('explain.said.maybe')
     : before ? (earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.earlierApps'))
     : unsure ? t('explain.said.unsure')
+    : written === 'putBack' ? t('explain.said.putBack')
     : t('explain.said.nothing');
   // a refused backup: the way on is another backup or undo by hand, not this one again.
   // A closed device list: nothing runs, so the way back starts with recovery mode.

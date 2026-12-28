@@ -178,20 +178,24 @@ class EnergyPanelTest {
         assertEquals("electricity", view(prefs(live), hidden).getString("path"))
     }
 
-    @Test fun onlyListedEnergyPanelsOnTheSupportedReleaseOpenFromHome() {
+    @Test fun onlyListedEnergyPanelsOnTheSupportedReleaseAreNative() {
         val url = "http://homeassistant.local/energy?historyBack=1&backPath=/home"
+        val bare = url.substringBefore('?')
         val config = JSONObject().put("components", JSONArray().put("energy"))
         for (version in listOf("2026.10.5", "2026.11.3", "2026.12.2")) {
             config.put("version", version)
             val supported = version == "2026.12.2"
             assertEquals(supported, EnergyPanelRead.available(config))
             assertEquals(!supported, StrategyPanels.webOnly(url, config))
+            assertEquals(!supported, StrategyPanels.webOnly(bare, config))
             assertEquals(!supported, StrategyPanels.webOnly(url.replace("energy?", "energy/electricity?"), config))
+            assertEquals(!supported, StrategyPanels.webOnly("$bare/electricity", config))
         }
         assertFalse(EnergyPanelRead.available(JSONObject()))
         assertTrue(StrategyPanels.unlisted("energy", mapOf("energy" to "lovelace")))
         assertFalse(StrategyPanels.unlisted("energy", mapOf("energy" to "energy")))
-        assertFalse(LovelaceParser.isDashboardUrl(url.substringBefore('?')))
+        assertTrue(LovelaceParser.isDashboardUrl(bare))
+        assertTrue(LovelaceParser.isDashboardUrl("$bare/electricity"))
         assertTrue(LovelaceParser.isDashboardUrl(url))
     }
 }

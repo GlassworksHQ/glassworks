@@ -785,6 +785,8 @@ class LovelaceModelTest {
             "http://192.0.2.10:8123/wall-test/living",
             "http://192.0.2.10:8123/clarity-ref",
             "https://homeassistant.local:8123/dashboard-wall/home?kiosk=1",
+            "http://192.0.2.10:8123/energy",
+            "http://192.0.2.10:8123/energy/electricity",
             // A dot in a view's path isn't a file.
             "http://192.0.2.10:8123/wall-test/v1.2",
         )) {
@@ -800,7 +802,6 @@ class LovelaceModelTest {
             "http://192.0.2.10:8123/hacs/entry",
             "http://192.0.2.10:8123/logbook",
             "http://192.0.2.10:8123/history",
-            "http://192.0.2.10:8123/energy",
             "http://192.0.2.10:8123/map",
             "http://192.0.2.10:8123/media-browser/browser",
             "http://192.0.2.10:8123/calendar",

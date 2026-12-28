@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
@@ -15,11 +16,10 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.fallbackDecision
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,17 +112,26 @@ class ViewThemeInheritanceTest {
     }
 
     @Test
-    fun onlyNamedRowColorsNeedAThemeCheckBeforeAutoEntitiesFindsAMatch() {
+    fun onlyMatchedNamedRowColorsUseTheProfileInheritedThroughTheViewAndCard() {
         val page = paper(dark = false)
-        fun reason(color: String) = page.fallbackReason(LovelaceParser.parseView(0, JSONObject(
+        fun decision(color: String) = page.fallbackDecision(LovelaceParser.parseView(0, JSONObject(
             """{"theme":"Thick edge","cards":[{"type":"custom:auto-entities","card":{"type":"entities","theme":"Probe"},
                 "filter":{"include":[{"domain":"weather","options":{"color":"$color"}}]}}]}""",
         )))
-        assertNull(reason("oklch(0.7 0.1 150)"))
-        assertNull(reason("amber"))
-        val unreadable = ThemeCatalog.ThemeDefinition(mapOf("amber-color" to "oklch(0.7 0.1 150)"))
-        page.setThemes(page.themeCatalog.copy(themes = page.themeCatalog.themes + ("Paper" to unreadable)))
-        assertNotNull(reason("amber"))
+        val readable = page.themeCatalog
+        val literal = "oklch(0.7 0.1 150)"
+        val unreadable = ThemeCatalog.ThemeDefinition(mapOf("amber-color" to literal))
+        page.setThemes(readable.copy(themes = readable.themes + ("Paper" to unreadable)))
+        assertNull("no weather row yet", decision("amber"))
+        assertNull("no literal to draw yet", decision(literal))
+
+        page.store.putLocal(EntityState("weather.example", "sunny", emptyMap()))
+        assertEquals("the row inherits Paper's amber through Thick edge and Probe", "entities", decision("amber")?.cardType)
+        assertNull("a supported literal bypasses the theme", decision("#bc6504"))
+        // A matched oklch literal fails the ordinary row check, independently of the inherited theme.
+        assertEquals("custom:auto-entities", decision(literal)?.cardType)
+        page.setThemes(readable)
+        assertNull("the same row inherits a readable amber again", decision("amber"))
     }
 
     @Test

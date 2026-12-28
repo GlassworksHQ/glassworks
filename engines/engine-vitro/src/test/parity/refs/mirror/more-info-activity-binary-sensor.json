@@ -494,7 +494,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "door",
     "original_icon": null
    }
   },

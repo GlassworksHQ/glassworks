@@ -22,6 +22,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 /**
  * The web fonts a dashboard's page would load, for the families its text asks for.
@@ -266,7 +267,10 @@ object WebFonts {
     fun lookup(family: String, weight: Int, italic: Boolean, generic: String = "sans-serif", sizeSp: Float = 14f): Lookup {
         if (cssUrls.isEmpty()) return Lookup.Absent
         val key = family.lowercase()
-        val request = Request(key, weight, italic, generic, sizeSp)
+        // The same CSS size can come back a fraction off after a round trip through device pixels.
+        // Use whole optical sizes like bundled Inter, for single files and subset cache keys alike.
+        val optical = if (sizeSp.isFinite() && sizeSp > 0f) sizeSp.roundToInt().coerceAtLeast(1).toFloat() else 0f
+        val request = Request(key, weight, italic, generic, optical)
         val existing = if (subsets.isEmpty()) null else subsets[request.copy(size = 0f)] ?: subsets[request]
         existing?.let { group ->
             // The same retry-on-use rule as a single face. Shared files coalesce in checkCached.
@@ -308,7 +312,7 @@ object WebFonts {
             Face.Failed -> Lookup.Absent
             is Face.Ready -> {
                 checkCached(state)
-                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, weight, italic))
+                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, state.axes, weight, italic, optical))
             }
         }
     }

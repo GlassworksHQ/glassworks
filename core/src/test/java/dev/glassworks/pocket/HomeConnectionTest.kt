@@ -101,8 +101,8 @@ class HomeConnectionTest {
 
     @Test fun deniedNetworkAccessDoesNotAuthorizeAnotherRoute() {
         lookup.lookup = { throw SecurityException("network access denied") }
-        val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
-            other = HomeAddress("https://harbour.example", "manual", checked = true))
+        val h = Home("test", address = HomeAddress(base, "manual"), sure = on.which,
+            alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", "manual", checked = true))))
         val request = HomeTokens(app, UrlConnectionPoster(), null, h, on) { h }
         assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
         assertEquals(listOf("harbour.example"), lookup.names.toList())
@@ -135,8 +135,8 @@ class HomeConnectionTest {
 
     @Test fun aStalledHttpsLookupCannotHoldUpAConfirmedOfflineHome() {
         val blocked = CountDownLatch(1)
-        val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
-            other = HomeAddress("https://harbour.example", "manual", checked = true))
+        val h = Home("test", address = HomeAddress(base, "manual"), sure = on.which,
+            alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", "manual", checked = true))))
         lookup.lookup = { name ->
             if (name == "harbour.example") {
                 check(blocked.await(6, TimeUnit.SECONDS)) { "refresh waited for the resolver" }
@@ -157,6 +157,52 @@ class HomeConnectionTest {
         }
     }
 
+    @Test fun aShortManifestBudgetAlsoBoundsTheNetworkLookup() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val connection = HomeConnection(app, base, on, preferred = true)
+        lookup.lookup = {
+            entered.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            arrayOf(InetAddress.getLoopbackAddress())
+        }
+        val worker = FutureTask {
+            assertThrows(HomeConnection.Unreachable::class.java) { connection.connect("homeassistant.local", server.localPort, 150) }
+        }
+        try {
+            Thread(worker, "test-lookup").apply { isDaemon = true; start() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            worker.get(1, TimeUnit.SECONDS)
+            assertEquals(0, lookup.boundSocketCount())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test fun fourSilentTlsPeersLeaveAWorkerForTheNextAddress() {
+        val tls = SSLContext.getDefault().serverSocketFactory
+        tls.createServerSocket(0, 8, InetAddress.getLoopbackAddress()).use { silent ->
+            // Leave the first four TLS handshakes waiting. Only the fifth address answers.
+            val stalled = (1..4).map { HomeReach.Way.At("https://home$it.example:${silent.localPort}", home = false) }
+            val last = HomeReach.Way.At(base, home = true)
+            val answered = CountDownLatch(1)
+            val checks = HomeChecks(stalled + last, ordered = true, check = { at, ms ->
+                val connection = HomeConnection(app, at.url, on, preferred = true)
+                val ok = UrlConnectionPoster().on(connection).getWithin(at.url + "/manifest.json", 1024, ms).first == 200
+                if (ok && at == last) answered.countDown()
+                ok
+            }) {}
+            try {
+                checks.start()
+                assertTrue("the last address answered before the common deadline", answered.await(2_500, TimeUnit.MILLISECONDS))
+                assertEquals(5, lookup.names.size)
+                assertEquals(listOf("/manifest.json"), paths.toList())
+            } finally {
+                checks.cancel()
+            }
+        }
+    }
+
     @Test fun aFailedTlsHandshakeNeverGetsAnHttpRetry() {
         // No server certificate. TCP succeeds and the TLS handshake must fail.
         val tls = SSLContext.getInstance("TLSv1.2").apply { init(emptyArray(), null, null) }
@@ -170,8 +216,8 @@ class HomeConnectionTest {
             }
             Thread(peer, "test-https").apply { isDaemon = true; start() }
             val remote = "https://harbour.example:${listener.localPort}"
-            val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
-                other = HomeAddress(remote, "manual", checked = true))
+            val h = Home("test", address = HomeAddress(base, "manual"), sure = on.which,
+                alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true))))
             val request = HomeTokens(app, UrlConnectionPoster(3_000), null, h, on) { h }
             assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
             peer.get(6, TimeUnit.SECONDS)
