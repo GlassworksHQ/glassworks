@@ -23,11 +23,15 @@ import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.OpenDialogs
+import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
@@ -36,6 +40,8 @@ import dev.glassworks.engine.vitro.ui.buildView
 import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import dev.glassworks.engine.vitro.ui.typedWithin
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -49,6 +55,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -1310,6 +1318,229 @@ class IdleViewPreparerTest {
         assertEquals(View.VISIBLE, subRoot.visibility)
         assertEquals(1, metrics.size)
         assertTrue(collectTexts(subRoot).contains("Card 3"))
+    }
+
+    @Test fun hiddenSectionSnapsGoneWhenOpenedBeforePrepStepsRun() {
+        val store = EntityStore()
+        store.putLocal(EntityState("input_boolean.admin_only", "off", emptyMap()))
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 10L; clock }
+        val pending = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pending.addLast(task)
+            val cancel = { pending.remove(task); Unit }
+            cancel
+        }
+        val hiddenSec = JSONObject()
+            .put("type", "grid")
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.admin_only").put("state", "on")))
+            .put("cards", JSONArray().put(markdownCard("Admin Only")))
+        val visibleSec = JSONObject()
+            .put("type", "grid")
+            .put("cards", JSONArray().put(markdownCard("Everyone")))
+        val sectionsView = JSONObject().put("path", "sec").put("title", "Sections").put("type", "sections")
+            .put("sections", JSONArray().put(hiddenSec).put(visibleSec))
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sec", "/lovelace/sec"))),
+                sectionsView,
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        // Advance only through buildView so prepSteps have not run yet, then open view 1 immediately.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pending.isNotEmpty() && vv.viewCache[1] == null) pending.removeFirst().run()
+        assertTrue(vv.viewCache.unfinished[1]!!.prepSteps.isNotEmpty())
+
+        vv.navigateToView("sec")
+        val secRoot = vv.viewCache[1]!!
+        fun findSectionsLayout(v: View): SectionsViewLayout? {
+            if (v is SectionsViewLayout) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findSectionsLayout(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val layout = findSectionsLayout(secRoot)!!
+        val outerGrid = layout.content as HaGridLayout
+        val firstSection = outerGrid.getChildAt(0)
+        val secondSection = outerGrid.getChildAt(1)
+        // Must snap straight to GONE (no 300 ms fade while VISIBLE), and applyColumns must count only the visible section.
+        assertEquals("Hidden section must snap GONE immediately without fading", View.GONE, firstSection.visibility)
+        assertEquals(View.VISIBLE, secondSection.visibility)
+        assertEquals(1, layout.columnCount)
+    }
+
+    @Test fun retriesPreparationOnceMissingStatesArriveAndAfterGuessedStateDrop() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.home", "on", mapOf("friendly_name" to "Home")))
+        val vv = makeVitro(store)
+        vv.holdFirstBuildForStatesMs = 1_000L
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(JSONObject().put("type", "tile").put("entity", "light.home"))),
+                masonryView("late", "Late", listOf(JSONObject().put("type", "tile").put("entity", "light.late_state"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNull("View waiting for missing state must not prepare yet", vv.viewCache[1])
+
+        // No ticks fire while state stays missing (no polling at rest).
+        val ticksBefore = vv.idlePreparer.ticksRun
+        idleMs(60 * 60_000L)
+        assertEquals("Missing state wait must not poll while idle", ticksBefore, vv.idlePreparer.ticksRun)
+
+        // Once the missing state arrives, preparation wakes up and builds view 1 automatically.
+        store.putLocal(EntityState("light.late_state", "on", mapOf("friendly_name" to "Late Light")))
+        idleMs(500)
+        assertNotNull("View must prepare once its missing state arrives", vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+
+        // Part 2: a prepared view dropped by rebuildWhenStatesLand reschedules preparation automatically.
+        val firstRoot = vv.viewCache[1]!!
+        vv.scheduler.rebuildWhenStatesLand(1, setOf("light.guessed_later"))
+        store.putLocal(EntityState("light.guessed_later", "on", emptyMap()))
+        idleMs(50)
+        assertNull("Prepared view must drop when guessed state lands", vv.viewCache[1])
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNotNull("Dropped prepared view must re-prepare after idle", vv.viewCache[1])
+        assertTrue(vv.viewCache[1] !== firstRoot)
+        assertTrue(1 in vv.viewCache.preparedViews)
+    }
+
+    @Test fun preparedSubviewRestoresSavedScrollPositionAfterDrop() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val longCards = ArrayList<JSONObject>()
+        for (i in 1..24) longCards += markdownCard("Row $i")
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sub", "/lovelace/sub"))),
+                masonryView("sub", "Sub", longCards) { put("subview", true) },
+            ),
+        )
+        vv.setDashboard(dash, null)
+        // Open subview, lay it out, and scroll down.
+        vv.navigateToView("sub")
+        idleMs(100)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1024, 600)
+        val firstScroll = vv.currentScroll()!!
+        firstScroll.scrollTo(0, 200)
+        assertEquals(200, firstScroll.scrollY)
+
+        // Return home and drop subview (saving scrollY = 200), then let idle prep build & pre-layout it off-screen.
+        vv.navigateToView("home")
+        vv.keptViews.drop(1)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+
+        // Re-open the prepared subview: scrollOnLayout calls requestLayout on the inner scroller and restores scrollY.
+        vv.navigateToView("sub")
+        val restoredScroll = vv.currentScroll()!!
+        assertTrue("Inner scroller must request layout so saved scrollY restores", restoredScroll.isLayoutRequested)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1024, 600)
+        assertEquals("Prepared subview must restore its saved scrollY", 200, restoredScroll.scrollY)
+    }
+
+    @Test fun webFontAskedOnlyByPreparedViewDropsPreparedWithoutRebuildingShown() {
+        val realFetcher = WebFonts.fetcher
+        val realExecutor = WebFonts.executor
+        val realCheckExecutor = WebFonts.checkExecutor
+        val realPost = WebFonts.postToMain
+        val queued = ArrayList<Runnable>()
+        val posted = ArrayList<Runnable>()
+        val pacifico = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf").readBytes()
+        val cssUrl = "${FakeHaServer.BASE}/local/fonts.css"
+        val fontUrl = "${FakeHaServer.BASE}/local/subonly.ttf"
+        val css = "@font-face { font-family: 'SubOnlyFont'; src: url('/local/subonly.ttf') format('truetype'); }".toByteArray()
+        val served = mapOf(cssUrl to css, fontUrl to pacifico)
+        fun drainFonts() {
+            var guard = 0
+            while (queued.isNotEmpty() || posted.isNotEmpty()) {
+                check(++guard < 200)
+                while (queued.isNotEmpty()) queued.removeAt(0).run()
+                while (posted.isNotEmpty()) posted.removeAt(0).run()
+            }
+        }
+        try {
+            WebFonts.reset()
+            WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
+                served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, url) }
+            }
+            WebFonts.executor = Executor { queued += it }
+            WebFonts.checkExecutor = Executor { }
+            WebFonts.postToMain = { posted += it }
+
+            val store = EntityStore()
+            val vv = makeVitro(store)
+            vv.resourcesList = listOf(LovelaceResource("/local/fonts.css", "css"))
+            vv.setThemes(
+                ThemeCatalog(
+                    themes = mapOf(
+                        "sub_font" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "'SubOnlyFont', sans-serif")),
+                    ),
+                ),
+            )
+            val dash = dashboard(
+                listOf(
+                    masonryView("home", "Home", listOf(markdownCard("Home"))),
+                    masonryView("sub", "Sub", listOf(markdownCard("Sub"))) { put("theme", "sub_font") },
+                ),
+            )
+            vv.setDashboard(dash, null)
+            // Drain initial stylesheet fetch so WebFonts knows the sheet doesn't declare Home's font.
+            drainFonts()
+            idleMs(50)
+            val homeRootBefore = vv.viewCache[0]!!
+
+            // Prepare view 1 off-screen: it asks for 'SubOnlyFont' (queued in `queued`, not drained yet).
+            idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+            assertNotNull(vv.viewCache[1])
+            assertTrue(1 in vv.viewCache.preparedViews)
+            assertTrue("Prepared view must have queued SubOnlyFont fetch", queued.isNotEmpty())
+            assertSame(homeRootBefore, vv.viewCache[0])
+
+            // Complete SubOnlyFont load: Home view must NOT rebuild, while prepared view 1 drops to rebuild with the font.
+            drainFonts()
+            assertSame(homeRootBefore, vv.viewCache[0])
+            assertNull("Prepared view waiting for the font must be dropped", vv.viewCache[1])
+        } finally {
+            drainFonts()
+            WebFonts.reset()
+            WebFonts.fetcher = realFetcher
+            WebFonts.executor = realExecutor
+            WebFonts.checkExecutor = realCheckExecutor
+            WebFonts.postToMain = realPost
+            VitroFonts.family = VitroFonts.HA_DEFAULT
+            File(HaPageData.cacheDir(activity), "vitro-fonts").deleteRecursively()
+        }
+    }
+
+    @Test fun preLayoutPreparedSubtractsContentHostSidePadding() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val insets = android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(40, 0, 20, 0))
+            .build()
+        vv.dispatchApplyWindowInsets(insets)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1024, 600)
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(markdownCard("Home"))),
+                masonryView("sub", "Sub", listOf(markdownCard("Padded"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        val prepared = vv.viewCache[1]!!
+        assertEquals(1024 - 40 - 20, prepared.width)
+        assertEquals(40, prepared.left)
     }
 
     private fun assertSame(expected: Any?, actual: Any?) {

@@ -204,6 +204,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
     viewCache.preparedBytes.remove(index)
     viewCache.viewGates.remove(index)
     viewCache.unfinished.remove(index)
+    viewCache.preparedFontWaiters -= index
     val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
     trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
@@ -224,6 +225,9 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     viewCache.preparedBytes.clear()
     viewCache.viewGates.clear()
     viewCache.unfinished.clear()
+    viewCache.preparedFontWaiters.clear()
+    viewCache.shownWaitsForFont = false
+    viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
     viewCache.values.forEach { retireIslands(it, keepIslands) }
     viewCache.overlayFrames.values.forEach { retireIslands(it, keepIslands) }
     val dropped = viewCache.values + viewCache.overlayFrames.values

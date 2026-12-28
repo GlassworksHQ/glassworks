@@ -151,6 +151,15 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Cached views whose deferred cards are not all built yet, by view index. */
     val unfinished = HashMap<Int, UnfinishedBuild>()
 
+    /** Prepared views that encountered a loading web font during off-screen build/slicing. */
+    val preparedFontWaiters = HashSet<Int>()
+
+    /** [VitroFonts.loadingAskCount] at the end of the last off-screen build/slice, to detect non-prepared font asks. */
+    var lastPreparedFontAskCount: Long = 0L
+
+    /** True when a non-prepared build, live render, or promoted view asked for a loading web font since last font redraw. */
+    var shownWaitsForFont: Boolean = false
+
     /** [tree], view [index]'s cached tree, is shown again: it's now the view shown last ([nextToEvict] keeps it longest). */
     fun shownAgain(index: Int, tree: View) {
         VitroThreads.assertMain("ViewCache.shownAgain")

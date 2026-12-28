@@ -13,11 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import dev.glassworks.engine.vitro.cardActionUrl
-import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.compat.CompatWarmup
-import dev.glassworks.engine.vitro.compat.NativeOptions
-import dev.glassworks.engine.vitro.data.HaIntl
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
@@ -31,7 +27,6 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Prepares eligible unbuilt views of the current dashboard off-screen once the shown view is finished and the panel
@@ -98,6 +93,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private val tick = Runnable { onIdleTick() }
     private var scheduled = false
     private var stepCancel: (() -> Unit)? = null
+    private var stateWaitCancel: (() -> Unit)? = null
     private var pendingBuildIndex = -1
     private var activeTouch = false
     private var cooldownUntil = 0L
@@ -162,6 +158,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (canScheduleNow()) scheduleLater(IDLE_DELAY_MS)
     }
 
+    /** A prepared view was dropped (e.g. guessed states or a web font arrived): schedule another pass once idle. */
+    fun onPreparedDropped() {
+        if (canScheduleNow()) scheduleLater(IDLE_DELAY_MS)
+    }
+
     /** An intermediate off-screen slice placed cards: lay out only the newly added cards incrementally. */
     fun onPreparedSlice(index: Int) {
         val timing = onTiming
@@ -188,14 +189,15 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun preLayoutPrepared(index: Int, cull: Boolean) {
         if (index !in owner.viewCache.preparedViews) return
         val root = owner.viewCache[index] ?: return
-        val w = owner.contentHost.width
-        val h = owner.contentHost.height
+        val host = owner.contentHost
+        val w = host.width - host.paddingLeft - host.paddingRight
+        val h = host.height - host.paddingTop - host.paddingBottom
         if (w <= 0 || h <= 0) return
         root.measure(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
         )
-        root.layout(0, 0, w, h)
+        root.layout(host.paddingLeft, host.paddingTop, host.paddingLeft + w, host.paddingTop + h)
         owner.viewCache.overlayFrames[index]?.let { frame ->
             val ow = owner.overlayLayer.width
             val oh = owner.overlayLayer.height
@@ -284,6 +286,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         scheduled = false
         stepCancel?.invoke()
         stepCancel = null
+        stateWaitCancel?.invoke()
+        stateWaitCancel = null
         pendingBuildIndex = -1
     }
 
@@ -307,52 +311,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val cfg = owner.dashboard ?: return
         val cached = planCache?.takeIf { matches(it, cfg) }
         if (cached != null && isPlanSatisfied(cached)) return
-        if (delayMs >= IDLE_DELAY_MS) warmOffMainThread(cfg)
+        if (delayMs >= IDLE_DELAY_MS) {
+            val warmViews = warmedDashboard !== cfg
+            warmedDashboard = cfg
+            CompatWarmup.warmIdle(cfg, owner.currentViewIndex, warmViews, runWarmup)
+        }
         scheduled = true
         owner.mainHandler.postDelayed(tick, delayMs)
-    }
-
-    /**
-     * Warms thread-safe lookup tables, common card/layout classes, and per-view lazy config caches on [CompatWarmup]'s
-     * daemon thread during the idle wait so the first off-screen slice never pays one-time I/O or ART class-loading
-     * cost on the main thread.
-     */
-    private fun warmOffMainThread(cfg: DashboardConfig) {
-        val warmProcess = processWarmed.compareAndSet(false, true)
-        val warmViews = warmedDashboard !== cfg
-        if (!warmProcess && !warmViews) return
-        warmedDashboard = cfg
-        val gen = warmGen.incrementAndGet()
-        val lang = HaLocale.current.language
-        val current = owner.currentViewIndex
-        val cl = IdleViewPreparer::class.java.classLoader
-        runWarmup {
-            if (warmProcess) {
-                runCatching { HaIntl.of(lang) }
-                runCatching { HaIntl.of("en-US") }
-                runCatching { NativeOptions.schema }
-                runCatching { NativeOptions.haReads }
-                runCatching { CardSpecs["tile"] }
-                if (cl != null) {
-                    for (name in WARMUP_CLASSES) {
-                        if (warmGen.get() != gen) return@runWarmup
-                        runCatching { Class.forName(name, true, cl) }
-                    }
-                }
-            }
-            if (warmViews) {
-                val limit = cfg.views.size.coerceAtMost(MAX_WARM_VIEWS)
-                for (i in 0 until limit) {
-                    if (warmGen.get() != gen) return@runWarmup
-                    if (i == current) continue
-                    val v = cfg.views[i]
-                    runCatching {
-                        v.asksMedia
-                        v.popUps
-                    }
-                }
-            }
-        }
     }
 
     /** True when every view already evaluated as statically eligible in [plan] is built and finished (and no view remains unexamined). */
@@ -430,7 +395,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
      * Scans [plan] from [startCursor] for the next eligible candidate, evaluating at most one unexamined view per
      * frame so large dashboards never block the main thread, then yields a frame before [runPendingBuild].
      */
-    private fun scanNextCandidate(cfg: DashboardConfig, plan: PlanCache, startCursor: Int, inheritedT0: Long = 0L) {
+    private fun scanNextCandidate(
+        cfg: DashboardConfig,
+        plan: PlanCache,
+        startCursor: Int,
+        inheritedT0: Long = 0L,
+        waitingForStates: MutableList<Int>? = null,
+    ) {
         if (!canScheduleNow()) return
         if (owner.dashboard !== cfg || planCache !== plan) return
         if (isTemporarilyBlocked()) {
@@ -457,6 +428,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
         var evaluated = false
         var picked: Candidate? = null
+        var waited = waitingForStates
         var i = startCursor
         while (i < plan.order.size) {
             val c = plan.order[i]
@@ -467,11 +439,14 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             val ok = isStaticallyEligible(plan, cfg, c.index)
             if (!wasCached) evaluated = true
             val viewCfg = if (ok) cfg.views.getOrNull(c.index) else null
-            if (!ok || viewCfg == null || owner.scheduler.wouldHoldForStates(c.index, viewCfg)) {
+            val held = ok && viewCfg != null && owner.scheduler.wouldHoldForStates(c.index, viewCfg)
+            if (held) (waited ?: ArrayList<Int>().also { waited = it }).add(c.index)
+            if (!ok || viewCfg == null || held) {
                 if (evaluated && i < plan.order.size) {
                     if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - t0)
                     val nextCursor = i
-                    postStep { scanNextCandidate(cfg, plan, nextCursor) }
+                    val carried = waited
+                    postStep { scanNextCandidate(cfg, plan, nextCursor, waitingForStates = carried) }
                     return
                 }
                 continue
@@ -480,9 +455,47 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             break
         }
         if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - t0)
-        val target = picked ?: return
+        val target = picked
+        if (target == null) {
+            if (!waited.isNullOrEmpty()) watchMissingStates(cfg, waited)
+            return
+        }
         pendingBuildIndex = target.index
         postStep { runPendingBuild(cfg, plan, target) }
+    }
+
+    /** Wakes preparation once any view skipped for missing states becomes ready, without polling at rest. */
+    private fun watchMissingStates(cfg: DashboardConfig, indices: List<Int>) {
+        stateWaitCancel?.invoke()
+        stateWaitCancel = null
+        val store = owner.store
+        val missing = LinkedHashSet<String>()
+        var needsAll = false
+        for (idx in indices) {
+            val v = cfg.views.getOrNull(idx) ?: continue
+            if (CardRouter.followsAllEntities(v)) needsAll = true
+            for (id in CardRouter.referencedEntities(v)) if (store[id] == null && !store.isMissing(id)) missing += id
+        }
+        if (missing.isEmpty() && !needsAll) return
+        val queued = AtomicBoolean(false)
+        lateinit var cancel: () -> Unit
+        val check = Runnable {
+            queued.set(false)
+            if (stateWaitCancel !== cancel || owner.dashboard !== cfg) return@Runnable
+            if (indices.none { idx -> cfg.views.getOrNull(idx)?.let { !owner.scheduler.wouldHoldForStates(idx, it) } == true }) return@Runnable
+            cancel()
+            if (canScheduleNow()) scheduleLater(NEXT_VIEW_DELAY_MS)
+        }
+        fun trigger() { if (queued.compareAndSet(false, true)) owner.mainHandler.post(check) }
+        val unsubs = missing.map { id -> store.subscribe(id) { trigger() } } +
+            listOfNotNull(if (needsAll) store.subscribeSnapshot { trigger() } else null)
+        cancel = {
+            if (stateWaitCancel === cancel) stateWaitCancel = null
+            unsubs.forEach { it() }
+            owner.mainHandler.removeCallbacks(check)
+        }
+        stateWaitCancel = cancel
+        trigger()
     }
 
     /** Builds the lightweight shell of [target] on its own frame, then yields before the first off-screen slice. */
@@ -733,48 +746,5 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         private const val BASE_TREE_BYTES = 2L shl 20
         private const val PER_VIEW_BYTES = 4L shl 10
         private const val PER_CARD_BYTES = 64L shl 10
-        private const val MAX_WARM_VIEWS = 24
-
-        private val processWarmed = AtomicBoolean(false)
-        private val warmGen = AtomicInteger(0)
-
-        /** Pure-initializer card and layout classes warmed off-thread during the idle wait to avoid first-slice ART stalls. */
-        private val WARMUP_CLASSES = listOf(
-            "dev.glassworks.engine.vitro.cards.EntitiesCardView",
-            "dev.glassworks.engine.vitro.cards.EntityRowView",
-            "dev.glassworks.engine.vitro.cards.EntityRowControls",
-            "dev.glassworks.engine.vitro.cards.HaSwitchView",
-            "dev.glassworks.engine.vitro.cards.FractionalColumn",
-            "dev.glassworks.engine.vitro.cards.EntitiesHeaderFooter",
-            "dev.glassworks.engine.vitro.cards.SpecialRows",
-            "dev.glassworks.engine.vitro.cards.ToggleCommands",
-            "dev.glassworks.engine.vitro.cards.EntityCardView",
-            "dev.glassworks.engine.vitro.cards.GraphFooterView",
-            "dev.glassworks.engine.vitro.cards.LinkCutText",
-            "dev.glassworks.engine.vitro.cards.HaGraph",
-            "dev.glassworks.engine.vitro.cards.PictureCardView",
-            "dev.glassworks.engine.vitro.cards.PhotoView",
-            "dev.glassworks.engine.vitro.cards.CssFilteredImage",
-            "dev.glassworks.engine.vitro.cards.BrokenPicture",
-            "dev.glassworks.engine.vitro.cards.PictureFooterBoth",
-            "dev.glassworks.engine.vitro.cards.PictureAspect",
-            "dev.glassworks.engine.vitro.cards.CssFilter",
-            "dev.glassworks.engine.vitro.cards.ButtonCardView",
-            "dev.glassworks.engine.vitro.cards.TileCardView",
-            "dev.glassworks.engine.vitro.cards.GaugeCardView",
-            "dev.glassworks.engine.vitro.cards.HeadingCardView",
-            "dev.glassworks.engine.vitro.cards.MarkdownCardView",
-            "dev.glassworks.engine.vitro.cards.MarkdownRenderer",
-            "dev.glassworks.engine.vitro.ui.SizedPicture",
-            "dev.glassworks.engine.vitro.ui.MediaSourceResolver",
-            "dev.glassworks.engine.vitro.ui.SubviewToolbar",
-            "dev.glassworks.engine.vitro.ui.SubviewFrame",
-            "dev.glassworks.engine.vitro.ui.HeaderButtons",
-            "dev.glassworks.engine.vitro.ui.SectionsViewLayout",
-            "dev.glassworks.engine.vitro.ui.HaGridLayout",
-            "dev.glassworks.engine.vitro.ui.MasonryColumnsLayout",
-            "dev.glassworks.engine.vitro.ui.ViewMedia",
-            "dev.glassworks.engine.vitro.model.HomeDashboardStrategy",
-        )
     }
 }

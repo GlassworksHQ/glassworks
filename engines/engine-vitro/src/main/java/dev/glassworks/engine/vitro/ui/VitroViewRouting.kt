@@ -18,6 +18,7 @@ import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.CardInBrowser
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -51,12 +52,45 @@ internal fun VitroView.redrawForFonts() {
         fontsStale = true
         return
     }
+    if (VitroFonts.loadingAskCount != viewCache.lastPreparedFontAskCount) viewCache.shownWaitsForFont = true
+    if (!viewCache.shownWaitsForFont &&
+        viewCache.preparedFontWaiters.isNotEmpty() &&
+        viewCache.preparedFontWaiters.all { it in viewCache.preparedViews && it != currentViewIndex }
+    ) {
+        val waiters = viewCache.preparedFontWaiters.toList()
+        viewCache.preparedFontWaiters.clear()
+        waiters.forEach { dropView(it, keepIslands = false) }
+        idlePreparer.onPreparedDropped()
+        return
+    }
     rebuildForFonts()
+}
+
+/** Runs an off-screen build/slice [block] for [index] and records whether it asked for any loading web font. */
+internal inline fun <T> VitroView.trackOffscreenFontAsks(index: Int, block: () -> T): T {
+    if (WebFonts.pending.get() == 0) {
+        // Any earlier font/stylesheet fetch has already settled; reset the baseline before off-screen asks.
+        viewCache.shownWaitsForFont = false
+        viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
+    } else if (VitroFonts.loadingAskCount != viewCache.lastPreparedFontAskCount) {
+        viewCache.shownWaitsForFont = true
+    }
+    val before = VitroFonts.loadingAskCount
+    return try {
+        block()
+    } finally {
+        val after = VitroFonts.loadingAskCount
+        if (after != before) viewCache.preparedFontWaiters += index
+        viewCache.lastPreparedFontAskCount = after
+    }
 }
 
 /** Builds the current view again, which also sets the font loader up for this view's dashboard. */
 internal fun VitroView.rebuildForFonts() {
     fontsStale = false
+    viewCache.preparedFontWaiters.clear()
+    viewCache.shownWaitsForFont = false
+    viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
     header.clear()
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
@@ -116,6 +150,8 @@ internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
     scroll.addOnLayoutChangeListener(listener)
     scroll.addOnAttachStateChangeListener(detach)
     scroll.postDelayed(timeout, RESTORE_SCROLL_MS)
+    // A pre-laid-out prepared subview may not lay out its inner scroller on visibility flip alone.
+    scroll.requestLayout()
 }
 
 /**
@@ -221,7 +257,7 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
     val passFrom = split?.now() ?: 0L
     android.os.Trace.beginSection("Vitro first pass")
     val built = try {
-        buildViewForSize(viewCfg, cardCtx)
+        if (foreground) buildViewForSize(viewCfg, cardCtx) else trackOffscreenFontAsks(index) { buildViewForSize(viewCfg, cardCtx) }
     } finally {
         android.os.Trace.endSection()
         if (split != null) split.firstPassNs += split.now() - passFrom
@@ -319,6 +355,7 @@ internal fun VitroView.showView(
     val firstShow = !cached || wasPrepared
     if (firstShow) keptViews.built(index)
     if (wasPrepared) {
+        if (viewCache.preparedFontWaiters.remove(index)) viewCache.shownWaitsForFont = true
         // Unpause cards before opening the view gate so whileShown callbacks see isShown && !paused.
         updateCardsHidden()
         viewCache.viewGates.remove(index)?.show()
@@ -378,8 +415,11 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
         val prepFrom = split?.now() ?: 0L
         android.os.Trace.beginSection("Vitro promote prep")
         try {
-            while (unfinished.prepSteps.isNotEmpty() && viewCache[index] === viewRoot) {
-                unfinished.prepSteps.removeFirst().invoke()
+            // Snap visibility conditions during promoted prep so hidden sections don't fade out over 300 ms.
+            HaMotion.settled {
+                while (unfinished.prepSteps.isNotEmpty() && viewCache[index] === viewRoot) {
+                    unfinished.prepSteps.removeFirst().invoke()
+                }
             }
         } finally {
             android.os.Trace.endSection()

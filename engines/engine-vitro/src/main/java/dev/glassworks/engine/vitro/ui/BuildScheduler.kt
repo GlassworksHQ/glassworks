@@ -10,6 +10,7 @@ import android.view.View
 import android.view.View.VISIBLE
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -275,8 +276,10 @@ internal class BuildScheduler(private val view: VitroView) {
             if (view.currentViewIndex == index) {
                 view.renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
             } else {
+                val wasPrepared = index in view.viewCache.preparedViews
                 view.keptViews.remember(index)
                 view.dropView(index, keepIslands = false)
+                if (wasPrepared) view.idlePreparer.onPreparedDropped()
             }
         }
         unsub = store.subscribeAny { changed ->
@@ -596,7 +599,7 @@ internal class BuildScheduler(private val view: VitroView) {
                     break
                 }
                 val step = b.steps.removeFirst()
-                made += step to step.make()
+                made += step to if (b.foreground) step.make() else view.trackOffscreenFontAsks(b.index) { step.make() }
                 if (typing && view.typedFields.isAwaited(made.last().second)) typing = false
             }
             android.os.Trace.beginSection("Vitro chunk: ${made.size} cards")
@@ -686,10 +689,14 @@ internal class BuildScheduler(private val view: VitroView) {
             sliceAll = true
             try {
                 var ran = 0
-                while (building === b && b.unfinished.prepSteps.isNotEmpty()) {
-                    if (ran > 0 && sliceClock() - began > OFFSCREEN_SLICE_BUDGET_MS) break
-                    b.unfinished.prepSteps.removeFirst().invoke()
-                    ran++
+                HaMotion.settled {
+                    view.trackOffscreenFontAsks(b.index) {
+                        while (building === b && b.unfinished.prepSteps.isNotEmpty()) {
+                            if (ran > 0 && sliceClock() - began > OFFSCREEN_SLICE_BUDGET_MS) break
+                            b.unfinished.prepSteps.removeFirst().invoke()
+                            ran++
+                        }
+                    }
                 }
             } finally {
                 buildingIndex = -1
@@ -700,10 +707,7 @@ internal class BuildScheduler(private val view: VitroView) {
                 sliceAll = false
             }
             if (building !== b) {
-                prepPinned.forEach { (v, _) ->
-                    releaseBuildListeners(v)
-                    releaseIslandsIn(v)
-                }
+                prepPinned.forEach { (v, _) -> releaseBuildListeners(v); releaseIslandsIn(v) }
                 return true
             }
             view.viewCache[b.index]?.let { root -> view.attachPinnedCards(b.index, root, prepPinned, b.layers, foreground = false) }

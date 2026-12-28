@@ -133,12 +133,19 @@ object VitroFonts {
             when (val web = WebFonts.lookup(f.name, weight, italic, generic, sizeSp)) {
                 is WebFonts.Lookup.Ready -> return web.typeface
                 // A family Vitro has draws its own face while the sheets are read, in case one declares it too.
-                WebFonts.Lookup.Loading -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
+                WebFonts.Lookup.Loading -> {
+                    loadingAskCount++
+                    if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
+                }
                 WebFonts.Lookup.Absent -> if (f.own != null) return builtIn(context, f.own, weight, sizeSp, italic)
             }
         }
         return builtIn(context, Face.SYSTEM, weight, sizeSp, italic)
     }
+
+    /** Count of `WebFonts.Lookup.Loading` answers on the main thread; lets views tell if only prepared views asked. */
+    internal var loadingAskCount: Long = 0L
+        private set
 
     /**
      * One family of a list, read once: its name, whether it's a bare generic keyword, the face Vitro has by that name,
