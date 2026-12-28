@@ -103,6 +103,10 @@ class MoreInfoLateFontTest {
     }
 
     @Test fun scrollingBackToTheTopEndsRestorationEvenWhileTheBodyIsShort() {
+        for (key in listOf(KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_TAB)) checkScrollCancelled(key)
+    }
+
+    private fun checkScrollCancelled(key: Int) {
         val scroll = ScrollView(activity)
         val body = LinearLayout(activity)
         scroll.addView(body, 200, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -118,7 +122,7 @@ class MoreInfoLateFontTest {
         fonts.request()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS + 10))
         layout(240)
-        fonts.beforeKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_HOME))
+        fonts.beforeKey(KeyEvent(KeyEvent.ACTION_DOWN, key))
         scroll.scrollTo(0, 0)
         layout(500)
         assertEquals(0, scroll.scrollY)

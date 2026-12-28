@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraPlayers
@@ -74,6 +75,40 @@ class MoreInfoFontRefreshTest {
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
+    private fun changeFamily(sheet: MoreInfoSheet) {
+        val before = all(sheet).filterIsInstance<TextView>()
+            .filter { it.text.isNotEmpty() || it is EditText }
+            .associateWith { it.typeface }
+        VitroFonts.family = "serif"
+        sheet.rebuildForFonts()
+        flushBatch()
+        val mounted = all(sheet).toSet()
+        val retained = before.filterKeys { it in mounted }
+        assertTrue("expected retained labels", retained.isNotEmpty())
+        val stale = retained.filter { (label, face) -> label.typeface === face }
+        assertTrue("still using fallback: " + stale.keys.map { it.javaClass.simpleName to it.text }, stale.isEmpty())
+    }
+
+    @Test fun retainedControlsPickUpTheNewFamily() {
+        val cases = listOf(
+            Triple("number", "3", mapOf("mode" to "box", "unit_of_measurement" to "m")),
+            Triple("input_number", "2", mapOf("mode" to "slider", "min" to 0, "max" to 5)),
+            Triple("light", "on", mapOf("brightness" to 128)),
+            Triple("cover", "open", mapOf("supported_features" to 7, "current_position" to 50)),
+            Triple("lock", "locked", emptyMap()),
+            Triple("update", "on", mapOf("installed_version" to "1", "latest_version" to "2")),
+        )
+        for ((domain, state, fields) in cases) {
+            VitroFonts.family = "sans-serif"
+            val id = "$domain.test"
+            val store = EntityStore().apply { putLocal(EntityState(id, state, fields)) }
+            val sheet = MoreInfoSheet(testContext(activity, store = store)) {}
+            activity.setContentView(sheet)
+            sheet.show(id)
+            changeFamily(sheet)
+        }
+    }
+
     private fun flushBatch() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS + 10L))
     }
@@ -104,6 +139,7 @@ class MoreInfoFontRefreshTest {
 
     @Test
     fun typedInputInBodySurvivesFontRebuild() {
+        VitroFonts.family = "sans-serif"
         val store = EntityStore().apply {
             putLocal(EntityState("timer.oven", "idle", mapOf("friendly_name" to "Oven", "duration" to "0:10:00")))
         }
@@ -115,8 +151,7 @@ class MoreInfoFontRefreshTest {
         inputsBefore[1].setText("45")
         inputsBefore[1].requestFocus()
 
-        sheet.rebuildForFonts()
-        flushBatch()
+        changeFamily(sheet)
 
         val fieldAfter = all(sheet).filterIsInstance<TimerDurationField>().single()
         assertSame("duration editor retained", fieldBefore, fieldAfter)
@@ -127,6 +162,7 @@ class MoreInfoFontRefreshTest {
     /** (a2) Media source picker filter text and visible matches survive a font rebuild. */
     @Test
     fun mediaPickerFilterTextSurvivesFontRebuild() {
+        VitroFonts.family = "sans-serif"
         val store = EntityStore().apply {
             putLocal(
                 EntityState(
@@ -148,14 +184,18 @@ class MoreInfoFontRefreshTest {
         sourceBtn.performClick()
 
         val filterBefore = all(sheet).filterIsInstance<EditText>().single()
+        layoutSheet(sheet)
+        val defaultSize = TypingField(activity).textSize
+        assertEquals(defaultSize, filterBefore.textSize, 0f)
         filterBefore.setText("HDMI")
         filterBefore.setSelection(1, 3)
         assertEquals(2, all(sheet).filterIsInstance<TextView>().count { it.tag is String && it.visibility == View.VISIBLE })
 
-        sheet.rebuildForFonts()
-        flushBatch()
+        changeFamily(sheet)
 
         val filterAfter = all(sheet).filterIsInstance<EditText>().single()
+        layoutSheet(sheet)
+        assertEquals(defaultSize, filterAfter.textSize, 0f)
         assertSame("picker retained", filterBefore, filterAfter)
         assertEquals(1, filterAfter.selectionStart)
         assertEquals(3, filterAfter.selectionEnd)
@@ -301,6 +341,7 @@ class MoreInfoFontRefreshTest {
     /** (c) Camera More Info refreshes fonts in place without stopping the stream or dismissing Talk. */
     @Test
     fun cameraMoreInfoDoesNotRestartStreamOrDropTalk() {
+        VitroFonts.family = "sans-serif"
         val id = "camera.front"
         val store = EntityStore().apply {
             putLocal(EntityState(id, "streaming", mapOf("friendly_name" to "Front Door", "supported_features" to 2)))
@@ -355,8 +396,7 @@ class MoreInfoFontRefreshTest {
         val createdBefore = created
         val startsBefore = started
 
-        sheet.rebuildForFonts()
-        flushBatch()
+        changeFamily(sheet)
 
         layoutSheet(sheet, w = 960, h = 480)
         all(sheet).single { it.isShown && it.contentDescription == "Full screen" }.performClick()
