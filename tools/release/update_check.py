@@ -14,7 +14,7 @@ It needs: debug builds of both versions for the emulator's ABI, signed with one 
 
 --fresh does the other half: an installed app that was never set up, updated, and then a fresh install of --new.
 Exits 1 when something stored went missing or changed, an entity changed, or the app crashed. Only starts are left out
-([STARTS]). New keys and entities are printed, and are no failure.
+([STARTS], and [STRIKES] after this script's own force-stops). New keys and entities are printed, and are no failure.
 """
 import argparse
 import asyncio
@@ -48,6 +48,11 @@ NOT_SETTINGS = ("restart", "reboot", "update", "reset", "sign", "setup", "instal
                 "pair", "forget", "api", "zoom", "mode", "engine", "dashboard")
 # Rewritten by every start of the app: no setting of anyone's.
 STARTS = re.compile(r"^(kiosk\|vitro_starts?|glassworks_shard_sentinel\|start\..*)$")
+# Starts with shards that ended early: 0 or 1 of them, and the second in a row turns the shards off (ShardSentinel). This
+# script force-stops the app within a minute of a start. Before Android 11 the app can't ask why it ended, so it counts that
+# as a failed start. Only then, and only between those two values, is it the script's doing (own_stops in [compare]).
+STRIKES = "glassworks_shard_sentinel|strikes"
+ASKS_WHY_SDK = 30
 # Values that move by themselves, by entity.
 MOVES = re.compile(r"^(app_(memory|uptime|version|update)|update_status|memory_|storage_|cpu_|wifi_|sendspin_status|temperature|uptime)")
 SECRET = re.compile(r"key|token|signin|sign_in|identity|psk|records|password|pin|mac|hardware_id")
@@ -119,25 +124,49 @@ class Emulator:
         return visible(view_class, self.sh(f"dumpsys activity {self.package}"))
 
 
-def set_up(emu):
-    """Through the setup screen, as someone at the panel would, until the dashboard is there."""
-    wants = ["Sign in on this panel instead", "Sign in on this panel", "Continue", "Not now", "Skip for now", "Skip", "Got it", "Next", "Done"]
-    for step in range(20):
+# The buttons of the setup screens; the first one found is tapped. Before #4484 the setup had its list of steps on the left.
+OLD_SETUP = ("Sign in on this panel instead", "Sign in on this panel", "Continue", "Not now", "Skip for now", "Skip", "Got it", "Next", "Done")
+ENGINES = {"vitro": "Faster", "web": "Familiar"}
+# The login page lies under the welcome, so its button comes last.
+SETUP = ("Get started", "Sign in on this panel instead", *ENGINES.values(), "Open", "Continue", "Do this later", "Not now", "Go on without it",
+         "Restart now", "Log in")
+
+
+def next_tap(found, engine, picked):
+    """What to tap on a screen that shows [found] ([Emulator.texts]): (its words, x, y), or None. [picked]: the engine's
+    question is answered, and its answer stays on the screen."""
+    names = {t for t, _, _ in found}
+    if {"Panes", "Dashboard"} <= names:                    # the older setup's own list: its buttons are right of it
+        left = max(x for t, x, _ in found if t == "Dashboard")
+        return next(((w, x, y) for w in OLD_SETUP for t, x, y in reversed(found) if t == w and x > left + 100), None)
+    skip = set(ENGINES.values()) - (set() if picked else {ENGINES[engine]})
+    for want in SETUP:
+        for t, x, y in found:
+            # "Open" has the dashboard's name after it.
+            if want not in skip and (t == want or want == "Open" and t.startswith("Open ")):
+                return want, x, y
+    return None
+
+
+def set_up(emu, engine):
+    """Through the setup screens, as someone at the panel would, until the dashboard is there and nothing of setup is."""
+    picked, alone = False, 0
+    for step in range(40):
         found = emu.texts()
-        names = {t for t, _, _ in found}
-        setup = {"Panes", "Dashboard"} <= names            # the setup screen's own list: its buttons are right of it
-        left = max((x for t, x, _ in found if t == "Dashboard"), default=0)
-        for want in wants if setup else ["Log in", "Got it"]:
-            hit = [(x, y) for t, x, y in found if t == want and (not setup or x > left + 100)]
-            if hit:
-                say(f"  setup: {want}")
-                emu.sh(f"input tap {hit[-1][0]} {hit[-1][1]}")
-                time.sleep(6)
-                break
-        else:
-            if "Living room" in " ".join(names):
+        tap = next_tap(found, engine, picked)
+        if tap:
+            want, x, y = tap
+            say(f"  setup: {want}")
+            emu.sh(f"input tap {x} {y}")
+            picked, alone = picked or want == ENGINES[engine], 0
+        elif any("Living room" in t for t, _, _ in found):
+            # The dashboard also shows for a moment between two screens of setup.
+            alone += 1
+            if alone == 3:
                 return
-            time.sleep(4)
+        else:
+            alone = 0
+        time.sleep(6)
     emu.shot("setup-stuck")
     sys.exit("setup didn't get to the dashboard: see setup-stuck.png")
 
@@ -274,14 +303,19 @@ def add_shard(emu, gwp, shard):
 
 # ---- the comparison
 
-def compare(what, a, b):
-    """Prints how [b] (stored, seen) differs from [a]; returns what counts against the update."""
+def compare(what, a, b, own_stops=False):
+    """Prints how [b] (stored, seen) differs from [a]; returns what counts against the update. [own_stops]: this script
+    force-stopped the app before one of them, on an Android where the app can't tell that from a crash ([STRIKES])."""
     bad = []
     hide = lambda k, v: "(not shown)" if SECRET.search(k.split("|")[-1]) else str(v)[:90]  # noqa: E731
     say(f"\n{what}")
     (sa, ea), (sb, eb) = a, b
+
+    def same(k):
+        ours = own_stops and k == STRIKES and k in sa and k in sb and {sa[k], sb[k]} <= {("int", "0"), ("int", "1")}
+        return sa.get(k) == sb.get(k) or ours or bool(STARTS.match(k))
     for k in sorted(set(sa) | set(sb)):
-        if sa.get(k) == sb.get(k) or STARTS.match(k):
+        if same(k):
             continue
         if k not in sa:
             say(f"  new      {k} = {hide(k, sb[k][1])}")
@@ -299,7 +333,7 @@ def compare(what, a, b):
                 bad.append(f"  GONE     entity {k}")
             else:
                 bad += [f"  CHANGED  entity {k}, {w}: {str(x[w])[:90]} -> {str(y[w])[:90]}" for w in x if x[w] != y[w] and not (w == "state" and MOVES.match(k))]
-    kept = len([k for k in sa if k in sb and (sa[k] == sb[k] or STARTS.match(k))])
+    kept = len([k for k in sa if k in sb and same(k)])
     say(f"  kept     {kept} of {len(sa)} stored values" + (f", {len(ea['entities'])} entities before, {len(eb['entities'])} after" if ea and eb else ""))
     for line in bad:
         say(line)
@@ -332,7 +366,7 @@ def updated(emu, a, home):
     emu.adb("logcat", "-c")
     emu.sh(f"am start -W -n {emu.package}/{MAIN} --es url http://127.0.0.1:8189{DASHBOARD} --es api_key {key} --ez api_encryption true")
     time.sleep(10)
-    set_up(emu)
+    set_up(emu, a.engine)
     asyncio.run(change_settings(api, key))
     if a.shard:
         add_shard(emu, a.shard, a.shard_id)
@@ -348,6 +382,7 @@ def updated(emu, a, home):
     bad = crashes(emu, "old")
     emu.adb("logcat", "-c")
 
+    own_stops = int(emu.sh("getprop ro.build.version.sdk")) < ASKS_WHY_SDK
     say("The new version over it")
     emu.install(a.new, "-r")
     time.sleep(6)
@@ -355,11 +390,11 @@ def updated(emu, a, home):
     emu.launch()
     time.sleep(30)
     new = look("2-new")
-    bad += compare("After the update", old, new)
+    bad += compare("After the update", old, new, own_stops)
     emu.stop()
     emu.launch()
     time.sleep(25)
-    bad += compare("After one more start", new, look("3-new-started-again"))
+    bad += compare("After one more start", new, look("3-new-started-again"), own_stops)
     if a.shard and a.saver_view:
         say(f"\nThe screensaver, {SETTINGS['screensaver_sec']} s with nobody there")
         end = time.time() + SETTINGS["screensaver_sec"] + 45
