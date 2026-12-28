@@ -11,7 +11,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -44,12 +43,17 @@ class RemoteBanner(
     }
 
     private fun put(who: String?, watches: Boolean, stop: () -> Unit) {
+        if (view != null) raise = null
         view?.let { wm.takeDown(it, softly = who == null && touch) }
         view = null
         screen.stayOn(REASON, who != null && !watches)
         if (who == null) return
         before()
         if (!watches) screen.wake(REASON)
+        attach(who, watches, stop)
+    }
+
+    private fun attach(who: String, watches: Boolean, stop: () -> Unit) {
         lateinit var v: FrameLayout
         v = build(context, who, if (touch) ({ if (view === v) stop() }) else null, watches)
         val lp = WindowManager.LayoutParams(
@@ -57,7 +61,14 @@ class RemoteBanner(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        runCatching { OverlayWindow.add(wm, v, lp) }.onSuccess { view = v }.onFailure {
+        runCatching { OverlayWindow.add(wm, v, lp) }.onSuccess {
+            val previous = view
+            view = v
+            raise = { attach(who, watches, stop) }
+            if (previous == null) {
+                v.post { if (view === v) v.announceForAccessibility(message(who, watches)) }
+            } else wm.takeDown(previous, softly = false)
+        }.onFailure {
             // Nobody at the panel would know: it ends.
             Log.w(AppManage.TAG, "can't show that a browser controls the panel, so it stops", it)
             stop()
@@ -66,6 +77,15 @@ class RemoteBanner(
 
     companion object {
         private const val REASON = "remote_control"
+
+        // The service owns one banner. If a code arrives during a session, Android puts the
+        // newest overlay on top. Replace the banner above it before retiring the old window.
+        private var raise: (() -> Unit)? = null
+        internal fun aboveCode() { raise?.invoke() }
+
+        private fun message(who: String, watches: Boolean) =
+            if (watches) manageText("manage.remote.watching", "name" to who)
+            else manageText("manage.remote.banner", "name" to who)
 
         /** The banner, also for the mock-ups; [stop] null: the screen takes no tap, so there's no button. */
         fun build(context: Context, who: String, stop: (() -> Unit)?, watches: Boolean = false): FrameLayout {
@@ -82,10 +102,9 @@ class RemoteBanner(
                     LinearLayout.LayoutParams(px(8), px(8)).apply { rightMargin = px(10) })
                 // Give only the sentence a weight. Stop measures at its natural width even on a phone.
                 addView(g.text(if (narrow) 16f else 17f, look.glassInk, Inter.MEDIUM).apply {
-                    text = manageText(if (watches) "manage.remote.watching" else "manage.remote.banner", "name" to who)
+                    text = message(who, watches)
                     setPadding(0, px(8), 0, px(8))
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
-                    accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_ASSERTIVE
                 }, LinearLayout.LayoutParams(-2, -2, 1f))
                 if (stop != null) addView(g.primary(manageText("manage.remote.stop")).apply {
                     minHeight = px(44)

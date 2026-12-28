@@ -5,7 +5,10 @@
 package dev.glassworks.manage
 
 import android.content.Context
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -22,6 +25,7 @@ import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassPill
+import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayLook
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.QuietMotion
@@ -72,7 +76,7 @@ class IdentifyOverlay(
         view = v
         val card = v.getChildAt(0)
         QuietMotion(v, { true }, { true }).enter(card)
-        v.announceForAccessibility(v.contentDescription)
+        v.post { if (view === v) v.announceForAccessibility(v.contentDescription) }
         main.removeCallbacks(end)
         main.postDelayed(end, PanelScreen.IDENTIFY_MS)
     }
@@ -105,6 +109,10 @@ class IdentifyOverlay(
             val side = px(if (compact) 64 else if (narrow) 88 else 112)
             val mark = PlateStack(context, 60f, 60f, 9f).apply {
                 setColors(look.glassAccent, Themes.mix(look.glassAccent, look.glass, .12f), look.glassAccent)
+                // The mark's outline plates are white. Tint their alpha on pale glass.
+                if (look.light) setLayerType(LAYER_TYPE_HARDWARE, Paint().apply {
+                    colorFilter = PorterDuffColorFilter(look.glassAccent, PorterDuff.Mode.SRC_IN)
+                })
                 val at = PlateStack.Place(0f, 0f, side / 120f)
                 plates.forEachIndexed { i, plate -> stacked(i, at, plate.pose) }
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -129,12 +137,17 @@ class IdentifyOverlay(
             }
             val card = object : LinearLayout(context) {
                 private val full = title.textSize
+                private var lastWidth = 0
+                private var lastHeight = 0
+
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                     // Reserve the address, then fit even a long panel name on the remaining lines.
                     val limit = minOf(MeasureSpec.getSize(widthMeasureSpec), px(if (narrow) 416 else 920))
                     val width = MeasureSpec.makeMeasureSpec(limit, if (narrow) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST)
                     val height = MeasureSpec.getSize(heightMeasureSpec)
-                    var size = full
+                    var size = if (lastWidth == width && lastHeight == height) title.textSize else full
+                    lastWidth = width
+                    lastHeight = height
                     while (true) {
                         if (title.textSize != size) title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
                         super.onMeasure(width, MeasureSpec.UNSPECIFIED)
@@ -178,7 +191,7 @@ internal fun WindowManager.takeDown(root: ViewGroup, softly: Boolean, privateCon
     root.isClickable = true
     // Never make a copy of the code or keep it on screen after dismissal.
     if (privateContent) card.visibility = View.INVISIBLE
-    else if (dev.glassworks.ui.Motion.animatorsOn(root.context)) {
+    else if (Motion.animatorsOn(root.context)) {
         card.animate().translationY(-6 * root.resources.displayMetrics.density).alpha(0f).setDuration(180).start()
     } else card.visibility = View.INVISIBLE
     Handler(Looper.getMainLooper()).postDelayed({ card.animate().cancel(); remove() }, 200)

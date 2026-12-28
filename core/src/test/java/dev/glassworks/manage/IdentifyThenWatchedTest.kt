@@ -7,10 +7,17 @@ package dev.glassworks.manage
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import android.widget.TextView
 import dev.glassworks.frame.SleepMode
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.screen.ScreenSettings
+import dev.glassworks.testing.FreshFrames
+import java.time.Duration
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +34,7 @@ import org.robolectric.shadows.ShadowSettings
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class IdentifyThenWatchedTest {
+    @get:Rule val frames = FreshFrames()
     private val context: Context = RuntimeEnvironment.getApplication()
 
     private val settings = object : ScreenSettings {
@@ -55,7 +63,12 @@ class IdentifyThenWatchedTest {
         panel.banner = RemoteBanner(context, touch = true, screen = policy, before = { identify.hide() })::show
     }
 
-    @After fun down() { policy.stop(); ShadowSettings.setCanDrawOverlays(false) }
+    @After fun down() {
+        panel.controlled(null) {}
+        idle()
+        policy.stop()
+        ShadowSettings.setCanDrawOverlays(false)
+    }
 
     /** Dark because someone asked, and lit for the name. */
     private fun nameOnADarkPanel() {
@@ -64,6 +77,35 @@ class IdentifyThenWatchedTest {
         assertNull(panel.identify("Kitchen panel"))
         idle()
         assertTrue("lit for the name", policy.screenOn)
+    }
+
+    @Test fun identifyRestoresTheDarkScreenAtTwelveSeconds() {
+        nameOnADarkPanel()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(11_999))
+        assertTrue(policy.screenOn)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        assertFalse(policy.screenOn)
+    }
+
+    @Test fun aCodeDuringControlLeavesStopInTheTopWindow() {
+        var stops = 0
+        assertNull(panel.controlled("Alex") { stops++ })
+        idle()
+        fun stop(): TextView {
+            val root = WindowInspector.getGlobalWindowViews().last() as ViewGroup
+            val pill = root.getChildAt(0) as ViewGroup
+            return pill.getChildAt(pill.childCount - 1) as TextView
+        }
+        val old = stop()
+        val code = CodeOverlay(context, true) {}
+        try {
+            code.show(PanelCode.Shown("482913", "signin", "Sign in", 0))
+            idle()
+            old.performClick()
+            assertEquals(0, stops)
+            stop().performClick()
+            assertEquals(1, stops)
+        } finally { code.show(null) }
     }
 
     @Test fun watchedItGoesDarkAgain() {

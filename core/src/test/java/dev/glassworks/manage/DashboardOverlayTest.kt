@@ -60,18 +60,19 @@ class DashboardOverlayTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun outsideTheCodeSwallowsTheTapEvenWithoutClose() {
+    @Test @Config(sdk = [23, 34]) fun outsideTheCodeSwallowsTheTapEvenWithoutClose() {
         var closed = 0
         val dashboard = FrameLayout(activity).apply { setOnClickListener { error("dashboard tap") } }
         activity.setContentView(dashboard)
         for (touch in listOf(true, false)) {
+            val start = closed
             val code = CodeOverlay.build(activity, shown, { closed++ }, touch)
             dashboard.addView(code)
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(code.getChildAt(0).left > 1)
             assertTrue(Color.alpha((code.background as ColorDrawable).color) in 1..254)
             tap(dashboard)
-            assertEquals(if (touch) 0 else 1, closed)
+            assertEquals(start, closed)
             val close = code.words().singleOrNull { it.isClickable }
             assertEquals(touch, close != null)
             close?.performClick()

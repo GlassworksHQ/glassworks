@@ -10,18 +10,19 @@ import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.platform.OverlayWindow
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassPill
-import dev.glassworks.ui.OverlayLook
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.OverlayLook
+import dev.glassworks.ui.QuietMotion
 
 /**
  * The Manage page's code on the panel's screen (#33): what it's for, the six digits, and Close. Drawn
@@ -45,12 +46,16 @@ class CodeOverlay(private val context: Context, private val touch: Boolean, priv
         v = build(context, shown, { if (view === v) onClose() }, touch)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            dev.glassworks.platform.OverlayWindow.type(),
+            OverlayWindow.type(),
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT,
         )
-        runCatching { dev.glassworks.platform.OverlayWindow.add(wm, v, lp); view = v }.onFailure { Log.w(TAG, "can't show the Manage code", it) }
+        runCatching { OverlayWindow.add(wm, v, lp) }.onSuccess {
+            view = v
+            QuietMotion(v, { true }, { touch }).enter(v.getChildAt(0))
+            RemoteBanner.aboveCode()
+        }.onFailure { Log.w(TAG, "can't show the Manage code", it) }
     }
 
     companion object {
@@ -75,7 +80,7 @@ class CodeOverlay(private val context: Context, private val touch: Boolean, priv
                 val side = px(if (narrow) 22 else 30)
                 setPadding(side, px(if (compact) 14 else if (narrow) 30 else 36), side, px(if (compact) 12 else 26))
                 addView(g.text(14f, look.glassMu, 550).apply {
-                    text = manageText(if (setup) "manage.code.setup" else "manage.code.manage")
+                    text = if (setup) manageText("manage.code.setup") else manageText("manage.code.manage")
                     letterSpacing = .115f
                     gravity = Gravity.CENTER
                 }, row(0))
