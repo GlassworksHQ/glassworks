@@ -913,22 +913,36 @@ class BubbleStylesTest {
         assertEquals("RTL fill end top corner rounded to 6px", 0, Color.alpha(rtlBmp.getPixel(rtlEnd + 1, 1)))
     }
 
-    @Test fun fullPictureSubButtonInheritsBorderRadiusAndClipsNonSquareOval() {
+    private fun awaitSub(css: String, subExtra: String = ""): Pair<BubbleSubButtonView, ImageView> {
         store.putLocal(EntityState("person.solid", "home", mapOf("friendly_name" to "Solid", "entity_picture" to AVATAR_PNG)))
-        fun awaitSub(css: String, subExtra: String = ""): Pair<BubbleSubButtonView, ImageView> {
-            val v = build(card(css, """"entity": "switch.fan", "sub_button": [{"entity": "person.solid"$subExtra}],"""), width = 300)
-            val sub = v.subLayer!!.views.values.single()
-            val pic = all(sub).filterIsInstance<ImageView>().single()
-            val until = System.nanoTime() + 5_000_000_000L
-            while (pic.visibility != View.VISIBLE && System.nanoTime() < until) {
-                ShadowLooper.idleMainLooper()
-                Thread.sleep(5)
-            }
-            v.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-            return sub to pic
+        val v = build(card(css, """"entity": "switch.fan", "sub_button": [{"entity": "person.solid"$subExtra}],"""), width = 300)
+        val sub = v.subLayer!!.views.values.single()
+        val pic = all(sub).filterIsInstance<ImageView>().single()
+        val until = System.nanoTime() + 5_000_000_000L
+        while (pic.visibility != View.VISIBLE && System.nanoTime() < until) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(5)
         }
+        v.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        return sub to pic
+    }
 
+
+    @Test @Config(qualifiers = "xhdpi")
+    fun fullPictureInheritsTwelvePixelRadiusInsideTenPixelBorder() {
+        // The border grammar accepts widths below 10 CSS px. At 2x these are 10 and 12 device pixels.
+        val (sub, pic) = awaitSub(".bubble-sub-button { border: 5px solid #00ff00; border-radius: 6px }")
+        assertEquals(10, pic.left)
+        assertEquals(sub.width - 20, pic.width)
+        val bitmap = Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.ARGB_8888)
+        pic.draw(Canvas(bitmap))
+        // A 2px radius (subtracting the border) paints (2,2). The inherited radius leaves it clear.
+        assertEquals(0, Color.alpha(bitmap.getPixel(2, 2)))
+        assertEquals(AVATAR_PIXEL, bitmap.getPixel(12, 2))
+    }
+
+    @Test fun fullPictureSubButtonInheritsBorderRadiusAndClipsNonSquareOval() {
         // 1. Thick border (9px, max native <10px) + 11px radius on 36px button -> 18x18 inner picture inherits 11px radius (clamped to 9px circle, NOT 2px!).
         val (_, thickPic) = awaitSub(".bubble-sub-button { border: 9px solid #00ff00; border-radius: 11px }")
         assertEquals(18, thickPic.width)
