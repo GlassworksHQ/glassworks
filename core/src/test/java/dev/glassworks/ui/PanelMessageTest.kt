@@ -65,7 +65,7 @@ class PanelMessageTest {
         root.viewTreeObserver.dispatchOnPreDraw()
     }
 
-    @Test fun aStartWithoutADrawLeavesTheCrashNoticeForTheNextPanel() {
+    @Test fun aStartThatNeverShowsTheCrashNoticeLeavesItForTheNext() {
         val prefs = KioskPrefs(activity)
         assertTrue(prefs.turnVitroOffAfterCrashes("test", 1L))
         Robolectric.buildActivity(Activity::class.java).setup().use { previous ->
@@ -75,6 +75,14 @@ class PanelMessageTest {
         activity.showVitroOffNotice(prefs)
         assertTrue(prefs.vitroOffNoticePending)
         layout()
+        waitMs(200)
+        assertTrue(prefs.vitroOffNoticePending)
+        root.removeView(message)
+        waitMs(300)
+        assertTrue("it went while it was still fading in", prefs.vitroOffNoticePending)
+        activity.showVitroOffNotice(prefs)
+        layout()
+        waitMs(260)
         assertFalse(prefs.vitroOffNoticePending)
         assertEquals(dev.glassworks.settings.CoreSettings.VITRO_OFF_NOTICE, message.text.toString())
     }

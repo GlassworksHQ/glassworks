@@ -42,6 +42,8 @@ fun Activity.panelMessage(words: String, short: Boolean = false, onShown: () -> 
     })
 }
 
+private const val ENTER_MS = 260L
+
 private class PanelMessage(
     activity: Activity, private val edge: EdgeLights?, words: String, private val duration: Long, private val onShown: () -> Unit,
 ) : TextView(activity), ViewTreeObserver.OnPreDrawListener {
@@ -83,17 +85,20 @@ private class PanelMessage(
         if (offset != 0) offsetTopAndBottom(offset)
         if (first) {
             first = false
-            onShown()
+            // Still transparent now. A restart during the fade must not count the message as seen.
+            postDelayed(shown, ENTER_MS)
             announceForAccessibility(text)
             if (Motion.animatorsOn(context)) {
                 translationY = slide
                 alpha = 0f
-                animate().translationY(0f).alpha(1f).setDuration(260).setInterpolator(PathInterpolator(.2f, .8f, .2f, 1f)).start()
+                animate().translationY(0f).alpha(1f).setDuration(ENTER_MS).setInterpolator(PathInterpolator(.2f, .8f, .2f, 1f)).start()
             }
             postDelayed(hide, duration)
         }
         return true
     }
+
+    private val shown = Runnable { onShown() }
 
     private val hide = Runnable {
         if (Motion.animatorsOn(context)) {
@@ -105,6 +110,7 @@ private class PanelMessage(
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnPreDrawListener(this)
+        removeCallbacks(shown)
         removeCallbacks(hide)
         animate().cancel()
         super.onDetachedFromWindow()
