@@ -5,7 +5,7 @@ import { frameFromInstaller, type AppPhase, type AppSettings, type KilnFrame, ty
 import design from '../../design/frame.json';
 import installer from '../../design/installer.json';
 import recovery from '../../design/recovery.json';
-import photo from '../../design/render.webp';
+import photo from '../../research/board-recovery.webp';
 import { MIRROR11_APP } from './app';
 import { credits } from './credits';
 import { unprovision } from './provision';

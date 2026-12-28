@@ -77,7 +77,7 @@ internal class ButtonChip(private val ctx: VitroCardContext, private val icon: M
  */
 @SuppressLint("ViewConstructor")
 internal class ChipLines(
-    ctx: VitroCardContext, private val chips: List<ButtonChip>, private val wraps: Boolean,
+    ctx: VitroCardContext, private val chips: List<ButtonChip>, var wraps: Boolean,
     private val side: Float = 0f, private val top: Float = 0f, private val bottom: Float = 0f,
 ) : ViewGroup(ctx.context) {
     private val dp = ctx.dp.toDouble()
@@ -91,6 +91,10 @@ internal class ChipLines(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)
+        // In one line the padding belongs outside the scroller.
+        val side = if (wraps) this.side else 0f
+        val top = if (wraps) this.top else 0f
+        val bottom = if (wraps) this.bottom else 0f
         val bounded = wraps && mode != MeasureSpec.UNSPECIFIED
         val origin = ExactOrigin.of(this)
         val room = if (bounded) (MeasureSpec.getSize(widthMeasureSpec) - 2 * side * dp).coerceAtLeast(0.0) else Double.MAX_VALUE
