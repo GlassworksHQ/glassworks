@@ -4,20 +4,22 @@
 
 package dev.glassworks.platform
 
+import android.content.Context
+
 /**
- * The Git commit SHA baked into `:glassworks-core` at build time (`dev/glassworks/build-commit.txt`),
+ * Reads the Git commit SHA baked into the application's assets at build time (`glassworks-build-commit.txt`),
  * or `""` when built outside a Git checkout. Lets local Manage clients match the exact Vitro engine
  * rules and docs for the build running on the panel, even for untagged builds from `main`.
  */
 object BuildCommit {
     private val HEX = Regex("^[0-9a-f]{7,40}$")
-    internal const val RESOURCE = "/dev/glassworks/build-commit.txt"
+    const val ASSET = "glassworks-build-commit.txt"
 
-    val sha: String by lazy {
-        val raw = BuildCommit::class.java.getResourceAsStream(RESOURCE)
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
-        parse(raw)
+    fun read(context: Context): String {
+        val raw = runCatching {
+            context.assets.open(ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrNull()
+        return parse(raw)
     }
 
     internal fun parse(raw: String?): String {

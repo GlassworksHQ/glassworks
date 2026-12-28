@@ -263,6 +263,7 @@ open class AppManage(
     }
 
     private inner class Host : ManageHost {
+        private val buildCommit: String by lazy { BuildCommit.read(app) }
         override val actions: PanelActions = Actions()
 
         override val name = PageShell.PRODUCT_NAME
@@ -313,7 +314,7 @@ open class AppManage(
                 legacy = runtime.engine.lockedDown,
                 theme = prefs.overlayPick.theme,
                 aspect = if (dm.heightPixels > 0) dm.widthPixels / dm.heightPixels.toFloat() else PanelStatus.WIDE,
-                gitCommit = BuildCommit.sha.ifEmpty { runtime.build.testBuild },
+                gitCommit = buildCommit.ifEmpty { runtime.build.testBuild },
                 display = display,
             )
         }

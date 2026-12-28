@@ -64,86 +64,6 @@ val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogRes
     catalog.set(rootProject.layout.projectDirectory.file("shards/catalog.json"))
 }
 
-// The Git commit SHA this build came from, exposed on Manage's authenticated API so tools (like the Vitro
-// dashboard skill) can audit against the exact Vitro rules running on this panel even for dev builds from main.
-abstract class BuildCommitResource : DefaultTask() {
-    @get:Input
-    abstract val commit: Property<String>
-
-    @get:OutputDirectory
-    abstract val output: DirectoryProperty
-
-    @TaskAction
-    fun write() {
-        val dir = output.get().dir("dev/glassworks").asFile
-        dir.mkdirs()
-        File(dir, "build-commit.txt").writeText(commit.get())
-    }
-}
-
-val gitCommitHex = Regex("^[0-9a-f]{7,40}$")
-fun normalizeGitCommit(raw: String?): String = raw?.trim()?.lowercase()?.takeIf(gitCommitHex::matches).orEmpty()
-
-/** Reads the checked-out Git HEAD commit directly from `.git` (handling worktrees and packed-refs, no `git` binary needed). */
-abstract class GitHeadValueSource : org.gradle.api.provider.ValueSource<String, GitHeadValueSource.Params> {
-    interface Params : org.gradle.api.provider.ValueSourceParameters {
-        val repoDir: DirectoryProperty
-    }
-
-    override fun obtain(): String {
-        val root = parameters.repoDir.get().asFile
-        val dotGit = File(root, ".git")
-        val gitDir = when {
-            dotGit.isDirectory -> dotGit
-            dotGit.isFile -> {
-                val line = runCatching { dotGit.readText().trim() }.getOrNull().orEmpty()
-                if (!line.startsWith("gitdir:")) return ""
-                val target = line.removePrefix("gitdir:").trim()
-                File(target).let { if (it.isAbsolute) it else File(root, target) }
-            }
-            else -> return ""
-        }
-        val head = runCatching { File(gitDir, "HEAD").readText().trim() }.getOrNull().orEmpty()
-        if (!head.startsWith("ref:")) return head
-        val ref = head.removePrefix("ref:").trim()
-        val commonDir = runCatching { File(gitDir, "commondir").readText().trim() }.getOrNull()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { rel -> File(rel).let { if (it.isAbsolute) it else File(gitDir, rel) } }
-            ?: gitDir
-        for (dir in listOf(gitDir, commonDir)) {
-            val loose = File(dir, ref)
-            if (loose.isFile) return runCatching { loose.readText().trim() }.getOrNull().orEmpty()
-        }
-        val packed = File(commonDir, "packed-refs")
-        if (packed.isFile) {
-            runCatching { packed.readLines() }.getOrNull().orEmpty().forEach { line ->
-                if (!line.startsWith("#") && !line.startsWith("^")) {
-                    val parts = line.trim().split(Regex("\\s+"), limit = 2)
-                    if (parts.size == 2 && parts[1] == ref) return parts[0]
-                }
-            }
-        }
-        return ""
-    }
-}
-
-val resolvedGitCommit: Provider<String> = providers.gradleProperty("glassworks.gitCommit")
-    .map(::normalizeGitCommit)
-    .orElse(
-        providers.of(GitHeadValueSource::class.java) {
-            parameters.repoDir.set(rootProject.layout.projectDirectory)
-        }.map(::normalizeGitCommit).zip(
-            providers.environmentVariable("GITHUB_SHA")
-                .orElse(providers.environmentVariable("S1_TEST_BUILD"))
-                .orElse("")
-                .map(::normalizeGitCommit),
-        ) { head, env -> head.ifEmpty { env } },
-    )
-
-val buildCommitResource = tasks.register<BuildCommitResource>("buildCommitResource") {
-    commit.set(resolvedGitCommit)
-}
-
 // The official shards compiled into the Google Play build (#2483): Photos, Intercom, Gestures, Now Playing and MCP Server from their own folders, built as
 // the app's own code (src/play/.../BuiltInShards.kt names them). Their words and assets go in as resources, with an
 // index of the languages and asset paths each has; Intercom's native libraries (shards/intercom/native/build.sh's
@@ -242,9 +162,6 @@ val builtInShardJni = tasks.register<BuiltInShardJni>("builtInShardJni") {
 }
 
 androidComponents {
-    onVariants {
-        it.sources.resources?.addGeneratedSourceDirectory(buildCommitResource, BuildCommitResource::output)
-    }
     onVariants(selector().withBuildType("play")) {
         it.sources.resources?.addGeneratedSourceDirectory(builtInShardFiles, BuiltInShardFiles::output)
         it.sources.jniLibs?.addGeneratedSourceDirectory(builtInShardJni, BuiltInShardJni::output)
