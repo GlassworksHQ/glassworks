@@ -27,6 +27,7 @@ import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.HaStateControlToggle
+import dev.glassworks.engine.vitro.fontWorkLeft
 import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
@@ -1484,7 +1485,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
 
     private fun hasPendingWork(view: View): Boolean =
         ownImageLoads() > 0 ||
-            WebFonts.pending.get() > 0 ||
+            ownFontLoads() > 0 ||
             GraphWork.pending.get() > graphAtStart ||
             dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
             (view as? VitroView)?.buildInProgress == true
@@ -1529,6 +1530,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private var loadsSince = 0L
     private var unnamedAtStart = 0
 
+    /** The font jobs earlier tests lost, as of the same moment: only those above them are this renderer's ([fontWorkLeft], #4889). */
+    private var fontAtStart = 0
+
     /** The graph jobs earlier tests lost, as of the same moment: only those above them are this renderer's ([graphWorkLeft]). */
     private var graphAtStart = 0
 
@@ -1537,11 +1541,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private fun takeImageFloor() {
         loadsSince = System.nanoTime()
         unnamedAtStart = unnamedImageLoads()
+        fontAtStart = fontWorkLeft()
         graphAtStart = graphWorkLeft()
     }
 
     /** This renderer's own picture loads still in flight: named ones started since its floor, and unnamed counts above it. */
     private fun ownImageLoads(): Int = ImageLoads.startedSince(loadsSince) + maxOf(0, unnamedImageLoads() - unnamedAtStart)
+
+    /** This renderer's own font jobs still in flight: those above the floor taken after earlier in-flight work landed (#4889). */
+    private fun ownFontLoads(): Int = maxOf(0, WebFonts.pending.get() - fontAtStart)
 
     init {
         takeImageFloor()
@@ -1602,9 +1610,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
             if (System.nanoTime() - startedAt > effectiveTimeoutMs * 1_000_000L) {
                 throw IllegalStateException(
-                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get() - graphAtStart} graph job(s) still pending after $effectiveTimeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${ownFontLoads()} font and ${GraphWork.pending.get() - graphAtStart} graph job(s) still pending after $effectiveTimeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
-                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
+                        (if (ownFontLoads() > 0) "; fonts: ${WebFonts.describe()}" else "") +
                         // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
                         "; image loads: ${ImageLoads.describe()}",
                 )

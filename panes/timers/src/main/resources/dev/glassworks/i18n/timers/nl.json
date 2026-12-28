@@ -8,7 +8,6 @@
   "timers.done.length": "Timer van {length}",
   "timers.done.lengths": "Timers van {lengths}",
   "timers.done.still_running": "Loopt nog",
-  "timers.done.tap_to_dismiss": "Tik ergens om te sluiten",
   "timers.done.closes_by_itself": "Sluit vanzelf na een minuut",
   "timers.running.paused": "{name} {time} gepauzeerd",
   "timers.more": "+{count} meer",
@@ -24,5 +23,6 @@
   "timers.unit.minutes": "{n} min",
   "timers.unit.seconds": "{n} s",
   "timers.list.separator": ", ",
-  "timers.running": "{name} {time}"
+  "timers.running": "{name} {time}",
+  "timers.done.stop": "Stoppen"
 }

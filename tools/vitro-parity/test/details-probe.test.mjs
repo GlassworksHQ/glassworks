@@ -107,7 +107,7 @@ test('both cases run at their windows, one of them a phone, and say what they sh
 
 test('every window of the run is one the report and the issue reporter know', () => {
   const read = (p) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
-  const report = read('engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt').match(/VIEWPORT_UNITS = listOf\(([^)]+)\)/)[1].match(/\w+/g);
+  const report = read('engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt').match(/VIEWPORT_UNITS = listOf\(([^)]+)\)/)[1].match(/[\w-]+/g);
   const issues = read('tools/vitro-parity/report_issues.py').match(/WIDTH_KEY_RE = re\.compile\(r"\^\(([^)]+)\)/)[1].split('|');
   for (const id of Object.keys(VIEWPORTS)) assert.ok(report.includes(id) && issues.includes(id), id);
 });

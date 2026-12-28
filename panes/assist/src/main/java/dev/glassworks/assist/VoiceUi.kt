@@ -105,27 +105,6 @@ object VoiceTexts {
     }
 }
 
-/**
- * The main text's size steps (SPEC §2): 36 sp on at most 2 lines, else 30 sp on 2, else 26 sp on 3
- * (then ellipsised). [lineCount] measures the text at a size, unconstrained. Pure.
- */
-object MainTextFit {
-    data class Fit(val sizeSp: Float, val maxLines: Int)
-
-    fun choose(lastLines: Int = 3, lineCount: (Float) -> Int): Fit = when {
-        lineCount(36f) <= 2 -> Fit(36f, 2)
-        lineCount(30f) <= 2 -> Fit(30f, 2)
-        else -> Fit(26f, lastLines)
-    }
-
-    /**
-     * Lines at 26 sp in a column [columnPx] wide: 3 in the full [fullPx] column, more in a narrower one (the Mirror's
-     * portrait screen), so about as much of a long reply shows before the ellipsis. Never more than 6, which stay
-     * above the cancel hint on a phone-sized screen.
-     */
-    fun lastLines(columnPx: Int, fullPx: Int): Int = (3 * fullPx / columnPx.coerceAtLeast(1)).coerceIn(3, 6)
-}
-
 /** Two-view text cross-fade (SPEC §4), with k the eased progress 0..1 as in the prototype. Pure. */
 object TextFade {
     fun outgoingAlpha(k: Float, ease: (Float) -> Float): Float = 1f - ease(minOf(1f, 1.8f * k))
