@@ -1205,8 +1205,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         span.hidden = s.hidden
         // The inline ancestors' opacity reaches the picture, as it reaches the text around it.
         span.opacity = alphaMul * s.opacity
-        val run = if (top) CssLineBoxSpan.Run(start, start + 1, 0f, 0f, hpx.toFloat())
-        else CssLineBoxSpan.Run(start, start + 1, hpx.toFloat(), 0f)
+        val run = CssLineBoxSpan.ImageRun(start, span, hpx.toFloat(), top)
         runs += run
         if (natural) {
             span.natural = true
