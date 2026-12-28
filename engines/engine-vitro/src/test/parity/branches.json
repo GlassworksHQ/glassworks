@@ -3863,6 +3863,26 @@
       }
      ]
     },
+    "compact_mode": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:39"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:39 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:39 truthiness"
+       ]
+      }
+     ]
+    },
     "cover_background": {
      "kind": "any",
      "reads": [
@@ -4487,6 +4507,110 @@
       }
      ]
     },
+    "footer_bottom_offset": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/changes.js:18",
+      "src/cards/sub-buttons/changes.js:30",
+      "src/cards/sub-buttons/create.js:58"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/changes.js:18 read",
+        "src/cards/sub-buttons/changes.js:30 default",
+        "src/cards/sub-buttons/create.js:58 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/changes.js:18 read",
+        "src/cards/sub-buttons/changes.js:30 default",
+        "src/cards/sub-buttons/create.js:58 default"
+       ]
+      },
+      {
+       "value": 16,
+       "from": [
+        "src/cards/sub-buttons/create.js:58 default"
+       ]
+      }
+     ]
+    },
+    "footer_full_width": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:52"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:52 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:52 truthiness"
+       ]
+      }
+     ]
+    },
+    "footer_mode": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/changes.js:85",
+      "src/cards/sub-buttons/changes.js:109",
+      "src/cards/sub-buttons/create.js:43",
+      "src/cards/sub-buttons/create.js:68"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/changes.js:85 truthiness",
+        "src/cards/sub-buttons/changes.js:109 truthiness",
+        "src/cards/sub-buttons/create.js:43 truthiness",
+        "src/cards/sub-buttons/create.js:68 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/changes.js:85 truthiness",
+        "src/cards/sub-buttons/changes.js:109 truthiness",
+        "src/cards/sub-buttons/create.js:43 truthiness",
+        "src/cards/sub-buttons/create.js:68 truthiness"
+       ]
+      }
+     ]
+    },
+    "footer_width": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:54",
+      "src/cards/sub-buttons/create.js:55"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:54 truthiness",
+        "src/cards/sub-buttons/create.js:55 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:54 truthiness",
+        "src/cards/sub-buttons/create.js:55 read"
+       ]
+      }
+     ]
+    },
     "force_icon": {
      "kind": "any",
      "reads": [
@@ -4816,6 +4940,46 @@
       }
      ]
     },
+    "hide_button_labels": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:35"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:35 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:35 truthiness"
+       ]
+      }
+     ]
+    },
+    "hide_main_background": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:19"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:19 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:19 truthiness"
+       ]
+      }
+     ]
+    },
     "holdToSlide": {
      "kind": "any",
      "reads": [],
@@ -4957,6 +5121,26 @@
        "value": "$unset",
        "from": [
         "src/components/slider/helpers.js:41 truthiness"
+       ]
+      }
+     ]
+    },
+    "labels_below": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:27"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:27 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:27 truthiness"
        ]
       }
      ]
@@ -5383,6 +5567,29 @@
         "src/components/slider/helpers.js:144 truthiness",
         "src/components/slider/helpers.js:145 read",
         "src/components/slider/helpers.js:246 truthiness"
+       ]
+      }
+     ]
+    },
+    "menu_style": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:23",
+      "src/cards/sub-buttons/create.js:27"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:23 truthiness",
+        "src/cards/sub-buttons/create.js:27 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:23 truthiness",
+        "src/cards/sub-buttons/create.js:27 truthiness"
        ]
       }
      ]
@@ -6272,6 +6479,26 @@
       }
      ]
     },
+    "space_between_buttons": {
+     "kind": "any",
+     "reads": [
+      "src/cards/sub-buttons/create.js:31"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/sub-buttons/create.js:31 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/sub-buttons/create.js:31 truthiness"
+       ]
+      }
+     ]
+    },
     "state_color": {
      "kind": "any",
      "reads": [
@@ -7069,9 +7296,6 @@
      "src/index.js:564",
      "src/index.js:589"
     ],
-    "compact_mode": [
-     "src/cards/sub-buttons/create.js:39"
-    ],
     "days": [
      "src/cards/calendar/changes.js:51",
      "src/cards/calendar/subscriptions.js:40"
@@ -7088,35 +7312,11 @@
     "event_action": [
      "src/cards/calendar/changes.js:190"
     ],
-    "footer_bottom_offset": [
-     "src/cards/sub-buttons/changes.js:18",
-     "src/cards/sub-buttons/changes.js:30",
-     "src/cards/sub-buttons/create.js:58"
-    ],
-    "footer_full_width": [
-     "src/cards/sub-buttons/create.js:52"
-    ],
-    "footer_mode": [
-     "src/cards/sub-buttons/changes.js:85",
-     "src/cards/sub-buttons/changes.js:109",
-     "src/cards/sub-buttons/create.js:43",
-     "src/cards/sub-buttons/create.js:68"
-    ],
-    "footer_width": [
-     "src/cards/sub-buttons/create.js:54",
-     "src/cards/sub-buttons/create.js:55"
-    ],
     "forEach": [
      "src/cards/pop-up/cards/preload.js:24"
     ],
-    "hide_button_labels": [
-     "src/cards/sub-buttons/create.js:35"
-    ],
     "hide_gradient": [
      "src/cards/horizontal-buttons-stack/create.js:109"
-    ],
-    "hide_main_background": [
-     "src/cards/sub-buttons/create.js:19"
     ],
     "hide_target_temp_high": [
      "src/cards/climate/changes.js:59"
@@ -7150,18 +7350,11 @@
     "iconDefaultActions": [
      "src/components/base-card/create.js:124"
     ],
-    "labels_below": [
-     "src/cards/sub-buttons/create.js:27"
-    ],
     "limit": [
      "src/cards/calendar/changes.js:92"
     ],
     "max_temp": [
      "src/cards/climate/create.js:113"
-    ],
-    "menu_style": [
-     "src/cards/sub-buttons/create.js:23",
-     "src/cards/sub-buttons/create.js:27"
     ],
     "min_temp": [
      "src/cards/climate/create.js:112"
@@ -7208,9 +7401,6 @@
     ],
     "some": [
      "src/cards/pop-up/cards/create.js:49"
-    ],
-    "space_between_buttons": [
-     "src/cards/sub-buttons/create.js:31"
     ],
     "stop_service": [
      "src/cards/cover/create.js:69"

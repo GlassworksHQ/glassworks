@@ -362,9 +362,9 @@ class VitroEngine(
                     main.post { if (pendingBack && !disposed && fallbackInFront()) { pendingBack = false; backToNative() } }
                     return
                 }
-                // Not one just edited: its editor may still be open, so HA's page is asked first ([edited]).
-                if (url != null && url == currentUrl && url == "$currentOrigin/" && vitroView.header.hasBackArrow) return
-                if (url != null && edited.newer(url) == null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
+                // A location change alone cannot release an editor or a page waiting for a retry.
+                if (url != null && url == currentUrl && url == "$currentOrigin/" && vitroView.header.isEnergyPanel) return
+                if (url != null && !edited.waitsForIdle(url) && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url)
                     return
                 }
@@ -514,7 +514,7 @@ class VitroEngine(
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
-            mine = { toolbarVisit == null && linkState.editView == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !webStrategy(it) && LovelaceParser.parseRoute(it).first != EnergyPanel.PANEL },
+            mine = { toolbarVisit == null && linkState.editView == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !webStrategy(it) },
             fetch = { path, done -> client?.readConfig(path) { config, none -> main.post { if (!disposed) done(config, none) } } },
             draws = ::drawsEdited,
             later = { ms, run -> main.postDelayed({ if (!disposed) run() }, ms) },
@@ -887,6 +887,7 @@ class VitroEngine(
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(vitroView.popUps::plain)?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
+            vitroView.hasPageBack = { history.any { it != currentUrl } }
             // Sidebar requirements belong to the signed-in user, across dashboard config changes.
             vitroView.sidebar.onEntitiesChanged = {
                 main.post { if (!disposed && displayedDashboard != null) entities.onSidebarEntitiesChanged() }
@@ -1535,7 +1536,20 @@ class VitroEngine(
             override fun onAccessKnown() {
                 warm.onAccessKnown(currentDashboardPath)
                 pageWatchers.forEach { it() } // the panel's name came with them
-                post { dropStaleHome(); vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
+                post {
+                    dropStaleHome(); vitroView.refreshHeader()
+                    if (fallbackInFront()) {
+                        linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
+                        fallbackLocation?.let { url ->
+                            val path = LovelaceParser.parseRoute(url).first
+                            val key = OAuth.origin(url) to path
+                            if (path in StrategyPanels.ALL && frontendDashboards.failed(key) && !StrategyPanels.unlisted(path, client?.panels()?.components)) {
+                                frontendDashboards.edited(key)
+                                edited.reconnected(failed = true)
+                            }
+                        }
+                    }
+                }
             }
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
@@ -1764,8 +1778,9 @@ class VitroEngine(
                     // No panel stays HA's for the session; one that failed is Vitro's again on the next connection or Reload.
                     val url = fallbackUrl(urlPath)
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
-                    if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
-                    else frontendDashboards.fail(currentOrigin to urlPath, why)
+                    if (code == HaDashboardClient.CONFIG_NOT_FOUND || code == dev.glassworks.engine.vitro.model.SecurityPanel.ADMIN_EDITS) {
+                        frontendDashboards.keep(currentOrigin to urlPath, why)
+                    } else frontendDashboards.fail(currentOrigin to urlPath, why)
                     leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }

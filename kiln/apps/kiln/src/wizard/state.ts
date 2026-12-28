@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import type { AskKind, BackupMeta, PartState, Phase, Progress } from '@glassworks/kiln-core';
+import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type Phase, type Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -172,6 +172,13 @@ export interface WizardState extends Partial<SetupOffers> {
    */
   touched: boolean;
   /**
+   * this attempt stopped before any main partition, and Kiln put back what its connect step wrote and read it back
+   * (kiln-core's LOADER_PUT_BACK): `wrote` and `touched` are cleared, and `changed` is what it was when the run started.
+   */
+  putBack: boolean;
+  /** `changed` when this run started: what a put-back returns it to. */
+  changedAtStart?: Changed;
+  /**
    * an earlier step may have changed the panel, and no run has reached Done since: `written`, a run
    * started writing; `apps`, the panel was (being) given back to its own apps. Unlike `wrote` and
    * `touched`, which are this attempt's, a new attempt (go, start) keeps it, and the registry keeps it
@@ -230,6 +237,7 @@ export function initial(flow: Flow = 'install'): WizardState {
     progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: 0 },
     wrote: false,
     touched: false,
+    putBack: false,
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
@@ -242,12 +250,13 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'go': {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
-      const left = s.screen === 'error' ? { wrote: false, touched: false } : {};
+      const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false } : {};
       return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, changedAtStart: s.changed,
+        log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
@@ -261,6 +270,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
     }
     case 'log': {
       const log = [...s.log, a.line].slice(-LOG_LIMIT);
+      // the temporary loader went back on, verified: this attempt left the panel as it found it
+      if (a.line.endsWith(LOADER_PUT_BACK)) return { ...s, log, wrote: false, touched: false, putBack: true, changed: s.changedAtStart };
       const wrote = s.wrote || /(flashed|restored) and verified/.test(a.line);
       return { ...s, log, wrote, changed: wrote ? 'written' : s.changed };
     }

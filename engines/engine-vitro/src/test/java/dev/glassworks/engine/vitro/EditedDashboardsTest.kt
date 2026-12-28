@@ -37,6 +37,21 @@ class EditedDashboardsTest {
 
     private fun answer(config: DashboardConfig?, none: Boolean = false) = reads.removeAt(0).second(config, none)
 
+    @Test fun energyRetriesOnlyAFailedReadAfterTheEditorIsClosed() {
+        at = "$base/energy/gas?historyBack=1&backPath=%2Fhome"
+        edited.reconnected(failed = false)
+        edited.updated("energy")
+        assertTrue("no Lovelace config read for Energy", reads.isEmpty())
+        edited.reconnected(failed = true)
+        visiting = true
+        edited.idle()
+        assertEquals(listOf("asked"), log)
+        visiting = false
+        edited.look()
+        edited.idle()
+        assertEquals("back $at", log.last())
+    }
+
     @Test fun theConfigIsReadThenThePageIsAskedThenItGoesOnce() {
         edited.updated("one")
         assertEquals(listOf("one"), reads.map { it.first })

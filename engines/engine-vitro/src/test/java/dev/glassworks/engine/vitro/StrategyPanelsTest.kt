@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.ShownStrategyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +17,20 @@ import org.junit.Test
 
 /** The shared shell for the native Home summary panels ([StrategyPanels]). */
 class StrategyPanelsTest {
+    @Test fun onlyNotRunningWaitsForAnUnlistedPanel() {
+        for (state in listOf("NOT_RUNNING", "STARTING", "RUNNING", "STOPPING", "FINAL_WRITE")) {
+            val panel = ShownStrategyPanel()
+            val config = JSONObject().put("state", state)
+            val waiting = state == "NOT_RUNNING"
+            assertEquals(state, if (waiting) "starting" else HaDashboardClient.CONFIG_NOT_FOUND,
+                panel.unlistedError("light", config, true))
+            panel.delivered("light")
+            assertEquals(state, if (waiting) null else HaDashboardClient.CONFIG_NOT_FOUND,
+                panel.unlistedError("light", config, true))
+            assertEquals(state, waiting, panel.takeWait("light", panelsKnown = true, coreKnown = true))
+        }
+    }
+
     @Test fun onlyAPanelsOwnConfigAtItsPathIsThePanel() {
         assertEquals("light", StrategyPanels.of(StrategyPanels.config("light"), "light"))
         assertEquals("climate", StrategyPanels.of(StrategyPanels.config("climate"), "climate"))
@@ -30,23 +46,32 @@ class StrategyPanelsTest {
         assertEquals("energy", StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
     }
 
-    @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
-        // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
+    @Test fun bareAndHistoryBackPanelsAreNativeExceptOlderEnergy() {
         for (p in listOf("light", "climate", "security", "maintenance")) {
-            assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
-            assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBack=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?a=b&historyBack"))
+            assertFalse(StrategyPanels.historyBack("http://192.0.2.10:8123/$p"))
+            assertFalse(StrategyPanels.historyBack("http://192.0.2.10:8123/$p?historyBackish=1"))
+            assertTrue(StrategyPanels.historyBack("http://192.0.2.10:8123/$p?historyBack=1"))
+            assertTrue(StrategyPanels.historyBack("http://192.0.2.10:8123/$p?a=b&historyBack"))
             // Other dashboards aren't the panel's.
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
         }
-        val config = JSONObject("""{"version":"2026.12.2","components":["energy"]}""")
+        val supported = JSONObject("""{"version":"2026.12.2","components":["energy"]}""")
+        val older = JSONObject("""{"version":"2026.11.3","components":["energy"]}""")
         val url = "http://192.0.2.10:8123/energy"
-        assertTrue(StrategyPanels.webOnly(url, config))
-        assertTrue(StrategyPanels.webOnly("$url?historyBackish=1", config))
-        assertFalse(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", config))
-        assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", config))
+        assertFalse(StrategyPanels.webOnly(url, supported))
+        assertFalse(StrategyPanels.webOnly("$url?historyBackish=1", supported))
+        assertFalse(StrategyPanels.webOnly("$url/electricity", supported))
+        assertFalse(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", supported))
+        assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", supported))
+        assertTrue(StrategyPanels.webOnly(url, older))
+        assertTrue(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", older))
+        // Cold start before get_config arrives stays native until config confirms the release.
+        assertFalse(StrategyPanels.webOnly(url, null))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {
