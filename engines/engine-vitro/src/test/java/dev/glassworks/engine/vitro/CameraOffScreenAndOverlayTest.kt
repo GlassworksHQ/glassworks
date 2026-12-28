@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.app.Dialog
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -25,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureImageElement
+import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -36,6 +38,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -643,5 +646,51 @@ class CameraOffScreenAndOverlayTest {
         scroll.visibility = View.VISIBLE
         ShadowLooper.idleMainLooper()
         assertEquals("returning to view while camera is off screen opens no stream", openedBeforeReturn, made.size)
+    }
+
+    @Test
+    fun cameraInSecondVerticalStackWakesAndStopsDrawingWhenSwipedBack() {
+        swipeToCamera("vertical-stack", firstHalfVisible = true)
+    }
+
+    @Test
+    fun secondColumnCameraWakesWhenItsOwnEdgeEntersThePager() {
+        swipeToCamera("horizontal-stack", firstHalfVisible = false)
+    }
+
+    private fun swipeToCamera(stack: String, firstHalfVisible: Boolean) {
+        val store = storeWith("camera.slide")
+        val ctx = cardCtx(store)
+        val builder = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession(ctx.session) }
+        val tile = """{"type":"tile","entity":"light.lamp"}"""
+        val camera = """{"type":"picture-entity","entity":"camera.slide","camera_view":"live","aspect_ratio":"16:9"}"""
+        val config = LovelaceParser.parseCard(JSONObject("""
+            {"type":"custom:swipe-card","cards":[$tile,{"type":"$stack","cards":[$tile,$camera]}]}
+        """))
+        val pager = SwipeCardView(ctx, config) { builder.buildCard(it, ctx, fillViewport = false) }
+        activity.setContentView(pager, ViewGroup.LayoutParams(360, 320))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertEquals(360, pager.getChildAt(1).left)
+        assertTrue("a later slide starts with a still", made.isEmpty())
+
+        val down = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float, elapsed: Long) {
+            val event = MotionEvent.obtain(down, down + elapsed, action, x, 50f, 0)
+            try { pager.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        // The stack moves, but its children keep exactly the same bounds. No global layout or scroll.
+        send(MotionEvent.ACTION_DOWN, 340f, 0)
+        send(MotionEvent.ACTION_MOVE, 250f, 40)
+        assertTrue(pager.getChildAt(1).left in 181..359)
+        assertEquals("only the first part of the slide is visible", firstHalfVisible, made.isNotEmpty())
+        send(MotionEvent.ACTION_MOVE, 20f, 100)
+        assertEquals("the camera itself is now visible", 1, made.size)
+        val stream = made.single()
+        assertEquals(WEB_RTC, stream.kind)
+        stream.listener!!.onFirstFrame(60)
+        send(MotionEvent.ACTION_MOVE, 340f, 160)
+        assertEquals("the camera has left the pager", "rendering false", stream.calls.last())
+        send(MotionEvent.ACTION_UP, 340f, 180)
     }
 }
