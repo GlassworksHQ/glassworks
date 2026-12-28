@@ -278,6 +278,7 @@ class EntityRowFontTokensTest {
             val ctx = makeCtx(activity, mapOf("ha-font-size-m" to "20px"))
             fun rename(label: String) {
                 store.putLocal(EntityState("input_select.mode", "Home", mapOf("friendly_name" to label, "options" to listOf("Home", "Away"))))
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             }
             rename("House\nMode")
             val card = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":["input_select.mode"]}""")))

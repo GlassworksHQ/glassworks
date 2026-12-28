@@ -430,3 +430,10 @@ internal fun View.keepsTouchesFromRow() {
     isClickable = true
     VitroAccess.notAControl(this)
 }
+
+/**
+ * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
+ * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
+ * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
+ */
+internal class RowButtonLabel(context: Context) : GeckoCutText(context)
