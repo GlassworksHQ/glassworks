@@ -540,8 +540,9 @@ internal abstract class RecorderPanelView(
     /** `_formatRange(" – ")`: each end as `formatShortDateTimeWithConditionalYear`. */
     private fun showRange() {
         val now = ctx.now()
-        rangeLabel.text = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
+        val label = HaFormat.formatShortDateTimeWithConditionalYear(query.startMs, now) + " – " +
             HaFormat.formatShortDateTimeWithConditionalYear(query.endMs, now)
+        rangeLabel.setChipText(ctx, label)
         // As on the Sources chip, snap the following edge without shrinking the text's drawing box.
         rangeLabel.layoutParams = sourceLabelParams(rangeLabel).apply { marginStart = ctx.px(8f) }
     }
@@ -685,7 +686,7 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
         setOnClickListener { onClick() }
     }
     chip.addView(MdiIconView(ctx.context).apply { setIcon("mdi:tune-variant", theme.primaryTextColor) }, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
-    val text = chipLabel(ctx).apply { this.text = label }
+    val text = chipLabel(ctx).apply { setChipText(ctx, label) }
     chip.addView(text, sourceLabelParams(text).apply { marginStart = ctx.px(8f) })
     if (count == 0) return chip
     return MirrorFrameLayout(ctx.context).apply {
@@ -698,12 +699,13 @@ internal fun sourcesChip(ctx: VitroCardContext, label: String, active: Boolean, 
     }
 }
 
-/** Assist chips use 0.875rem on a 1.25rem line. HA's rem stays at 14px even when the body size changes. */
-private fun chipLabel(ctx: VitroCardContext): TextView {
-    val size = ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT)
-    return recorderText(ctx, size, ctx.theme.primaryTextColor).apply {
-        lineBox(ctx, this, size, 17.5f / RecorderPanelView.CHIP_TEXT)
-    }
+private fun chipLabel(ctx: VitroCardContext) =
+    recorderText(ctx, ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT), ctx.theme.primaryTextColor)
+
+/** Assist chips use 0.875rem on a 1.25rem line. Each replacement needs its own line-height span. */
+private fun TextView.setChipText(ctx: VitroCardContext, label: String) {
+    text = label
+    lineBox(ctx, this, ctx.fixedTextSize(RecorderPanelView.CHIP_TEXT), 17.5f / RecorderPanelView.CHIP_TEXT, gecko = true)
 }
 
 /** The source names, date range and other recorder labels inherit HA's page direction, even for Latin names. */
