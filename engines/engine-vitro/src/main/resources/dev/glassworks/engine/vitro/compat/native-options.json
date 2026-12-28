@@ -1797,7 +1797,7 @@
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint", "--bubble-line-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-sub-slider-background-color": "@bubblePaint", "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "cursor": "@bubbleCursor"
     }},
@@ -1805,7 +1805,7 @@
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-sub-slider-background-color": "@bubblePaint", "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
       "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint", "--bubble-backdrop-background-color": "@bubblePaint",
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx",
@@ -1817,7 +1817,7 @@
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-sub-slider-background-color": "@bubblePaint", "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
       "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint",
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx"

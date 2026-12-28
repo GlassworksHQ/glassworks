@@ -184,7 +184,7 @@ internal class BubbleSubButtonView(
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
-        if (hidesWithCard) cardEntity?.let(::add)
+        if (hidesWithCard || button.inlineSlider) cardEntity?.let(::add)
         conditions.referencedEntities(this)
     }
 
@@ -273,7 +273,15 @@ internal class BubbleSubButtonView(
         if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
         if (slider != null) {
             val width = slider.number.textWidth
-            slider.render(s, cardColor, lightHost = card.opt("card_type") == "button" && cardEntity?.startsWith("light.") == true)
+            val host = cardEntity?.let { ctx.store[it] }
+            // changeStatus marks the ha-card on buttons and media players. A pop-up marks only
+            // headerContainer, which slider/create.js does not check. Standalone sub-buttons skip it.
+            val blocked = host?.state == "unavailable" && when (card.opt("card_type")) {
+                "button" -> card.opt("button_type") != "name"
+                "media-player" -> true
+                else -> false
+            }
+            slider.render(s, cardColor, lightHost = colors.lightSliderHost(card, host), hostUnavailable = blocked)
             if (width != slider.number.textWidth) requestLayout()
             val color = ctx.theme.primaryTextColor
             line.setTextColor(color)
@@ -396,7 +404,8 @@ internal class BubbleSubButtonView(
         val text = if (hasText) line.naturalWidth() / ctx.dp else 0f
         if (inlineSub) {
             val content = 24f + numberRoom + text + gap + iconSize
-            return if (button.fill) content else maxOf(96f, content)
+            // .bubble-sub-button-bottom-container sets --slider-container-min-width.
+            return if (button.fill) content else maxOf(if (inBottom) 36f else 96f, content)
         }
         return if (fullPicture) 0f else 2 * inset + if (vertical) maxOf(text, iconSize) else text + gap + iconSize + arrowRoom
     }

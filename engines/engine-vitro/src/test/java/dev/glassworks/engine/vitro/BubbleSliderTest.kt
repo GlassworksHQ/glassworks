@@ -144,6 +144,47 @@ class BubbleSliderTest {
     private fun inline(extra: String = "") = show(""", "sub_button":{"main":[{"entity":"input_number.target",
         "sub_button_type":"slider", "always_visible":true, "width":160, "min_value":10, "max_value":50, "step":5$extra}]}""", inline = true)
 
+    @Test fun percentageUnitsKeepTheFractionAndPrecisionOfSensorsAndNumbers() {
+        for (domain in listOf("sensor", "number", "input_number")) {
+            val id = "$domain.level"
+            val slider = BubbleSlider(JSONObject(), id, celsius = true)
+            fun text(attrs: Map<String, Any>) = slider.actual(EntityState(id, "63.5", attrs), true)!!.let { (n, unit) -> "$n $unit".trim() }
+            val percent = mapOf("unit_of_measurement" to "%")
+            assertEquals(domain, "63.5 %", text(percent))
+            assertEquals(domain, "63.50 %", text(percent + ("precision" to 2)))
+            assertEquals(domain, "64 %", text(percent + ("precision" to 0)))
+            assertEquals(domain, if (domain == "sensor") "64 %" else "63.5", text(emptyMap()))
+        }
+    }
+
+    @Test fun inlineSliderStopsWhenItsHostGoesUnavailableAndRecoversWithIt() {
+        val sub = inline()
+        val lamp = store["light.lamp"]!!
+        sub.send(MotionEvent.ACTION_DOWN, 45f)
+        sub.send(MotionEvent.ACTION_MOVE, 115f)
+        store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
+        pass(20)
+        sub.send(MotionEvent.ACTION_UP, 120f)
+        sub.slide(45f, 119f)
+        assertTrue(did.toString(), did.isEmpty())
+        assertFalse(sub.isEnabled)
+        store.putLocal(lamp)
+        pass(20)
+        sub.slide(45f, 119f)
+        assertEquals(listOf("""input_number.set_value {"value":40}"""), did)
+    }
+
+    @Test fun aClimateReplyCannotSendATemperatureAfterTheHostBecameUnavailable() {
+        store.putLocal(EntityState("climate.hall", "off", mapOf("temperature" to 20, "min_temp" to 10, "max_temp" to 30)))
+        val sub = show(""", "sub_button":[{"entity":"climate.hall","sub_button_type":"slider","always_visible":true,"width":160}]""", inline = true)
+        sub.slide(40f, 120f)
+        assertEquals(listOf("climate.turn_on {}"), did)
+        store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
+        pass(20)
+        answer("turn_on", ok = true)
+        assertEquals(listOf("climate.turn_on {}"), did)
+    }
+
     @Test fun inlineSliderKeepsTheActualValueUntilTheFingerMovesAndNeverMovesTheHost() {
         val sub = inline()
         assertEquals("13", sub.number.text)

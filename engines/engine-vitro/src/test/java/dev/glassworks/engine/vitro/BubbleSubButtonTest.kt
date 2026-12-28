@@ -298,6 +298,30 @@ class BubbleSubButtonTest {
         assertTrue(WebFallback.cardReason(slider) == null)
     }
 
+    @Test fun aBottomSliderHasASmallerMinimumThanOneInMain() {
+        put(store, "number.gain", "5", "Gain")
+        val sub = """{"entity":"number.gain","sub_button_type":"slider","always_visible":true,"fill_width":false}"""
+        val (main, bottom) = show("""{"main":[$sub],"bottom":[$sub]}""").subs()
+        assertEquals(96f, main.naturalWidth(), 0f)
+        assertEquals(36f, bottom.naturalWidth(), 0f)
+    }
+
+    @Test fun onlyCardsThatSetUnavailableOnTheCardItselfBlockAnAvailableSlider() {
+        put(store, "light.lamp", "unavailable", "Lamp")
+        val sub = """{"entity":"switch.fan","sub_button_type":"slider","always_visible":true}"""
+        fun enabled(type: String, more: String = ""): Boolean {
+            val options = if (type == "button") more else """"entity":"light.lamp",""" + more
+            val slot = if (type == "sub-buttons") "bottom" else "main"
+            val v = show("""{"$slot":[$sub]}""", type, options)
+            return ParityViews.all(v).filterIsInstance<BubbleSliderFrame>().single().isEnabled
+        }
+        assertFalse(enabled("button"))
+        assertFalse(enabled("media-player"))
+        assertTrue(enabled("button", """"button_type":"name","""))
+        assertTrue(enabled("sub-buttons"))
+        assertTrue(enabled("pop-up"))
+    }
+
     @Test fun inlineSliderTracksItsEntityEvenWhenItsValueIsOutsideTheConfiguredRange() {
         val sub = """{"entity":"number.gain","sub_button_type":"slider","always_visible":true,
             "show_button_info":true,"show_name":true,"max_value":40,"slider_value_position":"hidden"}"""

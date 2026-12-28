@@ -110,7 +110,12 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
             "light", "media_player", "cover", "fan" -> "%"
             else -> s.unit.orEmpty()
         }
-        val whole = unit == "%" && domain !in setOf("number", "input_number") || unit.isEmpty() && domain !in setOf("number", "input_number")
+        // formatValue rounds these four domains and the unitless fallback, even with a precision attribute.
+        val whole = when (domain) {
+            "light", "media_player", "cover", "fan" -> true
+            "number", "input_number" -> false
+            else -> unit.isEmpty()
+        }
         val decimals = if (whole || v == floor(v)) 0 else 1
         val given = if (whole || domain == "climate") null else s.number("precision")?.toInt()
         return BigDecimal(v.toString()).setScale(given ?: decimals, RoundingMode.HALF_UP) to unit.ifEmpty { if (whole) "%" else "" }

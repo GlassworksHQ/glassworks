@@ -83,6 +83,8 @@ internal class BubbleSliderFrame(
     private var content: View? = null
 
     init {
+        // The inline container stops touchstart before the pop-up can begin a slide-to-close.
+        if (inlineSub) SliderAccess.lockSheet(this)
         addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         if (steady) {
             addView(number.apply { alpha = 0.8f }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -108,7 +110,7 @@ internal class BubbleSliderFrame(
     internal var percentage = 0.0
         private set
 
-    fun render(s: EntityState?, behind: Int? = null, lightHost: Boolean = false) {
+    fun render(s: EntityState?, behind: Int? = null, lightHost: Boolean = false, hostUnavailable: Boolean = false) {
         val same = shown && s === state
         val wasOn = on
         state = s
@@ -119,13 +121,17 @@ internal class BubbleSliderFrame(
             // two classes (color and opacity). On a color slider `.is-color-slider .bubble-range-fill` is two classes
             // with `!important` and beats any 1-class rule.
             val isLight = s?.domain == "light" && !raw.optBoolean("use_accent_color", false)
-            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || isLight) ?: base.first
-            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = isLight || lightHost) ?: base.second
+            val lightClass = if (inlineSub) lightHost else isLight
+            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || lightClass) ?: base.first
+            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = lightClass || (on && isLight)) ?: base.second
             color to opacity
         }
         track.tint(fillLook)
-        isEnabled = s != null && s.state != "unavailable"
-        if (!isEnabled) cancel()
+        isEnabled = !hostUnavailable && s != null && s.state != "unavailable"
+        if (!isEnabled) {
+            wake = null
+            cancel()
+        }
         // A key's edit goes on over a new value, but doesn't turn on what has just been turned off.
         if (track.editing) if (!isEnabled || wasOn && !on) track.stopEditing() else return
         // A slide leaves it where the finger did until Home Assistant answers (`_sliderSyncedState`).

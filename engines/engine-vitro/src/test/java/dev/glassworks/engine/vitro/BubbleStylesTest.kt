@@ -180,6 +180,38 @@ class BubbleStylesTest {
         assertTrue("by the entity's state", look(".bubble-name { color: var(--bubble-button-background-color) }").unreadable)
     }
 
+    private fun inlineFill(type: String, host: String, entity: String, extra: String = "", css: String = ""): Int {
+        val sub = """{"entity":"$entity","sub_button_type":"slider","always_visible":true}"""
+        val json = card(css, """"entity":"$host","sub_button":[$sub],$extra""", type)
+        return build(json).first<BubbleSliderFrame>().track.paintedColor
+    }
+
+    @Test fun inlineLightClassBelongsToTheButtonOrPopUpHeader() {
+        store.putLocal(EntityState("number.level", "0", emptyMap()))
+        val plain = inlineFill("button", "switch.fan", "number.level")
+        val lit = inlineFill("button", "light.lamp", "number.level")
+        assertEquals(Color.argb(179, 225, 225, 210), lit)
+        assertEquals(lit, inlineFill("pop-up", "light.lamp", "number.level"))
+        assertEquals(plain, inlineFill("button", "light.lamp", "number.level", """"use_accent_color":true,"""))
+        assertEquals(plain, inlineFill("button", "light.lamp", "number.level", """"button_type":"name","""))
+        store.putLocal(EntityState("light.lamp", "level 1", emptyMap()))
+        assertEquals(plain, inlineFill("button", "light.lamp", "number.level"))
+        store.putLocal(EntityState("light.lamp", "on", mapOf("unit_of_measurement" to "°C")))
+        assertEquals(plain, inlineFill("button", "light.lamp", "number.level"))
+    }
+
+    @Test fun inlineFillAndOpacityCompeteWithTheHostLightClassAndTheSlidersOwnOnColor() {
+        store.putLocal(EntityState("number.level", "0", emptyMap()))
+        store.putLocal(EntityState("light.other", "off", emptyMap()))
+        val css = ".bubble-range-fill { background: #f00; opacity: 0.4 }"
+        fun painted(host: String, id: String) = inlineFill("button", host, id, css = css)
+        assertEquals(Color.argb(179, 225, 225, 210), painted("light.lamp", "number.level"))
+        assertEquals(Color.argb(102, 255, 0, 0), painted("switch.fan", "light.other"))
+        assertEquals(255, Color.alpha(painted("switch.fan", "light.lamp")))
+        store.putLocal(EntityState("number.level", "50", emptyMap()))
+        assertEquals(102, Color.alpha(painted("switch.fan", "number.level")))
+    }
+
     @Test fun standaloneContainerVariablesWinOverTheSharedOnes() {
         val css = ":host { --bubble-sub-buttons-main-background-color: #00f; --bubble-main-background-color: #f00; --bubble-sub-buttons-border-radius: 7px; --bubble-border-radius: 20px }"
         val json = card(css, type = "sub-buttons")

@@ -260,6 +260,11 @@ internal class BubbleColors private constructor(
         return SubLook(if (menu) paint("bubble-select-arrow-background-color") ?: plainBackground() else on, tone(on))
     }
 
+    /** getIconColor returns before setting .is-light for a degree unit or a digit in the state. */
+    fun lightSliderHost(card: JSONObject, host: EntityState?): Boolean =
+        host?.domain == "light" && !card.optBoolean("use_accent_color") && !isPlain(host) &&
+            card.opt("button_type") != "name" && (card.opt("card_type") == "button" || card.opt("card_type") == "pop-up")
+
     /** components/slider/changes.js compares the two surfaces before painting the inline fill. */
     fun subSliderFill(s: EntityState?, raw: JSONObject, behind: Int?, lightHost: Boolean): Pair<Int, Float> {
         val light = s?.domain == "light" && !raw.optBoolean("use_accent_color")
