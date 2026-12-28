@@ -441,7 +441,10 @@ class HistoryWorkTest {
             main.idleFor(Duration.ofMillis(32))
             assertTrue("dialog has entered", trace.opened)
             send(true, ids.first(), listOf(minute - 5, minute - 3))
-            drain()
+            // Let the posted response get past the traversal barrier while the animation is still running.
+            repeat(3) { main.idleFor(Duration.ofMillis(16)) }
+            val history = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+            assertTrue("history processed", ReflectionHelpers.getField<HistoryResult?>(history, "stateHistory") != null)
             inspect(sheet, trace)
         } finally {
             AnimatorScale.reader = previous
@@ -453,7 +456,8 @@ class HistoryWorkTest {
         assertTrue(!trace.shown)
         assertTrue("history arrived during enter", hosts(sheet).isEmpty())
         send(false, ids.first(), listOf(minute - 1))
-        drain()
+        repeat(2) { main.idleFor(Duration.ofMillis(16)) }
+        assertTrue(!trace.shown)
         assertTrue(hosts(sheet).isEmpty())
         repeat(30) { main.idleFor(Duration.ofMillis(16)) }
         drain()
