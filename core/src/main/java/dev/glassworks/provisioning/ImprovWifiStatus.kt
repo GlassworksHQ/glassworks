@@ -29,6 +29,9 @@ class ImprovWifiStatus(
         override fun run() { onChange?.invoke(); main.postDelayed(this, 1000) }
     }
 
+    /** The dashboard can still use mobile data while setup waits for a local network. */
+    val dashboardOnline: Boolean get() = base.snapshot().online
+
     override fun snapshot(): WifiSetupStatus.Snapshot {
         // Mobile data can carry a dashboard, but cannot finish a Wi-Fi join.
         val s = if (waitingForLocalNetwork()) WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED) else base.snapshot()
