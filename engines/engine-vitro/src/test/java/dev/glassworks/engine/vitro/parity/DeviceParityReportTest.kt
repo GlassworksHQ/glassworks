@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import dev.glassworks.engine.vitro.device.IslandMiss
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1240,7 +1241,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * Verifies that a batch with an expected `canvas` (especially viewport profiles: `phone`, `narrow`, `compact`, `wide`)
          * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
-         * matched `canvas`, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
+         * matched the requested screen at Gecko's CSS scale, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
          */
         internal fun viewportSizeError(
             batch: JSONObject,
@@ -1264,10 +1265,20 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val problems = ArrayList<String>()
             val wd = web.optJSONObject("dump")
             if (wd != null && wd.has("innerWidth") && wd.has("innerHeight")) {
+                // EngineSettings and wm density use whole dpi. Gecko then rounds to whole app units per
+                // device px: at 420 dpi a CSS px is 60/23 device px, not 2.625 (#5035).
+                val dpi = (d.toFloat() * 160).roundToInt()
+                val expectedDpr = 60.0 / GeckoTextCut.appUnitsPerDevPx(dpi / 160f)
+                val dpr = wd.optDouble("dpr", d)
+                if (dpr.toFloat() != expectedDpr.toFloat()) {
+                    problems += "web dpr was $dpr (expected $expectedDpr at $dpi dpi)"
+                }
+                val cssW = wantW / expectedDpr
+                val cssH = wantH / expectedDpr
                 val iw = wd.optDouble("innerWidth", 0.0)
                 val ih = wd.optDouble("innerHeight", 0.0)
-                if (abs(iw - wantCssW) > tol || abs(ih - wantCssH) > tol) {
-                    problems += "web page was ${iw.roundToInt()}x${ih.roundToInt()} CSS px (expected ${wantCssW.roundToInt()}x${wantCssH.roundToInt()})"
+                if (abs(iw - cssW) > tol || abs(ih - cssH) > tol) {
+                    problems += "web page was ${iw.roundToInt()}x${ih.roundToInt()} CSS px (expected ${cssW.roundToInt()}x${cssH.roundToInt()})"
                 }
             }
             // Capture height on default 1080x5400 card runs can follow a shorter local AVD skin (emulator.mjs displayWarning);
