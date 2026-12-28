@@ -55,8 +55,8 @@
       "body": "Conecte-o a este computador via micro-USB, com o Glassworks em execução."
     },
     "drivers": {
-      "win": "Primeiro, tente localizar o Mirror. Clique em Conectar e procure Android. Se não aparecer ou não abrir, use o Zadig para instalar o driver WinUSB para o ID USB 18d1:d00d uma única vez. Depois, desconecte e reconecte o Mirror.",
-      "linux": "Primeiro, tente localizar o Mirror. Clique em Conectar e procure Android. Se não aparecer ou não abrir, adicione uma única vez uma regra udev para o ID USB 18d1:d00d. Depois, desconecte e reconecte o Mirror."
+      "win": "Se Android não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB no ID USB 18d1:d00d uma vez, depois desconecte o Mirror e conecte de novo.",
+      "linux": "Se Android não aparecer ou não abrir, adicione uma regra udev uma vez para o ID USB 18d1:d00d, depois desconecte o Mirror e conecte de novo."
     },
     "words": {
       "firstStart.note": "A tela permanece escura até que esteja pronta. Isso é normal.",
@@ -81,16 +81,16 @@
       "adb.firstStart": "A primeira inicialização leva alguns minutos, e a tela fica escura até o Mirror estar pronto. Clique em Conectar agora. O Kiln aguarda a inicialização e continua automaticamente.",
       "done.noTouch": "Como o Mirror não tem tela sensível ao toque, oculte o outro iniciador novamente ou conecte um mouse USB para escolher Glassworks e depois Sempre.",
       "done.noHomeFix": "Instale via USB uma versão do Glassworks feita para Android 6.",
-      "error.noFill": "Se a gravação falhou em um bloco de imagem esparsa, tente gravar em modo de compatibilidade abaixo — a transferência de cerca de 200 MB a mais contorna um problema de bootloaders antigos.",
+      "error.noFill": "Se a gravação parou no meio, tente o modo de compatibilidade abaixo — ele envia cerca de 200 MB a mais para contornar bootloaders mais antigos.",
       "keep.steps": "Conecte o cabo micro-USB do Mirror nesse computador com o Glassworks rodando.",
       "community.ifVendor": "Se o Mirror ainda usa o software da lululemon, você não poderá restaurar esse software original depois.",
       "app.pick.release": "O Kiln instala a versão mais recente do Glassworks via USB e a define como única tela inicial do Mirror.",
       "app.pick.local": "Escolha a versão legada do Glassworks for Android. O Kiln definirá o Glassworks como única tela inicial do Mirror.",
-      "app.connectHelp": "Conecte o Mirror nesse computador, clique em Conectar e escolha-o na lista. Em seguida, escolha **Permitir** no Mirror usando um mouse USB.",
+      "app.connectHelp": "Conecte o Mirror a este computador, clique em Conectar e escolha-o na lista. Depois escolha **Permitir** no Mirror usando um mouse USB.",
       "app.toImage": "O Mirror ainda usa o software da lululemon?",
       "fastboot.notLetIn": "O Mirror não permitiu a conexão deste navegador — talvez ainda use o software da lululemon ou o Glassworks instalado por outro navegador. Siga as etapas acima para colocar o Mirror no modo fastboot.",
       "inPlace.stage.lede": "O Kiln mantém o sistema da lululemon e altera apenas as partes necessárias para o Glassworks. Antes de qualquer alteração no sistema, você salva um ponto de restauração para poder voltar ao estado anterior.",
-      "inPlace.receive.lede": "O Mirror está reiniciando no assistente de configuração. O Android otimiza os apps durante essa inicialização. Por isso, a rede Wi-Fi leva de 5 a 7 minutos para aparecer e a tela pode continuar escura. Deixe o Mirror conectado e sem a tampa traseira.",
+      "inPlace.receive.lede": "O Mirror está reiniciando em um pequeno assistente de configuração. O Android prepara seus apps nessa primeira inicialização, então o Wi-Fi dele leva 5–7 minutos para aparecer e a tela pode ficar escura. Deixe-o conectado com a tampa traseira ainda solta.",
       "inPlace.receive.waiting": "Aguardando o Mirror iniciar seu assistente de configuração",
       "inPlace.receive.lan": "Copiando pela sua rede local",
       "inPlace.receive.ble": "Copiando via Bluetooth. Isso leva cerca de cinco minutos, então mantenha este computador perto do Mirror.",
@@ -119,7 +119,7 @@
       },
       "unknown": {
         "word": "Não confirmado",
-        "line": "O Kiln não conseguiu confirmar isso: verifique o status em Configurações → Dispositivo no Mirror."
+        "line": "O Kiln não conseguiu checar isso sozinho — veja em Configurações → Dispositivo no Mirror."
       }
     },
     "appRows": {

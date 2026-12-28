@@ -45,7 +45,7 @@ describe('the switch', () => {
 
   it('without it, the page opens on the choice, for everyone (the locked page: device-locked.test.tsx)', async () => {
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     expect(screen.queryByText(/doesn.t install from Kiln yet/)).toBeNull();
     expect(screen.queryByText('Test only')).toBeNull();
   });
@@ -53,7 +53,7 @@ describe('the switch', () => {
   it('with it, the choice starts on the recommended way (on the stock software), and the full image over fastboot is one click away', async () => {
     history.replaceState(null, '', '/lululemon-mirror?apk=local');
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     expect(screen.queryByText('Test only')).toBeNull(); // stable (frame.json): open to everyone, not a test page
     expect(embers()).toEqual(['Continue']);
     fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' }));
@@ -131,7 +131,7 @@ describe('the test install', () => {
     const s = await appDemo(mirrorEntry, 'undo-pending', true);
     expect(s.state).toMatchObject({ screen: 'checks', report: { pendingHome: MIRROR_KIOSK } });
     render(<AppFlow session={s} />);
-    expect(screen.getByText('Give the home screen back')).toBeTruthy();
+    expect(screen.getByText('Restore home screen')).toBeTruthy();
   });
 
   it('Connect asks for the device inside the click, before anything is awaited', () => {
@@ -176,7 +176,7 @@ describe('the test install', () => {
     await s.undo();
     m.run = async () => { throw new Error('USB transfer failed'); };
     await s.again();
-    expect(s.state).toMatchObject({ screen: 'pick', flow: undefined, result: undefined, connectError: expect.stringMatching(/went away: USB transfer failed/) });
+    expect(s.state).toMatchObject({ screen: 'pick', flow: undefined, result: undefined, connectError: expect.stringMatching(/disconnected \(USB transfer failed\)/) });
   });
 
   it('reading the Mirror again twice reads it once, and never lands on a running install', async () => {
@@ -273,7 +273,7 @@ describe('every demo screen', () => {
 
   it('Done is the standard flow\'s; with a device admin\'s home app Android won\'t hide, it says to install over fastboot', async () => {
     await showApp('done');
-    await screen.findByText('The Mirror is on Wi-Fi at 192.0.2.50. Home Assistant finds it by itself.');
+    await screen.findByText('The Mirror is on Wi-Fi at 192.0.2.50 and ready to go. Home Assistant will spot it on its own.');
     expect(screen.queryByText(/device administrator/)).toBeNull();
     cleanup();
     await showApp('done-unconfirmed');

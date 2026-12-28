@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Remote control: someone signed in to this Manage page with Home Assistant sees the panel's screen and touches it from
  * the browser.
  *
- * It takes a yes at the panel. The panel's Security page turns it on: there, or from here with the code the panel shows
+ * It takes allowing once in Security: on the panel, or from here as a live-verified Home Assistant administrator
  * ([allowed]). Then a person starts it, one browser at a time, and the panel says so across its top for as long as it
  * lasts, with a Stop for whoever stands there ([PanelScreen.controlled]). It ends by itself: when the browser goes away
  * ([QUIET_MS]), when nobody has touched anything for a while ([IDLE_MS]), when Security turns it off, or with the

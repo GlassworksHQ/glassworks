@@ -369,8 +369,6 @@
   "manage.shards.abi": "Nie zawiera kodu natywnego dla tego panelu.",
   "manage.shards.available": "Dostępna jest wersja {version}.",
   "manage.shards.busy": "Trwa już przesyłanie lub pobieranie innego shardu. Spróbuj ponownie, gdy się skończy.",
-  "manage.shards.codeLabel": "Instalacja {name}",
-  "manage.shards.codeUpdate": "Aktualizacja {name}",
   "manage.shards.cut": "Przesyłanie nie zostało ukończone. Spróbuj ponownie.",
   "manage.shards.expired": "Ekran instalacji wygasł. Pobierz pakiet ponownie.",
   "manage.shards.failed": "Nie udało się zainstalować shardu. Spróbuj ponownie.",

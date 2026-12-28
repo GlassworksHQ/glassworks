@@ -9,6 +9,7 @@ import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
 import { Recovery } from '../recovery/Recovery';
 import type { RecoveryData, RecoveryPose } from '../recovery/player';
+import type { DeviceStageSpec } from '../wizard/truth';
 import { COMPACT_STAGE, poseFromModel, type StageBounds } from './deviceMorph';
 import m from './DeviceMorphStage.module.css';
 import { GlassworksMark } from './Mark';
@@ -200,12 +201,16 @@ function panelAspect(design?: FrameDesign): 'wide' | 'square' | 'portrait' {
   return 'wide';
 }
 
-export function PanelStage({ frameId, awake = false, subtitle, lamp, aside = 'none', asideLabel }: {
+export function PanelStage({ frameId, awake = false, screen, subtitle, caption, lamp, aside = 'none', asideLabel }: {
   frameId: string;
   /** True on Done / Choice: shows the dashboard render; lamp color stays controlled by `lamp`. */
   awake?: boolean;
+  /** Explicit screen state (`awake` dashboard, `welcome` setup screen, or `dark` unlit screen). */
+  screen?: 'awake' | 'welcome' | 'dark';
   /** Optional status line on the panel's welcome screen (e.g. "Connected to Home Net"). */
   subtitle?: string;
+  /** Optional short cue below the lit line when the real panel is showing its welcome screen. */
+  caption?: string;
   lamp?: LampSpec;
   /** Optional floating backup/original plate beside the panel (e.g. image choice). */
   aside?: 'kept' | 'missing' | 'none';
@@ -216,9 +221,13 @@ export function PanelStage({ frameId, awake = false, subtitle, lamp, aside = 'no
   const renderSrc = RENDERS[frameId] ?? Object.values(RENDERS)[0];
   const aspect = panelAspect(design);
   const frameCls = `${s.panelFrame} ${aspect === 'square' ? s.square : aspect === 'portrait' ? s.portrait : ''}`;
+  const mode = screen ?? (awake ? 'awake' : 'welcome');
 
   return (
-    <UplightStageFrame lamp={lamp ?? { height: 1, cool: awake }}>
+    <UplightStageFrame
+      lamp={lamp ?? { height: 1, cool: mode === 'awake' }}
+      below={caption ? <p className={s.panelCaption}>{caption}</p> : undefined}
+    >
       <div className={s.panelArea} aria-hidden="true">
         {aside !== 'none' && (
           <div className={`${s.aside} ${aside === 'missing' ? s.miss : ''}`}>
@@ -236,15 +245,17 @@ export function PanelStage({ frameId, awake = false, subtitle, lamp, aside = 'no
           </div>
         )}
         <div className={frameCls}>
-          <div className={s.panelScreen}>
-            <div className={s.panelWelcome} style={{ opacity: awake ? 0 : 1 }}>
-              <div className={`uplight-lamp cool ${s.panelInnerLamp}`} />
-              <span className={s.panelMark}><GlassworksMark width={58} /></span>
-              <b>{t('stage.welcome')}</b>
-              {subtitle && <span>{subtitle}</span>}
-            </div>
-            {renderSrc && (
-              <img className={s.panelRender} src={renderSrc} alt="" style={{ opacity: awake ? 1 : 0 }} />
+          <div className={s.panelScreen} data-screen={mode}>
+            {mode !== 'dark' && (
+              <div className={s.panelWelcome} style={{ opacity: mode === 'welcome' ? 1 : 0 }}>
+                <div className={`uplight-lamp cool ${s.panelInnerLamp}`} />
+                <span className={s.panelMark}><GlassworksMark width={58} /></span>
+                <b>{t('stage.welcome')}</b>
+                {subtitle && <span>{subtitle}</span>}
+              </div>
+            )}
+            {mode !== 'dark' && renderSrc && (
+              <img className={s.panelRender} src={renderSrc} alt="" style={{ opacity: mode === 'awake' ? 1 : 0 }} />
             )}
           </div>
         </div>
@@ -333,4 +344,43 @@ export function DevicePreviewStage({ frameId, dim = false, off = false, label }:
       </div>
     </UplightStageFrame>
   );
+}
+
+/** Shared renderer mapping a `DeviceStageSpec` from `wizard/truth.ts` onto the Uplight stage components. */
+export function DeviceStage({ spec, frameId, recovery }: {
+  spec: DeviceStageSpec;
+  frameId: string;
+  recovery?: RecoveryData;
+}) {
+  const t = useKilnT();
+  if (spec.kind === 'recovery') {
+    if (!recovery) return <DevicePreviewStage frameId={frameId} dim={spec.off} off={spec.off} />;
+    return (
+      <RecoveryStage
+        data={recovery}
+        lamp={spec.off ? { off: true } : { height: spec.wait ? 0.55 : 0.72 }}
+        dim={spec.off}
+        pose={spec.wait ? 'waiting' : spec.off ? 'stopped' : 'play'}
+      />
+    );
+  }
+  if (spec.kind === 'panel') {
+    const asideLabel = spec.asideLabel === 'not-kept' ? t('stage.notKept') : t('stage.yourOriginal');
+    const lamp: LampSpec = spec.lamp === 'off' ? { off: true } : { height: spec.lamp === 'cool' ? 1 : 0.72, cool: spec.lamp === 'cool' };
+    return <PanelStage frameId={frameId} screen={spec.screen} lamp={lamp} aside={spec.aside} asideLabel={asideLabel} />;
+  }
+  if (spec.kind === 'stack') {
+    const origLabel = t('stage.yourOriginal');
+    return (
+      <StackStage
+        lamp={spec.off ? { off: true } : { height: spec.undoReturn === 'done' ? 0.85 : 0.72 }}
+        ember={spec.ember}
+        coolTop={spec.coolTop}
+        originalInStack={spec.undoReturn ? { at: spec.undoReturn === 'done' ? 'bottom' : 'mid', label: origLabel } : undefined}
+        aside={spec.aside}
+        asideLabel={origLabel}
+      />
+    );
+  }
+  return <DevicePreviewStage frameId={frameId} dim={spec.dim} off={spec.off} />;
 }

@@ -74,7 +74,7 @@ object WifiSettings {
         }.keyed(SETUP)
     }
 
-    /** The saved networks the panel isn't on, each with Forget, which asks first; the Manage page also asks for the panel's code. */
+    /** The saved networks the panel isn't on, each with Forget, which asks first (and asks offline code sessions for a panel code). */
     private fun saved(change: WifiChange): SettingsItem? {
         val names = runCatching { change.saved() }.getOrDefault(emptyList()).ifEmpty { return null }
         val current = change.current()?.name ?: return null

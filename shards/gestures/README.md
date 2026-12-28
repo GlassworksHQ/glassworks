@@ -1,4 +1,34 @@
-# Gestures
+<p align="center">
+  <a href="https://www.glassworks.dev/shards/gestures">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-shard-gestures-on-dark.svg">
+      <img alt="Gestures, a Glassworks shard" src="https://www.glassworks.dev/brand/banner-shard-gestures-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Gestures</h1>
+
+<p align="center">
+  <b>Touch gestures that tell Home Assistant, change the view, or start Assist</b>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/shards">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-shard-on-dark.svg">
+      <img alt="Glassworks Shard" src="https://www.glassworks.dev/brand/badge-shard-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="../../LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-license-mit-on-dark.svg">
+      <img alt="License: MIT" src="https://www.glassworks.dev/brand/badge-license-mit-on-light.svg" height="30">
+    </picture>
+  </a>
+</p>
+
+---
 
 Gestures is a shard for Glassworks panels with a touchscreen. A deliberate gesture tells Home Assistant, and can also
 change the dashboard's view, start Assist or keep the screen on. It needs a Glassworks version with shard SDK

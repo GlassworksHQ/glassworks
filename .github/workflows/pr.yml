@@ -1191,6 +1191,8 @@ jobs:
         run: ./gradlew -p shards/gestures -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test Now Playing against the published SDK
         run: ./gradlew -p shards/nowplaying -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
+      - name: Build and test the MCP Server shard against the published SDK
+        run: ./gradlew -p shards/mcp -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/mcp-shard.key" assemble testDebugUnitTest checkShard
 
       # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
       # checked (checkShard) as its author would.
@@ -1589,7 +1591,16 @@ jobs:
       - name: Release scripts and the publish steps' beta path (#605)
         run: python3 -m unittest discover -s tools/release/test -v
       - name: The official shard catalog against the repo (#2483)
-        run: python3 tools/release/check_shard_catalog.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/release/check_shard_catalog.py
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- shards/catalog.json)
+            if [ -n "$changed" ]; then
+              python3 tools/release/check_shard_catalog.py --release
+            fi
+          fi
       # The marketplace's checks, and the SDK reference against the KDoc it's made from (#941).
       - name: Shard tools, and the SDK reference is current
         run: python3 -m unittest discover -s tools/shards/test -v && python3 tools/shards/sdk_reference.py --check

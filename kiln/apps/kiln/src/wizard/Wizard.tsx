@@ -12,7 +12,7 @@ import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
-import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, undoTruth, type TruthFrame } from './truth';
+import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
@@ -82,6 +82,7 @@ function wizardStage(
   unsupported: boolean,
   connectShowsRecovery: boolean,
   t: T,
+  touch?: boolean,
 ) {
   if (unsupported) {
     return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />;
@@ -143,7 +144,8 @@ function wizardStage(
           : s.setup.on?.ssid)
       : undefined;
     const subtitle = wifiSsid ? t('stage.connectedTo', { ssid: wifiSsid }) : undefined;
-    return <PanelStage frameId={frame.id} awake={false} subtitle={subtitle} lamp={{ height: 1 }} />;
+    const caption = showsPanelWelcome(s, touch) ? t('stage.lookUp') : undefined;
+    return <PanelStage frameId={frame.id} awake={false} subtitle={subtitle} caption={caption} lamp={{ height: 1 }} />;
   }
   if (s.screen === 'done') {
     if (s.flow === 'undo') {
@@ -206,7 +208,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const the = frame.the ?? `the ${frame.short}`;
   const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
   const unsupported = chip?.kind === 'bad';
-  const stage = wizardStage(s, frame, unsupported, connectShowsRecovery, t);
+  const stage = wizardStage(s, frame, unsupported, connectShowsRecovery, t, session.standard.touch);
   const isConnectHowto = !unsupported && !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
   const foundHandoff = !unsupported && !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
   const rawSteps = wizardNav(s, session);

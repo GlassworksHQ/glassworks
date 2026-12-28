@@ -149,7 +149,7 @@ describe('the picker', () => {
     store.dispatch({ type: 'fail', failure: { title: 'It disconnected', body: 'Nothing was written.', wrote: false, tips: [], raw: 'x', at: 2 } });
     store.dispatch({ type: 'go', screen: 'connect' });
     render(<Picker />);
-    expect(screen.getByRole('status').textContent).toMatch(/Your last attempt stopped: It disconnected\. Download log/);
+    expect(screen.getByRole('status').textContent).toMatch(/Your last try stopped: It disconnected\. Download log/);
   });
 });
 
@@ -166,7 +166,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(radioNames('Aqara')).toEqual(['Aqara S1 Plus']);
     expect(radioNames('Shelly')).toEqual([
       'X1i, Shelly Wall Display X1i',
-      'X2i, Shelly Wall Display X2i, Alpha',
+      'X2i, Shelly Wall Display X2i',
       'XL, Shelly Wall Display XL',
     ]);
     expect(radioNames('SONOFF')).toEqual([
@@ -188,7 +188,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
 
     // Visible row pills match short frame-data labels (X1i/X2i/XL, Mirror/Mirror 1.1, Any tablet or phone)
     expect(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' }).textContent).toBe('X1i');
-    expect(screen.getByRole('radio', { name: 'X2i, Shelly Wall Display X2i, Alpha' }).textContent).toBe('X2iAlpha');
+    expect(screen.getByRole('radio', { name: 'X2i, Shelly Wall Display X2i' }).textContent).toBe('X2i');
     expect(screen.getByRole('radio', { name: 'XL, Shelly Wall Display XL' }).textContent).toBe('XL');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }).textContent).toBe('Mirror');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Alpha' }).textContent).toBe('Mirror 1.1Alpha');
@@ -214,7 +214,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     const soonRadios = within(soonGroup).getAllByRole('radio');
     expect(soonRadios).toHaveLength(1);
     expect(soonRadios[0]).toHaveProperty('disabled', true);
-    expect(soonRadios[0]!.getAttribute('aria-label')).toContain('not installable from Kiln yet');
+    expect(soonRadios[0]!.getAttribute('aria-label')).toContain("can't install from Kiln yet");
   });
 
   it('keeps Android APK behind a quiet link on desktop for non-Android panels, opens on demand, closes on Escape, and shows inline for Android/tablets and without WebUSB', () => {
@@ -222,7 +222,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     try {
       render(<Picker />);
       // Closed by default for S1 Plus: no heavy card or release selector mounted yet.
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
       const trigger = screen.getByRole('button', { name: 'Download APK' });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
@@ -230,40 +230,40 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       // Opening mounts selector, download/check button, and detection link without a second ember button.
       fireEvent.click(trigger);
       expect(trigger.getAttribute('aria-expanded')).toBe('true');
-      expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+      expect(screen.getByRole('combobox', { name: 'Choose Android build' })).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
 
       // Escape closes the popover and returns focus to the trigger.
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
       expect(document.activeElement).toBe(trigger);
 
       // Moving focus outside the link and popover (e.g. Shift+Tab) closes the popover (#4).
       fireEvent.click(trigger);
       expect(trigger.getAttribute('aria-expanded')).toBe('true');
-      const undoLink = screen.getByRole('link', { name: 'Undo an install' });
+      const undoLink = screen.getByRole('link', { name: 'Undo install' });
       act(() => { undoLink.focus(); });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
 
       // Choosing a build in the popover preserves the build and moves focus to the inline control on shrink, and preserves on Pixel Tablet (#2).
       fireEvent.click(trigger);
-      const popSelect = screen.getByRole('combobox', { name: 'Android APK build' }) as HTMLSelectElement;
+      const popSelect = screen.getByRole('combobox', { name: 'Choose Android build' }) as HTMLSelectElement;
       popSelect.focus();
       fireEvent.change(popSelect, { target: { value: '3' } });
       expect(popSelect.value).toBe('3');
       media.setCompact(true);
-      const inlineSelect = screen.getByRole('combobox', { name: 'Android APK build' }) as HTMLSelectElement;
+      const inlineSelect = screen.getByRole('combobox', { name: 'Choose Android build' }) as HTMLSelectElement;
       expect(inlineSelect.value).toBe('3');
       expect(document.activeElement).toBe(inlineSelect);
 
       // Switching back to desktop and picking Pixel Tablet keeps the chosen build too.
       media.setCompact(false);
-      fireEvent.change(screen.getByRole('combobox', { name: 'Android APK build' }), { target: { value: '2' } });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Choose Android build' }), { target: { value: '2' } });
       fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
-      const tabletSelect = screen.getByRole('combobox', { name: 'Android APK build' }) as HTMLSelectElement;
+      const tabletSelect = screen.getByRole('combobox', { name: 'Choose Android build' }) as HTMLSelectElement;
       expect(tabletSelect.value).toBe('2');
       expect(screen.queryByRole('button', { name: 'Download APK', expanded: false })).toBeNull();
 
@@ -277,7 +277,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       fireEvent.pointerDown(s1Radio);
       act(() => { s1Radio.focus(); });
       fireEvent.click(s1Radio);
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Download APK' }).getAttribute('aria-expanded')).toBe('false');
       expect(document.activeElement).toBe(s1Radio);
 
@@ -288,7 +288,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       const noUsbTrigger = screen.getByRole('button', { name: 'Download APK' });
       expect(noUsbTrigger.getAttribute('aria-expanded')).toBe('false');
       fireEvent.click(noUsbTrigger);
-      expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+      expect(screen.getByRole('combobox', { name: 'Choose Android build' })).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
     } finally {
@@ -315,7 +315,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
 
       failNext = false;
       media.setCompact(true);
-      const inlineSelect = screen.getByRole('combobox', { name: 'Android APK build' });
+      const inlineSelect = screen.getByRole('combobox', { name: 'Choose Android build' });
       expect(document.activeElement).toBe(inlineSelect);
 
       // Finish inline loading -> enable inline action button -> focus it -> widen back while popover replacement is still loading.
@@ -326,7 +326,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       expect(document.activeElement).toBe(inlineRetry);
 
       media.setCompact(false);
-      const popSelect = screen.getByRole('combobox', { name: 'Android APK build' });
+      const popSelect = screen.getByRole('combobox', { name: 'Choose Android build' });
       expect(document.activeElement).toBe(popSelect);
 
       // Moving focus away before the replacement finishes loading must not steal focus back later.
@@ -510,7 +510,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(pickerSection.className).not.toContain('needOpen');
     expect(screen.getByRole('searchbox', { name: 'Search devices' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Choose Android build' })).toBeTruthy();
   });
 
   it('says what the picked frame needs, from its data, its way back, and its install time', () => {
@@ -518,7 +518,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     const needs = within(document.querySelector<HTMLElement>('[aria-labelledby="needs"]')!);
     expect(needs.getByText('Chrome or Edge on this computer')).toBeTruthy();
     expect(needs.getByText('A USB-C data cable, plugged straight into this computer')).toBeTruthy();
-    expect(needs.getByText(/Kiln backs up the panel before writing anything, and Undo restores its original software\./)).toBeTruthy();
+    expect(needs.getByText(/Kiln saves a backup of your panel before writing anything, and Undo restores its original software\./)).toBeTruthy();
     expect(screen.getByText('Usually about 10 minutes')).toBeTruthy();
     expect(INSTALLERS['aqara-s1-plus']!.picker!.needs.join(' ')).not.toMatch(/minute/);
     expect(INSTALLERS['aqara-s1-plus']!.words?.time?.total).toBe('about 10 minutes');
@@ -527,10 +527,10 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
   it('offers a returning person set-up for the picked frame, and Undo only where the frame has undo routes', () => {
     render(<Picker />);
     expect(screen.getByRole('link', { name: 'Finish setting up' }).getAttribute('href')).toBe('/aqara-s1-plus/set-up');
-    expect(screen.getByRole('link', { name: 'Undo an install' }).getAttribute('href')).toBe('/aqara-s1-plus/undo');
+    expect(screen.getByRole('link', { name: 'Undo install' }).getAttribute('href')).toBe('/aqara-s1-plus/undo');
     fireEvent.click(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }));
     expect(screen.getByRole('link', { name: 'Finish setting up' }).getAttribute('href')).toBe('/lululemon-mirror/set-up');
-    expect(screen.getByRole('link', { name: 'Undo an install' }).getAttribute('href')).toBe('/lululemon-mirror/undo');
+    expect(screen.getByRole('link', { name: 'Undo install' }).getAttribute('href')).toBe('/lululemon-mirror/undo');
     expect(within(document.querySelector<HTMLElement>('[aria-labelledby="needs"]')!).getByText('A micro-USB data cable')).toBeTruthy();
   });
 

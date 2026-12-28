@@ -1,0 +1,9 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+     License, v. 2.0. If a copy of the MPL was not distributed with this
+     file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<!--@card--><section class="card list"><div class="lh hd"><h2>{{title}}</h2></div>{{rows_html}}</section>
+<!--@pending--><div class="row static"><div><b>{{name}}</b><span>{{detail}}</span></div><div class="act">{{approve_html}}{{deny_html}}</div></div>
+<!--@approve--><form method="post" action="/security/clients/approve"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{id}}"><button class="pill sm primary" type="submit">{{label}}</button></form>
+<!--@note--><span>{{text}}</span>
+<!--@deny--><form method="post" action="/security/clients/deny"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{id}}"><button class="pill sm" type="submit">{{label}}</button></form>
+<!--@client--><div class="row static"><div><b>{{name}}</b><span>{{detail}}</span></div><form method="post" action="/security/clients/revoke"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{id}}"><button class="pill sm" type="submit">{{label}}</button></form></div>

@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
-from check_shard_catalog import ABIS, ID, MAX_ZIP, REQUIRES, SEMVER, SHA256, USES, fingerprint, official_keys, semver  # noqa: E402
+from check_shard_catalog import ABIS, ID, MAX_TOTAL, MAX_ZIP, REQUIRES, SEMVER, SHA256, USES, fingerprint, official_keys, semver  # noqa: E402
 
 FOLDER = 'marketplace/shards'
 CATEGORIES = {'screensaver', 'doorbell', 'notifications', 'audio', 'camera', 'controls', 'information', 'other'}
@@ -209,6 +209,8 @@ def run(root, base=None, checker=None, everything=False, fetch=download):
                 problems[name] = '. '.join([*filter(None, [problems.get(name)]), f'{other}.json has that name already'])
     for gone in set(before) - now:
         problems[gone] = 'this takes it off the list. A maintainer has to agree: panels that have it stop getting updates'
+    if len(catalog) + len(now) > MAX_TOTAL:
+        problems['_catalog'] = f'combined official + community shards ({len(catalog) + len(now)}) exceeds panel limit ({MAX_TOTAL})'
     return problems, reports
 
 

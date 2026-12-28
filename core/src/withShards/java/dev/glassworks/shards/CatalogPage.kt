@@ -14,6 +14,7 @@ import dev.glassworks.pane.keyed
 import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.shard.format.ShardManifest
 import dev.glassworks.shard.format.ShardPanel
+import java.io.InputStream
 
 private val T = Catalog("shards")
 
@@ -34,6 +35,8 @@ class CatalogPage(
     /** What this panel offers a shard: its SDK and Android versions and its ABI. */
     private val panel: ShardPanel,
     private val restart: () -> Unit = {},
+    /** Card artwork for each official shard: bundled first, else cached from the hosted catalog. */
+    private val artwork: (String) -> InputStream? = ShardCatalogRows::bundledArtwork,
     /** Whether this panel has a piece of hardware a shard may need ([OfficialCatalog.REQUIRES]). */
     private val has: (String) -> Boolean,
 ) {
@@ -42,6 +45,7 @@ class CatalogPage(
         "intercom" -> T("shards.add.description.intercom")
         "gestures" -> T("shards.add.description.gestures")
         "nowplaying" -> T("shards.add.description.nowplaying")
+        "mcp" -> T("shards.add.description.mcp")
         else -> e.description
     }
 
@@ -70,6 +74,7 @@ class CatalogPage(
                 SettingsItem.Info(title = { T("shards.add.uses") }, detail = { ShardsPage.uses(e.uses) }),
                 state(e),
                 working = { installer.working == e.id },
+                artworkProvider = { artwork(e.id) },
             )
         }
         val intro = SettingsItem.Note {
@@ -140,13 +145,24 @@ class CatalogPage(
          * Why this [panel] can't run [e], in its words, or null when it can: the checks a package gets on install
          * ([dev.glassworks.shard.format.ShardPackage.installableOn]), then the hardware it needs ([has]).
          */
-        fun cantRun(e: OfficialCatalog.Entry, panel: ShardPanel, has: (String) -> Boolean): String? = when {
-            e.apiVersion > panel.apiVersion -> T("shards.add.newerApp")
-            e.minSdk > panel.sdkInt -> T("shards.add.newerAndroid")
-            e.abis.isNotEmpty() && panel.abi !in e.abis -> T("shards.add.abi")
-            "microphone" in e.requires && !has("microphone") -> T("shards.add.needsMicrophone")
-            "speaker" in e.requires && !has("speaker") -> T("shards.add.needsSpeaker")
-            "camera" in e.requires && !has("camera") -> T("shards.add.needsCamera")
+        fun cantRun(e: OfficialCatalog.Entry, panel: ShardPanel, has: (String) -> Boolean): String? =
+            cantRun(e.apiVersion, e.minSdk, e.abis, e.requires, panel, has)
+
+        /** Why this [panel] can't run a shard with these requirements, in its words, or null when it can. */
+        fun cantRun(
+            apiVersion: Int,
+            minSdk: Int,
+            abis: List<String>,
+            requires: List<String>,
+            panel: ShardPanel,
+            has: (String) -> Boolean,
+        ): String? = when {
+            apiVersion > panel.apiVersion -> T("shards.add.newerApp")
+            minSdk > panel.sdkInt -> T("shards.add.newerAndroid")
+            abis.isNotEmpty() && panel.abi !in abis -> T("shards.add.abi")
+            "microphone" in requires && !has("microphone") -> T("shards.add.needsMicrophone")
+            "speaker" in requires && !has("speaker") -> T("shards.add.needsSpeaker")
+            "camera" in requires && !has("camera") -> T("shards.add.needsCamera")
             else -> null
         }
     }

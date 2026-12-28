@@ -155,6 +155,12 @@ class SetupLamp(context: Context) {
     /** The panel woke. */
     fun retry() = light.retry()
 
+    /** Pre-links the light spread's GPU programs, one a frame, once setup is still. */
+    fun warmSpread() = light.warmSpread()
+
+    /** Stops any in-flight early linking; a later [warmSpread] picks up at the remaining steps. */
+    fun cancelWarm() = light.cancelWarm()
+
     /** Setup is off the screen: no picture is kept, and the next one starts in the brand's colors. */
     fun rest() {
         next?.let(light::removeCallbacks)
