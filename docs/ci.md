@@ -198,6 +198,20 @@ job is red and says the pictures weren't drawn. **Re-run failed jobs** runs the 
 the draw by itself. For a red that isn't the change's own, add the `device-draw-anyway` label, say so in the pull
 request, and re-run the failed jobs. Smaller draws, the nightly and manual runs start at once.
 
+**The 1x draw.** All of this is at 1.5 device pixels per CSS pixel. To see every case as a panel with large pixels
+shows it, start `vitro-parity-density.yml` by hand:
+
+```
+gh workflow run vitro-parity-density.yml --ref main -f density=1
+```
+
+It draws the whole corpus on both sides, in as many shards as the nightly, and its `report` job lists every difference. It
+files no issues, reads and stores none of the stored pictures and saves no cache entry. While a nightly, a manual run of
+`pr.yml` or a draw of 10 shards or more is running it doesn't start: its first job is red and names that run
+(`tools/ci/draw-turn.sh`). It can't hold back one that starts after it. Below 1.25x the weight and width of text have
+wider limits (`ParityGates.weightTolerance`), and the few cards with a zoom above the run's density are left out.
+`DEVICE_DENSITY=1` does the same for a draw on your own emulator.
+
 A shard fails on a card it couldn't compare and on a difference its known
 list (`device-known.json`) doesn't hold. It runs on `main`, `exp/vitro` and nightly with the rest of `pr.yml`, always on
 the whole corpus. Nothing else starts an emulator outside this workflow
