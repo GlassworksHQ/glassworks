@@ -100,7 +100,8 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
     private fun GeckoPinHarness.looks(): List<String> {
         val setup = setupOrNull()
         val out = rootChildren().filterNot { it is SetupOverlay && !it.isShowing }.map { "layer ${it.javaClass.simpleName} ${it.elevation}" }.toMutableList()
-        out += loadingTexts().map { "loading $it" }
+        // Not loadingTexts(), which lets a second pass first.
+        if (loading.isShowing) out += views(loading).filterIsInstance<TextView>().filter { it.isShown }.map { "loading ${it.text}" }
         if (setup == null || !setup.isShowing) return out
         val root = setup.parent as View
         assertEquals("it fills the panel", Rect(0, 0, root.width, root.height), Rect(setup.left, setup.top, setup.right, setup.bottom))
@@ -209,7 +210,7 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
         // Home Assistant's answer comes after the screen: a name, and the colors of their theme.
         setupOrNull()!!.greet("Ada Example", SetupLight.of("#ff7a1a", "#ffb01a"))
         advance(300)
-        assertTrue("it greets: ${why()}", looks().any { "Ada" in it })
+        looks().let { seen -> assertTrue("it greets: $seen", seen.any { "Ada" in it }) }
         look()
         advance(10_000)
         look()

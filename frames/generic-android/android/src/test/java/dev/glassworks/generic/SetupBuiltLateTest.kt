@@ -50,6 +50,7 @@ class SetupBuiltLateTest : SetupBuiltLatePins("w480dp-h480dp-mdpi", "w800dp-h128
             assertEquals("built for the panel it started on", Input.NONE, h.setupOrNull()!!.input)
             assertTrue("and kept on, as nothing on it can wake it", "stay on (setup without touch)" in h.logs("Glassworks.Screen"))
             h.controller.recreate()
+            h.signedIn(false)
             h.advance(3_000)
             assertEquals("a new activity looks again", Input.TOUCH, h.setupOrNull()!!.input)
         }
