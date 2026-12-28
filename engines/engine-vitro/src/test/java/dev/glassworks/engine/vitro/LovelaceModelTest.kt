@@ -506,6 +506,46 @@ class LovelaceModelTest {
     }
 
     @Test
+    fun aPictureElementsPictureCameraAndActionEntitiesAreReferenced() {
+        val v = view(
+            """{"cards": [{"type": "picture-elements", "image": "/local/a.png", "elements": [
+                 {"type": "image", "image_entity": "image.door"},
+                 {"type": "image", "camera_image": "camera.porch", "entity": "light.porch"},
+                 {"type": "icon", "icon": "mdi:lamp", "entity": "light.desk", "tap_action": {"action": "more-info", "entity": "sensor.desk_power"}},
+                 {"type": "conditional", "conditions": [{"entity": "sun.sun", "state": "below_horizon"}], "elements": [
+                   {"type": "image", "image_entity": "image.night", "hold_action": {"action": "more-info", "entity": "sensor.lux"}}]}
+               ]}]}""",
+        )
+        assertEquals(
+            setOf("image.door", "camera.porch", "light.porch", "light.desk", "sensor.desk_power", "sun.sun", "image.night", "sensor.lux"),
+            CardRouter.referencedEntities(v),
+        )
+    }
+
+    @Test
+    fun everyActionsOwnEntityIsReferencedWhereverTheCardHoldsIt() {
+        fun refs(card: String) = CardRouter.referencedEntities(view("""{"cards": [$card]}"""))
+        for (key in listOf("tap_action", "hold_action", "double_tap_action", "icon_tap_action", "icon_hold_action", "icon_double_tap_action")) {
+            assertEquals(key, setOf("light.a", "sensor.b"), refs("""{"type": "tile", "entity": "light.a", "$key": {"action": "more-info", "entity": "sensor.b"}}"""))
+        }
+        assertEquals("an area's picture", setOf("sensor.b"), refs("""{"type": "area", "area": "hall", "image_tap_action": {"action": "more-info", "entity": "sensor.b"}}"""))
+        assertEquals("a heading's badge", setOf("light.a", "sensor.b"),
+            refs("""{"type": "heading", "badges": [{"type": "entity", "entity": "light.a", "tap_action": {"action": "more-info", "entity": "sensor.b"}}]}"""))
+        assertEquals("a cell of multiple-entity-row", setOf("light.a", "light.c", "sensor.b"),
+            refs("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a",
+                "entities": [{"entity": "light.c", "tap_action": {"action": "more-info", "entity": "sensor.b"}}]}]}"""))
+        assertEquals("a card in a card is walked once, by its own type", setOf("light.a", "sensor.b"),
+            refs("""{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a", "icon_tap_action": {"action": "more-info", "entity": "sensor.b"}}]}"""))
+        // What an action does to an entity needs no state of it here.
+        assertEquals("a target", setOf("light.a"), refs("""{"type": "tile", "entity": "light.a", "tap_action": {"action": "perform-action",
+            "perform_action": "light.turn_on", "target": {"entity_id": "light.z"}, "data": {"entity": "light.y"}}}"""))
+    }
+
+    @Test
+    fun aHorizonCardsSunIsReferenced() =
+        assertEquals(setOf("sun.sun"), CardRouter.referencedEntities(view("""{"cards": [{"type": "custom:horizon-card"}]}""")))
+
+    @Test
     fun referencedEntitiesReachCustomCardsInsideStacks() {
         val v = view(
             """{"cards": [{"type": "horizontal-stack", "cards": [
