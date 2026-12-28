@@ -120,7 +120,7 @@ internal object VitroImageCache {
      * picture's own size is known (from [loaded] or a load before) it's the long side it's read at, which many boxes share. An SVG's
      * is the size it's drawn at; one no larger than usual is kept with the small pictures.
      */
-    fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
+    fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null, fullColor: Boolean = false): String {
         if (box == null && loaded == null) return ""
         val ratio: Float?
         val shape: Shape?
@@ -158,7 +158,9 @@ internal object VitroImageCache {
         val usual = long / ImageBody.sampleOf(long, VitroCardContext.MAX_IMAGE_DIM)
         // One there was no memory for at its size came in at the usual one.
         val side = loaded?.let { max(it.width, it.height) } ?: box.longSide(w, h)
-        return if (side <= usual) "" else "$BOX$side"
+        // Full-color card pictures above [ImageBody.FEW_PX] live in [large] alongside sharp boxes so [BigPictures] and [SharpPictures] own them.
+        val extraColor = fullColor && w.toLong() * h > ImageBody.FEW_PX
+        return if (side <= usual && !extraColor) "" else "$BOX${max(side, usual)}"
     }
 
     /** Whether [url]'s own size is known, and with it the size any box needs. */

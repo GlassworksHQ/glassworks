@@ -22,12 +22,17 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** HA's more-info-media_player (frontend 20261125.1). Browse opens HA's own dialog, Join [GroupSpeakersDialog]. */
@@ -426,9 +431,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 /** The cover's box stays the same height when the art grows on play. A missing picture always uses the smaller size. */
 internal class MediaCover(
     private val ctx: VitroCardContext,
-    private val load: (String, ImageView, (Bitmap?) -> Unit) -> Unit = { url, view, done ->
-        ctx.loadImage(url, view, fullColor = true, done = done)
-    },
+    private val load: ((String, ImageView, (Bitmap?) -> Unit) -> Unit)? = null,
 ) : FrameLayout(ctx.context) {
     private val small = resources.displayHeightPx / ctx.dp <= 750f
     val boxHeight = ctx.px(if (small) 120f else 320f)
@@ -444,8 +447,16 @@ internal class MediaCover(
         addView(image, MATCH_PARENT, MATCH_PARENT)
         addView(note, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
     }
+    private val sized = SizedPicture(ctx, tile) {
+        val side = max(tile.width, tile.height).takeIf { it > 0 } ?: return@SizedPicture null
+        PictureBox(side, side, fills = true, most = max(resources.displayWidthPx, resources.displayHeightPx), maxPixels = BigPictures.MAX_CARD_PIXELS)
+    }
     private var url: String? = null
     private var generation = 0L
+
+    /** Currently shown cover bitmap (tests). */
+    internal var shownBitmapForTests: Bitmap? = null
+        private set
 
     init {
         addView(tile, LayoutParams(resting, resting, Gravity.CENTER))
@@ -478,15 +489,24 @@ internal class MediaCover(
         clear()
         url = next
         val request = generation
-        if (next != null) load(next, image) { bitmap ->
+        val onBitmap: (Bitmap?) -> Unit = { bitmap ->
             // Like an unchanged img src, a failed URL stays bound until the picture changes.
-            if (generation == request && bitmap != null) image.setImageDrawable(RoundedCoverDrawable(bitmap, ctx.dp) { corners })
+            if (generation == request && bitmap != null && !bitmap.isRecycled) {
+                shownBitmapForTests = bitmap
+                image.setImageDrawable(RoundedCoverDrawable(bitmap, ctx.dp) { corners })
+            }
+        }
+        if (next != null) {
+            val custom = load
+            if (custom != null) custom(next, image, onBitmap) else sized.load(next, done = onBitmap)
         }
     }
 
     fun clear() {
         generation++
         url = null
+        shownBitmapForTests = null
+        sized.clear()
         image.setImageDrawable(null)
     }
 }

@@ -1290,7 +1290,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 /** A picture covering its bounds (`object-fit: cover`, centered), cut to the corners [of] gives as it draws. */
 internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap, private val dp: Float, private val of: () -> CssCorners) : android.graphics.drawable.Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        shader = android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        if (!bitmap.isRecycled) {
+            shader = android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        }
     }
     private val matrix = android.graphics.Matrix()
     private val rect = RectF()
@@ -1299,16 +1301,19 @@ internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap,
     private val cut = android.graphics.Path()
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
+        rect.set(bounds)
+        if (bitmap.isRecycled) return
+        val shader = paint.shader ?: return
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         val scale = maxOf(w / bitmap.width, h / bitmap.height)
         matrix.setScale(scale, scale)
         matrix.postTranslate(bounds.left + (w - bitmap.width * scale) / 2f, bounds.top + (h - bitmap.height * scale) / 2f)
-        paint.shader.setLocalMatrix(matrix)
-        rect.set(bounds)
+        shader.setLocalMatrix(matrix)
     }
 
     override fun draw(canvas: Canvas) {
+        if (bitmap.isRecycled || paint.shader == null) return
         val corners = of()
         val radius = corners.even?.times(dp)
         when {
@@ -1318,8 +1323,8 @@ internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap,
         }
     }
 
-    override fun getIntrinsicWidth() = bitmap.width
-    override fun getIntrinsicHeight() = bitmap.height
+    override fun getIntrinsicWidth() = if (bitmap.isRecycled) -1 else bitmap.width
+    override fun getIntrinsicHeight() = if (bitmap.isRecycled) -1 else bitmap.height
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Drawable API") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT

@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -25,13 +26,19 @@ import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SharpPictures
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -83,6 +90,11 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private var manager: EntityState? = null
     private var bitmap: Bitmap? = null
     private var artUrl: String? = null
+    // Full-card artwork attaches to this card (art starts GONE until the first bitmap arrives, which would stall awaitShown).
+    private val sizedArt = if (c.artwork == "default") null else SizedPicture(ctx, this) {
+        if (width <= 0 || height <= 0) null
+        else PictureBox(width, height, fills = c.artwork != "full-cover-fit", most = max(resources.displayWidthPx, resources.displayHeightPx), maxPixels = BigPictures.MAX_CARD_PIXELS)
+    }
     private var input: MmpLayout.Input? = null
     private var result: MmpLayout.Result? = null
     private var ticking = false
@@ -457,12 +469,22 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     private val sourceMenu = HaDropdownPopup()
 
+    private fun clearArt(dropUrl: Boolean) {
+        if (dropUrl) artUrl = null
+        bitmap = null
+        art.bitmap = null
+        thumb.bitmap = null
+        sizedArt?.let { SharpPictures.shows(it, null); if (dropUrl) it.clear() }
+    }
+
     private fun loadArt(url: String?) {
-        if (url == null || url == artUrl) return
+        if (url == null) { if (artUrl != null || bitmap != null) clearArt(dropUrl = true); return }
+        if (url == artUrl) return
         artUrl = url
-        // main.ts:366-376: the old art stays until the new one has loaded.
-        // Only the untinted background exposes the full gradient behind the text. Keep thumbnails compact.
-        ctx.loadImage(url, this, fullColor = c.artwork.isEmpty()) { bmp -> artArrived(url, bmp) }
+        // main.ts:366-376: old art stays until loaded; non-default covers use SizedPicture, default stays compact.
+        val sized = sizedArt
+        if (sized != null) sized.load(url) { bmp -> artArrived(url, bmp) }
+        else ctx.loadImage(url, this, fullColor = false) { bmp -> artArrived(url, bmp) }
     }
 
     /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */
@@ -473,9 +495,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
      * previous track's art (main.ts:366-376 sets the new URL either way; the page's background then shows nothing).
      */
     internal fun onArtLoaded(url: String, bmp: Bitmap?) {
-        if (artUrl != url) return
-        if (bmp == null && bitmap == null) return
-        bitmap = bmp
+        if (artUrl != url || bmp?.isRecycled == true || (bmp == null && bitmap == null)) return
+        if (bmp == null) clearArt(dropUrl = false) else bitmap = bmp
         render(last)
     }
 
