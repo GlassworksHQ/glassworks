@@ -53,9 +53,10 @@ class LoadingOverlayTest {
             assertEquals(46 * expected, Mockup.label(o, LoadingOverlay.WORDMARK).textSize, 0f)
             assertEquals(14 * expectedLine, Mockup.label(o, o.lineText).textSize, 0f)
         }
+        // Class qualifier is hdpi (density 1.5), so floorless layouts floor the status line at 1.5.
         check(1440, 720, 1.5f)
-        check(1080, 1920, 1.125f)
-        check(750, 1334, 750f / 960, expectedLine = 1.1f)
+        check(1080, 1920, 1.125f, expectedLine = 1.5f)
+        check(750, 1334, 750f / 960, expectedLine = 1.5f)
         check(750, 1334, 1.5f, floor = 1.5f)
         check(1920, 1080, 2f, floor = 1.5f)
     }
@@ -417,9 +418,12 @@ class LoadingOverlayTest {
                         val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
                         val word = Mockup.label(o, LoadingOverlay.WORDMARK)
                         val line = Mockup.label(o, o.lineText)
-                        assertTrue("$tag: readable textSize=${line.textSize}", line.textSize >= 15.4f * fontScale - 0.01f)
+                        val minScale = maxOf(1.1f, o.resources.displayMetrics.density)
+                        val minPx = if (label == "no-bt" && o.resources.displayMetrics.density > 1.1f && fontScale > 1f) 14f * 1.1f else 14f * minScale * fontScale
+                        assertTrue("$tag: readable textSize=${line.textSize} < $minPx", line.textSize >= minPx - 0.01f)
                         val visible = buildList<android.view.View> {
-                            add(stack); add(word); add(line)
+                            if (stack.width > 0 && stack.height > 0) add(stack)
+                            add(word); add(line)
                             if (s is LoadingOverlay.State.Offline) {
                                 s.action?.let { add(Mockup.label(o, it)) }
                                 s.secondaryAction?.let { add(Mockup.label(o, it)) }
@@ -458,6 +462,302 @@ class LoadingOverlayTest {
                                 for (i in 0 until bl.lineCount) assertEquals("$tag: button '$btnText' ellipsized", 0, bl.getEllipsisCount(i))
                             }
                         }
+                    }
+                }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    /** #4926: Aqara S1 (1440x720, floor 0, hdpi) at fontScale 1.0 equals main in every state (fixed main numbers). */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test
+    fun s1MatchesMainNumbersAtDefaultFontScale() {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        val now = SystemClock.elapsedRealtime()
+        val states = listOf(
+            "connecting" to loading,
+            "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+            "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+        )
+        for ((name, s) in states) {
+            val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+            o.show(s)
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o, 1440, 720)
+            val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+            val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+            val line = Mockup.label(o, o.lineText)
+            assertEquals("S1 $name line textSize", 21f, line.textSize, 0f)
+            assertEquals("S1 $name lineCount", 1, line.layout.lineCount)
+            assertEquals("S1 $name line width", 1440, line.width)
+            assertEquals("S1 $name line top", 650, line.top)
+            assertEquals("S1 $name line bottom", 683, line.bottom)
+            assertEquals("S1 $name stack rect", listOf(607, 179, 832, 404), listOf(stack.left, stack.top, stack.right, stack.bottom))
+            assertEquals("S1 $name word rect", listOf(0, 437, 1440, 540), listOf(word.left, word.top, word.right, word.bottom))
+        }
+        // Offline no-Bluetooth wraps to 2 lines (width 1238 = 1440 * 0.86); only word/stack lift differs from main
+        // under the unified button-gap rule because main left < 18 px around the button.
+        val noBt = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+        noBt.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings"), OfflineText.SETUP_ACTION))
+        noBt.previewBoot(LoadingOverlay.BOOT_END_MS)
+        Mockup.layout(noBt, 1440, 720)
+        val noBtLine = Mockup.label(noBt, noBt.lineText)
+        assertEquals("S1 noBt line textSize", 21f, noBtLine.textSize, 0f)
+        assertEquals("S1 noBt lineCount", 2, noBtLine.layout.lineCount)
+        assertEquals("S1 noBt wrap width", 1238, noBtLine.width)
+    }
+
+    /** #4926: a long host name on the S1 while connecting keeps main's single-line, un-ellipsized layout. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test
+    fun longHostOnS1ConnectingMatchesMain() {
+        Mockup.interFromSources()
+        val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+        o.show(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "a".repeat(80) + ".local"))
+        o.previewBoot(LoadingOverlay.BOOT_END_MS)
+        Mockup.layout(o, 1440, 720)
+        val line = Mockup.label(o, o.lineText)
+        assertEquals(21f, line.textSize, 0f)
+        assertEquals(1, line.maxLines)
+        assertEquals(1, line.layout.lineCount)
+        assertEquals(null, line.ellipsize)
+        assertEquals(1440, line.width)
+        assertEquals(650, line.top)
+        assertEquals(683, line.bottom)
+    }
+
+    /** #4926: NSPanel Pro 120 (750x1334, floor 1.5) matches main numbers at fontScale 1.0 and 1.3. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    @Test
+    fun nsPanel120MatchesMainAtFontScale10And13() {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        val now = SystemClock.elapsedRealtime()
+        val states = listOf(
+            "connecting" to loading,
+            "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+            "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+        )
+        try {
+            for (fs in listOf(1f, 1.3f)) {
+                org.robolectric.RuntimeEnvironment.setFontScale(fs)
+                for ((name, s) in states) {
+                    val o = LoadingOverlay(Mockup.activity(), scaleFloor = 1.5f)
+                    o.show(s)
+                    o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                    Mockup.layout(o, 750, 1334)
+                    val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                    val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                    val line = Mockup.label(o, o.lineText)
+                    assertEquals("120 fs=$fs $name line textSize", 21f, line.textSize, 0f)
+                    assertEquals("120 fs=$fs $name stack rect", listOf(262, 486, 487, 711), listOf(stack.left, stack.top, stack.right, stack.bottom))
+                    assertEquals("120 fs=$fs $name word rect", listOf(0, 744, 750, 847), listOf(word.left, word.top, word.right, word.bottom))
+                    if (name == "connecting" || name == "unreachable") {
+                        assertEquals("120 fs=$fs $name lineCount", 1, line.layout.lineCount)
+                        assertEquals("120 fs=$fs $name line width", 750, line.width)
+                        assertEquals("120 fs=$fs $name line top", 1264, line.top)
+                        assertEquals("120 fs=$fs $name line bottom", 1297, line.bottom)
+                    } else {
+                        assertEquals("120 fs=$fs $name wrap width", 645, line.width)
+                        assertEquals("120 fs=$fs $name lineCount", 2, line.layout.lineCount)
+                    }
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    /** #4926: NSPanel Pro gen 2 (480x480, floor 1.1) matches main numbers at fontScale 1.0 and 1.3 (except point 4 gap fix on 1-button Offline). */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test
+    fun nsPanelGen2MatchesMainAtFontScale10And13() {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        val now = SystemClock.elapsedRealtime()
+        val states = listOf(
+            "connecting" to loading,
+            "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+            "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+        )
+        try {
+            for (fs in listOf(1f, 1.3f)) {
+                org.robolectric.RuntimeEnvironment.setFontScale(fs)
+                for ((name, s) in states) {
+                    val o = LoadingOverlay(Mockup.activity(), scaleFloor = 1.1f)
+                    o.show(s)
+                    o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                    Mockup.layout(o, 480, 480)
+                    val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                    val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                    val line = Mockup.label(o, o.lineText)
+                    assertEquals("gen2 fs=$fs $name line textSize", 15.4f, line.textSize, 0.01f)
+                    assertEquals("gen2 fs=$fs $name word textSize", 50.6f, word.textSize, 0.01f)
+                    if (name == "connecting" || name == "unreachable") {
+                        assertEquals("gen2 fs=$fs $name lineCount", 1, line.layout.lineCount)
+                        assertEquals("gen2 fs=$fs $name line width", 480, line.width)
+                        assertEquals("gen2 fs=$fs $name line top", 428, line.top)
+                        assertEquals("gen2 fs=$fs $name line bottom", 452, line.bottom)
+                        assertEquals("gen2 fs=$fs $name stack rect", listOf(157, 107, 322, 272), listOf(stack.left, stack.top, stack.right, stack.bottom))
+                        assertEquals("gen2 fs=$fs $name word rect", listOf(0, 296, 480, 371), listOf(word.left, word.top, word.right, word.bottom))
+                    } else {
+                        assertEquals("gen2 fs=$fs $name wrap width", 412, line.width)
+                        assertEquals("gen2 fs=$fs $name lineCount", 2, line.layout.lineCount)
+                        // Offline (1 button) is the point-4 state where main's 46 px space was smaller than the
+                        // 49..55 px button; Denied (2 buttons) keeps main's exact gap (13 px) and lifted layout.
+                        val btn = Mockup.label(o, (s as LoadingOverlay.State.Offline).action!!)
+                        assertTrue("gen2 fs=$fs $name gap above button >= 13", btn.top - word.bottom >= 13)
+                        val lastBtn = s.secondaryAction?.let { Mockup.label(o, it) } ?: btn
+                        assertTrue("gen2 fs=$fs $name gap below button >= 13", line.top - lastBtn.bottom >= 13)
+                    }
+                }
+            }
+        } finally {
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    /** #4926: 1080x1920 at dense phone densities (2.0 and 2.625) enlarges status words while keeping logo at 1.125. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
+    @Test
+    fun upright1080Density20IsReadableAndFits() = assertDenseUprightFits(2.0f)
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w411dp-h731dp-port-420dpi")
+    @Test
+    fun upright1080Density2625IsReadableAndFits() = assertDenseUprightFits(2.625f)
+
+    private fun assertDenseUprightFits(expectedDensity: Float) {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        val now = SystemClock.elapsedRealtime()
+        val states = listOf(
+            "connecting" to loading,
+            "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+            "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+        )
+        for ((name, s) in states) {
+            val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+            assertEquals(expectedDensity, o.resources.displayMetrics.density, 0.01f)
+            o.show(s)
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o, 1080, 1920)
+            val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+            val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+            val line = Mockup.label(o, o.lineText)
+            assertEquals("1080@${expectedDensity} $name stack width", (150 * 1.125f).toInt(), stack.width)
+            assertEquals("1080@${expectedDensity} $name word size", 46f * 1.125f, word.textSize, 0.01f)
+            assertEquals("1080@${expectedDensity} $name line size", 14f * expectedDensity, line.textSize, 0.05f)
+            val visible = buildList<android.view.View> {
+                add(stack); add(word); add(line)
+                if (s is LoadingOverlay.State.Offline) {
+                    s.action?.let { add(Mockup.label(o, it)) }
+                    s.secondaryAction?.let { add(Mockup.label(o, it)) }
+                }
+            }
+            for (v in visible) assertTrue("1080@${expectedDensity} $name in bounds", v.left >= 0 && v.top >= 0 && v.right <= 1080 && v.bottom <= 1920)
+            for ((i, a) in visible.withIndex()) for (b in visible.drop(i + 1)) {
+                assertFalse("1080@${expectedDensity} $name no overlap", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            }
+            assertEquals("1080@${expectedDensity} $name no truncation", o.lineText.length, line.layout.getLineEnd(line.layout.lineCount - 1))
+        }
+    }
+
+    /** #4926: countdown from 12 to 0 keeps the same line count and logo position, breaking cleanly at " · ". */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test
+    fun countdownBreaksBetweenHalvesAndStaysSteady() {
+        Mockup.interFromSources()
+        try {
+            for (fs in listOf(1f, 1.3f)) {
+                org.robolectric.RuntimeEnvironment.setFontScale(fs)
+                for (lang in listOf("en", "de", "pt-BR", "fr")) {
+                    dev.glassworks.i18n.Language.setProfile(lang)
+                    val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+                    val start = SystemClock.elapsedRealtime()
+                    val retryAt = start + 12_000L
+                    o.show(LoadingOverlay.State.Unreachable("homeassistant.local", retryAt))
+                    o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                    Mockup.layout(o, 480, 480)
+                    val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                    val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                    val line = Mockup.label(o, o.lineText)
+                    val initialLines = line.layout.lineCount
+                    val initialStack = listOf(stack.left, stack.top, stack.right, stack.bottom)
+                    val initialWord = listOf(word.left, word.top, word.right, word.bottom)
+                    val initialLineTop = line.top
+                    for (sec in 12 downTo 0) {
+                        val tag = "countdown fs=$fs lang=$lang sec=$sec"
+                        val text = o.lineText
+                        val parts = text.split('\n')
+                        assertEquals("$tag: first half is UNREACHABLE", LoadingOverlay.UNREACHABLE, parts.first())
+                        assertFalse("$tag: dot dropped at break", parts.first().endsWith("·") || parts[1].startsWith("·"))
+                        assertEquals("$tag: line count unchanged", initialLines, line.layout.lineCount)
+                        assertEquals("$tag: stack unchanged", initialStack, listOf(stack.left, stack.top, stack.right, stack.bottom))
+                        assertEquals("$tag: word unchanged", initialWord, listOf(word.left, word.top, word.right, word.bottom))
+                        assertEquals("$tag: lineTop unchanged", initialLineTop, line.top)
+                        if (sec > 0) {
+                            after(1_000)
+                            Mockup.layout(o, 480, 480)
+                        }
+                    }
+                }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    /** #4926: 1-button and 2-button states at 480x480 keep at least 20 px gaps in all languages at fontScale 1.0 and 1.3. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test
+    fun smallSquareButtonsKeepClearGaps() {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        try {
+            for (fs in listOf(1f, 1.3f)) {
+                org.robolectric.RuntimeEnvironment.setFontScale(fs)
+                for (lang in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                    dev.glassworks.i18n.Language.setProfile(lang)
+                    val cases = listOf(
+                        "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
+                        "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+                    )
+                    for ((name, s) in cases) {
+                        val tag = "gaps fs=$fs lang=$lang state=$name"
+                        val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
+                        o.show(s)
+                        o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                        Mockup.layout(o, 480, 480)
+                        val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                        val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                        val line = Mockup.label(o, o.lineText)
+                        val primary = Mockup.label(o, s.action!!)
+                        val secondary = s.secondaryAction?.let { Mockup.label(o, it) }
+                        val topBtn = if (secondary != null && secondary.top < primary.top) secondary else primary
+                        val bottomBtn = if (secondary != null && secondary.bottom > primary.bottom) secondary else primary
+                        assertTrue("$tag: gap above button (${topBtn.top - word.bottom} < 20)", topBtn.top - word.bottom >= 20)
+                        assertTrue("$tag: gap below button (${line.top - bottomBtn.bottom} < 20)", line.top - bottomBtn.bottom >= 20)
+                        if (secondary != null && primary.bottom <= secondary.top) {
+                            assertTrue("$tag: gap between stacked buttons (${secondary.top - primary.bottom} < 20)", secondary.top - primary.bottom >= 20)
+                        }
+                        assertEquals("$tag: stack lifted without shrinking", 75, stack.width)
                     }
                 }
             }

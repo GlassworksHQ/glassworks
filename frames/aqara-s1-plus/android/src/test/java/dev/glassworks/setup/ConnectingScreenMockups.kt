@@ -5,18 +5,20 @@
 package dev.glassworks.setup
 
 import android.app.Application
-import android.os.Looper
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.SystemClock
+import android.view.ViewGroup
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.i18n.Language
 import dev.glassworks.ui.Mockup
+import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -50,15 +52,19 @@ class ConnectingScreenMockups {
 
     private fun renderAll(prefix: String, w: Int, h: Int, floor: Float = 0f) {
         for ((name, state) in states()) {
-            val o = Mockup.show(LoadingOverlay(Mockup.activity(), scaleFloor = floor))
+            val a = Mockup.activity()
+            val o = LoadingOverlay(a, scaleFloor = floor)
+            a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
             o.show(state)
             o.previewBoot(LoadingOverlay.BOOT_END_MS)
             o.previewPhase(0.3f)
             Mockup.layout(o, w, h)
-            Mockup.label(o, o.lineText).requestLayout()
-            // A real traversal first: a single-line TextView centres its text in its pre-draw pass.
-            shadowOf(Looper.getMainLooper()).idle()
-            Mockup.save("$prefix-$name", o, w, h)
+            // Single-line un-ellipsized TextViews centre their horizontal scroll in onPreDraw at the final size.
+            Mockup.label(o, o.lineText).onPreDraw()
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            o.draw(Canvas(b))
+            val out = File(Mockup.dir!!).apply { mkdirs() }
+            File(out, "$prefix-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
@@ -89,6 +95,10 @@ class ConnectingScreenMockups {
             RuntimeEnvironment.setFontScale(1f)
         }
     }
+
+    @Test
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    fun nspanelGen2() = renderAll("nspanel-gen2", 480, 480, floor = 1.1f)
 
     @Test
     fun wide1440() = renderAll("wide-1440", 1440, 720)

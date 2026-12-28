@@ -98,10 +98,16 @@ class LoadingOverlay(
         setTextColor(Glass.MU)
         includeFontPadding = false
         gravity = Gravity.CENTER
-        breakStrategy = Layout.BREAK_STRATEGY_BALANCED
         setSingleLine()
         if (scaleFloor > 0f) ellipsize = TextUtils.TruncateAt.END
     }
+    private val defaultBreak = line.breakStrategy
+    private var appliedLines = 1
+    private var appliedEllipsize: TextUtils.TruncateAt? = if (scaleFloor > 0f) TextUtils.TruncateAt.END else null
+    private var appliedBreak = defaultBreak
+    private var countdownDigits = 2
+    private var measuredW = 0
+    private var measuredH = 0
     private val action = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onAction?.invoke() } }
     private val secondaryAction = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onSecondaryAction?.invoke() } }
 
@@ -112,8 +118,7 @@ class LoadingOverlay(
     private val tick = object : Runnable {
         override fun run() {
             val s = state as? State.Unreachable ?: return
-            line.text = lineOf(s)
-            requestLayout()
+            line.text = formatLine(s)
             postDelayed(this, 1000)
         }
     }
@@ -136,6 +141,7 @@ class LoadingOverlay(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val w = measuredWidth; val h = measuredHeight
         if (w <= 0 || h <= 0) return
+        measuredW = w; measuredH = h
         applyType(w, h)
         val scale = scale(w, h)
         val side = (STACK_CSS * scale).toInt()
@@ -144,13 +150,31 @@ class LoadingOverlay(
         measureExact(word, w, (WORD_CSS * WORD_LINE * scale).toInt())
         // Some have more to say than fits beside each other: more lines, clear of the edges.
         val isBoot = isBootLine
+        val isEnlarged = !isBoot && enlarged(w, h)
         val ls = if (isBoot) scale else lineScale(w, h)
+        val cur = state
+        if (!isBoot && cur is State.Unreachable) {
+            val formatted = formatLine(cur, w, h)
+            if (line.text.toString() != formatted) line.text = formatted
+        }
         val words = line.text.toString()
-        val wrapAt = if (scaleFloor > 0f) 0.96f else 0.86f
+        val wrapAt = if (isEnlarged) 0.86f else 0.96f
         if (!isBoot && line.maxLines != 1 && ('\n' in words || line.paint.measureText(words) > w * wrapAt)) {
-            line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+            val wrapW = (w * 0.86f).toInt()
+            line.measure(MeasureSpec.makeMeasureSpec(wrapW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+            // On a small dense screen at large font scale, a long offline paragraph can crowd out the
+            // wordmark and button: step the text down (never below the readable floor) so nothing overlaps.
+            if (isEnlarged && cur is State.Offline && line.measuredHeight > h * 0.52f) {
+                var px = line.textSize
+                val minPx = LINE_CSS * LINE_SCALE_FLOOR
+                while (line.measuredHeight > h * 0.52f && px > minPx) {
+                    px = (px * 0.9f).coerceAtLeast(minPx)
+                    line.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+                    line.measure(MeasureSpec.makeMeasureSpec(wrapW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+                }
+            }
             // The same room around them as around one line: without font padding, letters reach past the text's own height.
-            measureExact(line, line.measuredWidth, line.measuredHeight + (LINE_CSS * 0.6f * ls).toInt())
+            measureExact(line, line.measuredWidth, line.measuredHeight + (line.textSize * 0.6f).toInt())
         } else measureExact(line, w, (LINE_CSS * 1.6f * ls).toInt())
     }
 
@@ -168,17 +192,19 @@ class LoadingOverlay(
         word.layout(0, wordTop, w, wordTop + word.measuredHeight)
         // The status line takes the device line's place, near the bottom: the same centre line.
         val isBoot = isBootLine
+        val isEnlarged = !isBoot && enlarged(w, h)
         val ls = if (isBoot) scale else lineScale(w, h)
         val deviceMid = if (isBoot) (viewH - DEVICE_BOTTOM - DEVICE_CSS / 2) * scale else h - (DEVICE_BOTTOM + DEVICE_CSS / 2) * ls
         // More lines on a narrow screen grow upwards from the edge's own margin.
         val lineTop = (deviceMid - line.measuredHeight / 2f).coerceAtMost(h - LINE_CSS * 0.6f * ls - line.measuredHeight).toInt()
         val lineLeft = (w - line.measuredWidth) / 2
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
-        val gap = (12f * scale).toInt().coerceAtLeast(8)
+        val baseGap = (12f * scale).toInt().coerceAtLeast(8)
+        val gap = if (isEnlarged) maxOf(baseGap, 20) else baseGap
         // Offline's action button(s): between the wordmark and the line.
         if (action.visibility != View.VISIBLE) {
             if (!isBoot && state is State.Unreachable && word.bottom > lineTop - gap) {
-                makeRoom(lineTop - gap, gap, (GAP_CSS * scale).toInt())
+                makeRoom(lineTop - gap, baseGap, (GAP_CSS * scale).toInt())
             }
             return
         }
@@ -188,10 +214,8 @@ class LoadingOverlay(
         for (v in buttons) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
         val beside = buttons.sumOf { it.measuredWidth } + gap * (buttons.size - 1) <= room
         val tall = if (beside) buttons.maxOf { it.measuredHeight } else buttons.sumOf { it.measuredHeight } + gap * (buttons.size - 1)
-        // Buttons and taller wrapped copy can run out of room under the mark on a small square panel: it makes room for them.
-        if (buttons.size > 1 || word.bottom + tall + (if (scaleFloor == 0f) 2 * gap else 0) > lineTop) {
-            makeRoom(lineTop - tall - 2 * gap, gap, (GAP_CSS * scale).toInt())
-        }
+        // Lift the wordmark and stack only by what is missing for the wanted gaps above and below the button(s).
+        makeRoom(lineTop - tall - 2 * gap, baseGap, (GAP_CSS * scale).toInt())
         var y = ((word.bottom + lineTop) / 2f - tall / 2f).toInt()
         var x = (w - buttons.sumOf { it.measuredWidth } - gap * (buttons.size - 1)) / 2
         for (v in buttons) {
@@ -209,7 +233,8 @@ class LoadingOverlay(
         val under = word.top - between
         val size = minOf(stack.measuredHeight, under - top).coerceAtLeast(0)
         val left = (width - size) / 2
-        stack.layout(left, under - size, left + size, under)
+        val st = (under - size).coerceAtLeast(top)
+        stack.layout(left, st, left + size, st + size)
     }
 
     private fun measureExact(v: View, w: Int, h: Int) =
@@ -220,13 +245,17 @@ class LoadingOverlay(
         if (w > 0) maxOf(minOf(w / REF_W, h / REF_H), scaleFloor)
         else if (scaleFloor > 0f) scaleFloor else resources.displayMetrics.density
 
-    // Status words stay readable on small screens whose frame sets no boot scaleFloor (#4926),
+    // Status words stay readable on small or dense screens whose frame sets no boot scaleFloor (#4926),
     // without moving or resizing the boot mark and wordmark.
     private fun lineScale(w: Int = width, h: Int = height): Float {
         val boot = scale(w, h)
-        val base = if (scaleFloor > 0f) boot else maxOf(boot, LINE_SCALE_FLOOR)
-        return base * resources.configuration.fontScale.coerceAtLeast(1f)
+        if (scaleFloor > 0f) return boot
+        val floor = maxOf(LINE_SCALE_FLOOR, resources.displayMetrics.density)
+        return maxOf(boot, floor) * resources.configuration.fontScale.coerceAtLeast(1f)
     }
+
+    /** True when status words are enlarged past the boot scale. */
+    private fun enlarged(w: Int = width, h: Int = height): Boolean = lineScale(w, h) > scale(w, h)
 
     private val isBootLine: Boolean
         get() = bootLine == true || (bootLine == null && deviceLine.isNotEmpty() && line.text == deviceLine)
@@ -255,7 +284,7 @@ class LoadingOverlay(
             target = s
             removeCallbacks(settle)
             state = s
-            if (bootLine != true) { line.text = lineOf(s); requestLayout() } // during the device line, the handoff shows it after
+            if (bootLine != true) line.text = formatLine(s) // during the device line, the handoff shows it after
             return
         }
         target = s
@@ -263,7 +292,7 @@ class LoadingOverlay(
         removeCallbacks(settle)
         // A fade already running ends on the words it started with, never this newer state's (verifier
         // 4bc205dc): stop it; settle starts a new one. The boot's handoff drives the line itself.
-        if (boot?.isRunning != true) { line.animate().cancel(); line.alpha = 1f; state?.let { line.text = lineOf(it) } }
+        if (boot?.isRunning != true) { line.animate().cancel(); line.alpha = 1f; state?.let { line.text = formatLine(it) } }
         postDelayed(settle, maxOf(SETTLE_MS, HOLD_MS - (now - shownSince)))
     }
 
@@ -315,11 +344,13 @@ class LoadingOverlay(
     private fun bind(s: State, now: Long) {
         state = s
         shownSince = now
+        countdownDigits = 2
         removeCallbacks(tick)
         action.visibility = View.GONE
         secondaryAction.visibility = View.GONE
-        configureLineWrap(boot = false, s = s)
-        line.text = lineOf(s)
+        configureLineWrap(boot = false, s = s, enlarged = width > 0 && enlarged())
+        styleLine(boot = false)
+        line.text = formatLine(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
             is State.Offline -> {
@@ -334,7 +365,6 @@ class LoadingOverlay(
                 postDelayed(tick, 1000)
             }
         }
-        styleLine(boot = false)
         requestLayout()
     }
 
@@ -385,9 +415,9 @@ class LoadingOverlay(
         val device = after < out
         if (bootLine != device) {
             bootLine = device
-            configureLineWrap(boot = device, s = state)
-            line.text = if (device) deviceLine else state?.let(::lineOf).orEmpty()
+            configureLineWrap(boot = device, s = state, enlarged = !device && width > 0 && enlarged())
             styleLine(boot = device)
+            line.text = if (device) deviceLine else state?.let { formatLine(it) }.orEmpty()
             requestLayout()
         }
         line.alpha = when {
@@ -411,28 +441,68 @@ class LoadingOverlay(
         bootAt(t)
     }
 
-    private fun configureLineWrap(boot: Boolean, s: State?) {
+    /**
+     * For an enlarged countdown that wouldn't fit on one line, breaks at " · " (dropping the dot) using the
+     * widest digits so the line count and logo position never shift as seconds count down.
+     */
+    private fun formatLine(s: State, w: Int = width, h: Int = height, now: Long = SystemClock.elapsedRealtime()): String {
+        if (s !is State.Unreachable || w <= 0 || !enlarged(w, h)) return lineOf(s, now)
+        val left = ((s.retryAt - now + 999) / 1000).coerceAtLeast(0)
+        countdownDigits = maxOf(countdownDigits, left.toString().length)
+        val limit = (w * 0.86f).toInt() - 1f
+        val wideRetry = T("onboarding.loading.retry_in", "seconds" to "8".repeat(countdownDigits).toInt())
+        val retrying = T("onboarding.loading.retrying")
+        val wideWhen = if (line.paint.measureText(retrying) > line.paint.measureText(wideRetry)) retrying else wideRetry
+        val wideTail = if (s.host.isEmpty()) wideWhen else "$wideWhen · ${s.host}"
+        val wideWhole = "$UNREACHABLE · $wideTail"
+        if (line.paint.measureText(wideWhole) <= limit) return lineOf(s, now)
+        val when_ = if (left > 0) T("onboarding.loading.retry_in", "seconds" to left) else retrying
+        val tail = when {
+            s.host.isEmpty() -> when_
+            line.paint.measureText(wideTail) > limit -> "$when_\n${s.host}"
+            else -> "$when_ · ${s.host}"
+        }
+        val other = if (s.other) "\n" + T("onboarding.loading.other") else ""
+        return "$UNREACHABLE\n$tail$other"
+    }
+
+    private fun configureLineWrap(boot: Boolean, s: State?, enlarged: Boolean) {
         val lines = when {
             boot -> 1
-            scaleFloor > 0f -> when {
+            enlarged -> when {
                 s is State.Offline && s.secondaryAction != null -> 3
-                s is State.Offline -> 2
-                s is State.Unreachable && s.other -> 4
-                else -> 1
+                s is State.Offline -> 12
+                s is State.Unreachable && s.other -> 10
+                s is State.Unreachable -> 5
+                else -> 5
             }
             s is State.Offline && s.secondaryAction != null -> 3
-            s is State.Offline -> 8
-            s is State.Unreachable && s.other -> 6
-            else -> 3
+            s is State.Offline -> 2
+            s is State.Unreachable && s.other -> 4
+            else -> 1
         }
-        line.setSingleLine(lines == 1)
-        if (lines > 1) line.maxLines = lines
-        line.ellipsize = when {
+        val ellipsize = when {
             boot -> if (scaleFloor > 0f) TextUtils.TruncateAt.END else null
-            scaleFloor > 0f -> TextUtils.TruncateAt.END
-            s is State.Offline && s.secondaryAction == null -> null
-            s is State.Unreachable && s.other -> null
-            else -> TextUtils.TruncateAt.END // Home Assistant's own words or huge hosts can be cut
+            enlarged -> when {
+                s is State.Offline && s.secondaryAction == null -> null
+                s is State.Unreachable && s.other -> null
+                else -> TextUtils.TruncateAt.END
+            }
+            else -> if (scaleFloor > 0f || lines == 3) TextUtils.TruncateAt.END else null
+        }
+        val strategy = if (!boot && enlarged) Layout.BREAK_STRATEGY_BALANCED else defaultBreak
+        if (lines != appliedLines) {
+            appliedLines = lines
+            line.setSingleLine(lines == 1)
+            if (lines > 1) line.maxLines = lines
+        }
+        if (ellipsize != appliedEllipsize) {
+            appliedEllipsize = ellipsize
+            line.ellipsize = ellipsize
+        }
+        if (strategy != appliedBreak) {
+            appliedBreak = strategy
+            line.breakStrategy = strategy
         }
     }
 
@@ -442,7 +512,9 @@ class LoadingOverlay(
         if (word.textSize != wordPx) word.setTextSize(TypedValue.COMPLEX_UNIT_PX, wordPx)
         val wordFace = Inter.typeface(context, 200, WORD_CSS, opticalSize = 14)
         if (word.typeface != wordFace) word.typeface = wordFace
-        styleLine(boot = isBootLine, w = w, h = h)
+        val isBoot = isBootLine
+        configureLineWrap(boot = isBoot, s = state, enlarged = !isBoot && enlarged(w, h))
+        styleLine(boot = isBoot, w = w, h = h)
     }
 
     private fun styleLine(boot: Boolean, w: Int = width, h: Int = height) {
@@ -465,7 +537,7 @@ class LoadingOverlay(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        applyType(w, h)
+        if (w != measuredW || h != measuredH) applyType(w, h)
     }
 
     /** Fades out once the dashboard has painted. */
