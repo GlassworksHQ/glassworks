@@ -99,3 +99,16 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
     updateCamerasCovered()
 }
+
+/**
+ * Removes every More Info sheet that's closed or closing and sets the dashboard's focus and TalkBack state from
+ * whether a live sheet is still open. Safe to run any number of times.
+ */
+internal fun VitroView.tidyMoreInfo() {
+    if (moreInfo?.isDismissed == true) moreInfo = null
+    for (i in childCount - 1 downTo 0) {
+        val child = getChildAt(i)
+        if (child is dev.glassworks.engine.vitro.cards.MoreInfoSheet && child !== moreInfo && child.isDismissed) removeViewAt(i)
+    }
+    blockDashboardFocus(moreInfo != null)
+}
