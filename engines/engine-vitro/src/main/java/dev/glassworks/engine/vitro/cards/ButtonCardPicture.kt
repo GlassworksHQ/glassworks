@@ -147,7 +147,7 @@ internal object ButtonCardPicture {
                 return
             }
             load.load(next, keepCover = drawable != null) { bmp ->
-                setImageBitmap(bmp)
+                if (bmp == null) setImageDrawable(null) else setImageBitmap(bmp)
                 aspect = bmp?.let {
                     val (w, h) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
                     h.toFloat() / w.coerceAtLeast(1)
