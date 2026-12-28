@@ -17,9 +17,9 @@ import org.json.JSONObject
 /**
  * Watches [built] for width changes that alter HA's `_maxColumns` or narrow/wide column gap. Reflows the sections grid
  * in place for sidebar dock width changes (window size unchanged) whenever the change cannot affect any `view_columns`
- * condition, tabbed sidebar mode, pending sliced build, or built section span (including hidden wide sections). Any
- * window size change (rotation, split screen) falls back to [VitroView.rebuildForColumns] so pinned `%`/full-height
- * cards, responsive headers, and `phoneSized` chip rows rebuild cleanly.
+ * condition, layout-card sidebar filter, tabbed sidebar mode, pending sliced build, or built section span (including
+ * hidden wide sections). If a window resize changes the column limit, gap or responsive header, rebuild the view
+ * so pinned cards and chip rows pick up the new viewport. Other window resizes keep their existing behavior.
  */
 internal fun VitroView.attachSectionsReflow(
     built: SectionsViewLayout,
@@ -75,34 +75,46 @@ internal fun VitroView.attachSectionsReflow(
                 webViewIndex == null &&
                 scheduler.building?.index != view.index &&
                 view.viewColumnsStable(currentMaxColumns, targetMax)
-            val scroll = if (canReflow) generateSequence(built.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull() else null
+            val grid = built.content as? HaGridLayout
+            val oldColumns = grid?.columns
+            val oldTotal = built.columnCount
+            if (!canReflow || grid == null || reflowGrid?.invoke(targetMax, targetGap) != true) {
+                rebuildForColumns(view.index)
+                return@post
+            }
+            currentMaxColumns = targetMax
+            currentColGapPx = targetGap
+            ctx.scope.viewColumns = targetMax
+            asked = false
+
+            // More columns may fit than there are sections. Without a layout, a pending scroll restore
+            // would run on an unrelated later layout and undo the user's scrolling.
+            val single = targetMax <= 1
+            if (grid.columns == oldColumns && built.columnCount == oldTotal &&
+                built.singleColumn == single && built.colGap == targetGap
+            ) return@post
+
+            built.singleColumn = single
+            built.colGap = targetGap
+            // The grid has requested layout, but its height still describes the old scroll range.
+            val scroll = generateSequence(built.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
             val share = if (scroll != null) {
                 val range = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
                 if (range > 0) scroll.scrollY.toFloat() / range else 0f
             } else 0f
-            if (canReflow && reflowGrid?.invoke(targetMax, targetGap) == true) {
-                currentMaxColumns = targetMax
-                currentColGapPx = targetGap
-                ctx.scope.viewColumns = targetMax
-                built.singleColumn = targetMax <= 1
-                built.colGap = targetGap
-                cancelScrollRestore?.invoke()
-                // Abort any running fling from the old layout before restoring the proportional scroll share.
-                scroll?.let { s ->
-                    s.fling(0)
-                    s.computeScroll()
-                }
-                (scroll as? ViewportCull.Scroller)?.cull?.onLayout()
-                cancelScrollRestore = if (scroll != null) {
-                    finishReflowOnLayout(scroll, built, share, restoreScroll = share > 0f || scroll.scrollY > 0)
-                } else {
-                    null
-                }
-                recheckLayers(built)
-                asked = false
-            } else {
-                rebuildForColumns(view.index)
+            cancelScrollRestore?.invoke()
+            // Abort any running fling from the old layout before restoring the proportional scroll share.
+            scroll?.let { s ->
+                s.fling(0)
+                s.computeScroll()
             }
+            (scroll as? ViewportCull.Scroller)?.cull?.onLayout()
+            cancelScrollRestore = if (scroll != null) {
+                finishReflowOnLayout(scroll, built, share, restoreScroll = share > 0f || scroll.scrollY > 0)
+            } else {
+                null
+            }
+            recheckLayers(built)
         }
     }
 }
@@ -143,11 +155,10 @@ private fun VitroView.recheckLayers(root: View) {
 
 /**
  * Checks whether every `view_columns` visibility condition anywhere in this sections [ViewConfig] (parsed conditions
- * and any nested raw card JSON) evaluates identically at [from] and [to] columns. Fails closed (returns false) on any
- * unparseable `view_columns` object so callers fall back to a full view rebuild whenever visibility could differ.
+ * and nested card JSON) evaluates identically at [from] and [to] columns. Fall back to a full build for unknown
+ * `view_columns` conditions or layout-card children filtered by the sidebar, even when only the gap changes.
  */
 internal fun ViewConfig.viewColumnsStable(from: Int, to: Int): Boolean {
-    if (from == to) return true
     if (!jsonViewColumnsStable(raw, from, to)) return false
     if (header.card != null && !cardViewColumnsStable(header.card, from, to)) return false
     if (footer.card != null && !cardViewColumnsStable(footer.card, from, to)) return false
@@ -191,7 +202,11 @@ private fun conditionsViewColumnsStable(conditions: List<VisibilityCondition>, f
 
 private fun jsonViewColumnsStable(node: Any?, from: Int, to: Int): Boolean = when (node) {
     is JSONObject -> {
-        if (node.text("condition") == "view_columns") {
+        // A grid layout-card filters children when built. Unlike its column layouts, it does not
+        // reconsider the sidebar on measure. Rebuild even if the dock changed only the gap.
+        if (node.optJSONObject("view_layout")?.optJSONObject("show")?.has("sidebar") == true) {
+            false
+        } else if (node.text("condition") == "view_columns") {
             val parsed = VisibilityCondition.parse(node)
             if (parsed !is VisibilityCondition.ViewColumns) {
                 false

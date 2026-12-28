@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
  *   1.0, 1.5, and 2.625.
  * - Scrolled reflow preserves proportional scroll share and stops any running fling before restoring.
  * - Open More Info dialog stays alive and matches `rebuildForColumns` pixel-for-pixel.
- * - Strict fallback to `rebuildForColumns` on any window-size change (pinned `%` cards, `phoneSized` chip rows,
+ * - Fall back to `rebuildForColumns` when a window resize triggers a grid change (pinned `%` cards, `phoneSized` chip rows,
  *   responsive headers), hidden or visible multi-column section span changes, `view_columns` condition flips,
  *   tabbed sidebar mode switches, and in-progress sliced builds.
  * - Detached-then-reattached `asked` reset, hidden cached view resized while on another view, and back-to-back
@@ -344,6 +344,80 @@ class SectionsReflowTest {
         }
     }
 
+    private fun withTwoTallSections(check: (VitroView, SectionsViewLayout, ScrollView) -> Unit) {
+        val sections = JSONArray()
+        repeat(2) { i ->
+            val room = section("Room $i")
+            repeat(18) { room.getJSONArray("cards").put(tile("light.lounge", 12)) }
+            sections.put(room)
+        }
+        Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+            val owner = buildDockedOwner(ctrl.get(), sectionsDashboard(sections), 1280, 360)
+            val frame = all(owner).filterIsInstance<SectionsViewLayout>().single()
+            val scroll = all(owner).filterIsInstance<ScrollView>().first()
+            assertEquals(2, frame.columnCount)
+            assertTrue(scroll.getChildAt(0).height - scroll.height > 600)
+            scroll.scrollTo(0, 100)
+            check(owner, frame, scroll)
+            assertSame(frame, all(owner).filterIsInstance<SectionsViewLayout>().single())
+            assertEquals(2, frame.columnCount)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h360dp-mdpi")
+    fun extraColumnCapacityDoesNotRestoreAnOldScrollOnUnrelatedLayout() {
+        withTwoTallSections { owner, frame, scroll ->
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 360)
+            scroll.scrollTo(0, 350)
+            frame.requestLayout()
+            settleDock(owner, 1280, 360)
+            assertEquals("unrelated layout must keep the user's new position", 350, scroll.scrollY)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h360dp-mdpi")
+    fun extraColumnCapacityDoesNotStopAFling() {
+        withTwoTallSections { owner, _, scroll ->
+            scroll.fling(1500)
+            owner.sidebar.toggle()
+            layout(owner, 1280, 360)
+            ShadowLooper.idleMainLooper()
+            val y = scroll.scrollY
+            ShadowLooper.idleMainLooper(80, TimeUnit.MILLISECONDS)
+            scroll.computeScroll()
+            assertTrue("the original fling must keep moving", scroll.scrollY > y)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun gridLayoutCardRebuildsItsSidebarDependentChildren() {
+        val withDock = tile("light.lounge").put("view_layout", JSONObject("""{"show":{"sidebar":"shown"}}"""))
+        val withRail = tile("light.kitchen").put("view_layout", JSONObject("""{"show":{"sidebar":"hidden"}}"""))
+        val grid = JSONObject().put("type", "custom:layout-card").put("layout_type", "custom:grid-layout")
+            .put("cards", JSONArray().put(withDock).put(withRail))
+        val dash = sectionsDashboard(JSONArray().put(section("Lights", grid)))
+        val view = LovelaceParser.parseDashboard(dash).views.single()
+        assertFalse("sidebar filters require rebuilding even for gap-only changes", view.viewColumnsStable(2, 2))
+        Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+            val owner = buildDockedOwner(ctrl.get(), dash, 1280, 800)
+            fun frame() = all(owner).filterIsInstance<SectionsViewLayout>().single()
+            fun entity() = all(frame()).filterIsInstance<TileCardView>().single().config.entity
+            val initial = frame()
+            assertEquals("light.lounge", entity())
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 800)
+            assertEquals("light.kitchen", entity())
+            assertNotSame(initial, frame())
+            owner.sidebar.toggle()
+            settleDock(owner, 1280, 800)
+            assertEquals("light.lounge", entity())
+        }
+    }
+
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun dockReflowWhileScrolledStopsFlingAndMatchesRebuild() {
@@ -361,6 +435,7 @@ class SectionsReflowTest {
                 lateinit var rebuildBmp: Bitmap
                 lateinit var reflowBounds: List<String>
                 lateinit var rebuildBounds: List<String>
+                var startShare = 0f
                 var reflowScrollY = -1
                 var rebuildScrollY = -1
 
@@ -371,30 +446,27 @@ class SectionsReflowTest {
                     val range = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
                     assertTrue("test view must be scrollable (range=$range)", range > 200)
                     scroll.scrollTo(0, range / 2)
+                    startShare = scroll.scrollY.toFloat() / range
 
                     owner.sidebar.toggle()
                     settleDock(owner, wPx, hPx)
                     val frameAfter = all(owner).filterIsInstance<SectionsViewLayout>().single()
                     assertSame("scrolled dock toggle must reuse SectionsViewLayout", frameBefore, frameAfter)
                     reflowScrollY = scroll.scrollY
+                    assertTrue("reflow must keep a positive scroll offset", reflowScrollY > 0)
+                    assertEquals((startShare * (scroll.getChildAt(0).height - scroll.height)).roundToInt(), reflowScrollY)
                     reflowBounds = allSectionCardBounds(frameAfter)
                     reflowBmp = renderBitmap(owner)
                     assertEquals("draw()/computeScroll() must not snap scrollY back after reflow", reflowScrollY, scroll.scrollY)
                 }
 
                 Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                    val owner = buildDockedOwner(ctrl.get(), dash, wPx, hPx, dock = startDock)
+                    val targetDock = if (startDock == "auto") "docked" else "auto"
+                    val owner = buildDockedOwner(ctrl.get(), dash, wPx, hPx, dock = targetDock)
                     val scroll = all(owner).filterIsInstance<ScrollView>().first()
-                    val range = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
-                    scroll.scrollTo(0, range / 2)
-
-                    owner.sidebar.toggle()
-                    layout(owner, wPx, hPx)
-                    ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
-                    layout(owner, wPx, hPx)
-                    owner.rebuildForColumns(0)
+                    scroll.scrollTo(0, (startShare * (scroll.getChildAt(0).height - scroll.height)).roundToInt())
                     settleDock(owner, wPx, hPx)
-                    rebuildScrollY = all(owner).filterIsInstance<ScrollView>().first().scrollY
+                    rebuildScrollY = scroll.scrollY
                     rebuildBounds = allSectionCardBounds(all(owner).filterIsInstance<SectionsViewLayout>().single())
                     rebuildBmp = renderBitmap(owner)
                 }
