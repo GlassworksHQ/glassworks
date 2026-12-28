@@ -174,11 +174,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 if (e.hidesState) state.visibility = View.GONE
                 grid.cells += glanceCell
                 val cellRipple = cell.background
-                var warned = false
                 fun warning() = ctx.colorOverride("warning-color") ?: haWarningColor(ctx)
                 fun updateColors() {
                     // The positioned .warning::before also covers the text (#4408).
-                    val ink = if (warned) {
+                    val ink = if (glanceCell.warned) {
                         val tint = warning()
                         val opacity = 0.12f * Color.alpha(tint) / 255f
                         (cell.background as GradientDrawable).setColor(withAlpha(tint, opacity))
@@ -190,16 +189,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 ctx.onColors(cell) { updateColors() }
                 // The cell's tap and hold as built, put aside while it warns and given back as they were.
                 var actionsAside: Pair<Boolean, Boolean>? = null
-                /**
-                 * hui-glance-card's `.entity.warning` while the entity doesn't exist: no action, 8 px all round, 2 px
-                 * in from its column (`margin: 0 2px`, none below), `--warning-color` at 12% behind it (4 px corners),
-                 * centered in its row (`.entities { align-items: center }`); "Entity not found" for the name,
-                 * hui-warning-element's 24 px icon (measured on HA's render: its 8 px padding adds no height there) and
-                 * the entity id for the state. Back to the entity once it exists.
-                 */
+                // hui-glance-card's .entity.warning centers the missing entity in its row and disables actions.
+                // hui-warning-element's 8 px padding adds no height to its 24 px icon on HA's page.
                 fun warn(missing: Boolean) {
-                    if (missing == warned) return
-                    warned = missing
+                    if (missing == glanceCell.warned) return
                     glanceCell.warned = missing
                     // A warning says its entity id whatever the entity's own `show_state`.
                     if (e.hidesState) state.visibility = if (missing) View.VISIBLE else View.GONE
@@ -211,9 +204,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         actionsAside?.let { (tap, hold) -> cell.isClickable = tap; cell.isLongClickable = hold }
                         actionsAside = null
                     }
-                    cell.background = if (missing) GradientDrawable().apply {
-                        cornerRadius = 4f * ctx.dp
-                    } else cellRipple
+                    cell.background = if (missing) GradientDrawable().apply { cornerRadius = 4f * ctx.dp } else cellRipple
                     updateColors()
                     if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
@@ -239,10 +230,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 fun tintOf(s: EntityState?) = HaStateColor.badge(ctx, s, color) {
                     stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
                 }
-                ctx.onColors(icon) { icon.tintColor = if (warned) warning() else tintOf(ctx.store[e.entity]) }
+                ctx.onColors(icon) { icon.tintColor = if (glanceCell.warned) warning() else tintOf(ctx.store[e.entity]) }
                 observe(e.entity, { StateDraws.mayWait(config) }) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
-                    if (warned) {
+                    if (glanceCell.warned) {
                         cell.setPicture(null, e.entity)
                         icon.setIcon("mdi:alert-outline", warning())
                         name.setTextIfChanged(HaText.ui("ui.card.common.entity_not_found"))
