@@ -2,36 +2,42 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.notifications
+package dev.glassworks.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ImageView
 import android.widget.LinearLayout
-import dev.glassworks.ui.Motion
 import kotlin.math.abs
 
 /** Only the small surface moves. A departing view leaves the touch and accessibility trees immediately. */
-internal class QuietMotion(private val host: NotificationOverlay, private val changed: () -> Unit) {
+class QuietMotion(
+    private val host: ViewGroup,
+    private val canTick: () -> Boolean,
+    private val touch: () -> Boolean,
+    private val changed: () -> Unit = {},
+) {
+    private fun px(dp: Float) = (dp * host.resources.displayMetrics.density).toInt()
     private val main = Handler(Looper.getMainLooper())
     private val leaving = mutableSetOf<View>()
-    private val guards = mutableSetOf<Rect>()
+    private val guards = mutableListOf<Rect>()
     val active get() = guards.isNotEmpty() || leaving.isNotEmpty()
 
     fun catches(x: Float, y: Float) = guards.any { it.contains(x.toInt(), y.toInt()) }
 
     fun enter(view: View) {
-        if (!host.canTick() || !Motion.animatorsOn(host.context)) return
+        if (!canTick() || !Motion.animatorsOn(host.context)) return
         view.alpha = 0f
-        view.translationY = -host.px(6f).toFloat()
+        view.translationY = -px(6f).toFloat()
         view.animate().translationY(0f).alpha(1f).setDuration(260).start()
     }
 
@@ -53,40 +59,60 @@ internal class QuietMotion(private val host: NotificationOverlay, private val ch
         }
     }
 
-    fun leave(view: View, animate: Boolean = true, swipeX: Float = 0f, swipeY: Float = 0f) {
-        if (!view.isShown || view.width == 0 || !host.canTick()) return
+    fun leave(view: View, animate: Boolean = true, swipeX: Float = 0f, swipeY: Float = 0f, snapshot: Boolean = false) {
+        if (!view.isShown || view.width == 0 || view.height == 0 || !canTick()) return
         val area = Rect(0, 0, view.width, view.height)
         host.offsetDescendantRectToMyCoords(view, area)
         // Even on timeout, replacement or with animations off, a tap aimed at the departing
         // card must not toggle a dashboard control underneath it. Guard the original bounds.
-        if (host.touch) {
+        if (touch()) {
             guards.add(area)
             main.postDelayed({ guards.remove(area); changed() }, 200)
         }
-        val right = view is NotificationCard && view.swiped
+        val right = view is QuietCard && view.swiped
         if ((!animate && !right) || !Motion.animatorsOn(host.context)) return
         view.animate().cancel()
-        leaving.add(view)
-        // Overlay.add offsets the child into the host's coordinates. Restore the drag on top.
+        // A shard must be able to reuse its view as soon as dismiss returns. Keep only the visible
+        // card pixels during its exit. Notification views can move straight to the overlay.
         val dx = view.translationX
         val dy = view.translationY
-        view.translationX = 0f
-        view.translationY = 0f
-        host.overlay.add(view)
-        view.translationX = dx
-        view.translationY = dy
-        val exit = view.animate().alpha(0f).setDuration(180)
+        val outgoing = if (snapshot) {
+            // A hardware-only bitmap in a custom shard cannot be drawn to a software canvas.
+            // The guard and dismissal still stand if a snapshot isn't possible.
+            val image = try {
+                Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            } catch (_: RuntimeException) {
+                return
+            } catch (_: OutOfMemoryError) {
+                return
+            }
+            ImageView(host.context).apply {
+                setImageBitmap(image)
+                measure(View.MeasureSpec.makeMeasureSpec(area.width(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(area.height(), View.MeasureSpec.EXACTLY))
+                layout(area.left, area.top, area.right, area.bottom)
+                alpha = view.alpha
+            }
+        } else view
+        leaving.add(outgoing)
+        outgoing.translationX = 0f
+        outgoing.translationY = 0f
+        host.overlay.add(outgoing)
+        outgoing.translationX = dx
+        outgoing.translationY = dy
+        val exit = outgoing.animate().alpha(0f).setDuration(180)
         when {
             right -> exit.translationX(maxOf(dx, (host.width - area.left).toFloat()))
             // A pill can be in the middle of the panel. Fade over one more pill, along the swipe.
             -swipeY > abs(swipeX) -> exit.translationY(dy - view.height)
             swipeX > 0 -> exit.translationX(dx + view.width)
             swipeX < 0 -> exit.translationX(dx - view.width)
-            else -> exit.translationY(-host.px(6f).toFloat())
+            else -> exit.translationY(-px(6f).toFloat())
         }
         exit.withEndAction {
-            host.overlay.remove(view)
-            leaving.remove(view)
+            host.overlay.remove(outgoing)
+            if (snapshot) (outgoing as ImageView).setImageDrawable(null)
+            leaving.remove(outgoing)
             changed()
         }.start()
     }
@@ -102,7 +128,7 @@ internal class QuietMotion(private val host: NotificationOverlay, private val ch
     }
 }
 
-internal fun View.dismissAction(dismiss: () -> Unit) {
+fun View.dismissAction(dismiss: () -> Unit) {
     accessibilityDelegate = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
@@ -119,14 +145,17 @@ internal fun View.dismissAction(dismiss: () -> Unit) {
 }
 
 /** Let the body scroll and dashboard controls inside a view keep their own horizontal gestures. */
-internal class NotificationCard(private val owner: NotificationOverlay) : LinearLayout(owner.context) {
+abstract class QuietCard(context: Context, private val motion: QuietMotion) : LinearLayout(context) {
     var dismiss: (() -> Unit)? = null
-    var block: ViewInCard? = null
+    protected abstract fun keepsGesture(e: MotionEvent): Boolean
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
     private var tracking = false
     private var dragging = false
+    /** A custom child accepted DOWN and owns the rest of this gesture. */
+    internal fun childClaimedTouch() { tracking = false }
+
     private var followsFinger = false
     var swiped = false
         private set
@@ -136,14 +165,7 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
             downX = e.rawX
             downY = e.rawY
             dragging = false
-            tracking = dismiss != null && block?.let {
-                // The scroller clips the dashboard block. Its offscreen part can extend behind the header.
-                val bounds = Rect()
-                it.getLocalVisibleRect(bounds) && run {
-                    offsetDescendantRectToMyCoords(it, bounds)
-                    bounds.contains(e.x.toInt(), e.y.toInt())
-                }
-            } != true
+            tracking = dismiss != null && !keepsGesture(e)
         }
         return drag(e)
     }
@@ -151,7 +173,7 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
     private fun drag(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             tracking = false
-            if (dragging) owner.motion.settle(this)
+            if (dragging) motion.settle(this)
             dragging = false
         }
         if (tracking && e.actionMasked == MotionEvent.ACTION_MOVE) {
@@ -159,7 +181,7 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
             val dy = abs(e.rawY - downY)
             if (!dragging && dy > slop && dy > dx) tracking = false
             if (!dragging && tracking && dx > slop && dx > dy) {
-                followsFinger = owner.motion.beginDrag(this)
+                followsFinger = motion.beginDrag(this)
                 dragging = true
             }
             if (dragging && followsFinger) translationX = dx.coerceAtLeast(0f)
@@ -172,27 +194,9 @@ internal class NotificationCard(private val owner: NotificationOverlay) : Linear
         if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
             dragging = false
             isPressed = false
-            swiped = e.actionMasked == MotionEvent.ACTION_UP && e.rawX - downX >= owner.px(72f)
-            if (swiped) dismiss?.invoke() else owner.motion.settle(this)
+            swiped = e.actionMasked == MotionEvent.ACTION_UP && e.rawX - downX >= 72f * resources.displayMetrics.density
+            if (swiped) dismiss?.invoke() else motion.settle(this)
         }
         return true
-    }
-}
-
-internal class House(context: Context, ink: Int) : View(context) {
-    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ink
-        style = Paint.Style.STROKE
-        strokeWidth = 1.3f
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val roof = Path().apply {
-        moveTo(2f, 7f); lineTo(8f, 2f); lineTo(14f, 7f); lineTo(14f, 14f)
-        lineTo(10f, 14f); lineTo(10f, 10f); lineTo(6f, 10f); lineTo(6f, 14f); lineTo(2f, 14f); close()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        canvas.scale(width / 16f, height / 16f)
-        canvas.drawPath(roof, pen)
     }
 }

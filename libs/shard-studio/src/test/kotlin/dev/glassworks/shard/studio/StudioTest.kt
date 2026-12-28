@@ -118,6 +118,20 @@ class StudioTest {
         throw AssertionError("never $what: ${state()} ${log()}")
     }
 
+    @Test fun `card previews use the panel content width at the top right`() {
+        for ((width, height, expected) in listOf(Triple(1440, 720, 344), Triple(480, 480, 428), Triple(360, 640, 292))) {
+            val screen = StudioScreen(PanelShape("panel", "Panel", width, height, 160), "Hello") {}
+            val view = android.widget.TextView(screen.context).apply { text = "Hello" }
+            val handle = screen.overlays.show(view, dev.glassworks.shard.OverlayOptions(5000))
+            screen.draw()
+            val pos = IntArray(2).also(view::getLocationInWindow)
+            assertEquals(expected, view.width)
+            assertEquals(width - expected - if (width == 480) 26 else 34, pos[0])
+            assertTrue(pos[1] < height / 2)
+            handle.dismiss()
+        }
+    }
+
     @Test fun `a shard runs, reloads when it's saved, and says what's wrong when it doesn't compile`() {
         write()
         studio {

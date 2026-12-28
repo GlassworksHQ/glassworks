@@ -10,6 +10,8 @@ import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
 import android.graphics.fonts.FontStyle
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.ShardTheme
@@ -57,10 +59,36 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
         }
     }
 
-    /** The small spaced capitals of a card's heading. */
-    fun heading(context: Context, text: String) = label(context, text, 11f, FAINT, 500).apply { letterSpacing = 0.2f; isAllCaps = true }
+    /** Only resize text made by the theme, and only in the preview card. */
+    fun onCard(view: View) {
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) onCard(view.getChildAt(i))
+            return
+        }
+        if (view !is TextView) return
+        val original = view.getTag(ROLE) as? Float ?: return
+        val sp = if (original == TITLE) 18f else 14f
+        view.textSize = sp
+        view.typeface = inter(when (original) { TITLE -> 600; BUTTON -> 500; else -> 400 }, sp)
+        if (original == BUTTON) {
+            val x = (14 * dp(view.context)).toInt()
+            val y = (10 * dp(view.context)).toInt()
+            view.setPadding(x, y, x, y)
+            view.minimumHeight = (44 * dp(view.context)).toInt()
+        }
+    }
+
+    fun heading(context: Context, text: String) = label(context, text, 14f, MUTED, 500)
+
+    fun cross(context: Context) = label(context, "×", 22f, MUTED, 300).apply {
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        minimumWidth = (44 * dp(context)).toInt()
+        minimumHeight = minimumWidth
+        contentDescription = "Close"
+    }
 
     private fun label(context: Context, value: String, sp: Float, color: Int, weight: Int) = TextView(context).apply {
+        setTag(ROLE, sp)
         text = value
         textSize = sp
         typeface = inter(weight, sp)
@@ -69,12 +97,12 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
     }
 
     companion object {
+        private const val ROLE = 0x7f_ff_00_02
         const val CARD_RADIUS = 24f
         const val GROUND = 0xff0a0b0f.toInt()
         const val EDGE = 0x1affffff
         private const val TEXT = 0xfff4f4f5.toInt()
         private const val MUTED = 0xffa1a1aa.toInt()
-        private const val FAINT = 0xff63636b.toInt()
         private const val RAISED = 0x14ffffff
         private const val TITLE = 26f
         private const val BODY = 19f

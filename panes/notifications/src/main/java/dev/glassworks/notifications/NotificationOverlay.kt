@@ -48,6 +48,8 @@ import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
+import dev.glassworks.ui.QuietMotion
+import dev.glassworks.ui.dismissAction
 import dev.glassworks.KioskPrefs
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -113,7 +115,31 @@ class NotificationOverlay(
             field = v
             positionColumn()
             live.place()
+            reportBounds()
         }
+
+    /** The column, timer dock and live row (including its open card), for lower layers in the same window. */
+    var onOccupied: ((RectF?, RectF?, RectF?) -> Unit)? = null
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        reportBounds()
+    }
+
+    private fun reportBounds() {
+        val report = onOccupied ?: return
+        fun occupied(group: ViewGroup): RectF? {
+            if (visibility != VISIBLE || group.visibility != VISIBLE) return null
+            val bounds = RectF()
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child.visibility == VISIBLE) bounds.union(child.left.toFloat(), child.top.toFloat(), child.right.toFloat(), child.bottom.toFloat())
+            }
+            bounds.offset(group.x, group.y)
+            return bounds.takeUnless { it.isEmpty }
+        }
+        report(occupied(column), keepClear, occupied(live))
+    }
 
     internal val touch: Boolean get() = input == Input.TOUCH
 
@@ -135,7 +161,7 @@ class NotificationOverlay(
     private var drawnScreenOn = false
     private var front: Entry? = null
     private var selected: Long? = null
-    internal val motion = QuietMotion(this) { syncVisibility() }
+    internal val motion = QuietMotion(this, ::canTick, { touch }) { syncVisibility() }
     private var guarded = false
     private var previewId: Long? = null
     private val preview = FrameLayout(context)
@@ -363,6 +389,7 @@ class NotificationOverlay(
 
     private fun syncVisibility() {
         visibility = if (stage.visibility == GONE && state.list.isEmpty() && state.page == null && !state.doNotDisturb && !listOpen && !motion.active) View.GONE else View.VISIBLE
+        reportBounds()
     }
 
     private fun renderList() {

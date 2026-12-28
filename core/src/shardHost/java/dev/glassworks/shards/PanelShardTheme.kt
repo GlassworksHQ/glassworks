@@ -6,6 +6,7 @@ package dev.glassworks.shards
 
 import android.content.Context
 import android.graphics.Color
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -55,6 +56,7 @@ internal class PanelShardTheme(
     }
 
     private class Style(view: TextView, val button: ButtonKind? = null, val title: Boolean = false) {
+        var restoreType: (() -> Unit)? = null
         val ink = view.textColors
         val background = view.background
     }
@@ -64,6 +66,45 @@ internal class PanelShardTheme(
         // shards. Leave the shard's own text, images and unkeyed tags alone.
         private const val ROLE = 0x7f_ff_00_02
 
+        fun onCard(view: View) {
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) onCard(view.getChildAt(i))
+                return
+            }
+            if (view !is TextView) return
+            val style = view.getTag(ROLE) as? Style ?: return
+            val size = view.textSize
+            val face = view.typeface
+            val spacing = view.letterSpacing
+            val minHeight = view.minimumHeight
+            val left = view.paddingLeft
+            val top = view.paddingTop
+            val right = view.paddingRight
+            val bottom = view.paddingBottom
+            style.restoreType = {
+                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                view.typeface = face
+                view.letterSpacing = spacing
+                view.minimumHeight = minHeight
+                view.setPadding(left, top, right, bottom)
+            }
+            val sp = if (style.title) 18f else 14f
+            view.textSize = sp
+            view.typeface = Inter.typeface(view.context, when {
+                style.title -> 600
+                style.button != null -> Inter.MEDIUM
+                else -> Inter.REGULAR
+            }, sp)
+            if (style.title) view.letterSpacing = -0.016f
+            if (style.button != null) {
+                val dp = view.resources.displayMetrics.density
+                val x = (14 * dp).toInt()
+                val y = (10 * dp).toInt()
+                view.setPadding(x, y, x, y)
+                view.minimumHeight = (44 * dp).toInt()
+            }
+        }
+
         fun onStage(view: View, look: StageLook?) {
             if (view is ViewGroup) {
                 for (i in 0 until view.childCount) onStage(view.getChildAt(i), look)
@@ -71,6 +112,8 @@ internal class PanelShardTheme(
             }
             if (view !is TextView) return
             val style = view.getTag(ROLE) as? Style ?: return
+            style.restoreType?.invoke()
+            style.restoreType = null
             when {
                 look == null -> {
                     view.setTextColor(style.ink)

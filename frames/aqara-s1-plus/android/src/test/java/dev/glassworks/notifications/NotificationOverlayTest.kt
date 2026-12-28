@@ -13,6 +13,15 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.frame.Input
+import dev.glassworks.shard.OverlayOptions
+import dev.glassworks.shard.Shard
+import dev.glassworks.shard.ShardContext
+import dev.glassworks.shards.RunningShard
+import dev.glassworks.shards.ShardCatalog
+import dev.glassworks.shards.ShardOverlays
+import dev.glassworks.shards.ShardPane
+import dev.glassworks.shards.ShardSecrets
+import dev.glassworks.shards.ShardServices
 import dev.glassworks.notifications.NotificationCenter
 import dev.glassworks.notifications.NotificationOutputs
 import dev.glassworks.notifications.NotificationStore
@@ -173,6 +182,66 @@ class NotificationOverlayTest {
         hub.dismiss(hub.state.cards.single().id)
         square()
         assertTrue(views(overlay).any { it.contentDescription == "Washer" && it.isShown })
+    }
+
+    @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun shardsAndNotificationsOnAWidePanel() = shardAndNotification(1440, 720)
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun shardsAndNotificationsOnASquarePanel() = shardAndNotification(480, 480)
+
+    @Test @Config(qualifiers = "w480dp-h900dp-port-mdpi")
+    fun shardsAndNotificationsUpright() = shardAndNotification(480, 900)
+
+    private fun shardAndNotification(w: Int, h: Int) {
+        val app = RuntimeEnvironment.getApplication()
+        val layer = FrameLayout(overlay.context)
+        val root = overlay.parent as FrameLayout
+        root.addView(layer, 0, FrameLayout.LayoutParams(-1, -1))
+        val cards = ShardOverlays().apply { attach(layer, { false }, {}) }
+        overlay.onOccupied = cards::keepClear
+        lateinit var panel: ShardContext
+        val shard = object : Shard {
+            override fun start(context: ShardContext) { panel = context }
+            override fun stop() {}
+        }
+        val prefs = app.getSharedPreferences("corner", 0)
+        val pane = ShardPane(
+            RunningShard("hello", shard, javaClass.classLoader!!, null, "Hello", emptyList()),
+            ShardCatalog("hello", emptyMap()), prefs, app.filesDir,
+            ShardSecrets("hello", prefs, dev.glassworks.secrets.SecretStore { null }),
+            ShardServices(app, { error("unused") }, {}, {}, { _, _ -> }, {}, {}, overlays = cards),
+        )
+        pane.start()
+        try {
+            for (notesFirst in listOf(true, false)) {
+                fun place() = repeat(2) { Mockup.layout(root, w, h) }
+                fun notifyDoor() {
+                    center.handle("On the porch", "Parcel", "")
+                    place()
+                }
+                if (notesFirst) notifyDoor()
+                val card = panel.overlays.showText("Greeting", "Welcome", OverlayOptions(5000))
+                place()
+                if (!notesFirst) notifyDoor()
+                val note = bounds(views(overlay).single { it.javaClass.simpleName == "NotificationCard" })
+                val surface = views(layer).single { it is dev.glassworks.ui.QuietCard }
+                val edge = if (h == 480) 12 else 16
+                assertEquals(w - edge, note.right)
+                assertEquals(edge, note.top)
+                assertTrue(surface.isShown)
+                assertEquals(note.bottom + 8, surface.top)
+                assertEquals(w - edge, surface.right)
+                assertEquals(if (h == 480) 456 else 380, surface.width)
+                hub.dismiss(hub.state.cards.single().id)
+                place()
+                assertEquals(edge, surface.top)
+                card.dismiss()
+            }
+        } finally {
+            pane.stop()
+            cards.detach(layer)
+        }
     }
 
     @Test fun heldCountsNeverIncludeTheFrontCardOrQueuedViews() {

@@ -7,6 +7,7 @@ package dev.glassworks.shards
 import android.animation.ValueAnimator
 import android.app.Application
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.SystemClock
@@ -14,9 +15,11 @@ import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.frame.Input
 import dev.glassworks.i18n.Language
 import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.OverlayOptions
@@ -72,7 +75,7 @@ class ShardOverlaysTest {
         val cards = ShardOverlays().apply { attach(window, { quiet }, {}) }
         loop.idle()
         val at = IntArray(2).also(window::getLocationInWindow)
-        val middle = at[0] + window.width / 2f to at[1] + window.height / 2f
+        val middle = at[0] + window.width - 75f to at[1] + 65f
         assertFalse(cards.cardAt(middle.first, middle.second))
         val card = cards.Host("hello", "Hello") { it() }.showText("Title", "Message", OverlayOptions(5_000))
         loop.idle()
@@ -80,6 +83,142 @@ class ShardOverlaysTest {
         assertFalse("the dashboard beside it", cards.cardAt(at[0] + 2f, at[1] + 2f))
         card.dismiss()
         assertFalse(cards.cardAt(middle.first, middle.second))
+    }
+
+    private fun place(w: Int = 1440, h: Int = 720): ShardCard {
+        layer.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        layer.layout(0, 0, w, h)
+        return (layer.getChildAt(0) as FrameLayout).getChildAt(0) as ShardCard
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun tallCardsFitLeftOrWaitAndClearTheDockAndLiveRow() {
+        val view = View(app).apply { minimumHeight = 600 }
+        val handle = host.show(view, OverlayOptions(5000))
+        val card = place()
+        assertEquals(1044, card.left)
+        manager.keepClear(RectF(1064f, 16f, 1424f, 210f), null, null)
+        assertEquals(676, place().left)
+        manager.keepClear(RectF(12f, 12f, 468f, 210f), null, null)
+        assertEquals(View.INVISIBLE, place(480, 480).visibility)
+        manager.keepClear(null, RectF(170f, 12f, 310f, 58f), RectF(110f, 66f, 370f, 112f))
+        place(480, 480)
+        assertEquals(View.VISIBLE, card.visibility)
+        assertEquals(120, card.top)
+        assertEquals(468, card.bottom)
+        assertTrue(handle.isShowing)
+        manager.keepClear(null, null, null)
+        assertEquals(12, place(480, 480).top)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun dismissalBySwipeCrossBackAndTalkBackRunsOnceEach() {
+        Language.setProfile("de")
+        var dismissed = 0
+        repeat(4) { i ->
+            val handle = host.showText("Gruß", "Willkommen", OverlayOptions(5000) { dismissed++ })
+            val card = place()
+            assertEquals("Schließen", card.cross.contentDescription)
+            assertTrue(card.cross.width >= 44 && card.cross.height >= 44)
+            when (i) {
+                0 -> swipe(card, 20f)
+                1 -> card.cross.performClick()
+                2 -> assertTrue(manager.back())
+                else -> assertTrue(card.performAccessibilityAction(AccessibilityNodeInfo.ACTION_DISMISS, null))
+            }
+            assertFalse(handle.isShowing)
+            handle.dismiss()
+            loop.idle()
+            assertEquals(i + 1, dismissed)
+        }
+    }
+
+    private fun swipe(card: ShardCard, y: Float) {
+        fun send(action: Int, x: Float) {
+            val event = MotionEvent.obtain(0, 0, action, x, y, 0)
+            card.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 40f)
+        send(MotionEvent.ACTION_MOVE, 100f)
+        send(MotionEvent.ACTION_MOVE, 160f)
+        send(MotionEvent.ACTION_UP, 160f)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun theShardKeepsItsOwnDragAndAButtonOnAnOldWideTallViewIsReachable() {
+        val slider = android.widget.SeekBar(app)
+        val handle = host.show(slider, OverlayOptions(5000))
+        val card = place()
+        swipe(card, card.across.top + 55f)
+        assertTrue(handle.isShowing)
+        var dragged = false
+        val custom = View(app).apply {
+            minimumHeight = 80
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_MOVE) dragged = true
+                true
+            }
+        }
+        handle.update(custom, OverlayOptions(5000))
+        place()
+        swipe(card, 80f)
+        assertTrue(dragged && handle.isShowing)
+        val button = TextView(app).apply { text = "Done" }
+        val wide = FrameLayout(app).apply {
+            layoutParams = FrameLayout.LayoutParams(520, 850)
+            addView(button, FrameLayout.LayoutParams(80, 48, android.view.Gravity.BOTTOM or android.view.Gravity.RIGHT))
+        }
+        handle.update(wide, OverlayOptions(5000))
+        place(480, 480)
+        assertEquals(520, wide.width)
+        assertTrue(card.across.canScrollHorizontally(1))
+        val down = card.across.parent as android.widget.ScrollView
+        assertTrue(down.canScrollVertically(1))
+        card.across.scrollTo(520, 0)
+        down.scrollTo(0, 850)
+        assertEquals(card.across.width, button.right - card.across.scrollX)
+        assertEquals(down.height, button.bottom - down.scrollY)
+        swipe(card, 100f)
+        assertTrue(handle.isShowing)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun largeGermanTextWrapsAndNoTouchCardsLeaveOnTheirOwn() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            Language.setProfile("de")
+            manager.input = Input.NONE
+            val title = "Wohnzimmerbeleuchtungssteuerung".repeat(3)
+            val handle = host.showText(title, "Bitte warten", OverlayOptions(1000))
+            val card = place(480, 480)
+            assertEquals(View.GONE, card.cross.visibility)
+            val label = texts(card).single { it.text == title }
+            assertTrue(label.lineCount > 1)
+            assertEquals(title.length, label.layout.getLineEnd(label.lineCount - 1))
+            loop.idleFor(1, TimeUnit.SECONDS)
+            assertFalse(handle.isShowing)
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun promotingAndReturningRestoresEachSizeWithoutRestylingTheShardsOwnText() {
+        val theme = PanelShardTheme(app)
+        val title = theme.title(app, "Call")
+        val body = theme.body(app, "Kitchen")
+        val plain = TextView(app).apply { textSize = 21f }
+        val view = LinearLayout(app).apply { addView(title); addView(body); addView(plain) }
+        val card = host.show(view, OverlayOptions(5000))
+        fun sizes() = listOf(title.textSize, body.textSize, plain.textSize)
+        assertEquals(listOf(18f, 14f, 21f), sizes())
+        card.update(view, urgent)
+        assertEquals(listOf(26f, 19f, 21f), sizes())
+        card.update(view, OverlayOptions(5000))
+        assertEquals(listOf(18f, 14f, 21f), sizes())
     }
 
     @Test fun quietHoldsOrdinaryOverlaysWithoutWakingAndUrgentOnesStillShow() {
@@ -170,9 +309,9 @@ class ShardOverlaysTest {
         Language.setProfile("en")
         val own = OverlayOptions(Long.MAX_VALUE, ownDismiss = true)
         val overlay = host.showText("Title", "Body", own)
-        assertTrue("Close" in visibleLabels())
+        assertTrue("×" in visibleLabels())
         overlay.update(View(app), own)
-        assertFalse("Close" in visibleLabels())
+        assertFalse("×" in visibleLabels())
         loop.idleFor(299, TimeUnit.SECONDS)
         overlay.update(View(app), urgent)
         assertTrue("Close" in visibleLabels())
@@ -208,7 +347,9 @@ class ShardOverlaysTest {
     private inner class Screen {
         val activity = controller.value.get()
         private val dp = activity.resources.displayMetrics.density
-        val shards = FrameLayout(activity).apply { elevation = 8f * dp }
+        val shards = object : FrameLayout(activity) {
+            override fun getWindowVisibility() = VISIBLE // Robolectric reports GONE even on a resumed activity.
+        }.apply { elevation = 8f * dp }
         var menuTouches = 0
         val menu = View(activity).apply {
             elevation = 24f * dp
@@ -368,6 +509,57 @@ class ShardOverlaysTest {
         advance(80)
         tap()
         assertTrue(dashboard > 0)
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun quietMotionGuardsOnlyTheOldCardForTwoHundredMillisEvenWithoutAnimation() {
+        val screen = Screen()
+        screen.menu.visibility = View.GONE
+        timedFrames()
+        val cards = screen.overlays
+        val host = cards.Host("hello", "Hello") { it() }
+        val options = OverlayOptions(5000)
+        try {
+            for (scale in listOf(1f, 0f)) {
+                Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+                val handle = host.showText("Title", "Body", options)
+                screen.layout()
+                val card = (screen.shards.getChildAt(0) as FrameLayout).getChildAt(0)
+                assertEquals(if (scale == 0f) 1f else 0f, card.alpha, 0f)
+                advance(300)
+                handle.update(TextView(app).apply { text = "Changed" }, options)
+                screen.layout()
+                assertEquals(1f, card.alpha, 0f)
+                assertFalse(screen.shards.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 5f, 5f, 0)))
+                handle.dismiss()
+                assertTrue(cards.guards(1200f, 38f))
+                assertFalse(cards.guards(20f, 38f))
+                advance(195)
+                assertTrue(cards.guards(1200f, 38f))
+                advance(10)
+                assertFalse(cards.guards(1200f, 38f))
+            }
+        } finally {
+            cards.detach(screen.shards)
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun liftingOnThePreviousCardsCrossCannotDismissAnUpdate() {
+        val screen = Screen()
+        screen.menu.visibility = View.GONE
+        val options = OverlayOptions(5000)
+        val host = screen.overlays.Host("hello", "Hello") { it() }
+        val overlay = host.showText("Title", "Message", options)
+        screen.layout()
+        screen.touch(1390f, 40f, MotionEvent.ACTION_DOWN)
+        overlay.update(TextView(app).apply { text = "Updated" }, options)
+        screen.layout()
+        screen.touch(1390f, 40f, MotionEvent.ACTION_UP)
+        loop.idle()
+        assertTrue(overlay.isShowing)
         screen.overlays.detach(screen.shards)
     }
 
@@ -598,13 +790,13 @@ class ShardOverlaysTest {
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         val theme = PanelShardTheme(app)
         val overlay = host.show(theme.body(app, "Point the panel at a code"), OverlayOptions(5_000))
-        val close = texts(layer).single { it.text.toString() == "Close" }
+        val close = texts(layer).single { it.text.toString() == "×" }
         val before = close.currentTextColor
         prefs.haColors = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
         loop.idle()
         assertEquals("its card stays with its words", before, close.currentTextColor)
         overlay.update(theme.body(app, "Got it"), OverlayOptions(5_000))
-        assertEquals("a new view brings the new colors", dev.glassworks.ui.OverlayLook(prefs.overlayPick.palette).colors.tx, close.currentTextColor)
+        assertEquals("a new view brings the new colors", dev.glassworks.ui.OverlayLook(prefs.overlayPick.palette).glassMu, close.currentTextColor)
         assertTrue(before != close.currentTextColor)
         overlay.dismiss()
     }

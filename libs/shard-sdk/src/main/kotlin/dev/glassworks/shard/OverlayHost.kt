@@ -32,13 +32,17 @@ public class OverlayOptions(
  * Call on the main thread. Supply your own view, or let the panel draw text. The panel owns placement,
  * the shard name, close control and timing. A new overlay replaces this shard's previous one. A refusal
  * (rate limit or no screen) returns a dismissed handle.
+ * Ordinary views and all text messages sit at the top right, clear of timers, live activities and
+ * notifications when space allows. Allow 344 dp of content in a 380 dp card, less on narrow screens.
+ * Up to 520 dp in both dimensions the card fills the width with 12 dp margins and 14 dp inner padding.
+ * Prefer a flexible width and wrapping text. Tall content scrolls. Urgent custom views use the full screen.
  * The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  */
 public interface OverlayHost {
     /** Shows [view] above the dashboard and below voice, timers and setup. */
     public fun show(view: View, options: OverlayOptions): Overlay
 
-    /** Shows a title and message in the panel's style. Always includes Close. */
+    /** Shows a title and message in the panel's style. Always includes a close control on touch panels. */
     public fun showText(title: String, message: String, options: OverlayOptions): Overlay
 }
 
