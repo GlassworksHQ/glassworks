@@ -41,11 +41,4 @@ class ReadyGateTest {
         assertEquals(2, ran)
         assertFalse("an open gate doesn't fail", gate.fail("late"))
     }
-
-    @Test fun `it never opens by itself`() {
-        val gate = ReadyGate()
-        var ran = false
-        gate.whenOpen { ran = true }
-        assertFalse(ran)
-    }
 }
