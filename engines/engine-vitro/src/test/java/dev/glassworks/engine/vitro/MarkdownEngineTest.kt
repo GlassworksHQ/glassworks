@@ -516,7 +516,7 @@ class MarkdownEngineTest {
 
     @Test
     fun invalidLiteralLengthsLeaveTheEarlierBoxAndTableDeclarationsInPlace() {
-        val root = styled("Text\n\n<table><tr><td>A</td></tr></table>", """
+        val root = styled("# Heading\n\nText\n\n<table><tr><td>A</td></tr></table>", """
             ha-markdown-element { border-spacing: 7px 9px }
             ha-markdown-element p {
                 margin-top: 11px; margin-top: calc(2foo + 8px) !important;
