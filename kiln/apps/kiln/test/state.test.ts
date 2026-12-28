@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOADER_PUT_BACK } from '@glassworks/kiln-core';
 import { eta, firingSteps, initial, milestones, rail, reduce, stackLevel, type Action, type WizardState } from '../src/wizard/state';
 
 const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
@@ -25,6 +26,22 @@ describe('wizard state', () => {
     s = reduce(s, { type: 'log', line: '10:00:01 vbmeta flashed and verified' });
     expect(s.wrote).toBe(true);
     expect(reduce(s, { type: 'start', flow: 'install', now: 1 }).wrote).toBe(false);
+  });
+
+  it('a verified put-back of the temporary loader clears this attempt\'s writes, and only them', () => {
+    const loader = [progress(0.02, 'flash', 'Start the temporary installer'), { type: 'log', line: '10:00:00 uboot_a flashed and verified (the temporary loader)' }] as Action[];
+    const back: Action = { type: 'log', line: `10:00:09 ${LOADER_PUT_BACK}` };
+    let s = run(initial(), { type: 'start', flow: 'install', now: 0 }, ...loader);
+    expect([s.wrote, s.touched, s.changed]).toEqual([true, true, 'written']);
+    s = reduce(s, back);
+    expect([s.wrote, s.touched, s.putBack, s.changed]).toEqual([false, false, true, undefined]);
+    expect(s.log.at(-1)).toBe(back.type === 'log' && back.line);
+    // an earlier try had written: the panel's history keeps it
+    const earlier = run(initial(), { type: 'changed', by: 'written' }, { type: 'start', flow: 'install', now: 0 }, ...loader, back);
+    expect([earlier.wrote, earlier.putBack, earlier.changed]).toEqual([false, true, 'written']);
+    // Try again starts clean
+    expect(run(s, { type: 'fail', failure: { title: '', body: '', happened: '', fix: '', wrote: false, tips: [], raw: '', at: 2 } }, { type: 'go', screen: 'connect' }).putBack).toBe(false);
+    expect(reduce(s, { type: 'start', flow: 'install', now: 1 }).putBack).toBe(false);
   });
 
   it('keeps the technical log to its last 400 lines', () => {

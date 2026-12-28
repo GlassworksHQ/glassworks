@@ -79,6 +79,12 @@ export function fmtSize(n: number): string {
 const short = (sha: string) => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
+/**
+ * Logged once a recipe's `restoreLoader` has put back, verified, what its connect step wrote, after `install()` stopped
+ * before any main partition: the panel is as it was before this install. The wizard matches it (state.ts).
+ */
+export const LOADER_PUT_BACK = 'original loader back and verified: this install left the panel as it was';
+
 export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   private readonly sleep: (ms: number) => Promise<void>;
 
@@ -307,6 +313,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         try {
           const log = (s: string) => { this.log(s); };
           await restartAfterVerification(this.recipe.restoreLoader(fb, log), log);
+          this.log(LOADER_PUT_BACK);
         } catch (restoreErr) {
           const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
           this.log(`could not restore the original loader automatically: ${why}`);

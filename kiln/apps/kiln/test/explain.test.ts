@@ -24,6 +24,17 @@ describe('a failure, in words', () => {
     expect(f.wrote).toBe(false);
   });
 
+  it('a stop after Kiln put its temporary loader back: the panel is as it was, never "written"', () => {
+    const e = new Error('This boot image is unsupported: it has data after its last block that a repack would drop.');
+    const f = explain(e, 2, 'putBack');
+    expect(f.title).toBe('Kiln couldn\'t finish');
+    expect(f.happened).toBe('Don\'t worry, Kiln undid the one change it made, so your panel is just as it was.');
+    expect(f.wrote).toBe(false);
+    // an earlier try that wrote still counts
+    expect(explain(e, 2, 'putBack', false, 'written').happened).toBe('This try wrote nothing, though an earlier try did write to your panel.');
+    expect(explain(e, 2, 'putBack', false, 'written').wrote).toBe(true);
+  });
+
   it('a backup undo refuses (As it came from Aqara): the refusal, not "something went wrong"', () => {
     const why = 'this backup\'s splash is already ours, not the original: use the one from your first install';
     const f = explain(new BackupRefused(why), 2, 'none');
