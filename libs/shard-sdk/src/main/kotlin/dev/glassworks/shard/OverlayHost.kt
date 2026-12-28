@@ -50,7 +50,7 @@ public interface OverlayHost {
 
 /** One overlay. Main thread. */
 public interface Overlay {
-    /** Whether the panel is showing it now. False while waiting for Do not disturb to end. */
+    /** Whether the panel is showing it now. False while waiting for Do not disturb to end or for room on the screen. */
     public val isShowing: Boolean
 
     /** Replaces content and options without extending a running deadline. Does nothing after dismissal. */

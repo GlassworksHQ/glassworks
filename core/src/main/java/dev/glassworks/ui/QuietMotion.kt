@@ -130,6 +130,7 @@ class QuietMotion(
         for (v in leaving) {
             v.animate().cancel()
             host.overlay.remove(v)
+            if (v is ImageView) v.setImageDrawable(null)
         }
         leaving.clear()
     }

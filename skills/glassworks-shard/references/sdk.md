@@ -702,7 +702,7 @@ One overlay. Main thread.
 interface Overlay
 ```
 
-- `val isShowing: Boolean`: Whether the panel is showing it now. False while waiting for Do not disturb to end.
+- `val isShowing: Boolean`: Whether the panel is showing it now. False while waiting for Do not disturb to end or for room on the screen.
 - `fun update(view: View, options: OverlayOptions)`: Replaces content and options without extending a running deadline. Does nothing after dismissal.
 - `fun dismiss()`: Takes it down. Does nothing once it's dismissed.
 

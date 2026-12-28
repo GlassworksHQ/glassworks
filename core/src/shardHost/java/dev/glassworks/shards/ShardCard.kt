@@ -85,7 +85,10 @@ internal class ShardCard(
 
     private var announce = false
 
-    fun contentChanged() {
+    private var message: TextView? = null
+
+    fun contentChanged(textMessage: TextView?) {
+        message = textMessage
         across.scrollTo(0, 0)
         down.scrollTo(0, 0)
         announce = true
@@ -104,11 +107,10 @@ internal class ShardCard(
         val words = StringBuilder(source.text)
         fun collect(v: View) {
             if (v.visibility != VISIBLE || v.importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
-            val label = v.contentDescription ?: (v as? TextView)?.let {
-                it.transformationMethod?.getTransformation(it.text, it) ?: it.text
-            }
-            if (!label.isNullOrBlank()) words.append(", ").append(label)
-            else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
+            // Custom bodies and content descriptions can contain passwords and pairing codes.
+            if (v is TextView && (v === message || PanelShardTheme.isTitle(v))) {
+                if (v.text.isNotBlank()) words.append(", ").append(v.text)
+            } else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
         }
         collect(down)
         @Suppress("DEPRECATION")

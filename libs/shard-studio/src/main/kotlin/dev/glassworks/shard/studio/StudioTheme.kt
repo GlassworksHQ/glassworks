@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
 import android.graphics.fonts.FontStyle
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -67,30 +68,56 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
         val spacing = view.letterSpacing
         val height = view.minimumHeight
         val padding = Rect(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
-    }
+        var restore: (() -> Unit)? = null
 
-    /** Only resize text made by the theme, and only in the preview card. */
-    fun onCard(view: View) {
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) onCard(view.getChildAt(i))
-            return
-        }
-        if (view !is TextView) return
-        val original = view.getTag(ROLE) as? Style ?: return
-        val sp = if (original.role == TITLE) 18f else 14f
-        if (view.textSize == original.size) view.textSize = sp
-        if (view.typeface === original.face) {
-            view.typeface = inter(when (original.role) { TITLE -> 600; BUTTON -> 500; else -> 400 }, sp)
-        }
-        if (original.role == TITLE && view.letterSpacing == original.spacing) view.letterSpacing = -0.016f
-        if (original.role == BUTTON) {
-            if (view.minimumHeight == original.height) view.minimumHeight = (44 * dp(view.context)).toInt()
-            val p = original.padding
-            if (p.left == view.paddingLeft && p.top == view.paddingTop && p.right == view.paddingRight && p.bottom == view.paddingBottom) {
-                val x = (14 * dp(view.context)).toInt()
-                val y = (10 * dp(view.context)).toInt()
+        private fun matchesPadding(view: TextView) = padding.left == view.paddingLeft && padding.top == view.paddingTop &&
+            padding.right == view.paddingRight && padding.bottom == view.paddingBottom
+
+        fun compact(view: TextView, sp: Float, cardFace: Typeface) {
+            val resize = view.textSize == size
+            val reface = view.typeface === face
+            val track = role == TITLE && view.letterSpacing == spacing
+            val shorten = role == BUTTON && view.minimumHeight == height
+            val inset = role == BUTTON && matchesPadding(view)
+            if (resize) view.textSize = sp
+            if (reface) view.typeface = cardFace
+            if (track) view.letterSpacing = -0.016f
+            val dp = view.resources.displayMetrics.density
+            if (shorten) view.minimumHeight = (44 * dp).toInt()
+            if (inset) {
+                val x = (14 * dp).toInt()
+                val y = (10 * dp).toInt()
                 view.setPadding(x, y, x, y)
             }
+            // A shard can restyle a view while it is up. Undo only our own changes.
+            val applied = Style(view, role)
+            restore = {
+                if (resize && view.textSize == applied.size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                if (reface && view.typeface === applied.face) view.typeface = face
+                if (track && view.letterSpacing == applied.spacing) view.letterSpacing = spacing
+                if (shorten && view.minimumHeight == applied.height) view.minimumHeight = height
+                if (inset && applied.matchesPadding(view)) view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+            }
+        }
+    }
+
+    fun onCard(view: View) = styled(view) { label, style ->
+        val sp = if (style.role == TITLE) 18f else 14f
+        val weight = when (style.role) { TITLE -> 600; BUTTON -> 500; else -> 400 }
+        style.compact(label, sp, inter(weight, sp))
+    }
+
+    fun restore(view: View) = styled(view) { _, style ->
+        style.restore?.invoke()
+        style.restore = null
+    }
+
+    private fun styled(view: View, apply: (TextView, Style) -> Unit) {
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) styled(view.getChildAt(i), apply)
+        } else if (view is TextView) {
+            val style = view.getTag(ROLE) as? Style ?: return
+            apply(view, style)
         }
     }
 

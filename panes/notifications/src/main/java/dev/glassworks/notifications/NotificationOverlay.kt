@@ -538,6 +538,7 @@ class NotificationOverlay(
             onSheet = { open ->
                 aside = open
                 column.visibility = if (open || blocked || listOpen || previewId != null) INVISIBLE else VISIBLE
+                reportBounds()
             },
             // Nobody says when that closes: the card goes to the list, where the person finds it again.
             onDialog = { currentId()?.let { folds.fold(it); render() } },

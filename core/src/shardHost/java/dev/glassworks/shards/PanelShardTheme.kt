@@ -65,20 +65,15 @@ internal class PanelShardTheme(
         private val padding = Rect(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
         var restore: (() -> Unit)? = null
 
+        private fun matchesPadding(view: TextView) = padding.left == view.paddingLeft && padding.top == view.paddingTop &&
+            padding.right == view.paddingRight && padding.bottom == view.paddingBottom
+
         fun compact(view: TextView, sp: Float, cardFace: Typeface) {
             val resize = view.textSize == size
             val reface = view.typeface === face
             val track = title && view.letterSpacing == spacing
             val shorten = button != null && view.minimumHeight == height
-            val inset = button != null && padding.left == view.paddingLeft && padding.top == view.paddingTop &&
-                padding.right == view.paddingRight && padding.bottom == view.paddingBottom
-            restore = {
-                if (resize) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-                if (reface) view.typeface = face
-                if (track) view.letterSpacing = spacing
-                if (shorten) view.minimumHeight = height
-                if (inset) view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
-            }
+            val inset = button != null && matchesPadding(view)
             if (resize) view.textSize = sp
             if (reface) view.typeface = cardFace
             if (track) view.letterSpacing = -0.016f
@@ -89,6 +84,15 @@ internal class PanelShardTheme(
                 val y = (10 * dp).toInt()
                 view.setPadding(x, y, x, y)
             }
+            // A shard can restyle a view while it is up. Undo only our own changes.
+            val applied = Style(view)
+            restore = {
+                if (resize && view.textSize == applied.size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                if (reface && view.typeface === applied.face) view.typeface = face
+                if (track && view.letterSpacing == applied.spacing) view.letterSpacing = spacing
+                if (shorten && view.minimumHeight == applied.height) view.minimumHeight = height
+                if (inset && applied.matchesPadding(view)) view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+            }
         }
     }
 
@@ -96,6 +100,8 @@ internal class PanelShardTheme(
         // The shard builds its views before it chooses urgent. Remember only controls we made, including for older
         // shards. Leave the shard's own text, images and unkeyed tags alone.
         private const val ROLE = 0x7f_ff_00_02
+
+        fun isTitle(view: TextView) = (view.getTag(ROLE) as? Style)?.title == true
 
         fun onCard(view: View) {
             if (view is ViewGroup) {

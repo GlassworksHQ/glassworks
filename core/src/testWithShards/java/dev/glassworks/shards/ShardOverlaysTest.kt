@@ -102,6 +102,7 @@ class ShardOverlaysTest {
         assertEquals(696, place().left)
         manager.keepClear(RectF(12f, 12f, 468f, 210f), null, null)
         assertEquals(View.INVISIBLE, place(480, 480).visibility)
+        assertFalse(handle.isShowing)
         manager.keepClear(null, RectF(170f, 12f, 310f, 58f), RectF(110f, 66f, 370f, 112f))
         place(480, 480)
         assertEquals(View.VISIBLE, card.visibility)
@@ -110,6 +111,41 @@ class ShardOverlaysTest {
         assertTrue(handle.isShowing)
         manager.keepClear(null, null, null)
         assertEquals(12, place(480, 480).top)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun backSkipsCardsWaitingForRoomEvenBeforeTheirFirstLayout() {
+        layer.layout(0, 0, 480, 480)
+        manager.keepClear(RectF(12f, 12f, 468f, 210f), null, null)
+        val options = OverlayOptions(5000)
+        val short = host.showText("Title", "Message", options)
+        val other = manager.Host("scanner", "Scanner") { it() }
+        val tall = other.show(View(app).apply { minimumHeight = 420 }, options)
+        assertFalse(tall.isShowing)
+        assertTrue(short.isShowing)
+        assertTrue(manager.back())
+        assertFalse(short.isShowing)
+        assertFalse(manager.back())
+        loop.idleFor(1, TimeUnit.SECONDS)
+        assertEquals(1, layer.childCount)
+        assertFalse(tall.isShowing)
+        manager.keepClear(null, null, null)
+        assertTrue(tall.isShowing)
+        assertTrue(manager.back())
+        assertFalse(tall.isShowing)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun aWaitingCardCanBecomeAnUrgentStage() {
+        layer.layout(0, 0, 480, 480)
+        manager.keepClear(RectF(12f, 12f, 468f, 460f), null, null)
+        val view = View(app)
+        val handle = host.show(view, OverlayOptions(5000))
+        assertFalse(handle.isShowing)
+        handle.update(view, urgent)
+        assertTrue(handle.isShowing)
+        assertTrue(manager.urgentShowing())
+        assertTrue(manager.back())
     }
 
     @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
@@ -318,7 +354,7 @@ class ShardOverlaysTest {
         }.map { it.text.joinToString("") }
         val options = OverlayOptions(5000)
         val host = screen.overlays.Host("hello", "Hello") { it() }
-        fun label() = TextView(screen.activity).apply { text = "Ready" }
+        fun label() = PanelShardTheme(screen.activity).title(screen.activity, "Ready")
         val first = label()
         val card = host.show(first, options)
         screen.layout()
@@ -333,6 +369,69 @@ class ShardOverlaysTest {
         screen.layout()
         assertEquals(listOf("Hello, Ready", "Hello, Ready"), said())
         screen.overlays.detach(screen.shards)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "w1440dp-h720dp-land-mdpi")
+    @Suppress("DEPRECATION")
+    fun announcementsIncludeCustomTitlesButOnlyReadTheBodyOfShowText() {
+        val screen = Screen()
+        val ctx = screen.activity
+        val accessibility = shadowOf(ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)!!)
+        accessibility.setEnabled(true)
+        val theme = PanelShardTheme(ctx)
+        val options = OverlayOptions(5000)
+        val wifi = screen.overlays.Host("guestwifi", "Guest Wi-Fi") { it() }
+        val password = theme.body(ctx, "Example only")
+        val card = wifi.show(LinearLayout(ctx).apply {
+            contentDescription = "Private details"
+            addView(View(ctx).apply { contentDescription = "Scan code" })
+            addView(LinearLayout(ctx).apply {
+                addView(theme.title(ctx, "Birch Guest"))
+                addView(password)
+                addView(theme.body(ctx, "Scan with your phone"))
+            })
+        }, options)
+        screen.layout()
+        assertEquals("Example only", password.text.toString())
+        card.dismiss()
+        val intercom = screen.overlays.Host("intercom", "Intercom") { it() }
+        intercom.show(LinearLayout(ctx).apply {
+            addView(theme.title(ctx, "Pair with Kitchen"))
+            addView(theme.body(ctx, "Check the pairing code"))
+            addView(theme.button(ctx, "Confirm", ButtonKind.PRIMARY))
+        }, options)
+        screen.layout()
+        intercom.showText("Paired", "You can call Kitchen", options)
+        screen.layout()
+        assertEquals(listOf("Guest Wi-Fi, Birch Guest", "Intercom, Pair with Kitchen", "Intercom, Paired, You can call Kitchen"),
+            accessibility.sentAccessibilityEvents.filter {
+                it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT
+            }.map { it.text.joinToString("") })
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun dismissKeepsEditsMadeWhileTheCardWasShowing() {
+        val theme = PanelShardTheme(app)
+        val title = theme.title(app, "Title")
+        val body = theme.body(app, "Body")
+        val button = theme.button(app, "Action", ButtonKind.PRIMARY)
+        val view = LinearLayout(app).apply { addView(title); addView(body); addView(button) }
+        val card = host.show(view, OverlayOptions(5000))
+        assertEquals(18f, title.textSize, 0f)
+        title.textSize = 30f
+        title.typeface = android.graphics.Typeface.MONOSPACE
+        title.letterSpacing = 0.1f
+        button.setPadding(1, 2, 3, 4)
+        button.minimumHeight = 53
+        card.dismiss()
+        assertEquals(30f, title.textSize, 0f)
+        assertSame(android.graphics.Typeface.MONOSPACE, title.typeface)
+        assertEquals(0.1f, title.letterSpacing, 0f)
+        assertEquals(53, button.minimumHeight)
+        assertEquals(3, button.paddingRight)
+        assertEquals(19f, body.textSize, 0f)
+        assertEquals(16f, button.textSize, 0f)
     }
 
     @Test @Config(sdk = [23, 34], qualifiers = "w1440dp-h720dp-land-mdpi")

@@ -194,6 +194,7 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             }
         }
         private lateinit var options: OverlayOptions
+        private var compact = false
         private var deadline = Long.MAX_VALUE
         private var woke = false
         private val tick = Runnable { refresh() }
@@ -225,11 +226,15 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             if (host.current !== this) return
             if (view.parent !== content) {
                 require(view.parent == null) { "Overlay view already attached" }
-                content.removeAllViews()
+                removeContent()
                 across.scrollTo(0, 0)
                 down.scrollTo(0, 0)
-                theme.onCard(view)
                 if (view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
+            }
+            val card = !options.urgent || textOnly
+            if (card != compact) {
+                if (card) theme.onCard(view) else theme.restore(view)
+                compact = card
             }
             this.options = options
             close.visibility = if (!textOnly && options.ownDismiss) View.GONE else View.VISIBLE
@@ -258,8 +263,14 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             host.current = null
             main.removeCallbacks(tick)
             cards.removeView(frame)
-            content.removeAllViews()
+            removeContent()
             main.post(options.onDismissed)
+        }
+
+        private fun removeContent() {
+            if (compact) content.getChildAt(0)?.let(theme::restore)
+            compact = false
+            content.removeAllViews()
         }
     }
 

@@ -104,12 +104,14 @@ class ShardOverlays {
     /** Back follows drawing order, including cards that appeared late after Do not disturb. */
     fun back(): Boolean {
         val parent = layer ?: return false
-        if (parent.childCount == 0) return false
-        val top = parent.getChildAt(parent.childCount - 1)
-        if (top === closing?.frame) return true
-        val entry = active.values.firstOrNull { it.frame === top } ?: return false
-        entry.dismiss()
-        return true
+        for (i in parent.childCount - 1 downTo 0) {
+            val child = parent.getChildAt(i)
+            if (child === closing?.frame) return true
+            val entry = active.values.firstOrNull { it.frame === child && it.isShowing } ?: continue
+            entry.dismiss()
+            return true
+        }
+        return false
     }
 
     /** Whether a shard other than [id] shows an urgent card now (a call): a shard's controls wait for it (#2489). */
@@ -291,8 +293,9 @@ class ShardOverlays {
         // The upper pane can report its bounds during layout, after this layer was laid out.
         // Lay out at the destination once and glide there by translation.
         fun reposition() {
-            if (stage != null || !frame.isLaidOut || frame.parent == null) return
-            corner.reposition(frame.width, frame.height, column, dock, live)
+            if (stage != null || !attached) return
+            if (frame.isLaidOut) corner.reposition(frame.width, frame.height, column, dock, live)
+            else if (parent.isLaidOut) corner.place(parent.width, parent.height, column, dock, live)
         }
 
         private lateinit var options: OverlayOptions
@@ -302,7 +305,8 @@ class ShardOverlays {
         private var announced = false
         private val tick = Runnable { refresh() }
 
-        override val isShowing: Boolean get() = active[host.id] === this && frame.parent != null
+        private val attached get() = frame.parent === parent
+        override val isShowing: Boolean get() = active[host.id] === this && attached && (stage != null || corner.visibility == View.VISIBLE)
         val urgent: Boolean get() = ::options.isInitialized && options.urgent
 
         fun covers(x: Float, y: Float): Boolean {
@@ -326,7 +330,7 @@ class ShardOverlays {
                 val palette = currentPick(parent.context).palette
                 if (view.parent !== content) {
                     removeContent()
-                    corner.contentChanged()
+                    corner.contentChanged(if (textOnly) textBody else null)
                     // Only an explicit MATCH_PARENT height opts into the wide stage, even after a card update.
                     if (view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
                 }
@@ -462,7 +466,9 @@ class ShardOverlays {
             if (!options.urgent && quiet()) {
                 parent.removeView(frame)
             } else {
-                if (!isShowing) {
+                if (!attached) {
+                    // Scanner checks isShowing before opening the camera, before the first layout.
+                    if (stage == null && parent.isLaidOut) corner.place(parent.width, parent.height, column, dock, live)
                     parent.addView(frame, FrameLayout.LayoutParams(-1, -1))
                     if (stage == null) motion.enter(corner)
                 }
@@ -483,7 +489,7 @@ class ShardOverlays {
             if (active[host.id] !== this) return
             active.remove(host.id)
             main.removeCallbacks(tick)
-            if (stage == null && layer === parent && frame.parent != null) {
+            if (stage == null && layer === parent && attached) {
                 motion.leave(corner, animate = parent.getChildAt(parent.childCount - 1) === frame, snapshot = true)
             }
             removeContent()
