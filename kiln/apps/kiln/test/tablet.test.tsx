@@ -175,9 +175,9 @@ describe('the screens', () => {
       .mockResolvedValueOnce({ ...rel(lines.generic), assets: [] })
       .mockResolvedValueOnce(rel(lines.generic));
     render(<ApkDownload lines={lines} load={load} />);
-    await screen.findByText('Couldn’t load release');
+    await screen.findByText('Couldn’t load the app');
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    await screen.findByText('Build unavailable');
+    await screen.findByText('Not available yet');
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     const apk = await screen.findByRole('link', { name: 'Download APK' });
     expect(apk.getAttribute('download')).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
@@ -188,7 +188,7 @@ describe('the screens', () => {
     expect(heading()).toBe('Download the app');
     const apk = () => screen.getByRole('link', { name: 'Download APK' }).getAttribute('download');
     expect(apk()).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
-    const builds = screen.getByRole('combobox', { name: 'Android APK build' });
+    const builds = screen.getByRole('combobox', { name: 'Choose Android build' });
     fireEvent.change(builds, { target: { value: '1' } });
     expect(apk()).toBe('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
     fireEvent.change(builds, { target: { value: '3' } });
