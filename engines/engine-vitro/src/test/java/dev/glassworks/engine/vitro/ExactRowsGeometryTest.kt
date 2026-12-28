@@ -242,9 +242,10 @@ class ExactRowsGeometryTest {
                 body.addView(logbook, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 activity.setContentView(body)
                 val events = JSONArray()
+                val thai = "พร้อมใช้งาน"
                 repeat(6) { i ->
                     events.put(JSONObject().put("entity_id", "sensor.laundry")
-                        .put("state", "Waiting for the rinse cycle to start").put("when", nowSec - (i + 1) * 60))
+                        .put("state", if (i == 0) thai else "Waiting for the rinse cycle to start").put("when", nowSec - (i + 1) * 60))
                 }
                 emit!!.invoke(JSONObject().put("events", events), true)
                 ShadowLooper.idleMainLooper()
@@ -252,6 +253,11 @@ class ExactRowsGeometryTest {
 
                 // HA: 32 + 8 heading, 8 + 8 + 22.4 date, then six 40px tracks including dividers.
                 assertEquals("uncapped at $dp", Math.round(318.4f * dp), logbook.measuredHeight)
+                // Thai uses a taller fallback font. Its single line still fits the 40px track.
+                val first = logbook.rows.first().first
+                val fallback = all(first).filterIsInstance<TextView>().single { it.text.toString() == thai }
+                assertEquals("Thai lines at $dp", 1, fallback.lineCount)
+                assertEquals("Thai row at $dp", Math.round(118.4f * dp) - Math.round(78.4f * dp), first.height)
                 val third = logbook.rows[2].first
                 assertEquals("third row at $dp", Math.round(158.4f * dp), GeckoSnap.topIn(third, logbook))
                 assertEquals("third row end at $dp", Math.round(198.4f * dp), GeckoSnap.topIn(third, logbook) + third.height)
