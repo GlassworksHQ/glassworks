@@ -351,6 +351,16 @@ class MoreInfoFontRefreshTest {
         sheet.rebuildForFonts()
         flushBatch()
 
+        layoutSheet(sheet, w = 960, h = 480)
+        all(sheet).single { it.isShown && it.contentDescription == "Full screen" }.performClick()
+        sheet.rebuildForFonts()
+        sheet.rebuildForFonts()
+        flushBatch()
+        assertEquals("no refresh while fullscreen", 1, sheet.fontRebuilds)
+        assertTrue(sheet.exitCameraFullscreen())
+        flushBatch()
+        assertEquals("refresh once after leaving fullscreen", 2, sheet.fontRebuilds)
+
         val talkRowAfter = all(sheet).filterIsInstance<CameraTalkRow>().single()
         assertSame("camera Talk row kept in place", talkRowBefore, talkRowAfter)
         assertEquals("camera stream not closed", 0, closed)
