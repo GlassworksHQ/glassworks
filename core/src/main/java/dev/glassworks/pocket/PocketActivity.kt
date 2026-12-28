@@ -89,7 +89,7 @@ class PocketActivity : Activity() {
     /** The app isn't in Pocket mode: this activity only opened the wall panel's ([onCreate]). */
     private var handedOver = false
 
-    private val auth by lazy { PageAuth(prefs, around) }
+    private val auth: PageAuth by lazy { PageAuth(prefs, around) }
     private val messages by lazy { PageMessages(this, prefs, auth, around) }
 
     /** The sign-in changed: a new page, so that Back from the dashboard leaves the app and never reaches the login page. */
