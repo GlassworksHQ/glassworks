@@ -84,7 +84,7 @@ object HomeReach {
         if (home.used) net.local && !net.vpn else net.local || net.vpn
 
     /** [home] would take the next network for its own ([first]). So nothing but a person may open it: not an id that anyone may announce. */
-    internal fun unseen(home: Home) = home.networks.isEmpty() && !home.vpnHome && inside(home) == home.base
+    internal fun unseen(home: Home) = home.networks.isEmpty() && home.sure == null && !home.vpnHome && inside(home) == home.base
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to

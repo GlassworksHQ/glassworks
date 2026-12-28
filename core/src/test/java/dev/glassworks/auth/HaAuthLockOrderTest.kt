@@ -84,11 +84,11 @@ class HaAuthLockOrderTest {
     @Test fun compatibilityChecksAndHomeSwitchOrSignOutNeverDeadlockInEitherOrder() {
         val base = "https://192.0.2.10:8123"
         prefs.setHaUrl(base, "manual")
-        prefs.auth = StoredAuth(base, "http://192.0.2.20:8099/", "rt-1")
+        prefs.auth = StoredAuth(base, PanelSignIn.clientId(base), "rt-1")
         assertTrue(HomesMove.toPocket(prefs))
         val homes = prefs.homes!!
         val home1 = homes.current!!.id
-        val home2 = homes.add("https://192.0.2.11:8123", "manual", signIn = StoredAuth("https://192.0.2.11:8123", "http://192.0.2.20:8099/", "rt-2"))!!.id
+        val home2 = homes.add("https://192.0.2.11:8123", "manual", signIn = StoredAuth("https://192.0.2.11:8123", "https://192.0.2.11:8123/glassworks/", "rt-2"))!!.id
         DashboardCompatibility.planner = DashboardPlanner { _, _, _, _, _ -> 0 }
         httpField.set(HaAuth, object : HttpPoster {
             override fun postForm(url: String, body: String) = 200 to """{"access_token":"tok","expires_in":1800}"""
@@ -179,10 +179,10 @@ class HaAuthLockOrderTest {
     @Test fun workerNeverPostsOrCallsDashboardListenersWhileHoldingHomeLock() {
         val base = "https://192.0.2.10:8123"
         prefs.setHaUrl(base, "manual")
-        prefs.auth = StoredAuth(base, "http://192.0.2.20:8099/", "rt-1")
+        prefs.auth = StoredAuth(base, PanelSignIn.clientId(base), "rt-1")
         assertTrue(HomesMove.toPocket(prefs))
         val homes = prefs.homes!!
-        val home2 = homes.add("https://192.0.2.11:8123", "manual", signIn = StoredAuth("https://192.0.2.11:8123", "http://192.0.2.20:8099/", "rt-2"))!!.id
+        val home2 = homes.add("https://192.0.2.11:8123", "manual", signIn = StoredAuth("https://192.0.2.11:8123", "https://192.0.2.11:8123/glassworks/", "rt-2"))!!.id
 
         val lockViolation = AtomicReference<String?>(null)
         HaAuth.postMain = { block ->

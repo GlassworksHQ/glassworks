@@ -5,7 +5,6 @@
 package dev.glassworks.pocket
 
 import android.app.Application
-import android.net.Network
 import dev.glassworks.auth.HaThreadClient
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.OAuth
@@ -19,8 +18,6 @@ import dev.glassworks.web.HttpServer
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
-import java.net.Socket
-import java.net.SocketException
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -35,38 +32,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowNetwork
 
 /** Real loopback requests. Only Android's network-specific DNS and socket binding are simulated. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, shadows = [HomeConnectionTest.Lookup::class])
+@Config(sdk = [34], application = Application::class, shadows = [TestHomeNetwork::class])
 class HomeConnectionTest {
-    @Implements(Network::class)
-    class Lookup : ShadowNetwork() {
-        val names = CopyOnWriteArrayList<String>()
-        var lookup: (String) -> Array<InetAddress> = { arrayOf(InetAddress.getLoopbackAddress()) }
-        var lost = false
-
-        @Implementation
-        protected fun getAllByName(name: String): Array<InetAddress> {
-            names += name
-            return lookup(name)
-        }
-
-        @Implementation
-        override fun bindSocket(socket: Socket) {
-            if (lost) throw SocketException("network lost")
-            super.bindSocket(socket)
-        }
-    }
-
     private val app = RuntimeEnvironment.getApplication()
     private val read = HomeNetwork.read
     private val vpn = ShadowNetwork.newInstance(7)
-    private val lookup = Shadow.extract<Lookup>(vpn)
+    private val lookup = Shadow.extract<TestHomeNetwork>(vpn)
     private val on = HomeNetwork(any = true, local = true, vpn = true, which = 1, active = vpn)
     @Volatile private var now = on
     private val paths = CopyOnWriteArrayList<String>()

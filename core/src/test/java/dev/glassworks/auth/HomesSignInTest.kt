@@ -20,6 +20,7 @@ import dev.glassworks.pocket.HomeProof
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
+import dev.glassworks.pocket.TestHomeNetwork
 import dev.glassworks.pocket.Where
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
@@ -45,6 +46,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * Glassworks Pocket's homes and their tokens: each goes to the Home Assistant that issued it, and what one home still had
@@ -1363,7 +1365,9 @@ class HomesSignInTest {
     }
 
     /** Who someone is, and whether the home has a Thread network: asked at home, and the phone is elsewhere once the token is there and before the question goes out. */
+    @Config(shadows = [TestHomeNetwork::class])
     @Test fun whatSetupAsksGoesOutOnlyWhereItsTokenMay() {
+        net = home.copy(active = ShadowNetwork.newInstance(7))
         two()
         token()
         val threads = setOf("ha-greeting", "ha-thread-known")
@@ -1376,7 +1380,8 @@ class HomesSignInTest {
             return x.asked.count { it.startsWith("/api/websocket") }
         }
         assertEquals("at home both go out: ${x.asked}", 2, askBoth())
-        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else home }
+        assertEquals(2, shadowOf(net.active!!).boundSocketCount())
+        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else net }
         assertEquals("and here neither does: ${x.asked}", 0, askBoth())
     }
 

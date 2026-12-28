@@ -73,6 +73,12 @@ class HomeReachTest {
     }
 
     /** With nowhere else to go it's as it was: the look counts, and the first Wi-Fi where it works. */
+    @Test fun aRemoteRefreshCannotMakeTheNextWifiTheFirstOne() {
+        val known = one.copy(networks = emptyList(), sure = ours.which)
+        assertEquals(inside, known.on(ours))
+        assertEquals(Way.Nowhere, known.on(cafe))
+    }
+
     @Test fun aHomeWithOneAddressIsKnownByTheLook() {
         assertEquals(inside, one.on(ours))
         assertTrue(HomeReach.mayCarry(one, local, ours))
