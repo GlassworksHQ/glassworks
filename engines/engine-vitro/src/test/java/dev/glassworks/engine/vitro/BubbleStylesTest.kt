@@ -796,9 +796,8 @@ class BubbleStylesTest {
 
     private fun assertSliderCorners(dp: Float) {
         store.putLocal(EntityState("input_number.dim", "60", mapOf("min" to 0, "max" to 100)))
-        for (rtl in listOf(false, true)) for (small in listOf(false, true)) {
-            val radius = if (small) 6 else 22
-            val defaults = theme("bubble-button-border-radius" to if (small) "28px" else "6px")
+        for (rtl in listOf(false, true)) for ((radius, slider) in listOf(6 to 28, 22 to 6, 6 to 6)) {
+            val defaults = theme("bubble-button-border-radius" to "${slider}px")
             for (kind in listOf("plain", "styled", "hue", "saturation", "white_temp")) {
                 val opts = if (kind == "plain" || kind == "styled") """"entity":"input_number.dim",""" else """"entity":"light.lamp","light_slider_type":"$kind","""
                 val range = if (kind == "styled") ".bubble-range-fill { border-radius: 5px }" else ""
@@ -808,9 +807,9 @@ class BubbleStylesTest {
                 track.draw(Canvas(bitmap))
                 val edge = (4 * dp).toInt()
                 val x = if (rtl) bitmap.width - 1 - edge else edge
-                val label = "kind=$kind radius=$radius rtl=$rtl dp=$dp"
+                val label = "kind=$kind radius=$radius slider=$slider rtl=$rtl dp=$dp"
                 assertTrue(label, Color.alpha(bitmap.getPixel(x, track.height / 2)) > 0)
-                assertEquals(label, small, Color.alpha(bitmap.getPixel(x, edge)) > 0)
+                assertEquals(label, radius == 6 && slider == 6, Color.alpha(bitmap.getPixel(x, edge)) > 0)
             }
         }
     }

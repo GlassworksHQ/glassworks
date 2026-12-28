@@ -10,7 +10,7 @@
     "button_type": "slider",
     "entity": "light.lamp",
     "name": "Light no !important",
-    "styles": ".bubble-range-fill { background: #00897b; opacity: 0.4 }"
+    "styles": ".bubble-container { border-radius: 6px !important } .bubble-range-fill { background: #00897b; opacity: 0.4 }"
    },
    {
     "type": "custom:bubble-card",
@@ -18,7 +18,7 @@
     "button_type": "slider",
     "entity": "light.lamp",
     "name": "Light !important",
-    "styles": ".bubble-range-fill { background: #00897b !important; opacity: 0.9 !important; border-radius: 10px }"
+    "styles": ":host { --bubble-button-border-radius: 6px } .bubble-container { border-radius: 22px !important } .bubble-range-fill { background: #00897b !important; opacity: 0.9 !important; border-radius: 10px }"
    },
    {
     "type": "custom:bubble-card",
