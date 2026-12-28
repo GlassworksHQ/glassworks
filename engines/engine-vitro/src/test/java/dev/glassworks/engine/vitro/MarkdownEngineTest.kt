@@ -515,6 +515,63 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun invalidLiteralLengthsLeaveTheEarlierBoxAndTableDeclarationsInPlace() {
+        val root = styled("# Heading\n\nText\n\n<table><tr><td>A</td></tr></table>", """
+            ha-markdown-element { border-spacing: 7px 9px }
+            ha-markdown-element p {
+                margin-top: 11px; margin-top: calc(2foo + 8px) !important;
+                margin-bottom: 3px; margin-bottom: calc(2px +);
+                padding: 4px; padding: 5px 3bogus;
+                border-radius: CALC(5px + 2px); border-radius: -2px;
+                border-spacing: 1px calc(2foo + 8px)
+            }
+            table { border-spacing: 2foo }
+        """.trimIndent())
+        val p = root.find("p")!!.style!!
+        assertEquals(11f, p.margin[0])
+        assertEquals(3f, p.margin[2])
+        assertEquals(listOf(4f, 4f, 4f, 4f), p.padding.toList())
+        assertEquals(7f, p.borderRadius)
+        assertEquals(7f, p.borderSpacingH)
+        assertEquals(9f, p.borderSpacingV)
+        assertEquals(2f, root.find("table")!!.style!!.borderSpacingH)
+    }
+
+    @Test
+    fun lengthsThatWinBeforeSubstitutionOrNeedAnUnknownBaseStillReplaceTheEarlierValue() {
+        val p = styled("Text", """
+            ha-markdown-element { border-spacing: 7px }
+            ha-markdown-element p {
+                --bad: 1foo; padding: 9px; padding: 5px var(--bad);
+                border-spacing: 4px; border-spacing: var(--bad);
+                margin: 11px; margin-left: calc(2vw + 8px); margin-right: 3ch
+            }
+        """.trimIndent()).find("p")!!.style!!
+        assertEquals(listOf(0f, 0f, 0f, 0f), p.padding.toList())
+        assertEquals(7f, p.borderSpacingH)
+        assertEquals(0f, p.margin[1])
+        assertEquals(0f, p.margin[3])
+    }
+
+    @Test
+    fun calcNestingIsBoundedEvenForLosingDeclarations() {
+        fun nested(n: Int) = "calc(".repeat(n) + "8px" + ")".repeat(n)
+        assertEquals(8f, MdCascade.length(nested(8), 16f, 200f))
+        assertNull(MdCascade.length(nested(96), 16f, 200f))
+        assertNull(MdCascade.length("calc(" + "(".repeat(4096) + "1px" + ")".repeat(4097), 16f, 200f))
+        val p = styled("Text", "p { padding: ${nested(4096)}; padding: 7px }").find("p")!!.style!!
+        assertEquals(7f, p.padding[0])
+    }
+
+    @Test
+    fun scientificNotationWorksInTheCascadeAndInCalculations() {
+        val p = styled("Text", "p { padding: 2px; padding: calc(1e2 * 1px) 2E+1px .5e1px 1e-1em }").find("p")!!.style!!
+        assertEquals(listOf(100f, 20f, 5f, 1.4f), p.padding.toList())
+        assertEquals(10f, MdCascade.length("calc(5E+1% * 1e-1)", 16f, 200f))
+        assertNull(MdCascade.length("calc(1e+ * 1px)", 16f, 200f))
+    }
+
+    @Test
     fun calcRejectsUnknownUnitsAndCharactersAnywhere() {
         for (expression in listOf(
             "2vw + 8px", "8px + 2vh", "1ch", "0dvh", "2pxextra", "calc(1rem + 2foo) * 3",

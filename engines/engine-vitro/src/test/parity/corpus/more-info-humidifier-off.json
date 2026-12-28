@@ -1,0 +1,30 @@
+{
+ "title": "More Info of a humidifier without a target, current reading or modes (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "humidifier.bedroom",
+ "expect": {
+  "humidifier.bedroom": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "humidifier.bedroom": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

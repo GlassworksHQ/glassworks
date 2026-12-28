@@ -232,13 +232,13 @@ class VitroClarity internal constructor(
     private var seq = 0
 
     /** One page line, as the web harness logs it (`GWPERF {json}`, split past 900 bytes). */
-    private fun line(obj: JSONObject) {
+    private fun line(obj: JSONObject, tag: String = "GWPERF") {
         val cmd = v
         val o = JSONObject().put("run", cmd.run).put("nonce", cmd.nonce)
         for (k in obj.keys()) o.put(k, obj.get(k))
         synchronized(this) {
             seq++
-            for (l in ClarityStats.consoleLines("GWPERF", "${cmd.nonce.ifEmpty { "restart" }}:$seq", o.toString())) log(l)
+            for (l in ClarityStats.consoleLines(tag, "${cmd.nonce.ifEmpty { "restart" }}:$seq", o.toString())) log(l)
         }
     }
 
@@ -845,14 +845,9 @@ class VitroClarity internal constructor(
         // late up and those frames, a while.
         val done = now() + TAP_FINISH_MS
         while (onMain { taps.unfinished } && now() < done) sleep(50.0)
-        val (n, values) = onMain { taps.count to taps.times() }
-        val all = values.sorted()
-        // A tap still without its frame isn't given a time (the web harness fills only Event Timing's sub-16 ms ones):
-        // the run's tap is then not measured (inp_ms null), never faster than it was.
-        val incomplete = n - all.size
-        line(JSONObject().put("t", "input").put("stage", v.tier).put("method", METHOD_TAPS).put("taps", n)
-            .put("values", JSONArray(all.map { it.roundToInt() })).put("incomplete", incomplete)
-            .put("inp_ms", if (incomplete > 0) JSONObject.NULL else all.lastOrNull()?.roundToInt() ?: JSONObject.NULL))
+        val (n, records) = onMain { taps.count to taps.records() }
+        line(ClarityStats.input(v.tier, METHOD_TAPS, n, records))
+        line(ClarityStats.tapDetails(records), "GWTAPS")
     }
 
     // ---- scroll: the same flick down from the top, during the live updates
@@ -1088,13 +1083,14 @@ class VitroClarity internal constructor(
         for (k in listOf("sensors", "rows", "switches")) h.optJSONArray(k)?.let { a -> for (i in 0 until a.length()) ids += a.getString(i) }
         val head = watch(ids)
         val cam = cameraPlan(nav)
+        val liveScrollAt = onMain { now() }
         val watched = positionLive(head, toggleCard())
         startTicks()
         fun interact() {
             updatesWindow(head, watched)
             if (v.taps > 0) input(head)
         }
-        if (cam == null) interact() else cameraWindow(cam, ::interact)
+        if (cam == null) interact() else cameraWindow(cam, liveScrollAt, ::interact)
         for (i in 0 until v.swipes) swipe(i)
         stopTicks() // Dialogs request their own frames through awaitFrames.
         val fired = dialogs(v.dialogs, v.tier)
@@ -1113,8 +1109,8 @@ class VitroClarity internal constructor(
         it.viewOfCard = { card -> built.entries.firstOrNull { (_, cards) -> cards.values.any { p -> p.second === card } }?.key }
     }
 
-    /** One view's camera window: its cameras (entities, in card order), how many were asked for, its path and navigation. */
-    private class CamPlan(val cameras: List<String>, val expected: Int, val path: String, val nav: Double)
+    /** One view's camera window: its cameras (in card order), expected count, path, navigation, and initially off-screen entities. */
+    private class CamPlan(val cameras: List<String>, val expected: Int, val path: String, val nav: Double, val deferred: Set<String> = emptySet())
 
     /**
      * harness.js trackCameras, then camerasStart: waits up to [CAMERA_FIND_MS] from [nav] for every camera of the view to
@@ -1127,18 +1123,20 @@ class VitroClarity internal constructor(
         val path = ClarityCameras.cameraPath(c, v.tier)
         val kind = ClarityCameras.kindOf(path) ?: return null
         val list = onMain { ClarityCameras.entitiesOf(currentCards().values) }
+        val onScreen = onMain { ClarityCameras.onScreenOf(currentCards().values, list) }
+        val deferred = list.filterTo(LinkedHashSet()) { it !in onScreen }
         val end = nav + CAMERA_FIND_MS
-        while (now() < end) {
-            if (list.size >= expected && onMain { cameras.allPlaying(view.currentViewIndex, list, kind, nav) }) break
+        while (onScreen.isNotEmpty() && now() < end) {
+            if (list.size >= expected && onMain { cameras.allPlaying(view.currentViewIndex, onScreen, kind, nav) }) break
             sleep(100.0)
         }
-        return CamPlan(list, expected, path, nav)
+        return CamPlan(list, expected, path, nav, deferred)
     }
 
     private var cameraCheck: (() -> Unit)? = null
 
     /** Check actual player views (including each grid child) on every draw, not just at the two ends. */
-    private fun cameraWindow(p: CamPlan, interact: () -> Unit) {
+    private fun cameraWindow(p: CamPlan, liveScrollAt: Double, interact: () -> Unit) {
         val cam = c.getJSONObject("CAMERA")
         val kind = ClarityCameras.kindOf(p.path)!!
         val index = onMain { view.currentViewIndex }
@@ -1150,14 +1148,23 @@ class VitroClarity internal constructor(
             return p.cameras.mapNotNull { cards[it] ?: active[it] }
         }
         val separate = onMain { targets().any { !visible(it) } }
+        val scrollAts = mutableListOf(liveScrollAt)
         if (separate) {
             interact()
-            val positionedAt = onMain { now() }
+            val scrolledAt = onMain { now() }
+            scrollAts += scrolledAt
             positionGroup(onMain { targets() }, cameras = true)
-            // Rested off-screen cameras wake when scrolled back into view; wait for live frames before t0.
-            val wakeEnd = positionedAt + CAMERA_FIND_MS
+            // Rested or deferred off-screen cameras wake when scrolled into view; wait for live frames before t0.
+            val wakeEnd = scrolledAt + CAMERA_FIND_MS
             while (now() < wakeEnd) {
-                if (onMain { cameras.allActiveSince(index, p.cameras, kind, p.nav, positionedAt) }) break
+                if (onMain { cameras.allActiveSince(index, p.cameras, kind, p.nav, scrolledAt) }) break
+                sleep(100.0)
+            }
+        } else if (p.deferred.isNotEmpty()) {
+            // positionLive scrolled deferred off-screen cameras into view; wait for their first frame before t0.
+            val wakeEnd = liveScrollAt + CAMERA_FIND_MS
+            while (now() < wakeEnd) {
+                if (onMain { cameras.allActiveSince(index, p.deferred.toList(), kind, p.nav, liveScrollAt) }) break
                 sleep(100.0)
             }
         }
@@ -1185,7 +1192,7 @@ class VitroClarity internal constructor(
             if (cameraCheck != null) checkVisibility()
             cameraCheck = null
             val active = cameras.players(index, kind, p.nav)
-            val result = cameras.window(index, p.cameras, p.expected, kind, p.nav, t0, t1, fps)
+            val result = cameras.window(index, p.cameras, p.expected, kind, p.nav, t0, t1, fps, p.deferred, scrollAts)
             val streams = result.getJSONArray("streams")
             for ((i, id) in p.cameras.withIndex()) {
                 val stream = streams.getJSONObject(i)

@@ -324,11 +324,18 @@ private const val NAME_LINE = 28f
  */
 internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, dp: Float): Float {
     val gauge = minOf((widthPx - borderPx) / dp - 2 * GAUGE_PADDING, GAUGE_MAX_WIDTH).coerceAtLeast(0f)
+    return gaugeLineHeightPx(gauge, dp) + (2 * GAUGE_PADDING + nameCss) * dp + borderPx
+}
+
+internal fun gaugeLineHeightPx(availableCss: Float, dp: Float): Float {
+    val gauge = minOf(availableCss, GAUGE_MAX_WIDTH)
     val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
-    val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
-    val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
+    // GeckoView rounds FreeType's ascent and descent outward (ceil - 1/64, matching CssLineBoxSpan.normalLine):
+    // at 1.5x (20, 6) gives the same 9.8 px as round (19, 5), while at 1x (13, 4) gives 6.7 px instead of 6.2 (#4908).
+    val ascent = kotlin.math.ceil(ROBOTO_ASCENT * 14 * dp - 1f / 64f).toInt()
+    val descent = kotlin.math.ceil(ROBOTO_DESCENT * 14 * dp - 1f / 64f).toInt()
     val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
-    return ((svg + 2 * GAUGE_PADDING + nameCss) * dp).toFloat() + underSvg + borderPx
+    return (svg * dp).toFloat() + underSvg
 }
 
 /** Roboto's `hhea` ascender and descender, em. */
@@ -364,6 +371,11 @@ internal class GaugeCanvasView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
     }
+    // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
+    // out to device pixels before fitting the box to the dial.
+    private val valueSize = 16f * 60 / GeckoSnap.perPx(dp)
+    private val valueDescent = kotlin.math.ceil(ROBOTO_DESCENT * valueSize)
+    private val valueHeight = kotlin.math.ceil(ROBOTO_ASCENT * valueSize) + valueDescent
     private val oval = RectF()
 
     /**
@@ -489,28 +501,44 @@ internal class GaugeCanvasView(
         // height or, if that's less, to half its width: the box starts at `left: 50%` before its transform, so what's
         // right of the middle is all it's given, under its own `max-width: 55%`. Its bottom is at 90%.
         val h = height.toFloat()
-        textPaint.textSize = 16f * dp
         if (text.isBlank()) return
         if (text != measuredText) {
-            measured16 = textPaint.measureText(text)
+            // Preserve fractional advances before fitting a long amount to the available width.
+            textPaint.textSize = EM
+            measured16 = textPaint.measureText(text) * valueSize / EM
             measuredText = text
         }
         val w16 = measured16
         if (w16 <= 0f) return
-        val h16 = BOX_EM * 16f * dp
-        val k = minOf(0.5f * gw / w16, 0.4f * h / h16)
-        textPaint.textSize = 16f * dp * k
-        canvas.drawText(text, width / 2f, 0.9f * h - DESCENT_EM * textPaint.textSize, textPaint)
+        val byWidth = 0.5f * gw / w16
+        val k1 = minOf(byWidth, 0.4f * h / valueHeight)
+        // ha-gauge starts with `_segment_label = ""` (ha-gauge.ts:47). With `levels` set, `_getSegmentLabel()`
+        // returns `undefined` (or a segment label) when a level matches, so `updated()` runs `_rescaleSvg()` a
+        // second time while the first `viewBox` (scale k1) is already applied.
+        val rescaledTwice = levels?.lastOrNull { value >= it.level }?.let { it.label != "" } == true
+        val scale: Float
+        val descent: Float
+        if (rescaledTwice && k1 > 0f) {
+            val s1 = valueSize * k1
+            val d1 = kotlin.math.ceil(ROBOTO_DESCENT * s1)
+            val h1 = kotlin.math.ceil(ROBOTO_ASCENT * s1) + d1
+            val k2 = minOf(byWidth, k1 * (0.4f * h / h1))
+            scale = k2
+            descent = d1 * (k2 / k1)
+        } else {
+            scale = k1
+            descent = valueDescent * k1
+        }
+        textPaint.textSize = valueSize * scale
+        canvas.drawText(text, width / 2f, 0.9f * h - descent, textPaint)
     }
 
     private companion object {
+        const val EM = 2048f
         const val SWEEP_MS = 1_000L
         const val MAX_WIDTH = 250f
         /** The inline SVG's line box: ha-gauge is 143.9 px tall for a 137.5 px SVG. */
         const val LINE_GAP = 6.4f
-        /** The value text's box (SVG getBBox) at 16 px: 19.02 px tall, its baseline 4.02 px above the bottom. */
-        const val BOX_EM = 19.02f / 16f
-        const val DESCENT_EM = 4.02f / 16f
     }
 }
 

@@ -49,18 +49,18 @@ class AppearanceTest {
     private fun picker(s: SettingsSection): SettingsItem.Choice =
         SettingsChange.find(s, "${CoreSettings.THEME_TITLE}/${CoreSettings.THEME_TITLE}") as SettingsItem.Choice
 
-    @Test fun thePageHasTheThemePickerWithFiveThemesAndCustomLightAndDark() {
+    @Test fun thePageHasTheThemePickerWithFiveThemesHomeAssistantAndCustomLightAndDark() {
         val s = section()
         assertEquals(CoreSettings.APPEARANCE, s.id)
         assertEquals("Appearance", s.title)
         val c = picker(s)
-        assertEquals("glassworks/dark", c.value())
+        assertEquals(Themes.HA_PICK, c.value())
         val swatches = c.options().map { c.swatch!!(it.first) }
-        // Custom is always a card: Glassworks' colors until some are picked.
-        assertEquals(listOf("Glassworks", "Aurora", "Dusk", "Dune", "Graphite", "Custom"), swatches.map { it.group }.distinct())
-        assertEquals(6, swatches.count { it.dark })
+        // Custom and Home Assistant are always lamps: Glassworks' colors for Custom until picked, neutral gray for HA until colors arrive.
+        assertEquals(listOf("Glassworks", "Aurora", "Dusk", "Dune", "Graphite", "Home Assistant", "Custom"), swatches.map { it.group }.distinct())
+        assertEquals(7, swatches.count { it.dark })
         assertEquals(Themes.GLASSWORKS.dark.a, c.swatch!!("custom/dark").a)
-        assertEquals(listOf("Default"), swatches.map { it.note }.filter { it.isNotEmpty() }.distinct())
+        assertEquals(listOf(CoreSettings.HA_THEME_NOTE), swatches.map { it.note }.filter { it.isNotEmpty() }.distinct())
     }
 
     @Test fun aPickIsSavedAndTheOverlaysAreTold() {
@@ -87,23 +87,18 @@ class AppearanceTest {
         prefs.overlayTheme = "custom/light"
         val c = picker(section())
         assertEquals("custom/light", c.value())
-        assertEquals(12, c.options().size)
+        assertEquals(13, c.options().size)
         val s = c.swatch!!("custom/light")
         assertEquals("Custom", s.group)
         assertEquals(0xffbf360c.toInt(), s.a)
         assertEquals(custom.light, prefs.overlayPick.palette)
     }
 
-    @Test fun theAssistLookIsTheOrbOrTheEdgeGlow() {
-        val c = SettingsChange.find(section(), CoreSettings.ASSIST_TITLE) as SettingsItem.Choice
-        assertEquals("the edge glow is the default", "glow", c.value())
-        assertEquals(listOf("orb" to "Orb", "glow" to "Edge glow"), c.options())
-        assertEquals(CoreSettings.ASSIST_GLOW_LINE, c.cards!!("glow"))
-        SettingsChange.change(c, "orb") {}
-        assertEquals(KioskPrefs.ASSIST_ORB, prefs.assistLook)
-        assertEquals("a picked orb is kept", "orb", app.getSharedPreferences("kiosk", 0).getString("assist_look", null))
-        app.getSharedPreferences("kiosk", 0).edit().putString("assist_look", "sparkles").commit()
-        assertEquals("anything else reads as the edge glow", KioskPrefs.ASSIST_GLOW, KioskPrefs(app).assistLook)
+    @Test fun oldSavedAssistLookPreferenceIsIgnoredWithoutError() {
+        app.getSharedPreferences("kiosk", 0).edit().putString("assist_look", "orb").commit()
+        val s = section()
+        assertEquals(null, SettingsChange.find(s, "Assist"))
+        assertEquals(Themes.HA_PICK, KioskPrefs(app).overlayTheme)
     }
 
     @Test fun anUnknownSavedThemeReadsAsTheDefaultAndAResetClearsIt() {
@@ -112,7 +107,8 @@ class AppearanceTest {
         prefs.overlayTheme = "aurora/light"
         assertFalse(KioskPrefs.keptByReset("overlay_theme"))
         assertTrue(prefs.resetSettings())
-        assertEquals("glassworks/dark", KioskPrefs(app).overlayTheme)
+        assertEquals(Themes.HA_PICK, KioskPrefs(app).overlayTheme)
+        assertFalse(app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))
     }
 
     @Test fun theManagePageHasTheSameLampsAndAPickChangesIt() {
@@ -121,12 +117,13 @@ class AppearanceTest {
         f.statusFn = { f.status.copy(sections = listOf(s)) }
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
-        assertEquals("a lamp each", 6, Regex("""<button class="th[ "]""").findAll(page).count())
+        assertEquals("a lamp each", 7, Regex("""<button class="th[ "]""").findAll(page).count())
         assertEquals("only the picked one lit", 1, Regex("""<i class="lamp">""").findAll(page).count())
-        assertTrue("the default", page.contains("""<button class="th on" type="submit" name="value" value="glassworks/dark" aria-pressed="true" aria-label="Glassworks, Default""""))
+        assertTrue("Match Home Assistant is chosen by default", page.contains("""<button class="th on" type="submit" name="value" value="${Themes.HA_PICK}" aria-pressed="true" aria-label="Home Assistant, light or dark as Home Assistant is""""))
+        assertTrue("Glassworks can be picked explicitly", page.contains("""value="glassworks/dark" aria-pressed="false""""))
         assertTrue("another keeps the dark that's picked", page.contains("""value="dune/dark" aria-pressed="false""""))
-        assertTrue(page.contains("""value="glassworks/light" aria-pressed="false">Light</button>""") && page.contains("""value="glassworks/dark" aria-pressed="true">Dark</button>"""))
         assertTrue(page.contains(CoreSettings.THEME_NOTE))
+        assertFalse("viewing Manage Appearance never writes overlay_theme", app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))
         val r = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to "dune/light"))
         assertEquals(303, r.status)
         assertEquals("dune/light", prefs.overlayTheme)
@@ -134,8 +131,7 @@ class AppearanceTest {
         assertTrue(after.contains("""<button class="th on" type="submit" name="value" value="dune/light" aria-pressed="true""""))
         assertTrue("another keeps the light that's picked", after.contains("""value="aurora/light" aria-pressed="false""""))
         assertTrue(after.contains("""value="dune/light" aria-pressed="true">Light</button>"""))
-        assertTrue("the Assist look, both on its row, with the picked one's line", after.contains("""aria-pressed="false">Orb</button>""") &&
-            after.contains("""aria-pressed="true">Edge glow</button>""") && after.contains(dev.glassworks.web.PageShell.esc(CoreSettings.ASSIST_GLOW_LINE)) && !after.contains(CoreSettings.ASSIST_ORB_LINE))
+        assertFalse("the Assist look row is gone", after.contains(">Edge glow</button>") || after.contains(">Orb</button>"))
     }
 
     // ---- #691's Custom themes: six colors, a light and a dark of each, on both surfaces
@@ -193,7 +189,7 @@ class AppearanceTest {
             assertEquals(bad, "Use a color like #38bdf8.", why)
         }
         assertEquals(null, prefs.customTheme)
-        assertEquals("glassworks/dark", prefs.overlayTheme)
+        assertEquals(Themes.HA_PICK, prefs.overlayTheme)
     }
 
     @Test fun theManagePageShowsTheColorsAndChangesOneWithAColorPicker() {
@@ -221,7 +217,7 @@ class AppearanceTest {
         val radio = dev.glassworks.radio.radioDefinition(app, dev.glassworks.radio.FixedReadout(null, running = false))
         fun model() = MenuFixture.model(app, radio, panes = listOf(radio))
         o.reload = ::model
-        o.theme = { prefs.overlayPick.theme } // as on the panel: the page is drawn in its colors
+        o.theme = { prefs.ownTheme } // as on the panel: own screens keep Glassworks until an explicit pick is saved
         o.show(model())
         o.previewSection(CoreSettings.APPEARANCE)
         dev.glassworks.ui.Mockup.layout(o)
@@ -243,8 +239,13 @@ class AppearanceTest {
 
     @Test fun onThePanelEachThemeIsALampAndAPickKeepsLightOrDark() {
         val o = menu()
-        assertEquals(listOf("Glassworks, Default", "Aurora", "Dusk", "Dune", "Graphite", "Custom"), lamps(o).map { it.contentDescription.toString() })
-        assertEquals(listOf("Glassworks, Default"), lamps(o).filter(::checked).map { it.contentDescription.toString() })
+        assertEquals(listOf("Glassworks", "Aurora", "Dusk", "Dune", "Graphite", "Home Assistant, light or dark as Home Assistant is", "Custom"), lamps(o).map { it.contentDescription.toString() })
+        assertEquals(listOf("Home Assistant, light or dark as Home Assistant is"), lamps(o).filter(::checked).map { it.contentDescription.toString() })
+        assertFalse("opening Appearance does not write overlay_theme", app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))
+        tap(o, lamp(o, "Glassworks"))
+        assertEquals("glassworks/dark", prefs.overlayTheme)
+        assertEquals("glassworks/dark", app.getSharedPreferences("kiosk", 0).getString("overlay_theme", null))
+        assertEquals(listOf("Glassworks"), lamps(o).filter(::checked).map { it.contentDescription.toString() })
         tap(o, lamp(o, "Dune"))
         assertEquals("dune/dark", prefs.overlayTheme)
         assertEquals(listOf("Dune"), lamps(o).filter(::checked).map { it.contentDescription.toString() })
@@ -269,16 +270,13 @@ class AppearanceTest {
         prefs.haColors = haDarkColors
         prefs.overlayTheme = Themes.HA_PICK
         o.refresh()
-        assertFalse("its theme is light or dark by itself", word(o, "Light").isEnabled)
+        assertTrue("Light or dark row is hidden while Home Assistant is picked", choices(o).filterIsInstance<android.widget.TextView>().none { it.text.toString() == "Light" })
+        assertTrue("Follow HA dark mode row is hidden while Home Assistant is picked", views(o).filterIsInstance<android.widget.TextView>().none { it.isShown && it.text.toString() == CoreSettings.FOLLOW_HA_DARK })
         assertTrue(checked(lamp(o, "Home Assistant")))
-    }
-
-    @Test fun theAssistLookIsPickedOnItsRow() {
-        val o = menu()
-        assertTrue(checked(word(o, "Edge glow")))
-        tap(o, word(o, "Orb"))
-        assertEquals(KioskPrefs.ASSIST_ORB, prefs.assistLook)
-        assertTrue(views(o).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == CoreSettings.ASSIST_ORB_LINE })
+        // Picking another theme brings both rows back at once.
+        tap(o, lamp(o, "Dusk"))
+        assertTrue(word(o, "Light").isShown)
+        assertTrue(views(o).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == CoreSettings.FOLLOW_HA_DARK })
     }
 
     @Test fun aChangeElsewhereReachesTheLampsWithoutMovingThePage() {
@@ -347,35 +345,10 @@ class AppearanceTest {
         accent(0xff22d3ee.toInt())
         assertTrue("Custom in new colors: ${o.findFocus()}", lamp(o, "Custom").isFocused)
         // A row is another view after that, in the same place.
-        val orb = word(o, "Orb")
-        assertTrue(orb.requestFocusFromTouch())
+        val lightBtn = word(o, "Light")
+        assertTrue(lightBtn.requestFocusFromTouch())
         accent(0xffff5722.toInt())
-        assertTrue("drawn again", orb !== word(o, "Orb"))
-        assertTrue("a row's option: ${o.findFocus()}", word(o, "Orb").isFocused)
-    }
-
-    /** Assist's two looks stay on the page however long their names are, whole, and with a finger's height each. */
-    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
-    fun theAssistLookStaysOnItsRowInEveryLanguage() {
-        try {
-            for ((tag, large) in listOf("pl", "fr", "es", "pt-BR", "en").flatMap { listOf(it to false, it to true) }) {
-                dev.glassworks.i18n.Language.setProfile(tag)
-                RuntimeEnvironment.setFontScale(if (large) 2f else 1f)
-                val words = dev.glassworks.i18n.Catalog("settings")
-                val o = menu()
-                dev.glassworks.ui.Mockup.layout(o, 480, 480)
-                for (key in listOf("orb", "glow")) {
-                    val part = word(o, words("settings.appearance.$key"))
-                    val at = android.graphics.Rect(0, 0, part.width, part.height).also { o.offsetDescendantRectToMyCoords(part, it) }
-                    assertTrue("$tag: “${part.text}” at $at", at.left >= 0 && at.right <= 480 && part.height >= 48)
-                    dev.glassworks.ui.Mockup.assertFullText(part)
-                }
-                if (!large && dev.glassworks.ui.Mockup.dir != null) { o.previewScrollTo(word(o, words("settings.appearance.glow")), alignBottom = true); dev.glassworks.ui.Mockup.save("assist-look-$tag", o, 480, 480) }
-            }
-        } finally {
-            dev.glassworks.i18n.Language.reset()
-            RuntimeEnvironment.setFontScale(1f)
-        }
+        assertTrue("a row's option keeps focus: ${o.findFocus()}", word(o, "Light").isFocused)
     }
 
     // ---- #691: follow Home Assistant's dark mode
@@ -437,10 +410,15 @@ class AppearanceTest {
     }
 
     @Test fun theSwitchIsUnderTheLampsOnManageToo() {
-        val s = section()
         val f = ManageFixture()
-        f.statusFn = { f.status.copy(sections = listOf(s)) }
+        f.statusFn = { f.status.copy(sections = listOf(section())) }
         val b = f.Browser().also { it.signInWithHa() }
+        // Hidden while Home Assistant is picked.
+        val haPage = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertFalse(haPage.contains(CoreSettings.FOLLOW_HA_DARK))
+        assertFalse(haPage.contains("Light or dark"))
+        // Visible under the lamps once another theme is picked.
+        prefs.overlayTheme = "dusk/dark"
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains(CoreSettings.FOLLOW_HA_DARK))
         assertTrue("under the lamps", page.indexOf(CoreSettings.FOLLOW_HA_DARK) > page.indexOf("""<button class="th"""))
@@ -463,11 +441,10 @@ class AppearanceTest {
 
     private val haDarkColors = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
 
-    @Test fun homeAssistantsCardComesOnceTheDashboardHasShownItsColors() {
-        assertFalse("not before", picker(section()).options().any { it.first == Themes.HA_PICK })
-        var why: String? = null
-        SettingsChange.change(picker(section()), Themes.HA_PICK) { why = it }
-        assertTrue("can't be picked before", why != null)
+    @Test fun homeAssistantsCardIsAlwaysPresentWithNeutralGrayBeforeColorsArrive() {
+        val before = picker(section())
+        assertTrue("always available even before HA sends colors", before.options().contains(Themes.HA_PICK to "Home Assistant"))
+        assertEquals(Themes.HA_NEUTRAL_DARK.ground, before.swatch!!(Themes.HA_PICK).ground)
         prefs.haColors = haDarkColors
         val c = picker(section())
         assertTrue(c.options().contains(Themes.HA_PICK to "Home Assistant"))
@@ -476,40 +453,50 @@ class AppearanceTest {
         assertEquals(CoreSettings.HA_THEME_NOTE, sw.note)
         assertTrue("its badge is half sun, half moon", sw.auto)
         assertTrue("a dark ground: dark glass", sw.dark)
+        assertEquals(haDarkColors.ground, sw.ground)
         assertEquals(1, c.options().count { c.swatch!!(it.first).group == "Home Assistant" })
     }
 
     @Test fun pickedTheOverlaysTakeHomeAssistantsColorsAndFollowThem() {
         prefs.haColors = haDarkColors
+        val harmonizedDark = dev.glassworks.ui.LampLight.harmonizeOverlay(haDarkColors)
         var why: String? = "not called"
         SettingsChange.change(picker(section()), Themes.HA_PICK) { why = it }
         assertEquals(null, why)
         assertEquals(Themes.HA_PICK, prefs.overlayTheme)
-        assertEquals(haDarkColors, prefs.overlayPick.palette)
+        assertEquals(harmonizedDark, prefs.overlayPick.palette)
+        assertEquals("stored haColors stays raw", haDarkColors, prefs.haColors)
         assertTrue(prefs.overlayPick.dark)
         assertEquals("Home Assistant", SettingsChange.shown(picker(section())))
         // The dashboard turns light: so do the overlays, without the switch.
         val light = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        val harmonizedLight = dev.glassworks.ui.LampLight.harmonizeOverlay(light)
         prefs.haColors = light
-        assertEquals(light, prefs.overlayPick.palette)
+        assertEquals(harmonizedLight, prefs.overlayPick.palette)
         assertFalse(prefs.overlayPick.dark)
         // The switch changes nothing for HA's own theme.
         prefs.followHaDark = true; prefs.haDark = true
-        assertEquals(light, prefs.overlayPick.palette)
+        assertEquals(harmonizedLight, prefs.overlayPick.palette)
         assertEquals(Themes.HA_PICK, picker(section()).value())
     }
 
-    @Test fun onManageLightOrDarkIsHomeAssistantsForItsOwnTheme() {
+    @Test fun onManageLightOrDarkAndFollowAreHiddenForHomeAssistantsOwnTheme() {
         prefs.haColors = haDarkColors
         prefs.overlayTheme = Themes.HA_PICK
-        val s = section()
         val f = ManageFixture()
-        f.statusFn = { f.status.copy(sections = listOf(s)) }
+        f.statusFn = { f.status.copy(sections = listOf(section())) }
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains("""value="${Themes.HA_PICK}" aria-pressed="true""""))
-        assertEquals("both are grayed out", 2, Regex("""aria-pressed="(true|false)" disabled>""").findAll(page).count())
+        assertFalse("Light or dark hidden for HA", page.contains("Light or dark"))
+        assertFalse("Follow HA dark mode hidden for HA", page.contains(CoreSettings.FOLLOW_HA_DARK))
         assertTrue(page.contains("Home Assistant, light or dark as Home Assistant is"))
+        // Picking Dusk via POST brings both rows back on the redirected page.
+        val r = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to "dusk/dark"))
+        assertEquals(303, r.status)
+        val after = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertTrue("Light or dark shown for Dusk", after.contains("Light or dark"))
+        assertTrue("Follow HA dark mode shown for Dusk", after.contains(CoreSettings.FOLLOW_HA_DARK))
     }
 }
 

@@ -25,11 +25,13 @@ import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.device.WholeTops
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -192,6 +194,13 @@ class EnergyCardsTest {
             activity.setContentView(LinearLayout(activity).apply { addView(host, LinearLayout.LayoutParams(2 * cell, ViewGroup.LayoutParams.WRAP_CONTENT)) })
             idle()
             views.forEach { assertEquals(315, it.width) }
+            if (host is HaGridLayout) {
+                val alignment = WholeTops(host, WholeTops.Web.NONE)
+                views.forEach { v ->
+                    alignment.align(v)
+                    assertEquals("alignment keeps the card's 210 px minimum width", 315, v.width)
+                }
+            }
             return views.map { v ->
                 val x = left(v, host)
                 // The device report measures both sides from the cell.
@@ -346,6 +355,36 @@ class EnergyCardsTest {
     }
 
     @Test
+    fun theSectionsBelowTwoRowsOfEnergyGaugesGetTheirCombinedHeight() {
+        val sections = HaGridLayout(activity, 1, 0, 0, stretch = false)
+        val gauges = HaGridLayout(activity, 2, 12, 12, stretch = true)
+        val first = card("""{"type":"energy-solar-consumed-gauge"}""")
+        val second = card("""{"type":"energy-self-sufficiency-gauge"}""")
+        gauges.addView(first, HaGridLayout.LayoutParams(1))
+        gauges.addView(View(activity), HaGridLayout.LayoutParams(1, fixedHeight = 0))
+        gauges.addView(second, HaGridLayout.LayoutParams(1))
+        val chart = FrameLayout(activity).apply { minimumHeight = 100; addView(View(activity)); addView(View(activity)) }
+        sections.addView(card("""{"type":"energy-distribution","title":"Energy distribution"}"""), HaGridLayout.LayoutParams(1))
+        sections.addView(gauges, HaGridLayout.LayoutParams(1))
+        sections.addView(chart, HaGridLayout.LayoutParams(1))
+        show(sections, w = 696, h = 1600)
+        // The title leaves 0.2 px. Two 260.4 px rows and a 12 px gap then take 533 whole px.
+        assertEquals(261, first.height)
+        assertEquals(260, second.height)
+        assertEquals(533, chart.top - gauges.top)
+    }
+
+    @Test
+    fun theEnergyDialAndLabelStayCenteredWhenTheGridGivesThemAnOddPixel() {
+        val gauge = card("""{"type":"energy-solar-consumed-gauge"}""")
+        show(gauge, w = 363, h = 363)
+        val dial = all(gauge).filterIsInstance<dev.glassworks.engine.vitro.cards.GaugeCanvasView>().single()
+        val label = all(gauge).filterIsInstance<TextView>().single { it.isShown }
+        assertEquals("center the dial and label together", Math.round((gauge.height - dial.height - 12 - label.height) / 2f),
+            dial.top + (dial.parent as View).top)
+    }
+
+    @Test
     fun aGaugeWithoutItsNumbersSaysSo() {
         growth = emptyMap()
         // HA's words for each, never a blank.
@@ -382,13 +421,15 @@ class EnergyCardsTest {
             // One that goes while the card shows leaves HA's warning in its place.
             ctx.store.putLocal(EntityState("sensor.fossil", "40", mapOf("unit_of_measurement" to "%")))
             val c = card("""{"type": "energy-carbon-consumed-gauge", "collection_key": "energy_b"}""")
-            show(c, h = 400)
+            show(c, h = ViewGroup.LayoutParams.WRAP_CONTENT)
+            assertTrue((c as EnergyGaugeCardView).exactHeightPx.isFinite())
             assertTrue("${texts(c)}", "Low-carbon electricity consumed" in texts(c))
             ctx.store.resetSnapshot(this)
             ctx.store.markSnapshot(setOf("sensor.fossil"), this)
             ctx.store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("sensor.fossil")))
             idle()
             assertEquals(1f, c.alpha)
+            assertTrue(c.exactHeightPx.isNaN())
             assertTrue("${texts(c)}", c.entityNotFoundView != null && "Low-carbon electricity consumed" !in texts(c))
         } finally {
             dev.glassworks.engine.vitro.data.HaDisplay.reset()

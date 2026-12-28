@@ -35,7 +35,7 @@ internal class ModeSelectFeature(
 )
 
 /** `OPERATION_MODES` (`data/water_heater.ts`). */
-private val WATER_HEATER_MODE_ORDER = listOf("electric", "gas", "heat_pump", "eco", "performance", "high_demand", "off")
+internal val WATER_HEATER_MODE_ORDER = listOf("electric", "gas", "heat_pump", "eco", "performance", "high_demand", "off")
 
 /** HA's four climate attribute mode features (#3342), the humidifier's modes and the water heater's by type. */
 internal val MODE_SELECT_FEATURES = mapOf(

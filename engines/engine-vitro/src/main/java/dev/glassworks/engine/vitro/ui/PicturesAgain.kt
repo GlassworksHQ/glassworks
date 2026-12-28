@@ -16,7 +16,9 @@ import dev.glassworks.engine.vitro.cards.PictureFallback
  * doesn't). [refused]: there's no such picture, an answer that isn't one, where a browser's `<img>` has its `error`. Not a load
  * that was given up, that a new sign-in cut off, or of an SVG that sends its view to Home Assistant's frontend.
  */
-internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true, val refused: Boolean = false)
+internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true, val refused: Boolean = false,
+    val body: ByteArray? = null, val failedDepth: Boolean? = null,
+)
 
 /**
  * The pictures of a page that got no answer (#4126), asked for once more when Home Assistant's connection is back: those

@@ -985,7 +985,12 @@ class MiniMediaPlayerCardTest {
         val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createScaledBitmap(album, 600, 600, true).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         val uri = "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
         fun decoded(extra: String): android.graphics.Bitmap {
-            val v = card(store(entity("playing", *playing, "entity_picture" to uri)), extra)
+            val attrs = mapOf<String, Any?>("friendly_name" to "Den Speaker", "entity_picture" to uri) + playing.toMap()
+            val v = MiniMediaPlayerCardView(
+                context(store(EntityState("media_player.den", "playing", attrs))),
+                LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-media-player", "entity": "media_player.den"$extra}""")),
+            )
+            activity.setContentView(v)
             laidOut(v, 672f)
             val deadline = System.nanoTime() + 5_000_000_000L
             while (v.shownArt == null && System.nanoTime() < deadline) {

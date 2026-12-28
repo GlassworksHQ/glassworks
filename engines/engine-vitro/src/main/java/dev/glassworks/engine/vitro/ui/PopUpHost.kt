@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.FrontendLinks
+import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -88,9 +89,9 @@ internal class PopUpHost(private val owner: VitroView) {
         NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
         // One that's open stays as it is.
         if (open?.let { it.view == view.index && it.hash == popUp.hash } != true) owner.iconSetReason(NamedIcons.of(popUp, scripts))?.let { return it }
-        bubblePopUpReason(owner.viewTheme(view))?.let { return it }
+        bubblePopUpReason(owner.viewTheme(view), popUp)?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, scripts)).also { themedIn[popUp] = it }).second
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp, scripts)).also { themedIn[popUp] = it }).second
         return owner.webCardReason(
             IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
             owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
@@ -219,7 +220,10 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun show(view: ViewConfig) {
         focusBefore = if (owner.isInTouchMode) null else owner.findFocus()
         put(view, slides = true) { sheet, cards ->
-            sheet.open(cards::finish)
+            sheet.open {
+                cards.finish()
+                owner.recheckPopUpCameras()
+            }
             // As a dialog's: a keyboard lands in it, and TalkBack says its title.
             if (owner.openSheet == null) sheet.closeButton.requestFocus()
         }
@@ -241,9 +245,10 @@ internal class PopUpHost(private val owner: VitroView) {
         val ctx = context(view, popUp) ?: return
         // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
         val built = owner.runGuarded("build") {
-            val cards = PopUpCards.of(owner, popUp, ctx)
+            val look = BubbleLook.of(ctx, popUp.card)
+            val cards = PopUpCards.of(owner, popUp, ctx, look)
             lateinit var made: Open
-            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset })
+            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset }, look = look)
             made = Open(view.index, popUp.hash, sheet, cards)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()

@@ -8,7 +8,7 @@ import android.app.Activity
 import android.net.Uri
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
-import android.widget.Toast
+import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
@@ -28,6 +28,7 @@ internal class AssistDialog(
     private val engine: Engine,
     private val container: FrameLayout,
     private val background: Int,
+    private val onCoveringChanged: (Boolean) -> Unit = {},
 ) {
     private var active: DialogHost? = null
     val showing: Boolean get() = active != null || lookup != null
@@ -49,7 +50,7 @@ internal class AssistDialog(
     private fun allowed(url: String): Boolean {
         if (!visible || !resumed || showing || !host.trusts(url) || !host.allowsLoad(url)) return false
         if (!host.assistMicMuted) return true
-        Toast.makeText(activity, "Microphone is muted", Toast.LENGTH_SHORT).show()
+        AssistLauncher.showMuted(activity)
         return false
     }
 
@@ -103,6 +104,7 @@ internal class AssistDialog(
         // HandoffCurtain raises Vitro above its siblings. Drawing order alone cannot cover it.
         page.view.z = (0 until container.childCount).maxOfOrNull { container.getChildAt(it).z }?.plus(1f) ?: 1f
         container.addView(page.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        onCoveringChanged(true)
         page.load(address)
     }
 
@@ -117,6 +119,7 @@ internal class AssistDialog(
         dialog.stopWatching?.invoke()
         dialog.stopWatching = null
         container.removeView(dialog.page.view)
+        onCoveringChanged(false)
         dialog.page.close()
         return true
     }

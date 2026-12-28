@@ -23,6 +23,9 @@ import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.glassworksRuntime
@@ -35,8 +38,16 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
+import dev.glassworks.web.WebSocketStreams
+import java.net.InetAddress
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,7 +65,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * Glassworks Pocket (#1878), the app's other mode: what picking it changes, that a wall panel never meets it, and that
@@ -120,7 +133,8 @@ class PocketModeTest {
 
     /** The phone's network, by what it looks like; null is mobile data. */
     private fun on(look: String?, vpn: Boolean = false, portal: Boolean = false, which: Long = look.hashCode().toLong()) {
-        val net = HomeNetwork(any = true, local = look != null, look = look, vpn = vpn, portal = portal, which = which)
+        val net = HomeNetwork(any = true, local = look != null, look = look, vpn = vpn, portal = portal, which = which,
+            routes = if (vpn) listOf(HomeNetwork.Route("192.0.2.0", 24)) else emptyList())
         network.set(null, { _: android.content.Context -> net })
     }
     private val network = HomeNetwork::class.java.getDeclaredField("read").apply { isAccessible = true }
@@ -1873,8 +1887,9 @@ class PocketModeTest {
 
     /** The page is only at the address at home because of that word. */
     @Test fun aVpnThatNoLongerLeadsHomeTakesThePageWithIt() {
+        val local = "http://192.0.2.10:8123"
         on(null, vpn = true)
-        atHome().finish()
+        atHome(inside = local).finish()
         opened!!.pause().stop().destroy()
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(vpnHome = true) }
         val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
@@ -1982,9 +1997,72 @@ class PocketModeTest {
         assertEquals(0, ended())
     }
 
-    @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {
+    /** Both WebSocket upgrades use the approved network. It goes away just before the second auth_required. */
+    @Config(shadows = [LoopbackNetwork::class])
+    @Test fun aVitroRetryCannotSendOnTheNextWifi() = withBothAddresses {
+        val active = ShadowNetwork.newInstance(7)
+        val lookup = Shadow.extract<LoopbackNetwork>(active)
+        val approved = HomeNetwork(any = true, local = true, look = "home", which = HOME, active = active)
+        network.set(null, { _: android.content.Context -> approved })
+        val sent = LinkedBlockingQueue<Int>()
+        val server = HttpServer(0, { req ->
+            HttpResponse.webSocket(requireNotNull(WebSocketStreams.key(req)), 5_000) { ws ->
+                val retry = lookup.names.size == 2
+                if (retry) on("other")
+                ws.output.write("""{"type":"auth_required"}""".toByteArray())
+                ws.output.flush()
+                val count = ws.input.read(ByteArray(1024))
+                sent += count
+                if (!retry) {
+                    ws.output.write("""{"type":"auth_invalid"}""".toByteArray())
+                    ws.output.flush()
+                }
+            }
+        }, InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val address = "http://homeassistant.local:${server.localPort}"
+            atHome(inside = address)
+            val tokens = LinkedBlockingQueue<HaToken>()
+            HaToken.panel(true) { tokens += it }
+            val fresh = tokens.poll(10, TimeUnit.SECONDS) as HaToken.Ok
+            val first = HaToken.Ok("expired", connection = requireNotNull(fresh.connection))
+            val requested = CopyOnWriteArrayList<Boolean>()
+            val client = HaDashboardClient(
+                haBase = address,
+                tokenProvider = { force, done -> requested += force; done(if (force) fresh else first) },
+                store = EntityStore(),
+                connect = { error("unbound socket") },
+                listener = object : HaDashboardClient.Listener {},
+            )
+            try {
+                client.start(null)
+                assertTrue("first login", (sent.poll(10, TimeUnit.SECONDS) ?: -1) > 0)
+                assertEquals("closed before sending the fresh token", -1, sent.poll(10, TimeUnit.SECONDS))
+                assertEquals(listOf(false, true), requested.toList())
+                assertEquals(listOf("homeassistant.local", "homeassistant.local"), lookup.names.toList())
+                assertEquals(2, lookup.boundSocketCount())
+            } finally {
+                client.close()
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun aVpnWithoutARouteDoesNotOfferAButtonThatCannotOpenTheHome() {
         on(null, vpn = true)
-        val a = atHome()
+        val a = atHome(outside = null)
+        assertTrue(loads().isEmpty())
+        assertFalse("My VPN leads home" in texts(a))
+        tap(a, "Add an address")
+        assertTrue("At home" in texts(a))
+    }
+
+    @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {
+        val local = "http://192.0.2.10:8123"
+        on(null, vpn = true)
+        val a = atHome(inside = local)
         drawn()
         settings("$remote/lovelace/0")
         tap(a, "Addresses")
@@ -2948,5 +3026,291 @@ class PocketModeTest {
         assertFalse("Opens with" in texts(a))
         assertEquals("the loading screen is read out", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, loading(a).importantForAccessibility)
         assertEquals(android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS, loading(a).descendantFocusability)
+    }
+
+    @Test fun accessDeniedShowsVisibleUiWayOutDropsPageSwitchesAccountAndRecovers() {
+        val clockField = haAuth("clock")
+        val realClock = clockField.get(HaAuth)
+        var nowMs = 100_000L
+        clockField.set(HaAuth, { nowMs })
+        val firstAutoWaitMs = 5 * 60_000L
+        val wakeCapMs = 10 * 60_000L
+        val mode = java.util.concurrent.atomic.AtomicReference("denied")
+        val hits = java.util.concurrent.atomic.AtomicInteger(0)
+        val server = dev.glassworks.web.HttpServer(0, { req ->
+            if (req.path == "/auth/token") {
+                hits.incrementAndGet()
+                when (mode.get()) {
+                    "denied" -> dev.glassworks.web.HttpResponse.text(403, """{"error":"access_denied","error_description":"User is not active"}""")
+                    else -> dev.glassworks.web.HttpResponse.text(200, """{"access_token":"ok-pocket","expires_in":1800}""")
+                }
+            } else {
+                dev.glassworks.web.HttpResponse.text(200, "")
+            }
+        }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val a = pocket()
+            val localBase = "http://127.0.0.1:${server.localPort}"
+            moveTo(localBase, second = null, shared = false)
+            secondInBrowser() // 2 homes so showWayOut() offers "Open another home"
+            val activeSession = session
+            val beforeSessions = GeckoShadows.sessions.size
+            val keepAuth = KioskPrefs(app).auth
+
+            // Trigger 403 access_denied via real HaAuth token refresh (as GeckoView getExternalAuth does).
+            val done = java.util.concurrent.CountDownLatch(1)
+            HaAuth.accessToken(force = true) { done.countDown() }
+            assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            pass(2_500)
+
+            assertFalse("old GeckoView page closed to drop content & socket", activeSession.isOpen)
+            assertTrue("close event recorded: ${GeckoShadows.events}", GeckoShadows.events.any { it.endsWith(".close") })
+            assertTrue("Pocket loading screen covers page", covered(a))
+            assertTrue("stored sign-in kept", HaAuth.signedIn)
+            assertEquals("User is not active", HaAuth.accessDenied)
+            val shown = texts(a)
+            assertTrue("Not allowed visible: $shown", "Not allowed" in shown)
+            assertTrue("reason visible: $shown", "Home Assistant isn't allowing this account: User is not active" in shown)
+            assertTrue("Try again visible: $shown", "Try again" in shown)
+            assertTrue("Use another account visible: $shown", "Use another account" in shown)
+            assertTrue("showWayOut visible: $shown", "Open another home" in shown)
+
+            // onStop cancels deniedRetry; returning onStart probes within 10-min wake cap.
+            val hitsBeforeStop = hits.get()
+            opened!!.pause().stop()
+            nowMs += firstAutoWaitMs
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(firstAutoWaitMs))
+            assertEquals("no background probing while stopped", hitsBeforeStop, hits.get())
+            nowMs += wakeCapMs
+            opened!!.start().resume()
+            await("onStart probes once after wake gap") { true.takeIf { hits.get() > hitsBeforeStop } }
+
+            // Wait past HomeWord.LATE_TAP_MS, then tap "Use another account": opens login page WITHOUT deleting stored sign-in.
+            pass(1_500)
+            tap(a, "Use another account")
+            assertTrue("kept sign-in NOT deleted on Use another account", HaAuth.signedIn)
+            assertEquals(keepAuth, KioskPrefs(app).auth)
+            assertTrue("new page opened for login", GeckoShadows.sessions.size > beforeSessions)
+            assertTrue("login page loaded: ${loads().last()}", loads().last().startsWith("$localBase/auth/authorize?"))
+            // Pressing Back returns to Not allowed with the kept sign-in intact.
+            back(a)
+            pass(1_500)
+            assertTrue("Back restores Not allowed: ${texts(a)}", "Not allowed" in texts(a))
+            assertEquals(keepAuth, KioskPrefs(app).auth)
+
+            // Recovery WITHOUT calling private functions: server returns 200 OK, tap visible "Try again".
+            mode.set("ok")
+            tap(a, "Try again")
+            await("accessDenied cleared on recovery") { true.takeIf { HaAuth.accessDenied == null } }
+            pass(1_000)
+            assertTrue("dashboard reloaded: ${loads().last()}", loads().last().contains("external_auth=1"))
+        } finally {
+            clockField.set(HaAuth, realClock)
+            server.stop()
+        }
+    }
+
+    // ---- "Not allowed" (#4789), one thing at a time
+
+    private var clockNow = 100_000L
+
+    /** What Home Assistant says to a refresh of the kept sign-in, how often it was asked, and what was revoked. */
+    @Volatile private var answer = NOT_ACTIVE
+    /** And to the code from its login page. */
+    @Volatile private var codeAnswer = 200 to """{"access_token":"made-up-new","refresh_token":"new-refresh","expires_in":1800}"""
+    private val refreshes = java.util.concurrent.atomic.AtomicInteger()
+    private val revoked = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** [block] in Pocket at home, where it shows "Not allowed", on a clock of its own ([later]). */
+    private fun denied(block: (PocketActivity) -> Unit) {
+        val realClock = haAuth("clock").get(HaAuth)
+        haAuth("clock").set(HaAuth, { clockNow })
+        haAuth("http").set(null, object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> = when {
+                url.endsWith("/auth/revoke") -> { revoked += body; 200 to "" }
+                "grant_type=authorization_code" in body -> codeAnswer
+                "refresh_token=new-refresh" in body -> 200 to """{"access_token":"made-up-new","expires_in":1800}"""
+                else -> { refreshes.incrementAndGet(); answer }
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        try {
+            val a = atHome(outside = null)
+            HaAuth.accessToken(force = true) {}
+            awaitText(a, "Not allowed")
+            assertEquals(1, refreshes.get())
+            later(2_500)
+            block(a)
+        } finally {
+            haAuth("clock").set(HaAuth, realClock)
+        }
+    }
+
+    /** [ms] go by, and whatever the token thread was asked meanwhile is answered. */
+    private fun later(ms: Long) {
+        clockNow += ms
+        if (ms > 5_000) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)) else pass(ms)
+        (haAuth("exec").get(HaAuth) as java.util.concurrent.ExecutorService).submit {}.get(5, java.util.concurrent.TimeUnit.SECONDS)
+        idle()
+    }
+
+    private fun notAllowed(a: Activity) = "Not allowed" in texts(a)
+
+    /** "Use another account", as far as Home Assistant's login page, on screen. */
+    private fun switching(a: Activity) {
+        later(1_500) // a tap that was on its way as the button came doesn't count
+        tap(a, "Use another account")
+        assertTrue(loads().last(), loads().last().startsWith("$local/auth/authorize?"))
+        loginShows()
+        assertFalse("nothing over the login page: ${texts(a)}", covered(a))
+    }
+
+    private fun loginShows() {
+        val port = GeckoShadows.FakePort(loads().last(), true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "login").put("settleMs", 0).put("signInPage", true), port)
+        pass(1_500)
+    }
+
+    private fun backTo(a: Activity, why: String) {
+        later(2_000)
+        assertTrue("$why: ${texts(a)}", notAllowed(a))
+        assertEquals("the kept sign-in is as it was", "made-up-refresh", KioskPrefs(app).auth?.refreshToken)
+    }
+
+    @Test fun deniedAsksEveryHalfMinuteWhileHomeAssistantDoesntAnswer() = denied {
+        answer = -1 to ""
+        later(5 * 60_000L)
+        val before = refreshes.get()
+        repeat(60) { later(10_000) }
+        assertTrue("asked ${refreshes.get() - before} times in 10 minutes", refreshes.get() - before in 15..21)
+        answer = NOT_ACTIVE
+        later(31_000)
+        val denied = refreshes.get()
+        for (next in listOf(30 * 60_000L, 2 * 60 * 60_000L)) later(next)
+        assertEquals("none of them was one of the three tries", denied + 2, refreshes.get())
+    }
+
+    @Test fun deniedFirstSignInWithAnotherAccountGoesThrough() = denied { a ->
+        switching(a)
+        val login = android.net.Uri.parse(loads().last())
+        val pages = GeckoShadows.sessions.size
+        signsIn(login)
+        await("the first one counts: ${loads().last()}") { idle(); true.takeIf { KioskPrefs(app).auth?.refreshToken == "new-refresh" && "external_auth=1" in loads().last() } }
+        later(2_000)
+        assertEquals("the dashboard, on one new page", pages + 1, GeckoShadows.sessions.size)
+        await("the replaced sign-in is revoked, and only that: $revoked") { true.takeIf { revoked.size == 1 && "made-up-refresh" in revoked[0] } }
+        assertFalse(notAllowed(a))
+    }
+
+    /** Home Assistant's login page sends the page back with a code. */
+    private fun signsIn(login: android.net.Uri) {
+        val back = GeckoShadows.allocate(org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest::class.java)
+        GeckoShadows.setField(back, back.javaClass, "uri", "${login.getQueryParameter("redirect_uri")}?code=made-up&state=${login.getQueryParameter("state")}")
+        GeckoShadows.setField(back, back.javaClass, "target", org.mozilla.geckoview.GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT)
+        session.navigationDelegate!!.onLoadRequest(session, back)
+    }
+
+    /** The three minutes run out as Home Assistant sends the page back with a code, and that code is no good. */
+    @Test fun deniedComesBackWhenTheSignInFailsAfterTheSwitchEnded() = denied { a ->
+        switching(a)
+        codeAnswer = 400 to """{"error":"invalid_request","error_description":"Invalid code"}"""
+        signsIn(android.net.Uri.parse(loads().last())) // the trade is posted, and hasn't begun
+        PocketActivity::class.java.getDeclaredMethod("cancelAccountSwitch").apply { isAccessible = true }.invoke(a)
+        later(2_000)
+        await<Boolean>("Not allowed, and not Connecting for good: ${texts(a)}") { idle(); true.takeIf { notAllowed(a) } }
+        backTo(a, "the code was refused")
+    }
+
+    @Test fun deniedSwitchLeftAloneEndsAfterThreeMinutes() = denied { a ->
+        switching(a)
+        later(2 * 60_000L)
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_A))
+        later(2 * 60_000L)
+        assertFalse("a key two minutes ago", notAllowed(a))
+        // The keyboard on the screen: no touch and no key reaches the activity, only the page's host hears of it.
+        (PocketActivity::class.java.getDeclaredField("pageHost").apply { isAccessible = true }.get(a) as dev.glassworks.engine.PageHost).onTyped()
+        later(2 * 60_000L)
+        assertFalse("typed two minutes ago", notAllowed(a))
+        later(61_000)
+        backTo(a, "three minutes")
+    }
+
+    @Test fun deniedSwitchGoesOnBehindAnotherApp() = denied { a ->
+        switching(a)
+        opened!!.pause().stop()
+        later(60_000)
+        opened!!.restart().resume()
+        idle()
+        assertFalse("back from a password manager", notAllowed(a))
+        assertTrue("/auth/authorize?" in loads().last())
+        // Left there for good, it ends, and nobody is asked while nobody looks.
+        opened!!.pause().stop()
+        val before = refreshes.get()
+        repeat(60) {
+            later(60_000)
+            on(if (it % 2 == 0) "cafe" else "home")
+            networkSays()
+        }
+        assertEquals("no tries in the background, whatever the Wi-Fi does", before, refreshes.get())
+        opened!!.restart().resume()
+        backTo(a, "an hour later")
+    }
+
+    @Test fun deniedSwitchEndsAsTheScreenGoesOff() = denied { a ->
+        switching(a)
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        backTo(a, "screen off")
+    }
+
+    @Test fun deniedSwitchEndsWhenTheAccountIsAllowedAgain() = denied { a ->
+        switching(a)
+        answer = ALLOWED
+        assertTrue(HaAuth.retryNow())
+        HaAuth.accessToken(force = true) {}
+        await<Boolean>("the dashboard: ${loads().last()}") { idle(); true.takeIf { HaAuth.accessDenied == null && "external_auth=1" in loads().last() } }
+    }
+
+    @Test fun deniedNewAddressShowsItsLoginPageAndEndsAsWell() = denied { a ->
+        signsInAt(a, "https://harbour.example")
+        assertFalse("nothing over the login page: ${texts(a)}", covered(a))
+        later(3 * 60_000L + 1_000)
+        backTo(a, "nobody signed in there")
+        // Allowed again while someone is at the new address: back to the home as it is.
+        signsInAt(a, "https://harbour.example")
+        answer = ALLOWED
+        assertTrue(HaAuth.retryNow())
+        HaAuth.accessToken(force = true) {}
+        await<Boolean>("the dashboard at the kept address: ${loads().last()}") { idle(); true.takeIf { HaAuth.accessDenied == null && loads().last().startsWith("$local/lovelace/0?external_auth=1") } }
+    }
+
+    private fun signsInAt(a: PocketActivity, url: String) {
+        PocketActivity::class.java.getDeclaredMethod("signInThere", dev.glassworks.pocket.Where::class.java, String::class.java, Boolean::class.java)
+            .apply { isAccessible = true }.invoke(a, dev.glassworks.pocket.Where.AWAY, url, false)
+        idle()
+        assertTrue(loads().last(), loads().last().startsWith("$url/auth/authorize?"))
+        loginShows()
+    }
+
+    @Test fun deniedComesBackWithThePhone() = denied { a ->
+        on("cafe")
+        networkSays()
+        later(1_500)
+        assertFalse("not at home: ${texts(a)}", notAllowed(a))
+        on("home")
+        networkSays()
+        backTo(a, "home again")
+        on("cafe")
+        networkSays()
+        later(1_500)
+        on("home")
+        networkSays()
+        backTo(a, "and within ten minutes, when nobody may be asked again")
+    }
+
+    private companion object {
+        val NOT_ACTIVE = 403 to """{"error":"access_denied","error_description":"User is not active"}"""
+        val ALLOWED = 200 to """{"access_token":"made-up","expires_in":1800}"""
     }
 }

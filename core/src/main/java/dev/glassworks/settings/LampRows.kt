@@ -37,9 +37,17 @@ internal class LampThemes(
 
     /**
      * Every theme, and the picked one's place among them ([at], or -1), in its [dark] variant or its light one. [chosen] is
-     * the variant that was picked here, which Home Assistant's answer covers while it decides ([fixed]).
+     * the variant that was picked here, which Home Assistant's answer covers while it decides ([fixed]). [auto] is true when
+     * the picked theme itself decides light or dark (Home Assistant).
      */
-    data class Shown(val themes: List<Theme>, val at: Int, val dark: Boolean, val fixed: Boolean, val chosen: Boolean = dark) {
+    data class Shown(
+        val themes: List<Theme>,
+        val at: Int,
+        val dark: Boolean,
+        val fixed: Boolean,
+        val chosen: Boolean = dark,
+        val auto: Boolean = false,
+    ) {
         val picked: Theme? get() = themes.getOrNull(at)
 
         /** What picking [t] saves: the chosen variant stays, also while another one shows. */
@@ -57,10 +65,16 @@ internal class LampThemes(
             // The panel's screens are always night: the dark one's lights, whichever variant is picked.
             val dark = variants.firstOrNull { it.second.dark } ?: variants.first()
             val pale = variants.firstOrNull { !it.second.dark } ?: dark
-            Theme(name, said(dark.second), LampLight.of(dark.second.a, dark.second.b), dark.first, pale.first)
+            val light = if (dark.second.auto) {
+                LampLight.forOverlay(dev.glassworks.theme.Themes.Palette(dark.second.a, dark.second.b, dev.glassworks.theme.Themes.GLASSWORKS.dark.ground))
+            } else {
+                LampLight.of(dark.second.a, dark.second.b)
+            }
+            Theme(name, said(dark.second), light, dark.first, pale.first)
         }
         val picked = all.firstOrNull { it.first == value }?.second
-        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, picked?.auto == true || decided(), chosen())
+        val auto = picked?.auto == true
+        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, auto || decided(), chosen(), auto)
     }
 }
 

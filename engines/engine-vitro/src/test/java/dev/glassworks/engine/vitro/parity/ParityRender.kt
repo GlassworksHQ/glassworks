@@ -27,6 +27,7 @@ import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.HaStateControlToggle
+import dev.glassworks.engine.vitro.fontWorkLeft
 import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
@@ -432,6 +433,32 @@ class VitroRender(
             return Triple(m.left / d, (m.top + m.bottom) / (2.0 * d), first.third)
         }
         return Triple(x, center, first.third)
+    }
+
+    /** Where `[start, last]` of [vt]'s text is drawn in [root]'s device px, or null when unmeasurable (#3608). */
+    fun rangeBoxPx(vt: VitroText, start: Int, last: Int): RectF? {
+        val layout = vt.layout ?: return null
+        val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
+        if (end <= start) return null
+        val bounds = horizontalBounds(vt, start, end) ?: return null
+        val firstLine = layout.getLineForOffset(start)
+        val lastLine = layout.getLineForOffset(end - 1)
+        val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
+        val d = density.toDouble()
+        val fm = vt.paint.fontMetrics
+        val ratio = textMetrics(vt, start).third.toFloat() * density / vt.paint.textSize
+        val top = vy + vt.originY + layout.getLineBaseline(firstLine) + fm.ascent * ratio
+        val bottom = vy + vt.originY + layout.getLineBaseline(lastLine) + fm.descent * ratio
+        val l = (bounds.first * d).toFloat()
+        val r = (bounds.second * d).toFloat()
+        if (r <= l || bottom <= top) return null
+        return drawn(vt.view, l, top, r, bottom, allowArbitraryRotation = true)
+    }
+
+    /** Whether any ancestor up to [slot] clips [box] (in [root]'s device px, #3608). */
+    fun isAncestorClipped(vt: VitroText, slot: View, box: RectF): Boolean {
+        val clip = ancestorClip(vt, slot) ?: return false
+        return box.left < clip.left - 0.5f || box.top < clip.top - 0.5f || box.right > clip.right + 0.5f || box.bottom > clip.bottom + 0.5f
     }
 
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
@@ -1484,7 +1511,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
 
     private fun hasPendingWork(view: View): Boolean =
         ownImageLoads() > 0 ||
-            WebFonts.pending.get() > 0 ||
+            ownFontLoads() > 0 ||
             GraphWork.pending.get() > graphAtStart ||
             dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
             (view as? VitroView)?.buildInProgress == true
@@ -1529,6 +1556,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private var loadsSince = 0L
     private var unnamedAtStart = 0
 
+    /** The font jobs earlier tests lost, as of the same moment: only those above them are this renderer's ([fontWorkLeft], #4889). */
+    private var fontAtStart = 0
+
     /** The graph jobs earlier tests lost, as of the same moment: only those above them are this renderer's ([graphWorkLeft]). */
     private var graphAtStart = 0
 
@@ -1537,11 +1567,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private fun takeImageFloor() {
         loadsSince = System.nanoTime()
         unnamedAtStart = unnamedImageLoads()
+        fontAtStart = fontWorkLeft()
         graphAtStart = graphWorkLeft()
     }
 
     /** This renderer's own picture loads still in flight: named ones started since its floor, and unnamed counts above it. */
     private fun ownImageLoads(): Int = ImageLoads.startedSince(loadsSince) + maxOf(0, unnamedImageLoads() - unnamedAtStart)
+
+    /** This renderer's own font jobs still in flight: those above the floor taken after earlier in-flight work landed (#4889). */
+    private fun ownFontLoads(): Int = maxOf(0, WebFonts.pending.get() - fontAtStart)
 
     init {
         takeImageFloor()
@@ -1602,9 +1636,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
             if (System.nanoTime() - startedAt > effectiveTimeoutMs * 1_000_000L) {
                 throw IllegalStateException(
-                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get() - graphAtStart} graph job(s) still pending after $effectiveTimeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${ownFontLoads()} font and ${GraphWork.pending.get() - graphAtStart} graph job(s) still pending after $effectiveTimeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
-                        (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
+                        (if (ownFontLoads() > 0) "; fonts: ${WebFonts.describe()}" else "") +
                         // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
                         "; image loads: ${ImageLoads.describe()}",
                 )

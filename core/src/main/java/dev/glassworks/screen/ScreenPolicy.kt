@@ -231,9 +231,9 @@ class ScreenPolicy(
      * loopback address. Clarity used to point the saved dashboard there, which moved the panel's Home Assistant
      * address, and since #496 a moved address asks to sign in again (the Pixel Tablet's run, 2026-11-18). Null
      * without one, and always after the hold ends. It changes no setting and no sign-in; it lives with the hold,
-     * in memory and in [TestHoldFile]. Main thread.
+     * in memory and in [TestHoldFile]. Set on the main thread; read on any (Vitro's connection asks before it sends a token).
      */
-    var testDashboard: String? = null; private set
+    @Volatile var testDashboard: String? = null; private set
 
     /** Called with the new [testDashboard] (null: back to the saved dashboard) when it changes. Main thread. */
     var onTestDashboard: ((String?) -> Unit)? = null
@@ -752,7 +752,7 @@ class ScreenPolicy(
         if (VOICE_RUN in stays || VOICE_SHOWN in stays) voiceAt = SystemClock.elapsedRealtime()
     }
 
-    /** The Assist look (the orb or the edge glow) shows a voice run, its closing moment included: as [voiceRunning]. */
+    /** Keep the screen on through the closing moments of the voice overlay, as in [voiceRunning]. */
     fun voiceShowing(on: Boolean) = voice(VOICE_SHOWN, on)
 
     private fun voice(reason: String, on: Boolean) {

@@ -6,6 +6,7 @@ package dev.glassworks.settings
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -17,11 +18,14 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import dev.glassworks.KioskPrefs
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
+import dev.glassworks.ui.OverlayLook
 import dev.glassworks.ui.SetupLight
 
 /**
@@ -40,14 +44,20 @@ class CornerHint(context: Context) : FrameLayout(context) {
     /** Got it was tapped. */
     var onDismiss: (() -> Unit)? = null
 
+    /** The overlays' theme now: reads [KioskPrefs.overlayPick] by default; a test can supply its own. */
+    var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
+
+    private var palette: Themes.Palette? = null
+    private var kiosk: KioskPrefs? = null
+    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
+    }
+
     private val ring = Ring(context)
 
     private val gotIt = g.text(15f, Glass.BG, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
-        // A finger has 48 dp; what's white of it is lower.
-        background = InsetDrawable(GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }, 0, px(5f), 0, px(5f))
         minHeight = px(48f)
-        setPadding(px(18f), px(15f), px(18f), px(15f))
         isClickable = true
         isFocusable = true
         setOnClickListener { onDismiss?.invoke() }
@@ -83,7 +93,41 @@ class CornerHint(context: Context) : FrameLayout(context) {
             topMargin = px(16f)
             rightMargin = px(16f)
         })
+        applyTheme()
         visibility = View.GONE
+    }
+
+    /** Takes the active overlay theme and restyles the hint card when it changes. */
+    fun applyTheme() {
+        val p = runCatching { theme() }.getOrDefault(Themes.DEFAULT).palette
+        if (p == palette) return
+        palette = p
+        val look = OverlayLook(p)
+        card.background = GradientDrawable().apply {
+            cornerRadius = 20 * g.dp
+            setColor(look.glass)
+            setStroke(px(1f).coerceAtLeast(1), look.edge)
+        }
+        heading.setTextColor(look.glassInk)
+        detail.setTextColor(look.colors.mu)
+        gotIt.setTextColor(look.glass)
+        // A finger has 48 dp; what's white of it is lower.
+        gotIt.background = InsetDrawable(GradientDrawable().apply { cornerRadius = 999f; setColor(look.glassInk) }, 0, px(5f), 0, px(5f))
+        // An inset is a background's padding too, so the button's own comes after it, every time.
+        gotIt.setPadding(px(18f), px(15f), px(18f), px(15f))
+        dots.theme(look)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyTheme()
+        kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
+    }
+
+    override fun onDetachedFromWindow() {
+        kiosk?.unregisterListener(themeChanged)
+        kiosk = null
+        super.onDetachedFromWindow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -117,6 +161,7 @@ class CornerHint(context: Context) : FrameLayout(context) {
     /** Shows it (the ring pulses a few times, then rests), or hides it. [softly]: it fades in. */
     fun show(on: Boolean, softly: Boolean = false) {
         if (on) {
+            applyTheme()
             heading.text = TITLE
             detail.text = DETAIL
             gotIt.text = settingsText("settings.hint.dismiss")
@@ -137,8 +182,19 @@ class CornerHint(context: Context) : FrameLayout(context) {
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = Color.argb(85, 255, 255, 255) }
         private val full = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pale(Glass.SKY) }
 
+        private var lightGlass = false
+        private var lightAccent = Glass.SKY
+
         var color = Glass.SKY
-            set(v) { field = v; full.color = pale(v); invalidate() }
+            set(v) { field = v; full.color = if (lightGlass) lightAccent else pale(v); invalidate() }
+
+        fun theme(look: OverlayLook) {
+            lightGlass = look.light
+            lightAccent = look.glassAccent
+            line.color = if (look.light) OverlayLook.withAlpha(look.glassInk, 0.35f) else Color.argb(85, 255, 255, 255)
+            full.color = if (look.light) look.glassAccent else pale(color)
+            invalidate()
+        }
 
         private fun pale(c: Int) = SetupLight.mix(c, Color.WHITE, .55f)
 

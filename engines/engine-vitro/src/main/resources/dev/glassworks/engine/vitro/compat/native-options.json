@@ -1720,27 +1720,111 @@
     "bubblePx": {"pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]*(?![\\s\\S])", "why": "Vitro reads these lengths in px, under 100"},
     "bubbleIconPx": {"pattern": "^[ \\t\\n\\r\\f]*(?:0|(?:[12]?[0-9](?:\\.[0-9]+)?|3[0-7](?:\\.[0-9]+)?|38|\\.[0-9]+)px)[ \\t\\n\\r\\f]*(?![\\s\\S])", "why": "Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger"},
     "bubbleOpacity": {"pattern": "^[ \\t\\n\\r\\f]*(?:0(?:\\.[0-9]+)?|\\.[0-9]+|1(?:\\.0+)?)[ \\t\\n\\r\\f]*(?![\\s\\S])", "why": "Vitro reads an opacity from 0 to 1"},
+    "bubbleCursor": {"values": [
+      "auto", "default", "none", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text",
+      "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "all-scroll",
+      "col-resize", "row-resize", "n-resize", "e-resize", "s-resize", "w-resize", "ne-resize", "nw-resize",
+      "se-resize", "sw-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out",
+      "inherit", "initial", "unset"
+    ]},
     "bubbleTextStyle": {"keys": {
       "color": "@bubblePaint", "opacity": "@bubbleOpacity", "font-size": "@bubblePx", "font-weight": {"values": ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"]},
-      "letter-spacing": {"pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*(?![\\s\\S])"}, "text-transform": {"values": ["none", "uppercase", "lowercase", "capitalize"]}
+      "letter-spacing": {"pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*(?![\\s\\S])"}, "text-transform": {"values": ["none", "uppercase", "lowercase", "capitalize"]},
+      "cursor": "@bubbleCursor"
+    }},
+    "bubbleContainerStyle": {"keys": {
+      "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
+      "border-radius": "@bubblePx", "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor"
+    }},
+    "bubbleSubButtonStyle": {"keys": {
+      "background": "@bubbleBackground", "background-color": "@bubblePaint", "color": "@bubblePaint",
+      "opacity": "@bubbleOpacity", "border": "@bubbleBorder", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]},
+      "font-size": "@bubblePx", "font-weight": {"values": ["normal", "bold", "100", "200", "300", "400", "500", "600", "700", "800", "900"]},
+      "letter-spacing": {"pattern": "^[ \\t\\n\\r\\f]*(?:normal|0|-?(?:[0-9]{1,2}(?:\\.[0-9]+)?|\\.[0-9]+)(?:px|em))[ \\t\\n\\r\\f]*(?![\\s\\S])"},
+      "text-transform": {"values": ["none", "uppercase", "lowercase", "capitalize"]},
+      "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor"
     }},
     "bubbleCardVars": {"keys": {
+      "--bubble-sub-buttons-main-background-color": "@bubblePaint", "--bubble-sub-buttons-border-radius": "@bubblePx",
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint", "--bubble-line-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx"
+      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
+      "cursor": "@bubbleCursor"
+    }},
+    "bubblePopUpHostVars": {"keys": {
+      "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
+      "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint",
+      "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
+      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint", "--bubble-backdrop-background-color": "@bubblePaint",
+      "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
+      "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx",
+      "cursor": "@bubbleCursor"
+    }},
+    "bubblePopUpShellStyle": {"keys": {
+      "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
+      "border-radius": "@bubblePx", "opacity": "@bubbleOpacity", "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor",
+      "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
+      "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint",
+      "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
+      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint",
+      "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
+      "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx"
     }},
     "bubbleStyles": {
       "why": "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles",
-      "note": "#3545. BubbleStyles applies them; docs/research/vitro-bubble-styles.md says what of Bubble's own each has to beat. The first step's list: pop-ups, sizes and margins that move the layout come later.",
+      "note": "#3545. BubbleStyles applies them; docs/research/vitro-bubble-styles.md says what of Bubble's own each has to beat. Sizes and margins that move the layout stay on the web.",
       "sheet": {
-        ".bubble-icon": {"keys": {"color": "@bubblePaint", "opacity": "@bubbleOpacity", "--mdc-icon-size": "@bubbleIconPx"}},
+        ".bubble-icon": {"keys": {"color": "@bubblePaint", "opacity": "@bubbleOpacity", "--mdc-icon-size": "@bubbleIconPx", "cursor": "@bubbleCursor"}},
         ".bubble-name": "@bubbleTextStyle", ".bubble-state": "@bubbleTextStyle",
-        ".bubble-line": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "height": "@bubblePx", "border-radius": "@bubblePx"}},
-        ".bubble-button-card-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder", "border-radius": "@bubblePx", "box-shadow": {"values": ["none"]}}},
-        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity"}},
-        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity"}},
+        ".bubble-line": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "height": "@bubblePx", "border-radius": "@bubblePx", "cursor": "@bubbleCursor"}},
+        ".bubble-button-card-container": "@bubbleContainerStyle",
+        ".bubble-container": "@bubbleContainerStyle",
+        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-range-fill": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "border-radius": "@bubblePx", "cursor": "@bubbleCursor"}},
+        ".bubble-sub-button": "@bubbleSubButtonStyle",
+        ".bubble-sub-button-*": "@bubbleSubButtonStyle",
         "ha-card": "@bubbleCardVars", ":host": "@bubbleCardVars"
+      }
+    },
+    "bubblePopUpStyles": {
+      "why": "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles",
+      "note": "#3545. Plain CSS on Bubble pop-ups: BubblePopUpSheet and BubbleStyles apply them; anything outside this list opens the pop-up in Home Assistant's frontend.",
+      "sheet": {
+        ":host": "@bubblePopUpHostVars",
+        ".bubble-pop-up": "@bubblePopUpShellStyle",
+        ".bubble-pop-up-background": {"keys": {
+          "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
+          "border-radius": "@bubblePx", "opacity": "@bubbleOpacity", "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor",
+          "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint",
+          "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-border-radius": "@bubblePx"
+        }},
+        ".bubble-pop-up-container": {"keys": {
+          "background": "@bubbleBackground", "background-color": "@bubblePaint", "gap": "@bubblePx",
+          "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor", "--bubble-pop-up-gap": "@bubblePx"
+        }},
+        ".bubble-close-button": {"keys": {
+          "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
+          "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity",
+          "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor"
+        }},
+        ".bubble-close-icon": {"keys": {"color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-backdrop": {"keys": {
+          "background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity",
+          "cursor": "@bubbleCursor", "--bubble-backdrop-background-color": "@bubblePaint"
+        }},
+        ".bubble-icon": {"keys": {"color": "@bubblePaint", "opacity": "@bubbleOpacity", "--mdc-icon-size": "@bubbleIconPx", "cursor": "@bubbleCursor"}},
+        ".bubble-name": "@bubbleTextStyle", ".bubble-state": "@bubbleTextStyle",
+        ".bubble-button-card-container": "@bubbleContainerStyle",
+        ".bubble-container": "@bubbleContainerStyle",
+        ".bubble-icon-container": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-sub-button": "@bubbleSubButtonStyle",
+        ".bubble-sub-button-*": "@bubbleSubButtonStyle"
       }
     },
     "bubbleBackground": {"paint": "background", "why": "Vitro draws a plain color as a background in a Bubble Card's styles"},
@@ -2429,7 +2513,7 @@
     "anyCard": {
       "style": "card-mod 4 styles a card from `card_mod` alone (src/patch/ha-card.ts:25-31); only src/mod-card.ts:21 still reads `style`. HA's cards read none, nor does a card below that Vitro draws (#3681)."
     },
-    "anyCardExcept": ["custom:mod-card", "custom:swipe-card", "custom:weather-card"],
+    "anyCardExcept": ["custom:mod-card", "custom:swipe-card", "custom:weather-card", "custom:horizon-card"],
     "haActions": {
       "navigation_path": "handleAction's switch reads it for `navigate` only (src/panels/lovelace/common/handle-action.ts:108-211)",
       "navigation_replace": "handleAction's switch reads it for `navigate` only (src/panels/lovelace/common/handle-action.ts:108-211)",
@@ -3428,7 +3512,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons are drawn unless one is a menu or a slider. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders inside them stay in the island. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
@@ -3439,6 +3523,36 @@
             "slider": "@bubbleSlider",
             "state": "@bubbleButton",
             "name": "@bubbleButton"
+          }
+        },
+        "sub-buttons": {
+          "note": "Bubble 3.4.3 clears main, including a legacy list. Only bottom is visible. The five menu layout flags affect the empty main section. WebFallback opens a fixed footer in HA with its whole view.",
+          "keys": {
+            "card_type": "any",
+            "entity": "@bubbleEntity",
+            "name": "any",
+            "button_type": "any",
+            "sub_button": {
+              "anyOf": [
+                {"list": "any", "array": true},
+                {"keys": {"main": "any", "main_layout": "any", "bottom": {"list": "@bubbleSubItem", "array": true}, "bottom_layout": "@bubbleSubLayout"}}
+              ]
+            },
+            "card_layout": {"values": ["normal", "large"]},
+            "rows": "@bubbleRows",
+            "grid_options": "@bubbleGridOptions",
+            "hide_main_background": "@bool",
+            "menu_style": "@bool",
+            "labels_below": "@bool",
+            "compact_mode": "@bool",
+            "space_between_buttons": "@bool",
+            "hide_button_labels": "@bool",
+            "footer_full_width": "any",
+            "footer_width": "any",
+            "footer_bottom_offset": "any",
+            "footer_mode": {"values": [false], "why": "a fixed Bubble Card footer needs the whole dashboard"},
+            "styles": "@bubbleStyles",
+            "modules": "any"
           }
         },
         "separator": {
@@ -3490,7 +3604,7 @@
           }
         },
         "pop-up": {
-          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles. Its `cards` are checked as it opens (PopUpHost)",
+          "note": "BubblePopUpSheet and BubblePopUpShape, measured on 3.4.3. Not here: popup_mode, popup_style, triggers, auto_close, open and close actions, the previous button, sub-buttons along the bottom and styles beyond bubblePopUpStyles. Its `cards` are checked as it opens (PopUpHost)",
           "keys": {
             "card_type": "any",
             "button_type": {"values": ["switch", "state", "name"]},
@@ -3521,6 +3635,7 @@
             "hold_action": "@action",
             "double_tap_action": "@action",
             "button_action": {"keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
+            "styles": "@bubblePopUpStyles",
             "modules": "any",
             "hash": "any",
             "cards": "any",
@@ -3629,6 +3744,13 @@
         "tap_action": "@miniGraphAction",
         "hold_action": {"anyOf": ["any"], "note": "mini-graph-card runs no hold action, whatever it says"},
         "double_tap_action": "@miniGraphAction"
+      }
+    },
+    "custom:horizon-card": {
+      "note": "Horizon Card v1.5.3, default sun and moon graph and five solar events. Requires Home Assistant’s location and time zone at runtime. Other options, null values that alter defaults, and --hc-* custom properties keep the card in its web island.",
+      "notNull": ["moon", "now", "title", "latitude", "longitude", "time_zone"],
+      "keys": {
+        "language": {"values": ["bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fa", "fi", "fr", "gl", "he", "hr", "hu", "is", "it", "ja", "ko", "lt", "lv", "ms", "nb", "nl", "nn", "pl", "pt", "pt-BR", "ro", "rs", "ru", "sk", "sl", "sv", "tr", "uk", "ur", "zh-Hans", "zh-Hant"]}
       }
     },
     "custom:clock-weather-card": {
@@ -3950,8 +4072,8 @@
         "anyOf": [
           {"pattern": "^(?![\\s\\S]*[uU][rR][lL]\\()"},
           {
-            "pattern": "^\\s*(?:(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])|(?:(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?))?))\\s+)*[uU][rR][lL]\\(\\s*(?:'(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|/(?!/|\\\\)[^'\\r\\n]*|https?://[^'\\r\\n]+)'|\"(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|/(?!/|\\\\)[^\"\\r\\n]*|https?://[^\"\\r\\n]+)\"|(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|/(?!/|\\\\)[^)\\s\"']*|https?://[^)\\s\"']+))\\s*\\)(?:\\s+(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])|(?:(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|0|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM]))(?:\\s+(?:[aA][uU][tT][oO]|0|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])))?))?)))*\\s*$",
-            "why": "only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend)"
+            "pattern": "^(?![\\s\\S]*\\b[vV][aA][rR]\\()(?![\\s\\S]*[cC][oO][nN][iI][cC]-[gG][rR][aA][dD][iI][eE][nN][tT]\\()(?![\\s\\S]*[rR][eE][pP][eE][aA][tT][iI][nN][gG]-)(?:\\s*(?:(?:(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL]))\\s+)*(?:(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)){0,3}(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0))?))?\\s+(?:(?:(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL]))\\s+)*)?(?:[uU][rR][lL]\\(\\s*(?:'(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|data:image/svg\\+xml[^'\\r\\n]*|/(?!/|\\\\)[^'\\r\\n]*|https?://[^'\\r\\n]+)'|\"(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|data:image/svg\\+xml[^\"\\r\\n]*|/(?!/|\\\\)[^\"\\r\\n]*|https?://[^\"\\r\\n]+)\"|(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|data:image/svg\\+xml[^)\\s\"']*|/(?!/|\\\\)[^)\\s\"']*|https?://[^)\\s\"']+))\\s*\\)|(?:[lL][iI][nN][eE][aA][rR]|[rR][aA][dD][iI][aA][lL])-[gG][rR][aA][dD][iI][eE][nN][tT]\\([^()]*(?:\\([^()]*\\)[^()]*)*\\))(?:\\s+(?:(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])))*(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)){0,3}(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0))?))?(?:\\s+(?:(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])))*)?\\s*,)*(?:\\s*(?:(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL]))\\s+)*(?:(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)){0,3}(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0))?))?\\s+(?:(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL]))\\s+)*)?(?:[uU][rR][lL]\\(\\s*(?:'(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|data:image/svg\\+xml[^'\\r\\n]*|/(?!/|\\\\)[^'\\r\\n]*|https?://[^'\\r\\n]+)'|\"(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|data:image/svg\\+xml[^\"\\r\\n]*|/(?!/|\\\\)[^\"\\r\\n]*|https?://[^\"\\r\\n]+)\"|(?:data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|data:image/svg\\+xml[^)\\s\"']*|/(?!/|\\\\)[^)\\s\"']*|https?://[^)\\s\"']+))\\s*\\)|(?:[lL][iI][nN][eE][aA][rR]|[rR][aA][dD][iI][aA][lL])-[gG][rR][aA][dD][iI][eE][nN][tT]\\([^()]*(?:\\([^()]*\\)[^()]*)*\\))(?:\\s+(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])))*(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[cC][eE][nN][tT][eE][rR]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[tT][oO][pP]|[bB][oO][tT][tT][oO][mM]|-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)){0,3}(?:\\s*/\\s*(?:[cC][oO][vV][eE][rR]|[cC][oO][nN][tT][aA][iI][nN]|(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0)(?:\\s+(?:[aA][uU][tT][oO]|(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[pP][xX]|%|[rR]?[eE][mM])|0))?))?(?:\\s+(?:(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])|(?:[nN][oO]-[rR][eE][pP][eE][aA][tT]|[rR][eE][pP][eE][aA][tT]-[xXyY]|[rR][eE][pP][eE][aA][tT])|(?:[fF][iI][xX][eE][dD]|[sS][cC][rR][oO][lL][lL])))*)?\\s*|\\s*(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^)]+\\)|[hH][sS][lL][aA]?\\([^)]+\\)|[tT][rR][aA][nN][sS][pP][aA][rR][eE][nN][tT]|[bB][lL][aA][cC][kK]|[wW][hH][iI][tT][eE]|[rR][eE][dD]|[gG][rR][eE][eE][nN]|[bB][lL][uU][eE]|[yY][eE][lL][lL][oO][wW]|[oO][rR][aA][nN][gG][eE]|[pP][uU][rR][pP][lL][eE]|[gG][rR][aA][yY]|[gG][rR][eE][yY]|[sS][iI][lL][vV][eE][rR]|[mM][aA][rR][oO][oO][nN]|[nN][aA][vV][yY]|[oO][lL][iI][vV][eE]|[tT][eE][aA][lL]|[lL][iI][mM][eE]|[aA][qQ][uU][aA]|[fF][uU][cC][hH][sS][iI][aA])\\s*)$",
+            "why": "only url() layers and linear/radial gradients with standard position, size, repeat, attachment and a trailing color are drawn natively (var(), conic-gradient(), and repeating gradients stay on HA's frontend)"
           },
           {
             "keys": {

@@ -10,12 +10,14 @@ import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
@@ -139,7 +141,7 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             val text = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(theme.title(activity, title))
-                addView(theme.body(activity, message).apply { setPadding(0, (8 * StudioTheme.dp(activity)).toInt(), 0, 0) })
+                addView(theme.body(activity, message).apply { setPadding(0, (4 * StudioTheme.dp(activity)).toInt(), 0, 0) })
             }
             return present(text, options, textOnly = true)
         }
@@ -166,20 +168,33 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
         override fun dismiss() {}
     }
 
-    /** One card, as the panel draws it: the shard's name, Close, and the shard's own view. */
+    /** One card, as the panel draws it: the shard's name, a close control and the shard's own view. */
     private inner class Card : Overlay {
         private val dp = StudioTheme.dp(activity)
         private fun px(v: Float) = (v * dp).toInt()
-        private val close = theme.button(activity, "Close", dev.glassworks.shard.ButtonKind.QUIET).apply { setOnClickListener { dismiss() } }
+        private val square = shape.width <= px(520f) && shape.height <= px(520f)
+        private val margin = px(if (square) 12f else 16f)
+        private val close = theme.cross(activity).apply { setOnClickListener { dismiss() } }
         private val content = FrameLayout(activity)
+        private val across = object : HorizontalScrollView(activity) {
+            override fun onInterceptTouchEvent(event: MotionEvent) =
+                (canScrollHorizontally(-1) || canScrollHorizontally(1)) && super.onInterceptTouchEvent(event)
+
+            override fun measureChildWithMargins(child: View, width: Int, used: Int, height: Int, taken: Int) {
+                val size = maxOf(MeasureSpec.getSize(width), fixedWidth(child))
+                child.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), height)
+            }
+        }.apply { addView(content, -1, -2) }
+        private val down = ScrollView(activity).apply { addView(across, -1, -2) }
         private val frame = object : FrameLayout(activity) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                val w = (MeasureSpec.getSize(widthSpec) - px(32f)).coerceIn(1, px(560f))
-                val h = (MeasureSpec.getSize(heightSpec) - px(32f)).coerceAtLeast(1)
+                val w = (shape.width - 2 * margin).coerceIn(1, if (square) shape.width else px(360f))
+                val h = (shape.height - 2 * margin).coerceAtLeast(1)
                 super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             }
         }
         private lateinit var options: OverlayOptions
+        private var compact = false
         private var deadline = Long.MAX_VALUE
         private var woke = false
         private val tick = Runnable { refresh() }
@@ -187,17 +202,18 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
         init {
             val card = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                background = StudioTheme.card(StudioTheme.CARD_RADIUS, dp, StudioTheme.GROUND)
+                background = StudioTheme.card(if (square) 18f else 22f, dp, StudioTheme.GROUND).apply { setStroke(1, 0x38ffffff) }
                 isClickable = true
-                setPadding(px(20f), px(12f), px(20f), px(20f))
+                val side = px(if (square) 14f else 18f)
+                setPadding(side, px(3f), side, px(if (square) 12f else 16f))
                 addView(LinearLayout(activity).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, 0, 0, px(12f))
-                    addView(theme.heading(activity, shardName).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
+                    minimumHeight = px(44f)
+                    addView(theme.heading(activity, shardName),
                         LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8f) })
                     addView(close)
                 }, -1, -2)
-                addView(content, -1, -2)
+                addView(down, LinearLayout.LayoutParams(-1, -2, 1f))
             }
             frame.addView(card, -1, -2)
         }
@@ -210,8 +226,15 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             if (host.current !== this) return
             if (view.parent !== content) {
                 require(view.parent == null) { "Overlay view already attached" }
-                content.removeAllViews()
-                content.addView(view)
+                removeContent()
+                across.scrollTo(0, 0)
+                down.scrollTo(0, 0)
+                if (view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
+            }
+            val card = !options.urgent || textOnly
+            if (card != compact) {
+                if (card) theme.onCard(view) else theme.restore(view)
+                compact = card
             }
             this.options = options
             close.visibility = if (!textOnly && options.ownDismiss) View.GONE else View.VISIBLE
@@ -226,7 +249,10 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             if (quiet && !options.urgent) {
                 cards.removeView(frame)
             } else {
-                if (!isShowing) cards.addView(frame, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                if (!isShowing) cards.addView(frame, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT).apply {
+                    topMargin = margin
+                    rightMargin = margin
+                })
                 if (options.wakeScreen && !woke) { woke = true; wake() }
             }
             if (deadline != Long.MAX_VALUE) main.postDelayed(tick, minOf(left, 1_000L))
@@ -237,9 +263,30 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             host.current = null
             main.removeCallbacks(tick)
             cards.removeView(frame)
-            content.removeAllViews()
+            removeContent()
             main.post(options.onDismissed)
         }
+
+        private fun removeContent() {
+            if (compact) content.getChildAt(0)?.let(theme::restore)
+            compact = false
+            content.removeAllViews()
+        }
+    }
+
+    /** A flexible wrapper can still contain a legacy fixed-width row. */
+    private fun fixedWidth(view: View): Int {
+        if (view.visibility == View.GONE) return 0
+        val params = view.layoutParams
+        var width = params.width.coerceAtLeast(0)
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val child = fixedWidth(view.getChildAt(i))
+                if (child > 0) width = maxOf(width, child + view.paddingLeft + view.paddingRight)
+            }
+        }
+        if (width > 0 && params is ViewGroup.MarginLayoutParams) width += params.leftMargin + params.rightMargin
+        return width
     }
 
     /** Where the owner's dashboard is on a panel: cards with nothing in them, and the path of the view. */

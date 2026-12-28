@@ -468,6 +468,8 @@ class SetupOverlay(
             stage.namesFit = letters < StageShape.LARGE_LETTERS
             // What the stack holds up may have no room on this one ([bare]).
             model?.let(::bindStage)
+            // A dashboard's sketch has the screen's own shape: its step draws it anew.
+            if (held is SetupStage.Held.Dashboard) post { model?.let { bind(it, stepChanged = false) } }
         }
         val ends = shown() == SetupFlow.DONE
         val at = wordsAt(free / dp, ends)
