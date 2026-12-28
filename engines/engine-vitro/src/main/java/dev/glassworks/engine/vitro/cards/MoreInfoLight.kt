@@ -84,7 +84,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         onRelease = { c -> setColor(c, null, hueSat) }
     }
     private var colorInput: android.app.AlertDialog? = null
-    internal val editingColor get() = colorInput?.isShowing == true
     private val eyedropper = iconButton("mdi:eyedropper", HaText.ui("ui.dialogs.more_info_control.light.color") + " (#RRGGBB)") {
         if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true && OpenWindows.canOpen(ctx.context)) {
             colorInput = showLightColorInput(ctx, wheel.inputColor) { c ->

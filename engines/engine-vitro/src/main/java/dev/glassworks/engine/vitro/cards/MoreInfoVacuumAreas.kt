@@ -120,7 +120,7 @@ internal object VacuumCleanAreas {
             bind = { view.refresh() },
             release = view::release,
             rebuild = {
-                if (view.isSubmitting) refreshMoreInfoFontsInPlace(ctx, view)
+                if (view.keepForFonts) refreshMoreInfoFontsInPlace(ctx, view)
                 else open(host, entityId, view.pickedAreas(), view.loadedEntry())
             },
         ))
@@ -147,7 +147,7 @@ internal class VacuumCleanAreasView(
     /** `_submitting`: the call is on its way, so "Start cleaning" is off. */
     private var submitting = false
 
-    internal val isSubmitting: Boolean get() = submitting
+    internal val keepForFonts: Boolean get() = submitting || failed || entry == null
     internal fun pickedAreas(): List<String> = picked.toList()
     internal fun loadedEntry(): JSONObject? = entry
 

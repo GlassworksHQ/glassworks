@@ -31,7 +31,6 @@ import dev.glassworks.engine.vitro.ui.hebrewLine
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import kotlin.math.roundToInt
 
 internal fun cssText(
@@ -41,7 +40,7 @@ internal fun cssText(
     this.exactEllipsis = exactEllipsis
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
+    pageFont(ctx, weight)
     includeFontPadding = false
     // A panel's own style can space every text's lines out, on top of the height they're given (the Aqara S1's by 1.1).
     setLineSpacing(0f, 1f)
@@ -187,7 +186,7 @@ internal fun Char.isBidiControl(): Boolean =
 internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR): TextView = CssBlockText(ctx.context).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
+    pageFont(ctx, weight)
     includeFontPadding = false
     // Lines that fit fill as CSS's do, not balanced as Android's default breaker leaves them.
     cssWrap()

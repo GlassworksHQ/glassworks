@@ -41,12 +41,10 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 
@@ -372,7 +370,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** Back leaves History or a child view; Escape leaves a child view, else closes the sheet, as HA's dialog does. */
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        super.dispatchGenericMotionEvent(ev).also { if (ev.actionMasked == MotionEvent.ACTION_SCROLL) fontRefresher.cancelScroll() }
+
     override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
+        fontRefresher.beforeKey(event)
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) {
                 when {
@@ -498,13 +500,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private val fontRefresher = MoreInfoFontRefresher(
-        ctx, body, { !dismissed && entityId != null && !panel.fullscreen }, { guarded("build", it) }, header::refreshFonts,
+        ctx, body, { !dismissed && entityId != null }, { guarded("build", it) }, header::refreshFonts,
         { child == null && (showingHistory || historyView != null || logbookView != null || entityId?.startsWith("camera.") == true) },
         { child }, ::buildBody,
     )
     internal val fontRebuilds get() = fontRefresher.rebuilds
     override fun dispatchGuardedTouch(ev: MotionEvent): Boolean =
-        fontRefresher.beforeTouch(ev).let { super.dispatchGuardedTouch(ev).also { fontRefresher.afterTouch() } }
+        fontRefresher.beforeTouch(ev).let { super.dispatchGuardedTouch(ev).also { fontRefresher.resumePending() } }
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
@@ -685,6 +687,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val full = exit != null
             leaveCamera = exit
             panel.fullscreen = full
+            fontRefresher.cameraFullscreen(full)
             panel.clipToOutline = !full
             header.bar.visibility = if (full) GONE else VISIBLE
             panel.layoutParams = panelParams()
@@ -1364,7 +1367,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         (if (cut) dev.glassworks.engine.vitro.ui.GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        pageFont(ctx, weight)
         includeFontPadding = false
     }
 

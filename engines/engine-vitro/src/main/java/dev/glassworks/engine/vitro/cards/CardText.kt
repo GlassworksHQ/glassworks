@@ -16,10 +16,8 @@ import dev.glassworks.engine.vitro.ui.ClipsAtBounds
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.InkText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * A one-line text cut where GeckoView cuts it ([GeckoCutText]): every one of these is HA's `white-space: nowrap;
@@ -35,7 +33,7 @@ internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, co
         val sp = ctx.scaledSp(cssPx)
         textSize = sp
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        pageFont(ctx, weight)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -52,7 +50,7 @@ internal fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int 
 internal fun TextView.labelStyle(ctx: VitroCardContext, sp: Float, color: Int, weight: Int) {
     textSize = sp
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+    pageFont(ctx, weight)
     includeFontPadding = false
 }
 
@@ -67,7 +65,7 @@ internal fun graphLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: In
     (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        pageFont(ctx, weight)
         includeFontPadding = false
     }
 
@@ -76,7 +74,7 @@ internal fun mushroomLabel(ctx: VitroCardContext, sp: Float, color: Int, weight:
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        pageFont(ctx, weight)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -101,7 +99,7 @@ internal fun TextView.cssStyle(ctx: VitroCardContext, sp: Float, color: Int, wei
     val scaled = ctx.scaledSp(sp)
     textSize = scaled
     setTextColor(color)
-    cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+    pageFont(ctx, weight)
     includeFontPadding = false
 }
 
@@ -141,7 +139,7 @@ internal fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: I
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        pageFont(ctx, weight)
         includeFontPadding = false
     }
 

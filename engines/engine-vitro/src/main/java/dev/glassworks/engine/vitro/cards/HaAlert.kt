@@ -19,8 +19,6 @@ import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
@@ -50,7 +48,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     private val text = GeckoWrapText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, WORDS * ctx.theme.fontScale)
         setTextColor(ctx.theme.primaryTextColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         // `.main-content { overflow-wrap: anywhere; word-break: break-word }`: a word wider than the line (a URL, a
         // path, an error code at a narrow card) breaks inside, never cut with an "…".
@@ -186,7 +184,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         val styled = TextView(ctx.context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * scale)
             setTextColor(color)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sizeCss)
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
             hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE

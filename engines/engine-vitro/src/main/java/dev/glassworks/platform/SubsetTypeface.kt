@@ -17,12 +17,6 @@ import java.nio.ByteBuffer
 
 internal class SubsetFont(val face: FontFace, val file: File, val axes: Sfnt.Axes)
 
-/** Android before Pie exposes only the bold bit. */
-internal fun typefaceWeight(face: Typeface?): Int {
-    if (Build.VERSION.SDK_INT >= 28 && face != null && face.weight > 0) return face.weight
-    return if (face?.isBold == true) 700 else 400
-}
-
 /** Single-file variable font with CSS variation axes (API 26+). Older Android keeps the file's default face. */
 internal fun variableTypeface(file: File, weight: Int, italic: Boolean, variations: String): Typeface? {
     if (Build.VERSION.SDK_INT < 26) return null

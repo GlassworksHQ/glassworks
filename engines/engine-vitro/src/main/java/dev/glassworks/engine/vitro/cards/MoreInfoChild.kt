@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -11,9 +12,6 @@ import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.platform.typefaceWeight
 
 /**
  * A view of its own inside the More Info dialog, as HA's `show-child-view` opens one (`ha-more-info-dialog`'s
@@ -40,13 +38,7 @@ internal const val MORE_INFO_FONT_REBUILD_BATCH_MS = 50L
 /** Refreshes web fonts on all [TextView]s inside [root] in place without tearing down streams, history or controls (#3493). */
 internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     fun walk(v: View) {
-        if (v is TextView) {
-            val tf = v.typeface
-            val weight = typefaceWeight(tf)
-            val italic = tf?.isItalic == true
-            val sizeCss = (v.textSize / ctx.dp).takeIf { it.isFinite() && it > 0f } ?: 14f
-            v.cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss, italic = italic)
-        }
+        if (v is TextView) v.refreshPageFont(ctx)
         if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
     }
     walk(root)
@@ -54,12 +46,12 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     root.invalidate()
 }
 
-/** An editor owns its selection and IME connection. Lock and color prompts live in separate windows
- * but depend on the original control to finish or cancel the edit. */
-private fun hasEditor(view: View): Boolean {
-    if (view is EditText || view is MoreInfoLockView || view is MoreInfoLightView && view.editingColor) return true
-    if (view is ViewGroup) for (i in 0 until view.childCount) if (hasEditor(view.getChildAt(i))) return true
-    return false
+// An editor owns its selection and input connection. Lock prompts and the controls that
+// load favorites or release notes also need the original callback after a font arrives.
+private fun keepMounted(view: View): Boolean = when (view) {
+    is EditText, is MoreInfoLockView, is MoreInfoLightView, is MoreInfoCoverView, is MoreInfoUpdateView -> true
+    is ViewGroup -> (0 until view.childCount).any { keepMounted(view.getChildAt(it)) }
+    else -> false
 }
 
 /**
@@ -72,7 +64,6 @@ internal class MoreInfoScrollRestore(
     private val targetY: Int,
 ) : View.OnLayoutChangeListener {
     private var active = false
-    private var lastApplied = 0
     private val apply = Runnable { step() }
 
     fun start() {
@@ -96,14 +87,11 @@ internal class MoreInfoScrollRestore(
 
     private fun step() {
         if (!active) return
-        // Stop if the user scrolled away since our last restore step.
-        if (scroll.scrollY != lastApplied && scroll.scrollY != 0) return cancel()
+        // During layout scrollY may still be the old offset, or already clamped to an
+        // intermediate height. Only input cancels the pending restoration.
         val maxY = (body.height - scroll.height).coerceAtLeast(0)
         val next = minOf(targetY, maxY)
-        if (next > 0) {
-            scroll.scrollTo(0, next)
-            lastApplied = scroll.scrollY
-        }
+        if (next > 0) scroll.scrollTo(0, next)
         if (maxY >= targetY && scroll.scrollY >= targetY) cancel()
     }
 }
@@ -124,6 +112,7 @@ internal class MoreInfoFontRefresher(
 ) {
     private var activeTouch = false
     private var pending = false
+    private var fullscreen = false
     var rebuilding = false
         private set
     var rebuilds = 0
@@ -131,19 +120,36 @@ internal class MoreInfoFontRefresher(
     private var scrollRestore: MoreInfoScrollRestore? = null
     private val task = Runnable { run() }
 
+    fun cancelScroll() {
+        scrollRestore?.cancel()
+        scrollRestore = null
+    }
+
+    fun beforeKey(event: KeyEvent) {
+        if (event.action != KeyEvent.ACTION_DOWN) return
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_SPACE -> cancelScroll()
+        }
+    }
+
+    fun cameraFullscreen(full: Boolean) {
+        fullscreen = full
+        resumePending()
+    }
+
     fun beforeTouch(ev: MotionEvent) {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activeTouch = true
-                scrollRestore?.cancel()
-                scrollRestore = null
+                cancelScroll()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> activeTouch = false
         }
     }
 
-    fun afterTouch() {
-        if (!activeTouch && pending) {
+    fun resumePending() {
+        if (!activeTouch && !fullscreen && pending) {
             pending = false
             schedule()
         }
@@ -151,7 +157,7 @@ internal class MoreInfoFontRefresher(
 
     fun request() {
         if (!isActive()) return
-        if (activeTouch) {
+        if (activeTouch || fullscreen) {
             pending = true
             return
         }
@@ -161,8 +167,9 @@ internal class MoreInfoFontRefresher(
     fun release() {
         ctx.main.removeCallbacks(task)
         pending = false
-        scrollRestore?.cancel()
-        scrollRestore = null
+        fullscreen = false
+        activeTouch = false
+        cancelScroll()
     }
 
     private fun schedule() {
@@ -173,21 +180,20 @@ internal class MoreInfoFontRefresher(
 
     private fun run() {
         if (!isActive()) return
-        if (activeTouch) {
+        if (activeTouch || fullscreen) {
             pending = true
             return
         }
         guardedBuild {
             rebuilds++
             refreshHeader()
-            if (shouldRefreshInPlace() || hasEditor(body)) {
+            if (shouldRefreshInPlace() || keepMounted(body)) {
                 refreshMoreInfoFontsInPlace(ctx, body)
                 return@guardedBuild
             }
             val sv = body.parent as? ScrollView
             val y = sv?.scrollY ?: 0
-            scrollRestore?.cancel()
-            scrollRestore = null
+            cancelScroll()
             rebuilding = true
             try {
                 val currentChild = activeChild()
