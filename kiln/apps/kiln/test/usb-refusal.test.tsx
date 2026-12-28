@@ -38,10 +38,10 @@ describe('a refused USB device, in words', () => {
     expect(usbRefusal(DENIED())).toBe('denied');
     expect(usbRefusal(CLAIMED())).toBe('claimed');
     expect(usbRefusal(new DOMException('The device was disconnected.', 'NetworkError'))).toBeUndefined();
-    expect(explain(DENIED(), 1, 'none').title).toBe('This computer didn\'t let Kiln open the panel');
-    expect(explain(CLAIMED(), 1, 'none').title).toBe('Another program is using the panel');
+    expect(explain(DENIED(), 1, 'none').title).toBe('Your computer blocked USB access');
+    expect(explain(CLAIMED(), 1, 'none').title).toBe('Another program is using your panel');
     // a NetworkError that isn't a claim is still a disconnect
-    expect(explain(new DOMException('The device was disconnected.', 'NetworkError'), 1, 'none').title).toBe('The panel disconnected');
+    expect(explain(new DOMException('The device was disconnected.', 'NetworkError'), 1, 'none').title).toBe('Your panel disconnected');
   });
 });
 
@@ -67,7 +67,7 @@ describe('the Mirror\'s fastboot screen', () => {
       as(ua);
       render(<ImageFlow image={fastbootFails(DENIED())} app={app()} />);
       const heading = screen.getByText(title);
-      const steps = screen.getByRole('list', { name: 'Fastboot mode, by hand' });
+      const steps = screen.getByRole('list', { name: 'Fastboot steps' });
       expect(heading.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText(line)).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(guide);

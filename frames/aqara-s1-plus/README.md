@@ -257,7 +257,7 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 - **Backups always come first:** Nothing is written until Kiln or the CLI saves a verified backup of your panel's partitions (as a `.zip` with `SHA256SUMS`). Keep the backup from your **first** install—it is the only copy of your original Aqara software.
 - **Verified writes and hardware checks:** Every flashed partition is read back and compared byte for byte. Kiln also checks the SoC ID and partition layout before writing anything and stops if it sees unfamiliar hardware.
 - **Minimal footprint:** Only `boot`, `vbmeta` flags, and the boot splash are modified. Android's `system` and `vendor` partitions are untouched, and Aqara's stock apps are disabled reversibly rather than deleted.
-- **Built-in undo:** Open **Undo an install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
+- **Built-in undo:** Open **Undo install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
 - **Hard to brick:** FEL recovery mode lives in the A133 chip's read-only mask ROM and cannot be erased. As long as you have your original backup, you can always recover the panel.
 
 > [!WARNING]
@@ -276,7 +276,7 @@ No. You only remove the back cover once to press a small button on the board whi
 <details>
 <summary><b>Can I go back to Aqara's stock software?</b></summary>
 
-Yes. Use **Undo an install** in Kiln (or `fel-install.sh --undo`) to restore `boot`, `vbmeta`, and the boot splash from your first backup, then run a factory reset on the panel. See [Undo in docs/install.md](docs/install.md#undo).
+Yes. Use **Undo install** in Kiln (or `fel-install.sh --undo`) to restore `boot`, `vbmeta`, and the boot splash from your first backup, then run a factory reset on the panel. See [Undo in docs/install.md](docs/install.md#undo).
 </details>
 
 <details>

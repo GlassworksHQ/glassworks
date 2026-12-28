@@ -61,7 +61,7 @@ describe('a double click starts one action', () => {
     const action = vi.fn(() => new Promise(() => {}));
     void session.asks.open('fastboot', action, new AbortController().signal);
     await settle();
-    const choose = screen.getByRole('button', { name: 'Choose the panel' });
+    const choose = screen.getByRole('button', { name: 'Pick the panel' });
     fireEvent.click(choose);
     fireEvent.click(choose);
     expect(action).toHaveBeenCalledTimes(1);

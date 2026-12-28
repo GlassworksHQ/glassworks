@@ -179,7 +179,7 @@ describe('installing Glassworks over fastboot', () => {
     await mirror.pickApk('kiosk.apk', fakeMirrorApk());
     f.toFastboot(); await f.connectFastboot(); f.understand(true); await f.flash();
     render(<ImageFlow image={f} app={mirror} />);
-    expect(screen.getByText('Try compatibility write mode')).toBeTruthy();
+    expect(screen.getByText('Try compatibility mode')).toBeTruthy();
     cleanup();
     f.retryWithoutFill();
     expect(f.state.screen).toBe('fastboot');
@@ -201,7 +201,7 @@ describe('installing Glassworks over fastboot', () => {
     expect(flash.state.firstBoot?.hidden).toEqual([]);
     expect(screen.getByText('This Glassworks build has no home screen')).toBeTruthy();
     expect(screen.getByText((_, el) => el?.tagName === 'DIV' && /^com\.android\.launcher3 stays its home screen\./.test(el.textContent ?? ''))).toBeTruthy();
-    expect(screen.queryByText('Hide the other launcher again')).toBeNull();
+    expect(screen.queryByText('Hide other launcher')).toBeNull();
     expect(screen.queryByText('Glassworks isn’t the only home screen yet')).toBeNull();
   });
 
@@ -224,7 +224,7 @@ describe('installing Glassworks over fastboot', () => {
     expect(first.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Step 1, done' })).toBe(first);
     // before the browser's list opens: what to pick in it
-    expect(document.querySelector('.ask')!.textContent).toContain('Pick Android, which is the Mirror');
+    expect(document.querySelector('.ask')!.textContent).toContain('Pick Android (the Mirror)');
   });
 
   it('asks for the fastboot device inside the click, before anything is awaited', () => {
@@ -271,7 +271,7 @@ describe('installing Glassworks over fastboot', () => {
     const { image: flash, app: mirror } = await imageDemo(mirrorEntry, 'flash-download-bad', true);
     expect(flash.state.files[0]).toMatchObject({ state: 'bad' });
     render(<ImageFlow image={flash} app={mirror} />);
-    expect(screen.getByText(/This download doesn’t match the published release, so Kiln discarded it\. Nothing was written to the Mirror — this is a problem on Kiln's side\./)).toBeTruthy();
+    expect(screen.getByText(/This download doesn’t match the published release, so Kiln discarded it\. Nothing was written to the Mirror\. This is on Kiln's side, not yours\./)).toBeTruthy();
     expect(embers()).toEqual(['Try again']);
   });
 });

@@ -20,12 +20,12 @@
     "photoAlt": "Bord van de NSPanel Pro 120 V1.2, met UBOOT en GND omcirkeld aan weerszijden van RST en de interne micro-USB-aansluiting omlijnd.",
     "asks": {
       "fastboot": {
-        "title": "Eén klik om door te gaan",
+        "title": "Eén korte klik om door te gaan",
         "body": "Het paneel is opnieuw opgestart in de tijdelijke installer van Kiln, met een zwart scherm. Staat Rockchip Loader er niet tussen, haal dan de micro-USB-kabel los, overbrug UBOOT en GND, sluit de kabel weer aan en haal de brug na 3–5 seconden weg."
       },
       "adb": {
-        "title": "Nog één klik",
-        "body": "Het paneel start zijn nieuwe software. Blijf even van het scherm af tot het klaar is met opstarten."
+        "title": "Nog één laatste klik",
+        "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {
         "title": "Verbind met je paneel",
@@ -53,9 +53,9 @@
       "**Haal de brug na 3–5 seconden weg.** In RockUSB Loader blijft het scherm zwart."
     ],
     "drivers": {
-      "win": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), geef het dan eenmalig met Zadig het WinUSB-stuurprogramma, koppel (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
+      "win": "Als Rockchip Loader (2207:330d) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal dan (met de achterste voedingsmodule los) de micro-USB-kabel los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dit vervangt het Rockchip-stuurprogramma, waardoor RKDevTool het paneel pas weer ziet als je het terugzet.",
       "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 330D, kies je WinUSB en klik je op Install Driver (of Replace Driver). Koppel daarna (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
-      "linux": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), voeg dan eenmalig een udev-regel toe voor 2207:330d, koppel (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit."
+      "linux": "Als Rockchip Loader (2207:330d) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 2207:330d, haal dan (met de achterste voedingsmodule los) de micro-USB-kabel los en overbrug UBOOT en GND terwijl je hem weer aansluit."
     },
     "undo": {
       "factory": {
@@ -69,7 +69,7 @@
         "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard."
       },
       "giveBack": {
-        "lede": "Laat het paneel aanstaan en aangesloten. Kiln verwijdert Glassworks en geeft eWeLink het startscherm terug voordat je back-up wordt teruggezet.",
+        "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks en geeft eWeLink het startscherm terug voordat je back-up wordt teruggezet.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en eWeLink is weer actief",
         "stillOn": "eWeLink is weer actief, maar Glassworks is nog actief"
@@ -82,11 +82,11 @@
       },
       "missing": {
         "word": "Elke keer tikken",
-        "line": "Elke update vraagt om een tik op het paneel. Start Kiln wanneer je wilt opnieuw om automatische updates aan te zetten."
+        "line": "Elke update vraagt om een tik op je paneel. Start Kiln op elk moment opnieuw om automatische updates aan te zetten."
       },
       "unknown": {
         "word": "Niet bevestigd",
-        "line": "Kiln kon dit niet teruglezen. Kijk op het paneel bij Instellingen → Apparaat voor de status."
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
       }
     }
   },
@@ -97,6 +97,6 @@
       "Een klein stukje blank metaal, zoals een opengebogen paperclip, om UBOOT en GND te overbruggen",
       "Netstroom losgekoppeld: voed het open bord alleen via USB"
     ],
-    "wayBack": "Kiln maakt een back-up van de boot-image, beide U-Boot-kopieën en recovery voordat er iets wordt geschreven, en Ongedaan maken zet ze terug."
+    "wayBack": "Kiln maakt een back-up van de opstartsoftware van je paneel voordat er iets wordt geschreven, en Ongedaan maken zet die weer terug."
   }
 }
