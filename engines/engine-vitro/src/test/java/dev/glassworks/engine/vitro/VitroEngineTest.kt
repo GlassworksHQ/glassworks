@@ -125,6 +125,20 @@ class VitroEngineTest {
         testDashboard = testDashboard,
     ).also { engines += it }
 
+    private fun checkStreamClosed(end: (Page) -> Unit) {
+        SilentMedia().use { media ->
+            settings = settings.copy(dashboard = media.origin + "/wall-test/living")
+            val engine = vitro()
+            val page = openPage(engine)
+            media.start(engine.islandServer)
+            end(page)
+            media.assertClosed()
+        }
+    }
+
+    @Test fun signingOutClosesThePagesSilentStream() = checkStreamClosed { it.onSignedOut() }
+    @Test fun closingPageClosesItsSilentStream() = checkStreamClosed { it.close() }
+
     private fun openPage(engine: VitroEngine): Page =
         engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
 

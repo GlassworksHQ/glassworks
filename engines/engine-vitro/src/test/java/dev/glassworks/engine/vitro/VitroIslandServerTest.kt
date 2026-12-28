@@ -1767,6 +1767,11 @@ class VitroIslandServerTest {
             assertEquals("a stale If-Range returns the whole file", 200, full.code)
             assertEquals("0123456789", String(full.body, Charsets.US_ASCII))
 
+            get("$base${mediaServer.capPath}/api/media/clip.mp4", method = "HEAD", capability = false,
+                headers = mapOf("Range" to "bytes=2-5", "If-Range" to "\"v1\""))
+            assertNull(seenHeaders.last()["range"])
+            assertNull(seenHeaders.last()["if-range"])
+
             val c416 = (URL("$base${mediaServer.capPath}/api/media/clip.mp4").openConnection() as HttpURLConnection).apply {
                 setRequestProperty("Range", "bytes=99-120")
             }
@@ -1789,33 +1794,46 @@ class VitroIslandServerTest {
         val blocks = VitroIslandServer.MAX_PROXY_BODY * 2 / block.size + 1
         val length = block.size * blocks
         val media = HttpServer(0, { req ->
-            if (req.headers["range"] != "bytes=1-") return@HttpServer HttpResponse.text(400, "missing range")
-            HttpResponse(206, mapOf(
-                "Content-Type" to "video/mp4", "Content-Length" to length.toString(),
-                "Content-Range" to "bytes 1-$length/${length + 1}", "Connection" to "close",
-            ), ByteArray(0), HttpResponse.Upgrade(0) { _, out -> repeat(blocks) { out.write(block) } })
+            val partial = req.headers["range"] == "bytes=1-" && req.headers["if-range"] == null
+            val headers = mutableMapOf("Content-Type" to "video/mp4", "Connection" to "close")
+            headers["Content-Length"] = (if (partial) length else length + 1).toString()
+            if (partial) headers["Content-Range"] = "bytes 1-$length/${length + 1}"
+            HttpResponse(if (partial) 206 else 200, headers, ByteArray(0), HttpResponse.Upgrade(0) { _, out ->
+                if (!partial) out.write(0)
+                repeat(blocks) { out.write(block) }
+            })
         }, bindAddress = loopback)
         media.start()
         haBase = "http://127.0.0.1:${media.localPort}"
-        val c = URL("${island.ensureStarted()}${island.capPath}/api/media/movie").openConnection() as HttpURLConnection
-        try {
-            c.readTimeout = 10_000
-            c.setRequestProperty("Range", "bytes=1-")
-            assertEquals(206, c.responseCode)
-            assertEquals(length, c.contentLength)
-            assertEquals("bytes 1-$length/${length + 1}", c.getHeaderField("Content-Range"))
-            c.inputStream.use { input ->
-                var received = 0
-                val buffer = ByteArray(block.size)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n == -1) break
-                    received += n
+        val url = URL("${island.ensureStarted()}${island.capPath}/api/media/movie")
+        fun checkVideo(range: Boolean, stale: Boolean, status: Int, size: Int) {
+            val c = url.openConnection() as HttpURLConnection
+            try {
+                c.readTimeout = 10_000
+                if (range) c.setRequestProperty("Range", "bytes=1-")
+                if (stale) c.setRequestProperty("If-Range", "\"old\"")
+                assertEquals(status, c.responseCode)
+                assertEquals(size, c.contentLength)
+                assertEquals(if (status == 206) "bytes 1-$length/${length + 1}" else null, c.getHeaderField("Content-Range"))
+                c.inputStream.use { input ->
+                    var received = 0
+                    val buffer = ByteArray(block.size)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n == -1) break
+                        received += n
+                    }
+                    assertEquals(size, received)
                 }
-                assertEquals(length, received)
+            } finally {
+                c.disconnect()
             }
+        }
+        try {
+            checkVideo(range = true, stale = false, status = 206, size = length)
+            checkVideo(range = true, stale = true, status = 200, size = length + 1)
+            checkVideo(range = false, stale = false, status = 200, size = length + 1)
         } finally {
-            c.disconnect()
             media.stop()
         }
     }
@@ -1922,8 +1940,8 @@ class VitroIslandServerTest {
     @Test
     fun mjpegStreamCapsConcurrencyAndClosesUpstreamOnSignOutAndStop() {
         val activeUpstreams = java.util.concurrent.atomic.AtomicInteger(0)
-        // The rejected ninth request also opens an upstream to see the content type. Wait for all nine.
-        val allClosedAfterSignOut = CountDownLatch(VitroIslandServer.MAX_STREAMS + 1)
+        val cameraRequests = java.util.concurrent.atomic.AtomicInteger()
+        val allClosedAfterSignOut = CountDownLatch(8)
         val stopClosed = CountDownLatch(1)
         val phase = java.util.concurrent.atomic.AtomicInteger(0)
         val streamHa = HttpServer(0, { req ->
@@ -1939,6 +1957,7 @@ class VitroIslandServerTest {
                     mapOf("Content-Type" to "multipart/x-mixed-replace; boundary=f", "Connection" to "close"),
                     ByteArray(0),
                     HttpResponse.Upgrade(0) { inp, out ->
+                        cameraRequests.incrementAndGet()
                         activeUpstreams.incrementAndGet()
                         try {
                             out.write("--f\r\n\r\nOK\r\n".toByteArray(Charsets.US_ASCII))
@@ -1956,12 +1975,7 @@ class VitroIslandServerTest {
         }, bindAddress = loopback, workers = 4, upgradeThreads = 16)
         streamHa.start()
         val origin = "http://127.0.0.1:${streamHa.localPort}"
-        val sessionRef = java.util.concurrent.atomic.AtomicReference(Triple<String?, String?, Long?>(origin, "tok-1", 1L))
-        val srv = VitroIslandServer(
-            session = { sessionRef.get().let { it.first to it.second } },
-            sessionId = { sessionRef.get() },
-            proxyReadTimeoutMs = 120,
-        )
+        val srv = VitroIslandServer(haBase = { origin }, accessToken = { "tok-1" })
         val openConns = ArrayList<HttpURLConnection>()
         try {
             val base = srv.ensureStarted()
@@ -1969,7 +1983,7 @@ class VitroIslandServerTest {
             assertEquals(502, get("$base${srv.capPath}/api/camera_proxy_stream/away", capability = false).code)
 
             // Open MAX_STREAMS concurrent streams.
-            repeat(VitroIslandServer.MAX_STREAMS) {
+            repeat(8) {
                 val c = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 5_000 }
                 assertEquals(200, c.responseCode)
                 assertEquals("--f", c.inputStream.bufferedReader(Charsets.US_ASCII).readLine())
@@ -1992,8 +2006,8 @@ class VitroIslandServerTest {
             assertEquals("export default 42", script.text)
             assertEquals(script.body.size.toString(), script.all["content-length"])
 
-            // Sign-out closes all active upstreams and frees stream slots.
-            sessionRef.set(Triple(origin, "tok-2", 2L))
+            assertEquals("camera nine never starts upstream", 8, cameraRequests.get())
+            // Keep the same session and a 15 s read timeout: only explicit cancellation can close the streams.
             srv.closeStreams()
             assertTrue("all upstreams closed on sign-out", allClosedAfterSignOut.await(3, TimeUnit.SECONDS))
             assertEquals(0, activeUpstreams.get())
