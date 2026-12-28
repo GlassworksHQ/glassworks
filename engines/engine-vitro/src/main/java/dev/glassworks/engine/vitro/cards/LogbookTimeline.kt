@@ -236,7 +236,7 @@ internal class LogbookTimeline(
     }
 
     /** Home Assistant's own "Show more", in its links' color, on a line a finger can hit. */
-    private fun moreView(): TextView = extLabel(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryColor, Inter.MEDIUM).apply {
+    private fun moreView(): TextView = extLabel(ctx, ctx.pageCssPx(PageSize.M), ctx.theme.primaryColor, Inter.MEDIUM).apply {
         VitroAccess.role(this, A11yRole.BUTTON)
         text = HaText.ui("ui.dialogs.more_info_control.show_more")
         gravity = Gravity.CENTER
