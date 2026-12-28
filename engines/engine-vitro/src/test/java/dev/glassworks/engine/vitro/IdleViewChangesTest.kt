@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
@@ -15,9 +17,12 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CardColumn
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.crossfade
 import org.json.JSONObject
@@ -321,5 +326,75 @@ class IdleViewChangesTest {
         owner.viewCache.overlayFrames[1]?.let(::collect)
         assertEquals(titles.sorted(), found.sorted())
         assertNull(owner.viewCache.unfinished[1])
+    }
+
+    private inner class ResizingCard(var exact: Float) : View(activity), ExactHeight {
+        var draws = 0
+        override val exactHeightPx get() = exact
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), exact.toInt())
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            draws++
+        }
+
+        fun slot(): View {
+            var child: View = this
+            while (child.parent !is CardColumn) child = child.parent as View
+            return child
+        }
+    }
+
+    private fun preparedColumn(height: Float): Pair<ViewportCull.Scroller, List<ResizingCard>> {
+        val cards = mutableListOf<ResizingCard>()
+        owner.testCards = { config, _ ->
+            if (config.raw.has("title")) ResizingCard(height).also { cards += it } else null
+        }
+        start((1..16).joinToString { JSONObject(card).put("title", "Card $it").toString() })
+        idle(5_000)
+        assertTrue(1 in owner.viewCache.preparedViews && 1 !in owner.viewCache.unfinished)
+        val root = owner.viewCache.getValue(1) as ViewportCull.Scroller
+        assertTrue(root.isAttachedToWindow && !root.isShown)
+        val column = cards.first().slot().parent
+        val rows = cards.filter { it.slot().parent === column }.sortedBy { it.slot().top }
+        assertTrue(rows.size > 2)
+        return root to rows
+    }
+
+    @Test fun firstDrawWakesACulledCardThatMovedUpWhilePrepared() {
+        val (root, rows) = preparedColumn(1200f)
+        val second = rows[1]
+        val cull = checkNotNull(root.cull)
+        assertTrue(cull.skips(second.slot()))
+        rows.first().apply {
+            exact = 96f
+            requestLayout()
+        }
+        owner.navigateToView("next")
+        size(1024, 600)
+        assertSame(root, owner.viewCache[1])
+        assertEquals(96, rows.first().height)
+        assertTrue(second.slot().top in 96 until root.height)
+        assertFalse(cull.skips(second.slot()))
+        val before = second.draws
+        root.draw(Canvas(Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)))
+        assertTrue(second.draws > before)
+    }
+
+    @Test fun openingAHiddenColumnRereadsFractionalHeightsAtTheSameMeasuredSize() {
+        val (root, rows) = preparedColumn(96.125f)
+        val second = rows[1].slot()
+        val oldTop = second.top
+        rows.first().apply {
+            exact = 96.875f
+            requestLayout()
+        }
+        owner.navigateToView("next")
+        size(1024, 600)
+        assertSame(root, owner.viewCache[1])
+        assertEquals(96, rows.first().measuredHeight)
+        assertEquals(oldTop + 1, second.top)
     }
 }
