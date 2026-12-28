@@ -78,12 +78,15 @@ internal fun parseCssLineHeightPx(raw: String?, inheritedSizeCss: Float, ownSize
         ?: parseCssFontLength(value, inheritedSizeCss)?.takeIf { it > 0f }
 }
 
-/** Parses a CSS `font-weight` in `1..1000` (or keyword), or null when invalid or out of range. */
+/** Parses a CSS `font-weight` (`1..1000` or standard CSS keyword), or null when invalid so CSS inherits. */
 internal fun parseCssFontWeight(raw: String?): Int? {
-    val value = raw ?: return null
-    val number = value.toFloatOrNull()
-    if (number != null && number !in 1f..1000f) return null
-    return ThemeResolver.parseFontWeight(value)
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when (value.lowercase(Locale.ROOT)) {
+        "normal" -> 400
+        "bold", "bolder" -> 700
+        "lighter" -> 100
+        else -> value.toFloatOrNull()?.takeIf { it in 1f..1000f }?.toInt()
+    }
 }
 
 /**

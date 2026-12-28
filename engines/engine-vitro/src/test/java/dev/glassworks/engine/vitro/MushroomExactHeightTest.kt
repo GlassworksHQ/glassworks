@@ -221,7 +221,7 @@ class MushroomExactHeightTest {
                             else -> maxOf(56.0, labels)
                         }
                         checkCard(key, card, maxOf(2 * floor(border * scale), content * scale + 2 * outside))
-                        val start = if (vertical) (if (icon) 56.0 else 10.0) else (content - labels) / 2
+                        val start = if (vertical && icon) 56.0 else (content - labels) / 2
                         val top = outside + start * scale
                         if (primary) checkBaseline("$key primary", card, m.primary, top, a * scale)
                         if (secondary) checkBaseline("$key secondary", card, m.secondary, top + a * scale, b * scale)
@@ -519,7 +519,11 @@ class MushroomExactHeightTest {
         assertEquals(56 * 2.625f + border(2.625f), exact(at(420), """{"type": "custom:mushroom-entity-card", "entity": "light.gone"}"""), 0.02f)
     }
 
-    /** A stack of them adds up, a card of another kind in it too, and each card is measured as often as before: once a pass. */
+    /**
+     * A stack of unwrapped Mushroom and HA cards adds up and measures each unwrapped card once per pass.
+     * Multiline templates use `CssLinesColumn.FromOrigin` and re-measure once when a stack shifts their origin
+     * fraction (measured explicitly in [multilineTemplateInStackMeasuresAtMostTwice]).
+     */
     @Test fun aStackAddsUpAndMeasuresEachCardOnce() {
         val kinds = listOf(
             template(""""primary": "One", "secondary": "Two", "icon": "mdi:sofa""""),
@@ -542,6 +546,20 @@ class MushroomExactHeightTest {
                 if (c is CardSurface) assertEquals("$dpi dpi: measures of card $i", 1, c.measures)
             }
             assertEquals("$dpi dpi", top.toFloat(), stack.exactHeightPx, 0.1f)
+        }
+    }
+
+    @Test fun multilineTemplateInStackMeasuresAtMostTwice() {
+        for (dpi in listOf(160, 213, 240, 420)) {
+            val ctx = at(dpi)
+            val stack = ExactStackColumn(activity)
+            val spacer = build(ctx, template(""""vertical": true, "primary": "Spacer", "secondary": "On", "icon": "mdi:desk""""))
+            val multi = build(ctx, template(""""primary": "Multi", "secondary": "One\nTwo", "multiline_secondary": true, "icon": "mdi:desk"""")) as CardSurface
+            stack.addView(spacer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            stack.addView(multi, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
+            stack.lay((324 * ctx.dp).toInt())
+            // FromOrigin triggers one extra measure inside the stack when the fractional origin changes (2 total).
+            assertEquals("$dpi dpi multiline measures", 2, multi.measures)
         }
     }
 

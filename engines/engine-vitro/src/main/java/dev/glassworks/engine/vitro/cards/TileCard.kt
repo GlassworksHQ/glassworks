@@ -271,11 +271,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
         }
+        mushroom?.centerRow?.invoke(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
         layOutFromOriginY()
         spillIcon()
         featureTracks?.let { layoutFeatureTracks(it) }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
-        mushroom?.layoutLabels(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
     }
 
     /** Whether the icon (with its badge) runs past the card's edges, and the card lets it show there ([spillIcon]). */
@@ -619,6 +619,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             (labels.layoutParams as LinearLayout.LayoutParams).marginEnd = pad
         }
         val rootCol = features.rootCol
+        if (isTile && vertical && !fixedInfo) rootCol.rowExactPx = { 66.0 * ctx.dp + visibleTileLinesPx(ctx, titleView, stateView) }
         addView(rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // Mushroom's cards drawn here keep their own container: mushroom-card's host runs past the card's border as
         // ha-tile-container does, but laid out so, a stack of them ends a px shorter than HA's (host harness,

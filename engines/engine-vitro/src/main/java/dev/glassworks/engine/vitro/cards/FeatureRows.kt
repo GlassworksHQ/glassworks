@@ -43,7 +43,28 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
 
     /** Off for a Mushroom card, which centers what it has no room for. */
     var keepsInfoHeight = true
+
+    /** Exact natural height of [row] when its CSS height isn't a fixed [RowParams.heightPx], e.g. a vertical HA tile. */
+    var rowExactPx: (() -> Double)? = null
     private var taken = false
+
+    override fun exactOf(c: View): Double {
+        if (c === row && !stretched && childCount > 1) rowExactPx?.invoke()?.takeUnless(Double::isNaN)?.let { return it }
+        return super.exactOf(c)
+    }
+
+    /** Exact vertical room taken by everything in this column except [row] (features, gaps, and column padding). */
+    val featuresHeightPx: Double get() {
+        var h = (paddingTop + paddingBottom + lostTopPx + lostBottomPx).toDouble()
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c === row || c.visibility == GONE) continue
+            val lp = c.layoutParams as MarginLayoutParams
+            val css = lp as? RowParams
+            h += exactOf(c) + lp.topMargin + lp.bottomMargin + (css?.lostAbovePx ?: 0f) + (css?.lostBelowPx ?: 0f)
+        }
+        return h
+    }
 
     /**
      * The exact room available to the info row inside this column before [View.keepMinimumHeight] clamping or rounding

@@ -44,7 +44,7 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         internal val isCut: Boolean get() = !heightPx.isNaN() && heightPx != heightPx.toInt().toFloat()
     }
 
-    private var lostTopPx = 0f
+    protected var lostTopPx = 0f
     protected var lostBottomPx = 0f
     private var lostAroundPx = 0f
     private var shiftPx = 0f

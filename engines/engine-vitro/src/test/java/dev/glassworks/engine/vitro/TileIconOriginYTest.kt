@@ -734,6 +734,13 @@ class TileIconOriginYTest {
         val tile = all(vv).filterIsInstance<TileCardView>().single()
         val expected = ExactOrigin.tileSvgInsetAu(ctx(theme = cat, themeName = "PageCustom"))
         assertEquals(expected, ExactOrigin.tileSvgInsetAu(tile.cardContext))
+        // Non-CSS keywords like medium/thin/semibold/light/regular are invalid CSS font-weight values and must inherit.
+        for (bad in listOf("medium", "thin", "semibold", "semi-bold", "light", "regular")) {
+            assertEquals("invalid CSS font-weight: $bad", null, dev.glassworks.engine.vitro.cards.parseCssFontWeight(bad))
+        }
+        assertEquals(400, dev.glassworks.engine.vitro.cards.parseCssFontWeight("normal"))
+        assertEquals(700, dev.glassworks.engine.vitro.cards.parseCssFontWeight("bold"))
+        assertEquals(500, dev.glassworks.engine.vitro.cards.parseCssFontWeight("500"))
     }
 
     @Test fun calcLineHeightNumberAndInvalidCalcDimensions() {
