@@ -69,7 +69,9 @@ class HeadingWeatherClimateInkTest {
                 styled = !styled
                 val css = if (!styled) "" else """
                     --primary-text-color: red; --secondary-text-color: blue; --disabled-color: lime;
-                    --amber-color: cyan; --red-color: yellow; --state-climate-heat-color: magenta; --weather-icon-sun-color: #ff8000;
+                    --amber-color: cyan; --red-color: yellow; --weather-icon-sun-color: #ff8000;
+                    --state-climate-heat-color: magenta; --state-climate-cool-color: cyan;
+                    --ha-outlined-icon-button-outline-color: yellow;
                 """
                 checkNotNull(answer).invoke(":host { $css }")
                 shadowOf(Looper.getMainLooper()).idle()
@@ -162,6 +164,34 @@ class HeadingWeatherClimateInkTest {
     @Test fun thermostatColors() = climate("thermostat", "climate.room", "Room")
     @Test fun humidifierColors() = climate("humidifier", "humidifier.room", "Mist")
 
+    private fun View.outline(): Int {
+        val plus = all<MdiIconView>().single { it.icon == "mdi:plus" }.parent as View
+        val bitmap = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        plus.background.setBounds(0, 0, 48, 48)
+        plus.background.draw(Canvas(bitmap))
+        return bitmap.getPixel(24, 0) or Color.BLACK
+    }
+
+    @Test fun selectedTargetOutranksTheStepperOutlineAndSurvivesColorUpdates() {
+        store.putLocal(EntityState("climate.range", "heat_cool", mapOf(
+            "target_temp_low" to 18, "target_temp_high" to 24, "current_temperature" to 20,
+            "hvac_modes" to listOf("off", "heat_cool"), "supported_features" to 2,
+        )))
+        probe("""{"type":"thermostat","entity":"climate.range"}""") { root, toggle ->
+            val dial = root.all<ThermostatDialView>().single()
+            dial.select(ClimateHandle.HIGH)
+            val before = root.outline()
+            toggle()
+            assertEquals(ClimateHandle.HIGH, dial.selected)
+            assertEquals(Color.CYAN, root.outline())
+            dial.select(ClimateHandle.LOW)
+            assertEquals(Color.MAGENTA, root.outline())
+            dial.select(ClimateHandle.HIGH)
+            toggle()
+            assertEquals(before, root.outline())
+        }
+    }
+
     private fun climate(type: String, entity: String, name: String) = probe("""
         {"type":"$type","entity":"$entity"}
     """) { root, toggle ->
@@ -172,6 +202,7 @@ class HeadingWeatherClimateInkTest {
         val before = colors()
         toggle()
         assertEquals(listOf(Color.RED, Color.BLUE, Color.BLUE, Color.BLUE), colors())
+        assertEquals(Color.YELLOW, root.outline())
         toggle()
         assertEquals(before, colors())
     }
