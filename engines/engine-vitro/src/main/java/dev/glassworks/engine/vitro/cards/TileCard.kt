@@ -257,7 +257,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * exactly. A vertical card in a grid row, whose padding card-mod sets, drew its icon and info a px low (device
      * parity run: `mushroom-template-vertical-grid`, w498 ink 15.4 %), and its centered neighbor didn't.
      */
-    override fun layOutFromOriginY() { if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView); readTrendGraphOrigins() }
+    override fun layOutFromOriginY() {
+        if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView)
+        mushroom?.placeLabels?.invoke()
+        mushroom?.placeIcon?.invoke()
+        readTrendGraphOrigins()
+    }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         // The icon over the lines stands in the middle of the card, the lost px over and under it.
@@ -355,6 +360,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             }
         }
         val heightSpec = tileHeightSpec(heightMeasureSpec)
+        measuringHeightPx = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightSpec) else -1
         mushroomColumn?.let { placeColumnInSides(it, containerMarginPx, MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) }
         val widthSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
             MeasureSpec.makeMeasureSpec(resolveSize(tilePreferredWidthPx(suggestedMinimumWidth), widthMeasureSpec), MeasureSpec.EXACTLY)
@@ -392,6 +398,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /** What the last measure added to the height of the views ([infoLostPx]). */
     private var grownPx = 0
+
+    /** Exact height spec passed to [measureCard], or -1 when measuring at natural height. */
+    internal var measuringHeightPx = -1
 
     /**
      * Whether a Mushroom card rendered by [TileCardView] fills a taller slot (`ha-card { height: 100% }`), matching
@@ -489,8 +498,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // ha-tile-info and Mushroom's mushroom-state-info set their own primary/secondary font sizes (#3310).
         // Only HA's tile card needs a relayout here, for its icon strut (`ExactOrigin.tileSvgInsetAu`) and card_mod
         // height/position (#3481).
-        if (!isTile) return
-        val resized = mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } }
+        if (!isTile && mushroom == null) return
+        val resized = if (isTile) mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } } else false
         if (mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
         modFont = mod.fontSizeCss
         requestLayout()

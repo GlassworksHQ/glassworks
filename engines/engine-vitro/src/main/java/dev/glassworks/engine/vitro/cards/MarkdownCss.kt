@@ -1050,6 +1050,15 @@ object MdCascade {
         }
     }
 
+    /** A CSS number (unitless), plain or `calc(...)` (e.g. `line-height: calc(1.8)`). */
+    fun number(v: String): Float? {
+        val t = v.trim().lowercase(Locale.ROOT)
+        if (t.startsWith("calc(") && t.endsWith(")")) {
+            return MarkdownCalc(t.substring(5, t.length - 1), 0f).parseNumber()?.takeIf { it.isFinite() }
+        }
+        return t.toFloatOrNull()?.takeIf { it.isFinite() }
+    }
+
     private val LEN = Regex("""^([+-]?(?:\d+\.?\d*|\.\d+))(px|em|rem|%|pt|vw|vh)?$""")
 
     private fun cssLen(v: String, em: Float): CssLen? {

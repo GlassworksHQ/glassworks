@@ -149,12 +149,14 @@ class MushroomExactHeightTest {
     }
 
     @Test fun explicitlySettingTheDefaultRatiosKeepsTheOrdinaryBaselines() {
-        // 12f * 1.2f differs very slightly from 14.4f.
+        // 12f * 1.2f differs very slightly from 14.4f. Both match GeckoView's 24 and 43 at 1x (#4754).
         val ctx = at(160, mapOf("ha-line-height-normal" to "1.6", "ha-line-height-condensed" to "1.2"))
         val card = build(ctx, template(""""primary":"Desk","secondary":"On","icon":"mdi:desk",${borderStyle(0)}""")) as TileCardView
         activity.setContentView(card)
         card.lay(324)
-        checkDefaultLines("default ratios", card, 160, 0, false, 7)
+        val m = requireNotNull(card.mushroom)
+        assertEquals(24, GeckoSnap.topIn(m.primary, card) + m.primary.baseline)
+        assertEquals(43, GeckoSnap.topIn(m.secondary, card) + m.secondary.baseline)
     }
 
     @Test fun sweepTileLines() {
@@ -183,12 +185,7 @@ class MushroomExactHeightTest {
                 assertEquals(id, statePx, state.height)
                 if (!vertical) assertEquals(id, maxOf(floor(56 * scale).toInt(), snap(lines)), (info.parent as View).height)
                 val height = row + 2 * outside
-                if (vertical && defaults) {
-                    // Default vertical tiles on main lose whole pixels too (#4754). Keep those layouts pinned.
-                    val lost = when (dpi) { 213 -> 2; 420 -> 1; else -> 0 }
-                    assertEquals(id, snap(height) - lost, tile.height)
-                    assertEquals(id, height, tile.exactHeightPx.toDouble(), 0.001)
-                } else checkCard(id, tile, height)
+                checkCard(id, tile, height)
                 if (vertical) {
                     val top = outside + 56 * scale
                     checkBaseline("$id name", tile, tile.titleView, top, size.first * scale)
@@ -224,38 +221,42 @@ class MushroomExactHeightTest {
                             else -> maxOf(56.0, labels)
                         }
                         checkCard(key, card, maxOf(2 * floor(border * scale), content * scale + 2 * outside))
-                        if (defaults && !multi) {
-                            checkDefaultLines(key, card, dpi, floor(border * scale).toInt(), vertical, mask)
-                        } else {
-                            val start = if (vertical) (if (icon) 56.0 else 10.0) else (content - labels) / 2
-                            val top = outside + start * scale
-                            if (primary) checkBaseline("$key primary", card, m.primary, top, a * scale)
-                            if (secondary) checkBaseline("$key secondary", card, m.secondary, top + a * scale, b * scale)
-                        }
+                        val start = if (vertical) (if (icon) 56.0 else 10.0) else (content - labels) / 2
+                        val top = outside + start * scale
+                        if (primary) checkBaseline("$key primary", card, m.primary, top, a * scale)
+                        if (secondary) checkBaseline("$key secondary", card, m.secondary, top + a * scale, b * scale)
                     }
                 }
             }
         }
     }
 
-    // Each group from main (#4754) is primary alone, secondary alone, then both. Horizontal,
-    // vertical without icon, vertical with icon. Device px from the top of a borderless card.
-    private val defaultLines = mapOf(
-        160 to intArrayOf(32, 31, 25, 42, 25, 20, 25, 42, 71, 66, 71, 88),
-        213 to intArrayOf(42, 41, 32, 56, 33, 27, 33, 57, 94, 88, 94, 118),
-        240 to intArrayOf(48, 47, 37, 64, 38, 31, 38, 65, 107, 100, 107, 134),
-        320 to intArrayOf(63, 61, 49, 84, 50, 40, 50, 85, 142, 132, 142, 177),
-        420 to intArrayOf(83, 80, 64, 110, 66, 53, 66, 112, 187, 174, 187, 233),
-        480 to intArrayOf(95, 92, 74, 126, 75, 60, 75, 127, 213, 198, 213, 265),
-    )
-
-    private fun checkDefaultLines(id: String, card: TileCardView, dpi: Int, border: Int, vertical: Boolean, mask: Int) {
-        val m = requireNotNull(card.mushroom)
-        val lines = defaultLines.getValue(dpi)
-        val group = when { !vertical -> 0; mask and 4 == 0 -> 4; else -> 8 }
-        val offset = group + if (mask and 3 == 3) 2 else 0
-        if (mask and 1 != 0) assertEquals(id, border + lines[offset], GeckoSnap.topIn(m.primary, card) + m.primary.baseline)
-        if (mask and 2 != 0) assertEquals(id, border + lines[offset + 1], GeckoSnap.topIn(m.secondary, card) + m.secondary.baseline)
+    @Test fun defaultVerticalTileKeepsExactHeightAndStacksCardsBelowAtAllDensities() {
+        for (dpi in DENSITIES) {
+            val ctx = at(dpi)
+            val scale = dpi / 160.0
+            for (border in listOf(0, 1, 4)) {
+                val outside = floor(border * scale) - scale
+                val stack = ExactStackColumn(activity)
+                val vert = build(ctx, """{"type":"tile","entity":"light.desk","vertical":true,${borderStyle(border)}}""") as TileCardView
+                val below = build(ctx, """{"type":"tile","entity":"light.desk",${borderStyle(border)}}""") as TileCardView
+                stack.addView(vert, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT))
+                stack.addView(below, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = ctx.px(8f)
+                    exactTopMarginPx = 8f * ctx.dp
+                })
+                activity.setContentView(stack)
+                ShadowLooper.idleMainLooper()
+                stack.lay((324 * scale).toInt())
+                val id = "$dpi dpi border=$border"
+                val vertH = 102.8 * scale + 2 * outside
+                val belowH = 56.0 * scale + 2 * outside
+                assertEquals("$id vert exact", vertH, ExactHeight.of(vert, vert.height), 0.01)
+                assertEquals("$id vert height", snap(vertH), vert.height)
+                assertEquals("$id below top", snap(vertH + 8.0 * scale), below.top)
+                assertEquals("$id stack exact", vertH + 8.0 * scale + belowH, stack.exactHeightPx.toDouble(), 0.02)
+            }
+        }
     }
 
     private fun snap(px: Double) = Math.round(Math.round(px * 1000) / 1000.0).toInt()

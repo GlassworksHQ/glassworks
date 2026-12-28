@@ -221,10 +221,8 @@ internal fun TileCardView.buildMushroomTemplate() {
     val secondary: TextView = if (multiline) manyLines(ctx, secondaryStyle, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", secondaryStyle).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    // Theme line heights can cross the row minimum even when only their rounded sum does (#4721).
-    // Keep HA's ordinary single-line layout and the separate boxes in fixed sections rows.
-    val customLines = !fixedInfo && hasCustomLines()
-    val stackLines = multiline || customLines
+    // Every unwrapped and multiline template outside fixed-info-height uses GeckoView's cumulative line boxes (#4754).
+    val stackLines = !fixedInfo
     val primaryLine = if (stackLines) geckoLines(primary, primaryHeight * dp) else null
     val secondaryLine = if (stackLines) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
@@ -235,30 +233,35 @@ internal fun TileCardView.buildMushroomTemplate() {
         (primary as? GeckoCutText)?.centreExactly = true
         (secondary as? GeckoCutText)?.centreExactly = true
     }
-    fun labelTop(): Float {
-        if (vertical) return if (avatarFrame.visibility == GONE) 10 * dp else 56 * dp
-        val lines = (if (primary.visibility == GONE) 0f else primaryHeight) +
+    var exactRowAvail: () -> Double = { Double.NaN }
+    fun linesCss(): Float =
+        (if (primary.visibility == GONE) 0f else primaryHeight) +
             (if (secondary.visibility == GONE) 0f else secondaryHeight * secondary.lineCount.coerceAtLeast(1))
-        // A short block centers in 56 px even with multiline enabled. Taller ones keep its 10 px padding.
-        return maxOf(if (multiline) 10f else 0f, (56 - lines) / 2) * dp
-    }
-    fun exactTop(): Double {
+    fun lostPadTop(): Float {
         val pad = activeCardMod.paddingInsets?.top ?: activeCardMod.paddingDp
-        val lost = if (pad != null && ctx.px(pad) == paddingTop) pad * dp - paddingTop else 0f
-        // Themed labels snap from the stack. Keep ordinary wrapped rows relative to the card:
-        // at 4/3 zoom the stack's Android fraction puts their first line a pixel high (#4754).
-        val origin = if (customLines) ExactOrigin.ofY(this) else 0f
-        return origin.toDouble() + lost + containerMarginPx + labelTop()
+        return if (pad != null && ctx.px(pad) == paddingTop) pad * dp - paddingTop else 0f
     }
+    fun lostPadBottom(): Float {
+        val pad = activeCardMod.paddingInsets?.bottom ?: activeCardMod.paddingDp
+        return if (pad != null && ctx.px(pad) == paddingBottom) pad * dp - paddingBottom else 0f
+    }
+    fun labelTop(): Double {
+        if (vertical) return if (avatarFrame.visibility == GONE) 10.0 * dp else 56.0 * dp
+        val lines = linesCss()
+        val natural = maxOf(56.0, if (multiline) 20.0 + lines else lines.toDouble()) * dp
+        val avail = exactRowAvail()
+        val rowExact = if (avail.isNaN()) natural else maxOf(avail, natural)
+        return (rowExact - lines * dp) / 2.0
+    }
+    fun exactTop(): Double = ExactOrigin.ofY(this).toDouble() + lostPadTop() + containerMarginPx + labelTop()
     val column = when {
         fixedInfo -> null
-        customLines -> CssLinesColumn.FromOrigin(ctx.context)
-        vertical || multiline -> CssLinesColumn(ctx.context)
-        else -> null
+        multiline -> CssLinesColumn.FromOrigin(ctx.context)
+        else -> CssLinesColumn(ctx.context)
     }
     val labels = (column?.apply {
         // placeInBorder and the row already place the whole pixels. Only the fraction enters the line boxes.
-        if (stackLines) originPx = { ExactOrigin.fraction(exactTop()) }
+        originPx = { ExactOrigin.fraction(exactTop()) }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
     } ?: LinearLayout(ctx.context)).apply {
@@ -323,12 +326,71 @@ internal fun TileCardView.buildMushroomTemplate() {
     } else {
         addView(row, LayoutParams(MATCH_PARENT, if (fillRow) MATCH_PARENT else WRAP_CONTENT, if (fillRow) Gravity.TOP else Gravity.CENTER_VERTICAL))
     }
+    exactRowAvail = {
+        val targetH = if (measuringHeightPx >= 0) measuringHeightPx else height
+        val cellExact = ExactOrigin.exactCellHeightPx(this, targetH).toDouble()
+        val modExact = tileModHeightCss(activeCardMod)?.times(dp.toDouble()) ?: Double.NaN
+        val exactCard = if (!cellExact.isNaN()) cellExact else modExact
+        if (exactCard.isNaN()) {
+            Double.NaN
+        } else if (features != null && features.rootCol.height > 0) {
+            features.rootCol.infoHeightPx + (exactCard - height)
+        } else if (features != null) {
+            Double.NaN
+        } else {
+            val borderNet = containerMarginPx + (laidBorderBottomPx - cardTheme.cardBorderWidthDp * dp)
+            exactCard - (paddingTop + lostPadTop()) - (paddingBottom + lostPadBottom()) - borderNet
+        }
+    }
     mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
-    if (stackLines && !fixedInfo) mushroom?.placeLabels = {
-        // The row has already moved by the whole margin. Keep the extra space of a stretched row.
-        val start = ExactOrigin.roundHalfUp(exactTop()) - Math.round(containerMarginPx)
-        val extra = if (vertical) 0 else row.height - maxOf(row.minimumHeight, labels.height + 2 * linesPad)
-        labels.offsetTopAndBottom(start + maxOf(0, extra) / 2 - labels.top)
+    if (stackLines) mushroom?.placeLabels = {
+        // The row has already moved by the whole margin. Keep the extra space of a stretched row when exactCard is unknown.
+        val topExact = exactTop()
+        val start = ExactOrigin.roundHalfUp(topExact) - Math.round(containerMarginPx)
+        val extra = if (vertical || !exactRowAvail().isNaN()) 0 else maxOf(0, row.height - maxOf(row.minimumHeight, labels.height + 2 * linesPad))
+        labels.offsetTopAndBottom(start + extra / 2 - labels.top)
+        if (!multiline) {
+            val rowShift = if (vertical) row.top - paddingTop - Math.round(containerMarginPx) else extra / 2
+            fun snapLine(tv: TextView, lineTop: Double, linePx: Float) {
+                if (tv.visibility != VISIBLE) {
+                    tv.translationY = 0f
+                    return
+                }
+                val fm = tv.paint.fontMetrics
+                val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+                val target = ExactOrigin.roundHalfUp(paddingTop + rowShift + lineTop + above)
+                tv.translationY = (target - (GeckoSnap.topIn(tv, this) + tv.drawnBaseline)).toFloat()
+            }
+            val pPx = if (primary.visibility == GONE) 0.0 else primaryHeight.toDouble() * dp
+            snapLine(primary, topExact, primaryHeight * dp)
+            snapLine(secondary, topExact + pPx, secondaryHeight * dp)
+        }
+    }
+    mushroom?.placeIcon = {
+        if (!weatherIcon && icon.visibility == VISIBLE && avatarFrame.visibility == VISIBLE && row.visibility == VISIBLE) {
+            val contentTop = paddingTop + lostPadTop() + containerMarginPx.toDouble()
+            val avail = exactRowAvail()
+            val shapeTop = if (!vertical) {
+                val lines = linesCss()
+                val natural = maxOf(56.0, if (multiline) 20.0 + lines else lines.toDouble()) * dp
+                val rowExact = if (avail.isNaN()) natural else maxOf(avail, natural)
+                contentTop + (rowExact - 36.0 * dp) / 2.0
+            } else {
+                val inner = if (labels.visibility == GONE) {
+                    36.0 * dp
+                } else if (fixedInfo) {
+                    val infoH = maxOf(48.0 * dp, 34.0 * dp + if (secondary.visibility == GONE) 0.0 else secondaryHeight.toDouble() * dp)
+                    36.0 * dp + 2.0 * dp + infoH
+                } else {
+                    36.0 * dp + 10.0 * dp + linesCss() * dp
+                }
+                if (avail.isNaN()) contentTop + 10.0 * dp
+                else contentTop + 10.0 * dp + (avail - 20.0 * dp - inner) / 2.0
+            }
+            val insetPx = ExactOrigin.tileSvgInsetAu(ctx, ExactOrigin.strutPx(activeCardMod.fontSizeCss, ctx)).toDouble() / GeckoSnap.perPx(dp)
+            val at = ExactOrigin.snap(ExactOrigin.ofY(this), shapeTop + insetPx) - GeckoSnap.topIn(avatar, this)
+            if (icon.top != at) icon.offsetTopAndBottom(at - icon.top)
+        }
     }
     if (interactiveIcon) {
         avatar.isClickable = true
@@ -583,6 +645,7 @@ internal class MushroomTemplateViews(
     val secondary: TextView,
 ) {
     var placeLabels: (() -> Unit)? = null
+    var placeIcon: (() -> Unit)? = null
     var iconColor: Int = 0
     var badgeColor: Int = 0
 
@@ -597,5 +660,6 @@ internal class MushroomTemplateViews(
             if (want != row.top) row.offsetTopAndBottom(want - row.top)
         }
         placeLabels?.invoke()
+        placeIcon?.invoke()
     }
 }

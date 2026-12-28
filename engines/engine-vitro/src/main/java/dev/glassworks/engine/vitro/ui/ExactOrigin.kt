@@ -12,8 +12,14 @@ import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.cards.TileLabelColumn
+import dev.glassworks.engine.vitro.cards.cssVar
 import dev.glassworks.engine.vitro.cards.drawnBaseline
+import dev.glassworks.engine.vitro.cards.parseCssFontLength
+import dev.glassworks.engine.vitro.cards.parseCssFontWeight
+import dev.glassworks.engine.vitro.cards.parseCssLineHeightPx
 import dev.glassworks.engine.vitro.cards.tileModHeightCss
+import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
@@ -118,13 +124,14 @@ internal object ExactOrigin {
      * keeps its child's own height even when both round to the same whole px), and requires the cell's exact height to
      * match [view]'s laid-out height within 1 px (so a card_mod `height:` override never inherits the slot's height).
      */
-    internal fun exactCellHeightPx(view: View): Float {
+    internal fun exactCellHeightPx(view: View, measuring: Int = -1): Float {
+        val h = if (measuring >= 0) measuring else view.height
         var v: View? = view
-        while (v != null && v !is VitroView && v.height == view.height) {
+        while (v != null && v !is VitroView && (v === view || v.height == h)) {
             if (v !== view && (v is ExactStackColumn || v is CardSurface)) return Float.NaN
             (v.layoutParams as? CarrierY)?.let { c ->
                 val exact = c.exactHeightPx
-                return if (!exact.isNaN() && kotlin.math.abs(exact - view.height) < 1f) exact else Float.NaN
+                return if (!exact.isNaN() && kotlin.math.abs(exact - h) < 1f) exact else Float.NaN
             }
             v = v.parent as? View
         }
@@ -331,7 +338,7 @@ internal object ExactOrigin {
         }
         val padTop = if (vertical) (if (row.paddingTop == ctx.px(10f)) 10.0 * dp else row.paddingTop.toDouble()) else 0.0
         val padBottom = if (vertical) (if (row.paddingBottom == ctx.px(10f)) 10.0 * dp else row.paddingBottom.toDouble()) else 0.0
-        val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
+        val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss, ctx)).toDouble() / GeckoSnap.perPx(dp)
         val layout = tileVerticalGeometry(TileVerticalInput(
             cardFractionY = ofY(card),
             contentTopPx = contentTop,
@@ -358,47 +365,112 @@ internal object ExactOrigin {
         state.translationY = if (showsState) (layout.secondaryBaseline - (colTop + state.top + state.drawnBaseline)).toFloat() else 0f
     }
 
-    private var insetTheme: ResolvedTheme? = null
-    private var insetDp = 0f
-    private var insetModPx: Float? = null
+    private data class StrutKey(
+        val typeface: android.graphics.Typeface,
+        val sp: Float,
+        val lineAu: Int,
+        val dp: Float,
+    )
 
-    /**
-     * card-mod's `ha-card { font-size }` [css] as ha-icon inherits it, CSS px: a length as written, and `rem`, `em` and
-     * `%` of 14 px ([dev.glassworks.engine.vitro.theme.CssLength.parseFontSizeDp]). HA's `html { font-size: 14px }` is
-     * the root size (`typography.globals.ts`, 2026.10–2026.12), and under the default theme `ha-card`'s parent is
-     * 14 px too. Null for none or an unreadable keyword (`larger`).
-     */
-    internal fun strutPx(css: String?): Float? = dev.glassworks.engine.vitro.theme.CssLength.parseFontSizeDp(css)
-    private var insetAu = 0
+    private var insetPage: ResolvedTheme? = null
+    private var insetView: ResolvedTheme? = null
+    private var insetInGrid = false
+    private var insetPageSp = CssLength.HA_ROOT_FONT_PX
+    private var insetPageWeight = 400
+    private var insetPageFamily = VitroFonts.HA_DEFAULT
+    private var insetPageLineRaw: String? = null
+    private var insetPageLineEm = CssLength.HA_ROOT_FONT_PX
+    private var insetFastDp = 0f
+    private var insetFastFontGen = -1
+    private var insetFastAu = 0
+    private var insetFastValid = false
+    private val insetCache = HashMap<StrutKey, Int>()
+
+    // HA frontend 20261125.6: hui-root.ts:1479 applies haStyle (resources/styles.ts:17-25) under the page theme,
+    // and hui-grid-section.ts:223 re-applies haStyle inside hui-view-container (view theme) for cards in a grid
+    // section (not header.card, footer.card, other views, or a card's own theme:). Inside hui-grid-section,
+    // relative --ha-font-size-m values (em, %, calc()) resolve against hui-root's computed size, not 14 px.
+    // Any applied view theme re-declares HA's derived --ha-font-size-m (ElementThemes), while invalid view
+    // values (IACVT -> unset) inherit hui-root's computed values rather than HA's defaults.
+    private fun pageFontPx(theme: ResolvedTheme, em: Float = CssLength.HA_ROOT_FONT_PX): Float =
+        theme.cssVar("ha-font-size-m")?.let { parseCssFontLength(it, em) }?.takeIf { it > 0f } ?: em
+
+    private fun readStrutFont(ctx: VitroCardContext) {
+        val scope = ctx.scope
+        val page = if (scope.beside != null) scope.build.viewTheme ?: scope.theme else scope.build.pageTheme?.invoke() ?: scope.theme
+        val view = scope.build.viewTheme
+        val inGrid = scope.beside == null && scope.inGridSection
+        if (page === insetPage && view === insetView && inGrid == insetInGrid) return
+        insetPage = page
+        insetView = view
+        insetInGrid = inGrid
+        val pageSp = pageFontPx(page)
+        val pageWeight = parseCssFontWeight(page.cssVar("ha-font-weight-normal")) ?: 400
+        val pageFamily = VitroFonts.familyFor(page)
+        val pageLineRaw = page.cssVar("ha-line-height-normal")?.takeIf { parseCssLineHeightPx(it, pageSp, pageSp) != null }
+        // Run the hui-grid-section step whenever inside a grid section, even when view === page (plain sections
+        // view), so a relative page --ha-font-size-m (e.g. 1.5em) compounds once more as HA's haStyle does.
+        val section = if (inGrid) view ?: page else null
+        val sectionSp = if (section == null) pageSp else pageFontPx(section, em = pageSp)
+        insetPageSp = sectionSp
+        insetPageWeight = if (section == null) pageWeight else parseCssFontWeight(section.cssVar("ha-font-weight-normal")) ?: pageWeight
+        insetPageFamily = if (section == null) pageFamily else VitroFonts.declaredFamily(section) ?: pageFamily
+        val sectionLineRaw = section?.cssVar("ha-line-height-normal")?.takeIf { parseCssLineHeightPx(it, sectionSp, sectionSp) != null }
+        if (sectionLineRaw != null) {
+            insetPageLineRaw = sectionLineRaw
+            insetPageLineEm = sectionSp
+        } else {
+            insetPageLineRaw = pageLineRaw
+            insetPageLineEm = pageSp
+        }
+        insetFastValid = false
+    }
+
+    internal fun strutPx(css: String?, theme: ResolvedTheme? = null): Float? {
+        if (css == null) return null
+        val em = if (theme == null) CssLength.HA_ROOT_FONT_PX else pageFontPx(theme)
+        return parseCssFontLength(css, em)?.takeIf { it > 0f }
+    }
+
+    internal fun strutPx(css: String?, ctx: VitroCardContext): Float? {
+        if (css == null) return null
+        readStrutFont(ctx)
+        return parseCssFontLength(css, insetPageSp)?.takeIf { it > 0f }
+    }
 
     /**
      * How far hui-tile-card's 24 px svg sits under its 36 px shape's top, app units ([SpecialRows.iconInsetAu]).
      * ha-state-icon is a flex item of the shape (`.container ::slotted([slot=icon]) { display: flex }`), so its ha-icon is
      * a block whose one line holds the svg (`ha-svg-icon`: `inline-flex`, `vertical-align: middle`) beside the strut of
-     * the page's font: `--ha-font-size-m` in `--ha-font-weight-normal` on `--ha-line-height-normal` (14 px Roboto, 400, on 1.6). The
-     * strut reaches above the middle-aligned svg (10 app units for Roboto at 1.5x), so the line is that much taller than
-     * 24 px with the svg at its foot, and the shape centres the line: (2160 - 1450) / 2 + 10 = 365 app units, 9.125
-     * device px, 6 CSS px and 1/12, at 1.5x (#3285's device run read 24.125 under the card's top on nine screens), and
-     * 367 (12.233) at 2x, all in integer app units as Gecko halves them. The strut is ha-icon's inherited size: HA's
-     * root 14 px, which a theme's `--ha-font-size-m` doesn't change, or card-mod's `ha-card { font-size }` ([modPx], CSS
-     * px, [strutPx]): ha-card, ha-state-icon and ha-icon set none, so ha-icon inherits it (#3303), while ha-tile-info's
-     * lines keep their own sizes. Worked out once per theme,
-     * density and card-mod size (a new one allocates its paint); the same ones after that allocate nothing.
+     * the inherited `haStyle` font (`hui-root`, or `hui-grid-section` in a sections grid). A card-mod font size on ha-card
+     * overrides the inherited size for ha-icon (#3303). Cached by resolved host theme, density, and [WebFonts.changeGen].
      */
     fun tileSvgInsetAu(ctx: VitroCardContext, modPx: Float? = null): Int {
-        if (ctx.theme === insetTheme && ctx.dp == insetDp && modPx == insetModPx) return insetAu
-        val sp = modPx ?: 14f
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            val weight = ctx.theme.vars["ha-font-weight-normal"]?.trim()?.toIntOrNull()?.takeIf { it in 1..1000 } ?: 400
-            typeface = VitroFonts.typeface(ctx.context, weight, sp, fontFamily = VitroFonts.familyFor(ctx.theme))
-            textSize = sp * ctx.dp
+        readStrutFont(ctx)
+        val fontGen = WebFonts.changeGen
+        if (modPx == null && insetFastValid && ctx.dp == insetFastDp && fontGen == insetFastFontGen) return insetFastAu
+        val sp = modPx ?: insetPageSp
+        val typeface = VitroFonts.typeface(ctx.context, insetPageWeight, sp, fontFamily = insetPageFamily)
+        val lineCss = parseCssLineHeightPx(insetPageLineRaw, insetPageLineEm, sp) ?: (1.6f * sp)
+        val lineAu = Math.round(lineCss * ctx.dp * GeckoSnap.perPx(ctx.dp))
+        val key = StrutKey(typeface, sp, lineAu, ctx.dp)
+        val au = insetCache[key] ?: run {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface
+                textSize = sp * ctx.dp
+            }
+            SpecialRows.iconInsetAu(paint, ctx.dp, 36f, lineAu).also {
+                if (insetCache.size >= 32) insetCache.clear()
+                insetCache[key] = it
+            }
         }
-        val line = ctx.theme.vars["ha-line-height-normal"]?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 1.6f
-        insetAu = SpecialRows.iconInsetAu(paint, ctx.dp, 36f, Math.round(line * paint.textSize * GeckoSnap.perPx(ctx.dp)))
-        insetTheme = ctx.theme
-        insetDp = ctx.dp
-        insetModPx = modPx
-        return insetAu
+        if (modPx == null) {
+            insetFastDp = ctx.dp
+            insetFastFontGen = fontGen
+            insetFastAu = au
+            insetFastValid = true
+        }
+        return au
     }
 
     /**

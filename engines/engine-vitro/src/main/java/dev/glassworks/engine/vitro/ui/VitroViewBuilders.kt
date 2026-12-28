@@ -444,7 +444,7 @@ internal fun VitroView.sectionContentHidden(section: SectionConfig, grid: HaGrid
  */
 internal fun VitroView.buildSection(
     section: SectionConfig,
-    ctx: VitroCardContext,
+    parentCtx: VitroCardContext,
     span: Int,
     cardOffset: Int,
     slices: SectionSlices? = null,
@@ -453,6 +453,8 @@ internal fun VitroView.buildSection(
     alwaysShows: Boolean = false,
     drawBackground: Boolean = true,
 ): HaGridLayout {
+    // hui-grid-section.ts:223 re-applies haStyle inside hui-view-container (unlike header.card and footer.card).
+    val ctx = if (parentCtx.scope.inGridSection) parentCtx else VitroCardContext(parentCtx.session, parentCtx.scope.inGridSection())
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
     val vars = ctx.theme.vars

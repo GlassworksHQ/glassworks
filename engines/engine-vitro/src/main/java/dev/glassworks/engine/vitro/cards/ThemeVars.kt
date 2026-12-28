@@ -12,6 +12,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
+import dev.glassworks.engine.vitro.theme.CssVariables
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -38,6 +40,52 @@ internal fun VitroCardContext.cssVar(name: String, answered: String?): String? {
 /** [cssVar] as a color, or null when it isn't one. `red` is the browser's here, not the one of Home Assistant's color options. */
 internal fun VitroCardContext.cssVarColor(name: String, answered: String? = null): Int? = cssVar(name, answered)?.let(CssColors::parse)
 
+/** What `var(--[name])` gives in [this] theme (including HA's root defaults via [ResolvedTheme.pageVar]), or null when unset or a CSS-wide keyword. */
+internal fun ResolvedTheme.cssVar(name: String): String? {
+    val set = vars[name] ?: pageVar(name) ?: return null
+    val value = if ("var(" in set) ThemeResolver.resolveValue(set, CssVariables.page(vars, this), 0).trim() else set.trim()
+    return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
+}
+
+private fun normalizeCalc(trimmed: String): String =
+    if (trimmed.startsWith("calc(", ignoreCase = true)) "calc" + trimmed.replace("calc(", "(", ignoreCase = true) else trimmed
+
+/**
+ * Parses a CSS font-size or line-height length ([value]) in CSS px, with `em` and `%` relative to [em] and `rem`
+ * relative to HA's 14 px root (`MdCascade.length` for `calc()`, including nested `calc()`, and [CssLength.parse]
+ * otherwise). Returns null for keywords, invalid values, or negative lengths.
+ */
+internal fun parseCssFontLength(value: String, em: Float): Float? {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty() || trimmed.lowercase(Locale.ROOT) in KEYWORDS) return null
+    // HA's own sizes are a calc() themselves, so one in a theme's calc() is nested: there it's only parentheses.
+    val px = if (trimmed.startsWith("calc(", ignoreCase = true)) {
+        MdCascade.length(normalizeCalc(trimmed), em, em)
+    } else {
+        CssLength.parse(trimmed)?.toDp(em, em)
+    }
+    return px?.takeIf { it >= 0f && it.isFinite() }
+}
+
+/**
+ * Parses a CSS `line-height` value in CSS px: a positive unitless number (including `calc(1.8)`) multiplies
+ * [ownSizeCss] (CSS inherits the factor), while a length, percentage, or `calc()` length resolves against
+ * [inheritedSizeCss] (CSS inherits the computed length).
+ */
+internal fun parseCssLineHeightPx(raw: String?, inheritedSizeCss: Float, ownSizeCss: Float = inheritedSizeCss): Float? {
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS } ?: return null
+    return MdCascade.number(normalizeCalc(value))?.takeIf { it > 0f }?.let { it * ownSizeCss }
+        ?: parseCssFontLength(value, inheritedSizeCss)?.takeIf { it > 0f }
+}
+
+/** Parses a CSS `font-weight` in `1..1000` (or keyword), or null when invalid or out of range. */
+internal fun parseCssFontWeight(raw: String?): Int? {
+    val value = raw ?: return null
+    val number = value.toFloatOrNull()
+    if (number != null && number !in 1f..1000f) return null
+    return ThemeResolver.parseFontWeight(value)
+}
+
 /**
  * [cssVar] as a font size in CSS px, or null when it isn't a length: `em` and `%` are of [parent], the size of the text
  * around it. The dashboard's font scale is only in HA's own `--ha-font-size-*`, so it's taken out here: texts add it.
@@ -45,11 +93,7 @@ internal fun VitroCardContext.cssVarColor(name: String, answered: String? = null
  */
 internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f, answered: String? = null): Float? {
     val value = cssVar(name, answered) ?: return null
-    val em = parent * theme.fontScale
-    // HA's own sizes are a calc() themselves, so one in a theme's calc() is nested: there it's only parentheses.
-    val px = if (value.startsWith("calc(", ignoreCase = true)) MdCascade.length("calc" + value.replace("calc(", "(", ignoreCase = true), em, em)
-    else CssLength.parse(value)?.toDp(em, em)
-    return px?.takeIf { it >= 0f && it.isFinite() }?.let { it / theme.fontScale }
+    return parseCssFontLength(value, parent * theme.fontScale)?.let { it / theme.fontScale }
 }
 
 /**
