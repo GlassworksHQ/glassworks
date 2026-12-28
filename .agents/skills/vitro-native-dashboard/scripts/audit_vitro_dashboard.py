@@ -1289,6 +1289,8 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     its icon over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
+    if card.get("card_type") == "sub-buttons":
+        sections = sections[1:]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]
@@ -2884,15 +2886,21 @@ def pop_ups_of(card: dict) -> list[dict]:
     return [c for c in cards if is_old_pop_up(c)] if card_type_of(card) in POP_UP_STACKS and isinstance(cards, list) else []
 
 
-def opens_itself(card: dict) -> bool:
-    """A pop-up with a `trigger` (or the older `trigger_entity`), which needs Bubble's own script, in this card or any it builds."""
+def bubble_frontend_reason(card: dict) -> str | None:
+    """A triggered pop-up or fixed footer in this card or one it builds needs HA's whole view."""
     pop_ups = pop_ups_of(card)
     if pop_ups:
-        return any(
+        opens = any(
             bool(p.get("trigger_entity") and p.get("trigger_state")) if p.get("trigger") in (None, False, "") else p["trigger"] != []
             for p in pop_ups
         )
-    return any(opens_itself(c) for _, _, c in produced_cards(card, card_type_of(card), True))
+        return "a Bubble Card pop-up that opens itself (`trigger`)" if opens else None
+    if card_type_of(card) == "custom:bubble-card" and card.get("card_type") == "sub-buttons" and js_truthy(card.get("footer_mode")):
+        return "a fixed Bubble Card footer needs the whole dashboard"
+    for _, _, child in produced_cards(card, card_type_of(card), True):
+        if reason := bubble_frontend_reason(child):
+            return reason
+    return None
 
 
 def pop_up_hashes(card: dict) -> set[str]:
@@ -3040,13 +3048,13 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if card.get("type") in (None, ""):
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
 
-    trigger = f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a Bubble Card pop-up that opens itself (`trigger`)"
     pop_ups = pop_ups_of(card)
-    if pop_ups:
-        if opens_itself(card):
+    if pop_ups or ctype == "custom:bubble-card":
+        if reason := bubble_frontend_reason(card):
             counts["tier3"] += 1
-            triggers.append(trigger)
+            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {reason}")
             return
+    if pop_ups:
         # What a closed pop-up holds isn't part of its view.
         counts["tier2"] += 1
         why = pop_up_reason(card)
@@ -3127,7 +3135,9 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
-        triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        reason = bubble_frontend_reason(card)
+        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {reason}" if reason else
+                        f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
     if ctype == "entities":

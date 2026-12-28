@@ -24,6 +24,9 @@
     "last_changed": "-3h",
     "attributes": {
      "source_type": "gps",
+     "in_zones": [
+      "zone.home"
+     ],
      "friendly_name": "Sam's phone"
     }
    },

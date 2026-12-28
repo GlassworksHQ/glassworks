@@ -138,6 +138,9 @@
    "s": "home",
    "a": {
     "source_type": "gps",
+    "in_zones": [
+     "zone.home"
+    ],
     "friendly_name": "Sam's phone"
    },
    "lc": 1794488880,
