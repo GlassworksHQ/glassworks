@@ -293,7 +293,7 @@ ${foot(viewer)}"""
                 edit(item.title, shown, if (item.kind == SettingsItem.TextKind.COLOR) Themes.colour(shown) else null)
             }
                 else row(item.title, safe { SettingsChange.shown(item) }, dim = true)
-            is SettingsItem.Switch -> """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
+            is SettingsItem.Switch -> if (!runCatching { item.shown() }.getOrDefault(true)) "" else """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
             is SettingsItem.Slider -> {
                 val now = runCatching { item.value() }.getOrDefault(item.min)
                 """<form class="row sl" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>${if (item.detail.isNotEmpty()) """<span id="${anchor(key)}-d">${esc(item.detail)}</span>""" else ""}""" +

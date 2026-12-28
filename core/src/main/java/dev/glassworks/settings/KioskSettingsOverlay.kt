@@ -1026,16 +1026,24 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private fun choiceName(i: SettingsItem.Choice): String = SettingsChange.shown(i)
 
-    /** The picked theme's light or dark variant; its themes are the lamps over the page. */
+    /** The picked theme's light or dark variant; its themes are the lamps over the page. Hidden while Home Assistant is picked. */
     private fun variants(): View {
         fun shown() = (over() as? LampThemes)?.now()
         val pill = Segment(context, g, listOf(LIGHT to settingsText("settings.appearance.variantLight"), DARK to settingsText("settings.appearance.variantDark"))) { v ->
             shown()?.let { s -> s.picked?.let { t -> setTheme(if (v == DARK) t.darkId else t.lightId) } }
         }
-        fun bind() { shown()?.let { pill.picked = if (it.dark) DARK else LIGHT; pill.fixed = it.fixed } }
+        val row = WordsBeside(context, texts(settingsText("settings.appearance.variant"), "", TX), pill, px(16f), px(ROW_DP))
+        fun bind() {
+            shown()?.let {
+                val v = if (it.auto) View.GONE else View.VISIBLE
+                if (row.visibility != v) row.visibility = v
+                pill.picked = if (it.dark) DARK else LIGHT
+                pill.fixed = it.fixed
+            }
+        }
         bind()
         live += { bind() }
-        return WordsBeside(context, texts(settingsText("settings.appearance.variant"), "", TX), pill, px(16f), px(ROW_DP))
+        return row
     }
 
     /** Two options with a line about each: both on the row, or under its words where they're long ([WordsBeside]). */
@@ -1258,9 +1266,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             if (ask == null) apply(on)
             else { t.checked = !on; sheet.confirm(ask) { t.checked = on; apply(on) } }
         }
-        // Changed elsewhere while the page is open (Home Assistant, the Manage page, a card above it): follow, unless a change is on its way.
-        live += { if (!saving && !sheet.isOpen) i.value().let { v -> if (t.checked != v) t.checked = v } }
-        return LinearLayout(context).apply {
+        val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = px(ROW_DP)
@@ -1270,6 +1276,17 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             isClickable = true
             setOnClickListener { t.performClick() }
         }
+        fun bindShown() {
+            val v = if (i.shown()) View.VISIBLE else View.GONE
+            if (row.visibility != v) row.visibility = v
+        }
+        bindShown()
+        // Changed elsewhere while the page is open (Home Assistant, the Manage page, a card above it): follow, unless a change is on its way.
+        live += {
+            bindShown()
+            if (!saving && !sheet.isOpen) i.value().let { v -> if (t.checked != v) t.checked = v }
+        }
+        return row
     }
 
     /**

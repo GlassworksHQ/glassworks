@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.assist
 
 import android.app.Activity
@@ -7,11 +11,15 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.TextView
+import dev.glassworks.VoiceOverlay
+import dev.glassworks.i18n.Language
+import dev.glassworks.ui.LightInPlace
+import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -19,29 +27,28 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowChoreographer
-import dev.glassworks.VoiceOverlay
-import dev.glassworks.ui.Mockup
 import java.time.Duration
 
 /**
- * The Assist overlay's reply stays on the screen on every frame: the S1 (960x480 dp), a Pixel Tablet (2560x1600 px
- * at xhdpi) and the lululemon Mirror standing portrait (1080x1920 px at xhdpi), where a fixed 820 dp column ran the
- * reply off both edges (2026-11-18). The mock-ups draw each frame with a short, the photographed and a long reply:
+ * The Assist overlay's reply stays on the screen on every frame: 480×480 square, the S1 (1440×720), a Pixel Tablet
+ * (2560×1600), and the lululemon Mirror standing portrait (1080×1920), including German.
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*VoiceOverlayFitTest*' -Ps1MockupDir=<dir>
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VoiceOverlayFitTest {
+    @get:Rule val light = LightInPlace()
 
     @Before fun setUp() {
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         Mockup.interFromSources()
     }
 
-    @After fun tearDown() = ShadowChoreographer.setPaused(false)
+    @After fun tearDown() {
+        Language.reset()
+    }
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -59,31 +66,49 @@ class VoiceOverlayFitTest {
 
     private fun Stage.reply(heard: String, reply: String) {
         voice.update(VoiceUi("speaking", heard = heard, reply = reply, seq = 1), enabled = true)
-        repeat(3) { Mockup.layout(root, w, h); idle(400) }
+        repeat(3) { Mockup.layout(root, w, h); idle(300) }
     }
 
-    /** The reply's lines, as drawn, lie inside the screen, below the transcript and above the cancel hint. */
-    private fun Stage.assertFits(heard: String, reply: String) {
+    /** The reply's lines, as drawn, lie inside the screen, below the echo transcript and above the close hint. */
+    private fun Stage.assertFits(heard: String, reply: String, closeHint: String = "Tap anywhere to close") {
         reply(heard, reply)
         val main = Mockup.label(root, reply)
-        val quote = Mockup.label(root, VoiceTexts.quote(heard))
-        val hint = Mockup.label(root, "Tap anywhere to cancel")
+        val echo = Mockup.label(root, heard)
+        val hint = Mockup.label(root, closeHint)
         val layout = main.layout
         val shown = minOf(layout.lineCount, main.maxLines)
         val where = "${w}x$h px, \"$reply\""
+        val mainPos = IntArray(2).also { main.getLocationInWindow(it) }
+        val echoPos = IntArray(2).also { echo.getLocationInWindow(it) }
+        val hintPos = IntArray(2).also { hint.getLocationInWindow(it) }
         for (i in 0 until shown) {
-            val left = main.left + layout.getLineLeft(i)
-            val right = main.left + layout.getLineRight(i)
+            val left = mainPos[0] + layout.getLineLeft(i)
+            val right = mainPos[0] + layout.getLineRight(i)
             assertTrue("$where: line $i spans $left..$right", left >= 0f && right <= w)
         }
-        val textBottom = main.top + layout.getLineBottom(shown - 1)
-        assertTrue("$where: the transcript ends at ${quote.bottom}, the reply starts at ${main.top}", quote.bottom <= main.top)
-        assertTrue("$where: the reply ends at $textBottom, the hint starts at ${hint.top}", textBottom <= hint.top)
+        val textBottom = mainPos[1] + layout.getLineBottom(shown - 1)
+        assertTrue("$where: echo ends at ${echoPos[1] + echo.height}, reply starts at ${mainPos[1]}", echoPos[1] + echo.height <= mainPos[1])
+        assertTrue("$where: reply ends at $textBottom, hint starts at ${hintPos[1]}", textBottom <= hintPos[1])
+        assertTrue("$where: hint stays on screen (${hintPos[1] + hint.height} <= $h)", hintPos[1] + hint.height <= h)
     }
 
     private fun assertAllFit() {
         val s = stage()
         for ((heard, reply) in REPLIES) s.assertFits(heard, reply)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun square480() = assertAllFit()
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun square480German() {
+        Language.setProfile("de")
+        val s = stage()
+        s.assertFits(
+            "Ist die Haustür abgeschlossen?",
+            "Die Lichter im Wohnzimmer sind aus und die Haustür ist abgeschlossen. Morgen wird es sonnig bei 18 Grad.",
+            closeHint = "Zum Schließen auf den Bildschirm tippen",
+        )
     }
 
     @Test @Config(qualifiers = Mockup.PORTRAIT)
@@ -102,8 +127,7 @@ class VoiceOverlayFitTest {
         for ((i, r) in REPLIES.withIndex()) {
             val s = stage()
             s.reply(r.first, r.second)
-            Thread.sleep(2_000) // the orb's bake runs on a real thread
-            idle(1_200)
+            idle(600)
             Mockup.save("assist-$name-${listOf("short", "photo", "long")[i]}", s.root, s.w, s.h)
         }
     }

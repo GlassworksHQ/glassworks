@@ -1185,13 +1185,13 @@ class DeviceParityRun {
             fun slot(k: Int) = finalDump.optJSONArray("slots")?.optJSONObject(k)
             val partial = HashSet<Int>()
             val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
-                val r = slotRects[k]; val inset = (8 * density).toInt()
+                val inset = (8 * density).toInt()
                 slot(k)?.let { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 } == true && run {
                     // Composited only down to a line, black below it (#1442): the report checks HA's card isn't the same.
-                    // The card's slot, or any of its islands on its own: two black islands with a lit gap between (#1599).
+                    // Each island's own rect too (#1599, #4840): a native sibling or lit gap must not hide a blank island.
                     val p = partlyComposited(cap, slot(k), inset)
                     if (p) partial += k
-                    p || flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
+                    p || slotFlat(cap, slot(k), inset)
                 }
             }
             // Of those, the islands the emulator never put on the screen, rather than pages that draw nothing: their cards
@@ -1374,7 +1374,7 @@ class DeviceParityRun {
             // ([IslandComposite], #1442). Not drawn yet, and never an island that draws nothing: waited for. The slot, or
             // any island of it on its own (#1599: a stack of two black islands, the gap between them lit).
             val partial = islands.map { s -> partlyComposited(shot, s, inset) }
-            val flats = islands.mapIndexed { k, s -> val r = rect(s); partial[k] || flat(shot, r[0], r[1], r[2], r[3]) }
+            val flats = islands.mapIndexed { k, s -> partial[k] || slotFlat(shot, s, inset) }
             drawn = flats.count { !it }
             val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
             val states = runCatching { JSONObject(http("GET", "$control/island/states")) }.getOrNull()
@@ -1409,10 +1409,11 @@ class DeviceParityRun {
             if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
             if (done == total && allDoneAt < 0) allDoneAt = now - t0
             // The pages in by their reports (or slots with no page, which have none to send), or, with no report from
-            // any page, by the pixels alone once ISLAND_UNREPORTED_MS have passed: the fallback.
-            val fallback = done != total && !reported && now - t0 > ISLAND_UNREPORTED_MS
+            // any page, by the pixels alone once ISLAND_UNREPORTED_MS have passed: the fallback. A flat island rect
+            // keeps shown < total, so the fallback cannot end the wait while any island is still blank (#4840).
+            val fallback = IslandPasses.fallback(done, total, reported, now - t0, ISLAND_UNREPORTED_MS)
             val pagesIn = done == total || fallback
-            if (shown == total && pagesIn) {
+            if (IslandPasses.canFinish(shown, total, done, reported, now - t0, ISLAND_UNREPORTED_MS)) {
                 if (inSince == 0L) inSince = now
                 // Named for what decided it: the fallback with no time left for the pixels is a wait that ran out.
                 val why = IslandArtwork.waitOutcome(crops == prevCrops, artPending, now - inSince, ISLAND_HOLD_MS)
@@ -1489,6 +1490,18 @@ class DeviceParityRun {
             if (Math.abs(Color.red(p) - Color.red(first)) + Math.abs(Color.green(p) - Color.green(first)) + Math.abs(Color.blue(p) - Color.blue(first)) > 24) return false
         }
         return true
+    }
+
+    /**
+     * Whether any island of [slot] (`islandRects`) is still one flat fill in [b], falling back to the whole slot rect
+     * only when `islandRects` is absent (#4840). Each rect is inset by [inset] (8 dp).
+     */
+    private fun slotFlat(b: Bitmap, slot: JSONObject?, inset: Int): Boolean {
+        if (slot == null) return false
+        val r = intArrayOf(slot.optInt("x"), slot.optInt("y"), slot.optInt("w"), slot.optInt("h"))
+        val islands = IslandComposite.islands(slot).map { it.rect }
+        val pixels = { x: Int, y: Int, w: Int, h: Int -> IntArray(w * h).also { b.getPixels(it, 0, w, x, y, w, h) } }
+        return IslandComposite.slotFlat(b.width, b.height, r, islands, inset, pixels)
     }
 
     /**

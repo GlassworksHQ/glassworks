@@ -30,14 +30,14 @@ object HomeNear {
      * among those, or if it's sure to be the one. Many networks look the same out of the box, so a look alone opens no home
      * whose sign-in would go out over plain http on it: that one waits until its own id is heard, or someone taps.
      */
-    fun here(homes: List<Home>, current: Home?, net: HomeNetwork, heard: Set<String>): Here? {
+    fun here(homes: List<Home>, current: Home?, net: HomeNetwork, heard: Set<String>, reach: (Home) -> String? = Home::base): Here? {
         if (!net.local) return null
-        if (current != null && (current.id in heard || HomeReach.sure(current, HomeReach.seen(current, net)))) return null
+        if (current != null && (current.id in heard || HomeReach.sure(current, HomeReach.seen(current, net), HomeReach.inside(current, reach(current))))) return null
         // By itself only where there's a way in: not at a Wi-Fi's own sign-in page, nor to a question.
-        fun way(home: Home) = HomeReach.way(home, home.base, HomeReach.seen(home, net)) as? HomeReach.Way.At
+        fun way(home: Home) = HomeReach.way(home, reach(home), HomeReach.seen(home, net)) as? HomeReach.Way.At
         homes.firstOrNull { it.id in heard && it.id != current?.id }?.let { return Here(it, open = way(it) != null) }
         val home = homes.firstOrNull { HomeReach.looks(it, HomeReach.seen(it, net)) }?.takeIf { it.id != current?.id } ?: return null
-        return Here(home, open = way(home)?.let { !it.home || !it.url.startsWith("http://") || HomeReach.sure(home, HomeReach.seen(home, net)) } == true)
+        return Here(home, open = way(home)?.let { !it.home || !it.url.startsWith("http://") || HomeReach.sure(home, HomeReach.seen(home, net), it.url) } == true)
     }
 
     /** The one of [homes] whose Home Assistant is [service]. None that would send its sign-in out on the first network it sees ([HomeReach.unseen]). */

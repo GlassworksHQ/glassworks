@@ -62,19 +62,18 @@ class PaneOverlaysTest {
         assertTrue("Thread join sits below the camera dot by elevation", threadJoin.elevation < cameraDot.elevation)
     }
 
-    /** #4655: a new panel has voice on with the edge glow. Its start prepares no orb for voice or timers, only the critical alert's. */
+    /** #4655: at startup, Assist and Timers hold zero lamp bytes and only the critical alert prebakes its orb. */
     @Test fun theStartPreparesOnlyWhatThisPanelCanShow() {
         ShadowBuild.setHardware(AqaraS1Plus.HARDWARE) // Robolectric's generic frame has no microphone.
         fun baked(v: View) = v.javaClass.getDeclaredField("baked").apply { isAccessible = true }.getBoolean(v)
-        for (look in listOf(KioskPrefs.ASSIST_GLOW, KioskPrefs.ASSIST_ORB)) GeckoPinHarness(prefs = { it.assistLook = look }).use { h ->
+        GeckoPinHarness().use { h ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
             val kids = h.rootChildren()
             val timers = kids.filterIsInstance<TimerOverlay>().single()
-            val stage = (0 until timers.childCount).map(timers::getChildAt).single { it is dev.glassworks.timers.TimerDoneView }
-            val orb = look == KioskPrefs.ASSIST_ORB
-            assertEquals("$look: voice", orb, baked(kids.filterIsInstance<VoiceOverlay>().single()))
-            assertEquals("$look: timers", orb, baked(stage))
-            assertTrue("$look: the critical alert", baked(kids.filterIsInstance<NotificationOverlay>().single().criticalOrb))
+            val stage = (0 until timers.childCount).map(timers::getChildAt).filterIsInstance<dev.glassworks.timers.TimerDoneView>().single()
+            assertEquals("voice idle lamp memory", 0, kids.filterIsInstance<VoiceOverlay>().single().lampBytes)
+            assertEquals("timers idle lamp memory", 0, stage.lampBytes)
+            assertTrue("the critical alert", baked(kids.filterIsInstance<NotificationOverlay>().single().criticalOrb))
         }
     }
 

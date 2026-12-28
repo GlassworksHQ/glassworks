@@ -90,12 +90,15 @@ open class OverlayLook(val palette: Themes.Palette) {
 
         fun withAlpha(c: Int, a: Float) = (c and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
 
-        /** [c] if it reads on [bg] at [min]:1, else mixed toward black or white (whichever [bg] wants) until it does. */
+        /**
+         * [c] if it reads on [bg] at [min]:1, else mixed toward our near-black or near-white (whichever [bg] wants) until it
+         * does. On a mid gray where even those don't reach 4.5:1, pure black or white, the most any color can do there.
+         */
         fun readableOn(c: Int, bg: Int, min: Double): Int {
             if (Themes.contrast(c, bg) >= min) return c
             val ink = if (Themes.contrast(Themes.INK_DARK, bg) >= Themes.contrast(Themes.INK_LIGHT, bg)) Themes.INK_DARK else Themes.INK_LIGHT
             for (k in 1..20) { val m = Themes.mix(c, ink, k / 20f); if (Themes.contrast(m, bg) >= min) return m }
-            return ink
+            return Themes.Palette(bg, bg, bg).ink
         }
 
         private fun glassFor(palette: Themes.Palette, light: Boolean): Int {
