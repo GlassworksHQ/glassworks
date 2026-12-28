@@ -29,7 +29,8 @@ internal object CardShape {
     val NAMES = listOf(BACKGROUND, RADIUS, WIDTH, COLOR, SHADOW)
 
     /** The card's declarations take priority over those passed down by live stacks. */
-    fun styled(base: ResolvedTheme, own: Map<String, String>, live: CssVariables?): ResolvedTheme {
+    fun styled(scope: CardScope, own: Map<String, String>, live: CssVariables?): ResolvedTheme {
+        val base = scope.theme.sheet?.resolve(own, scope.cardVars, live)?.withCardShape(scope.theme.cardShape) ?: scope.theme
         if (own.isEmpty() && live == null) return base
         val shape = buildMap {
             for (key in NAMES) {

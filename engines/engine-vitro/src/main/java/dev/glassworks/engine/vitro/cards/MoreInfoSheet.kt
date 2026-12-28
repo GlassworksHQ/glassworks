@@ -156,6 +156,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     val isDismissed: Boolean get() = dismissed
 
     private val scrim = MoreInfoScrim(theme.vars, wide)
+    private var entering = false
+        set(value) {
+            field = value
+            historyView?.opening = value
+        }
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
 
@@ -394,11 +399,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * 300 ms while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
      */
     private fun playEnter() {
-        cancelMotion()
-        panel.alpha = 1f
-        panel.scaleX = 1f
-        panel.scaleY = 1f
-        panel.translationY = 0f
+        resetSheetMotion()
+        if (!AnimatorScale.animating(context)) {
+            trace?.entered(wide, 0L)
+            trace?.shown()
+            return
+        }
+        entering = true
         scrim.progress = 0
         val duration = scrim.durationMs
         if (wide) {
@@ -415,10 +422,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (enterListener === this) enterListener = null
                 if (dismissed) return true
                 if (!wide && panel.height > 0) panel.translationY = panel.height.toFloat()
-                // On a hardware layer while it runs: the panel's content is recorded once and each frame only moves
-                // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
-                // The layer goes when the entrance ends.
+                // Record the panel once, then move or fade that layer until the entrance ends.
                 val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
+                anim.setListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        anim.setListener(null)
+                        // A drag cancels this animation. Hold the chart through the snap-back too.
+                        if (!swipeDragging) guarded("update") { entering = false }
+                    }
+                })
                 if (!hasLayerUnsafeChild(panel)) anim.withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
@@ -427,7 +439,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     anim.withEndAction { t.shown() }
                 }
                 anim.start()
-                fadeScrim(255)
+                scrimAnimator = scrim.fadeTo(255)
                 return true
             }
         }
@@ -435,31 +447,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.viewTreeObserver.addOnPreDrawListener(listener)
     }
 
-    private fun fadeScrim(to: Int, onEnd: (() -> Unit)? = null) {
-        scrimAnimator?.cancel()
-        scrimAnimator = ValueAnimator.ofInt(scrim.progress, to).apply {
-            duration = scrim.durationMs
-            interpolator = if (to == 0) scrim.exit else scrim.enter
-            addUpdateListener { scrim.progress = it.animatedValue as Int }
-            if (onEnd != null) {
-                addListener(object : android.animation.AnimatorListenerAdapter() {
-                    private var cancelled = false
-                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) onEnd() }
-                })
-            }
-            start()
-        }
-    }
-
-    /**
-     * Slide down (narrow) or fade and shrink (wide) with the scrim. Off screen, close immediately.
-     */
+    /** Slide down or fade with the scrim. Close immediately off screen or with motion disabled. */
     fun dismiss() {
         if (dismissed) return
         dismissed = true
         release()
-        if (!isAttachedToWindow) {
+        if (!isAttachedToWindow || !AnimatorScale.animating(context)) {
             cancelMotion()
             trace?.closed()
             reportDismissed()
@@ -474,7 +467,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             anim.translationY(panel.height.toFloat().coerceAtLeast(EXIT_MIN_DP * ctx.dp)).alpha(0f)
         }
         anim.start()
-        fadeScrim(0) {
+        scrimAnimator = scrim.fadeTo(0) {
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
             if (isAttachedToWindow) reportDismissed()
@@ -493,8 +486,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** It threw ([MoreInfoGuardFrame]): closed at once, its exit cut short, the host told. */
     override fun closeAfterFailure() {
         dismissed = true
-        cancelMotion()
         release()
+        cancelMotion()
         trace?.closed()
         reportDismissed()
     }
@@ -527,7 +520,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     // ---- ha-bottom-sheet's drag to close (the bottom sheet only; HA's centred dialog has none) ----
 
-    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss)
+    private val drag = SheetDrag(this, panel, ctx.dp, ::dismiss).apply {
+        onSettled = { guarded("update") { entering = false } }
+    }
     internal val swipeDragging get() = drag.swipeDragging
 
     /** A drag or snap-back belongs to the old viewport. A late release must not dismiss the resized sheet. */
@@ -547,6 +542,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.animate().cancel()
         scrimAnimator?.cancel()
         scrimAnimator = null
+        entering = false
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
@@ -561,8 +557,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     override fun onDetachedFromWindow() {
-        cancelMotion()
         release()
+        cancelMotion()
         super.onDetachedFromWindow()
     }
 
@@ -1282,6 +1278,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 dismiss()
                 ctx.navigate(href)
             }, onGraph = { trace?.graph(it) })
+            history.opening = entering
             historyView = history
             releasers += {
                 history.stop()

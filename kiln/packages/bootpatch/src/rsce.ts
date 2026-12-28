@@ -17,7 +17,7 @@
 // new digest. Nothing else changes: the header and every table entry keep their bytes, and the other files keep
 // theirs, at new blocks when a replacement before them changed size.
 
-import { bootId, type IdKind } from './bootimage';
+import { bootId, onlyZerosOrBlockCopies, type IdKind } from './bootimage';
 
 const BLOCK = 512;
 const NAME_MAX = 220;
@@ -225,7 +225,7 @@ function readLayout(img: Uint8Array): Layout {
     }
   }
   const zero = (d: Uint8Array) => d.every((x) => x === 0);
-  if (end > img.length || !zero(img.subarray(Math.min(end, gapEnd), gapEnd)) || !zero(tail)) {
+  if (end > img.length || !onlyZerosOrBlockCopies(img, Math.min(end, gapEnd), gapEnd, blocks, page) || !zero(tail)) {
     throw new Error('This boot image is unsupported: it has data after its last block that a rebuild would drop.');
   }
   return { version, page, blocks, end, avb };
