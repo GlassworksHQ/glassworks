@@ -379,6 +379,7 @@ class SectionsReflowTest {
                     reflowScrollY = scroll.scrollY
                     reflowBounds = allSectionCardBounds(frameAfter)
                     reflowBmp = renderBitmap(owner)
+                    assertEquals("draw()/computeScroll() must not snap scrollY back after reflow", reflowScrollY, scroll.scrollY)
                 }
 
                 Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->

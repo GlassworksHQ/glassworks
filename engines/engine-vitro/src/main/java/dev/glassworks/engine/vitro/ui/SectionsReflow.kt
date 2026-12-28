@@ -87,7 +87,10 @@ internal fun VitroView.attachSectionsReflow(
                 built.colGap = targetGap
                 cancelScrollRestore?.invoke()
                 // Abort any running fling from the old layout before restoring the proportional scroll share.
-                scroll?.fling(0)
+                scroll?.let { s ->
+                    s.fling(0)
+                    s.computeScroll()
+                }
                 (scroll as? ViewportCull.Scroller)?.cull?.onLayout()
                 cancelScrollRestore = if (scroll != null) {
                     finishReflowOnLayout(scroll, built, share, restoreScroll = share > 0f || scroll.scrollY > 0)
@@ -215,10 +218,13 @@ internal fun finishReflowOnLayout(
             active = false
             built.removeOnLayoutChangeListener(this)
             if (restoreScroll) {
-                scroll.fling(0)
                 val now = range(scroll)
                 val target = if (now > 0 && share > 0f) Math.round(share * now) else 0
                 if (scroll.scrollY != target) scroll.scrollTo(0, target)
+                // Re-anchor and settle any in-flight OverScroller at target so the next draw()'s
+                // computeScroll() cannot snap scrollY back to the pre-reflow position.
+                scroll.fling(0)
+                scroll.computeScroll()
             }
             built.updateStickyFooter()
             (scroll as? ViewportCull.Scroller)?.cull?.let { c ->
