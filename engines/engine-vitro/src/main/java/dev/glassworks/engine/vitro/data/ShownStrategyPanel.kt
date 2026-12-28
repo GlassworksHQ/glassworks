@@ -1,6 +1,7 @@
-// This Source Code Form is subject to the terms of the Mozilla Public
-// License, v. 2.0. If a copy of the MPL was not distributed with this
-// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.model.EnergyPanel
@@ -42,7 +43,7 @@ internal class ShownStrategyPanel {
         if (panel != null) shown = null
     }
 
-    fun inputsKnown(panel: String?, panelsKnown: Boolean, coreKnown: Boolean): Boolean =
+    private fun inputsKnown(panel: String?, panelsKnown: Boolean, coreKnown: Boolean): Boolean =
         panelsKnown && (panel != EnergyPanel.PANEL || coreKnown)
 
     fun takeWait(panel: String?, panelsKnown: Boolean, coreKnown: Boolean): Boolean {
