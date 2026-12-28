@@ -2,7 +2,7 @@
 auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
-auth|refresh_token|String|null
+auth|refresh_token|String|-
 homes|homes|String|null
 homes|sign_ins|-|-
 homes|spaces_gone|String|null
