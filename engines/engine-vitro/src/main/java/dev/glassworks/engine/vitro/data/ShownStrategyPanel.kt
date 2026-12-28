@@ -11,9 +11,8 @@ import org.json.JSONObject
  * Tracks which strategy panel is currently drawn on screen and whether a generation is waiting on Home Assistant's
  * panel list (and core config for Energy).
  *
- * Kept across reconnects of the same strategy panel so a reconnect while Home Assistant is still starting holds the
- * already-drawn native panel instead of sending it to HA's web page, while a cold open of an unlisted panel while HA
- * is starting hands off immediately with `"starting"` so Vitro can take it back on `panels_updated`.
+ * While Home Assistant is in NOT_RUNNING, keep the panel already on screen across reconnects.
+ * A cold open hands off immediately with `"starting"` so Vitro can take it back on `panels_updated`.
  *
  * Callers synchronize access under their own lock.
  */
@@ -73,16 +72,16 @@ internal class ShownStrategyPanel {
 
     /**
      * Decides what to do when [panel] is not in Home Assistant's current panel list.
-     * Returns `null` to wait silently (only when [panel] is already on screen while HA is starting or its config has
-     * not arrived yet), `"starting"` when HA is starting on a cold open, or [HaDashboardClient.CONFIG_NOT_FOUND].
+     * HA's partial-panel-resolver waits only in NOT_RUNNING. Keep an existing panel while waiting
+     * for HA or its config. On a cold open, let HA wait for the panel list on its own page.
      */
     fun unlistedError(panel: String, coreAnswer: JSONObject?, sameEpoch: Boolean): String? {
-        val starting = coreAnswer?.optString("state", "RUNNING")?.let { it != "RUNNING" } ?: false
-        val onScreen = shown == panel && (starting || coreAnswer == null)
+        val waiting = coreAnswer?.optString("state") == "NOT_RUNNING"
+        val onScreen = shown == panel && (waiting || coreAnswer == null)
         if (onScreen && sameEpoch) awaiting = true
         return when {
             onScreen -> null
-            starting -> "starting"
+            waiting -> "starting"
             else -> HaDashboardClient.CONFIG_NOT_FOUND
         }
     }

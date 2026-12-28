@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -55,6 +56,7 @@ internal class EditedDashboards(
 
     /** HA saved the dashboard at [path] (null: the default one). */
     fun updated(path: String?) {
+        if (path == EnergyPanel.PANEL) return // Energy has no Lovelace config to edit.
         newer -= path // read before this edit
         if (at() == null) return again(path)
         failed -= path
@@ -71,7 +73,11 @@ internal class EditedDashboards(
         newer.clear()
         val url = at() ?: return
         // With a dialog open over it too: it's looked at once that closes.
-        if (mine(url)) (if (failed) this.failed else edited) += LovelaceParser.parseRoute(url).first
+        if (mine(url)) {
+            val path = LovelaceParser.parseRoute(url).first
+            if (failed) this.failed += path
+            else if (path != EnergyPanel.PANEL) edited += path
+        }
         look()
     }
 

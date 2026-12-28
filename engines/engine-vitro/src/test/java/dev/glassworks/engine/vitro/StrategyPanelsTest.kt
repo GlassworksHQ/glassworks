@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.ShownStrategyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +17,20 @@ import org.junit.Test
 
 /** The shared shell for the native Home summary panels ([StrategyPanels]). */
 class StrategyPanelsTest {
+    @Test fun onlyNotRunningWaitsForAnUnlistedPanel() {
+        for (state in listOf("NOT_RUNNING", "STARTING", "RUNNING", "STOPPING", "FINAL_WRITE")) {
+            val panel = ShownStrategyPanel()
+            val config = JSONObject().put("state", state)
+            val waiting = state == "NOT_RUNNING"
+            assertEquals(state, if (waiting) "starting" else HaDashboardClient.CONFIG_NOT_FOUND,
+                panel.unlistedError("light", config, true))
+            panel.delivered("light")
+            assertEquals(state, if (waiting) null else HaDashboardClient.CONFIG_NOT_FOUND,
+                panel.unlistedError("light", config, true))
+            assertEquals(state, waiting, panel.takeWait("light", panelsKnown = true, coreKnown = true))
+        }
+    }
+
     @Test fun onlyAPanelsOwnConfigAtItsPathIsThePanel() {
         assertEquals("light", StrategyPanels.of(StrategyPanels.config("light"), "light"))
         assertEquals("climate", StrategyPanels.of(StrategyPanels.config("climate"), "climate"))

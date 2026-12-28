@@ -525,44 +525,67 @@ class HandoffTripTest {
         server.otherPanels = mapOf("security" to "security")
         server.pushPanelsUpdated()
         awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "security" } }
+        fun reads() = server.commands("frontend/get_system_data").count { it.optString("key") == "security" }
+        val initial = reads()
         open("$base/security")
         awaitCondition("HA's Security panel", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == "$base/security" }
         val doc = document("$base/security").also { it.says("ready") }
         uncovered("admin edits")
+        assertEquals("tried the generated Security panel before handing off", initial + 1, reads())
         val before = server.connectUrls.size
         server.dropConnection()
         server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
         doc.says("frontendIdle")
         repeat(20) { Thread.sleep(20); after(50) }
         uncovered("still HA's Security panel")
+        assertEquals("the editor stays in HA without generating Security again", initial + 1, reads())
         assertEquals("never reloaded on reconnect", 1, fp.loads.size)
     }
 
-    @Test fun aLightPanelOpenedWhileHomeAssistantStartsUsesHaThenReturnsOnPanelsUpdated() {
-        // Opening bare `/light` while HA is starting (and hasn't listed `light` yet) hands off immediately instead of
-        // waiting on an empty screen, and returns to Vitro once `panels_updated` lists `light`.
-        server.haConfig.put("state", "NOT_RUNNING")
-        server.otherPanels = emptyMap()
-        server.eventSubscriptionId("core_config_updated")?.let {
-            server.pushEvent(it, JSONObject().put("event_type", "core_config_updated"))
-        }
-        server.pushPanelsUpdated()
-        repeat(10) { Thread.sleep(20); after(50) }
-        open("$base/light")
-        awaitCondition("HA's page while starting", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == "$base/light" }
-        val doc = document("$base/light").also { it.says("ready") }
-        uncovered("starting")
+    @Test fun aLightPanelOpenedWhileHomeAssistantStartsUsesHaThenReturnsOnPanelsUpdated() =
+        startingPanel("light", "$base/light")
 
-        // HA finishes starting and lists `light` on the same connection: Vitro takes it back once idle.
-        server.haConfig.put("state", "RUNNING")
-        server.otherPanels = mapOf("light" to "light")
-        server.eventSubscriptionId("core_config_updated")?.let {
-            server.pushEvent(it, JSONObject().put("event_type", "core_config_updated"))
+    @Test fun electricityComesBackWhenListedWithItsQueryIntact() =
+        startingPanel("energy", "$base/energy/electricity?historyBack=1&backPath=%2Fhome")
+
+    @Test fun gasIsRetriedAfterReconnectAtTheSameTabAndQuery() =
+        startingPanel("energy", "$base/energy/gas?historyBack=1&backPath=%2Fhome", reconnect = true)
+
+    private fun startingPanel(panel: String, url: String, reconnect: Boolean = false) {
+        fun notifyConfig() {
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            server.pushPanelsUpdated()
         }
-        server.pushPanelsUpdated()
-        awaitCondition("the page is asked once panels list light", tick = { after(50) }) { "whenIdle" in doc.asked }
+        server.haConfig.put("state", "NOT_RUNNING").put("version", "2026.12.2").put("components", JSONArray().put("energy"))
+        server.otherPanels = emptyMap()
+        notifyConfig()
+        repeat(10) { Thread.sleep(20); after(50) }
+        open(url)
+        awaitCondition("HA's page while starting", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == url }
+        val doc = document(url).also { it.says("ready") }
+        uncovered("starting")
+        val source = if (reconnect) """{"type":"gas","stat_energy_from":"sensor.gas"}"""
+            else """{"type":"grid","stat_energy_from":"sensor.import"}"""
+        server.energyPrefs = JSONObject("""{"energy_sources":[$source],"device_consumption":[]}""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf(panel to panel)
+        if (reconnect) {
+            val before = server.connectUrls.size
+            server.dropConnection()
+            server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        } else notifyConfig()
+        awaitCondition("asked once $panel is listed", tick = { after(50) }) { "whenIdle" in doc.asked }
         doc.says("frontendIdle")
-        vitroHasIt("light")
+        if (reconnect) {
+            // Gas is still HA's to draw. The retry must return to exactly the same page.
+            awaitCondition("gas handed back", tick = { after(50) }) { fp.loads.size == 2 }
+            assertEquals(listOf(url, url), fp.loads.toList())
+            assertTrue(server.commands("energy/get_prefs").isNotEmpty())
+        } else {
+            vitroHasIt(panel)
+            if (panel == "energy") assertEquals("electricity", native.dashboard?.views?.singleOrNull()?.path)
+            assertEquals(url, host.locations.last())
+        }
     }
 
     @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
