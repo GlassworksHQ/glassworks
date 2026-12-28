@@ -19,7 +19,10 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.Attention
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +50,17 @@ class ClockWeatherCardTest {
     // 2026-11-12 10:08 UTC.
     private val now = 1_794_478_080_000L
     private fun iso(hoursFromMidnight: Int) = "2026-11-12T%02d:00:00+00:00".format(hoursFromMidnight)
+
+    @Test
+    fun theSunItReadsIsSubscribedWithOrWithoutSunEntity() {
+        // clock-weather-card 3.1.0's resolveConfig: `sun_entity ?? 'sun.sun'`. Its night icon and sunrise come from that state.
+        for ((sun, wanted) in listOf("" to "sun.sun", ", \"sun_entity\": null" to "sun.sun", ", \"sun_entity\": \"sun.cabin\"" to "sun.cabin")) {
+            val card = JSONObject("""{"type": "custom:clock-weather-card", "entity": "weather.home"$sun}""")
+            val view = LovelaceParser.parseView(0, JSONObject().put("cards", JSONArray().put(card)))
+            assertEquals(setOf("weather.home", wanted), CardRouter.referencedEntities(view))
+            assertEquals(wanted, ClockWeatherCardModel(card, FrontendLocale(), JSONObject()).sunEntity)
+        }
+    }
 
     @Test
     fun iconFilesFollowTheCardsMapping() {

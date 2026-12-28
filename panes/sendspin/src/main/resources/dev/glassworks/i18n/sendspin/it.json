@@ -19,7 +19,7 @@
   "sendspin.sender": "il dispositivo che riproduce l’audio",
   "sendspin.sendspinDetail": "Music Assistant riproduce l’audio sul pannello in sincronia con gli altri altoparlanti",
   "sendspin.show": "Mostra ciò che viene riprodotto",
-  "sendspin.showDetail": "Una luce soffusa illumina il bordo inferiore durante la riproduzione. Scorri verso l’alto per vedere il brano",
+  "sendspin.showDetail": "Ogni brano appare per qualche secondo in basso. Su uno schermo tattile, tocca il brano o la barra per vedere i comandi.",
   "sendspin.silent": "Nessuna riproduzione",
   "sendspin.starting": "Avvio in corso",
   "sendspin.stopped": "Fermato: {it}",
