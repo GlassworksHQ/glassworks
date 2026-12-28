@@ -307,7 +307,7 @@ class PinGateTest {
     @Test fun mobileDataDoesNotUnlockOrDismissWifiSetupButLocalWifiRelocksIt() {
         mobileData()
         GeckoPinHarness(prefs = {
-            it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
+            it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
             it.haSeen = true
             assertEquals(null, lock.set("2580"))
         }).use { h ->
@@ -329,7 +329,7 @@ class PinGateTest {
     @Test fun withoutAPinMobileDataKeepsTheDashboardAndWifiSetupOpensOnlyOnRequest() {
         mobileData()
         GeckoPinHarness(prefs = {
-            it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
+            it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
             it.haSeen = true
             lock.clear()
         }).use { h ->
