@@ -40,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -127,8 +128,10 @@ class EnergyGaugeDensityTest {
                         val name = card.children().filterIsInstance<TextView>().single()
                         val available = (width - card.paddingLeft - card.paddingRight) / dp - 32
                         val svg = floor(available * 0.55 * 60 + 0.001).toFloat() / 60
-                        val ascent = (1900f / 2048 * 14 * dp).roundToInt()
-                        val descent = (500f / 2048 * 14 * dp).roundToInt()
+                        // The inline SVG sits on the text baseline. FreeType rounds both metrics outward
+                        // (13 above and 4 below at 1x), leaving 6.7 px below the gauge, as on the gauge card.
+                        val ascent = ceil(1900f / 2048 * 14 * dp - 1f / 64)
+                        val descent = ceil(500f / 2048 * 14 * dp - 1f / 64)
                         val leading = (22.4f * dp - ascent - descent) / 2
                         (32 + 8 + svg) * dp + leading + descent + name.layout.height
                     }
