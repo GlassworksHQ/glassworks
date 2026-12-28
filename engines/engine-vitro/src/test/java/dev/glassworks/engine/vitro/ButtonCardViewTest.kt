@@ -662,4 +662,17 @@ class ButtonCardViewTest {
         // A name that decodes to words is read decoded.
         assertEquals("Tea & coffee", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": "Tea &amp; coffee"}""")))
     }
+
+    @Test fun aFailedWeatherCardReleasesItsPendingIcon() {
+        put("weather.studio_forecast", "sunny", "temperature" to 8.6)
+        val gate = dev.glassworks.engine.vitro.ui.CardGate(null, shown = false)
+        val base = ctx()
+        val card = LegacyWeatherCardView(
+            VitroCardContext(base.session, base.scope.withGate(gate)),
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:weather-card","entity":"weather.studio_forecast","icons":"/icons/"}""")),
+        )
+        assertTrue(gate.holds > 0)
+        card.showErrorTile()
+        assertEquals(0, gate.holds)
+    }
 }

@@ -1633,4 +1633,158 @@ class IdleViewPreparerTest {
     private fun assertSame(expected: Any?, actual: Any?) {
         assertTrue("Expected same instance", expected === actual)
     }
+
+    private fun collectFrames(vv: VitroView): ArrayDeque<Runnable> {
+        val frames = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { next, _ ->
+            frames.addLast(next)
+            val cancel = { frames.remove(next); Unit }
+            cancel
+        }
+        return frames
+    }
+
+    @Test fun assistStopsAnActiveBuildAndDelaysTheNextSliceUntilIdle() {
+        val vv = makeVitro(EntityStore())
+        val frames = collectFrames(vv)
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(markdownCard("Home"))),
+            masonryView("next", "Next", List(25) { markdownCard("Card $it") }),
+        )), null)
+        while (frames.isNotEmpty()) frames.removeFirst().run()
+        vv.cover.assistCovering = true
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 100)
+        assertTrue(frames.isEmpty())
+        vv.cover.assistCovering = false
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 100)
+        while (frames.isNotEmpty() && vv.viewCache[1] == null) frames.removeFirst().run()
+        assertEquals(false, vv.scheduler.building?.foreground)
+        vv.cover.assistCovering = true
+        assertNull(vv.scheduler.building)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 100)
+        assertTrue(frames.isEmpty())
+        vv.cover.assistCovering = false
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 100)
+        while (frames.isNotEmpty()) frames.removeFirst().run()
+        assertTrue(1 in vv.viewCache.preparedViews && 1 !in vv.viewCache.unfinished)
+    }
+
+    @Test fun aStateArrivingAfterTheScanButBeforeTheWatchWakesPreparation() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        vv.holdFirstBuildForStatesMs = 1_000L
+        var plans = 0
+        vv.idlePreparer.onTiming = { stage, _, _ ->
+            // The first plan ranks the views. The second has just found a missing state.
+            if (stage == "plan" && ++plans == 2) store.putLocal(EntityState("light.late", "on", emptyMap()))
+        }
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(markdownCard("Home"))),
+            masonryView("late", "Late", listOf(JSONObject().put("type", "tile").put("entity", "light.late"))),
+        )), null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_000)
+        assertTrue(plans >= 2)
+        assertTrue(1 in vv.viewCache.preparedViews)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun deferredSectionTitleUsesTheSameFaceAsAFreshBuild() {
+        val vv = makeVitro(EntityStore())
+        fun font(family: String) = ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to family))
+        vv.setThemes(ThemeCatalog(themes = mapOf("reading" to font("serif"), "code" to font("monospace"))))
+        // Nonempty strings become heading cards. Zero stays on the grid as the plain title "0".
+        val section = JSONObject().put("type", "grid").put("title", 0).put("cards", JSONArray().put(markdownCard("Card")))
+        val config = dashboard(listOf(
+            masonryView("home", "Home", listOf(markdownCard("Home"))) { put("theme", "reading") },
+            JSONObject().put("path", "rooms").put("type", "sections").put("theme", "code").put("sections", JSONArray().put(section)),
+        ))
+        fun title(view: View): TextView? = when (view) {
+            is TextView -> view.takeIf { it.text.toString() == "0" }
+            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { title(view.getChildAt(it)) }
+            else -> null
+        }
+        try {
+            vv.setDashboard(config, null)
+            idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_000)
+            assertEquals("serif", VitroFonts.family)
+            assertEquals("0", config.views[1].sections.single().title)
+            val prepared = checkNotNull(title(vv.viewCache.getValue(1))).typeface
+            assertEquals("monospace", VitroFonts.familyFor(vv.resolveViewTheme(config.views[1])))
+            vv.navigateToView("rooms")
+            vv.renderView(1, forceRebuild = true)
+            assertSame(checkNotNull(title(vv.viewCache.getValue(1))).typeface, prepared)
+        } finally {
+            VitroFonts.family = VitroFonts.HA_DEFAULT
+        }
+    }
+
+    @Test fun hidingATallCardDuringPreparationBringsLaterCardsIntoTheFirstFrame() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.switch", "on", emptyMap()))
+        val vv = makeVitro(store)
+        val condition = JSONObject().put("condition", "state").put("entity", "light.switch").put("state", "on")
+        val tall = JSONObject().put("type", "vertical-stack").put("cards", JSONArray(List(16) { markdownCard("Tall $it") }))
+        val gated = JSONObject().put("type", "conditional").put("conditions", JSONArray().put(condition)).put("card", tall)
+        val dash = dashboard(listOf(
+            masonryView("home", "Home", listOf(markdownCard("Home"))),
+            masonryView("next", "Next", List(3) { gated } + List(30) { markdownCard("Later $it") }),
+        ))
+        vv.setDashboard(dash, null)
+        val next = dash.views[1]
+        vv.buildView(1, next, vv.resolveViewTheme(next), sliceAll = true)
+        assertFalse(vv.viewCache.unfinished.getValue(1).steps.last().firstScreen)
+        store.putLocal(EntityState("light.switch", "off", emptyMap()))
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 20L; clock }
+        vv.navigateToView("next")
+        val texts = collectTexts(vv.viewCache.getValue(1))
+        assertTrue(texts.any { it.contains("Later 0") })
+        assertFalse(texts.any { it.contains("Later 29") })
+    }
+
+    @Test fun aHiddenSectionMakesRoomForTheNextSectionBeforeOpening() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.switch", "on", emptyMap()))
+        val vv = makeVitro(store)
+        val condition = JSONObject().put("condition", "state").put("entity", "light.switch").put("state", "on")
+        fun section(cards: List<JSONObject>) = JSONObject().put("type", "grid").put("cards", JSONArray(cards))
+        val tall = section(List(32) { markdownCard("Tall $it") }).put("visibility", JSONArray().put(condition))
+        val after = section(List(30) { markdownCard("Later $it") })
+        val dash = dashboard(listOf(
+            masonryView("home", "Home", listOf(markdownCard("Home"))),
+            JSONObject().put("path", "next").put("type", "sections").put("max_columns", 1)
+                .put("sections", JSONArray().put(tall).put(after)),
+        ))
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 20L; clock }
+        val frames = collectFrames(vv)
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (frames.isNotEmpty() && vv.viewCache.unfinished[1]?.prepSteps?.isEmpty() != true) frames.removeFirst().run()
+        assertTrue(vv.viewCache.unfinished.getValue(1).steps.isNotEmpty())
+        store.putLocal(EntityState("light.switch", "off", emptyMap()))
+        vv.navigateToView("next")
+        val texts = collectTexts(vv.viewCache.getValue(1))
+        assertTrue(texts.any { it.contains("Later 0") })
+        assertFalse(texts.any { it.contains("Later 29") })
+    }
+
+    @Test fun aPreparedHomeVisitedBeforeTheLowMemoryDropRunsIsKept() {
+        val vv = makeVitro(EntityStore())
+        vv.keptViews.home = { 1 }
+        vv.setDashboard(dashboard(listOf(
+            masonryView("next", "Next", listOf(markdownCard("Next"))),
+            masonryView("home", "Home", listOf(markdownCard("Home"))),
+        )), null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        val home = vv.viewCache.getValue(1)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        vv.mainHandler.post {
+            vv.keptViews.lowMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            vv.navigateToView("home")
+            vv.navigateToView("next")
+        }
+        ShadowLooper.idleMainLooper()
+        assertSame(home, vv.viewCache[1])
+    }
 }

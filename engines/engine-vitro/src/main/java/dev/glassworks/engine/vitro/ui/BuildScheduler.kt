@@ -363,6 +363,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * [renderView] hands them to a [SlicedBuild]. Null outside a build.
      */
     var pendingSteps: MutableList<CardStep>? = null
+    var pendingScreen: FirstScreenPlan? = null
 
     /** Structural prep steps (e.g. off-screen section shells) queued to run across frames before [pendingSteps]. */
     var pendingPrep: ArrayDeque<() -> Unit>? = null

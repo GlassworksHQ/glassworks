@@ -162,10 +162,13 @@ internal class KeptViews(private val owner: VitroView) {
     private fun drafts(v: View?): List<Draft> =
         if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
 
+    private fun mayDrop(index: Int): Boolean =
+        index != current && (index != home() || low && index in owner.viewCache.preparedViews)
+
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
         if (stopped) return
-        val next = owner.viewCache.keys.filter { it != current && (it != home() || low && it in owner.viewCache.preparedViews) }
+        val next = owner.viewCache.keys.filter(::mayDrop)
             .map { it to dueIn(it) }
             .minWithOrNull(compareBy<Pair<Int, Long>> { it.second }.thenBy { it.first !in owner.viewCache.preparedViews })
         if (next == null || next.second > 0) low = false
@@ -177,7 +180,7 @@ internal class KeptViews(private val owner: VitroView) {
                 waiting = true
                 Looper.myQueue().addIdleHandler {
                     waiting = false
-                    if (!stopped && !busy() && next.first != current && next.first in owner.viewCache) drop(next.first)
+                    if (!stopped && !busy() && mayDrop(next.first) && dueIn(next.first) == 0L) drop(next.first)
                     look()
                     false
                 }

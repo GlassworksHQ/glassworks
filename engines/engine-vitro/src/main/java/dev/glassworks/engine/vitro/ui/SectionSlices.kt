@@ -314,6 +314,18 @@ internal fun VitroView.populateSections(
     var slices: List<SectionSlices>? = null
     if (scheduler.pendingSteps != null && scheduler.sliceSections) {
         step { slices = sectionSlices(view, ctx, columnsFor, rowGap) }
+        if (scheduler.sliceAll && view.sections.any { it.visibility.isNotEmpty() || it.cards.any(CardConfig::canChangeVisibility) }) {
+            scheduler.pendingScreen = {
+                val latest = sectionSlices(view, ctx, columnsFor, rowGap)
+                val first = IdentityHashMap<CardConfig, Boolean>()
+                view.sections.forEachIndexed { i, section ->
+                    val plan = latest[i]
+                    slices?.get(i)?.let { plan.earlyCamera.copyInto(it.earlyCamera) }
+                    section.cards.forEachIndexed { k, card -> first[card] = !plan.later[k] }
+                }
+                first
+            }
+        }
     }
     // Clarity follows CardRouter.viewRoots order even when chunks from adjacent sections interleave.
     var cardOffset = 0

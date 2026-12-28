@@ -480,7 +480,7 @@ internal fun VitroView.buildSection(
             text = title
             textSize = 15f
             setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 15f)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 15f)
             setPadding(px(4f), 0, px(4f), 0)
         }, HaGridLayout.LayoutParams(columns, full = true))
     }
@@ -687,17 +687,34 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val viewportDp = viewport.heightPx / dp
     val firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
     val tops = DoubleArray(count) { 4.0 }
+    fun takeTop(k: Int, card: CardConfig): Double {
+        val column = placement[k]
+        val top = tops[column]
+        if (shownNow(card, ctx)) tops[column] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
+        return top
+    }
+    // The slots keep their columns. A condition can change the space above a slot while preparation is paused.
+    val refreshed = if (scheduler.sliceAll && placed.any { it.value.canChangeVisibility() }) DoubleArray(placed.size) else null
+    if (refreshed != null) scheduler.pendingScreen = {
+        tops.fill(4.0)
+        val first = java.util.IdentityHashMap<CardConfig, Boolean>()
+        placed.forEachIndexed { k, (_, card) ->
+            refreshed[k] = takeTop(k, card)
+            first[card] = refreshed[k] < firstScreenDp || playsLiveVideo(card)
+        }
+        first
+    }
     placed.forEachIndexed { k, (configIndex, card) ->
         val column = columns[placement[k]]
-        val top = tops[placement[k]]
-        if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
+        val top = takeTop(k, card)
+        if (refreshed != null) refreshed[k] = top
         val onFirst = top < firstScreenDp || playsLiveVideo(card)
         if (deferred == null || (!scheduler.sliceAll && onFirst)) {
             column.addView(make(configIndex, card, earlyCameras = top < viewportDp), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx))
-            deferred += CardStep(card, { make(configIndex, card, earlyCameras = top < viewportDp) }, { v ->
+            deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx))

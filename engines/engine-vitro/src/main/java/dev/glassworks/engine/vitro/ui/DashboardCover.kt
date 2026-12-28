@@ -29,6 +29,7 @@ internal class DashboardCover(private val owner: VitroView) {
             if (field == value) return
             field = value
             owner.updateCamerasCovered()
+            owner.idlePreparer.onScreenStateChanged()
         }
 
     /** Whether either hides the page, each time one of them comes or goes. */

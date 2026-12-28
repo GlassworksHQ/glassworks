@@ -360,7 +360,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (cfg.views.size <= 1) return false
         if (owner.session == null || !owner.resourcesKnown) return false
         if (!owner.isAttachedToWindow || !owner.dashboardShown || !owner.activityShown) return false
-        if (owner.cover.covered || owner.cover.dark) return false
+        if (owner.cover.covered || owner.cover.dark || owner.cover.assistCovering) return false
         if (owner.webViewIndex != null || owner.sheetOpen || owner.nativePanel != null || owner.sidebar.open) return false
         if (activeTouch || owner.session?.stateDraws?.fingerOn == true) return false
         if (owner.scheduler.awaitingOtherViewsStates) return false
@@ -516,7 +516,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             if (CardRouter.followsAllEntities(v)) needsAll = true
             for (id in CardRouter.referencedEntities(v)) if (store[id] == null && !store.isMissing(id)) missing += id
         }
-        if (missing.isEmpty() && !needsAll) return
+        // A state can arrive between slices of the scan. Run the readiness check even with no IDs left to watch.
         val queued = AtomicBoolean(false)
         lateinit var cancel: () -> Unit
         val check = Runnable {

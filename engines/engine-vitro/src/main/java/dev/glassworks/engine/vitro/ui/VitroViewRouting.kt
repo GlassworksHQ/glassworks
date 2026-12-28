@@ -277,6 +277,7 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
     val split = if (foreground) buildSplit else null
     val passFrom = split?.now() ?: 0L
     android.os.Trace.beginSection("Vitro first pass")
+    val refresh: FirstScreenPlan?
     val built = try {
         if (foreground) buildViewForSize(viewCfg, cardCtx) else trackOffscreenFontAsks(index) { buildViewForSize(viewCfg, cardCtx) }
     } finally {
@@ -284,6 +285,8 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
         if (split != null) split.firstPassNs += split.now() - passFrom
         scheduler.pendingPinned = null
         scheduler.pendingSteps = null
+        refresh = scheduler.pendingScreen
+        scheduler.pendingScreen = null
         scheduler.pendingPrep = null
         scheduler.pendingGuessed = null
         scheduler.sliceAll = false
@@ -302,7 +305,7 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
     contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     attachPinnedCards(index, built, pinned, layers, foreground)
     val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
-        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep).also { viewCache.unfinished[index] = it }
+        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh).also { viewCache.unfinished[index] = it }
     } else null
     if (foreground) {
         trimViewCache(keep = index)
@@ -394,7 +397,7 @@ internal fun VitroView.showView(
         return
     }
     val clockAtPromote = built?.clockAtStart ?: scheduler.sliceClock()
-    if (wasPrepared && (unfinished.prepSteps.isNotEmpty() || unfinished.steps.any { it.firstScreen })) {
+    if (wasPrepared && (unfinished.prepSteps.isNotEmpty() || unfinished.steps.isNotEmpty())) {
         promoteFirstScreen(index, viewRoot, unfinished)
         if (viewCache[index] !== viewRoot) return
     }
@@ -470,10 +473,11 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
     val from = split?.now() ?: 0L
     android.os.Trace.beginSection("Vitro.promoteFirstScreen")
     try {
+        val first = unfinished.refreshScreen?.invoke()
         val iter = unfinished.steps.iterator()
         while (iter.hasNext() && viewCache[index] === viewRoot) {
             val step = iter.next()
-            if (!step.firstScreen) continue
+            if (!(first?.get(step.card) ?: step.firstScreen)) continue
             iter.remove()
             made += step to step.make()
         }

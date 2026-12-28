@@ -54,10 +54,19 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         observe(entityId) { s -> current = s; body.update() }
     }
 
-    override fun onDetachedFromWindow() {
+    private fun stopIcon() {
         iconLoad?.invoke()
         iconLoad = null
         body.onDetached()
+    }
+
+    override fun onCardFailed() {
+        stopIcon()
+        super.onCardFailed()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopIcon()
         super.onDetachedFromWindow()
     }
 

@@ -25,6 +25,7 @@ internal class UnfinishedBuild(
     var longestMs: Long = 0L,
     var placedSinceLayout: Int = 0,
     var needsFinalLayout: Boolean = false,
+    val refreshScreen: FirstScreenPlan? = null,
 )
 
 /**

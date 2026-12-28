@@ -115,11 +115,6 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private fun stopAsking() {
         asking?.forEach { runCatching { it() } }
         asking = null
-        if (kind == Kind.UPDATES && updatesSub != null) {
-            updatesSub = null
-            count = null
-            render()
-        }
     }
 
     /**
@@ -162,11 +157,21 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
             Kind.UPDATES -> {
                 val mine = Any()
                 updatesSub = mine
-                listOf(
-                    ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE).put("report_errors", true),
-                        { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (updatesSub === mine) { count = n; render() } } },
-                        { ctx.main.post { if (updatesSub === mine) { count = null; render() } } }),
+                val stop = ctx.subscribeWs(JSONObject().put("type", "render_template").put("template", UPDATE_COUNT_TEMPLATE).put("report_errors", true),
+                    { ev -> val n = countOf(ev.opt("result")); ctx.main.post { if (updatesSub === mine) { count = n; render() } } },
+                    { ctx.main.post { if (updatesSub === mine) { count = null; render() } } },
                 )
+                return {
+                    try {
+                        if (updatesSub === mine) {
+                            updatesSub = null
+                            count = null
+                            render()
+                        }
+                    } finally {
+                        stop()
+                    }
+                }
             }
         }
         return { stops.forEach { runCatching { it() } } }
