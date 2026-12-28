@@ -83,6 +83,15 @@ interface PanelActions {
     /** An update is there and this panel can install it itself: [installUpdate] does, as Home Assistant's update card. */
     val canInstallUpdate: Boolean get() = false
     fun installUpdate(): String? = null
+
+    /** A frame update is there and this panel can install it itself: [installFrameUpdate] does, as Home Assistant's Frame update card. */
+    val canInstallFrameUpdate: Boolean get() = false
+    fun installFrameUpdate(): String? = manageText("manage.overview.noUpdates")
+
+    /** Whether `/setup` pairing over the network can be opened and closed from here. */
+    val canControlSetup: Boolean get() = false
+    fun openSetup(): String? = manageText("manage.error.notFound")
+    fun closeSetup(): String? = manageText("manage.error.notFound")
 }
 
 /** What the Manage server asks the app. */
@@ -115,4 +124,66 @@ interface ManageHost {
 
     /** What the update service knows; null when it isn't running. */
     fun update(): PanelUpdate? = null
+
+    /** What the update service knows about a self-installing frame update; null when none applies. */
+    fun frameUpdate(): PanelUpdate? = null
+
+    /**
+     * Structured status and redacted diagnostics for installed/running shards, keyed by shard id.
+     * Empty where the frame or test does not host shards.
+     */
+    fun shardDiagnostics(): List<ShardDiagnostic> = emptyList()
+
+    /**
+     * Structured dashboard engine & live Vitro drawing diagnostics, or null when not provided.
+     * Exposed in `GET /manage/api/diagnostics` so clients can inspect native views, browser islands,
+     * and frontend fallbacks without parsing localized text or logs.
+     */
+    fun engineDiagnostics(): EngineDiagnostic? = null
+}
+
+/**
+ * Redacted snapshot of the dashboard engine (and Vitro's live drawing breakdown when active),
+ * for the Manage API. Never carries credentials, media, or private entity state.
+ */
+data class EngineDiagnostic(
+    /** Engine display name (e.g. `"Vitro"`, `"GeckoView 159"`). */
+    val name: String,
+    /** Whether Vitro is enabled in panel settings. */
+    val vitroEnabled: Boolean = false,
+    /** Whether Vitro is actively drawing the dashboard right now (`drawing != null`). */
+    val vitroActive: Boolean = false,
+    /** Whether VitroSentinel automatically disabled Vitro after a crash or loop. */
+    val sentinelDisabled: Boolean = false,
+    /** Live Vitro drawing snapshot when [vitroActive] is true, else null. */
+    val drawing: dev.glassworks.engine.Drawing? = null,
+)
+
+/**
+ * Redacted status and optional structured diagnostics contributed by a shard, for the Manage API.
+ * Never carries credentials, media, or private user content.
+ */
+data class ShardDiagnostic(
+    val id: String,
+    val name: String,
+    val version: String,
+    val installed: Boolean = true,
+    val enabled: Boolean,
+    val running: Boolean,
+    val uses: List<String> = emptyList(),
+    /** One-line status state (`"ok"`, `"working"`, `"problem"`), or null when unset. */
+    val statusState: String? = null,
+    /** One-line redacted status text, or null when unset. */
+    val statusText: String? = null,
+    /** Structured diagnostics snapshot from `ShardContext.diagnostics`, or null when none published. */
+    val snapshot: Snapshot? = null,
+) {
+    data class Snapshot(
+        val schemaVersion: Int,
+        val state: String,
+        val summary: String,
+        val fields: Map<String, String> = emptyMap(),
+        val updatedAtMs: Long = 0L,
+        val truncated: Boolean = false,
+    )
 }

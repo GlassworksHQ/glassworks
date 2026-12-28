@@ -318,4 +318,77 @@ class IslandConnectionBridgeTest {
         assertEquals("second-token", sent.ofType("auth").last().getString("token"))
         assertEquals("the reply names its request", 7, sent.ofType("auth").last().getInt("rid"))
     }
+
+    @Test fun bridgeResolvesClientForItsOwnSignInAndNeverReachesReplacementClient() {
+        // Simulates VitroPage.sessionFor + clientFor(sessionSignIn): client and sign-in number are read together once
+        // at the point of send, so switching sign-in between dispatch and client selection never sends on B's client.
+        var activeClient = Pair("client-A", 1L)
+        fun clientFor(signIn: Long): String? = activeClient.takeIf { it.second == signIn }?.first
+        val services = ArrayList<String>()
+        val wsCalls = ArrayList<String>()
+        val moreInfos = ArrayList<String>()
+        val navs = ArrayList<String>()
+        val sessionSignIn = 1L
+        val session = dev.glassworks.engine.vitro.ui.VitroSession(
+            haBase = "http://192.0.2.10:8123",
+            store = EntityStore(),
+            accessToken = { token },
+            callService = { d, s, _, _ -> clientFor(sessionSignIn)?.let { services += "$it:$d.$s" } },
+            callWs = { msg, done ->
+                val c = clientFor(sessionSignIn)
+                if (c != null) { wsCalls += "$c:${msg.optString("type")}"; done(true, JSONObject(), null) }
+                else done(false, null, null)
+            },
+            navigate = { if (clientFor(sessionSignIn) != null) navs += it },
+            openMoreInfo = { if (clientFor(sessionSignIn) != null) moreInfos += it },
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+            islandServer = islands,
+            openIslandPage = { RecordingPage(activity) },
+            subscribeWsStarted = { msg, onStarted, onEvent, onError ->
+                if (clientFor(sessionSignIn) == null) { onError(null); ({}) }
+                else {
+                    val sub = Sub(msg, onStarted, onEvent, onError)
+                    subs += sub
+                    onStarted()
+                    ({ sub.cancelled = true })
+                }
+            },
+            signIn = sessionSignIn,
+        )
+        val ctx = VitroCardContext(session, dev.glassworks.engine.vitro.ui.CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), true), dev.glassworks.engine.vitro.ui.ViewBuildTag(emptyList())))
+        val view = WebIslandCardView(ctx, card())
+        activity.setContentView(view)
+        idle()
+        val sent = ArrayList<JSONObject>()
+        val send: (JSONObject) -> Unit = { synchronized(sent) { sent += it } }
+        slot().onConnected(send)
+
+        // While sign-in 1 is active, bridge messages execute on client-A.
+        view.handleIslandMessage(JSONObject().put("type", "callService").put("domain", "light").put("service", "turn_on"), send)
+        assertEquals(listOf("client-A:light.turn_on"), services)
+
+        // Queue main-thread actions while sign-in 1 is active, then switch activeClient to B before main runs.
+        view.handleIslandMessage(JSONObject().put("type", "moreInfo").put("entity_id", "light.queued"), send)
+        view.handleIslandMessage(JSONObject().put("type", "action").put("action", JSONObject().put("action", "more-info")).put("entity", "light.queued_act"), send)
+        view.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "/queued"), send)
+        activeClient = Pair("client-B", 2L)
+        idle()
+        assertTrue("queued moreInfo must be dropped after sign-in change", moreInfos.isEmpty())
+        assertTrue("queued navigate must be dropped after sign-in change", navs.isEmpty())
+
+        // Messages dispatched on A's bridge after activeClient switched to B resolve clientFor(1L) == null: never reach B.
+        view.handleIslandMessage(JSONObject().put("type", "callService").put("domain", "lock").put("service", "unlock"), send)
+        view.handleIslandMessage(JSONObject().put("type", "callWs").put("id", 1).put("msg", JSONObject().put("type", "get_states")), send)
+        view.handleIslandMessage(subscribe(1, "scheduler/subscribe"), send)
+        view.handleIslandMessage(JSONObject().put("type", "moreInfo").put("entity_id", "light.after"), send)
+        view.handleIslandMessage(JSONObject().put("type", "action").put("action", JSONObject().put("action", "call-service").put("service", "lock.unlock")), send)
+        view.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "/after"), send)
+        idle()
+        assertEquals("no service call reaches B's client", listOf("client-A:light.turn_on"), services)
+        assertTrue("no WS call reaches B's client", wsCalls.isEmpty())
+        assertTrue("no subscription reaches B's client", subs.isEmpty())
+        assertTrue("no moreInfo after sign-in change", moreInfos.isEmpty())
+        assertTrue("no navigate after sign-in change", navs.isEmpty())
+    }
 }

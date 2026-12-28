@@ -1553,8 +1553,8 @@ object ThemeResolver {
         return CardModClasses.select(vars["card-mod-card"], css, mod, raw)
     }
 
-    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): CardModStyle =
-        cardStyle(raw, vars, css)?.let { if (raw.text("type") in NO_HA_CARD) withoutHaCard(it) else it }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod")), hasHaCard: Boolean = raw.text("type") !in NO_HA_CARD): CardModStyle =
+        cardStyle(raw, vars, css)?.let { if (hasHaCard) it else withoutHaCard(it) }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
     private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")

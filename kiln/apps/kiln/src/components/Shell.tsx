@@ -24,6 +24,7 @@ import { browserLine, whereLine } from '../report/problem';
 export interface FlowActionSpec { label: string; icon?: 'restart' | 'restore'; run(): void }
 import { rich } from '../i18n/rich';
 import type { RailStep } from '../wizard/state';
+import d from './DialogSheet.module.css';
 import u from './UplightShell.module.css';
 
 export type Chip = { kind: 'ok' | 'work' | 'bad'; text: string };
@@ -234,7 +235,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
                   return (
                     <li
                       key={s.name}
-                      className={s.mark === 'done' ? u.done : undefined}
+                      className={`${s.mark}${s.mark === 'done' && s.go ? ' can-go' : ''}`}
                       aria-current={isCurrent || doneCurrent ? 'step' : undefined}
                     >
                       {s.mark === 'done' && s.go ? (
@@ -273,7 +274,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
                 </Dialog.Trigger>
                 <Dialog.Portal>
                   <Dialog.Overlay className="overlay" />
-                  <Dialog.Content className="sheet steps-sheet" onCloseAutoFocus={(e) => { if (handOff.current) e.preventDefault(); handOff.current = false; }}>
+                  <Dialog.Content className={`sheet steps-sheet ${d.sheet}`} onCloseAutoFocus={(e) => { if (handOff.current) e.preventDefault(); handOff.current = false; }}>
                     <Dialog.Title asChild><h3>{t('shell.steps')}</h3></Dialog.Title>
                     <Dialog.Description className="visually-hidden">{t('shell.steps.description')}</Dialog.Description>
                     <Rail steps={steps} onGo={() => { handOff.current = true; setSheet(false); }} />
@@ -287,9 +288,9 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
 
           <div className={`${u.layout}${howto ? ' howto' : ''}`}>
             <main className={u.col} ref={main}>
-              <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true }}>{children}</NavContext.Provider>
+              <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true, outcomeLabels: { complete: t('shell.complete'), stopped: t('shell.stopped') } }}>{children}</NavContext.Provider>
               <div className={u.utilityFoot}>
-                {locked && lock && <span className={u.lockLine}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</span>}
+                {locked && lock && <p className={`rail-note ${u.lockLine}`}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</p>}
                 {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
                 {report}
                 <AdbKeyControl />

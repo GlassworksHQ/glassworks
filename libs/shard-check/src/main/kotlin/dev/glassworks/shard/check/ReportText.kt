@@ -58,7 +58,7 @@ public object ReportText {
         return obj(
             "passed" to report.passed, "id" to m.id, "name" to m.name, "version" to m.version, "publisher" to m.publisher,
             "key" to report.shard.publisher.toString(), "fingerprint" to report.shard.publisher.fingerprint,
-            "apiVersion" to m.apiVersion, "minApp" to m.minApp, "minSdk" to m.minSdk, "abis" to m.abis, "uses" to m.uses,
+            "apiVersion" to m.apiVersion, "minSdk" to m.minSdk, "abis" to m.abis, "uses" to m.uses,
             "languages" to report.shard.languages,
             "findings" to report.findings.map { Raw(obj("level" to it.level.name.lowercase(), "rule" to it.rule, "message" to it.message, "fix" to it.fix)) },
             "panels" to report.compatibility.map { Raw(obj("id" to it.frame, "name" to it.name, "verdict" to it.verdict.name.lowercase(), "reason" to it.reason)) },

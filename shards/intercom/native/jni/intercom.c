@@ -44,6 +44,8 @@ enum {
 	EV_VIDEO = 11,
 	EV_VIDEO_SIZE = 12,
 	EV_CAMERA_REFUSED = 13, /* the other side didn't take the camera nativeCall started */
+	EV_VIDEO_STATS = 14,    /* redacted incoming RTP video packet counters: rx, dropped */
+	EV_VIDEO_FRAME = 15,    /* first incoming video frame rendered to the display surface */
 };
 
 static JavaVM *vm;
@@ -121,6 +123,23 @@ void intercom_video_size(const char *id, unsigned width, unsigned height)
 	re_snprintf(w, sizeof(w), "%u", width);
 	re_snprintf(h, sizeof(h), "%u", height);
 	emit_extra(EV_VIDEO_SIZE, call, w, h);
+}
+
+void intercom_video_stats(const char *id, uint64_t packets_rx, uint64_t packets_dropped)
+{
+	struct call *call = id ? uag_call_find(id) : NULL;
+	if (!call) return;
+	char rx[24], drop[24];
+	re_snprintf(rx, sizeof(rx), "%llu", (unsigned long long)packets_rx);
+	re_snprintf(drop, sizeof(drop), "%llu", (unsigned long long)packets_dropped);
+	emit_extra(EV_VIDEO_STATS, call, rx, drop);
+}
+
+void intercom_video_frame(const char *id)
+{
+	struct call *call = id ? uag_call_find(id) : NULL;
+	if (!call) return;
+	emit(EV_VIDEO_FRAME, call, NULL);
 }
 
 void intercom_camera_refused(struct call *call)
@@ -245,6 +264,7 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		if (text && text[0] == '0' && text[1] == ',' && strstr(text, "audio")) emit(EV_SECURE, call, text);
 		break;
 	case BEVENT_CALL_CLOSED:
+		if (call) intercom_video_flush(call_video(call));
 		emit(EV_CLOSED, call, text);
 		break;
 	case BEVENT_AUDIO_ERROR:       emit(EV_AUDIO_ERROR, call, text); break;

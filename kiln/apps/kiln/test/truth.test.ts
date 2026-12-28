@@ -26,7 +26,7 @@ import { kilnText } from '../src/i18n/kiln';
 import { ENGLISH, madeFrom, upperFirst } from '../src/i18n/made';
 import { explain, type Written } from '../src/wizard/explain';
 import { firingSteps, initial, milestones, reduce, type Action, type Changed, type Flow, type WizardState } from '../src/wizard/state';
-import { backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, undoTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
+import { appStageTruth, backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, imageStageTruth, onDeviceStageTruth, undoTruth, usbStageTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
 import { frame as s1PlusFrame } from './s1-frame';
 
 const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
@@ -61,8 +61,8 @@ describe('truth.ts: backup status and safety line across every frame kind', () =
     const loaderNote = firingSafetyNote(atLoader, frame, t);
     expect(loaderNote.text).not.toContain('Your backup is saved');
     if (writesLoader) {
-      expect(loaderNote.text).not.toContain('before it writes anything');
-      if (!checkpoint) expect(loaderNote.text).not.toContain('loader backup');
+      expect(loaderNote.text).not.toContain('before writing anything');
+      if (!checkpoint) expect(loaderNote.text).not.toContain('loader');
     }
 
     // At 7% backup phase (temporary loader already written on RockUSB frames, first backup partition reading)
@@ -76,13 +76,13 @@ describe('truth.ts: backup status and safety line across every frame kind', () =
     const sevenNote = firingSafetyNote(atSeven, frame, t);
     expect(sevenNote.text).not.toContain('Your backup is saved');
     if (writesLoader) {
-      expect(sevenNote.text).not.toContain('before it writes anything');
-      if (checkpoint) expect(sevenNote.text).toContain('verified the loader backup');
-      else expect(sevenNote.text).toContain('started the temporary installer');
+      expect(sevenNote.text).not.toContain('before writing anything');
+      if (checkpoint) expect(sevenNote.text).toContain('saved and checked a copy of your startup software');
+      else expect(sevenNote.text).toContain('temporary installer is running');
     }
-    // milestones() at 7% must say Backing up (not past-tense Backed up)
+    // milestones() at 7% must say Saving (not past-tense Saved)
     const ms = milestones(atSeven, frame.short, writesLoader);
-    expect(ms.at(-1)).toEqual({ text: 'Backing up and verifying the copy', done: false });
+    expect(ms.at(-1)).toEqual({ text: 'Saving and checking your backup', done: false });
 
     // Checkpoint metadata alone is never 'saved'
     const withCp = reduce(atLoader, {
@@ -102,7 +102,7 @@ describe('truth.ts: backup status and safety line across every frame kind', () =
     expect(fullTruth.hasFullBackup).toBe(true);
     expect(fullTruth.isProvedOriginal).toBe(provesOriginal);
     expect(firingSafetyNote(withFull, frame, t).text).toContain('Your backup is saved');
-    expect(milestones(withFull, frame.short, writesLoader).at(-1)).toEqual({ text: 'Backed up and verified the copy', done: true });
+    expect(milestones(withFull, frame.short, writesLoader).at(-1)).toEqual({ text: 'Saved and checked your backup', done: true });
   });
 
   it('Mirror 1.1 backupHint never claims original software, while boot-restoring frames keep original wording', () => {
@@ -140,10 +140,10 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(noUndo.primaryAction).toBe('retry');
     expect(noUndo.secondaryUndo).toBe(false);
     expect(noUndo.fix).toContain('Try again');
-    expect(noUndo.fix).toContain('No full backup was saved from this attempt');
-    expect(noUndo.announceBody).toContain('Part of the new software may have been written.');
+    expect(noUndo.fix).toContain('No full backup was saved yet');
+    expect(noUndo.announceBody).toContain('Part of the new software may have been written to your panel.');
     expect(noUndo.announceBody).toContain('Try again');
-    expect(noUndo.tips.some(([b]) => b.includes('No backup from this attempt yet'))).toBe(true);
+    expect(noUndo.tips.some(([b]) => b.includes('No full backup from this try yet'))).toBe(true);
     expect(noUndo.tips.some(([, body]) => body.includes('restore your saved backup'))).toBe(false);
 
     // If user has an earlier backup (canUndo = true), Undo appears only as secondary ghost button
@@ -159,9 +159,9 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     );
     const adv = failureAdvice(s, 'win', mirror11Frame, t, tx);
     expect(adv.driver).toBeUndefined();
-    expect(adv.fix).toContain('serial terminal');
+    expect(adv.fix).toContain('serial monitor');
     expect(adv.fix).not.toMatch(/WinUSB|Zadig/i);
-    expect(adv.announceBody).toContain('serial terminal');
+    expect(adv.announceBody).toContain('serial monitor');
     expect(adv.announceBody).not.toMatch(/WinUSB|Zadig/i);
     expect(adv.tips.some(([title]) => title.includes('Serial port busy'))).toBe(true);
     expect(adv.tips.some(([, body]) => body.includes('do not install WinUSB'))).toBe(true);
@@ -192,7 +192,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
       const adv = failureAdvice(s, 'mac', xlFrame, t, tx, true);
       expect(adv.primaryAction).toBe('retry');
       expect(adv.secondaryUndo).toBe(true);
-      expect(adv.fix).toContain('No full backup was saved from this attempt. Use Undo only if you have a backup from an earlier install.');
+      expect(adv.fix).toContain('No full backup was saved yet. Use Undo only if you have a backup from an earlier install.');
       expect(adv.announceBody).toContain('earlier try did');
       expect(adv.announceBody).not.toContain('saved backup');
       expect(adv.tips.some(([, body]) => body.includes('saved backup'))).toBe(false);
@@ -212,7 +212,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     );
     const adv = failureAdvice(s, 'win', xlFrame, t, tx);
     expect(adv.driver).toBe(xlFrame.drivers.winHelp);
-    expect(adv.fix).toContain('one-time USB driver setup below');
+    expect(adv.fix).toContain('one-time USB setup below');
   });
 
   it('Mirror 1.1 serial port refused on Undo (step 2) uses serial advice with no WinUSB anywhere', () => {
@@ -222,7 +222,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     );
     const adv = failureAdvice(s, 'win', mirror11Frame, t, tx);
     expect(adv.driver).toBeUndefined();
-    expect(adv.fix).toContain('serial terminal');
+    expect(adv.fix).toContain('serial monitor');
     expect(adv.fix).not.toMatch(/WinUSB|Zadig/i);
     expect(adv.announceBody).not.toMatch(/WinUSB|Zadig/i);
     expect(adv.tips.some(([title]) => title.includes('Serial port busy'))).toBe(true);
@@ -251,7 +251,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(advLocked.primaryAction).toBe('by-hand');
     expect(advLocked.secondaryRetry).toBe(false);
     expect(advLocked.secondaryUndo).toBe(false);
-    expect(advLocked.fix).toContain('restore the panel by hand');
+    expect(advLocked.fix).toContain('restore your panel by hand');
 
     const installCheckpoint = run(
       initial('install'),
@@ -274,10 +274,10 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
           { type: 'fail', failure: explain(new BackupRefused(reason), 3, 'none', false, undefined, 2) },
         );
         const adv = failureAdvice(s, 'win', xlFrame, t, tx, true);
-        expect(adv.title).toBe('Kiln couldn’t save a copy of the panel’s loader');
+        expect(adv.title).toBe('Kiln couldn’t save a copy of your panel’s startup software');
         expect(adv.primaryAction).toBe('retry');
         expect(adv.secondaryByHand).toBe(false);
-        expect(adv.fix).toBe('Put the panel back into recovery mode and try again.');
+        expect(adv.fix).toBe('Put your panel back in recovery mode and try again.');
       }
     }
     // The engine says it in words only: every refusal it raises before the loader's write ends the same way, no other one does.
@@ -319,7 +319,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     const earlier = failureAdvice({ ...base, backup: patched, failure }, 'win', xlFrame, t, tx, true);
     expect(earlier.primaryAction).toBe('retry');
     expect(earlier.secondaryUndo).toBe(true);
-    expect(earlier.fix).toContain('No full backup was saved from this attempt');
+    expect(earlier.fix).toContain('No full backup was saved yet');
     // reinstalled now: the copy exists, but it isn't one Undo takes
     const now = failureAdvice({ ...base, backup: patched, backupSavedThisRun: true, failure }, 'win', s1PlusFrame, t, tx, true);
     expect(now.primaryAction).toBe('retry');
@@ -339,7 +339,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     const advRef = failureAdvice(wipeRef, 'win', s1PlusFrame, t, tx, true);
     expect(advRef.primaryAction).toBe('choose-undo');
     expect(advRef.secondaryRetry).toBe(false);
-    expect(advRef.fix).toContain('keeps your settings');
+    expect(advRef.fix).toContain('Keep your settings');
 
     const wipeFail = run(
       initial('undo'),
@@ -354,10 +354,10 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
   it('firingSteps uses neutral backup row text when proveOriginal is false (Mirror 1.1)', () => {
     const s = run(initial(), { type: 'start', flow: 'install', now: 0 });
     const m11 = firingSteps(s, mirror11Frame.short, false, canProveOriginal(mirror11Frame));
-    expect(m11[2]!.text).toBe('Back up the panel’s software and check the copy');
+    expect(m11[2]!.text).toBe('Save a backup of your panel’s software and check it');
     expect(m11[2]!.text).not.toMatch(/original/i);
     const s1 = firingSteps(s, s1PlusFrame.short, false, canProveOriginal(s1PlusFrame));
-    expect(s1[2]!.text).toBe('Back up your original software and check the copy');
+    expect(s1[2]!.text).toBe('Save a backup of your original software and check it');
   });
 });
 
@@ -537,7 +537,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                   // put back. Everything else keeps explain's own words.
                   const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed';
                   const wantHappened = !wroteInUndo ? failure.happened
-                    : written === 'verified' ? 'Kiln had already started writing to the panel.' : 'Kiln may have started writing to the panel.';
+                    : written === 'verified' ? 'Kiln had already started writing to your panel.' : 'Kiln may have started writing to your panel.';
                   if (enFirst.happened !== wantHappened) {
                     violations.push(`[happened] ${ctx}: ${enFirst.happened}`);
                   }
@@ -737,17 +737,17 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     );
     const m11Steps = firingSteps(u, mirror11Frame.short, false, canProveOriginal(mirror11Frame));
     const m11Log = milestones(u, mirror11Frame.short, false, canProveOriginal(mirror11Frame));
-    expect(m11Steps[2]?.text).toBe('Restore and verify your backup');
+    expect(m11Steps[2]?.text).toBe('Restore your backup and check every part');
     expect(m11Log.at(-1)?.text).toBe('Restoring your backup');
     expect(m11Steps.every((row) => !/original/i.test(row.text))).toBe(true);
     expect(m11Log.every((row) => !/original/i.test(row.text))).toBe(true);
 
     const s1Steps = firingSteps(u, s1PlusFrame.short, false, canProveOriginal(s1PlusFrame));
-    expect(s1Steps[2]?.text).toBe('Restore and verify your original software');
+    expect(s1Steps[2]?.text).toBe('Restore your original software and check every part');
 
     const undoDone = { title: kilnText('undo.restored.title') };
-    expect(doneTitle(undoDone, false, t, tx)).toBe('Your backup is restored.');
-    expect(doneTitle(undoDone, true, t, tx)).toBe('Original software is restored.');
+    expect(doneTitle(undoDone, false, t, tx)).toBe('Your backup is restored');
+    expect(doneTitle(undoDone, true, t, tx)).toBe('Your original software is back');
   });
 
   it('choiceTruth derives keepsSystem and stageAside from Mirror recipe flags and from recipe', () => {
@@ -766,5 +766,65 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASS_PANES_IMAGE).stageAside).toBe('none');
     expect(choiceTruth(GLASSWORKS_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
     expect(choiceTruth(GLASS_PANES_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+  });
+
+  it('imageStageTruth, appStageTruth, usbStageTruth, and onDeviceStageTruth enforce stage & backup-plate honesty', () => {
+    const baseImg = {
+      screen: 'confirm' as const,
+      round: 1 as const,
+      connecting: false,
+    };
+    // Confirm before restore point is saved -> never claims "Your original"
+    // keep: its dashboard until Kiln restarts it, then a dark screen
+    for (const key of [undefined, { state: 'reading', at: 0 }, { state: 'reading', at: 1 }, { state: 'unreachable', why: 'no-adb' }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'awake' });
+    }
+    for (const key of [{ state: 'reading', at: 2 }, { state: 'held', fingerprint: 'ae21' }, { state: 'none' }, { state: 'unreachable', why: 'old-app', restarted: true }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'dark', lamp: 'warm' });
+    }
+    expect(imageStageTruth(baseImg, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    // Restore point saving vs ready vs error
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'saving', digest: null, downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'missing', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'ready', digest: 'abc', downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'kept', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'error', digest: null, downloaded: false, error: 'e', filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: true });
+
+    // Point 1: adb first connect after write always shows a dark screen (never Welcome to Glassworks)
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASSWORKS_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+
+    // Point 4: community image screens (choose, download, confirm, adb, done) show dark screen, never Glassworks dashboard; working keeps stack empty
+    for (const screen of ['choose', 'download', 'confirm', 'adb', 'done'] as const) {
+      expect(imageStageTruth({ ...baseImg, screen }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark' });
+    }
+    expect(imageStageTruth({ ...baseImg, screen: 'working', work: { step: 'flash-system', x: 0.5 } }, GLASS_PANES_IMAGE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+
+    // Point 5: in-place undo refused or start with undo.error never shows "No copy yet"
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', refused: 'bad' } }, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', error: 'read failed' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'done' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
+
+    // Point 6: Mirror keeps panel drawing on image/download/keep/restarted fastboot/adb; by-hand fastboot uses RecoveryStage
+    expect(imageStageTruth({ ...baseImg, screen: 'image' }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'awake' });
+    expect(imageStageTruth({ ...baseImg, screen: 'keep' }, GLASSWORKS_IMAGE)).toMatchObject({ kind: 'panel', screen: 'awake' });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', restarted: true }, GLASSWORKS_IMAGE, undefined, true)).toMatchObject({ kind: 'panel', screen: 'dark' });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot' }, GLASSWORKS_IN_PLACE, undefined, true)).toEqual({ kind: 'recovery', off: false, wait: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', fastboot: { ok: false, checks: [], userdataBytes: 0, info: [] } }, GLASSWORKS_IN_PLACE, undefined, true)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'off' });
+
+    // Points 2 & 3: app-only & USB install lights ONLY top (Glassworks) plate; app-only & USB undo never shows silver plate / "Your original"
+    expect(appStageTruth({ screen: 'off', flow: 'install' })).toEqual({ kind: 'panel', screen: 'dark', lamp: 'off', aside: 'none' });
+    expect(appStageTruth({ screen: 'working', flow: 'install' })).toEqual({ kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' });
+    expect(appStageTruth({ screen: 'working', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(appStageTruth({ screen: 'done', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'working', flow: 'install', granted: { grants: [], silentUpdates: { state: 'allowed', line: '' } } })).toEqual({ kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'working', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'install' })).toEqual({ kind: 'panel', screen: 'awake', lamp: 'cool', aside: 'none' });
+
+    // Point 6: on-device keeps one consistent device drawing and varies only the lamp
+    expect(onDeviceStageTruth('device', false)).toEqual({ lamp: 'warm', coolTop: false });
+    expect(onDeviceStageTruth('too-old', false)).toEqual({ lamp: 'off', coolTop: false });
+    expect(onDeviceStageTruth('setup', false)).toEqual({ lamp: 'cool', coolTop: true });
+    expect(onDeviceStageTruth('get', true)).toEqual({ lamp: 'off', coolTop: false });
   });
 });

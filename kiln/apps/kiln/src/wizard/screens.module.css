@@ -646,10 +646,6 @@
   border-color: transparent;
 }
 
-.connectFoot :global(.btn.back svg) {
-  display: none;
-}
-
 .connectFoot :global(.usual) {
   color: var(--muted);
   font-size: 14px;
@@ -836,6 +832,7 @@
   padding-top: 18px;
 }
 
+.footRow :global(.btn.back),
 .undoFootRow :global(.btn.back) {
   border: 0;
   background: none;
@@ -849,6 +846,7 @@
   text-underline-offset: 4px;
 }
 
+.footRow :global(.btn.back:hover),
 .undoFootRow :global(.btn.back:hover) {
   color: var(--fg);
 }

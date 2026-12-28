@@ -44,7 +44,7 @@ describe('ReceiveScreen', () => {
     expect(screen.getByRole('heading').textContent).toBe('Waiting for the panel to restart');
     expect(screen.getByText(/first start can take a few minutes/)).toBeTruthy();
     expect(screen.getByText('Keep the back cover off.')).toBeTruthy();
-    fireEvent.click(button('Connect over Bluetooth'));
+    fireEvent.click(button('Connect Bluetooth'));
     expect(p.onConnectBluetooth).toHaveBeenCalledOnce();
     fireEvent.click(button('Stop')); // it stops what's running, never the install
     expect(p.onCancel).toHaveBeenCalledOnce();
@@ -53,13 +53,13 @@ describe('ReceiveScreen', () => {
   it('the hotspot join screen without Bluetooth: Continue stays the main action, and the helper\'s page is one click away', () => {
     const onByHand = vi.fn();
     receive({ stage: 'ready', network: 'Example-Setup', bluetoothAvailable: false, onByHand });
-    expect(screen.queryByRole('button', { name: 'Use Bluetooth instead' })).toBeNull();
-    fireEvent.click(button('Download it by hand instead'));
+    expect(screen.queryByRole('button', { name: 'Use Bluetooth' })).toBeNull();
+    fireEvent.click(button('Download by hand'));
     expect(onByHand).toHaveBeenCalledOnce();
     expect(button('Continue')).toBeTruthy();
     cleanup();
     receive({ stage: 'ready', network: 'Example-Setup', bluetoothAvailable: true, onByHand });
-    expect(screen.queryByRole('button', { name: 'Download it by hand instead' })).toBeNull(); // Bluetooth is the other way there
+    expect(screen.queryByRole('button', { name: 'Download by hand' })).toBeNull(); // Bluetooth is the other way there
   });
 
   it('a frame\'s title and boot hint replace the defaults', () => {
@@ -70,7 +70,7 @@ describe('ReceiveScreen', () => {
 
   it('ready: Bluetooth is the main action', () => {
     const p = receive({ stage: 'ready' });
-    const b = button('Connect over Bluetooth');
+    const b = button('Connect Bluetooth');
     expect(b.className).toContain('ember');
     fireEvent.click(b);
     expect(p.onConnectBluetooth).toHaveBeenCalledOnce();
@@ -79,7 +79,7 @@ describe('ReceiveScreen', () => {
 
   it('ready without Bluetooth: the button is off, says why, and the file is one step away', () => {
     const p = receive({ stage: 'ready', bluetoothAvailable: false });
-    expect(button('Connect over Bluetooth').disabled).toBe(true);
+    expect(button('Connect Bluetooth').disabled).toBe(true);
     expect(screen.getByText(/can’t use Bluetooth/)).toBeTruthy();
     expect((screen.getByRole('link', { name: /download page/ }) as HTMLAnchorElement).href).toBe(URL_);
     pick(p);
@@ -137,7 +137,7 @@ describe('ReceiveScreen', () => {
   it('transferring: the manual download opens the file picker', () => {
     const p = receive({ stage: 'transferring', channel: 'lan', progress: { receivedBytes: 1, totalBytes: 2, bytesPerSecond: 1, etaSeconds: 2 } });
     expect(screen.getByText('Local network')).toBeTruthy();
-    fireEvent.click(button('Use manual download instead'));
+    fireEvent.click(button('Download by hand'));
     pick(p);
   });
 
@@ -148,7 +148,7 @@ describe('ReceiveScreen', () => {
 
   it('lna-denied: Bluetooth first, then allow the network, open the page or pick the file', () => {
     const p = receive({ stage: 'lna-denied' });
-    const b = button('Continue over Bluetooth');
+    const b = button('Use Bluetooth');
     expect(b.className).toContain('ember');
     fireEvent.click(b);
     expect(p.onConnectBluetooth).toHaveBeenCalledOnce();
@@ -162,7 +162,7 @@ describe('ReceiveScreen', () => {
 
   it('file-fallback: open the page, then select the file', () => {
     const p = receive({ stage: 'file-fallback' });
-    expect(screen.getByText('Select the downloaded file')).toBeTruthy();
+    expect(screen.getByText('Choose the downloaded file')).toBeTruthy();
     const page = screen.getByRole('link', { name: /download page/ }) as HTMLAnchorElement;
     expect(page.href).toBe(URL_);
     expect(page.rel).toBe('noopener noreferrer');

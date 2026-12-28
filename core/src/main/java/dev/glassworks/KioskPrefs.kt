@@ -506,6 +506,9 @@ class KioskPrefs(
 
     val hasAuth: Boolean get() = homes?.let { auth != null } ?: authSp.contains("refresh_token")
 
+    /** True while a stored sign-in exists but Android Keystore cannot currently decrypt it. */
+    val authUnavailable: Boolean get() = homes?.let { !it.signInsReadable } ?: (refreshTokenSecret() is SecretPrefs.Secret.Unavailable)
+
     /** Where the stored sign-in is for, on a panel also while the key store can't open its token; null without one. */
     val signedInAt: String? get() = homes.let { h -> if (h != null) auth?.haBase else if (hasAuth) authSp.getString("ha_base", null) else null }
 

@@ -48,7 +48,7 @@ export const kilnSim = {
   props: { [UPDATE_SERVICE_PROP]: '1' },
   installLog: ['SoC 0x1855 (A133), secure boot off', 'U-Boot started from RAM; waiting for its fastboot', 'partition layout OK (S1 Plus)', 'boot read twice, hashes match',
     'backup s1-backup-20261112-101500 stored in this browser', 'patched boot 4c1e…a0b7 (from 3a7f…91c2)', 'vbmeta flags: 3'],
-  backupInfo: '9 partitions · 52 MiB',
+  backupInfo: '9 files · 52 MiB',
   /**
    * The Panes step's cards as Glassworks on the S1 sends them (each pane's PaneChoice, in its order), for ?demo=panes
    * (issue 621). setup-channel's recorded transcript is the app's own: a Kiln test keeps these the same.

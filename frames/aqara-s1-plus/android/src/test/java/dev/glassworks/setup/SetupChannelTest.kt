@@ -107,7 +107,7 @@ class SetupChannelTest {
         for (op in all) {
             val (r, after) = c.handle(JSONObject().put("id", 1).put("op", op).put("url", "http://192.0.2.66:8123").put("mode", "zigbee").toString())
             assertFalse(op, JSONObject(r).getBoolean("ok"))
-            assertTrue(r, "settings PIN" in JSONObject(r).getString("error"))
+            assertTrue(r, "locked with a PIN" in JSONObject(r).getString("error"))
             assertNull(op, after)
         }
         assertEquals(emptyList<String>(), f.calls)
@@ -330,7 +330,7 @@ class SetupChannelTest {
             assertEquals(3, it.getInt("id")); assertFalse(it.getBoolean("ok")); assertTrue(it.getString("error").contains("web address"))
             assertFalse(it.has("state"))
         }
-        fake.haError = "The panel didn't save the address; try again."
+        fake.haError = "Couldn't save that address. Try again."
         assertEquals(fake.haError, reply(c, """{"id":4,"op":"set_ha","url":"http://ha:8123"}""").getString("error"))
         fake.radioError = "Zigbee coordinator (TCP) needs the root helper (init service s1kiosk_radio is not installed)."
         reply(c, """{"id":5,"op":"set_radio","mode":"zigbee_tcp"}""").let {

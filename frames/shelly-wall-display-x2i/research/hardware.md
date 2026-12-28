@@ -5,7 +5,7 @@ evidence: verified
 
 # Shelly Wall Display X2i: Day-1 bring-up research and bench log
 
-**Status (2026-12-25): working (alpha bring-up in progress).** Full Day-1 read-only ADB & RockUSB Loader recon,
+**Status (2026-12-27): stable.** Full Day-1 read-only ADB & RockUSB Loader recon,
 byte-exact stock backup (`uboot` ×2, `vbmeta`, `boot` ×2, `recovery`, `misc`, `dtbo`, `baseparameter`), and
 bit-for-bit stock U-Boot restore completed on a real Shelly Wall Display X2i (`SAWD-5A1XX10EU0`, codename
 **Jenna**, `vJenna.7e9d5e6`, stock Stargate `2.7.4-b7b6bc07`).
@@ -250,3 +250,18 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
     stock Copy A (`1906d1f1...`, 4 MiB read-back verified) restored cleanly, and stock Shelly Stargate booted
     directly to `cloud.shelly.stargate/.activities.MainActivity` as Device Owner with `shellyCloudDeviceKey`
     intact (no `ShellyProvisioning` prompt) and zero Glassworks packages remaining.
+
+### 7. Boot orientation persistence via Rockchip Vendor Storage ID `18` (2026-12-27, verified)
+
+- Disassembling stock X2i `uboot.img` (`0x25ae38` → `0x20311c`) revealed that U-Boot does not read `gs_msa311`
+  directly at boot; instead it reads **Rockchip Vendor Storage ID `18` (`0x12`)** (`vendor_storage_read(18, buf, 64)`),
+  matches ASCII `"0"`, `"90"`, `"180"`, or `"270"` (defaulting to `"90"` if unreadable/unset), selects the
+  corresponding `RSCE` splash (`logo.bmp`, `logo90.bmp`, `logo180.bmp`, `logo270.bmp`), and appends
+  `shellyRotation=<0|90|180|270>` to `bootargs`.
+- Android's OS persists `gs_msa311` accelerometer rotations to Vendor Storage ID `18` at runtime, and Android `init`
+  maps `shellyRotation` into `ro.surface_flinger.primary_display_orientation` and `ro.input.hwrotation` on the next
+  boot.
+- **Verified live on Jenna (2026-12-27):** booted in `ORIENTATION_270` (`ro.input.hwrotation=270`, `mRotation=0`,
+  `gs_msa311` `y = +5.25`), physically rotated 180° (`y = -6.67`, Android auto-rotated to `mRotation=2`), and
+  rebooted once → panel booted directly into `ORIENTATION_90` (`ro.input.hwrotation=90`, `mRotation=0`) with U-Boot
+  splash, boot animation, touch coordinates, and Glassworks UI all aligned upright.

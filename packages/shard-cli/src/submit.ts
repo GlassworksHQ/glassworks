@@ -16,7 +16,7 @@ const HARDWARE = ['microphone', 'speaker', 'camera'];
 /** What `checkShard` wrote about the package (`build/reports/shard/check/check.json`). */
 export interface Check {
   passed: boolean; id: string; name: string; version: string; publisher: string; key: string; fingerprint: string;
-  apiVersion: number; minApp: string; minSdk: number; abis: string[]; uses: string[];
+  apiVersion: number; minSdk: number; abis: string[]; uses: string[];
 }
 /** What the author wrote about it (`src/main/shard/listing.json`). */
 export interface Listing { description?: string; category?: string; license?: string; source?: string; requires?: string[]; homepage?: string }
@@ -38,7 +38,7 @@ export function entry(check: Check, listing: Listing, gwp: { url: string; sha256
   if (listing.homepage !== undefined && !/^https:\/\/[^\s"<>]{1,200}$/.test(listing.homepage)) throw stop('listing.json: homepage is an https:// link.');
   return {
     id: check.id, name: check.name, description, category, version: check.version, publisher: check.publisher,
-    apiVersion: check.apiVersion, minApp: check.minApp, minSdk: check.minSdk, abis: check.abis, uses: check.uses, requires: listing.requires ?? [],
+    apiVersion: check.apiVersion, minSdk: check.minSdk, abis: check.abis, uses: check.uses, requires: listing.requires ?? [],
     key: check.fingerprint, publicKey: check.key, license: listing.license, source, ...(listing.homepage && { homepage: listing.homepage }), gwp,
   };
 }
@@ -48,7 +48,7 @@ export function difference(check: Check, bytes: Buffer): string | undefined {
   const theirs = facts(bytes);
   const same = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? [...(a as string[])].sort() : a) === JSON.stringify(Array.isArray(b) ? [...(b as string[])].sort() : b);
   if (theirs.key !== check.key) return "it's signed with another key than this computer's. Submit from where the key is, or put the release's key in ~/.gradle/glassworks";
-  const field = (['id', 'name', 'version', 'publisher', 'apiVersion', 'minApp', 'minSdk', 'abis', 'uses'] as const).find((f) => !same(theirs.manifest[f], check[f]));
+  const field = (['id', 'name', 'version', 'publisher', 'apiVersion', 'minSdk', 'abis', 'uses'] as const).find((f) => !same(theirs.manifest[f], check[f]));
   return field && `its ${field} is ${JSON.stringify(theirs.manifest[field])}, and this folder's is ${JSON.stringify(check[field])}. Check out the tag you released, or release this as a new version`;
 }
 

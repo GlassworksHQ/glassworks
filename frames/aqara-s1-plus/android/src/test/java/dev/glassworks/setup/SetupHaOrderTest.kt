@@ -27,7 +27,7 @@ class SetupHaOrderTest {
         "signed-in-not-added" to (SetupFlow.HA to "Add it in Home Assistant"),
         "added-not-signed-in" to (SetupFlow.SIGNIN to "There it is"),
         "both" to (SetupFlow.PANES to "What should it do?"),
-        "moved" to (SetupFlow.SIGNIN to "Please sign in again"),
+        "moved" to (SetupFlow.SIGNIN to "Sign in again"),
         "not-found" to (SetupFlow.SIGNIN to "Looking for your home"),
     )
 

@@ -24,11 +24,11 @@
     "asks": {
       "fastboot": {
         "title": "Scegli il dispositivo USB del Mirror",
-        "body": "Scegli prima USB download gadget (Fastboot) per caricare in RAM l’assistente di Kiln, poi Mirror v1.1 (ADB) quando ha finito l’avvio (~50 secondi)."
+        "body": "Scegli prima USB download gadget per avviare l’assistente temporaneo di Kiln in memoria, poi scegli Mirror v1.1 quando ha finito di avviarsi (~50 secondi)."
       },
       "adb": {
-        "title": "Un ultimo clic",
-        "body": "Il Mirror sta avviando Glassworks con l’immagine di avvio modificata. Attendi la fine dell’animazione di avvio di Glassworks, poi fai clic per connetterti."
+        "title": "Un ultimo clic e ci siamo",
+        "body": "Il tuo specchio sta avviando il nuovo software. Aspetta che finisca la schermata di avvio di Glassworks, poi clicca per collegarti."
       },
       "connect": {
         "title": "Connettiti al tuo Mirror",
@@ -39,7 +39,7 @@
       "total": "circa 10 minuti"
     },
     "recoveryNote": {
-      "title": "SOLO UART A 1,8 V: non usare mai 3,3 V o 5 V",
+      "title": "Usa solo UART a 1,8 V — mai 3,3 V o 5 V",
       "body": "Il connettore A53_UART sulla scheda NXP i.MX8M Mini usa rigorosamente logica a 1,8 V. Collega TX, RX e GND con un adattatore USB-TTL a 1,8 V, insieme a un cavo dati USB verso questo computer."
     },
     "recoverySteps": [
@@ -49,22 +49,22 @@
       "**Accendi il Mirror**: Kiln invia Invio per interrompere l’avvio automatico e intercettare `u-boot=>`. (Se supera U-Boot, spegnilo e riaccendilo ancora una volta, oppure intercetta `u-boot=>` in un terminale e chiudilo prima di fare clic su Connetti.)"
     ],
     "drivers": {
-      "win": "Su Windows, associa una volta WinUSB con Zadig all’interfaccia «USB download gadget» quando Fastboot si connette. ADB usa il driver WinUSB standard di Android.",
-      "linux": "Su Linux, assicurati che il tuo utente sia nei gruppi dialout/plugdev e aggiungi regole udev per NXP Fastboot e Mirror ADB."
+      "win": "Se USB download gadget non compare o non si apre quando Fastboot si collega, usa Zadig per assegnargli il driver WinUSB una volta sola. ADB usa il normale driver WinUSB di Android.",
+      "linux": "Se il tuo specchio non compare o non si apre, assicurati che il tuo utente sia nei gruppi dialout e plugdev e aggiungi le regole udev per NXP Fastboot e Mirror ADB."
     },
     "undo": {
       "factory": {
         "title": "Ripristina l’avvio originale del Mirror",
         "detail": "Rimette al suo posto il software di avvio dal tuo backup così il Mirror riavvia il proprio sistema. I dati delle app restano invariati a meno che tu non ripristini a mano un backup completo della eMMC.",
-        "restored": "Il tuo Mirror si sta riavviando nel Mirror OS originale tramite boot_a intatto."
+        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema."
       },
       "keep": {
         "title": "Riattiva le app Mirror e ripristina l’avvio",
         "detail": "Riattiva le app proprie del Mirror, rimuove Glassworks e rimette al suo posto il software di avvio dal tuo backup.",
-        "restored": "Il tuo Mirror si sta riavviando nel Mirror OS originale con le app originali attive."
+        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema con le sue app attivate."
       },
       "giveBack": {
-        "lede": "Lascia il Mirror acceso e collegato via USB. Kiln riattiva le app Mirror e rimuove Glassworks prima di ripristinare boot_b e cancellare l’ambiente U-Boot.",
+        "lede": "Tieni acceso e collegato via USB il tuo specchio. Kiln rimuove Glassworks e riattiva le app del Mirror prima di ripristinare il tuo backup.",
         "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato rimosso e le app Mirror sono di nuovo attive",
         "stillOn": "Le app Mirror sono di nuovo attive, ma Glassworks è ancora attivo"
@@ -77,11 +77,11 @@
       },
       "missing": {
         "word": "Manuale",
-        "line": "Il servizio di aggiornamento root non è stato rilevato. Avvia di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
+        "line": "Gli aggiornamenti automatici non sono ancora configurati. Avvia di nuovo Kiln quando vuoi per attivarli."
       },
       "unknown": {
         "word": "Non confermati",
-        "line": "Kiln non è riuscito a verificarlo. Controlla Impostazioni → Dispositivo sul Mirror per vederne lo stato."
+        "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo specchio."
       }
     }
   },
@@ -90,6 +90,6 @@
       "Un adattatore seriale USB-TTL a 1,8 V su A53_UART (coperchio posteriore aperto) e un cavo dati USB",
       "boot0, boot_a, vbmeta_a e super originali restano intatti; userdata viene formattato una volta per il Keymaster software"
     ],
-    "wayBack": "Kiln salva boot_a, boot_b, dtbo_a, vbmeta_a, misc e l’ambiente U-Boot da 4 KiB prima di scrivere qualsiasi cosa, e Annulla cancella l’ambiente U-Boot per tornare al boot_a originale."
+    "wayBack": "Kiln salva un backup del software di avvio del tuo specchio prima di scrivere qualsiasi cosa, e Annulla lo rimette a posto così lo specchio riparte con il sistema originale."
   }
 }

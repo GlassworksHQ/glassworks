@@ -145,6 +145,7 @@ data class CardScope(
         private set
 
     internal var colors: LiveColors? = null
+    internal var ownColors = false
 
     /** A wrapper supplies its computed text color to descendants, including after a template answer. */
     internal var hostInk: (() -> Int)? = null
@@ -154,7 +155,7 @@ data class CardScope(
     private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors; it.hostInk = this@CardScope.hostInk }
 
     /** This scope for a card with a height given to it. */
-    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.fixedSlot = true }
+    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors; it.fixedSlot = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -163,7 +164,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title }
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -176,7 +177,7 @@ data class CardScope(
     }
 
     /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
-    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title }
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors }
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike()

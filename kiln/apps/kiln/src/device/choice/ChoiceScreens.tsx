@@ -224,8 +224,8 @@ export function Download({ f, s }: P) {
       {r.release && <p className="small"><ImageRelease r={r} link /></p>}
       {r.vendor && <p className="small">{r.vendor}</p>}
       <Foot>
-        <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>{t('choice.glassworksInstead')}</button>
         <DownloadButton f={f} s={s} label={t('download.button', { name: r.name })} />
+        <button type="button" className="btn ghost" onClick={() => { f.toGlassworks(); }}>{t('choice.glassworksInstead')}</button>
       </Foot>
     </section>
   );
