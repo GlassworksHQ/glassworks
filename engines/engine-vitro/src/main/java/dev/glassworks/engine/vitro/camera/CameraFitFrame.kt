@@ -158,6 +158,30 @@ internal class CameraSlot(val stream: CameraStream, val frame: CameraFitFrame) {
     var width = 0
     var height = 0
 
+    /** When the player started ([android.os.SystemClock.elapsedRealtime]), or -1 before [CameraStream.start]. */
+    var startedAt = -1L
+
     /** When the player's view got its surface ([android.os.SystemClock.elapsedRealtime]), or -1 while it has none. */
     var surfaceAt = -1L
+
+    /** Records start or resume time and initial surface readiness for slow-start timing. */
+    fun markStarted(ready: Boolean, now: Long) {
+        startedAt = now
+        surfaceAt = if (ready) now else -1L
+    }
+
+    /** Syncs [frame] (and optional [onVideoSize]) with the stream's current video dimensions. */
+    fun syncSize(force: Boolean, onVideoSize: ((Int, Int) -> Unit)?) {
+        val sized = stream as? CameraStreamVideoSize ?: return
+        val w = sized.videoWidth
+        val h = sized.videoHeight
+        if (w <= 0 || h <= 0 || (!force && w == width && h == height)) return
+        width = w
+        height = h
+        frame.setVideoSize(w, h)
+        if (frame.alpha > 0f) onVideoSize?.invoke(w, h)
+    }
+
+    /** Whether this slot currently covers the card's still behind it. */
+    val coversStill: Boolean get() = drawing && hasFrame && frame.alpha > 0f && frame.coversFrame
 }

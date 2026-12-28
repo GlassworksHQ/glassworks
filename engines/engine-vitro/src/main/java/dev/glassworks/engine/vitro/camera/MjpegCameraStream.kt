@@ -49,6 +49,8 @@ class MjpegCameraStream internal constructor(
     private var started = false
     private var closed = false
     private var active = true
+    private var rendering = true
+    private var pendingFrame: Bitmap? = null
     private var connectedAt = 0L
     private var gotFrame = false
 
@@ -65,12 +67,29 @@ class MjpegCameraStream internal constructor(
         if (active) connect() else disconnect()
     }
 
+    override fun setRendering(rendering: Boolean) {
+        if (closed || this.rendering == rendering) return
+        this.rendering = rendering
+        if (rendering) {
+            val bmp = pendingFrame ?: return
+            pendingFrame = null
+            drawFrame(bmp)
+            listener?.onFrameRendered()
+        }
+    }
+
     override fun close() {
         if (closed) return
         closed = true
         listener = null
         disconnect()
         image.setImageDrawable(null)
+    }
+
+    private fun drawFrame(bmp: Bitmap) {
+        image.setImageBitmap(bmp)
+        videoWidth = bmp.width
+        videoHeight = bmp.height
     }
 
     private fun connect() {
@@ -82,18 +101,22 @@ class MjpegCameraStream internal constructor(
         lateinit var current: Player
         current = newPlayer(url, accessToken(), onFrame@{ bmp ->
             if (closed || player !== current) return@onFrame
-            image.setImageBitmap(bmp)
-            videoWidth = bmp.width
-            videoHeight = bmp.height
             if (!gotFrame) {
+                pendingFrame = null
+                drawFrame(bmp)
                 gotFrame = true
                 listener?.onFirstFrame(SystemClock.elapsedRealtime() - connectedAt)
-            } else {
+            } else if (rendering) {
+                pendingFrame = null
+                drawFrame(bmp)
                 listener?.onFrameRendered()
+            } else {
+                pendingFrame = bmp
             }
         }, onError@{
             if (closed || player !== current) return@onError
             player = null
+            pendingFrame = null
             listener?.onError("mjpeg: the stream failed or dropped")
         })
         player = current
@@ -101,6 +124,7 @@ class MjpegCameraStream internal constructor(
     }
 
     private fun disconnect() {
+        pendingFrame = null
         val p = player ?: return
         player = null
         runCatching { p.stop() }

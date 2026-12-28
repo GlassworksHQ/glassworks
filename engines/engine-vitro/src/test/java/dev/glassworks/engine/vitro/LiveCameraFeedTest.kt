@@ -2091,6 +2091,144 @@ class LiveCameraFeedTest {
         assertEquals("rendering true", hls.calls.last())
     }
 
+    @Test
+    fun startsSlowlyCountsFromSurfaceReadyNotViewBuildTime() {
+        closesWhenHiddenFor += WEB_RTC
+        noSurfaceFor += WEB_RTC
+        val f = feed(context(store()))
+        f.start()
+        idle()
+        val stream = live(WEB_RTC)
+        // 5 s of view build elapse before the view gets its surface; first frame lands 400 ms after surfaceReady.
+        ms(5_000)
+        stream.surface()
+        ms(400)
+        stream.listener!!.onFirstFrame(5_400)
+        idle()
+        // Surface-to-first-frame was 400 ms (<= SLOW_MS), so the camera rests normally off screen despite 5 s build time.
+        f.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        assertEquals("build time before surfaceReady must not block resting", 0, CameraVideoBudget.inUse)
+        f.stop()
+    }
+
+    @Test
+    fun startsSlowlyHandlesHlsResumeSurfaceLossAndMissingSurface() {
+        closesWhenHiddenFor += WEB_RTC
+        // 1. HLS: 7 s build time before surfaceReady, 500 ms after -> rests normally, and stays fast after resume.
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
+        noSurfaceFor += HLS
+        val hlsFeed = feed(context(store()))
+        hlsFeed.start()
+        idle()
+        val hls = live(HLS)
+        ms(7_000)
+        hls.surface()
+        ms(500)
+        hls.listener!!.onFirstFrame(7_500)
+        idle()
+        hlsFeed.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        assertEquals("HLS rests when surface-to-first-frame is under SLOW_HLS_MS", 0, CameraVideoBudget.inUse)
+        // Wake and resume HLS after resting: a quick 300 ms resumed first frame must NOT be misread as slow.
+        hlsFeed.seen(0, 1000)
+        idle()
+        ms(300)
+        hls.listener!!.onFirstFrame(300)
+        idle()
+        hlsFeed.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        assertEquals("HLS still rests after a fast resume", 0, CameraVideoBudget.inUse)
+        hlsFeed.stop()
+
+        // 2. Surface lost and recreated: wait before the recreated surface does not count as slow.
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        noSurfaceFor += WEB_RTC
+        val lostFeed = feed(context(store()))
+        lostFeed.start()
+        idle()
+        val rtc = live(WEB_RTC)
+        rtc.surface()
+        ms(2_000)
+        rtc.loseSurface()
+        ms(5_000)
+        rtc.surface()
+        ms(300)
+        rtc.listener!!.onFirstFrame(7_300)
+        idle()
+        lostFeed.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        assertEquals("recreated surface resets slow-start timing", 0, CameraVideoBudget.inUse)
+        lostFeed.stop()
+
+        // 3. First frame with no surface recorded falls back to sinceStartMs.
+        val noSurfFeed = feed(context(store()))
+        noSurfFeed.start()
+        idle()
+        val noSurf = live(WEB_RTC)
+        ms(CameraRest.SLOW_MS + 500)
+        noSurf.listener!!.onFirstFrame(CameraRest.SLOW_MS + 500)
+        idle()
+        noSurfFeed.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        assertEquals("without a surface, fallback sinceStartMs marks slow camera", 1, CameraVideoBudget.inUse)
+        noSurfFeed.stop()
+    }
+
+    @Test
+    fun offScreenStartPrefetchesSnapshotAndWakesWithFullFallbackChain() {
+        closesWhenHiddenFor += WEB_RTC
+        val s = store().apply {
+            putLocal(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2, "entity_picture" to "/api/camera_proxy/camera.porch?token=t0")))
+        }
+        val asked = ArrayList<String>()
+        val f = LiveCameraFeed(context(s), "camera.porch", { s["camera.porch"]?.entityPicture }, host = FrameLayout(activity)) {}
+        f.snapshotsForTests = { asked += it }
+        f.startOffScreen(away = 600, screen = 1000)
+        idle()
+        assertEquals("no stream opened while off screen", emptyList<CameraStreamKind>(), running())
+        assertEquals("no video slot taken while off screen", 0, CameraVideoBudget.inUse)
+        assertEquals("snapshot prefetched immediately", listOf("/api/camera_proxy/camera.porch?token=t0"), asked)
+        // Layout jitter (scrolled = false) inside wake band must NOT wake the camera.
+        f.seen(away = 580, screen = 1000, scrolled = false)
+        idle()
+        assertEquals("layout jitter must not wake off-screen camera", emptyList<CameraStreamKind>(), running())
+        // User scrolls closer inside wake band (scrolled = true): wakes and starts WebRTC.
+        f.seen(away = 500, screen = 1000, scrolled = true)
+        idle()
+        assertEquals("woke inside wake band", listOf(WEB_RTC), f.runningKinds)
+        // Fallback chain after wake works identically: WebRTC fails -> HLS -> MJPEG.
+        live(WEB_RTC).fail()
+        idle()
+        assertEquals("falls back to HLS", listOf(HLS), f.runningKinds)
+        live(HLS).fail()
+        idle()
+        assertEquals("falls back to MJPEG", listOf(MJPEG), f.runningKinds)
+        f.stop()
+    }
+
+    @Test
+    fun coveredBySheetPausesDashboardDrawingButLeavesForegroundUntouched() {
+        val s = store().apply { putLocal(EntityState("camera.doorbell", "streaming", mapOf("supported_features" to 2))) }
+        val ctx = context(s)
+        val cardFeed = playing(f = LiveCameraFeed(ctx, "camera.porch", { null }, host = FrameLayout(activity), foreground = false) {})
+        val cardStream = live(WEB_RTC)
+        val fgFeed = playing(f = LiveCameraFeed(ctx, "camera.doorbell", { null }, host = FrameLayout(activity), foreground = true) {})
+        val fgStream = made.last { it.kind == WEB_RTC && it !== cardStream }
+
+        cardFeed.setCovered(true)
+        fgFeed.setCovered(true)
+        assertEquals("dashboard camera stops drawing", "rendering false", cardStream.calls.last())
+        assertFalse("dashboard stream stays open (not closed)", cardStream.closed)
+        assertEquals("budget slots stay held", 2, CameraVideoBudget.inUse)
+        assertFalse("foreground doorbell/talk camera is never paused by sheet cover", "rendering false" in fgStream.calls)
+
+        cardFeed.setCovered(false)
+        assertEquals("dashboard camera resumes drawing immediately", "rendering true", cardStream.calls.last())
+        cardFeed.stop()
+        fgFeed.stop()
+    }
+
     // ---- Logged fallbacks (#799 C8)
 
     @Test

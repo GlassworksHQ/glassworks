@@ -219,7 +219,10 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun show(view: ViewConfig) {
         focusBefore = if (owner.isInTouchMode) null else owner.findFocus()
         put(view, slides = true) { sheet, cards ->
-            sheet.open(cards::finish)
+            sheet.open {
+                cards.finish()
+                owner.recheckPopUpCameras()
+            }
             // As a dialog's: a keyboard lands in it, and TalkBack says its title.
             if (owner.openSheet == null) sheet.closeButton.requestFocus()
         }
