@@ -85,6 +85,8 @@ class DeviceParityReportTest {
         val overflowSide: String? = null,
         /** How far the worst fill's color is from any the other side has near it ([StrayColor]). */
         val stray: Double = 0.0,
+        /** The width gate at the run's density ([ParityGates.widthTolerance]). */
+        val widthTol: Double = ParityGates.MAX_WIDTH,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -92,7 +94,7 @@ class DeviceParityReportTest {
             if (region > ParityGates.MAX_REGION) add("region color Δ${f2(region)}")
             if (strayAlone()) add("stray color Δ${f2(stray)}")
             if (weight != null && abs(weight) > weightTol) add("weight ${signed(weight)} (“${weightText?.take(30)}”)" + if (weightTol > ParityGates.MAX_WEIGHT) ", past its ±${pct(weightTol)}" else "")
-            if (width != null && abs(width) > ParityGates.MAX_WIDTH) add("width ${signed(width)} (“${widthText?.take(30)}”)")
+            if (width != null && abs(width) > widthTol) add("width ${signed(width)} (“${widthText?.take(30)}”)")
             if (textProblems.isNotEmpty()) add("text: ${textProblems.size}")
             // `this@Gates`: inside buildList a bare `size` is the list's own (it once read "size Δ3.0 px" for a card
             // with three other failures).
@@ -122,7 +124,7 @@ class DeviceParityReportTest {
             if (region > ParityGates.MAX_REGION * m) add("region")
             if (strayAlone(m)) add("stray")
             if (weight != null && abs(weight) > weightTol * m) add("weight")
-            if (width != null && abs(width) > ParityGates.MAX_WIDTH * m) add("width")
+            if (width != null && abs(width) > widthTol * m) add("width")
             val size = this@Gates.size
             if (size != null && size > 2.0 * m) add("size")
             if (chromeMissing.isNotEmpty() || (chromePos != null && chromePos > ParityGates.MAX_CHROME_POS * m)) add("chrome-pos")
@@ -145,7 +147,7 @@ class DeviceParityReportTest {
             "region" -> region <= ParityGates.MAX_REGION / CLEAR_MARGIN
             "stray" -> stray <= StrayColor.LIMIT / CLEAR_MARGIN
             "weight" -> !unmeasured && (weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
-            "width" -> !unmeasured && (width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty())
+            "width" -> !unmeasured && (width?.let { abs(it) <= widthTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
             "chrome-pos" -> chromeMissing.isEmpty() && (chromePos == null || chromePos <= ParityGates.MAX_CHROME_POS / CLEAR_MARGIN)
             "chrome-color" -> chromeColor == null || chromeColor <= ParityGates.MAX_CHROME_COLOR / CLEAR_MARGIN
@@ -585,7 +587,7 @@ class DeviceParityReportTest {
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
-                    val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
+                    val wt = worstWeight(prof); val wd2 = worstWidth(prof)
                     // A badge's corners count as its size (#2225): a pill's and a square one's look alike on a dark theme's border.
                     val corners = CssRect.cornersOff(CssRect.cornersOf(ws[wi]), CssRect.cornersOf(vs[vi]))
                     if (corners > 2.0) notes += "corners ${vs[vi].opt("corners")} px, the web's ${ws[wi].opt("corners")}"
@@ -597,7 +599,7 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows + cuts + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT,
+                        pairs.flatMap { it.problems } + rows + cuts + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT, widthTol = ParityGates.widthTolerance(density),
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
@@ -793,11 +795,14 @@ class DeviceParityReportTest {
         val rowEnds = mutableListOf<String>()
     }
 
-    /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
+    /** A run's weight and width against the web's (ratios − 1), and the weight gate it has. */
+    private class Weighed(val text: String, val weight: Double, val width: Double, val tol: Double)
+
+    /** Each run of [pairs] weighed, each side's profile from its own screenshot. */
     private fun profiles(
         pairs: List<ParityGates.TextPair>, a: IntArray, aw: Int, ah: Int, b: IntArray, bw: Int, bh: Int, density: Float,
         webRuns: List<ParityGates.Run>, vitroRuns: List<ParityGates.Run>, counts: WeightCounts,
-    ): List<Pair<String, Pair<Double, Double>>> =
+    ): List<Weighed> =
         pairs.mapNotNull { p ->
             val v = p.vitro ?: return@mapNotNull null
             if (p.problems.isNotEmpty() || !ParityGates.samePairedText(p)) return@mapNotNull null
@@ -809,9 +814,9 @@ class DeviceParityReportTest {
             if (pw.unjudged != null) counts.unjudged += "${p.web.visible} (${pw.unjudged})"
             // Under 6 CSS px of ink (a "°", a dot) a run's weight and width are a few pixels' noise: not judged.
             if (pw.width < 6 * density || pv.width < 6 * density) return@mapNotNull null
-            // A width within a glyph's rounding counts as the same ([ParityGates.MIN_WIDTH_SLACK_CSS]).
-            val width = if (abs(pv.width - pw.width) <= ParityGates.MIN_WIDTH_SLACK_CSS * density) 0.0 else pv.width.toDouble() / pw.width - 1
-            p.web.visible to ((pv.weight / pw.weight - 1) to width)
+            // A width within a glyph's rounding counts as the same ([ParityGates.widthSlackCss]).
+            val width = if (abs(pv.width - pw.width) <= ParityGates.widthSlackCss(density) * density) 0.0 else pv.width.toDouble() / pw.width - 1
+            Weighed(p.web.visible, pv.weight / pw.weight - 1, width, ParityGates.weightTolerance(p.web.visible, density))
         }
 
     /** [g] with its texts weighed again, each line that fails its weight and sits one device px off back in HA's place ([PixelShift]), and those moves. */
@@ -822,7 +827,7 @@ class DeviceParityReportTest {
         val px = vitro.copyOf()
         val moves = ArrayList<PixelShift.Move>()
         val back = pairs.map { p ->
-            val heavy = profiles(listOf(p), web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, WeightCounts()).any { abs(it.second.first) > weightTolerance(it.first) }
+            val heavy = profiles(listOf(p), web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, WeightCounts()).any { abs(it.weight) > it.tol }
             val move = (if (heavy) PixelShift.lineMove(p, wr, vr) else null) ?: return@map p
             moves += move
             PixelShift.putBack(p, move, web, ww, wh, wr, vr, px, vw, vh)
@@ -834,17 +839,16 @@ class DeviceParityReportTest {
         val lines = back.filterIndexed { i, p -> p !== pairs[i] }
         if (profiles(lines, web, ww, wh, px, vw, vh, density, webRuns, runs, counts).size < lines.size || counts.unjudged.isNotEmpty()) return null
         val prof = profiles(back, web, ww, wh, px, vw, vh, density, webRuns, runs, WeightCounts())
-        val weight = worstWeight(prof); val width = worst(prof) { it.second }
+        val weight = worstWeight(prof); val width = worstWidth(prof)
         return PixelShift.Accepted(g.copy(weight = weight?.first, weightText = weight?.second, weightTol = weight?.third ?: ParityGates.MAX_WEIGHT,
             width = width?.first, widthText = width?.second), moves)
     }
 
-    private fun worst(list: List<Pair<String, Pair<Double, Double>>>, pick: (Pair<Double, Double>) -> Double): Pair<Double, String>? =
-        list.maxByOrNull { abs(pick(it.second)) }?.let { pick(it.second) to it.first }
+    private fun worstWidth(list: List<Weighed>): Pair<Double, String>? = list.maxByOrNull { abs(it.width) }?.let { it.width to it.text }
 
-    /** The run whose weight is furthest past its own gate ([weightTolerance]), with that gate. */
-    private fun worstWeight(list: List<Pair<String, Pair<Double, Double>>>): Triple<Double, String, Double>? =
-        list.maxByOrNull { abs(it.second.first) / weightTolerance(it.first) }?.let { Triple(it.second.first, it.first, weightTolerance(it.first)) }
+    /** The run whose weight is furthest past its own gate ([ParityGates.weightTolerance]), with that gate. */
+    private fun worstWeight(list: List<Weighed>): Triple<Double, String, Double>? =
+        list.maxByOrNull { abs(it.weight) / it.tol }?.let { Triple(it.weight, it.text, it.tol) }
 
     /** A corpus case's declared `route`, for the note on a case the device routes elsewhere. */
     private object ParityCaseRoute {
@@ -1359,7 +1363,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
                 a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
                 cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
-                ov.overflow, ov.overflowSide, max(a.stray, b.stray),
+                ov.overflow, ov.overflowSide, max(a.stray, b.stray), a.widthTol,
             )
         }
 
@@ -1394,7 +1398,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val region = g.region / ParityGates.MAX_REGION
             val stray = g.stray / StrayColor.LIMIT
             val weight = g.weight?.let { abs(it) / g.weightTol } ?: 0.0
-            val width = g.width?.let { abs(it) / ParityGates.MAX_WIDTH } ?: 0.0
+            val width = g.width?.let { abs(it) / g.widthTol } ?: 0.0
             val size = g.size?.let { it / 2.0 } ?: 0.0
             val chromePos = if (g.chromeMissing.isNotEmpty()) 2.0 else (g.chromePos?.let { it / ParityGates.MAX_CHROME_POS } ?: 0.0)
             val chromeColor = g.chromeColor?.let { it / ParityGates.MAX_CHROME_COLOR } ?: 0.0
@@ -1591,16 +1595,8 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /** A More Info case's one comparison, its dialog, in keys and reports (lib/batches.mjs's DIALOG_KEY). */
         const val DIALOG = "dialog"
 
-        /**
-         * The weight gate for a run of [text]: [ParityGates.MAX_WEIGHT], wider for a run of one to three glyphs (°C, 74%,
-         * a fan's "3"). Where each engine puts the first glyph within its pixel moves a few percent of so short a run's
-         * ink across the profile's contrast cutoff, though the two crops look the same (#1156): ±24% for one glyph,
-         * ±12% for two, ±8% for three, so a run that short fails only when its strokes are visibly heavier.
-         */
-        fun weightTolerance(text: String): Double {
-            val glyphs = text.count { !it.isWhitespace() }
-            return if (glyphs in 1..3) ParityGates.MAX_WEIGHT * 4.0 / glyphs else ParityGates.MAX_WEIGHT
-        }
+        /** [ParityGates.weightTolerance] at 1.5x. */
+        fun weightTolerance(text: String): Double = ParityGates.weightTolerance(text, 1.5f)
 
         /** A text problem's check (report_issues.py's TEXT_KINDS). */
         fun textCheck(problem: String) = when {

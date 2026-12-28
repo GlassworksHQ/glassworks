@@ -190,7 +190,7 @@ internal class MoreInfoUpdateView(
     }
 
     /** Again with each text: one with Hebrew in it stands on a taller line. */
-    private fun normalLines() = listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLineBox)
+    internal fun normalLines() = listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLineBox)
 
     private fun keyValue(key: TextView, value: TextView) = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL

@@ -64,7 +64,6 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.SettingsMenu
-import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
@@ -212,6 +211,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var deniedShown = false
     private var stopped = false
+    /** In [onNewIntent]: the activity is paused, also the one in front. */
+    private var takingIntent = false
     private var lastScreenOn = true
     private var deniedNetCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private val deniedRetry = Runnable { probeDenied() }
@@ -595,8 +596,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val opening = lastNonConfigurationInstance as? SetupPrefs.Opening ?: SetupPrefs(this).takeOpening()
         // Bake in parallel with the font read and view construction, in the lamp the plate will use.
         val warmLamp = if (opening != null && screenLit()) SetupLamp(this).apply { warm(opening.light, wide, high) } else null
-        if (opening == null) Backdrop.prewarm(wide, high)
-        else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
+        if (opening != null) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
         // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
@@ -1870,7 +1870,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             return recreate()
         }
         screenExtras(intent, runtime.app::trustsExtras)
-        applyIntent(intent, fromNewIntent = true)
+        takingIntent = true
+        try { applyIntent(intent, fromNewIntent = true) } finally { takingIntent = false }
         if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
     }
 
@@ -2446,8 +2447,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview && setupOverlay.model?.step != SetupFlow.DONE)
         val main = PocketMode.activity(this, runtime)
-        val plate = if (restartingFromPlate && resumed && screenLit()) setupOverlay.lastPlate() else null
-        val onScreen = resumed && RestartActivity.start(this, main, restartingFromPlate, plate)
+        // Android pauses the activity in front before it hands it an intent, and resumes it after (#4995). Any other pause
+        // stays with the alarm: something covers this one, and Android may refuse a start from there without a word.
+        val inFront = resumed || (takingIntent && !stopped)
+        val plate = if (restartingFromPlate && inFront && screenLit()) setupOverlay.lastPlate() else null
+        val onScreen = inFront && RestartActivity.start(this, main, restartingFromPlate, plate)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
         if (!onScreen) {
             val pi = PendingIntent.getActivity(
@@ -2466,7 +2470,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             return
         }
         finishAffinity()
-        exitProcess(0)
+        RestartActivity.exit()
     }
 
     private var exitWhenCovered = false
