@@ -307,12 +307,14 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val on = s?.state == "on"
         val pct = dial.editPercent ?: s?.brightnessPct
         val dims = s != null && lightSupportsBrightness(s)
-        dial.contentDescription = when {
+        val value = when {
             s == null || s.isUnavailable -> s?.formattedState() ?: "–"
             !on && dial.editPercent == null -> s.formattedState()
             dims && pct != null -> "${HaText.ui("ui.card.light.brightness")} ${HaFormat.formatNumber(pct)}${HaFormat.blankBeforePercent(HaLocale.current)}%"
             else -> s.formattedState()
         }
+        // One target for both the named center button and the slider. Keep the full name even when it wraps or clips.
+        dial.contentDescription = if (nameText.isBlank()) value else "$nameText, $value"
     }
 
     /**
