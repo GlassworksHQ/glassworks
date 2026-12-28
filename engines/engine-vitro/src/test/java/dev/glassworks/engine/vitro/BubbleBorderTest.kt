@@ -48,7 +48,10 @@ class BubbleBorderTest {
             val painted = Color.rgb(alpha, 0, 255 - alpha)
             val label = "radius=$radius width=$width dp=$dp oval=$oval topOnly=$topOnly"
             // The straight edge includes the first pixel, even at a single device pixel wide.
-            for (y in 0..inset) assertEquals(label, if (y < inset) painted else Color.BLUE, bitmap.getPixel(w / 2, y))
+            // A circle or ellipse has no straight segment, even at the center column.
+            if (!oval && r < h / 2f) {
+                for (y in 0..inset) assertEquals(label, if (y < inset) painted else Color.BLUE, bitmap.getPixel(w / 2, y))
+            }
             // Classify pixel centers against both CSS boxes. Skip only the antialiased fringe of each arc.
             fun inside(x: Float, y: Float, pad: Int, margin: Float): Boolean {
                 val dx = min(x, w - x) - pad
