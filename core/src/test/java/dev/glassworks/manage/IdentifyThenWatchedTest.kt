@@ -66,7 +66,7 @@ class IdentifyThenWatchedTest {
 
     @After fun down() {
         panel.controlled(null) {}
-        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
         policy.stop()
         ShadowSettings.setCanDrawOverlays(false)
     }
