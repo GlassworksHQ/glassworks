@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetailView
@@ -15,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.LogbookDetailWords
 import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
+import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.logbookCauseBadge
@@ -25,6 +27,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -220,6 +223,75 @@ class LogbookTodoFontTokensTest {
             val todo = texts(sampleTodo(ctx))
             assertTextPx(todo, "Buy milk", 20f * dp)
             assertTextPx(todo, "Whole organic", 12f * dp)
+        }
+    }
+
+    private fun layout(view: View) {
+        val width = (480 * view.resources.displayMetrics.density).roundToInt()
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, width, view.measuredHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun detailCentersTheTitleLineAndGrowsAboveTheMinimum() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for ((vars, xl) in listOf(
+                mapOf("ha-font-size-m" to "20px") to 20f,
+                mapOf("ha-font-size-scale" to "1.25") to 25f,
+                mapOf("ha-font-size-xl" to "50px") to 50f,
+            )) {
+                val ctx = makeCtx(controller.get(), vars)
+                val header = sampleDetail(ctx).headerChromeView
+                layout(header)
+                val title = texts(header).single()
+                val line = 1.2f * xl
+                assertEquals("$vars top", ((10 + maxOf(0f, 48 - line) / 2) * ctx.dp).roundToInt(), title.top)
+                assertEquals("$vars header", ((20 + maxOf(48f, line)) * ctx.dp).roundToInt(), header.height)
+            }
+        }
+    }
+
+    private val scales = listOf(
+        Triple(mapOf("ha-font-size-m" to "20px"), 20f, 12f),
+        Triple(mapOf("ha-font-size-scale" to "1.3"), 18.2f, 15.6f),
+        Triple(mapOf("vitro-font-scale" to "1.5"), 21f, 18f),
+    )
+
+    @Test
+    fun showMoreAndLongInitialsFollowDifferentSizes() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for ((vars, body, small) in scales) {
+                val ctx = makeCtx(controller.get(), vars)
+                val rows = LogbookRows(ctx, { longUser }, LogbookRows.Layout.LIST, showCause = true, details = LogbookDetails(ctx))
+                val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.NONE })
+                timeline.show(listOf(sampleEntry)) {}
+                val more = timeline.list.adapter.getView(1, null, timeline.list) as TextView
+                assertEquals("$vars show more", body * ctx.dp, more.textSize, 0.05f)
+                val badge = logbookCauseBadge(ctx, HaLogbook.Cause("user", "Ana Maria Silva", userId = "u1"), longUser) { null } as TextView
+                assertEquals("$vars three initials", small * ctx.dp, badge.textSize, 0.05f)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theAddFieldHasOneCondensedBodyLineInsideItsFixedBox() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for (release in listOf("2026.10.0", "2026.11.0", "2026.12.0")) for ((vars, body) in scales) {
+                modernConfig.put("version", release)
+                val ctx = makeCtx(controller.get(), vars)
+                val card = sampleTodo(ctx)
+                layout(card)
+                val input = texts(card).filterIsInstance<EditText>().single()
+                assertEquals(HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"), input.hint.toString())
+                assertEquals("$release $vars hint", body * ctx.dp, input.textSize, 0.05f)
+                card.draft = "Shopping"
+                layout(card)
+                assertEquals("$release $vars value", body * ctx.dp, input.textSize, 0.05f)
+                assertEquals("$release $vars line", (body * 1.2f * ctx.dp).roundToInt(), input.lineHeight)
+                assertEquals("$release $vars field", (56 * ctx.dp).roundToInt(), input.height)
+            }
         }
     }
 

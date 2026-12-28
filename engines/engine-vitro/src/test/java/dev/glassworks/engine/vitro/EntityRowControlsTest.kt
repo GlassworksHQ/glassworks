@@ -923,6 +923,31 @@ class EntityRowControlsTest {
         assertEquals(80f * d * (1 - share), both[1], 0.01f)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aRunningScriptsLabelCanUnwrapAndWrapAgainAtTheSameWidth() {
+        fun count(n: Int) {
+            store.putLocal(EntityState("script.chime", "on", mapOf("mode" to "queued", "current" to n, "max" to 10, "friendly_name" to "Chime")))
+            idle()
+        }
+        count(2)
+        val c = entities("\"script.chime\"")
+        activity.setContentView(c)
+        layout(c, 150)
+        val cancel = button(c, "Cancel 2")
+        val height = cancel.height
+        assertEquals(2, cancel.lineCount)
+        count(0)
+        layout(c, 150)
+        assertEquals("Cancel", cancel.text.toString())
+        assertEquals(1, cancel.lineCount)
+        assertEquals(1, cancel.maxLines)
+        count(3)
+        layout(c, 150)
+        assertEquals("Cancel 3", cancel.text.toString())
+        assertEquals(2, cancel.lineCount)
+        assertEquals(height, cancel.height)
+    }
+
     /**
      * The device run's `entities-buttons` at 150 px: "Cancel 2" wraps at its widest word. A second measure of the same
      * row leaves every button as the first left it: no property set again, no layout asked for. A row that widens
