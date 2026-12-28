@@ -180,6 +180,43 @@ class BubbleStylesTest {
         assertTrue("by the entity's state", look(".bubble-name { color: var(--bubble-button-background-color) }").unreadable)
     }
 
+    @Test fun standaloneContainerVariablesWinOverTheSharedOnes() {
+        val css = ":host { --bubble-sub-buttons-main-background-color: #00f; --bubble-main-background-color: #f00; --bubble-sub-buttons-border-radius: 7px; --bubble-border-radius: 20px }"
+        val json = card(css, type = "sub-buttons")
+        val view = all(host(themes(), json)).filterIsInstance<BubbleCardView>().single()
+        assertEquals(BLUE, fill(view.container()))
+        assertEquals(7f, (view.container().background as GradientDrawable).cornerRadius, 0f)
+    }
+
+    @Test fun hiddenStandaloneFrameIgnoresAnUnsupportedThemeBorderOrShadow() {
+        val hidden = card("", """"hide_main_background":true,""", "sub-buttons")
+        val visible = card("", type = "sub-buttons")
+        for (property in listOf("bubble-sub-buttons-border" to "2px dashed red", "bubble-box-shadow" to "inset 0 0 2px red")) {
+            val host = host(themes(property), "$hidden, $visible")
+            assertEquals(property.first, 1 to 1, host.bubble() to host.web())
+            assertEquals(property.first, 1, host.lastMetrics.webIslandCards)
+        }
+    }
+
+    @Test fun standaloneStylesSeeTheBaseContainerAndOnlyTheBottomControls() {
+        val theme = theme("glow" to "linear-gradient(90deg, red, blue)")
+        val buttons = """"sub_button":{"main":[{"entity":"light.lamp"}],"bottom":[{"icon":"mdi:home"}]},"""
+        fun web(css: String, extra: String = "") =
+            BubbleLook.of(LovelaceParser.parseCard(JSONObject(card(css, buttons + extra, "sub-buttons"))), theme).unreadable
+        val hidden = """"hide_main_background":true,"""
+        assertFalse(web(".bubble-container { background: var(--glow) }", hidden))
+        assertFalse(web(".bubble-container { border: 1px solid var(--glow) }", hidden))
+        assertTrue(web(".bubble-container { background: var(--glow) }"))
+        assertTrue(web(".bubble-sub-button { background: var(--glow) }", hidden))
+        assertFalse(web(".bubble-button-card-container { background: var(--glow) }"))
+        assertFalse(web(".bubble-name { color: var(--glow) }"))
+        assertFalse(web(".bubble-range-fill { background: var(--glow) }", """"button_type":"slider","entity":"light.lamp","""))
+        assertTrue(web(".bubble-sub-button-1 { background: var(--glow) }"))
+        assertFalse(web(".bubble-sub-button-2 { background: var(--glow) }"))
+        assertTrue(web(":host { --bubble-main-background-color: var(--glow) }"))
+        assertFalse(web(":host { --bubble-main-background-color: var(--glow) }", """"hide_main_background":true,"""))
+    }
+
     @Test fun onAButtonBubblesInlineIconColorNeedsImportant() {
         val lampCard = """"entity": "light.lamp","""
         val plain = build(card(".bubble-name { color: #fff }", lampCard)).first<MdiIconView>().tintColor

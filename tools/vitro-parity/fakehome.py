@@ -221,7 +221,7 @@ def states():
 
 def transition(changes, hub):
     """A transition case's change (its `transition.states`): each entity id to its new state as a fixture writes
-    one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
+    one, or None to remove it. Applied to the served states and pushed to matching subscribe_entities subscribers as HA
     does: a changed or added entity in full (`a`), a removed one by id (`r`); then each open subscribe_condition is
     checked again and told when its answer changed."""
     import fakeha
@@ -240,17 +240,20 @@ def transition(changes, hub):
             added[eid] = fakeha.compressed(hub.states[eid])
         conns = list(hub.conns)
         after = {e: dict(s) for e, s in hub.states.items()}
-    event = {}
-    if added:
-        event["a"] = added
-    if removed:
-        event["r"] = removed
-    for c in conns:
-        for mid in list(c.entity_subs):
-            try:
-                c.event(mid, event)
-            except OSError:
-                pass
+        for c in conns:
+            for mid, wanted in c.entity_subs.items():
+                additions = fakeha.selected_entities(added, wanted)
+                removals = [eid for eid in removed if not wanted or eid in wanted]
+                event = {}
+                if additions:
+                    event["a"] = additions
+                if removals:
+                    event["r"] = removals
+                if event:
+                    try:
+                        c.event(mid, event)
+                    except OSError:
+                        pass
     # Core re-checks every subscribed condition on the change (handle_subscribe_condition), after the state event.
     recheck_conditions(conns, after)
     return {"added": sorted(added), "removed": removed}
@@ -404,6 +407,23 @@ def registry_full():
                     "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
                     "translation_key": e.get("tk"), "unique_id": eid.removeprefix("script.")})
     return out
+
+
+def registry_extended():
+    """The entries as `config/entity_registry/get` and `get_entries` answer them (core's RegistryEntry.extended_dict), by
+    entity: registry_full()'s, which is also all that `list` has (as_partial_dict), and what only these two add. An
+    integration registers its entity's device class, so `original_device_class` is the fixture entry's own, else the
+    state's `device_class`; `device_class` is one the user set, which only a fixture entry can name."""
+    given = {e["ei"]: e for e in fixture().get("entities") or []}
+    states = fixture().get("states") or {}
+
+    def original(eid):
+        if "original_device_class" in given[eid]:
+            return given[eid]["original_device_class"]
+        return ((states.get(eid) or {}).get("attributes") or {}).get("device_class")
+
+    return {e["entity_id"]: dict(e, aliases=[], capabilities=None, device_class=given[e["entity_id"]].get("device_class"),
+                                 original_device_class=original(e["entity_id"]), original_icon=None) for e in registry_full()}
 
 
 def devices():
@@ -1198,13 +1218,13 @@ HANDLERS = {
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
     # Some entries at once, by entity: none for an id the registry doesn't have (Vitro's calendar card reads its colors).
-    "config/entity_registry/get_entries": lambda c, m: c.result(m["id"], {
-        eid: next((e for e in registry_full() if e["entity_id"] == eid), None) for eid in m.get("entity_ids") or []}),
+    # A vacuum's More Info finds its battery by their device classes.
+    "config/entity_registry/get_entries": lambda c, m: (lambda all_: c.result(m["id"], {
+        eid: all_.get(eid) for eid in m.get("entity_ids") or []}))(registry_extended()),
     # The more-info dialog and some cards ask for one entry; the fixture's, or HA's answer for an entity without one.
     "config/entity_registry/get": lambda c, m: (lambda hit: c.result(m["id"], hit) if hit else c.result(
         m["id"], None, success=False, error={"code": "not_found", "message": "Entity not found"}))(
-        next((dict(e, aliases=[], capabilities=None, device_class=None, original_device_class=None, original_icon=None)
-              for e in registry_full() if e["entity_id"] == m.get("entity_id")), None)),
+        registry_extended().get(m.get("entity_id"))),
     # An admin's page reads HA's HTTP settings (a banner about a proxy); the fake has no proxy and no pending change.
     "http/config": _const(lambda: {"config": {}, "pending_config": None}),
     "config/device_registry/list": _const(devices),

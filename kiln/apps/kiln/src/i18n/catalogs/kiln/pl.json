@@ -114,6 +114,7 @@
   "explain.said.earlierApps": "Ta próba nic nie zapisała, ale aplikacje Twojego panelu zostały zmienione wcześniej.",
   "explain.said.unsure": "Ta próba nic nie zapisała. Kiln nie może sprawdzić, czy wcześniejsza próba w tej karcie zmieniła Twój panel.",
   "explain.said.nothing": "Bez obaw, nic nie zostało zapisane na Twoim panelu.",
+  "explain.said.putBack": "Bez obaw, Kiln cofnął jedyną zmianę, którą wprowadził, więc Twój panel jest dokładnie taki jak wcześniej.",
   "explain.fix.thenUndo": "{fix} Potem użyj Cofnij z kopią zapasową.",
   "explain.fix.undo": "Przełącz panel z powrotem w tryb odzyskiwania i użyj Cofnij z zapisaną kopią zapasową (w tej przeglądarce lub w pliku ZIP).",
   "explain.fix.installed": "Odłącz go, podłącz ponownie i wybierz Dokończ konfigurację.",
