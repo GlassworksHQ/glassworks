@@ -127,6 +127,7 @@ class MushroomTitleCardModTest {
         assertEquals(theme.secondaryTextColor, v.title().currentTextColor)
         check(".title { font-size: clamp(var(--ha-font-size-s), 100vw, var(--ha-font-size-3xl)) !important; }", 96f, listOf(28f, 32f, -0.288f, 24f))
         check("ha-card { --big: var(--ha-font-size-2xl); --pad: calc(2.5 * 4px); padding: var(--pad) !important; } .title { font-size: var(--big) !important; }", 84f, listOf(24f, 32f, -0.288f, 10f))
+        check("ha-card { --big: var(--ha-font-size-2xl); --pad: CaLc(2.5 * 4px); padding: var(--pad) !important; } .title { font-size: var(--big) !important; }", 84f, listOf(24f, 32f, -0.288f, 10f))
         check(".title { font-size: var(--ha-font-size-nope) !important; }", 96f, listOf(14f, 32f, -0.288f, 24f))
     }
 

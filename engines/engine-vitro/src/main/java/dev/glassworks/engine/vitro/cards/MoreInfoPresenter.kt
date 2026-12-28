@@ -84,6 +84,12 @@ internal fun interface MoreInfoBinding {
     fun release() {}
 }
 
+/**
+ * A binding whose first non-null state supplies everything a fresh mount would. Other dialogs need that state
+ * at mount time, e.g. for the default dialog's Activity section or the legacy cover's choice of buttons.
+ */
+internal fun interface LateStateBinding : MoreInfoBinding
+
 /** What a [MoreInfoPresenter] gets from the sheet: its context, sizes and body, and what it can do to the sheet. */
 internal interface MoreInfoHost {
     /**

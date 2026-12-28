@@ -635,7 +635,12 @@ object MdCascade {
         for (d in decls) {
             if (d.name.startsWith("--")) continue
             // A failed substitution makes the declaration `unset`, for each longhand of a shorthand too.
-            val v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
+            var v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
+            // Invalid literals never enter the cascade. A var() that turns invalid has already won.
+            if (invalidBoxLength(d.name, v)) {
+                if (!CssVarCalls.contains(d.value)) continue
+                v = "unset"
+            }
             expand(d.name, v, ctx.rtl && !parent.forceLtr).forEach { (n, value) ->
                 if (d.origin == 0) browser[n] = value
                 specified[n] = if (d.origin > 0 && value.trim().equals("revert", ignoreCase = true)) browser[n] ?: "unset" else value
@@ -819,7 +824,11 @@ object MdCascade {
                 "max-width" -> s.maxWidth = if (lower == "none" || initialKw) null else cssLen(lower, s.fontSize)
                 "background-color" -> s.background = if (initialKw || lower == "none" || lower == "transparent") null
                 else MarkdownInline.parseCssColor(v) ?: COLOR_TOKEN.find(v)?.value?.let { MarkdownInline.parseCssColor(it) }
-                "border-radius" -> s.borderRadius = if (initialKw) 0f else length(v.trim().substringBefore(' ').substringBefore('/'), s.fontSize, 0f)?.coerceAtLeast(0f) ?: 0f
+                "border-radius" -> {
+                    val horizontal = CssSelector.splitTopLevel(lower, '/').first()
+                    val first = CssSelector.splitTopLevel(horizontal, ' ').first()
+                    s.borderRadius = if (initialKw) 0f else length(first, s.fontSize, 0f)?.coerceAtLeast(0f) ?: 0f
+                }
                 "border-spacing" -> {
                     if (inheritKw) { s.borderSpacingH = p.borderSpacingH; s.borderSpacingV = p.borderSpacingV }
                     else {
@@ -1049,7 +1058,7 @@ object MdCascade {
         }
     }
 
-    private val LEN = Regex("""^([+-]?(?:\d+\.?\d*|\.\d+))(px|em|rem|%|pt|vw|vh)?$""")
+    private val LEN = Regex("""^(""" + MD_CSS_NUMBER + """)(px|em|rem|%|pt|vw|vh)?$""")
 
     private fun cssLen(v: String, em: Float): CssLen? {
         val t = v.trim()

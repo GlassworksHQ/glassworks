@@ -142,6 +142,21 @@ class MoreInfoWarningsTest {
         assertEquals(null, s.warning())
     }
 
+    @Test fun aFirstStateReplacesTheMissingWarningWithTheRestoredWarning() {
+        val id = "light.old"
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.old","pl":"zwave_js"}]}"""))
+        val sheet = open(id)
+        answered(id)
+        assertEquals("This entity is unavailable.", sheet.warning())
+        store.putLocal(EntityState(id, "unavailable", mapOf("restored" to true)))
+        idle()
+        assertTrue(sheet.warning().orEmpty().contains("zwave_js"))
+        store.putLocal(EntityState(id, "on", mapOf("supported_color_modes" to listOf("brightness"))))
+        idle()
+        assertEquals(null, sheet.warning())
+        sheet.dismiss()
+    }
+
     /** It's over the body's padding, as `.container`'s is over `.content`'s: all of it is drawn (it was cut at its top). */
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
