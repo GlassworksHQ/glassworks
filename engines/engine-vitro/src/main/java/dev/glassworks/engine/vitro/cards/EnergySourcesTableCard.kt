@@ -56,6 +56,7 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     override val noticeSpot get() = column
     private val rows = Rows()
+    internal val probeViewsCreated: Int get() = rows.probeViewsCreated
     private val line = borderPx(1f, ctx.dp)
 
     init {
@@ -111,6 +112,21 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
         private var bullets = 0
         private var fewest = 0
 
+        /** Reused measuring views keyed by `(sizeCss, bold, spacing)` so style never leaks between cells. */
+        private val probes = HashMap<MeasureKey, TextView>(6)
+        internal var probeViewsCreated = 0
+            private set
+
+        private fun measureWidth(words: String, sizeCss: Float, bold: Boolean, spacing: Float): Float {
+            val probe = probes.getOrPut(MeasureKey(sizeCss, bold, spacing)) {
+                probeViewsCreated++
+                text("", sizeCss, bold, spacing)
+            }
+            (probe as? GeckoCutText)?.pageParagraph = !words.startsWith(LRM)
+            probe.text = words
+            return probe.measure()
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else least
             val first = (fewest + width - least).coerceIn(fewest, bullets)
@@ -127,9 +143,9 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             // The compared words in the header wrap, so only their longest one counts.
             val own = head.indices.map { i ->
                 val h = head[i]
-                val words = h.compared?.split(' ')?.maxOf { text(it, SMALL, false, 0f).measure() } ?: 0f
-                val all = body.maxOfOrNull { (row, cells) -> max(text(cells[i].text, SIZE, row.total, BODY).measure(), cells[i].compared?.let { text(it, SMALL, row.total, BODY).measure() } ?: 0f) } ?: 0f
-                maxOf(text(h.text, SIZE, true, HEAD).measure(), words, all) + 2 * SIDE * ctx.dp
+                val words = h.compared?.split(' ')?.maxOf { measureWidth(it, SMALL, false, 0f) } ?: 0f
+                val all = body.maxOfOrNull { (row, cells) -> max(measureWidth(cells[i].text, SIZE, row.total, BODY), cells[i].compared?.let { measureWidth(it, SMALL, row.total, BODY) } ?: 0f) } ?: 0f
+                maxOf(measureWidth(h.text, SIZE, true, HEAD), words, all) + 2 * SIDE * ctx.dp
             }
             // The numbers' columns are as wide as their texts, to the fraction, and end on whole px from the card's end.
             fun edge(i: Int) = own.drop(i).sum().roundToInt()
@@ -195,6 +211,9 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             }
         }
     }
+
+    /** Key for reused column-measuring probes: each combination keeps its own size, weight and letter spacing. */
+    private data class MeasureKey(val sizeCss: Float, val bold: Boolean, val spacing: Float)
 
     /** What a number's cell says, over what it was in the compared period. */
     private class Cell(val text: String, val compared: String?)

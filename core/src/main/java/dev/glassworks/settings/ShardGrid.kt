@@ -28,12 +28,23 @@ internal fun shardGrid(
         background = surface(20f)
         setPadding(px(9f), px(9f), px(9f), px(15f))
         card.artwork()?.use { stream ->
-            addView(ImageView(context).apply {
-                setImageBitmap(BitmapFactory.decodeStream(stream))
-                adjustViewBounds = true
-                maxHeight = px(180f)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }, LP(-1, -2))
+            val bytes = stream.readBytes()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            if (bounds.outWidth > 0 && bounds.outHeight > 0 && maxDim <= 2048) {
+                var sample = 1
+                while (maxDim / sample > 960) sample *= 2
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                if (bmp != null) {
+                    addView(ImageView(context).apply {
+                        setImageBitmap(bmp)
+                        adjustViewBounds = true
+                        maxHeight = px(180f)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }, LP(-1, -2))
+                }
+            }
         }
         fun inset(top: Float, weight: Float = 0f) = LP(-1, -2, weight).apply {
             setMargins(px(8f), px(top), px(8f), 0)

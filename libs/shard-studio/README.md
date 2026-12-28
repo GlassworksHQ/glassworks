@@ -5,8 +5,8 @@
   It runs the shard, shows its screen, and reloads it when you save.
 </p>
 
-> **Developer preview.** Shards are beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)), and nothing is
-> on Maven Central yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); published on Maven
+> Central as `dev.glassworks:shard-studio:0.1.0`.
 
 You don't depend on this library. The [`dev.glassworks.shard`](../shard-gradle-plugin/README.md) plugin starts it:
 

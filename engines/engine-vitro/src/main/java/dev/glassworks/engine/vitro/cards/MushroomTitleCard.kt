@@ -84,6 +84,7 @@ internal class MushroomTitleCardView(private val ctx: VitroCardContext, private 
 
     /** The lines and the padding, with the card_mod sheet [css]; again for each new answer of a templated one. */
     private fun showLines(css: String?) {
+        if (css == null && ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
         shownCss = css
         shownViewport = ctx.viewport.widthCss to ctx.viewport.heightCss
         explicitCardHeight = !css.isNullOrBlank() && ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)

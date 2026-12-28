@@ -28,6 +28,16 @@ object Motion {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }.getOrDefault(true)
 
+    /** The system's animator duration scale (0 when animations are off). */
+    fun durationScale(context: Context): Float {
+        if (!AppWindow.animates) return 0f
+        val setting = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }.getOrDefault(1f)
+        if (setting <= 0f) return 0f
+        return maxOf(setting, AppWindow.durationScale)
+    }
+
     /**
      * A slow panel: Android calls it a low-memory device, or the app runs as a 32-bit process (the Aqara S1 Plus). It
      * keeps the moves that say something, and leaves out those that draw the whole screen again or never end.

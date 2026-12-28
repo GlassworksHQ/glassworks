@@ -99,6 +99,12 @@ export default function PrivacyPage() {
             installs it), and to download wake word models (from ESPHome&rsquo;s own repository) and blueprints you choose to add.
           </li>
           <li>
+            <b>glassworks.dev</b> (<code>www.glassworks.dev/shards/index.json</code> and official shard card artwork), in
+            non-Play builds only, when checking for updates or opening Shards—so newly published official shards appear
+            without waiting for an app update. The panel sends no Home Assistant data or device identifier, and falls back
+            to the bundled catalog offline.
+          </li>
+          <li>
             <b>Mozilla&rsquo;s GeckoView</b>, the browser engine that shows your dashboard, may contact Mozilla&rsquo;s
             services for security updates the way Firefox does.
           </li>

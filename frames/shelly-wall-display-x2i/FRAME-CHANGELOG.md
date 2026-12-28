@@ -8,6 +8,14 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
+**The Shelly Wall Display X2i frame is now stable.**
+
+### Changed
+- **The X2i's frame leaves alpha.** Install, Undo, 4-orientation boot splashes, and updates from Home Assistant work
+  the same as before.
+
 ## [0.1.0] - 2026-12-25
 
 **First signed frame bundle for the Shelly Wall Display X2i.**
