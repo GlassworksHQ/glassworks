@@ -2744,6 +2744,61 @@ class IslandSessionsTest {
         assertFalse("first paint lifts cover after view switch back", load.covered)
     }
 
+    @Test @Config(qualifiers = "w1000dp-h400dp-mdpi")
+    fun swipeCardPausesOffScreenWebSlidesInNarrowPagerRtlLoopAndMultiPerView() {
+        fun buildAndCheck(
+            label: String,
+            paramsJson: String,
+            count: Int,
+            rtl: Boolean = false,
+            activeIndices: Set<Int>,
+            extra: ((SwipeCardView, List<RecordingPage>) -> Unit)? = null,
+        ) {
+            val saved = dev.glassworks.engine.vitro.data.HaLocale.current
+            if (rtl) dev.glassworks.engine.vitro.data.HaLocale.set(saved.copy(language = "he"), notify = false)
+            try {
+                val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+                val pages = ArrayList<RecordingPage>()
+                val ctx = context(EntityStore(), islands, false, pages)
+                val cardsJson = (0 until count).joinToString(",") { cardJson }
+                val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":$paramsJson,"cards":[$cardsJson]}"""))
+                val swipe = SwipeCardView(ctx, cfg) { FrameLayout(activity).apply { addView(WebIslandCardView(ctx, it)) } }
+                // Pager is 300 px wide centered inside a 1000 px unclipped container so off-screen slides still lie inside the window.
+                val host = FrameLayout(activity).apply {
+                    clipChildren = false
+                    addView(swipe, FrameLayout.LayoutParams(300, 300).apply { leftMargin = 350 })
+                }
+                activity.setContentView(host, ViewGroup.LayoutParams(1000, 400))
+                idle()
+                idleFor(300)
+                for (i in 0 until count) {
+                    if (i in activeIndices) {
+                        assertTrue("$label slide $i active", pages[i].active)
+                    } else {
+                        assertEquals("$label slide $i paused", listOf(false), pages[i].actives.toList())
+                    }
+                }
+                extra?.invoke(swipe, pages)
+            } finally {
+                dev.glassworks.engine.vitro.data.HaLocale.set(saved, notify = false)
+            }
+        }
+
+        buildAndCheck("narrow LTR", "{}", count = 2, activeIndices = setOf(0))
+        buildAndCheck("narrow RTL", "{}", count = 2, rtl = true, activeIndices = setOf(0))
+        buildAndCheck("loop", """{"loop":true}""", count = 3, activeIndices = setOf(0)) { swipe, pages ->
+            fun drag(action: Int, x: Float) {
+                val ev = android.view.MotionEvent.obtain(0, 0, action, x, 100f, 0)
+                try { swipe.onTouchEvent(ev) } finally { ev.recycle() }
+            }
+            drag(android.view.MotionEvent.ACTION_DOWN, 50f)
+            drag(android.view.MotionEvent.ACTION_MOVE, 120f)
+            assertTrue("loop drag right wakes wrapped slide 2", pages[2].active)
+        }
+        buildAndCheck("slidesPerView=2", """{"slidesPerView":2}""", count = 3, activeIndices = setOf(0, 1))
+        buildAndCheck("slidesPerView=1.5", """{"slidesPerView":1.5}""", count = 3, activeIndices = setOf(0, 1))
+    }
+
     @Test
     fun themeRebuildOnNativeOnlyDashboardIsSynchronousWithZeroFrameDelay() {
         showWindow(activity.window.decorView)

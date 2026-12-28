@@ -406,4 +406,65 @@ class DialTouchTest {
             assertEquals(listOf(c.sent), calls)
         }
     }
+
+    @Test
+    fun aCardDragDoesNotSurviveUnavailableOrRemoval() {
+        val c = cases.first { it.card == "thermostat" }
+        open(c)
+        send(MotionEvent.ACTION_DOWN, at(c.thumb))
+        send(MotionEvent.ACTION_MOVE, at(0.6), 60)
+        store.putLocal(c.state.copy(state = "unavailable"))
+        after(10)
+        store.putLocal(c.state.copy(attributes = c.state.attributes + ("temperature" to 18)))
+        after(10)
+        send(MotionEvent.ACTION_UP, at(0.6), 10)
+        after(2000)
+        assertEquals(emptyList<String>(), calls)
+
+        // Entity disappears and returns while dragging: release must not write to the replacement.
+        open(c)
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(c.state.entityId,
+            JSONObject().put("s", "heat").put("a", JSONObject()
+                .put("min_temp", 10).put("max_temp", 30).put("target_temp_step", 0.5)
+                .put("current_temperature", 21).put("temperature", 15).put("supported_features", 1)))))
+        after(10)
+        send(MotionEvent.ACTION_DOWN, at(c.thumb))
+        send(MotionEvent.ACTION_MOVE, at(0.7), 60)
+        store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put(c.state.entityId)))
+        after(10)
+        store.putLocal(c.state.copy(attributes = c.state.attributes + ("temperature" to 19)))
+        after(10)
+        send(MotionEvent.ACTION_UP, at(0.7), 10)
+        after(2000)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun cardGlowReachesContainerPaddingAndClipsAtContainerEdge() {
+        val pairs = listOf(
+            Case("thermostat", EntityState("climate.hall", "heat", mapOf("hvac_modes" to listOf("off", "heat"), "supported_features" to 1,
+                "min_temp" to 10, "max_temp" to 30, "target_temp_step" to 0.5, "current_temperature" to 21, "temperature" to 22, "hvac_action" to "idle")), 0.6, "") to
+                Case("thermostat", EntityState("climate.hall", "heat", mapOf("hvac_modes" to listOf("off", "heat"), "supported_features" to 1,
+                    "min_temp" to 10, "max_temp" to 30, "target_temp_step" to 0.5, "current_temperature" to 21, "temperature" to 22, "hvac_action" to "heating")), 0.6, ""),
+            Case("humidifier", EntityState("humidifier.bath", "on", mapOf("min_humidity" to 20, "max_humidity" to 80, "humidity" to 50, "action" to "idle")), 0.5, "") to
+                Case("humidifier", EntityState("humidifier.bath", "on", mapOf("min_humidity" to 20, "max_humidity" to 80, "humidity" to 50, "action" to "humidifying")), 0.5, ""),
+        )
+        fun render(c: Case): Triple<Bitmap, Int, IntArray> {
+            open(c, wide = 360)
+            val card = all(page).first { it is ThermostatCardView }
+            val bitmap = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bitmap))
+            val cardLoc = IntArray(2).also { card.getLocationInWindow(it) }
+            val dialLoc = IntArray(2).also { dial.getLocationInWindow(it) }
+            val cx = dialLoc[0] - cardLoc[0] + dial.width / 2
+            return Triple(bitmap, cx, intArrayOf(dialLoc[1] - cardLoc[1] + dial.height + 4, dialLoc[1] - cardLoc[1] - 12))
+        }
+        for ((idleCase, activeCase) in pairs) {
+            val (idleBmp, _, _) = render(idleCase)
+            val (activeBmp, cx, ys) = render(activeCase)
+            assertTrue("${activeCase.card}: glow must extend into dialFrame padding", activeBmp.getPixel(cx, ys[0]) != idleBmp.getPixel(cx, ys[0]))
+            assertEquals("${activeCase.card}: glow must stay clipped at container edge", idleBmp.getPixel(cx, ys[1]), activeBmp.getPixel(cx, ys[1]))
+        }
+    }
 }

@@ -42,7 +42,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
         ThemeResolver.resolveValue(d.value, vars, 0).takeIf { it.isNotEmpty() && !CssVarCalls.contains(it) }?.let(::product)
 
     /** A length times a number worked out, as Home Assistant's own sizes are written: `calc(20px * var(--ha-font-size-scale))`. */
-    private fun product(value: String): String = if ("calc(" !in value) value else PRODUCT.replace(value) { m ->
+    private fun product(value: String): String = if (!value.contains("calc(", ignoreCase = true)) value else PRODUCT.replace(value) { m ->
         val (a, unit, b, unit2) = m.destructured
         val product = (a.toFloatOrNull() ?: Float.NaN) * (b.toFloatOrNull() ?: Float.NaN)
         if (product.isNaN() || unit.isNotEmpty() && unit2.isNotEmpty()) m.value else "$product$unit$unit2"
@@ -90,7 +90,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
         /** What the texts inherit: Home Assistant's 14 px on 1.6. */
         private const val FONT = 14f
         private const val LINE = 1.6f
-        private val PRODUCT = Regex("""calc\(\s*([\d.+-]+)([a-z]*)\s*\*\s*([\d.+-]+)([a-z]*)\s*\)""")
+        private val PRODUCT = Regex("""calc\(\s*([\d.+-]+)([a-z]*)\s*\*\s*([\d.+-]+)([a-z]*)\s*\)""", RegexOption.IGNORE_CASE)
         private val SIDES = listOf("top", "right", "bottom", "left")
 
         fun weight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {

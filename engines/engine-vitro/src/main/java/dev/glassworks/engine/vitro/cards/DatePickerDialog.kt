@@ -137,7 +137,7 @@ internal class DatePickerDialog(
         private val popover = anchor.takeIf { wide }
         private val mine = IntArray(2)
         private val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp
-        private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme, wide)) else null
+        private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius) else null
         private val panel = LinearLayout(ctx.context)
         private val drag = SheetDrag(this, panel, ctx.dp, ::close)
         private val year = pageText(14f, theme.secondaryTextColor)
