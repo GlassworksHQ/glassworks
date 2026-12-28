@@ -2553,15 +2553,30 @@ export function panelState(opts) {
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
   let missingStrategyText = false;
+  let emptyStrategy = false;
   if (tag === 'ha-panel-light' || tag === 'ha-panel-climate' || tag === 'ha-panel-maintenance' || tag === 'ha-panel-security') {
-    const cards = el._lovelace?.config?.views?.[0]?.sections?.flatMap((s) => s.cards || []) || [];
+    const view = el._lovelace?.config?.views?.[0];
+    const cards = [];
+    const visit = (card) => {
+      if (!card) return;
+      cards.push(card);
+      card.cards?.forEach(visit);
+      if (card.card) visit(card.card);
+    };
+    for (const part of [view, view?.sidebar]) {
+      part?.cards?.forEach(visit);
+      part?.sections?.forEach((section) => section.cards?.forEach(visit));
+    }
+    // A generated view with no cards still mounts its sections layout. Wait for its first update.
+    emptyStrategy = Array.isArray(view?.sections) && !cards.length && !el.isUpdatePending
+      && inside.some((e) => e.localName === 'hui-sections-view' && e.hasUpdated && !e.isUpdatePending);
     const blankStrategyText = cards.some((c) => (c.type === 'heading' && !c.heading)
       || (Array.isArray(c.badges) && c.badges.some((b) => b.type === 'button' && !b.text)));
     const blankHeadingDom = cards.some((c) => c.type === 'heading')
       && inside.some((e) => e.localName === 'hui-heading-card' && !String(e.shadowRoot?.textContent || '').trim());
     // The panel wait is bounded. A strategy generated before translations arrived can keep a blank heading.
     missingStrategyText = blankStrategyText || blankHeadingDom;
-    if (!hasKey('ui.panel.lovelace.strategy.home.areas') || !inside.some((e) => e.localName === 'hui-card')
+    if (!hasKey('ui.panel.lovelace.strategy.home.areas') || (!emptyStrategy && !inside.some((e) => e.localName === 'hui-card'))
         || missingStrategyText || el.isUpdatePending) pending++;
   }
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
@@ -2913,7 +2928,7 @@ export function panelState(opts) {
       }
     }
   }
-  return { el, pending, pickerOpen, pickerEl, zoomPending, missingStrategyText };
+  return { el, pending, pickerOpen, pickerEl, zoomPending, missingStrategyText, emptyStrategy };
 }
 
 /**
@@ -2922,7 +2937,7 @@ export function panelState(opts) {
  * ready triggers `opts.chrome.action` (`overflow` or `drawer`) at most once without double-toggling.
  * Runs inside HA's page: self-contained, as [pageProbe].
  */
-export function chromeState(opts) {
+export function chromeState(opts, panelInfo) {
   if (!opts || !opts.chrome) return null;
   const find = (root, name) => {
     if (!root) return null;
@@ -2973,7 +2988,7 @@ export function chromeState(opts) {
     return false;
   };
   const viewRoot = hui ? hui.shadowRoot : find(document, 'hui-view');
-  if (!hasShownCard(viewRoot)) pending++;
+  if (!panelInfo?.emptyStrategy && !hasShownCard(viewRoot)) pending++;
 
   const wantDock = opts.chrome.sidebar || 'always_hidden';
   if (hass && hass.dockedSidebar && hass.dockedSidebar !== wantDock) {
@@ -3586,11 +3601,12 @@ export function probeSource(topLevelViewCards) {
     const panelLayout = (${panelLayoutSettle})();
     const h = (${hasSettle})();
     const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
+    const panelInfo = opts?.panel ? (${panelState})(opts) : null;
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
       ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
-      ...(opts && opts.panel ? { panelInfo: (${panelState})(opts) } : {}),
-      ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts) } : {}),
+      ...(panelInfo ? { panelInfo } : {}),
+      ...(opts && opts.chrome ? { chromeInfo: (${chromeState})(opts, panelInfo) } : {}),
       ...(opts && opts.toast ? { toastInfo: (${toastState})(opts) } : {}),
       ...(opts && opts.popup ? { popUpInfo: (${popUpState})(opts) } : {}),
     };

@@ -254,7 +254,7 @@ test('chromeState waits for underlying dashboard cards to lay out before reporti
   assert.equal(sReady.pending, 0, 'ready once underlying dashboard card is laid out');
 });
 
-test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or back button (#4870)', async () => {
+function strategyPage() {
   const width = 720;
   const height = 1280;
   const backIcon = new El('ha-icon-button', { rect: { x: 12, y: 4, width: 48, height: 48 } });
@@ -283,6 +283,45 @@ test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or bac
   globalThis.innerWidth = width;
   globalThis.innerHeight = height;
   const opts = { panel: '/light?historyBack=1', chrome: { sidebar: 'always_hidden' } };
+  return { ha, lightPanel, huiView, opts, width };
+}
+
+test('an empty strategy view is ready after the panel has built it (#4870)', () => {
+  const { ha, lightPanel, huiView, opts } = strategyPage();
+  ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
+  huiView.children.length = 0;
+  const pending = () => {
+    const panel = panelState(opts);
+    return [panel.pending, chromeState(opts, panel).pending];
+  };
+  assert.ok(pending().every((n) => n > 0), 'no strategy result yet');
+  const view = { type: 'sections', sections: [] };
+  lightPanel._lovelace = { config: { views: [view] } };
+  assert.ok(pending().every((n) => n > 0), 'layout not mounted yet');
+  huiView.children.push(new El('hui-sections-view', { props: { hasUpdated: true } }));
+  assert.deepEqual(pending(), [0, 0], 'a finished view with no cards');
+  view.sidebar = { sections: [{ cards: [{ type: 'logbook' }] }] };
+  assert.ok(pending().every((n) => n > 0), 'still waiting for the sidebar card');
+});
+
+test('Security checks its sidebar and nested headings for missing text (#4870)', () => {
+  const { ha, lightPanel, opts } = strategyPage();
+  ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
+  lightPanel.localName = 'ha-panel-security';
+  opts.panel = '/security';
+  const activity = { type: 'heading', heading: '' };
+  const alerts = { type: 'heading', heading: 'Active alerts' };
+  const sidebar = { sections: [{ cards: [activity, { type: 'vertical-stack', cards: [{ type: 'conditional', card: alerts }] }] }] };
+  lightPanel._lovelace = { config: { views: [{ sections: [], sidebar }] } };
+  assert.equal(panelState(opts).missingStrategyText, true);
+  activity.heading = 'Activity';
+  assert.equal(panelState(opts).missingStrategyText, false);
+  alerts.heading = '';
+  assert.equal(panelState(opts).missingStrategyText, true);
+});
+
+test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or back button (#4870)', async () => {
+  const { ha, lightPanel, opts, width } = strategyPage();
   const st = chromeState(opts);
   assert.equal(st.loaded, true);
   assert.equal(st.pending, 0);

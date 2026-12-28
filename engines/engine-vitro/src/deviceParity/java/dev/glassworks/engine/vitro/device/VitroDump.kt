@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
@@ -138,6 +139,13 @@ object VitroDump {
         all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.footer?.takeIf { it.isShown && it.shown() }
             ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+
+    private fun emptyStrategyPanel(view: VitroView): Boolean {
+        if (view.drawnDashboard() !in StrategyPanels.SINGLE) return false
+        val config = view.dashboard?.views?.getOrNull(view.currentViewIndex) ?: return false
+        return config.subview && config.cards.isEmpty() && config.sections.all { it.cards.isEmpty() } &&
+            config.sidebar?.sections.orEmpty().all { it.cards.isEmpty() }
+    }
 
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: VitroView): List<Pair<View, Int>> = cards(viewRoot) + badges(viewRoot).map { it to -1 }
@@ -677,10 +685,10 @@ object VitroDump {
             emitSurfaceContent(view.panel, density, texts, charts, described)
             if (detail.isReading) dialogPending = 1
         }
-        if (panel && !chrome && vv != null && vv.drawnDashboard() in dev.glassworks.engine.vitro.model.StrategyPanels.ALL) {
+        if (panel && !chrome && vv != null && vv.drawnDashboard() in StrategyPanels.ALL) {
             val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
                 .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
-            if ((!vv.header.isShown && subviewBar == null) || slots(vv).isEmpty()) panelPending = 1
+            if ((!vv.header.isShown && subviewBar == null) || (slots(vv).isEmpty() && !emptyStrategyPanel(vv))) panelPending = 1
             val at = screen(vv)
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", vv.width).put("h", vv.height)
                 .put("type", "StrategyPanel").put("section", -1).put("island", false).put("islandIds", JSONArray()))
@@ -752,9 +760,9 @@ object VitroDump {
                 else -> null
             }
             if (headerView == null) chromePending++
-            if (panel && vv.drawnDashboard() !in dev.glassworks.engine.vitro.model.StrategyPanels.ALL) chromePending++
+            if (panel && vv.drawnDashboard() !in StrategyPanels.ALL) chromePending++
             // Wait for the underlying dashboard view and cards to lay out so chrome captures never race them (#2211).
-            if (slots(vv).isEmpty()) chromePending++
+            if (slots(vv).isEmpty() && !(panel && emptyStrategyPanel(vv))) chromePending++
             if (wantOverflow && menuView == null) chromePending++
             if (wantSidebar && (sidebarView == null || !vv.sidebar.isReady)) chromePending++
             val at = screen(vv)

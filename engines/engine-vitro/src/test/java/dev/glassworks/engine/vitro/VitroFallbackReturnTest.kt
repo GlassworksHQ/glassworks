@@ -2905,7 +2905,22 @@ class VitroFallbackReturnTest {
         assertEquals("$base/light", host.locations.last())
     }
 
-    /** Older-release bare /energy and any unlisted bare strategy panel stay in Home Assistant without looping. */
+    @Test fun emptyLightsIsReadyForThePanelAndHeaderReaders() {
+        server.initialEntities = JSONObject()
+        server.otherPanels = mapOf("light" to "light")
+        val page = readyPage(RecordingEngine(), "$base/light")
+        val view = vitroView(page)
+        val exact = View.MeasureSpec.EXACTLY
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, exact), View.MeasureSpec.makeMeasureSpec(1920, exact))
+        view.layout(0, 0, 1080, 1920)
+        assertTrue(dev.glassworks.engine.vitro.device.VitroDump.slots(view).isEmpty())
+        for (chrome in listOf(false, true)) {
+            val dump = dev.glassworks.engine.vitro.device.VitroDump.dump(view, view.dp, panel = true, chrome = chrome)
+            assertEquals("chrome=$chrome", 0, dump.getInt(if (chrome) "chromePending" else "panelPending"))
+        }
+    }
+
+    /** Guard for existing behavior. Older Energy and unlisted panels stay in Home Assistant without looping. */
     @Test fun olderReleaseEnergyAndUnlistedBareStrategyPanelsStayInHomeAssistant() {
         gridMeter()
         server.haConfig.put("version", "2026.11.3")
