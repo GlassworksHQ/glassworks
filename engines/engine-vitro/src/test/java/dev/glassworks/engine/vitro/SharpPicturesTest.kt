@@ -100,6 +100,26 @@ class SharpPicturesTest {
         scroll.draw(Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)))
     }
 
+    @Test fun aDiscardedPageDoesNotNeedAnotherPictureLoadToFreeItsPhotos() = page(1, room = 1) { _, rows ->
+        fun discarded(): List<java.lang.ref.WeakReference<*>> {
+            val view = rows.single().view
+            val owner = SizedPicture(testContext(view.context as Activity, EntityStore()), view) { null }
+            val bitmap = Bitmap.createBitmap(704, 396, Bitmap.Config.ARGB_8888)
+            SharpPictures.shows(owner, bitmap)
+            return listOf(java.lang.ref.WeakReference(owner), java.lang.ref.WeakReference(bitmap))
+        }
+        val refs = discarded()
+        // An idle page never touches the bookkeeping map again, even after the old owner is collected.
+        repeat(20) {
+            if (refs.all { it.get() == null }) return@page
+            System.gc()
+            System.runFinalization()
+            Thread.sleep(20)
+        }
+        assertTrue("owner collected", refs.first().get() == null)
+        assertTrue("no strong reference to the old photo", refs.last().get() == null)
+    }
+
     @Test fun oneThatGaveWayIsFreed() = page(4, room = 1) { scroll, rows ->
         rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
         until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
@@ -137,7 +157,7 @@ class SharpPicturesTest {
     }
 
     /** Let go beyond a screen and a half, read again within one: small moves in between change nothing, either way. */
-    @Test fun oneAtTheBorderDoesntComeAndGo() = page(6, room = 9) { scroll, rows ->
+    @Test fun oneAtTheBorderDoesntComeAndGo() = page(6, room = 12) { scroll, rows ->
         fun px(y: Int) {
             scroll.scrollTo(0, y)
             ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")

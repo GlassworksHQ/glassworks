@@ -11,11 +11,18 @@ import android.graphics.Rect
 import android.view.View
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHaActions
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import org.json.JSONObject
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -28,6 +35,13 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
     private var bitmap: Bitmap? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val dst = Rect()
+    private val sized = SizedPicture(ctx, this) {
+        if (width <= 0) null
+        else PictureBox(width, 0, fills = false, most = max(resources.displayWidthPx, resources.displayHeightPx), across = width.toFloat(), maxPixels = BigPictures.MAX_CARD_PIXELS)
+    }
+
+    /** Currently shown bitmap (tests). */
+    internal val shownBitmapForTests: Bitmap? get() = bitmap
 
     init {
         bindHaActions(ctx, config, null, defaultTap = "more-info", defaultHold = "none")
@@ -49,10 +63,13 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
             isLongClickable = false
             isFocusable = false
         }
-        ctx.loadImage(config.optString("image"), this, fullColor = true) { bmp ->
-            if (bmp != null) {
+        sized.load(config.optString("image")) { bmp ->
+            if (bmp != null && !bmp.isRecycled) {
+                val had = bitmap != null
                 bitmap = bmp
-                requestLayout()
+                val ratio = VitroImageCache.ratioOf(bmp)
+                val wantH = if (ratio > 0f && ratio.isFinite() && width > 0) (width / ratio).roundToInt() else -1
+                if (!had || (wantH >= 0 && wantH != height)) requestLayout()
                 invalidate()
             }
         }
@@ -67,13 +84,14 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val bmp = bitmap
-        val height = if (bmp == null || bmp.width <= 0) 0 else (width.toFloat() * bmp.height / bmp.width).roundToInt()
+        val bmp = bitmap?.takeIf { !it.isRecycled }
+        val ratio = bmp?.let { VitroImageCache.ratioOf(it) }?.takeIf { it > 0f && it.isFinite() }
+        val height = if (ratio == null) 0 else (width / ratio).roundToInt()
         setMeasuredDimension(width, height)
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: return
+        val bmp = bitmap?.takeIf { !it.isRecycled } ?: return
         dst.set(0, 0, width, height)
         canvas.drawBitmap(bmp, null, dst, paint)
     }

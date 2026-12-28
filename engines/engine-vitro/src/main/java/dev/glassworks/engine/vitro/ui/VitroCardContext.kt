@@ -436,9 +436,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      */
     fun loadImage(
         rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, maxDim: Int = MAX_IMAGE_DIM,
-        box: PictureBox? = null, refused: () -> Unit = {}, done: (Bitmap?) -> Unit,
+        box: PictureBox? = null, refused: () -> Unit = {}, choose: ((Int, Int) -> Boolean)? = null, done: (Bitmap?) -> Unit,
     ) {
-        val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim, box = box) }
+        val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim, box = box, choose = choose) }
         if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done, box, refused).start()
     }
 
@@ -475,7 +475,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     private fun fetchImage(
         rawUrl: String, public: Boolean, fullColor: Boolean, done: (LoadedPicture) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
-        box: PictureBox? = null,
+        box: PictureBox? = null, choose: ((Int, Int) -> Boolean)? = null, shared: ByteArray? = null,
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -492,11 +492,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
-        // The same picture at the two depths is two cache entries, and at another size one more ([sizeKey]).
-        val depthKey = if (fullColor || box?.small == true) "$fullUrl#argb8888" else fullUrl
-        val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box)
-        val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, depthKey) else null
-        if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box) }, none = done) == true) return
+        // Public and signed-in fetches never share a response. Learn the source shape once per access mode.
+        val accessKey = VitroImageCache.accessKey(fullUrl, public)
+        val shape = if (box != null && cacheable) ShapeFirst(this, accessKey, accessKey, fullUrl) else null
+        if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box, choose = choose, shared = it) }, none = done, full = fullColor) == true) return
+        val known = if (choose != null) VitroImageCache.dimensions(accessKey) else null
+        val full = known?.let { choose!!(it.first, it.second) } ?: fullColor
+        val card = if (shape != null && box?.small == false) CardRead(full, choose.takeIf { known == null }) else null
+        fun depth(color: Boolean) = if (color || box?.small == true) "$accessKey#argb8888" else accessKey
+        val depthKey = depth(full)
+        val cacheKey = depthKey + VitroImageCache.sizeKey(accessKey, maxDim) + VitroImageCache.boxKey(accessKey, box, fullColor = full)
         val load = ImageLoads.start("image", fullUrl)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
@@ -521,7 +526,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val key = InFlight.Key(generation, cacheKey)
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
-                VitroImageCache.getBitmap(cacheKey) ?: run {
+                VitroImageCache.forRequest(cacheKey, depthKey, accessKey, box) ?: run {
                     if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
@@ -533,12 +538,18 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         var answered = true
         val finish = { got: Bitmap?, refused: Boolean ->
-            val end = LoadedPicture(got, answered, refused)
+            val color = card?.full ?: full
+            // Even a partial JPEG can decode. All depths must wait for the connection in that case.
+            val end = if (!answered) LoadedPicture(null, answered = false)
+            else LoadedPicture(got, refused = refused, body = card?.bytes, failedDepth = color.takeIf { got == null && card?.received == true })
             if (cacheable) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
                 // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
                 val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                    if (got != null) VitroImageCache.putBitmap(depthKey + VitroImageCache.sizeKey(fullUrl, maxDim, got) + VitroImageCache.boxKey(fullUrl, box, got), got, generation, trimEpoch)
+                    if (answered && got != null && generation == VitroImageCache.generation) {
+                        VitroImageCache.putBitmap(depth(color) + VitroImageCache.sizeKey(accessKey, maxDim, got) + VitroImageCache.boxKey(accessKey, box, got, fullColor = color), got, generation, trimEpoch)
+                        card?.bytes?.let { VitroImageCache.keepEncoded(accessKey, it, card.expires, generation, trimEpoch) }
+                    }
                     IMAGES_IN_FLIGHT.finish(key)
                 }
                 waiters.forEach { it(end) }
@@ -552,7 +563,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             var svg: (() -> Bitmap?)? = null
             var requeued = false
             try {
-                bmp = fetchBitmap(fullUrl, public, fullColor, snapshot, maxDim, noAnswer = { answered = false }, box = box) { svg = it }
+                val bytes = shared ?: if (card != null) VitroImageCache.encoded(accessKey) else null
+                bmp = if (bytes != null) ImageBody.decodeBytes(bytes, full, maxDim = maxDim, box = box, card = card)
+                else fetchBitmap(fullUrl, public, full, snapshot, maxDim, noAnswer = { answered = false }, box = box, card = card) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 // Another picture past the cap is spooling: this one gives its thread back and asks again in its turn,
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
@@ -619,21 +632,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
-    /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
-    private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
-        runCatching {
-            val conn = session.http.open(fullUrl, withToken = true) ?: return@runCatching null
-            try {
-                if (conn.responseCode in 200..299) {
-                    dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
-                } else {
-                    null
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
-
     /** An embedded picture: the decoded [bitmap] (maybe sampled down) and the image's own [width] and [height]. */
     class Embedded(val bitmap: Bitmap, val width: Int, val height: Int)
 
@@ -698,9 +696,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "light", "switch", "fan", "input_boolean", "cover", "lock",
             "automation", "script", "humidifier", "siren", "valve",
         )
-
-        /** The largest SVG [loadSvg] reads. */
-        private const val MAX_SVG_BYTES = 512 shl 10
 
         /** The largest REST answer [fetchJson] reads (a calendar's events, statistics); past it, null. */
         private const val MAX_JSON_BYTES = 4 shl 20
