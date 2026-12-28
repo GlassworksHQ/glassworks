@@ -38,6 +38,7 @@ internal interface DialReadings {
     val stateLabel: String
     val waterHeater: Boolean
     val humidifier: Boolean
+    val climateHumidity: Boolean
     val rtl: Boolean
 }
 
@@ -299,7 +300,8 @@ internal class DialInfo(
         val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> numberH }
         // A water heater's line without a reading, and that of a climate's humidity, has a no-break space in it: a line of text
         // (`<p class="label">&nbsp;</p>`), so "Unavailable" over it sits higher than over an empty one (#4455).
-        val blankLine = dial.waterHeater || dial.humidifier && !showSecondary
+        // A humidifier's own More Info leaves the paragraph empty instead (ha-state-control-humidifier-humidity:219).
+        val blankLine = dial.waterHeater || dial.climateHumidity
         val curBase = if (curShown || blankLine) infoLine else emptyLine
         val labelBase = if (label.isEmpty()) emptyLine else infoLine
         val gaps = if (!showLines) 0f else if (primary != null) 2f * gap else gap

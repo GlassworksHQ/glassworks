@@ -1,0 +1,41 @@
+{
+ "title": "More Info of a dehumidifier with a reversed dial, custom limits and steps, and no modes (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "humidifier.bedroom",
+ "expect": {
+  "humidifier.bedroom": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "humidifier.bedroom": {
+    "state": "on",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "humidity": 45,
+     "current_humidity": 66,
+     "device_class": "dehumidifier",
+     "action": "drying",
+     "min_humidity": 35,
+     "max_humidity": 80,
+     "target_humidity_step": 5,
+     "supported_features": 0
+    }
+   }
+  }
+ },
+ "device_viewports": [
+  "narrow",
+  "wide"
+ ]
+}
