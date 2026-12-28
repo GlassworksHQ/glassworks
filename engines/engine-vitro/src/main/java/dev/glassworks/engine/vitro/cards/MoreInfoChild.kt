@@ -5,11 +5,13 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -111,5 +113,107 @@ internal class MoreInfoScrollRestore(
             lastApplied = scroll.scrollY
         }
         if (maxY >= targetY && scroll.scrollY >= targetY) cancel()
+    }
+}
+
+/**
+ * Batches late web-font refreshes for an open [MoreInfoSheet], defers while a finger is down, keeps live camera/History
+ * views in place, and preserves typed inputs and ScrollView position across body/child rebuilds (#3493).
+ */
+internal class MoreInfoFontRefresher(
+    private val ctx: VitroCardContext,
+    private val body: ViewGroup,
+    private val isActive: () -> Boolean,
+    private val guardedBuild: (() -> Unit) -> Unit,
+    private val refreshHeader: () -> Unit,
+    private val shouldRefreshInPlace: () -> Boolean,
+    private val activeChild: () -> MoreInfoChild?,
+    private val buildBody: () -> Unit,
+) {
+    private var activeTouch = false
+    private var pending = false
+    var rebuilding = false
+        private set
+    var rebuilds = 0
+        private set
+    private var scrollRestore: MoreInfoScrollRestore? = null
+    private val task = Runnable { run() }
+
+    fun beforeTouch(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                activeTouch = true
+                scrollRestore?.cancel()
+                scrollRestore = null
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> activeTouch = false
+        }
+    }
+
+    fun afterTouch() {
+        if (!activeTouch && pending) {
+            pending = false
+            schedule()
+        }
+    }
+
+    fun request() {
+        if (!isActive()) return
+        if (activeTouch) {
+            pending = true
+            return
+        }
+        schedule()
+    }
+
+    fun release() {
+        ctx.main.removeCallbacks(task)
+        pending = false
+        scrollRestore?.cancel()
+        scrollRestore = null
+    }
+
+    private fun schedule() {
+        if (!isActive()) return
+        ctx.main.removeCallbacks(task)
+        ctx.main.postDelayed(task, MORE_INFO_FONT_REBUILD_BATCH_MS)
+    }
+
+    private fun run() {
+        if (!isActive()) return
+        if (activeTouch) {
+            pending = true
+            return
+        }
+        guardedBuild {
+            rebuilds++
+            refreshHeader()
+            if (shouldRefreshInPlace()) {
+                refreshMoreInfoFontsInPlace(ctx, body)
+                return@guardedBuild
+            }
+            val sv = body.parent as? ScrollView
+            val y = sv?.scrollY ?: 0
+            scrollRestore?.cancel()
+            scrollRestore = null
+            rebuilding = true
+            try {
+                val currentChild = activeChild()
+                if (currentChild != null) {
+                    currentChild.rebuild?.invoke() ?: refreshMoreInfoFontsInPlace(ctx, body)
+                } else {
+                    val inputs = collectMoreInfoEditTexts(body)
+                    val saved = if (inputs.isNotEmpty()) Typed.of(inputs, unsent = inputs.any { it.length() > 0 }) else null
+                    buildBody()
+                    if (saved != null) {
+                        val rebuilt = collectMoreInfoEditTexts(body)
+                        if (rebuilt.size == inputs.size) saved.putIn(rebuilt) { et, text -> et.setText(text) }
+                    }
+                }
+            } finally {
+                rebuilding = false
+            }
+            if (y > 0 && sv != null) scrollRestore = MoreInfoScrollRestore(sv, body, y).also { it.start() }
+        }
     }
 }
