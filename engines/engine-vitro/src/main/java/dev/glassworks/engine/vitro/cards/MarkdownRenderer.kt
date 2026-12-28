@@ -1346,7 +1346,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
         // GeckoView's split, unrounded: its ascent and descent in whole device px, the leading halved (#2648).
         val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh, tf)
-        return CssLineBoxSpan.Run(start, end, above, lh - above)
+        return CssLineBoxSpan.TextRun(start, end, above, lh - above, normal != null)
     }
 
     private fun fontMetrics(s: MdStyle, tf: Typeface): FloatArray {

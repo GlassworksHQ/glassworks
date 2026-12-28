@@ -44,6 +44,14 @@ internal fun TextView.pageFont(ctx: VitroCardContext, weight: Int, italic: Boole
     useFont(ctx, font)
 }
 
+/** A changed size can select another optical variant, including on the very first bind. */
+internal fun TextView.pageTextSize(ctx: VitroCardContext, css: Float) {
+    val px = css * ctx.theme.fontScale * ctx.dp
+    if (textSize == px) return
+    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+    (getTag(R.id.vitro_page_font) as? PageFont)?.let { useFont(ctx, it) }
+}
+
 private fun TextView.useFont(ctx: VitroCardContext, font: PageFont) {
     cssTypeface = font.face(ctx, textSize / ctx.dp)
     setTag(R.id.vitro_page_font, font)
@@ -53,7 +61,7 @@ private fun TextView.useFont(ctx: VitroCardContext, font: PageFont) {
 class MdTypefaceSpan private constructor(
     val face: Typeface,
     private val font: PageFont?,
-    private val size: Float,
+    internal val size: Float,
 ) : MetricAffectingSpan() {
     constructor(face: Typeface) : this(face, null, 0f)
     internal constructor(ctx: VitroCardContext, font: PageFont, css: Float) : this(font.face(ctx, css), font, css)
@@ -82,5 +90,7 @@ internal fun TextView.refreshPageFont(ctx: VitroCardContext) {
         target.removeSpan(span)
         target.setSpan(next, start, end, flags)
     }
+    val current = edited ?: original
+    for (box in current.getSpans(0, current.length, CssLineBoxSpan::class.java)) box.refresh(current, paint, ctx.dp)
     if (edited != null && edited !== original) text = edited
 }

@@ -493,6 +493,16 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), h)
     }
 
+    internal fun fitLines() {
+        if (rtl) {
+            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", labelSizeCss)
+            applyNormalLine(valueText as GeckoCutText, valueText.text, 14f)
+        } else {
+            fitLine(labelText)
+            fitLine(valueText)
+        }
+    }
+
     /** The options as (value, label), and the one selected. Without a match, the label alone (`.select-no-value`). */
     fun bind(options: List<Pair<String, String>>, value: String?, enabled: Boolean, icon: ((String) -> String?)? = null) {
         this.options = options
@@ -502,15 +512,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         hasValue = label != null
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
-        labelText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
+        labelText.pageTextSize(ctx, labelSizeCss)
         labelText.setCssLetterSpacing((if (hasValue) 0.4f else 0.25f) / labelSizeCss)
-        if (rtl) {
-            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", labelSizeCss)
-            applyNormalLine(valueText as GeckoCutText, label.orEmpty(), 14f)
-        } else {
-            fitLine(labelText)
-            fitLine(valueText)
-        }
+        fitLines()
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else disabledColor(ctx)
         labelText.setTextColor(color)

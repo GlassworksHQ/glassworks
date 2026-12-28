@@ -13,7 +13,9 @@ import java.io.File
 /** CSS face matching and the synthesized styles of single-file faces. */
 internal object FontVariants {
     private const val MAX_VARIANTS = 256
-    private val variants = HashMap<String, Typeface>()
+    private val variants = object : LinkedHashMap<String, Typeface>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Typeface>?) = size > MAX_VARIANTS
+    }
 
     fun clear() = variants.clear()
 
@@ -85,7 +87,6 @@ internal object FontVariants {
         val style = (if (fakeBold) Typeface.BOLD else 0) or (if (fakeItalic) Typeface.ITALIC else 0)
         if (style != 0) tf = Typeface.create(tf, style)
         if (tf !== base) CssLineBoxSpan.inheritWebFace(base, tf)
-        if (variants.size >= MAX_VARIANTS) variants.clear()
         variants[key] = tf
         return tf
     }

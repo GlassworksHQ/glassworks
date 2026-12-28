@@ -57,7 +57,7 @@ internal class LogbookRows(
     }
 
     private fun label(css: Float, color: Int, cut: Boolean = false) =
-        extLabel(ctx, css * ctx.theme.fontScale, color, cut = cut).apply { sizeForTheme(css) }
+        cssLabel(ctx, css, color, cut = cut)
 
     /** `.date`: a day's header, 14 px / 500 on 22.4 px lines, 16 px in and above. */
     fun dateView(text: String): TextView = LogbookDate(ctx.context, DATE_LINE * ctx.dp * ctx.theme.fontScale).apply {

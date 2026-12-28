@@ -440,7 +440,7 @@ internal class HaInputField(
         )
         val size = if (raised) 10f else 14f
         label.tag = raised
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+        label.pageTextSize(ctx, size)
         label.text = labelText
         lineBox(ctx, label, size, 1.2f, gecko = true)
         val fade = if (disabled) HaInputLook.DISABLED else 1f

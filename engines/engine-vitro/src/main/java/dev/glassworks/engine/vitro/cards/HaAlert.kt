@@ -100,7 +100,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             marginEnd = marginStart
             resolveLayoutDirection(this@HaAlert.layoutDirection)
         }
-        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, css * ctx.theme.fontScale)
+        text.pageTextSize(ctx, css)
         write(contentDescription.toString())
     }
 
@@ -163,6 +163,11 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         fittedFor = null
         write(message)
         contentDescription = message
+    }
+
+    internal fun refreshLines() {
+        fittedFor = null
+        if (text.parent != null) write(text.text.toString())
     }
 
     private fun write(message: String) {

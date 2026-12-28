@@ -120,7 +120,7 @@ internal object VacuumCleanAreas {
             bind = { view.refresh() },
             release = view::release,
             rebuild = {
-                if (view.keepForFonts) refreshMoreInfoFontsInPlace(ctx, view)
+                if (view.keepForFonts) view.refreshFonts()
                 else open(host, entityId, view.pickedAreas(), view.loadedEntry())
             },
         ))
@@ -150,6 +150,12 @@ internal class VacuumCleanAreasView(
     internal val keepForFonts: Boolean get() = submitting || failed || entry == null
     internal fun pickedAreas(): List<String> = picked.toList()
     internal fun loadedEntry(): JSONObject? = entry
+
+    internal fun refreshFonts() {
+        // Recompute normal line heights and floor icon alignment from the loaded entry.
+        // Keep the outstanding command, its picks, and any loading/error state.
+        if (submitting) render() else refreshMoreInfoFontsInPlace(ctx, this)
+    }
 
     /** `_error`: a message takes the areas' place, for as long as the view is open. */
     private var failed = false

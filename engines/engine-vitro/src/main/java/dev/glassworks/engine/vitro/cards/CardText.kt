@@ -46,6 +46,15 @@ internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, co
 internal fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
     (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply { labelStyle(ctx, sp, color, weight) }
 
+/** Like [extLabel], with a CSS size independent of the panel's Android text scale. */
+internal fun cssLabel(ctx: VitroCardContext, css: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) GeckoCutText(ctx.context) else InkText(ctx.context)).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, css * ctx.theme.fontScale)
+        setTextColor(color)
+        pageFont(ctx, weight)
+        includeFontPadding = false
+    }
+
 /** [extLabel]'s look, for a view of another class. */
 internal fun TextView.labelStyle(ctx: VitroCardContext, sp: Float, color: Int, weight: Int) {
     textSize = sp

@@ -40,6 +40,14 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
     fun walk(v: View) {
         if (v is TextView) v.refreshPageFont(ctx)
         if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        // These controls size their children from the bound paint. Refresh after both
+        // faces are in place, without binding state or starting any new requests.
+        when (v) {
+            is MoreInfoUpdateView -> v.normalLines()
+            is HaControlSelectMenu -> v.fitLines()
+            is CoverActionButton -> v.fitLabel()
+            is HaAlert -> v.refreshLines()
+        }
     }
     walk(root)
     root.requestLayout()
@@ -49,7 +57,7 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
 // An editor owns its selection and input connection. Lock prompts and the controls that
 // load favorites or release notes also need the original callback after a font arrives.
 private fun keepMounted(view: View): Boolean = when (view) {
-    is EditText, is MoreInfoLockView, is MoreInfoLightView, is MoreInfoCoverView, is MoreInfoUpdateView -> true
+    is EditText, is MoreInfoLockView, is MoreInfoLightView, is MoreInfoCoverView, is CoverFavoritesView, is MoreInfoUpdateView -> true
     is ViewGroup -> (0 until view.childCount).any { keepMounted(view.getChildAt(it)) }
     else -> false
 }
