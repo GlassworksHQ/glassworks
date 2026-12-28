@@ -242,7 +242,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
     private val bounds = Rect()
     private val strike = if (completed && oldLinePx == null) Paint() else null
 
-    private fun blockHeight(v: View): Float = if (v is TextView && !v.hasInlineImages) v.lineCount * linePx(v) else v.measuredHeight.toFloat()
+    private fun blockHeight(v: View): Float = if (v is TextView && !v.hasInlineImages) v.lineCount * linePx(v) else MdStack.exactOf(v).toFloat()
 
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.

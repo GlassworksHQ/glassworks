@@ -467,7 +467,7 @@ internal class TodoDescription(
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 )
             }
-            v.measuredHeight / dp
+            MdStack.exactOf(v).toFloat() / dp
         }
         (h + gapCss(i)).toDouble()
     }.toFloat() + bottomCss
