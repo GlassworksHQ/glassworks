@@ -6,14 +6,18 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.os.SystemClock
 import android.view.ViewGroup
+import dev.glassworks.testing.FreshFrames
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.ui.Mockup
 import java.time.Duration
@@ -85,6 +89,82 @@ class LoadingOverlayTest {
         o.show(loading)
         assertFalse(o.showsBootFrame)
         assertEquals("Connecting to Home Assistant · homeassistant.local", o.lineText)
+    }
+
+    /** Frames 16 ms apart, as on a panel: Robolectric otherwise runs an animation to its end in one step. */
+    private fun frames() { ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) }
+
+    @get:Rule val fresh = FreshFrames()
+    @After fun frameDelay() = ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+
+    /** Where the handoff from the boot stands: the stack's float, the boot's frame over it, the line, and the wordmark's place. */
+    private fun pose(o: LoadingOverlay): String {
+        val children = (0 until o.childCount).map { o.getChildAt(it) }
+        val stack = children.single { it is dev.glassworks.ui.StackView } as dev.glassworks.ui.StackView
+        val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+        val line = children.filterIsInstance<android.widget.TextView>()[1]
+        return "lifts ${stack.lifts.toList()} glow ${stack.glow} rising ${stack.risingMix} boot ${children.last().alpha} ${children.last().visibility} " +
+            "word ${word.left},${word.top} ${word.width}x${word.height} line ${line.text} ${line.alpha}"
+    }
+
+    @Test
+    fun theBootsHandoffEndsWithTheScreenNotBehindTheDashboard() {
+        frames()
+        val o = overlay()
+        o.show(loading)
+        after(400)
+        val before = pose(o)
+        after(50)
+        assertFalse("it moves", before == pose(o))
+        o.hide()
+        after(350)
+        assertEquals(android.view.View.GONE, o.visibility)
+        val gone = pose(o)
+        repeat(10) { after(50); assertEquals("nothing moves behind the dashboard", gone, pose(o)) }
+    }
+
+    @Test
+    fun hidingDuringTheHandoffNeitherStopsNorMovesItWhileItFades() {
+        frames()
+        for (at in listOf(100L, 400L, 600L, 900L)) {
+            val a = Mockup.activity()
+            val both = List(2) { LoadingOverlay(a, AqaraS1Plus.BOOT_REST).apply { loadRest = { BitmapDrawable(a.resources, Bitmap.createBitmap(335, 485, Bitmap.Config.ARGB_8888)) } } }
+            a.setContentView(android.widget.FrameLayout(a).apply { both.forEach { addView(it, ViewGroup.LayoutParams(-1, -1)) } })
+            both.forEach { it.show(loading) }
+            after(at)
+            val (stays, goes) = both
+            goes.hide()
+            var frames = 0
+            while (true) {
+                after(16)
+                if (goes.visibility != android.view.View.VISIBLE) break
+                assertEquals("hidden at $at ms, frame $frames", pose(stays), pose(goes))
+                frames++
+            }
+            assertTrue("$frames frames of the fade", frames > 10)
+        }
+    }
+
+    @Test
+    fun aScreenHiddenDuringTheHandoffIsWholeWhenItComesBack() {
+        frames()
+        for (away in listOf(100L, 1_000L)) { // still fading, and long gone
+            val o = overlay()
+            o.show(loading)
+            after(400)
+            o.hide()
+            after(away)
+            o.show(loading)
+            if (away > 300) assertFalse("no boot frame the second time", o.showsBootFrame)
+            after(1_100)
+            assertFalse(o.showsBootFrame)
+            assertEquals(1f, o.alpha)
+            val line = Mockup.label(o, LoadingOverlay.lineOf(loading))
+            assertEquals("the line is all there", 1f, line.alpha)
+            val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView } as dev.glassworks.ui.StackView
+            assertEquals("and the stack in place", listOf(0f, 0f, 0f), stack.lifts.map { Math.abs(it) })
+            assertEquals(1f, stack.risingMix)
+        }
     }
 
     @Test
