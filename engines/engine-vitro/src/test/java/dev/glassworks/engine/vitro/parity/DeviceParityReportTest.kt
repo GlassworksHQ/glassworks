@@ -522,8 +522,8 @@ class DeviceParityReportTest {
                     val masked = maskBoxes + outside.masks
                     val webRegs = if (n == 0) DeviceTextRuns.chromeRegions(wd, ::webPx) else emptyList()
                     val vitroRegs = if (n == 0) DeviceTextRuns.chromeRegions(vd, ::vitroPx) else emptyList()
-                    val webRuns = DeviceTextRuns.read(wd, wi, webRegs, ::webPx)
-                    val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, ::vitroPx)
+                    val webRuns = DeviceTextRuns.read(wd, wi, webRegs, screenHeight = wb.height, toPx = ::webPx)
+                    val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, screenHeight = vb.height, toPx = ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
                     val described = vd.optJSONArray("described")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -594,7 +594,7 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT,
+                        pairs.flatMap { it.problems } + rows + ParityGates.cutProblems(pairs) + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT,
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
