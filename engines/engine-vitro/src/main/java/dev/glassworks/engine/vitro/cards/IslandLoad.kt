@@ -69,6 +69,7 @@ internal class IslandLoad private constructor(
     pendingFrame: Boolean = false,
     waitingSurface: Boolean = false,
     pendingComposite: Boolean = false,
+    hiddenByCard: Boolean = false,
 ) {
     private var awaitingLocation: String? = null
     private val view get() = page.view
@@ -94,10 +95,14 @@ internal class IslandLoad private constructor(
     private var recoveryRemaining = 0L
     private var recoveryStarted = 0L
     private var deferred = false
-    private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
+    internal var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
+        private set
+    private var hiddenByCard = hiddenByCard
     private var surfaceWaiting = waitingSurface
     private var compositePending = pendingComposite
     private var oneFrame = waitingSurface
+    private var rebuilding = false
+    private var reattaching = false
     private var timedOut = false
     private var remaining = STALLED_MS
     private var started = 0L
@@ -124,10 +129,14 @@ internal class IslandLoad private constructor(
     // Invalidate the surface generation whenever Android destroys the SurfaceView; reject replies until surfaceChanged.
     private val surfaceCallback: SurfaceHolder.Callback? = LoadWhenSized.surfaceIn(view)?.let { sv ->
         object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                // GeckoView.requestNewSurface can toggle visibility back to VISIBLE while the card's ancestor is GONE.
+                if (hiddenByCard) sv.post { syncSurface() }
+            }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 val prev = surfaceHeightPx
                 surfaceHeightPx = height
+                reattaching = false
                 if (surfaceWaiting) {
                     surfaceWaiting = false
                     visibility()
@@ -145,7 +154,7 @@ internal class IslandLoad private constructor(
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surfaceWaiting = true
                 compositePending = true
-                oneFrame = true
+                if (!reattaching) oneFrame = true
                 surfaceHeightPx = 0
                 surfaceGen++
                 growing = false
@@ -170,11 +179,11 @@ internal class IslandLoad private constructor(
         private set
     val blocksInput get() = covered || tile != null
     private val fallbackVisible get() = surfaces?.fallbackVisible == true
-    private val needsCover get() = !timedOut && (!painted || framedGen < surfaceGen || compositePending || fallbackVisible)
+    private val needsCover get() = !timedOut && (!painted || rebuilding || framedGen < surfaceGen || compositePending || fallbackVisible)
 
     fun surface() {
         val host = owner ?: return
-        if (host.drawsCoverFill) page.setSurfaceColor(host.coverSurfaceColor)
+        page.setSurfaceColor(host.coverSurfaceColor)
         if (covered && host.drawsCoverFill) {
             fill = IslandFill(host.coverFillColor)
             host.invalidateCover()
@@ -187,7 +196,47 @@ internal class IslandLoad private constructor(
         visibility()
     }
 
+    private fun syncSurface() {
+        if (Platform.surfaceViewHidesWithParent) return
+        val host = owner ?: return
+        if (!host.coverHostView.isAttachedToWindow) return
+        val sv = LoadWhenSized.surfaceIn(view) ?: return
+        val held = IslandSurfaces.isHeld(sv)
+        val wantVisible = host.coverHostView.isShown && !held
+        if (wantVisible) {
+            hiddenByCard = false
+            if (sv.visibility == View.INVISIBLE || sv.visibility == View.VISIBLE) {
+                // Mark shown before setVisibility: Android can invoke surfaceChanged synchronously inside it.
+                onSurfaceShown(true)
+                if (sv.visibility == View.INVISIBLE) sv.visibility = View.VISIBLE
+            }
+        } else if (!held) {
+            hiddenByCard = true
+            if (sv.visibility == View.VISIBLE) {
+                onSurfaceShown(false)
+                sv.visibility = View.INVISIBLE
+            }
+        } else if (!host.coverHostView.isShown) {
+            hiddenByCard = true
+        }
+    }
+
+    private fun onSurfaceShown(shown: Boolean) {
+        val wasShown = surfaceShown
+        surfaceShown = shown
+        if (shown && !wasShown && !surfaceWaiting) {
+            surfaceGen++
+            growing = false
+            targetHeight = 0
+            requestedGen = 0
+            requestedBridge = 0
+            wsFramedGen = 0
+            resetBudget()
+        }
+    }
+
     fun visibility() {
+        syncSurface()
         val host = owner
         val visible = host != null && tile == null && surfaceShown && host.pageShown
         syncRecovery(visible)
@@ -206,6 +255,27 @@ internal class IslandLoad private constructor(
         }
     }
 
+    /** True when this card is live on screen without a cover or waiting tile. */
+    fun isLiveUncovered(): Boolean {
+        val host = owner ?: return false
+        return !covered && tile == null && surfaceShown && host.pageShown
+    }
+
+    /** Covers this island ahead of a one-frame deferred rebuild so detach does not punch a black hole. */
+    fun coverForRebuild() {
+        val host = owner ?: return
+        if (tile != null || !surfaceShown || !host.pageShown) return
+        rebuilding = true
+        reattaching = true
+        oneFrame = false
+        growing = false
+        targetHeight = 0
+        requestedGen = 0
+        wsFramedGen = 0
+        resetBudget()
+        visibility()
+    }
+
     fun bridgeConnected() {
         maybeRequestFrame()
     }
@@ -213,7 +283,7 @@ internal class IslandLoad private constructor(
     private fun maybeRequestFrame() {
         val host = owner ?: return
         if (!host.requestsFrame || !painted || (framedGen >= surfaceGen && !compositePending)) return
-        if (tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
+        if (rebuilding || tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
         if (growing && targetHeight <= 0) return
         if (requestedGen == surfaceGen && requestedBridge == host.bridgeGeneration) return
         // Restored surfaces pre-arm 1 rAF in parallel with Gecko's first composite; growth, resizes and new surfaces use 2.
@@ -305,6 +375,8 @@ internal class IslandLoad private constructor(
         targetHeight = 0
         compositePending = false
         oneFrame = false
+        rebuilding = false
+        reattaching = false
         wsFramedGen = 0
         if (deferred) {
             deferred = false
@@ -555,6 +627,7 @@ internal class IslandLoad private constructor(
     }
 
     fun detach() {
+        rebuilding = false
         resetInput()
         syncRecovery(false)
         val host = blockedHost ?: owner
@@ -576,6 +649,7 @@ internal class IslandLoad private constructor(
             deferred = false
             host?.coverHostView?.removeCallbacks(grow)
         }
+        rebuilding = false
         syncRecovery(false)
         focusedBeforeBlock = null
         focusAfterBlock = null
@@ -587,16 +661,24 @@ internal class IslandLoad private constructor(
         requestedBridge = 0
         if (release) {
             clearRecovery()
+            hiddenByCard = false
+            reattaching = false
             growing = false
             targetHeight = 0
             compositePending = false
             oneFrame = false
             wsFramedGen = 0
             detachPage(clearSurfaces = true)
-        } else if (growing) {
+        } else {
+            reattaching = true
+            oneFrame = false
             targetHeight = 0
-            surfaceGen++
-            wsFramedGen = 0
+            // Web islands restyle over their JS bridge and wait for a frame; iframes rely on surfaceDestroyed/onFirstComposite.
+            if (host?.requestsFrame == true && (painted || growing)) {
+                surfaceGen++
+                wsFramedGen = 0
+                resetBudget()
+            }
         }
     }
 
@@ -619,35 +701,41 @@ internal class IslandLoad private constructor(
             val pendingFrame = previous != null && (previous.framedGen < previous.surfaceGen || previous.surfaceWaiting || previous.compositePending)
             val waitingSurface = previous?.surfaceWaiting == true
             val pendingComposite = previous?.compositePending == true
+            val hiddenByCard = previous?.hiddenByCard == true
             previous?.let {
                 it.leave(release = false)
                 it.detachPage(clearSurfaces = false)
             }
-            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces, pendingFrame, waitingSurface, pendingComposite).also {
+            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces, pendingFrame, waitingSurface, pendingComposite, hiddenByCard).also {
                 page.view.setTag(R.id.vitro_island_load, it)
             }
         }
 
-        /** IslandSurfaces can hide a page before its card exists, or while the page is parked or cached. */
-        fun surfaceShown(surface: View, shown: Boolean) {
+        private fun ofSurface(surface: View): IslandLoad? {
             var ancestor: View? = surface
             while (ancestor != null) {
-                of(ancestor)?.let { load ->
-                    val wasShown = load.surfaceShown
-                    load.surfaceShown = shown
-                    if (shown && !wasShown && !load.surfaceWaiting) {
-                        load.surfaceGen++
-                        load.growing = false
-                        load.targetHeight = 0
-                        load.requestedGen = 0
-                        load.requestedBridge = 0
-                        load.wsFramedGen = 0
-                        load.resetBudget()
-                    }
-                    load.visibility()
-                    return
-                }
+                of(ancestor)?.let { return it }
                 ancestor = ancestor.parent as? View
+            }
+            return null
+        }
+
+        fun hidesSurface(surface: View): Boolean = ofSurface(surface)?.hiddenByCard == true
+
+        fun restoreSurface(surface: View): Boolean {
+            if (Platform.surfaceViewHidesWithParent) return false
+            val load = ofSurface(surface) ?: return false
+            val host = load.owner ?: return false
+            if (!host.coverHostView.isAttachedToWindow) return false
+            load.visibility()
+            return true
+        }
+
+        /** IslandSurfaces can hide a page before its card exists, or while the page is parked or cached. */
+        fun surfaceShown(surface: View, shown: Boolean) {
+            ofSurface(surface)?.let { load ->
+                load.onSurfaceShown(shown)
+                load.visibility()
             }
         }
     }

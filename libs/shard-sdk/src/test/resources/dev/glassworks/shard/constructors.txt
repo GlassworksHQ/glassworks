@@ -38,3 +38,5 @@ dev/glassworks/shard/TouchGesture$CornerSequence (Ljava/util/List;)V
 dev/glassworks/shard/TouchGesture$CornerTaps (Ldev/glassworks/shard/ScreenCorner;I)V
 dev/glassworks/shard/TouchGesture$FingerHold (I)V
 dev/glassworks/shard/TouchGesture$TwoFingerSwipe (Ldev/glassworks/shard/SwipeDirection;)V
+dev/glassworks/shard/ShardDiagnostics$Snapshot (ILdev/glassworks/shard/ShardStatus$State;Ljava/lang/String;)V
+dev/glassworks/shard/ShardDiagnostics$Snapshot (ILdev/glassworks/shard/ShardStatus$State;Ljava/lang/String;Ljava/util/Map;)V

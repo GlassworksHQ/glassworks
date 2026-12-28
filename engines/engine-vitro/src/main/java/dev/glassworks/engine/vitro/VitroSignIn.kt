@@ -45,7 +45,7 @@ internal class VitroSignIn(private val main: Handler) {
      * its IP ban counts, so it isn't hurried.
      */
     fun afterHandoff(tokens: (force: Boolean, done: (HaToken) -> Unit) -> Unit, retry: () -> Unit) {
-        tokens(false) { t -> if (t !is HaToken.SignedOut) main.post { schedule(retry) } }
+        tokens(false) { t -> if (t !is HaToken.SignedOut && t !is HaToken.Denied) main.post { schedule(retry) } }
     }
 
     private fun schedule(retry: () -> Unit) {
@@ -73,6 +73,74 @@ internal class VitroSignIn(private val main: Handler) {
 
         /** The longest wait between retries. */
         const val MAX_RETRY_MS = 5 * 60_000L
+
+        /**
+         * Wraps [provider] for one client of [origin]: drops tokens for another origin, drops replacement tokens before
+         * they reach [warm] or the transport, drops stale [HaToken.SignedOut] answers whose sign-in number is no longer
+         * current, and publishes valid `(origin, token, signIn)` sessions.
+         */
+        fun clientTokens(
+            origin: String,
+            provider: (Boolean, (HaToken) -> Unit) -> Unit,
+            tokenAllowed: () -> Boolean,
+            onWithheld: () -> Unit,
+            onMovedAway: () -> Unit,
+            isCurrent: () -> Boolean,
+            signInNumber: (() -> Long)?,
+            watch: Watch? = null,
+            clientSignIn: Long? = null,
+            warm: WarmStart,
+            onValid: (token: String, signIn: Long) -> Unit,
+            onClearSession: () -> Unit,
+            onSignInChanged: () -> Unit,
+            onSignedOut: (signIn: Long?) -> Unit,
+            onDenied: (signIn: Long?) -> Unit = {},
+        ): (Boolean, (HaToken) -> Unit) -> Unit = { force, done ->
+            if (!tokenAllowed()) {
+                onWithheld()
+                done(HaToken.Withheld("another origin than the panel's"))
+            } else {
+                provider(force) given@{ result ->
+                    if (!tokenAllowed()) {
+                        onMovedAway()
+                        done(HaToken.SignedOut("the panel moved to another Home Assistant"))
+                        return@given
+                    }
+                    if (result is HaToken.Ok) {
+                        val wrong = if (clientSignIn != null) {
+                            result.signIn != clientSignIn || (signInNumber != null && result.signIn != signInNumber.invoke())
+                        } else {
+                            watch?.changed(result) == true || (signInNumber != null && result.signIn != signInNumber.invoke())
+                        }
+                        if (wrong) {
+                            if (isCurrent()) { onClearSession(); warm.token(null, null); onSignInChanged() }
+                            done(HaToken.Transient("sign_in_changed", result.signIn))
+                            return@given
+                        }
+                        if (isCurrent()) {
+                            onValid(result.token, result.signIn)
+                            warm.token(result.token, result.signIn)
+                        }
+                    } else if ((result is HaToken.SignedOut || result is HaToken.Denied) && isCurrent()) {
+                        val sn = when (result) {
+                            is HaToken.SignedOut -> result.signIn
+                            is HaToken.Denied -> result.signIn
+                            else -> null
+                        }
+                        val stale = (clientSignIn != null && sn != null && sn != clientSignIn) ||
+                            (signInNumber != null && sn != null && sn != signInNumber.invoke())
+                        if (stale) {
+                            done(HaToken.Transient("sign_in_changed", sn))
+                            return@given
+                        }
+                        warm.token(null, null)
+                        onClearSession()
+                        if (result is HaToken.SignedOut) onSignedOut(sn) else onDenied(sn)
+                    }
+                    done(result)
+                }
+            }
+        }
     }
 
     /**

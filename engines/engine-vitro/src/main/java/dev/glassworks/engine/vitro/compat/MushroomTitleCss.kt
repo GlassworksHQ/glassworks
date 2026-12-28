@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssFluidLength
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
 
@@ -110,5 +111,5 @@ internal object MushroomTitleCss {
     private val RESETS = setOf("initial", "revert", "revert-layer")
 
     /** A value only the card knows: from a variable or a template. */
-    private fun open(value: String) = "var(" in value || "__vitro_tpl__" in value
+    private fun open(value: String) = CssVarCalls.contains(value) || "__vitro_tpl__" in value
 }

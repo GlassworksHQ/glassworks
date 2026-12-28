@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -144,7 +145,7 @@ private val MUSH_CSS_KEYWORDS = setOf("initial", "inherit", "unset", "revert", "
 internal fun VitroCardContext.mushroomVar(mushName: String, internalName: String): String? {
     val cardSet = cardVars[internalName]
     if (cardSet != null) {
-        val resolved = if ("var(" in cardSet) ThemeResolver.resolveValue(cardSet, styleVars(), 0).trim() else cardSet.trim()
+        val resolved = if (CssVarCalls.contains(cardSet)) ThemeResolver.resolveValue(cardSet, styleVars(), 0).trim() else cardSet.trim()
         if (resolved.isNotEmpty() && resolved.lowercase(Locale.ROOT) !in MUSH_CSS_KEYWORDS) return resolved
     }
     return cssVar(mushName)

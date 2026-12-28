@@ -68,6 +68,7 @@ interface ShardContext
 - `val screensaver: ScreensaverHost`: Offer an idle screen. The owner chooses whether to use it.
 - `val settings: SettingsHost`: The shard's section in the panel's settings and on the Manage page.
 - `val status: ShardStatus`: The shard's one status line on the Shards page, on the panel and on Manage. Cleared when the shard stops.
+- `val diagnostics: ShardDiagnostics`: Structured, redacted diagnostics this shard contributes to the Manage API (`ShardDiagnostics`). Since `apiVersion` 2.
 - `fun objectId(name: String): String`: An entity object id in this shard's namespace: `shard_<id>_<name>`. `name` is lowercase letters, digits and underscores.
 - `fun entitiesChanged()`: The shard's `Shard.entities` changed: the panel reads them again and tells Home Assistant. Any thread.
 - `fun publishStates()`: Some entity's state changed: the panel sends the states that did to Home Assistant. Any thread.
@@ -820,6 +821,41 @@ enum class State
 - `OK`: It works: shown plainly.
 - `WORKING`: It's busy connecting, loading or retrying: shown as in progress.
 - `PROBLEM`: Something's wrong that the owner may fix (a password, an address): shown as a problem.
+
+### ShardDiagnostics
+
+Structured, redacted diagnostics a running shard contributes to the panel's diagnostics and Manage API
+(`ShardContext.diagnostics`). The panel and shard-sdk-testing implement it; later SDKs may add members, abstract
+ones included.
+
+Keep snapshots small, machine-readable, and free of secrets or private content: never include passwords, tokens,
+audio, images, raw SDP, or caller/user credentials. The panel also redacts and bounds every field before exposing
+it, and clears the snapshot when the shard stops. Since `apiVersion` 2.
+
+```kotlin
+interface ShardDiagnostics
+```
+
+- `fun publish(snapshot: Snapshot)`: Replaces the shard's current diagnostic snapshot. Safe from any thread.
+- `fun clear()`: Clears the shard's diagnostic snapshot. Safe from any thread.
+- `const val MAX_SUMMARY_LENGTH: Int`: Maximum length of `Snapshot.summary`, in characters.
+- `const val MAX_FIELDS: Int`: Maximum number of entries in `Snapshot.fields`.
+- `const val MAX_KEY_LENGTH: Int`: Maximum length of each key in `Snapshot.fields`, in characters.
+- `const val MAX_VALUE_LENGTH: Int`: Maximum length of each value in `Snapshot.fields`, in characters.
+
+#### ShardDiagnostics.Snapshot
+
+A shard's current diagnostic snapshot.
+
+```kotlin
+class Snapshot(val schemaVersion: Int, val state: ShardStatus.State, val summary: String, fields: Map<String, String>)
+```
+
+- `schemaVersion`: The shard's own schema version for `fields`, 1 or greater.
+- `state`: Whether the shard is healthy (`ShardStatus.State.OK`), busy (`ShardStatus.State.WORKING`), or has a problem worth inspecting (`ShardStatus.State.PROBLEM`).
+- `summary`: A short machine-readable status code or summary (for example `"registered"` or `"video_no_packets"`), at most `MAX_SUMMARY_LENGTH` characters.
+- `fields`: Flat key-value diagnostic fields (at most `MAX_FIELDS` entries). Keys use lowercase letters, digits, underscores, dots, or hyphens; values are short scalar strings.
+- `val fields: Map<String, String>`: Immutable copy of the diagnostic fields.
 
 ### PanelControls
 

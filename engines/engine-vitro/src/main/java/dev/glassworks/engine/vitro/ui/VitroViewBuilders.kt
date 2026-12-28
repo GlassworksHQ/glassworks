@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
@@ -210,7 +211,7 @@ internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
     val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: "1px solid var(--divider-color)"
     val m = HEADER_BORDER.find(value) ?: return 0f to 0
     val colorText = m.groupValues[2].trim()
-    val color = ThemeResolver.parseColor(if (colorText.startsWith("var(--divider-color")) divider else colorText)
+    val color = ThemeResolver.parseColor(if (CssVarCalls.nameAt(colorText) == "divider-color") divider else colorText)
     return if (color == null) 0f to 0 else m.groupValues[1].toFloat() to color
 }
 
@@ -352,7 +353,7 @@ internal fun VitroView.buildSectionsLayout(
     if (scheduler.pendingSteps != null && scheduler.sliceSections && scheduler.sliceAll && scheduler.pendingPrep != null && view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)) {
         return buildSectionsLayoutSliced(view, ctx, colGap, rowGap, cols, ::totalFor, ::columnsFor, onColumns, extraSteps)
     }
-    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
+    val grid = HaGridLayout(context, cols, colGap * dp, px(rowGap), stretch = false).apply { dense = view.denseSections }
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
     val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
@@ -466,7 +467,7 @@ internal fun VitroView.buildSection(
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
-    val grid = existingGrid ?: HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
+    val grid = existingGrid ?: HaGridLayout(context, columns, colGap * dp, px(rowGap), stretch = true).apply { cullsChildren = true }
     if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.
@@ -503,7 +504,7 @@ internal fun VitroView.buildSection(
         HaGridLayout.LayoutParams.slot(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize), dp, size.rows ?: 1, full = size.columns == null)
 
     /** Build the card at [k] with the layout params and listeners its slot needs. */
-    fun slotCard(k: Int): View {
+    fun slotCard(k: Int, earlyCameras: Boolean): View {
         val card = section.cards[k]
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
@@ -532,7 +533,7 @@ internal fun VitroView.buildSection(
         clarity?.cardBuilt(viewIndex, cardOffset + k, card, cardView)
         slotIndices[cardView] = k
         cacheCardAsLayer(cardView, card, ctx)
-        startCamerasEarly(cardView)
+        if (earlyCameras) startCamerasEarly(cardView)
         val lp = slotParams(size)
         cardView.layoutParams = lp
         // An island's own card answers getGridOptions, as HA's grid section asks hui-card on each render: its slot
@@ -576,10 +577,10 @@ internal fun VitroView.buildSection(
             continue
         }
         val later = steps != null && slices != null && slices.later[k]
-        val deferAll = steps != null && slices != null && scheduler.sliceAll
         // A card hidden by its conditions is hidden built or not: only a card shown now may turn out hidden by itself.
-        if (!later && !deferAll || (!deferAll && (forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))))) {
-            val v = slotCard(k)
+        if (steps == null || slices == null ||
+            (!scheduler.sliceAll && (!later || forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))))) {
+            val v = slotCard(k, earlyCameras = slices == null || slices.earlyCamera[k])
             grid.addView(v)
             if (v.visibility != GONE) oneShows = true
             forcedRow = later && slices.joinsNext[k]
@@ -595,7 +596,7 @@ internal fun VitroView.buildSection(
         grid.addView(held)
         // Shown now, and it can't hide itself: the section shows.
         if (held.visibility != GONE && !mayHideItself(card)) oneShows = true
-        steps += slices.queueAt[k] to CardStep(card, { slotCard(k) }, { v ->
+        steps += slices.queueAt[k] to CardStep(card, { slotCard(k, earlyCameras = slices.earlyCamera[k]) }, { v ->
             val at = grid.indexOfChild(held)
             if (at < 0) {
                 // Its section is gone from the tree: the card never shows, and lets go of what it opened.
@@ -679,11 +680,11 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     rebuildWhenOther(row, viewIndex) {
         min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed.size)
     }
-    fun make(configIndex: Int, card: CardConfig): View {
+    fun make(configIndex: Int, card: CardConfig, earlyCameras: Boolean): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
-        startCamerasEarly(v)
+        if (earlyCameras) startCamerasEarly(v)
         return v
     }
     val deferred = scheduler.pendingSteps
@@ -706,11 +707,11 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
         val onFirst = top < firstScreenDp || playsLiveVideo(card)
         if (deferred == null || (!scheduler.sliceAll && onFirst)) {
-            column.addView(make(configIndex, card), cardMarginParams(ctx))
+            column.addView(make(configIndex, card, earlyCameras = top < viewportDp), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx))
-            deferred += CardStep(card, { make(configIndex, card) }, { v ->
+            deferred += CardStep(card, { make(configIndex, card, earlyCameras = top < viewportDp) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx))
@@ -731,16 +732,38 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val side = if (split) cardColumn(ctx) else main
     val deferred = scheduler.pendingSteps?.takeIf { scheduler.sliceAll }
     val viewIndex = scheduler.buildingIndex
+    val states = CardStates(store, ::stateForBuild)
+    val margin = cardMargin(ctx)
+    val viewportDp = (viewport.heightPx / dp).toDouble()
+    var mainTop = 4.0
+    var sideTop = 4.0
     for ((cardIndex, card) in cards.withIndex()) {
         if (pinIfFixed(card, ctx)) continue
-        val column = if (card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar") side else main
-        fun make(): View = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx).also { v ->
-            clarity?.cardBuilt(viewIndex, cardIndex, card, v); cacheCardAsLayer(v, card, ctx); startCamerasEarly(v)
+        val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
+        val column = if (inSidebar) side else main
+        val top = if (inSidebar && split) sideTop else mainTop
+        if (shownNow(card, ctx)) {
+            val step = HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
+            if (inSidebar && split) sideTop += step else mainTop += step
         }
-        if (deferred == null) { column.addView(make(), cardMarginParams(ctx)); continue }
+        fun make(): View {
+            val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
+            clarity?.cardBuilt(viewIndex, cardIndex, card, v)
+            cacheCardAsLayer(v, card, ctx)
+            if (top < viewportDp) startCamerasEarly(v)
+            return v
+        }
+        if (deferred == null) {
+            column.addView(make(), cardMarginParams(ctx))
+            continue
+        }
         val slot = View(context).apply { visibility = GONE }
         column.addView(slot, cardMarginParams(ctx))
-        deferred += CardStep(card, ::make, { v -> val at = column.indexOfChild(slot); column.removeViewAt(at); column.addView(v, at, cardMarginParams(ctx)) }, firstScreen = true)
+        deferred += CardStep(card, ::make, { v ->
+            val at = column.indexOfChild(slot)
+            column.removeViewAt(at)
+            column.addView(v, at, cardMarginParams(ctx))
+        }, firstScreen = true)
     }
     if (!split) {
         return SidebarStackLayout(context).apply {
@@ -749,48 +772,4 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         }
     }
     return SidebarColumnsLayout(context, main, side).apply { applyViewPadding(this, ctx) }
-}
-
-/** `:host { padding-top: 4px }` and `margin: 0 4px` round the columns, or the theme's `--masonry-view-padding`. */
-internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
-    val own = (ctx.theme.vars["masonry-view-padding"] ?: ctx.theme.vars["vitro-view-padding"])?.let { px(ctx.theme.viewPaddingDp) }
-    if (own != null) v.setPadding(own, own, own, own) else v.setPadding(px(4f), px(4f), px(4f), 0)
-}
-
-/** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
-internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
-    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
-        ctx.theme.vars["masonry-view-card-margin"],
-        allowNegative = true,
-        allowPercent = false,
-    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
-        ?: floatArrayOf(4f, 4f, 8f, 4f)
-
-/**
- * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the
- * collapsed gap (the larger of the bottom and top margins).
- */
-internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
-    val m = cardMargin(ctx)
-    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
-    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
-}
-
-/**
- * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
- * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
- */
-internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
-    val m = cardMargin(ctx)
-    return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
-    }
-}
-
-/** A layout-card view as the card [LayoutCardView] draws: its `type` as `layout_type`, its `layout` and cards. */
-internal fun VitroView.layoutViewCard(view: ViewConfig): CardConfig {
-    val raw = JSONObject().put("type", "custom:layout-card").put("layout_type", view.type)
-    view.raw.optJSONObject("layout")?.let { raw.put("layout", it) }
-    raw.put("cards", view.raw.optJSONArray("cards") ?: JSONArray())
-    return CardConfig(type = "custom:layout-card", raw = raw, childCards = view.cards)
 }

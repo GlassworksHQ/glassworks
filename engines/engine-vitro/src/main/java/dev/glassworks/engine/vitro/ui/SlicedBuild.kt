@@ -1,0 +1,81 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.view.View
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
+
+/**
+ * A card of a masonry or sections view still to be added ([SlicedBuild]): [make] builds it, [place] puts it in its
+ * column or grid section in place of the slot that held its place there. A card is placed in the chunk that makes it,
+ * so it's never out of its view's tree: whatever it opens (an island's page, its subscriptions, a camera) goes with the
+ * view. [joinsNext]: the next step's card shares a grid row with this one ([buildSectionsLayout]), so the same chunk
+ * makes it, up to [BuildScheduler.JOINED_OVERRUN] budgets: a row whose height a card placed later changed would stretch
+ * the cards placed before it in it again.
+ */
+internal class CardStep(
+    val card: CardConfig,
+    val make: () -> View,
+    val place: (card: View) -> Unit,
+    val joinsNext: Boolean = false,
+    val firstScreen: Boolean = false,
+)
+
+/**
+ * A masonry or sections view on screen whose cards below its first screen are still being added. Home Assistant's masonry
+ * view (`hui-masonry-view.ts` `_createColumns`) puts its columns up first and adds every card in 16 ms slices with
+ * a frame between, which on a panel draws the first screen over many frames and stretches the whole build.
+ * Vitro builds the first screen in one pass instead ([buildMasonryLayout]: the cards whose column, decided from
+ * the config, puts them within it by HA's card sizes), so the first frame shows it whole. Once that screen has
+ * been drawn twice (it settles first: [BuildScheduler.postSlice]), it makes the rest in chunks of at most
+ * [BuildScheduler.REST_SLICE_BUDGET_MS], one a frame, each after its frame has been drawn; a card that takes long to
+ * make starts a chunk ([BuildScheduler.isHeavyCard]).
+ * A chunk puts the cards it made in their columns, so the next frame lays out and draws those and no others, a
+ * frame about the size of its chunk. (Keeping them all for one pass at the end made that one frame lay out and draw
+ * the whole rest at once: 0.7-1.0 s on the S1.) A card placed later lays out none of the others again: it fills an
+ * empty slot, and the cards above it keep their place and size. The finished view is the one a build in one go
+ * makes, as every card's column is decided before any is built ([HaMasonry.place]). A sections view works the same way
+ * ([buildSectionsLayout]): a card below the first screen holds its grid slot with a placeholder of the same span and
+ * rows, and a chunk never splits a grid row ([CardStep.joinsNext]). What waits for the whole view
+ * (the islands no card took back, the readiness and metrics, the rebuild for guessed states) waits for its last
+ * chunk ([finishBuild]).
+ */
+internal class SlicedBuild(
+    private val scheduler: BuildScheduler,
+    val index: Int,
+    val viewCfg: ViewConfig,
+    val startedAt: Long,
+    val unfinished: UnfinishedBuild,
+    val foreground: Boolean = true,
+) {
+    val steps: ArrayDeque<CardStep> get() = unfinished.steps
+    val layers: CardLayerBudget get() = unfinished.layers
+    var slices: Int
+        get() = unfinished.slices
+        set(value) { unfinished.slices = value }
+    var longestMs: Long
+        get() = unfinished.longestMs
+        set(value) { unfinished.longestMs = value }
+    /** Chunks run by this [SlicedBuild] instance (so a promoted off-screen build still lets its first screen settle). */
+    var localSlices = 0
+    /** [VitroView.onFirstScreenDrawn] has been told for this build. */
+    var firstScreenTold = false
+    /** Whether the preceding chunk's frame used all of the frame target before that chunk began. */
+    var previousFrameOverBudget = false
+    val run = Runnable { scheduler.runSlice(this) }
+    private var scheduled: (() -> Unit)? = null
+
+    /** The next chunk; the first foreground chunk waits for the first screen to be drawn twice ([BuildScheduler.postSlice]). */
+    fun schedule() {
+        scheduled = scheduler.postSlice(run, foreground && localSlices <= 1)
+    }
+
+    fun unschedule() {
+        scheduled?.invoke()
+        scheduled = null
+    }
+}

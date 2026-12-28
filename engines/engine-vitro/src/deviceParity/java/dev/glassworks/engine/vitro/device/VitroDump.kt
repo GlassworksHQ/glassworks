@@ -119,7 +119,8 @@ object VitroDump {
 
     /** The shown view's own tree, never a hidden cached or prepared sibling in [VitroView.contentHost]. */
     private fun activeTree(viewRoot: View): View? =
-        if (viewRoot is VitroView) viewRoot.viewCache[viewRoot.currentViewIndex] else viewRoot
+        if (viewRoot is VitroView && viewRoot.viewCache.isNotEmpty()) viewRoot.viewCache[viewRoot.currentViewIndex]
+        else viewRoot
 
     /** Each card of a masonry view and the index of its column, as the web probe gives HA's (`column`); empty elsewhere. */
     fun masonryColumns(viewRoot: View): Map<View, Int> {

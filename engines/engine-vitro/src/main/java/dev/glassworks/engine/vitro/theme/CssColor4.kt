@@ -214,7 +214,7 @@ internal object CssColor4 {
         return Triple(r1 + m, g1 + m, b1 + m)
     }
 
-    private fun hslToArgb(a: Int, h: Double, s: Double, l: Double): Int {
+    internal fun hslToArgb(a: Int, h: Double, s: Double, l: Double): Int {
         val (r, g, b) = hslUnitRgb(h, s, l)
         return argb(a, (r * 255.0).roundToInt(), (g * 255.0).roundToInt(), (b * 255.0).roundToInt())
     }

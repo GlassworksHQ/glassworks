@@ -5,10 +5,14 @@
 package dev.glassworks.engine.vitro.clarity
 
 import android.view.View
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
+import dev.glassworks.engine.vitro.model.CardConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.IdentityHashMap
@@ -150,6 +154,18 @@ internal class ClarityCameras(private val now: () -> Double) {
     }
 
     /**
+     * Every camera in [cameras] currently has an open stream on [path] that has drawn a picture at or after [since].
+     * Used after scrolling rested cameras back into view so the playback window starts once they are live again.
+     */
+    fun allActiveSince(viewIndex: Int, cameras: List<String>, path: CameraStreamKind, nav: Double, since: Double): Boolean {
+        val end = now()
+        val open = ofView(viewIndex, nav, end).filter { it.kind == path && it.closedAt == null }
+        return cameras.isNotEmpty() && cameras.all { e ->
+            open.any { r -> r.entityId == e && r.frames.lastOrNull()?.let { it >= since } == true }
+        }
+    }
+
+    /**
      * harness.js camerasEnd: the `camera` line's `found` and `streams` over the window [t0, t1], for view [viewIndex]'s
      * [cameras] (its camera entities, in card order) of which [expected] were asked for. Only what happened by [t1]
      * counts (a stream opened, a picture, an error), so reading it later changes nothing. Each camera is graded on
@@ -161,6 +177,7 @@ internal class ClarityCameras(private val now: () -> Double) {
     fun window(
         viewIndex: Int, cameras: List<String>, expected: Int, path: CameraStreamKind,
         nav: Double, t0: Double, t1: Double, fps: Double,
+        deferred: Set<String> = emptySet(), scrollAts: List<Double> = emptyList(),
     ): JSONObject {
         val rs = ofView(viewIndex, nav, t1)
         val dur = t1 - t0
@@ -186,8 +203,20 @@ internal class ClarityCameras(private val now: () -> Double) {
                 val gaps = if (path == CameraStreamKind.WEB_RTC) ClarityStats.freezeGaps(times, t0, t1)
                 else ClarityStats.videoGaps(times, t0, t1)
                 val frames = times.count { it in t0..t1 }
+                val rec = graded.firstOrNull { first in it.firstFrames }
+                // A camera deferred off screen at navigation opens only once scrolled toward view (by positionLive or
+                // cameraWindow): grade wake-to-first-frame from that scroll and report nav-relative time separately.
+                val wakeScroll = if (entity != null && entity in deferred && rec != null) scrollAts.lastOrNull { it <= rec.openedAt } else null
+                val isDeferred = wakeScroll != null
+                val origin = wakeScroll ?: nav
                 out.put("found", true)
-                    .put("first_frame_ms", ClarityStats.round1(first - nav))
+                    .put("first_frame_ms", ClarityStats.round1((first - origin).coerceAtLeast(0.0)))
+                    .also { o ->
+                        if (isDeferred) {
+                            o.put("deferred", true)
+                                .put("first_frame_from_nav_ms", ClarityStats.round1(first - nav))
+                        }
+                    }
                     // The stream's own time to that same first picture (one at or before t1, whatever came after).
                     // WebRTC's counts its player's set-up too (libwebrtc's shared parts and the renderer, made while
                     // HA's client configuration is asked for, since #989): across that change compare first_frame_ms
@@ -196,11 +225,8 @@ internal class ClarityCameras(private val now: () -> Double) {
                         ?: JSONObject.NULL)
                     // When that stream was made and started, from nav: what passed before the stream's own clock ran
                     // (the view's build up to the card, capabilities). A player's own set-up comes after its start.
-                    .let { o ->
-                        val rec = graded.firstOrNull { first in it.firstFrames }
-                        o.put("opened_ms", rec?.let { ClarityStats.round1(it.openedAt - nav) } ?: JSONObject.NULL)
-                            .put("started_ms", rec?.startedAt?.let { ClarityStats.round1(it - nav) } ?: JSONObject.NULL)
-                    }
+                    .put("opened_ms", rec?.let { ClarityStats.round1(it.openedAt - nav) } ?: JSONObject.NULL)
+                    .put("started_ms", rec?.startedAt?.let { ClarityStats.round1(it - nav) } ?: JSONObject.NULL)
                     .put("frames", frames)
                     .put("shown_pct", ClarityStats.round1(min(100.0, 100.0 * frames / (fps * dur / 1000))))
                     .put("max_gap_ms", ClarityStats.round1(gaps.maxGapMs))
@@ -282,6 +308,55 @@ internal class ClarityCameras(private val now: () -> Double) {
 
         /** The page line's path name back to its kind (`web_rtc`, `hls`), or null. */
         fun kindOf(path: String): CameraStreamKind? = CameraStreamKind.entries.firstOrNull { name(it) == path }
+
+        /** The live cameras of a view's cards, in card order (a grid's in its order): `camera_view: live` pictures. */
+        fun entitiesOf(cards: Collection<Pair<CardConfig, View>>): List<String> {
+            val out = ArrayList<String>()
+            fun walk(o: JSONObject) {
+                if (o.optString("camera_view") == "live") {
+                    (o.optString("camera_image").ifEmpty { null } ?: o.optString("entity").ifEmpty { null })
+                        ?.takeIf { it.startsWith("camera.") && it !in out }?.let { out += it }
+                }
+                o.optJSONArray("cards")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(::walk) }
+            }
+            for ((cfg, _) in cards) walk(cfg.raw)
+            return out
+        }
+
+        /** The built card/element view for each live camera in [entities], including cameras nested inside a grid card. */
+        fun cardsOf(cards: Collection<Pair<CardConfig, View>>, entities: List<String>): Map<String, View> {
+            val want = entities.toSet()
+            val out = LinkedHashMap<String, View>()
+            fun walk(v: View) {
+                when {
+                    v is PictureCardView && v.hasLiveCamera ->
+                        v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
+                    v is PictureImageElement && v.hasLiveCamera ->
+                        v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
+                }
+                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            for ((_, card) in cards) walk(card)
+            return out
+        }
+
+        /** The live cameras of [entities] whose card currently intersects the window (or has no card view yet). */
+        fun onScreenOf(cards: Collection<Pair<CardConfig, View>>, entities: List<String>): List<String> {
+            val built = cardsOf(cards, entities)
+            val rect = android.graphics.Rect()
+            return entities.filter { id -> built[id]?.let { it.isShown && it.getGlobalVisibleRect(rect) } ?: true }
+        }
+
+        /** harness.js camCount: the cameras tiers.json gives the view (a list in it is a grid of them). */
+        fun expectedCount(c: JSONObject, tier: String): Int {
+            val fallback = c.optJSONObject("FALLBACK")
+            val list = c.optJSONObject("CAMERAS")?.optJSONArray(fallback?.optString(tier)?.ifEmpty { null } ?: tier) ?: return 0
+            return (0 until list.length()).sumOf { (list.opt(it) as? JSONArray)?.length() ?: 1 }
+        }
+
+        /** harness.js pathOf: the path cameras are graded on (`CAMERA.path`, WebRTC; HLS on a fallback copy). */
+        fun cameraPath(c: JSONObject, tier: String): String =
+            if (c.optJSONObject("FALLBACK")?.has(tier) == true) "hls" else c.getJSONObject("CAMERA").getString("path")
 
         /** Where a Vitro stream's frames shown come from: the pictures its player drew, one call each. */
         const val SOURCE = "vitro-frames"

@@ -76,7 +76,7 @@ class SetupOverNetworkSettingTest {
         assertTrue("and a new window opens it", prefs.lanPairingOpen)
     }
 
-    /** The Manage page draws the same row: Allow there needs a signed-in Manage session and the code the panel shows (#33). */
+    /** The Manage page draws the same row: HA admins open it without a panel code; offline code sessions still need the panel code (#33). */
     @Test fun theManagePageAllowsItOnlyForASignedInBrowser() {
         prefs.haSeen = true
         val section = CoreSettings(
@@ -94,11 +94,24 @@ class SetupOverNetworkSettingTest {
         assertFalse("nothing opened", prefs.lanPairingOpen)
 
         val b = f.Browser().also { it.signInWithHa() }
-        val asked = b.post("/settings", form + ("csrf" to b.csrf()))
-        assertEquals("signed in, Allow asks for the panel's code", 200, asked.status)
+        assertEquals("HA admin opens pairing without a panel code", 303, b.post("/settings", form + ("csrf" to b.csrf())).status)
+        assertTrue("Allow opened pairing", prefs.lanPairingOpen)
+        assertTrue("no panel code shown for HA admin", f.shown.isEmpty())
+
+        // Offline code sessions still require the code on the panel.
+        prefs.closeLanSetup()
+        assertFalse(prefs.lanPairingOpen)
+        val offline = f.Browser(remote = "192.0.2.78").also { c ->
+            c.get("/")
+            c.post("/manage/code", mapOf("next" to "/"))
+            c.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+            f.now += 31_000
+        }
+        val asked = offline.post("/settings", form + ("csrf" to offline.csrf()))
+        assertEquals("offline code session still asks for the panel's code", 200, asked.status)
         assertFalse("nothing opened without the code", prefs.lanPairingOpen)
         val code = f.shown.last()!!.code
-        assertEquals(303, b.post("/settings", form + mapOf("csrf" to b.csrf(), "answer" to asked.answer()!!, "code" to code)).status)
+        assertEquals(303, offline.post("/settings", form + mapOf("csrf" to offline.csrf(), "answer" to asked.answer()!!, "code" to code)).status)
         assertTrue("with the code, Allow opened pairing", prefs.lanPairingOpen)
     }
 }

@@ -77,7 +77,7 @@ export const kilnSim: FrameSim = {
     'patched boot 4c1e…a0b7 (from 3a7f…91c2)', 'boot flashed and verified',
     'uboot_a flashed and verified (the stock loader); uboot Copy B read back: stock',
   ],
-  backupInfo: '6 partitions · 106 MiB',
+  backupInfo: '6 files · 106 MiB',
   panes: [
     { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
     { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },

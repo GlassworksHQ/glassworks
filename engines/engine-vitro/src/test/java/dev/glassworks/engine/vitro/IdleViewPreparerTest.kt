@@ -165,6 +165,28 @@ class IdleViewPreparerTest {
 
     // ---- 1. Idle timing, immediate pause on input, resume & promotion ----
 
+    @Test fun deferredRebuildDiscardsPreparedViewsAndBlocksNewPreparation() {
+        val vv = makeVitro(EntityStore())
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Rooms", "/lovelace/rooms"))),
+            masonryView("rooms", "Rooms", listOf(markdownCard("Kitchen"))),
+        )), null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        val frames = ArrayDeque<android.view.Choreographer.FrameCallback>()
+        vv.scheduler.postFrame = { frames.addLast(it) }
+        vv.scheduler.deferRebuild(replace = false) { vv.idlePreparer.onScreenStateChanged() }
+        assertNull(vv.viewCache[1])
+        assertFalse(vv.currentViewBuilt)
+        vv.idlePreparer.onScreenStateChanged()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue(vv.scheduler.hasDeferredRebuild)
+        assertNull(vv.viewCache[1])
+        repeat(2) { frames.removeFirst().doFrame(0) }
+        assertFalse(vv.scheduler.hasDeferredRebuild)
+        assertTrue(vv.currentViewBuilt)
+    }
+
     @Test fun waitsTwoSecondsBeforePreparingAndDoesNotAffectCurrentView() {
         val store = EntityStore()
         val vv = makeVitro(store)

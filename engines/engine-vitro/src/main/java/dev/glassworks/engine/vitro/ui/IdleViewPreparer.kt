@@ -229,6 +229,12 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         pauseOffscreen()
     }
 
+    /** A pending rebuild invalidates even a fully prepared tree before navigation can reuse it. */
+    fun discardForRebuild() {
+        stop()
+        for (index in owner.viewCache.preparedViews.toList()) owner.dropView(index, keepIslands = false)
+    }
+
     /** New server or dashboard: drop per-dashboard open frequency counts while keeping any memory cooldown. */
     fun reset() {
         stop()
@@ -314,7 +320,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (delayMs >= IDLE_DELAY_MS) {
             val warmViews = warmedDashboard !== cfg
             warmedDashboard = cfg
-            CompatWarmup.warmIdle(cfg, owner.currentViewIndex, warmViews, runWarmup)
+            IdleWarmup.warmIdle(cfg, owner.currentViewIndex, warmViews, runWarmup)
         }
         scheduled = true
         owner.mainHandler.postDelayed(tick, delayMs)
@@ -335,7 +341,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (owner.cover.covered || owner.cover.dark) return false
         if (owner.webViewIndex != null || owner.sheetOpen || owner.nativePanel != null || owner.sidebar.open) return false
         if (activeTouch || owner.session?.stateDraws?.fingerOn == true) return false
-        if (owner.scheduler.resourceHold != null || owner.scheduler.isHoldingForStates) return false
+        if (owner.scheduler.hasDeferredRebuild || owner.scheduler.resourceHold != null || owner.scheduler.isHoldingForStates) return false
         val b = owner.scheduler.building
         if (b != null && (!allowActiveOffscreen || b.foreground)) return false
         if (clock() < cooldownUntil) return false

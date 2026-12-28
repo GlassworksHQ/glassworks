@@ -24,11 +24,11 @@
     "asks": {
       "fastboot": {
         "title": "Wybierz urządzenie USB Mirrora",
-        "body": "Najpierw wybierz USB download gadget (Fastboot), aby wczytać pomocnika Kiln do pamięci RAM, a potem Mirror v1.1 (ADB), gdy skończy się uruchamiać (~50 sekund)."
+        "body": "Najpierw wybierz USB download gadget, żeby uruchomić tymczasowego pomocnika Kiln w pamięci, a potem wybierz Mirror v1.1, gdy zakończy uruchamianie (~50 sekund)."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie",
-        "body": "Mirror uruchamia Glassworks z poprawionego obrazu rozruchowego. Poczekaj, aż skończy się animacja startowa Glassworks, a potem kliknij, aby się połączyć."
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twoje lustro uruchamia nowe oprogramowanie. Poczekaj, aż zniknie ekran startowy Glassworks, a potem kliknij, żeby się połączyć."
       },
       "connect": {
         "title": "Połącz się z Mirrorem",
@@ -39,7 +39,7 @@
       "total": "około 10 minut"
     },
     "recoveryNote": {
-      "title": "TYLKO UART 1,8 V: nigdy nie używaj 3,3 V ani 5 V",
+      "title": "Używaj wyłącznie UART 1,8 V — nigdy 3,3 V ani 5 V",
       "body": "Złącze A53_UART na płytce NXP i.MX8M Mini działa wyłącznie w logice 1,8 V. Połącz TX, RX i GND adapterem USB-TTL 1,8 V, a do tego kabel danych USB z tym komputerem."
     },
     "recoverySteps": [
@@ -49,8 +49,8 @@
       "**Włącz Mirror**: Kiln wysyła Enter, aby przerwać autoboot i złapać `u-boot=>`. (Jeśli uruchomi się dalej niż U-Boot, wyłącz i włącz go jeszcze raz albo złap `u-boot=>` w terminalu i zamknij go przed kliknięciem Połącz.)"
     ],
     "drivers": {
-      "win": "W Windows raz przypisz WinUSB za pomocą Zadig do interfejsu „USB download gadget”, gdy połączy się Fastboot. ADB używa standardowego sterownika WinUSB dla Androida.",
-      "linux": "W Linuksie upewnij się, że twój użytkownik należy do grup dialout/plugdev, i dodaj reguły udev dla NXP Fastboot i Mirror ADB."
+      "win": "Jeśli USB download gadget nie pojawia się albo nie chce się otworzyć przy połączeniu Fastboot, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB. ADB korzysta ze standardowego sterownika Android WinUSB.",
+      "linux": "Jeśli Twoje lustro nie pojawia się albo nie chce się otworzyć, upewnij się, że Twój użytkownik należy do grup dialout i plugdev, oraz dodaj reguły udev dla NXP Fastboot i Mirror ADB."
     },
     "undo": {
       "factory": {
@@ -64,7 +64,7 @@
         "restored": "Twój Mirror uruchamia się ponownie z własnym systemem i włączonymi aplikacjami."
       },
       "giveBack": {
-        "lede": "Zostaw Mirror włączony i podłączony przez USB. Kiln włącza ponownie aplikacje Mirror i usuwa Glassworks, zanim przywróci boot_b i wyczyści środowisko U-Boot.",
+        "lede": "Zostaw lustro włączone i podłączone przez USB. Kiln usunie Glassworks i ponownie włączy aplikacje Mirrora przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a aplikacje Mirror znów są włączone",
         "stillOn": "Aplikacje Mirror znów są włączone, ale Glassworks nadal działa"
@@ -77,11 +77,11 @@
       },
       "missing": {
         "word": "Ręcznie",
-        "line": "Nie wykryto usługi aktualizacji root. Uruchom Kiln ponownie w dowolnym momencie, aby włączyć automatyczne aktualizacje."
+        "line": "Automatyczne aktualizacje nie są jeszcze skonfigurowane. Uruchom Kiln ponownie w dowolnej chwili, żeby je włączyć."
       },
       "unknown": {
         "word": "Niepotwierdzone",
-        "line": "Kiln nie mógł tego odczytać. Sprawdź stan w Ustawienia → Urządzenie na Mirrorze."
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim lustrze."
       }
     }
   },
@@ -90,6 +90,6 @@
       "Szeregowy adapter USB-TTL 1,8 V na A53_UART (otwarta tylna pokrywa) oraz kabel danych USB",
       "Oryginalne boot0, boot_a, vbmeta_a i super pozostają nietknięte; userdata jest formatowane raz dla programowego Keymastera"
     ],
-    "wayBack": "Kiln tworzy kopię boot_a, boot_b, dtbo_a, vbmeta_a, misc i środowiska U-Boot o rozmiarze 4 KiB, zanim cokolwiek zapisze, a Cofnij czyści środowisko U-Boot, aby wrócić do oryginalnego boot_a."
+    "wayBack": "Kiln zapisuje kopię zapasową oprogramowania startowego Twojego lustra zanim cokolwiek zapisze, a Cofnij ją przywraca, żeby lustro znów uruchamiało oryginalny system."
   }
 }

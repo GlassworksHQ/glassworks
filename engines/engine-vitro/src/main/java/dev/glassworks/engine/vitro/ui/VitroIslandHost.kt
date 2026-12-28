@@ -10,7 +10,9 @@ import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.AttributeValues
@@ -23,6 +25,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
 private val T = Catalog("vitro")
@@ -71,7 +74,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
-        ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
+        ?: (if (view.hasAutoEntities) WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get) else null)
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
@@ -88,13 +91,26 @@ internal fun VitroView.iconSetReason(names: Set<String>): String? =
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (themeCatalog.themes.isEmpty()) return null
-    for ((override, colors) in view.iconColors) {
-        val parent = viewTheme(view)
-        val theme = override?.let { themes().card(parent, it) } ?: parent
-        if (theme.themeDeclared.isEmpty()) continue
+    if (view.iconColors.isEmpty()) return null
+    for ((around, colors) in view.iconColors) {
+        var theme = viewTheme(view)
+        var outer = emptyMap<String, String>()
+        var parent: CardConfig? = null
+        for (card in around) {
+            val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
+            if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
+            val built = card.asRefused() ?: card
+            val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
+                val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
+                ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
+            } else null
+            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
+            theme = next
+            parent = card
+        }
+        if (theme.themeDeclared.isEmpty() && outer.isEmpty()) continue
         // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
-        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key) == null }?.let {
+        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
         }
     }
@@ -213,8 +229,33 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
     return trees
 }
 
+/**
+ * Covers live, visible islands on the active view ahead of a rebuild so their native covers paint before
+ * [dropBuiltViews] detaches their surfaces. Returns false when no uncovered island is live on screen
+ * (native-only views, detached views, behind HA's frontend, or all islands already covered).
+ */
+internal fun VitroView.coverLiveIslandsForRebuild(): Boolean {
+    if (!isAttachedToWindow || !dashboardShown || !activityShown || webViewIndex != null) return false
+    val active = ArrayList<IslandLoad>()
+    fun collect(root: View?) {
+        if (root == null || root.visibility != VISIBLE) return
+        for (island in islandsIn(root)) {
+            if (!visibleWithin(island as View, root)) continue
+            val pv = (island as? WebIslandCardView)?.islandPageView ?: (island as? IframeCardView)?.islandPageView ?: continue
+            IslandLoad.of(pv)?.let { active += it }
+        }
+    }
+    collect(viewCache[currentViewIndex])
+    collect(viewCache.overlayFrames[currentViewIndex])
+    collect(popUps.content)
+    if (active.none { it.isLiveUncovered() }) return false
+    active.forEach { it.coverForRebuild() }
+    return true
+}
+
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    scheduler.cancelDeferredRebuild()
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
     idlePreparer.stop()

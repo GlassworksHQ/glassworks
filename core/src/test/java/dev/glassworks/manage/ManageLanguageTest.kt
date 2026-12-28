@@ -91,8 +91,9 @@ class ManageLanguageTest {
             val response = requests.post("screen", "Unknown setting", "on")
             assertEquals(404, response.status)
             val body = JSONObject(response.body.decodeToString())
-            assertEquals(setOf("missing", "problem"), body.keys().asSequence().toSet())
+            assertEquals(setOf("missing", "problem", "code"), body.keys().asSequence().toSet())
             assertEquals(true, body.get("missing"))
+            assertEquals("setting_missing", body.getString("code"))
             assertEquals(expected, body.getString("problem"))
         }
         check("en", "This panel doesn't have that setting.")

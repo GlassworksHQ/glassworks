@@ -92,13 +92,18 @@ internal fun VitroView.rebuildForFonts() {
     viewCache.shownWaitsForFont = false
     viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
     header.clear()
+    sidebar.refresh()
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
-    // HA's page re-renders in place: the view stays where it was scrolled.
-    val scrolledTo = currentScroll()?.scrollY ?: 0
-    dropBuiltViews(keepIslands = true)
-    renderView(currentViewIndex, forceRebuild = true, inPlace = true)
-    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    val run = {
+        // HA's page re-renders in place: the view stays where it was scrolled.
+        val scrolledTo = currentScroll()?.scrollY ?: 0
+        dropBuiltViews(keepIslands = true)
+        renderView(currentViewIndex, forceRebuild = true, inPlace = true)
+        if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    }
+    if (scheduler.hasDeferredRebuild) return
+    if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
 }
 
 /**
@@ -106,14 +111,31 @@ internal fun VitroView.rebuildForFonts() {
  * new theme over its bridge ([WebIslandCardView.handOff]).
  */
 internal fun VitroView.rebuildForTheme() {
-    // HA's page re-renders in place: the view stays where it was scrolled.
-    val scrolledTo = currentScroll()?.scrollY ?: 0
-    keptViews.rememberAll()
-    dropBuiltViews(keepIslands = true)
-    // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
-    if (webViewIndex != null) return closePooledIslands()
-    dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
-    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    val run = {
+        // HA's page re-renders in place: the view stays where it was scrolled.
+        val scrolledTo = currentScroll()?.scrollY ?: 0
+        keptViews.rememberAll()
+        dropBuiltViews(keepIslands = true)
+        // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
+        if (webViewIndex != null) closePooledIslands()
+        else {
+            dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
+            if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+        }
+    }
+    if (scheduler.hasDeferredRebuild) return
+    if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
+}
+
+/** Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. */
+internal fun VitroView.rebuildDashboard(index: Int) {
+    val run = {
+        dropBuiltViews(keepIslands = true)
+        header.clear()
+        renderView(index, forceRebuild = true)
+    }
+    if (isAttachedToWindow && (scheduler.hasDeferredRebuild || coverLiveIslandsForRebuild())) scheduler.deferRebuild(replace = true, run)
+    else run()
 }
 
 /**
@@ -413,7 +435,7 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
         scheduler.sliceAll = true
         val split = buildSplit
         val prepFrom = split?.now() ?: 0L
-        android.os.Trace.beginSection("Vitro promote prep")
+        android.os.Trace.beginSection("Vitro.promotePrep")
         try {
             // Snap visibility conditions during promoted prep so hidden sections don't fade out over 300 ms.
             HaMotion.settled {
@@ -447,7 +469,7 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
     scheduler.pendingGuessed = unfinished.guessedStates
     val split = buildSplit
     val from = split?.now() ?: 0L
-    android.os.Trace.beginSection("Vitro promote first screen")
+    android.os.Trace.beginSection("Vitro.promoteFirstScreen")
     try {
         val iter = unfinished.steps.iterator()
         while (iter.hasNext() && viewCache[index] === viewRoot) {
@@ -478,6 +500,11 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
 
 /** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */
 internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
+    if (scheduler.hasDeferredRebuild) {
+        keptViews.rememberAll()
+        dropBuiltViews(keepIslands = true)
+        header.clear()
+    }
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
     val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
@@ -543,11 +570,14 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollImageBg) applyBackdrop(theme)
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
+    var fontsChanged = false
     if (cached == null) session?.let {
         WebFonts.configure(it.haBase, resourcesList, HaPageData.cacheDir(context))
-        fontsFor = it.haBase to resourcesList
+        val nextFonts = it.haBase to resourcesList
+        fontsChanged = fontsFor != nextFonts
+        fontsFor = nextFonts
     }
-    refreshHeader()
+    refreshHeader(selectionOnly = !fontsChanged)
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
 

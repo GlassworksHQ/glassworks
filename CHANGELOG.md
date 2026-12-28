@@ -297,6 +297,39 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   asks for Wi-Fi. (#4414)
 - **Setup offers the official shards.** Pick Photos or Intercom while you set up a panel, and they're there when the
   dashboard opens. (#4414)
+- **Vitro opens Electricity from Home for homes with one grid import meter.** On Home Assistant 2026.12, tap Today's
+  energy to see usage and pick a date in Vitro if you track just that meter without export or live power. (#4724)
+- **Administrators can add a panel to Home Assistant from the phone they used to sign in.** Tap **Add this panel** to
+  see its sensors and controls, or follow the three steps on the panel later. (#4702)
+- **Vitro opens Home rooms natively for administrators.** Open room controls, scenes, devices and automations directly,
+  and edit the room in Home Assistant. (#4798)
+- **Intercom can show a one-tap Home Assistant button on door calls.** Choose the caller, label and when the button
+  appears. Dahua door stations that send fragmented H.264 without format parameters now show video after answering.
+  (#4811)
+- **Beta support for the Dahua VTH5341G-W.** Install Glassworks in Chrome or Edge over Micro-USB via PX30 MaskROM
+  without modifying U-Boot or `/system`, with reversible in-RAM debloat of stock Dahua apps, native PoE Ethernet
+  support, Network ADB, performance/ART heap tuning, and wired I/O entities (2 outputs, 8 alarm inputs, tamper sensor).
+  (#4707)
+- **Now Playing and Gestures cards show hero artwork on the Shards page.** Both official shards now have 480×204 card
+  artwork on the panel and on Manage, matching Photos and Intercom. (#4860)
+- **Now Playing 1.0.0 and Gestures 1.0.0 are ready to install from the Shards page.** Both official shards now have
+  signed releases pinned in the catalog. (#4871)
+- **Extended local Manage API for authorized local clients.** Local tools can inspect panel capabilities and redacted
+  diagnostics (including SIP Intercom video pipeline diagnostics), preview and apply allowed settings with idempotent
+  retries, and use scoped per-panel client tokens managed on Manage → Security. (#4845)
+- **Panels fetch the hosted official shard catalog and artwork.** Newly published official shards and releases now
+  appear under Shards without waiting for an app update, while falling back to the bundled catalog offline. (#4873)
+- **Optional local MCP Server shard for scoped panel diagnostics and management.** Panels can run an on-device
+  Streamable HTTP MCP server backed by Core's Manage API for read-only troubleshooting and scoped settings changes.
+  (#4855)
+- **MCP Server shard 1.0.0 is now available in the official shard catalog.** Panels can install the signed MCP Server
+  shard directly from Shards or Manage. (#4890)
+- **Browse community shards and add custom catalogs on the Manage page.** Administrators can search and filter
+  community shards, check panel compatibility, add custom HTTPS shard catalogs, and install through the existing review
+  screen and on-panel confirmation code. (#4874)
+- **Manage API diagnostics include structured Vitro view and browser-island state.** Local API and MCP clients can
+  inspect which views render natively, which cards use browser islands, and why any view falls back to Home Assistant's
+  frontend. (#4892)
 
 ### Changed
 
@@ -443,6 +476,27 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   The Windows/Linux driver banner moves off Connect onto the error screen, links Setup guide to per-panel driver and
   troubleshooting docs, and surfaces detailed recovery and Zadig instructions only if the panel isn't found or won't
   open. (#4704)
+- **The six glass pieces circling the stack take less work to draw.** Android 8 panels avoid uploading new masks for
+  them while you choose tiles in setup. (#4771)
+- **Setup takes less work to draw on older panels.** The glass stack can change size and the rings can spread without
+  uploading new outlines on every frame. (#4782)
+- **Settings builds on first opening instead of at launch.** Panels no longer construct the hidden settings view
+  hierarchy during startup before someone opens the menu. (#4806)
+- **Smaller app downloads.** Removed 1.23 MB of unused Bouncy Castle cipher tables from every Android app and the
+  Google Play bundle. (#4819)
+- **Smaller app downloads.** Saved about 218 kB with lossless WebP shard artwork, legacy-only launcher icons, resource
+  shrinking on Google Play, and stripped build metadata. (#4836)
+- **Page background photos are sharp.** View and theme background images now decode at the screen size in full color
+  instead of stretching a smaller copy. (#4828)
+- **Home Assistant admins no longer need a 6-digit panel code on Manage.** Sensitive Manage actions now re-verify
+  administrator status directly with Home Assistant instead of asking for an on-panel code, and All panels adds reboot
+  and frame update actions. (#4877)
+- **Shelly Wall Display X2i is now stable (frame 1.0.0).** The X2i graduates from alpha after end-to-end hardware
+  verification of cold-boot resistor recovery, Kiln install, 4-orientation boot splashes, auto-rotate persistence, and
+  Undo. (#4863)
+- **Kiln and setup speak in plain, friendlier wording across all nine languages.** Every screen in Kiln, the LAN setup
+  page, the frame guides, and panel onboarding now uses everyday phrasing, while keeping all safety and backup facts
+  exact, and the Set up step shows "Look up at your panel" while the panel displays its welcome screen. (#4885)
 
 ### Fixed
 
@@ -1068,6 +1122,102 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   and timer chimes only when Assist starts. (#4701)
 - **Kiln rejects mismatched data when resuming a download through Refract.** A server response for the wrong part of
   the file is stopped before it reaches the installer. (#4691)
+- **Vitro gives More Info labels room at larger text sizes.** Names and times fit above History, and the header,
+  controls and Activity line up more closely with Home Assistant on screens with fractional scaling. (#4679)
+- **Cards show the light line inside their edge that some themes give them.** Themes such as Frosted Glass, Lumina or
+  Win95 look as they do in Home Assistant. (#4676)
+- **Setup wakes at the right size and keeps your place after the radio step.** If the screen sleeps right as the
+  welcome starts, it wakes with Get started ready. Going back to the radio leads to the next unanswered question.
+  (#4713)
+- **The last setup screen stays in place when you choose Faster.** The panel keeps showing the dashboard’s name while
+  the app restarts and opens it. (#4720)
+- **Vitro centers More Info menus in the touch layout.** Menus that fit sit under the controls in both reading
+  directions. Longer rows still scroll sideways. (#4706)
+- **Vitro shows when a dialog has more to scroll to.** A soft shadow at the top or bottom of the dialog points to
+  controls out of sight. (#4706)
+- **Vitro does less work when scrolling dense dashboards.** Cards keep the same appearance and drawing margin as you
+  scroll through long views. (#4711)
+- **Links open native Bubble pop-ups by name.** A link in a card or to-do description opens the matching native pop-up
+  on that view, including when the name contains spaces or accented letters. (#4669)
+- **Home opens sooner after a restart.** Once Home Assistant confirms your access, cards in the saved layout appear as
+  their live states arrive. (#4732)
+- **The light appears sooner in settings and setup.** Returning to a settings page reuses its light, and the glass
+  stack in setup looks smoother on Android 8. (#4715)
+- **The keyboard stays open while you type in Settings over setup.** You can keep typing as the panel checks for Wi-Fi
+  or looks for Home Assistant. (#4733)
+- **Vitro lines up dialog buttons more closely with Home Assistant at fractional zoom.** Confirmation buttons, keypad
+  rows and speaker lists keep their spacing when a gap ends between screen pixels. (#4730)
+- **A deleted alarm code can’t be brought back with Undo after you hide the card or submit it.** On a shared panel,
+  Vitro also keeps the last digit masked when you switch between the keypad and text entry. (#4731)
+- **Vitro follows card-mod text and icon colors inside stacks.** Tiles, headings, entity rows and picture elements
+  update when a template changes or clears a color. (#4725)
+- **Vitro reuses switch borders on older Android panels.** Long lists of switches need less drawing work as cards
+  scroll into view. (#4742)
+- **Setup reuses the outlines of its glass plates and tiles.** Slow Android 8 panels do less work as the stack moves,
+  fades or changes color. (#4749)
+- **Mushroom template cards keep their lines aligned with larger theme text.** The second line sits closer to the
+  first, and tiles above it no longer push it down the page. (#4745)
+- **Home Assistant’s page releases its drawing surface when you return to Vitro.** After you go back to the native
+  dashboard, the hidden Home Assistant page no longer keeps a second drawing surface active. (#4747)
+- **Vitro shows floor plans in full color when there’s room.** On panels with less memory, opaque plans can keep their
+  detail by using fewer colors. (#4694)
+- **Vitro keeps a web card’s background visible while it loads.** The card keeps its corners and border until the
+  browser paints, and taps on the loading card no longer reach hidden controls. (#4781)
+- **Dashboard text no longer shows through dialogs in blur themes.** Vitro uses a solid surface behind the controls so
+  they stay readable even on panels without blur. (#4786)
+- **Rings around rounded cards look smoother.** The inside edge of a sharp shadow follows the curve of the card.
+  (#4790)
+- **Glassworks no longer crashes on Android 11 builds without a system autofill service.** Returning from Home
+  Assistant's frontend or toggling views, dialogs, and overlays now excludes window roots from autofill only on Android
+  11 builds that lack a working autofill service, while keeping autofill everywhere it is supported. (#4808)
+- **The rooted Shelly XL and Aqara S1 Plus restart a few seconds faster.** Glassworks now lets go of the panel's
+  storage when it shuts down. On the Shelly XL, Android no longer has to repair that storage at the next start. Thanks
+  to @Sopsy for finding it. (#4805)
+- **Vitro keeps sidebar labels aligned across display densities.** Dashboard names, Settings and profile initials stay
+  centered as you change the zoom. (#4759)
+- **The welcome screen picks its 3D level from real playback and falls back cleanly.** Some slower panels showed a flat
+  gray version although they can play the 3D one; they now start in 3D. Devices that can't keep up get a calm version
+  that goes on from the startup screen, with the light centered. (#4809)
+- **Climate dialog keeps up with quick changes.** A quick undo of a mode or target is sent right away, an old dialog
+  can't overwrite a newer one or send a stale value after limits change, dials and menus fit narrow phones and larger
+  text, and code dialogs hide revealed digits before clearing them so they aren't read out. (#4826)
+- **Vitro aligns Mushroom template badge text and icons without clipping.** Badge digits now sit centered at 4/3 zoom,
+  match icon badges vertically, and stay unclipped at larger text sizes. (#4827)
+- **Activity details and Media players dialogs line up cleanly across display densities and larger text.** Rows, icons,
+  switches, and labels now share one screen origin without rounding drift or clipped letters. (#4830)
+- **Vitro covers web cards and iframes when returning from Home Assistant and during late-script growth.** Returning
+  from Home Assistant pages or resizing after a late custom-card script no longer flashes black or bleeds the previous
+  page through web cards. (#4822)
+- **Manage overview page loads instead of returning HTTP 500.** Renamed the overview HTML template so Android's APK
+  packager no longer strips it as a Javadoc file. (#4846)
+- **Vitro clears old card_mod template styles when a template fails or is refused.** Cards no longer keep outdated
+  styles after a template subscription error. (#4842)
+- **Avoided a deadlock between dashboard compatibility checks and sign-out or home switches.** Signing out or switching
+  homes while checking dashboards can no longer freeze the app. (#4838)
+- **Shelly Wall Display XL auto-brightness starts without waiting for room light to change.** After a reboot or restart
+  in a dark or steady room, the XL now reads the light sensor's current value once so Room light and auto-brightness
+  start right away. Thanks to @Sopsy for finding it. (#4841)
+- **Vitro keeps your profile colors when a view has its own theme.** Cards inside a stack now follow the colors their
+  own theme sets in Home Assistant. (#4807)
+- **Android's navigation bar no longer appears when a dialog or menu opens.** Confirmation dialogs, alerts, and popups
+  keep the panel's hidden-bar mode instead of bringing the system bar up. (#4853)
+- **Shards check SDK compatibility instead of app version.** New frames starting at 0.1.0 can now install shards
+  without being rejected for an older app version. (#4792)
+- **Vitro stops a web card from another view showing over the one you opened on Android 9 and older.** Switching views
+  on Android 9 and older (including the NSPanel) no longer lets a hidden cached view's web card draw on top of the
+  active view. (#4858)
+- **Setup's colors spread smoothly on slower panels.** When the light changes color, it no longer stutters on its way
+  across the screen. (#4833)
+- **Smoother scrolling on dashboards with picture cards below the fold.** Off-screen picture and snapshot camera cards
+  are now skipped until they scroll near the viewport, while live camera streams stay attached. (#4866)
+- **Vitro updates cards and icons reliably when a stack or heading uses a card_mod template.** Unanswered template
+  conditions no longer leak variables before Home Assistant answers, nested stacks and other wrappers forward live
+  variables to their children, heading templates apply `ha-card` rules, and named icon colors update live. (#4872)
+- **Signing out or switching accounts clears Vitro sessions cleanly.** Stale dashboards, dialogs, toasts, and in-flight
+  requests from an earlier sign-in no longer linger or interfere with a replacement account, and panels no longer
+  strand on a persistent Keystore outage. (#4879)
+- **Dashboards open with less work for the panel.** Vitro finds theme colors, checks card options and sorts rows faster
+  while it builds a dashboard. Thanks to @Sopsy for finding it. (#4893)
 
 ## [1.2.0] - 2026-12-22
 
