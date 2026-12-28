@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -24,8 +25,18 @@ import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 
+/** Resolve CSS once on build or a template answer, never on each frame of a drag. */
+internal class DialColors(ctx: VitroCardContext) {
+    val ink = ctx.cardInk
+    val primary = ctx.primaryInk
+    val secondary = ctx.secondaryInk
+    val track = ctx.colorOverride("disabled-color") ?: ctx.theme.color("disabled-color")
+    val clear = ctx.colorOverride("clear-background-color") ?: ctx.theme.color("clear-background-color")
+}
+
 /** What the dial shows now, as [DialInfo] reads it: a finger or a key moves the targets before HA hears about it. */
 internal interface DialReadings {
+    val ink: Int
     val target: Double?
     val low: Double?
     val high: Double?
@@ -366,7 +377,7 @@ internal class DialInfo(
                 y += numberH + gap
             }
             Primary.STATE -> {
-                offPaint.color = ctx.theme.primaryTextColor
+                offPaint.color = dial.ink
                 canvas.drawText(dial.stateLabel, infoCx, lineBaseline(y, stateLine, offPaint), offPaint)
                 y += stateLine + gap
             }
@@ -569,7 +580,7 @@ internal class DialInfo(
      */
     private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
         val top = rowTop + numberTopOffset
-        val color = CardSurface.withAlpha(ctx.theme.primaryTextColor, alpha)
+        val color = CardSurface.withAlpha(dial.ink, alpha * Color.alpha(dial.ink) / 255f)
         bigPaint.color = color
         unitPaint.color = color
         decPaint.color = color
