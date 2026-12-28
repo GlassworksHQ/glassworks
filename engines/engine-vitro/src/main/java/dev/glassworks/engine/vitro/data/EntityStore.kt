@@ -322,6 +322,7 @@ class EntityStore {
     @Volatile var contextTap: ContextTap? = null
 
     val updatesReceived = AtomicLong(0)
+    internal val dispatchesFinished = AtomicLong(0)
     val notificationsDispatched = AtomicLong(0)
 
     operator fun get(entityId: String): EntityState? = states[entityId]
@@ -692,10 +693,7 @@ class EntityStore {
         dispatch(setOf(entity.entityId))
     }
 
-    /**
-     * Calls one listener: one that throws (a card's) doesn't stop the others, or the socket reader that dispatches.
-     * Every way the store tells its listeners goes through here ([dispatch], [markSnapshot], [renotifyAll]).
-     */
+    /** Calls one listener without letting one throw stop the rest ([dispatch], [markSnapshot], [renotifyAll]). */
     private fun notify(fn: (EntityState?) -> Unit, value: EntityState?) {
         try {
             fn(value)
@@ -715,12 +713,9 @@ class EntityStore {
             }
         }
         for (fn in anyListeners) {
-            try {
-                fn(changed)
-            } catch (e: Exception) {
-                VitroFailures.report("update", null, e)
-            }
+            try { fn(changed) } catch (e: Exception) { VitroFailures.report("update", null, e) }
         }
+        dispatchesFinished.addAndGet(changed.size.toLong())
     }
 
     companion object {

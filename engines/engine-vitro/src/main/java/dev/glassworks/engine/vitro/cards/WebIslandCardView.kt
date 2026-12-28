@@ -441,7 +441,7 @@ class WebIslandCardView(
                             trimTold = true
                             send(trimMessage(trimCss))
                         }
-                        send(authMessage(currentToken(), currentUser()))
+                        send(currentAuthMessage())
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
                         // grid answer resized while this socket was down, takes it before the card draws.
                         gridNow?.let { send(gridMessage(it)) }
@@ -965,13 +965,8 @@ class WebIslandCardView(
         }
         // Into a card that already has a layer (a child made later in a card of fixed size): off it, or it's blank.
         dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
-        // Back from a move (the observer was off while detached): the page catches up on what changed meanwhile.
-        // The token watcher was off too: a token that arrived meanwhile goes first, then the states.
-        if (wasDetached && !islandGone) synchronized(seedLock) {
-            sendTokenIfChanged()
-            senders.forEach { seedInitialStates(it) }
-            noteDisplaySynced()
-        }
+        // Back from a move: send token if changed, and reseed only if states or order moved while detached (#1613).
+        if (wasDetached && !islandGone) resyncAfterDetach()
     }
 
     /** True once the card was first attached: a later attach is a return. */

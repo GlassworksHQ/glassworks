@@ -259,7 +259,7 @@ abstract class WebIslandBridge internal constructor(
 
     /** Under [seedLock]: the sockets still waiting for HA's answer get it once it's in. */
     protected fun completeSeeds() {
-        if (incompleteSeeds.isEmpty() || !statesComplete()) return
+        if (icons.resyncPending || incompleteSeeds.isEmpty() || !statesComplete()) return
         val waiting = incompleteSeeds.filter { it in senders }
         incompleteSeeds.clear()
         waiting.forEach { seedInitialStates(it) }
@@ -285,11 +285,21 @@ abstract class WebIslandBridge internal constructor(
         return JSONObject().put("type", "patch").put("states", patch).put("icons", patchIcons)
     }
 
-    /** Marks that the card detached and its next attach will re-seed states and icons atomically under [seedLock] (#1771). */
-    protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(true) }
+    /** Marks detach and snapshots store counters before unsubscribing so unchanged re-attach skips reseed (#1771, #1613). */
+    protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(ctx.store) }
 
-    /** Under [seedLock]: records that every open socket was re-seeded at the current display generation and ends resync. */
-    protected fun noteDisplaySynced() = icons.noteDisplayGen(ctx.store.displayGeneration)
+    /** Re-attach catch-up: sends auth if changed, full reseed only if states/order moved, else icon diff only. */
+    protected fun resyncAfterDetach() = synchronized(seedLock) {
+        sendTokenIfChanged()
+        if (icons.resyncNeeded(ctx.store)) {
+            incompleteSeeds.clear()
+            senders.forEach { seedInitialStates(it) }
+            icons.noteDisplayGen(ctx.store.displayGeneration)
+        } else {
+            icons.finishWithoutReseed(senders, ctx.store, ::islandIcon)
+            completeSeeds()
+        }
+    }
 
     /**
      * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless a detach/reattach
@@ -578,35 +588,22 @@ abstract class WebIslandBridge internal constructor(
         all.forEach { it.cancel() }
     }
 
-    /** The token and the user (`hass.user`, as JSON text) sent to the page last (under [seedLock]). */
-    private var sentToken: String? = null
-    private var sentUser: String? = null
+    private val authCache = IslandAuthCache()
 
     protected fun currentToken(): String = ctx.accessToken().orEmpty()
 
     /** The signed-in user as the island's `hass.user` has it, or null while Home Assistant hasn't said. */
     protected fun currentUser(): JSONObject? = islandUser(ctx.haUser())
 
-    /**
-     * Sends the current sign-in to the open bridges if its token or its user isn't the one sent last: a page kept
-     * across a reconnect, or a sign-in to another account, follows it. Under [seedLock].
-     */
+    /** Sends the current sign-in if token or user changed; skips user JSON work when [ctx.haUser] reference is unchanged. */
     protected fun sendTokenIfChanged() {
         if (senders.isEmpty()) return
-        val token = currentToken()
-        val user = currentUser()
-        if (token != sentToken || user?.toString() != sentUser) {
-            val msg = authMessage(token, user)
-            senders.forEach { it(msg) }
-        }
+        val msg = authCache.ifChanged(currentToken(), ctx.haUser()) ?: return
+        senders.forEach { it(msg) }
     }
 
-    /** The bridge message with the sign-in the page's own requests use, and its user (null: not known yet). */
-    protected fun authMessage(token: String, user: JSONObject?): JSONObject {
-        sentToken = token
-        sentUser = user?.toString()
-        return JSONObject().put("type", "auth").put("token", token).put("user", user ?: JSONObject.NULL)
-    }
+    /** Auth message for a fresh bridge, recording [ctx.haUser] by reference for [sendTokenIfChanged]. */
+    protected fun currentAuthMessage(): JSONObject = authCache.initial(currentToken(), ctx.haUser())
 
     companion object {
         /** The most `hass.connection` subscriptions one page holds on HA's connection at once. */
