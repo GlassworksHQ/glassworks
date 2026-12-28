@@ -454,7 +454,7 @@ internal abstract class RecorderPanelView(
             maxLines = 1
         }
         // ha-top-app-bar-fixed .title uses the fixed header height as its line height.
-        lineBox(ctx, title, titleSize, HEADER / (titleSize * theme.fontScale), gecko = true)
+        lineBox(ctx, title, HEADER / theme.fontScale, 1f, gecko = true)
         title.alignRecorderLine(ctx, chip = false)
         // ha-top-app-bar-fixed: .title has 24 px of inline-start padding, 8 px on a narrow panel.
         row.addView(title, LayoutParams(0, ctx.px(HEADER), 1f).apply { marginStart = ctx.px(if (wide) 24f else 8f) })
