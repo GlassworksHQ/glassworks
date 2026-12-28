@@ -963,12 +963,25 @@ object HaAuth {
     private fun sayRefused() { postMain { refusedListeners.forEach { runCatching { it(homeRefused) } } } }
 
     /**
-     * Someone is looking at the app again, woke the screen, or changed networks: retries a refused home or 5xx wait
+     * Someone is looking at the app again or tapped "Try now": retries a refused home or 5xx/proxy wait
      * immediately, and allows a 4xx auth-error retry at most once per [WAKE_RETRY_MIN_MS] (10 min).
      */
     fun lookAgain() = synchronized(homeLock) {
         val now = clock()
         if (refused != null) refused = now - REFUSED_WAIT_MS
+        allowBackoffRetryLocked(now)
+    }
+
+    /**
+     * The network changed (e.g. phone returned to local Wi-Fi): clears any short server backoff and allows a 4xx
+     * auth-error retry within [WAKE_RETRY_MIN_MS]. Leaves a Pocket refused-home wait ([refused]) alone — only
+     * [lookAgain] shortens that so returning from settings or a transient network event doesn't re-ask a refused home.
+     */
+    fun onNetworkChanged() = synchronized(homeLock) {
+        allowBackoffRetryLocked(clock())
+    }
+
+    private fun allowBackoffRetryLocked(now: Long) {
         if (serverBackoffMs > 0L && authFailures == 0) {
             serverBackoffMs = 0L
             retryAfter = 0L
@@ -978,9 +991,6 @@ object HaAuth {
             wakeRetryAllowed = true
         }
     }
-
-    /** The network changed (e.g. phone returned to local Wi-Fi): lets the next token request retry within the wake limit. */
-    fun onNetworkChanged() = lookAgain()
 
     /** Explicit user button press ("Try again"): always permits one request unless one is already running. */
     fun retryNow(): Boolean = synchronized(homeLock) {

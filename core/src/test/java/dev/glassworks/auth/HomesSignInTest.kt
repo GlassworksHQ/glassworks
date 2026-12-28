@@ -2236,4 +2236,44 @@ class HomesSignInTest {
             app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
         }
     }
+
+    @Test fun onNetworkChangedLeavesPocketRefusedHomeWaitAloneWhileLookAgainShortensIt() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                calls.incrementAndGet()
+                return 400 to """{"error":"invalid_grant"}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val auth = x.signIn("refused-net")
+            val h = homes.add(auth.haBase, "manual", signIn = auth)!!.id
+            assertTrue(HaAuth.openHome(h))
+            // First refresh gets HTTP 400 invalid_grant -> homeRefused = true, starts REFUSED_WAIT_MS cooldown.
+            val first = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("http refusal keeps sign-in", first.signedOut)
+            assertTrue("home marked refused", HaAuth.homeRefused)
+            assertEquals(1, calls.get())
+
+            // onNetworkChanged() must NOT shorten the refused-home cooldown.
+            nowMs += 3_000L
+            HaAuth.onNetworkChanged()
+            val second = ask(force = false).get() as HaAuth.Access.Failed
+            assertEquals("invalid_grant", second.reason)
+            assertEquals("refused home not re-asked after onNetworkChanged", 1, calls.get())
+
+            // Explicit lookAgain() ("Try now") DOES shorten the refused-home cooldown.
+            HaAuth.lookAgain()
+            ask(force = false).get()
+            assertEquals("refused home asked again after lookAgain", 2, calls.get())
+        } finally {
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
 }
