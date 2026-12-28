@@ -21,6 +21,16 @@ class HomeNearTest {
     private val away = HomeAddress("https://outside.example", "manual", checked = true)
     private fun here(homes: List<Home>, net: HomeNetwork, current: String? = null, vararg heard: String) = HomeNear.here(homes, homes.firstOrNull { it.id == current }, net, heard.toSet())?.let { it.home.id to it.open }
 
+    @Test fun aLocalNameUsesTheSameRoutedIpAsTheDashboard() {
+        val h = home("house", "one").copy(vpnHome = true)
+        val other = home("cabin", "two")
+        val vpn = wifi("one").copy(vpn = true, routes = listOf(HomeNetwork.Route("192.0.2.0", 24)))
+        assertFalse(HomeNear.here(listOf(h), null, vpn, emptySet())!!.open)
+        val address = "http://192.0.2.10:8123"
+        assertTrue(HomeNear.here(listOf(h), null, vpn, emptySet()) { address }!!.open)
+        assertNull(HomeNear.here(listOf(h, other), h, vpn, setOf(other.id)) { address })
+    }
+
     @Test fun theHomeWhoseNetworkThisIs() {
         val homes = listOf(home("a", "one"), home("b", "two", "both"), home("c", "both")).map { it.copy(other = away) }
         assertEquals("a" to true, here(homes, wifi("one")))

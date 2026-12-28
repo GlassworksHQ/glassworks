@@ -83,6 +83,16 @@ class PanelSignInTest {
         assertEquals("the second never reached Home Assistant", 1, ha.posts.size)
     }
 
+    @Test fun aCallbackCannotUseThePermissionOfANewerPocketLogin() {
+        val pocket = PanelSignIn.pocket(ha)
+        val previous = ha.signIn(pocket.start(base), "previous")
+        val current = ha.signIn(pocket.start(base), "current")
+        assertTrue(pocket.finish(previous) is PanelSignIn.Outcome.Failed)
+        assertTrue(ha.posts.isEmpty())
+        assertTrue(pocket.finish(current) is PanelSignIn.Outcome.SignedIn)
+        assertEquals(1, ha.posts.size)
+    }
+
     @Test fun aStateThisPanelNeverHandedOutIsRefusedBeforeTheCodeIsUsed() {
         val other = PanelSignIn(HaTokenClient(ha))
         val o = signIn.finish(ha.signIn(other.start(base)))

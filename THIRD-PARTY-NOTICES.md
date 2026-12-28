@@ -220,6 +220,14 @@ carry it.
   `ClockWeatherCardParts.kt`, `ClockWeatherListGrid.kt` and `ClockWeatherCardModel.kt`, which stay under MIT; its
   translations, flattened, in
   `dev/glassworks/engine/vitro/cwc/locales.json` (Java resources).
+- **Horizon Card** (the default sun and moon graph, layout, labels and time handling in Vitro's `Horizon*.kt`
+  and `dev/glassworks/engine/vitro/horizon/labels.json`). Adapted in Kotlin from
+  [v1.5.3](https://github.com/rejuvenate/lovelace-horizon-card/tree/v1.5.3/src), including its SunCalc3 date handling.
+  MIT, Copyright (c) 2021 AitorDB and (c) 2023 rejuvenate/lovelace-horizon-card. See `LICENSES/MIT-horizon-card.txt`.
+- **SunCalc3** (the solar events and solar and lunar positions in Vitro's `HorizonSky.kt`). Adapted from
+  [2.0.5](https://registry.npmjs.org/suncalc3/-/suncalc3-2.0.5.tgz), `suncalc.js`. BSD-2-Clause,
+  Copyright (c) 2014, Vladimir Agafonkin. The source also credits Vladimir Agafonkin (2011–2015) and
+  Robert Gester (2022). See `LICENSES/BSD-2-Clause-suncalc3.txt`.
 - **mini-media-player** (its config, state and commands, its stylesheets' layout, and its own words in `src/translations.ts`,
   for Vitro's native `custom:mini-media-player`). MIT, Copyright (c) 2018-2019 Karl Kihlström. Ported from
   https://github.com/kalkih/mini-media-player at tag `v1.16.12` to Kotlin in

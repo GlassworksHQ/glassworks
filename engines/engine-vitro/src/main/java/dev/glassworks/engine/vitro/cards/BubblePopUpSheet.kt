@@ -195,6 +195,10 @@ internal class BubblePopUpSheet(
 
     /** What waits for the sheet to stand. */
     private var whenOpen: (() -> Unit)? = null
+
+    /** True while the sheet is sliding in from below the window. */
+    internal val opening: Boolean get() = whenOpen != null
+
     private fun opened() {
         shell.animate().setListener(null)
         val then = whenOpen ?: return

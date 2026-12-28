@@ -13,7 +13,6 @@
   "timers.done.length": "Timer da {length}",
   "timers.done.lengths": "Timer da {lengths}",
   "timers.done.still_running": "Ancora in corso",
-  "timers.done.tap_to_dismiss": "Tocca ovunque per chiudere",
   "timers.done.closes_by_itself": "Si chiude da solo dopo un minuto",
   "timers.running": "{name} {time}",
   "timers.running.paused": "{name} {time} in pausa",
@@ -24,5 +23,6 @@
   "timers.board.paused": "Pausa",
   "timers.board.hide": "Nascondi",
   "timers.chip.hide": "Nascondi timer",
-  "timers.chip.drag": "Trascina per spostare"
+  "timers.chip.drag": "Trascina per spostare",
+  "timers.done.stop": "Ferma"
 }
