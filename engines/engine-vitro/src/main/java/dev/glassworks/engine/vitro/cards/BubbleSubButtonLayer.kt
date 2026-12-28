@@ -450,7 +450,13 @@ internal class BubbleSubButtonView(
         // Snapped where it stands on the card, as GeckoView does, not within the button.
         fun put(v: View, x: Float, y: Float, w: Float) {
             if (v.visibility == GONE) return
-            val left = if (rtl) snap(box.x + box.w) - snap(box.x + x + w) else snap(box.x + x) - snap(box.x)
+            // The slider's reversed info row anchors the name's inline start beside the icon. Its
+            // measured line rounds outwards, so place that edge first or the gap can lose a pixel.
+            val left = when {
+                !rtl -> snap(box.x + x) - snap(box.x)
+                withInfo && v === line -> snap(box.x + box.w) - snap(box.x + x) - v.measuredWidth
+                else -> snap(box.x + box.w) - snap(box.x + x + w)
+            }
             val top = snap(box.y + y) - snap(box.y)
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
