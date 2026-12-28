@@ -10,6 +10,9 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.TimerBoard
@@ -260,5 +263,44 @@ class TimerDoneLayoutTest {
         v.refresh(now = t0 + 2_000L)
         val second = main.contentDescription.toString()
         assertTrue("second finish updates announcement: $second", second != opened && second.contains("Bread"))
+    }
+
+    /** What Android really sends to a screen reader: words set on a hidden or see-through view go nowhere. */
+    @Test fun aScreenReaderHearsAFinishedTimerEveryTimeOneOpens() {
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        shadowOf(root.context.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+        val heard = ArrayList<String>()
+        val v = TimerDoneView(root.context)
+        // Android calls a view see-through, so not visible, when any view from it up to the window is.
+        fun seen() = generateSequence(field(v, "main") as View) { it.parent as? View }.all { it.isShown && it.alpha > 0f }
+        root.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+                if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) event.contentDescription?.let { heard += "$it seen=${seen()}" }
+                return true
+            }
+        }
+        root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        idle()
+        assertTrue("in a window, or nothing is ever sent", v.isAttachedToWindow)
+        val t0 = 100_000L
+        fun finish(now: Long) {
+            TimerBoard.update(listOf(TimerBoard.Entry("p", "Pasta", 600, 0, true), TimerBoard.Entry("b", "Bread", 600, 252, true)), now = now)
+            TimerBoard.finished("Pasta", now = now)
+            TimerBoard.update(listOf(TimerBoard.Entry("b", "Bread", 600, 252, true)), now = now)
+            v.refresh(now = now)
+            idle()
+        }
+        finish(t0)
+        assertTrue("heard on opening: $heard", heard.any { "Pasta" in it && "seen=true" in it })
+        heard.clear()
+        v.refresh(now = t0 + 1_000L)
+        assertEquals("a tick says nothing", emptyList<String>(), heard)
+
+        TimerBoard.dismissFinished()
+        v.refresh(now = t0 + 2_000L)
+        idle()
+        assertEquals(View.GONE, v.visibility)
+        finish(t0 + 3_000L)
+        assertTrue("the same timer is heard again next time: $heard", heard.any { "Pasta" in it && "seen=true" in it })
     }
 }

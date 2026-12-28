@@ -229,6 +229,7 @@ class VoiceOverlayTest {
 
         var ui = VoiceUi("idle").on(VoiceEvent.Listening)
         voice.update(ui, enabled = true)
+        idle(400)
         assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
 
         // Live partial transcripts update without triggering TalkBack per word.
@@ -241,11 +242,14 @@ class VoiceOverlayTest {
 
         ui = ui.on(VoiceEvent.Thinking)
         voice.update(ui, enabled = true)
+        idle(400)
         assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
 
         // Answers and errors are announced politely.
         ui = ui.on(VoiceEvent.Reply("Done.", announcement = false)).on(VoiceEvent.Speaking)
         voice.update(ui, enabled = true)
+        assertEquals("new words are said once they can be seen", View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
+        idle(400)
         assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, main.accessibilityLiveRegion)
 
         ui = ui.on(VoiceEvent.Idle)
@@ -254,6 +258,8 @@ class VoiceOverlayTest {
 
         ui = ui.on(VoiceEvent.Error("Home Assistant is not connected", local = false))
         voice.update(ui, enabled = true)
+        assertEquals("new words are said once they can be seen", View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
+        idle(400)
         assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, main.accessibilityLiveRegion)
     }
 

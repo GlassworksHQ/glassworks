@@ -558,11 +558,9 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         isLongReply = (phase == Phase.SPEAKING || phase == Phase.DONE) && mainText.length > 68
         if (wasLong != isLongReply && lastW > 0 && lastH > 0) layoutMetrics(lastW, lastH)
 
-        // Announce answers and errors via TalkBack; keep listening/partial transcripts and thinking quiet.
-        val announce = phase == Phase.SPEAKING || phase == Phase.DONE || phase == Phase.ERROR
-        main.accessibilityLiveRegion = if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
-
         val changed = mainText != currentMainText
+        // New words wait for [render] to say them, once they can be seen.
+        if (changed || !saysMainText()) main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         val livePartial = (phase == Phase.WAKE || phase == Phase.LISTENING) && ui.heard.isNotBlank()
         if (changed) {
             if (currentMainText.isNotEmpty() && mainText.isNotEmpty() && animates() && !livePartial) {
@@ -598,6 +596,9 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         }
         if (!animates()) render(SystemClock.uptimeMillis(), schedule = false)
     }
+
+    /** A screen reader says answers and errors; listening, the words heard so far and thinking stay quiet. */
+    private fun saysMainText() = phase == Phase.SPEAKING || phase == Phase.DONE || phase == Phase.ERROR
 
     private fun fitMainText(text: String) {
         val compact = isCompact()
@@ -780,6 +781,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
             finishHide()
             return
         }
+        // Turning this on is what says the words. Not while they fade in: Android calls a see-through view not visible.
+        if (active && v >= 1f && !fadingText && saysMainText()) main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         if (schedule && needsNext) startLoop()
     }
 

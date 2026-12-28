@@ -257,6 +257,19 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         val texts = TimerTexts.done(done, TimerBoard.timers, now)
         if (texts != lastTexts) apply(texts)
         show()
+        if (vis.value >= 1f) announce(texts)
+    }
+
+    /**
+     * Says what finished, once on opening and again when another timer finishes; the running timers' ticking time stays
+     * out. Only once faded in: Android sends nothing for a hidden view, and calls a see-through one not visible.
+     */
+    private fun announce(t: TimerTexts.DoneTexts) {
+        val words = listOf(t.label, t.main, t.sub).filter { it.isNotEmpty() }.joinToString(". ")
+        if (words == lastAnnounced) return
+        lastAnnounced = words
+        main.contentDescription = words
+        contentDescription = words
     }
 
     private fun apply(t: TimerTexts.DoneTexts) {
@@ -274,13 +287,6 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stopButton.text = STOP_LABEL
         selfHint.text = SELF_HINT
         syncTouchUi()
-        // Announce once on open and again only when another timer finishes; keep ticking running-timer time out.
-        val announcement = listOf(t.label, t.main, t.sub).filter { it.isNotEmpty() }.joinToString(". ")
-        if (announcement != lastAnnounced) {
-            lastAnnounced = announcement
-            main.contentDescription = announcement
-            contentDescription = announcement
-        }
         updateTextOver()
     }
 
@@ -336,7 +342,10 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stage.releaseLamp()
         visibility = View.GONE
         lastTexts = null
+        // Cleared too, or the same words next time would be no change, and so not said.
         lastAnnounced = ""
+        main.contentDescription = null
+        contentDescription = null
     }
 
     private fun startLoop() {
@@ -353,7 +362,10 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
             return
         }
         // Stop redrawing once faded in: zero continuous frames while Timer Done stays up.
-        if (active && v >= 1f) return
+        if (active && v >= 1f) {
+            lastTexts?.let(::announce)
+            return
+        }
         startLoop()
     }
 
