@@ -2,7 +2,7 @@
   "ui.slider": "Deslizador",
   "ui.halo.tab": "En reproducción: {title}. Abrir los controles",
   "ui.halo.controls_for": "Controles para {title}",
-  "ui.halo.pull_up": "Desliza hacia arriba para ver los controles",
+  "ui.halo.hide": "Ocultar por ahora",
   "ui.halo.pause_and_skip": "Usa {source} para pausar y saltar de pista",
   "ui.halo.to_pause": "Para pausarlo, usa {source}.",
   "ui.halo.to_play": "Para reproducirlo, usa {source}.",

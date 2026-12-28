@@ -371,7 +371,7 @@ class KeystoreSecretsTest {
         assertTrue("the scan sees SecretFiles", "SecretFiles.kt" in opens)
         // The others open only files without secrets: PaneFiles opens SecretFiles' files through it, the
         // wall base its energy counter (s1base), the timers their anchor (timers), setup its answers to the device's
-        // own steps (setup, #403), the audio halo whether it showed its first-time hint (audio_halo), the copy of Home
+        // own steps (setup, #403), the copy of Home
         // Assistant's page storage without its credentials (ha_page_storage), Vitro's island port (vitro_island,
         // #881), Vitro's camera aspect ratios per HA origin and entity (vitro-camera-ratios, no credentials),
         // what was chosen on its energy cards (vitro_energy), both through HaPageData, as is the cleanup
@@ -381,7 +381,7 @@ class KeystoreSecretsTest {
         // And a Wi-Fi change its way back (wifi_change, #660: network names and an id, never a password).
         // And the camera which of Android's cameras ever gave a picture (camera_seen, #2097: camera ids and counts).
         assertEquals(
-            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "IslandPort.kt",
+            setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "HaPageStorage.kt", "IslandPort.kt",
                 "HaPageData.kt", "ShardFiles.kt", "GpuPrefs.kt", "SettingsWifi.kt", "CameraWiring.kt"),
             opens,
         )
