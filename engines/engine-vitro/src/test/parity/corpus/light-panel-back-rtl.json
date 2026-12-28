@@ -1,0 +1,73 @@
+{
+ "title": "Lights panel with historyBack in Hebrew RTL (mirrored back arrow, #4870)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "narrow"
+ ],
+ "route": "native",
+ "panel": "/light?historyBack=1",
+ "chrome": {
+  "sidebar": "always_hidden"
+ },
+ "fixture": {
+  "panels": [
+   "light"
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "light.office_desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Desk Lamp",
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Hall"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.office_desk",
+    "ai": "office"
+   },
+   {
+    "ei": "light.hall",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   }
+  ],
+  "floors": []
+ }
+}

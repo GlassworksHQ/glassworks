@@ -33,27 +33,20 @@ import dev.glassworks.ui.OverlayLook
 
 private val T = Catalog("pocket")
 
-/**
- * The open home's two addresses, over the whole screen: the one on its own network and the one from anywhere else, where each
- * came from, and a way to change them. A changed one has to answer as the same Home Assistant first ([Actions.check]).
- */
+/** Connection order for one home. New origins have to answer as the same Home Assistant before they can be used. */
 @SuppressLint("ViewConstructor")
 internal class HomeAddresses(context: Context, look: OverlayLook, private val home: () -> Home?, private val actions: Actions) : LinearLayout(context) {
     interface Actions {
         /** Asks at each of [urls] for the home's own Home Assistant. What it returns ends that: nothing more goes out, nor comes back. */
         fun check(where: Where, urls: List<String>, done: (Checked) -> Unit): () -> Unit
 
-        /** [url] is the home's from now on, [where]. [plain]: someone typed its "http://". */
-        fun set(where: Where, url: String, plain: Boolean)
-
-        /** Nothing can say whether [url] is the home's Home Assistant: its login page there. */
-        fun signInThere(where: Where, url: String, plain: Boolean)
-
-        /** Whether Home Assistant has said which addresses it has. */
+        fun set(previous: HomeRoute?, route: HomeRoute): Boolean
+        fun signInThere(previous: HomeRoute?, route: HomeRoute)
         fun heard(): Boolean
-
-        /** Nothing typed any more: what Home Assistant says of itself, if it says one. */
-        fun forget()
+        fun inUse(): String?
+        fun shift(route: HomeRoute, by: Int)
+        fun forget(route: HomeRoute)
+        fun restoreSuggestions()
 
         /** The Wi-Fi that the phone is on, if that isn't known as the home's for sure. */
         fun mayBeHere(): HomeNetwork?
@@ -76,6 +69,9 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
 
     /** The one that's being changed, or null on the first screen. */
     private var changing: Where? = null
+    private var adding = false
+    var reordered = false
+        private set
 
     /** What the first screen said last ([says]). */
     private var said: List<Any?>? = null
@@ -98,27 +94,28 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
     }
 
     /** One screen back. False on the first one. */
-    fun back(): Boolean = (changing != null).also { if (it) show(null) }
+    fun back(): Boolean = (changing != null || adding).also { if (it) show(null) }
 
     /** Home Assistant said something of itself, or someone else changed the homes. The same as before stays, and TalkBack where it is. */
     fun changed() {
-        if (changing != null || says() == said) return
+        if (changing != null || adding || says() == said) return
         redrawn = SystemClock.elapsedRealtime()
         body.removeAllViews()
-        both()
+        listAddresses()
     }
 
     /** When it was drawn anew with nobody asking for it: a tap that was on its way is about what was there before. */
     private var redrawn = 0L
 
     /** What the first screen says, of what may change. */
-    private fun says() = home()?.let { listOf(it.where, it.base, it.address?.checked, it.other, actions.heard(), actions.mayBeHere()?.which) }
+    private fun says() = home()?.let { listOf(it.routes, it.base, it.hiddenSuggestions, it.vpnHome, actions.inUse(), actions.heard(), actions.mayBeHere()?.which) }
 
-    private fun show(where: Where?) {
+    private fun show(where: Where?, previous: HomeRoute? = null) {
         stop()
+        adding = false
         changing = where
         body.removeAllViews()
-        if (where == null) both() else change(where)
+        if (where == null) listAddresses() else change(where, previous)
         if (isAttachedToWindow) arrive()
     }
 
@@ -159,42 +156,152 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         addView(ui.text(sp, c.mu).apply { text = words; setLineSpacing(px(2).toFloat(), 1f) }, LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
-    // ---- both of them
-
-    private fun both() {
+    private fun listAddresses(focus: String? = null) {
         val h = home() ?: return
         said = says()
         title(T("pocket.addresses.title"))
         says(T("pocket.addresses.body"))
-        for (where in Where.entries) {
-            val url = h.at(where)
-            val from = when {
-                url == null && !actions.heard() -> T("pocket.addresses.unknown")
-                url == null -> if (where == Where.AWAY) T("pocket.addresses.none.away") else T("pocket.addresses.none.home")
-                where != h.where && h.other?.source == HomeFacts.SOURCE -> T("pocket.addresses.reported")
-                where != h.where || h.address?.checked == true -> T("pocket.addresses.typed")
-                else -> T("pocket.addresses.first")
+        val routes = h.routes
+        val active = actions.inUse()
+        routes.forEachIndexed { index, route ->
+            val row = address(h, route, index, routes.size, route.url == active)
+            body.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
+            if (focus == route.url) row.post {
+                if (row.isAttachedToWindow) {
+                    val cell = row.getChildAt(0)
+                    if (!isInTouchMode) cell.requestFocus()
+                    cell.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+                    row.requestRectangleOnScreen(android.graphics.Rect(0, 0, row.width, row.height))
+                }
             }
-            body.addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                minimumHeight = px(76)
+        }
+        if (routes.isEmpty()) says(T("pocket.addresses.none"))
+        if (h.hiddenSuggestions.isEmpty() && (h.atHome == null || h.away == null)) {
+            val hint = when {
+                !actions.heard() -> T("pocket.addresses.unknown")
+                h.away == null -> T("pocket.addresses.none.away")
+                else -> T("pocket.addresses.none.home")
+            }
+            says(hint, sp = 13.5f, under = 12)
+        }
+        body.addView(ui.ghost(T("pocket.reach.add")).apply { setOnClickListener { addAddress() } }, top(4))
+        if (h.hiddenSuggestions.isNotEmpty()) body.addView(ui.plain(T("pocket.addresses.restore")).apply {
+            setOnClickListener { actions.restoreSuggestions(); show(null) }
+        }, top(6))
+        if (h.atHome != null) vpn(h.vpnHome)
+        actions.mayBeHere()?.let { on ->
+            body.addView(ui.ghost(T("pocket.reach.here")).apply {
+                setOnClickListener {
+                    if (SystemClock.elapsedRealtime() - redrawn > HomeWord.LATE_TAP_MS && !actions.here(on)) show(null)
+                }
+            }, top(14))
+        }
+    }
+
+    private fun ripple(radius: Float) = android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(OverlayLook.withAlpha(c.tx, 0.12f)), null,
+        ui.surface(radius, Color.WHITE, Color.TRANSPARENT),
+    )
+
+    private fun address(h: Home, route: HomeRoute, index: Int, size: Int, active: Boolean): LinearLayout {
+        val where = route.where
+        val url = route.url
+        val primary = url == h.base
+        val from = when {
+            route.address.source == HomeFacts.SOURCE -> T("pocket.addresses.reported")
+            primary && !route.address.checked -> T("pocket.addresses.first")
+            else -> T("pocket.addresses.typed")
+        }
+        val card = LinearLayout(context).apply {
+            background = ui.surface(16f)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val cell = LinearLayout(context).apply {
+            orientation = VERTICAL
+            minimumHeight = px(84)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(14), px(8), px(14))
+            addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(16), px(14), px(16), px(14))
-                addView(ui.text(12.5f, c.mu, Inter.MEDIUM).apply { text = label(where) })
-                addView(ui.text(16f).apply { text = url ?: T("pocket.addresses.none") }, top(6))
-                addView(ui.text(12.5f, c.mu).apply { text = from; setLineSpacing(px(2).toFloat(), 1f) }, top(4))
-                if (url != null && where != h.where && h.other?.checked != true) addView(ui.text(12.5f, c.mu).apply { text = T("pocket.addresses.unchecked"); setLineSpacing(px(2).toFloat(), 1f) }, top(4))
-                val only = url?.takeIf { where == Where.AWAY }?.let { if (HomeReach.onlyAtHome(h, it)) T("pocket.reach.homeOnly") else if (HomeReach.needsVpn(h, it)) T("pocket.reach.vpnOnly") else null }
-                if (only != null) addView(ui.text(12.5f, c.mu).apply { text = only; setLineSpacing(px(2).toFloat(), 1f) }, top(4))
-                if (where == Where.AWAY && readable(url)) addView(caution(T("pocket.addresses.plain"), 12.5f), top(6))
+                addView(ui.text(13f, if (active) c.a else c.mu, Inter.MEDIUM).apply {
+                    text = (index + 1).toString()
+                    gravity = Gravity.CENTER
+                    background = ui.surface(12f, if (active) OverlayLook.withAlpha(c.a, 0.15f) else c.s2, Color.TRANSPARENT)
+                    minimumWidth = px(24)
+                    minimumHeight = px(24)
+                    setPadding(px(3), 0, px(3), 0)
+                    contentDescription = T("pocket.addresses.position", "index" to index + 1, "count" to size)
+                })
+                addView(ui.text(13f, c.mu, Inter.MEDIUM).apply { text = label(where) }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(8) })
+            }, top(0))
+            addView(ui.text(16f).apply { text = url; textDirection = TEXT_DIRECTION_LTR }, top(7))
+            if (active) addView(ui.text(13f, c.a, Inter.MEDIUM).apply { text = T("pocket.addresses.using") }, top(5))
+            addView(ui.text(12.5f, c.mu).apply { text = from }, top(4))
+            if (!primary && !route.address.checked) addView(ui.text(12.5f, c.mu).apply { text = T("pocket.addresses.unchecked") }, top(4))
+            val only = when {
+                HomeReach.needsVpn(h, url) -> T("pocket.reach.vpnOnly")
+                where == Where.AWAY && HomeReach.onlyAtHome(h, url) ->
+                    if (readable(url)) T("pocket.reach.homeOnly") else T("pocket.addresses.homeOnly")
+                else -> null
+            }
+            if (only != null) addView(ui.text(12.5f, c.mu).apply { text = only }, top(4))
+            if (where == Where.AWAY && readable(url)) addView(caution(T("pocket.addresses.plain"), 12.5f), top(6))
+            isFocusable = true
+            background = ripple(16f)
+            saysButton()
+            setOnClickListener { show(where, route) }
+        }
+        card.addView(cell, LayoutParams(0, WRAP_CONTENT, 1f))
+        if (size > 1) card.addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            if (index > 0) addView(shift(route, -1), LayoutParams(px(48), px(48)))
+            if (index + 1 < size) addView(shift(route, 1), LayoutParams(px(48), px(48)))
+        }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(4) })
+        return card
+    }
+
+    private fun shift(route: HomeRoute, by: Int) = PocketSettings.Sign(context, PocketSettings.Sign.DOWN, c.tx).apply {
+        if (by < 0) rotation = 180f
+        contentDescription = if (by < 0) T("pocket.addresses.up", "address" to route.url) else T("pocket.addresses.down", "address" to route.url)
+        isFocusable = true
+        background = ripple(24f)
+        saysButton()
+        setOnClickListener {
+            actions.shift(route, by)
+            reordered = true
+            body.removeAllViews()
+            listAddresses(focus = route.url)
+        }
+    }
+
+    private fun addAddress() {
+        adding = true
+        body.removeAllViews()
+        title(T("pocket.reach.add"))
+        for (where in Where.entries) {
+            body.addView(LinearLayout(context).apply {
+                background = ui.surface(16f)
+                foreground = ripple(16f)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(16), px(16), px(12), px(16))
+                addView(LinearLayout(context).apply {
+                    orientation = VERTICAL
+                    addView(ui.text(16f, c.tx, Inter.MEDIUM).apply { text = label(where) })
+                    addView(ui.text(14f, c.mu).apply {
+                        text = if (where == Where.AT_HOME) T("pocket.addresses.addHome") else T("pocket.addresses.addAway")
+                        setLineSpacing(px(2).toFloat(), 1f)
+                    }, top(6))
+                }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(12) })
+                addView(PocketSettings.Sign(context, PocketSettings.Sign.BACK, c.mu).apply {
+                    rotation = 180f
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LayoutParams(px(24), px(24)))
                 isFocusable = true
-                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(OverlayLook.withAlpha(c.tx, 0.12f)), ui.surface(16f), ui.surface(16f, Color.WHITE, Color.TRANSPARENT))
                 saysButton()
                 setOnClickListener { show(where) }
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         }
-        if (h.atHome != null) vpn(h.vpnHome)
-        actions.mayBeHere()?.let { on -> body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { if (SystemClock.elapsedRealtime() - redrawn > HomeWord.LATE_TAP_MS && !actions.here(on)) show(null) } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) }) }
+        arrive()
     }
 
     /** Only someone who has a VPN into the house knows that it leads there. */
@@ -216,7 +323,8 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                     super.onInitializeAccessibilityNodeInfo(host, info)
                     info.className = "android.widget.Switch"
                     info.isCheckable = true
-                    @Suppress("DEPRECATION") info.isChecked = toggle.checked
+                    @Suppress("DEPRECATION")
+                    info.isChecked = toggle.checked
                 }
             }
             setOnClickListener { toggle.checked = !toggle.checked; actions.vpn(toggle.checked) }
@@ -231,9 +339,9 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
 
     // ---- one of them
 
-    private fun change(where: Where) {
+    private fun change(where: Where, previous: HomeRoute?) {
         val h = home() ?: return
-        val now = h.at(where)
+        val now = previous?.url
         val title = title(label(where))
         val field = TypingField(context).apply {
             setText(now.orEmpty())
@@ -254,23 +362,44 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         val plain = caution(T("pocket.addresses.plain"), 13.5f).also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(6) }) }
         val wrong = says("", rose, 13.5f, 6).apply { visibility = GONE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         fun plainly() = field.text.toString().trim().startsWith("http://", ignoreCase = true)
-        val save = ui.primary(T("pocket.addresses.save"))
+        // The scheme in a migrated address was filled in by Pocket. Only an explicit choice can allow it away.
+        fun needsConsent() = where == Where.AWAY && previous?.address?.plain == false && readable(now) && plainly()
+        var edited = false
+        fun explicitHttp() = if (edited || previous == null || needsConsent()) plainly() else previous.address.plain
+        fun action() = if (needsConsent()) T("pocket.addresses.allowHttp") else T("pocket.addresses.save")
+        val save = ui.primary(action())
         // Its Home Assistant can't be asked, or takes the sign-in nowhere else: a sign-in there is all that's left.
         var there: String? = null
-        val signIn = ui.ghost(T("pocket.addresses.signIn")).apply { visibility = GONE; setOnClickListener { there?.let { actions.signInThere(where, it, plainly()) } } }
+        val signIn = ui.ghost(T("pocket.addresses.signIn")).apply { visibility = GONE; setOnClickListener { there?.let { actions.signInThere(previous, manualRoute(where, it, explicitHttp())) } } }
         fun offer(url: String?) { there = url; signIn.visibility = if (url == null) GONE else VISIBLE }
         fun say(words: String?) { wrong.text = words.orEmpty(); wrong.visibility = if (words == null) GONE else VISIBLE }
-        fun typed() { say(null); offer(null); plain.visibility = if (where == Where.AWAY && TypedAddress.candidates(field.text.toString()).any(::readable)) VISIBLE else GONE }
+        fun typed() {
+            say(null)
+            offer(null)
+            save.text = action()
+            plain.visibility = if (where == Where.AWAY && TypedAddress.candidates(field.text.toString()).any(::readable)) VISIBLE else GONE
+        }
+        fun duplicate(url: String) = home()?.routes?.any { it.url != now && it.url == url } == true
+        fun keep(url: String) {
+            if (duplicate(url)) return say(T("pocket.addresses.duplicate"))
+            val explicit = explicitHttp()
+            val route = if (previous?.url == url) {
+                previous.copy(address = previous.address.copy(checked = true, plain = explicit))
+            } else manualRoute(where, url, explicit)
+            if (actions.set(previous, route)) show(null)
+            else say(T("pocket.homes.notSaved"))
+        }
         fun check() {
             if (!save.isEnabled) return
             val urls = TypedAddress.candidates(field.text.toString())
             when {
                 urls.isEmpty() -> return say(T("pocket.addresses.notAddress"))
                 where == Where.AWAY && urls.all { HomeFacts.onlyThere(TypedAddress.shown(it)) } -> return say(T("pocket.addresses.homeOnly"))
-                now != null && now in urls && urls.size == 1 && (where == h.where || h.other?.checked == true) -> {
-                    // The same one, and now with someone's word that plain http is all right.
-                    if (where == Where.AWAY && plainly() && (if (where == h.where) h.address else h.other)?.plain != true) actions.set(where, now, plain = true)
-                    return show(null)
+                duplicate(urls.first()) -> return say(T("pocket.addresses.duplicate"))
+                now != null && now == urls.first() && (now == h.base || previous.address.checked) -> {
+                    if (where == Where.AWAY && !previous.address.plain && explicitHttp()) keep(now)
+                    else show(null)
+                    return
                 }
             }
             say(null)
@@ -282,13 +411,10 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             stop = actions.check(where, urls) { found ->
                 save.isEnabled = true
                 field.isEnabled = true
-                save.text = T("pocket.addresses.save")
-                val used = where == h.where
+                save.text = action()
+                val used = now == h.base
                 when (found) {
-                    is Checked.Same -> {
-                        if (found.url != now || plainly() && (if (where == h.where) h.address else h.other)?.plain != true) actions.set(where, found.url, plainly())
-                        show(null)
-                    }
+                    is Checked.Same -> keep(found.url)
                     Checked.Another -> say(T("pocket.addresses.another"))
                     Checked.HomeOnly -> say(T("pocket.addresses.localUser"))
                     is Checked.Bound -> { say(T("pocket.addresses.bound", "host" to found.host)); offer(found.url) }
@@ -300,15 +426,21 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = typed()
+            override fun afterTextChanged(s: Editable?) { edited = true; typed() }
         })
         typed()
-        field.setOnEditorActionListener { _, _, _ -> check(); true }
+        field.setOnEditorActionListener { _, _, _ ->
+            if (needsConsent()) {
+                context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+                save.requestFocus()
+            } else check()
+            true
+        }
         save.setOnClickListener { check() }
         body.addView(save, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
         body.addView(signIn, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
-        if (now != null && where != h.where && h.other?.source != HomeFacts.SOURCE) body.addView(ui.ghost(T("pocket.addresses.forget")).apply {
-            setOnClickListener { actions.forget(); show(null) }
+        if (previous != null && (now != h.base || h.alternatives.any(h::canUseAlternate))) body.addView(ui.ghost(T("pocket.addresses.forget")).apply {
+            setOnClickListener { actions.forget(previous); show(null) }
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
     }
 }

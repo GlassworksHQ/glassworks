@@ -1,0 +1,307 @@
+# Vitro's device parity run at another density: every corpus card, Home Assistant's page and Vitro, drawn at 1x like a panel
+# with large pixels (docs/ci.md, "The 1x draw"). Only by hand:
+#
+#   gh workflow run vitro-parity-density.yml --ref main -f density=1
+#
+# Pull requests and the nightly stay at 1.5x (pr.yml). This run takes as many machines as the nightly, so it doesn't start
+# beside one or beside a big draw. It draws both sides itself: it reads no stored pictures and stores none, and it saves
+# nothing in GitHub's cache. It files no issues: `report` lists what differs.
+name: Vitro parity at another density
+
+on:
+  workflow_dispatch:
+    inputs:
+      density:
+        description: 'Device pixels per CSS pixel, from 1 to 1.5'
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+# Gradle waits and asks again when a repository answers 429 (too many requests) or 5xx: 7 tries, 2 s apart and then
+# twice as long each time (2 minutes in all), where its default gives up after 3 tries in 3 s and then stops asking that
+# repository for the rest of the build. A Gradle home restored without its dependency metadata (the failure step's
+# doing, below) asks Maven Central about every file it has, about 1,200 requests for libs-api23's lint, and Central
+# answers part of such a burst with 429 (docs/ci.md, Caches). The -D options reach the build's own JVM, with or
+# without a daemon.
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # Git gives up on a server that sends nothing for 30 s, and actions/checkout tries again; each checkout step also has a
+  # 2-minute limit and one retry for fetches that hang before curl measures speed (docs/ci.md, Reruns).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+  DEVICE_DENSITY: ${{ inputs.density }}
+
+# One at a time; a second one waits.
+concurrency:
+  group: vitro-parity-density
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      shards: ${{ steps.pick.outputs.shards }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: No nightly and no big draw is running
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/ci/draw-turn.sh
+      - name: Every case, in shards
+        id: pick
+        env:
+          EVENT: workflow_dispatch
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/vitro-parity/select-ci.sh
+          # The planner only warns when it fails, for pr.yml's emergency matrix. This run has none.
+          grep -q '^shards=\[0' "$GITHUB_OUTPUT"
+
+  apk:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
+    steps:
+      - id: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-vitro
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - name: The device parity APK and unit-test compile cache
+        id: compile-cache
+        run: |
+          touch "$RUNNER_TEMP/vitro-cache-marker"
+          ./gradlew --no-daemon --stacktrace :engine-vitro:assembleDebugAndroidTest \
+            :engine-vitro:compileDebugUnitTestKotlin :engine-vitro:compileDebugUnitTestJavaWithJavac \
+            -PvitroDeviceAbi=x86_64
+          cache_dir="$HOME/.gradle/caches/build-cache-1"
+          mkdir -p "$RUNNER_TEMP/vitro-compile-cache"
+          if [ -d "$cache_dir" ]; then
+            count=$(find "$cache_dir" -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" | wc -l | tr -d ' ')
+            if [ "$count" -gt 0 ]; then
+              (cd "$cache_dir" && find . -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" -print0 \
+                | tar -cf "$RUNNER_TEMP/vitro-compile-cache/entries.tar" --null -T -)
+              echo "Packaged $count build-cache entries ($(du -sh "$RUNNER_TEMP/vitro-compile-cache/entries.tar" | cut -f1))."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No new build-cache entries (all hits from main's cache)."
+            fi
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vitro-parity-androidtest-apk
+          path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 1
+      - name: The pinned community cards
+        id: parity-cards
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python3 tools/vitro-parity/cards.py fetch
+          cp -r "$HOME/.cache/glassworks-perf/cards" "$RUNNER_TEMP/parity-cards"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.parity-cards.outcome == 'success'
+        with:
+          name: parity-cards
+          path: ${{ runner.temp }}/parity-cards
+          retention-days: 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.compile-cache.outputs.ready == 'true'
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache/entries.tar
+          retention-days: 1
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  draw:
+    needs: [plan, apk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    name: draw (${{ matrix.shard }} of ${{ strategy.job-total }})
+    env:
+      SHARDS: ${{ strategy.job-total }}
+      EMULATOR_PORT: "5554"
+    steps:
+      - id: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-vitro
+        with:
+          cache-read-only: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vitro-parity-androidtest-apk
+          path: engines/engine-vitro/build/outputs/apk/androidTest/debug
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache
+      - name: Seed Gradle build cache with compiled :engine-vitro classes
+        run: |
+          tar_file="$RUNNER_TEMP/vitro-compile-cache/entries.tar"
+          if [ -s "$tar_file" ]; then
+            mkdir -p "$HOME/.gradle/caches/build-cache-1"
+            tar -xf "$tar_file" -C "$HOME/.gradle/caches/build-cache-1"
+            echo "Seeded build cache from $tar_file ($(du -sh "$tar_file" | cut -f1))."
+          fi
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-sdk-cache
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh', 'tools/vitro-parity/sdk-pins.txt') }}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-fake
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json') }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.parity-fake.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          name: parity-cards
+          path: ~/.cache/glassworks-perf/cards
+      - name: The fake Home Assistant
+        run: |
+          python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
+          python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
+          python3 tools/vitro-parity/frontend_pin.py
+          python3 tools/vitro-parity/cards.py fetch
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Draw the shard
+        env:
+          ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
+        run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
+      - name: Compare
+        run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: density-${{ inputs.density }}-shard-${{ matrix.shard }}
+          path: |
+            build/vitro-parity-device/
+            engines/engine-vitro/build/reports/vitro-parity-device/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  report:
+    needs: [plan, draw]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - id: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: density-*-shard-*
+          path: ${{ runner.temp }}/shards
+      - name: What differs
+        env:
+          SHARDS: ${{ needs.plan.outputs.shards }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/shards" "$RUNNER_TEMP/all"
+          cd "$RUNNER_TEMP/shards"
+          find . -path '*/reports/vitro-parity-device/report.json' | sort > ../reports.txt
+          echo "**$(wc -l < ../reports.txt) of $(jq length <<< "$SHARDS") shards** at ${DEVICE_DENSITY}x left a report." >> "$GITHUB_STEP_SUMMARY"
+          # One report of them all, each strip under its shard's artifact.
+          while read -r f; do
+            jq --arg dir "$(dirname "${f#./}")" '.results |= map(if .image then .image = "\($dir)/\(.image)" else . end)' "$f"
+          done < ../reports.txt | jq -s '(.[0] // {}) + {results: (map(.results) | add // [])}' > ../all/report.json
+          cd "$GITHUB_WORKSPACE"
+          python3 tools/vitro-parity/summary.py "$RUNNER_TEMP/all" --artifact-url "$RUN_URL" --max 1000 >> "$GITHUB_STEP_SUMMARY"

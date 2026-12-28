@@ -14,8 +14,8 @@ import org.junit.Test
 class HomeReachTest {
     private val local = "http://homeassistant.local:8123"
     private val remote = "https://home.example"
-    private val one = Home("a", addresses = listOf(HomeAddress(local, "manual")), used = true, networks = listOf("ours"))
-    private val both = one.copy(other = HomeAddress(remote, HomeFacts.SOURCE, checked = true))
+    private val one = Home("a", address = HomeAddress(local, "manual"), used = true, networks = listOf("ours"))
+    private val both = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, HomeFacts.SOURCE, checked = true))))
     private val sure = both.copy(sure = 2)
 
     private val none = HomeNetwork(any = false)
@@ -24,7 +24,7 @@ class HomeReachTest {
     private val cafe = HomeNetwork(any = true, local = true, look = "cafe", which = 3)
     private fun HomeNetwork.vpn() = copy(vpn = true, look = look?.plus("+vpn"), which = which + 100, routes = listOf(HomeNetwork.Route("100.64.0.0", 10)))
 
-    private fun Home.on(net: HomeNetwork, silent: Boolean? = null) = HomeReach.way(this, base, net, silent)
+    private fun Home.on(net: HomeNetwork) = HomeReach.way(this, base, net)
     private val inside = Way.At(local, home = true)
     private val outside = Way.At(remote, home = false)
 
@@ -43,7 +43,7 @@ class HomeReachTest {
         assertEquals(outside, both.on(ours))
         assertFalse(HomeReach.mayCarry(both, local, ours))
         assertEquals("sure once, on another connection", outside, both.copy(sure = 7).on(ours))
-        assertEquals("not even with nobody outside", outside, both.on(ours, silent = false))
+        assertEquals("not even with nobody outside", listOf(outside), HomeReach.candidates(both, both.base, ours))
     }
 
     /** Many routers have the same address and range out of the box: another name server, and it's another network. */
@@ -65,11 +65,11 @@ class HomeReachTest {
 
     @Test fun anHttpsAddressAtHomeProvesItself() {
         val https = "https://ha.example.com"
-        val h = Home("e", addresses = listOf(HomeAddress(https, "manual")), other = HomeAddress(remote, "manual", checked = true), baseAt = Where.AT_HOME, used = true, networks = listOf("ours"))
+        val h = Home("e", address = HomeAddress(https, "manual"), alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true))), baseAt = Where.AT_HOME, used = true, networks = listOf("ours"))
         assertEquals(Way.At(https, home = true), h.on(ours))
         assertEquals("where it isn't home the other one is meant", outside, h.on(cafe))
-        assertEquals("and with that one silent this is worth a try", Way.At(https, home = true), h.on(cafe, silent = false))
-        assertEquals("the only one", Way.At(https, home = true), h.copy(other = null).on(mobile))
+        assertEquals("and with that one silent this is worth a try", listOf(outside, Way.At(https, home = true)), HomeReach.candidates(h, h.base, cafe))
+        assertEquals("the only one", Way.At(https, home = true), h.copy(alternatives = emptyList()).on(mobile))
     }
 
     /** With nowhere else to go it's as it was: the look counts, and the first Wi-Fi where it works. */
@@ -105,27 +105,49 @@ class HomeReachTest {
     /** A name on the internet over plain http: only someone's own "http://" makes that the way in from outside. */
     @Test fun aPlainAddressIsForOutsideOnlyWhenSomeoneTypedIt() {
         val plain = "http://home.example:8123"
-        val guessed = Home("b", addresses = listOf(HomeAddress(plain, "manual")), used = true, networks = listOf("ours"))
+        val guessed = Home("b", address = HomeAddress(plain, "manual"), used = true, networks = listOf("ours"))
         assertEquals("by its name it's from anywhere", plain, guessed.away)
         assertEquals("on the home's own network", Way.At(plain, home = true), guessed.on(ours))
         assertEquals(Way.Nowhere, guessed.on(cafe))
         assertFalse(HomeReach.mayCarry(guessed, plain, cafe))
         assertFalse(HomeReach.mayCarry(guessed, plain, mobile))
-        val typed = guessed.copy(addresses = listOf(HomeAddress(plain, "manual", plain = true)))
+        val typed = guessed.copy(address = HomeAddress(plain, "manual", plain = true))
         assertEquals(Way.At(plain, home = false), typed.on(cafe))
         assertTrue(HomeReach.mayCarry(typed, plain, mobile))
-        assertEquals("Home Assistant's word isn't enough", Way.Nowhere, one.copy(other = HomeAddress(plain, HomeFacts.SOURCE, checked = true)).on(cafe))
-        val second = one.copy(other = HomeAddress(plain, "manual", checked = true, plain = true))
+        assertEquals("Home Assistant's word isn't enough", Way.Nowhere, one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(plain, HomeFacts.SOURCE, checked = true)))).on(cafe))
+        val second = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(plain, "manual", checked = true, plain = true))))
         assertEquals(Way.At(plain, home = false), second.on(cafe))
         assertFalse("which says nothing of the one at home", HomeReach.mayCarry(second, local, ours))
-        val atHome = one.copy(addresses = listOf(HomeAddress(local, "manual", plain = true)))
+        val atHome = one.copy(address = HomeAddress(local, "manual", plain = true))
         assertEquals("a typed http:// at home stays at home", Way.Nowhere, atHome.on(cafe))
+    }
+
+    @Test fun aSignedProofCanVerifyAnUncheckedAddressOnlyWhereItIsAllowed() {
+        val http = HomeRoute(Where.AWAY, HomeAddress("http://harbour.example", "manual"))
+        val https = HomeRoute(Where.AWAY, HomeAddress(remote, HomeFacts.SOURCE))
+        val tunnel = HomeRoute(Where.AWAY, HomeAddress("http://100.101.102.103:8123", "manual"))
+        val h = sure.copy(alternatives = listOf(http, https, tunnel))
+        fun allowed(route: HomeRoute, net: HomeNetwork, home: Home = h) =
+            HomeReach.mayVerify(home, route, route.url, HomeReach.seen(home, net))
+
+        assertFalse(allowed(http, mobile))
+        assertFalse(allowed(http, ours, h.copy(sure = null)))
+        assertFalse(allowed(http, ours, h.copy(byLink = true)))
+        assertTrue(allowed(http, ours))
+        assertTrue(allowed(https, cafe))
+        assertFalse(allowed(https, none))
+        assertFalse(allowed(https, cafe.copy(portal = true)))
+        assertFalse(allowed(https, ours, h.copy(localOnly = true)))
+        assertFalse(allowed(tunnel, mobile))
+        assertFalse(allowed(tunnel, mobile.vpn().copy(routes = emptyList())))
+        assertTrue(allowed(tunnel, mobile.vpn()))
+        assertFalse("the proof itself grants nothing", HomeReach.mayCarry(h, remote, cafe))
     }
 
     /** Tailscale's VPN encrypts what goes to 100.64/10. Without it on, a phone's carrier may have that address. */
     @Test fun aTailscaleAddressIsForOutsideWhileAVpnIsOn() {
         val tail = "http://100.101.102.103:8123"
-        val h = one.copy(other = HomeAddress(tail, "manual", checked = true))
+        val h = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(tail, "manual", checked = true))))
         assertEquals(Way.At(tail, home = false), h.on(mobile.vpn()))
         assertEquals(Way.At(tail, home = false), h.on(cafe.vpn()))
         assertTrue(HomeReach.mayCarry(h, tail, mobile.vpn()))
@@ -133,17 +155,17 @@ class HomeReachTest {
         assertFalse(HomeReach.mayCarry(h, tail, mobile))
         assertEquals("at home without it, as with one address", inside, h.on(ours))
         assertTrue(HomeReach.needsVpn(h, tail))
-        val only = Home("t", addresses = listOf(HomeAddress(tail, "manual")), used = true, networks = listOf("ours"))
+        val only = Home("t", address = HomeAddress(tail, "manual"), used = true, networks = listOf("ours"))
         assertEquals("the only one", tail, (only.on(mobile.vpn()) as Way.At).url)
         assertEquals(Way.Nowhere, only.on(mobile))
-        val typed = one.copy(other = HomeAddress(tail, "manual", checked = true, plain = true))
+        val typed = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(tail, "manual", checked = true, plain = true))))
         assertEquals("with someone's own http:// anywhere", Way.At(tail, home = false), typed.on(mobile))
     }
 
     /** A company's VPN, say, that takes only what's meant for the company: the rest goes to the café, which may have that address too. */
     @Test fun aVpnThatDoesntTakeTailscalesAddressesIsNoWayThere() {
         val tail = "http://100.101.102.103:8123"
-        val h = one.copy(other = HomeAddress(tail, "manual", checked = true))
+        val h = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(tail, "manual", checked = true))))
         for (routes in listOf(emptyList(), listOf(HomeNetwork.Route("198.51.100.0", 24)), listOf(HomeNetwork.Route("0.0.0.0", 0), HomeNetwork.Route("100.64.0.0", 10, through = false)))) {
             val net = cafe.vpn().copy(routes = routes)
             assertEquals("$routes", Way.Nowhere, h.on(net))
@@ -155,7 +177,7 @@ class HomeReachTest {
     /** A name, not an address: anyone's name server may answer for it. */
     @Test fun aNameThatLooksLikeATailscaleAddressIsNone() {
         val name = "http://100.64.home.arpa:8123"
-        val h = one.copy(other = HomeAddress(name, "manual", checked = true))
+        val h = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(name, "manual", checked = true))))
         assertFalse(HomeReach.mayCarry(h, name, cafe.vpn().copy(routes = listOf(HomeNetwork.Route("0.0.0.0", 0)))))
         assertFalse(HomeReach.needsVpn(h, name))
     }
@@ -167,27 +189,27 @@ class HomeReachTest {
         assertFalse("nor over a VPN that leads home", HomeReach.mayCarry(one.copy(vpnHome = true), local, here.vpn()))
         assertEquals(outside, sure.on(here))
         assertEquals("and nothing is learnt there", one, HomeReach.learnt(one, here))
-        val https = Home("e", addresses = listOf(HomeAddress(remote, "manual")), baseAt = Where.AT_HOME, used = true, networks = listOf("ours"))
+        val https = Home("e", address = HomeAddress(remote, "manual"), baseAt = Where.AT_HOME, used = true, networks = listOf("ours"))
         assertTrue("it proves itself", HomeReach.mayCarry(https, remote, here))
     }
 
     /** Every address that shows is used, or says when. */
     @Test fun anAddressThatIsNotUsedOutsideIsKnownToBe() {
         val plain = "http://home.example:8123"
-        assertTrue(HomeReach.onlyAtHome(Home("b", addresses = listOf(HomeAddress(plain, "mdns"))), plain))
-        assertFalse(HomeReach.onlyAtHome(Home("b", addresses = listOf(HomeAddress(plain, "manual", plain = true))), plain))
+        assertTrue(HomeReach.onlyAtHome(Home("b", address = HomeAddress(plain, "mdns")), plain))
+        assertFalse(HomeReach.onlyAtHome(Home("b", address = HomeAddress(plain, "manual", plain = true)), plain))
         assertFalse(HomeReach.onlyAtHome(both, remote))
     }
 
     @Test fun anAddressSomeoneJustAddedOpensItsLoginPageAlsoThroughAVpn() {
-        val added = Home("c", addresses = listOf(HomeAddress(local, "manual")))
+        val added = Home("c", address = HomeAddress(local, "manual"))
         assertEquals(inside, added.on(mobile.vpn()))
         assertEquals(inside, added.on(cafe))
         assertEquals("which mobile data can't reach", Way.Nowhere, added.on(mobile))
     }
 
     @Test fun aHomeSignedInToFromOutsideDoesntTrustTheFirstNetwork() {
-        val away = Home("d", addresses = listOf(HomeAddress(remote, "manual")), other = HomeAddress(local, HomeFacts.SOURCE, checked = true), used = true)
+        val away = Home("d", address = HomeAddress(remote, "manual"), alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress(local, HomeFacts.SOURCE, checked = true))), used = true)
         assertEquals(outside, away.on(cafe))
         assertFalse(HomeReach.mayCarry(away, local, cafe))
         assertEquals(inside, HomeReach.learnt(away, ours).on(ours))
@@ -195,17 +217,17 @@ class HomeReachTest {
 
     /** Home Assistant may name an address that's somebody else's by now, and a new sign-in may be another Home Assistant's. */
     @Test fun theSecondAddressCountsOnceItProvedToBeTheSameOne() {
-        val said = one.copy(other = HomeAddress(remote, HomeFacts.SOURCE))
+        val said = one.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, HomeFacts.SOURCE))))
         assertEquals(Way.Nowhere, said.on(mobile))
         assertFalse(HomeReach.mayCarry(said, remote, mobile))
-        val away = Home("d", addresses = listOf(HomeAddress(remote, "manual")), other = HomeAddress(local, "manual"), used = true, networks = listOf("ours"), sure = 2)
+        val away = Home("d", address = HomeAddress(remote, "manual"), alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress(local, "manual"))), used = true, networks = listOf("ours"), sure = 2)
         assertEquals("not at home either", outside, away.on(ours))
         assertFalse(HomeReach.mayCarry(away, local, ours))
     }
 
     @Test fun theVpnSwitchOnlyCountsForAnAddressItCarries() {
         val address = "http://192.0.2.10:8123"
-        val v = both.copy(addresses = listOf(HomeAddress(address, "manual")), baseAt = Where.AT_HOME, vpnHome = true)
+        val v = both.copy(address = HomeAddress(address, "manual"), baseAt = Where.AT_HOME, vpnHome = true)
         val route = HomeNetwork.Route("192.0.2.0", 24)
         val through = mobile.vpn().copy(routes = listOf(route))
         val excluded = through.copy(routes = listOf(route, HomeNetwork.Route("192.0.2.10", 32, through = false)))
@@ -217,7 +239,7 @@ class HomeReachTest {
         assertEquals(outside, v.on(excluded))
         assertFalse("a route can change in place", HomeReach.mayCarry(v.copy(sure = through.which), address, excluded))
         val familiar = cafe.vpn()
-        assertEquals(Way.Nowhere, v.copy(networks = listOf(familiar.look!!), other = null).on(familiar))
+        assertEquals(Way.Nowhere, v.copy(networks = listOf(familiar.look!!), alternatives = emptyList()).on(familiar))
         val named = both.copy(vpnHome = true)
         assertEquals("no IP to compare", outside, named.on(through))
         assertEquals("a .local name reached by its actual IP", routed, HomeReach.way(named, address, through))
@@ -256,9 +278,40 @@ class HomeReachTest {
     }
 
     @Test fun whereNobodyAnswersTheOtherAddressIsNextIfItMayBeUsed() {
-        assertEquals(outside, sure.on(ours, silent = true))
-        assertEquals(inside, sure.on(ours, silent = false))
-        assertEquals("the only one", inside, one.on(ours, silent = true))
+        assertEquals(listOf(inside, outside), HomeReach.candidates(sure, sure.base, ours))
+        assertEquals("the only one", listOf(inside), HomeReach.candidates(one, one.base, ours))
+    }
+
+    @Test fun explicitOrderWinsAmongVerifiedAddressesAllowedOnThisNetwork() {
+        val backup = manualRoute(Where.AWAY, "https://backup.example", false)
+        val waiting = manualRoute(Where.AWAY, "https://waiting.example", false).checked(false)
+        val another = manualRoute(Where.AT_HOME, "http://192.0.2.42:8123", false)
+        val h = sure.copy(alternatives = listOf(waiting, backup, another) + sure.alternatives)
+            .shift(backup.url, -3)
+        fun here(net: HomeNetwork) = HomeReach.candidates(h, h.base, net).map { it.url }
+        assertEquals(listOf(backup.url, local, another.url, remote), here(ours))
+        assertEquals(listOf(backup.url, remote), here(cafe))
+        assertEquals(listOf(backup.url, remote), here(mobile))
+        assertTrue(here(cafe.copy(portal = true)).isEmpty())
+        assertFalse(HomeReach.mayCarry(h, waiting.url, ours))
+        assertFalse(HomeReach.mayCarry(h, "https://not-saved.example", ours))
+        assertFalse(HomeReach.mayCarry(h.copy(localOnly = true), backup.url, ours))
+        assertEquals(local, h.base)
+    }
+
+    @Test fun eachHomeAddressNeedsItsOwnRouteThroughTheVpn() {
+        val first = "http://192.0.2.20:8123"
+        val second = "http://198.51.100.30:8123"
+        val h = both.copy(vpnHome = true, alternatives = listOf(manualRoute(Where.AT_HOME, second, false)) + both.alternatives)
+        val tunnel = mobile.vpn().copy(routes = listOf(HomeNetwork.Route("198.51.100.0", 24)))
+        assertEquals(listOf(second, remote), HomeReach.candidates(h, first, tunnel).map { it.url })
+        assertFalse(HomeReach.mayCarry(h, first, tunnel, first))
+        assertTrue(HomeReach.mayCarry(h, second, tunnel, first))
+        val other = tunnel.copy(routes = listOf(HomeNetwork.Route("192.0.2.0", 24)))
+        assertEquals(listOf(first, remote), HomeReach.candidates(h, first, other).map { it.url })
+        assertTrue(HomeReach.mayCarry(h, first, other, first))
+        assertFalse(HomeReach.mayCarry(h, local, other, first))
+        assertFalse(HomeReach.mayCarry(h, second, other, first))
     }
 
     @Test fun aHomeKeepsItsLastNetworks() {
