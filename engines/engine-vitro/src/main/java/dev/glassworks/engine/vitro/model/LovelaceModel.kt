@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
@@ -83,14 +84,13 @@ data class DashboardConfig(
     val sentText: String? get() = asSent ?: source
 
     /**
-     * The view a path opens, as HA's router picks it: none (or blank) is the first view, then a view's own `path`,
-     * then an index; anything else the first view. The renderer and the compat warm-up both read it.
+     * HA's hui-root takes the first view whose path or index matches, defaulting to the first view.
+     * The renderer and the compat warm-up both read it.
      */
     fun viewIndex(path: String?): Int {
         if (views.isEmpty() || path.isNullOrBlank()) return 0
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        val index = HaFormat.jsNumberOrNaN(path)
+        return views.indices.firstOrNull { views[it].path == path || it.toDouble() == index } ?: 0
     }
 
     /**
