@@ -13,7 +13,6 @@
   "timers.done.length": "Minuteur de {length}",
   "timers.done.lengths": "Minuteurs de {lengths}",
   "timers.done.still_running": "Toujours en cours",
-  "timers.done.tap_to_dismiss": "Appuie n’importe où pour fermer",
   "timers.done.closes_by_itself": "Fermeture automatique au bout d’une minute",
   "timers.running": "{name} {time}",
   "timers.running.paused": "{name} {time} en pause",
@@ -24,5 +23,6 @@
   "timers.board.paused": "En pause",
   "timers.board.hide": "Cacher",
   "timers.chip.hide": "Masquer les minuteurs",
-  "timers.chip.drag": "Faire glisser pour déplacer"
+  "timers.chip.drag": "Faire glisser pour déplacer",
+  "timers.done.stop": "Arrêter"
 }

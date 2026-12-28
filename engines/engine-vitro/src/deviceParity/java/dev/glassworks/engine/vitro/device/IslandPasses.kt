@@ -137,4 +137,21 @@ internal class IslandPasses(
         drawn = drawnAt.keys.toSet(),
         reported = reported,
     )
+
+    companion object {
+        /**
+         * Whether the no-report fallback applies: some pages are not [done], no island page has [reported] at all, and
+         * [elapsedMs] is past [unreportedMs].
+         */
+        fun fallback(done: Int, total: Int, reported: Boolean, elapsedMs: Long, unreportedMs: Long): Boolean =
+            done != total && !reported && elapsedMs > unreportedMs
+
+        /**
+         * Whether the island wait may enter its settle hold: every island slot is [shown] (so no island rect is still
+         * flat without its page having been done long enough to draw nothing, #4840), and either every page is [done]
+         * or the no-report [fallback] applies.
+         */
+        fun canFinish(shown: Int, total: Int, done: Int, reported: Boolean, elapsedMs: Long, unreportedMs: Long): Boolean =
+            shown == total && (done == total || fallback(done, total, reported, elapsedMs, unreportedMs))
+    }
 }
