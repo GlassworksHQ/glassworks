@@ -101,8 +101,8 @@ class HomeConnectionTest {
 
     @Test fun deniedNetworkAccessDoesNotAuthorizeAnotherRoute() {
         lookup.lookup = { throw SecurityException("network access denied") }
-        val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
-            other = HomeAddress("https://harbour.example", "manual", checked = true))
+        val h = Home("test", address = HomeAddress(base, "manual"), sure = on.which,
+            alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", "manual", checked = true))))
         val request = HomeTokens(app, UrlConnectionPoster(), null, h, on) { h }
         assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
         assertEquals(listOf("harbour.example"), lookup.names.toList())
@@ -135,8 +135,8 @@ class HomeConnectionTest {
 
     @Test fun aStalledHttpsLookupCannotHoldUpAConfirmedOfflineHome() {
         val blocked = CountDownLatch(1)
-        val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
-            other = HomeAddress("https://harbour.example", "manual", checked = true))
+        val h = Home("test", address = HomeAddress(base, "manual"), sure = on.which,
+            alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", "manual", checked = true))))
         lookup.lookup = { name ->
             if (name == "harbour.example") {
                 check(blocked.await(6, TimeUnit.SECONDS)) { "refresh waited for the resolver" }
@@ -170,8 +170,8 @@ class HomeConnectionTest {
             }
             Thread(peer, "test-https").apply { isDaemon = true; start() }
             val remote = "https://harbour.example:${listener.localPort}"
-            val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
-                other = HomeAddress(remote, "manual", checked = true))
+            val h = Home("test", address = HomeAddress(base, "manual"), sure = on.which,
+                alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(remote, "manual", checked = true))))
             val request = HomeTokens(app, UrlConnectionPoster(3_000), null, h, on) { h }
             assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
             peer.get(6, TimeUnit.SECONDS)

@@ -14,6 +14,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.pocket.HomeAddress
+import dev.glassworks.pocket.HomeRoute
 import dev.glassworks.pocket.HomeFacts
 import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeProof
@@ -1026,7 +1027,7 @@ class HomesSignInTest {
         y.relays = x
         assertEquals(secure, (look() as HomeReach.Way.At).url)
         assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
-        homes.change(a) { it.copy(other = HomeAddress(y.base, "manual", checked = true)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress(y.base, "manual", checked = true)))) }
         HaAuth.addressKept(a, y.base)
         assertTrue(homes.get(a)!!.byLink)
         assertEquals(y.base, (look() as HomeReach.Way.At).url)
@@ -1142,15 +1143,15 @@ class HomesSignInTest {
         val (a, _) = two()
         HaAuth.homeFactsClient = { _, _ -> HomeFacts(null, "$secure/", null, null) }
         HaAuth.ensureHomeName()
-        until("its own") { homes.get(a)!!.other == HomeAddress(secure, HomeFacts.SOURCE, checked = true) }
+        until("its own") { homes.get(a)!!.alternatives.singleOrNull()?.address == HomeAddress(secure, HomeFacts.SOURCE, checked = true) }
         HaAuth.homeFactsClient = { _, _ -> HomeFacts(null, "$stranger/", null, null) }
         HaAuth.askAgain(a)
         until("asked") { y.asked.any { it.startsWith("/api/config") } }
-        until("not kept") { homes.get(a)!!.other == null }
+        until("not kept") { homes.get(a)!!.alternatives.isEmpty() }
         y.gotNoSignIn()
-        homes.change(a) { it.copy(other = HomeAddress(stranger, "manual", checked = true)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(stranger, "manual", checked = true)))) }
         HaAuth.askAgain(a)
-        until("what someone typed stays, and isn't used") { homes.get(a)!!.other == HomeAddress(stranger, "manual", checked = false) }
+        until("what someone typed stays, and isn't used") { homes.get(a)!!.alternatives.singleOrNull()?.address == HomeAddress(stranger, "manual", checked = false) }
     }
 
     /** At a friend's, say, whose Home Assistant has the same address: the second address is the first one's. */
@@ -1158,15 +1159,15 @@ class HomesSignInTest {
         val (a, _) = two()
         token() // which makes it sure of this network: else it would go to the other address
         HaAuth.homeFactsClient = { _, token -> HomeFacts(token, null, null, null) }
-        homes.change(a) { it.copy(other = HomeAddress(stranger, "manual", checked = true)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(stranger, "manual", checked = true)))) }
         HaAuth.ensureHomeName()
         until("asked") { homes.get(a)!!.name == "x for x-one" }
         finished("ha-home-name")
-        homes.change(a) { it.copy(other = HomeAddress(stranger, "manual", checked = true)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(stranger, "manual", checked = true)))) }
         prefs.auth = x.signIn("one")
-        assertTrue("the same sign-in: nothing changed", homes.get(a)!!.other!!.checked)
+        assertTrue("the same sign-in: nothing changed", homes.get(a)!!.alternatives.single().address.checked)
         prefs.auth = x.signIn("anew")
-        assertFalse(homes.get(a)!!.other!!.checked)
+        assertFalse(homes.get(a)!!.alternatives.single().address.checked)
         HaAuth.signInStored("test")
         until("and it says anew who it is") { homes.get(a)!!.name == "x for x-anew" }
         assertTrue(HaAuth.heardFrom(a))
@@ -1176,11 +1177,11 @@ class HomesSignInTest {
     @Test fun aHomeMovesWithTheSignInMadeThere() {
         val (a, _) = two()
         token()
-        homes.change(a) { it.copy(dashboard = "${x.base}/lovelace/hall", other = HomeAddress(secure, "manual", checked = true)) }
+        homes.change(a) { it.copy(dashboard = "${x.base}/lovelace/hall", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(secure, "manual", checked = true)))) }
         assertTrue(HaAuth.moveHome(a, y.base, y.signIn("new")))
         assertEquals(y.signIn("new"), prefs.auth)
         assertEquals("${y.base}/lovelace/hall", prefs.urlSetting)
-        assertFalse("which may be another Home Assistant", homes.get(a)!!.other!!.checked)
+        assertFalse("which may be another Home Assistant", homes.get(a)!!.alternatives.single().address.checked)
         x.asked.clear()
         assertEquals("y for y-new", token())
         assertEquals(emptyList<String>(), x.asked.toList())
@@ -1188,7 +1189,7 @@ class HomesSignInTest {
 
     @Test fun anAddressStaysWhichOfTheTwoItIs() {
         val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
-        homes.change(a) { it.copy(other = HomeAddress("http://192.168.1.10:8123", HomeFacts.SOURCE)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress("http://192.168.1.10:8123", HomeFacts.SOURCE)))) }
         assertTrue("reached from anywhere with Tailscale on", HaAuth.moveHome(a, "http://100.101.102.103:8123"))
         assertEquals("http://100.101.102.103:8123", homes.get(a)!!.away)
         assertEquals("http://192.168.1.10:8123", homes.get(a)!!.atHome)
@@ -1220,13 +1221,13 @@ class HomesSignInTest {
         HaAuth.ensureHomeName()
         until("its outside address") { homes.get(a)!!.away == "https://harbour.example" }
         assertEquals(x.base, homes.get(a)!!.atHome)
-        homes.change(a) { it.copy(other = HomeAddress("https://typed.example", "manual")) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://typed.example", "manual")))) }
         name = "Harbour House again"
         HaAuth.askAgain(a)
         until("asked again") { homes.get(a)!!.title == name }
         finished("ha-home-name")
         assertEquals("what someone typed stays", "https://typed.example", homes.get(a)!!.away)
-        homes.change(a) { it.copy(other = null) }
+        homes.change(a) { it.copy(alternatives = emptyList()) }
         HaAuth.askAgain(a)
         until("back to what it says") { homes.get(a)!!.away == "https://harbour.example" }
     }
@@ -1239,7 +1240,7 @@ class HomesSignInTest {
     /** One home, signed in to at [x]'s http address, which is also behind [secure]. */
     private fun twoWays(source: String = HomeFacts.SOURCE): String {
         val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
-        homes.change(a) { it.copy(other = HomeAddress(secure, source, checked = true)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(secure, source, checked = true)))) }
         assertTrue(HaAuth.openHome(a))
         homes.change(a) { it.copy(sure = home.which, networks = listOf("home")) }
         return a
@@ -1270,7 +1271,7 @@ class HomesSignInTest {
 
     @Test fun anAnnouncedHomeKeepsItsLongLivedSignInOffTheLookalikeWifi() {
         val (first, second) = two(secured("one"), secured("two"))
-        homes.change(second) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
+        homes.change(second) { it.copy(networks = listOf("home"), alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress(y.base, "manual", checked = true)))) }
         y.relays = x
         val next = requireNotNull(HomeNear.here(homes.signedIn, homes.get(first), net, setOf(second)))
         assertTrue(next.open)
@@ -1298,7 +1299,7 @@ class HomesSignInTest {
         assertEquals(listOf("$secure/auth/token"), posts.toList())
         assertEquals(x.signIn("one"), homes.signIn(a))
         assertTrue("the recovery question stays available", HaAuth.homeRefused)
-        assertTrue(homes.get(a)!!.other!!.checked)
+        assertTrue(homes.get(a)!!.alternatives.single().address.checked)
         HaAuth.onNetworkChanged()
         assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
         assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
@@ -1315,7 +1316,7 @@ class HomesSignInTest {
             val retry = ask(force = true).get()
             assertEquals("wait before trying again", listOf("$secure/auth/token"), posts.toList())
             assertTrue(retry is HaAuth.Access.Failed)
-            assertTrue(homes.get(a)!!.other!!.checked)
+            assertTrue(homes.get(a)!!.alternatives.single().address.checked)
             assertTrue(HaAuth.retryNow())
             assertEquals(x.base, (ask(force = true).get() as HaAuth.Access.Ok).base)
             assertEquals(listOf("$secure/auth/token", "$secure/auth/token"), posts.toList())
@@ -1335,7 +1336,7 @@ class HomesSignInTest {
     /** The other house's router and Home Assistant are at the same addresses as the home's, and nothing there announces itself. */
     @Test fun anotherHouseThatLooksTheSameGetsNoToken() {
         val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
-        homes.change(a) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
+        homes.change(a) { it.copy(networks = listOf("home"), alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress(y.base, "manual", checked = true)))) }
         assertEquals(HomeReach.Way.At(secure, home = false), look())
         assertEquals("x for x-one", token())
         HaAuth.lookAround()
@@ -1344,7 +1345,7 @@ class HomesSignInTest {
         y.gotNoSignIn()
         assertNull(homes.get(a)!!.sure)
         assertEquals("nor is it used", HomeReach.Way.At(secure, home = false), look())
-        assertTrue("it's still the home's, at home", homes.get(a)!!.other!!.checked)
+        assertTrue("it's still the home's, at home", homes.get(a)!!.alternatives.single().address.checked)
         assertFalse(HomeReach.mayCarry(homes.get(a)!!, y.base, net))
         assertEquals("the sign-in stays", secured("one"), homes.signIn(a))
         assertFalse(HaAuth.homeRefused)
@@ -1357,7 +1358,7 @@ class HomesSignInTest {
     @Test fun someoneInBetweenDoesNotMakeAWifiTheHomes() {
         y.relays = x
         val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
-        homes.change(a) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
+        homes.change(a) { it.copy(networks = listOf("home"), alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress(y.base, "manual", checked = true)))) }
         val asked = LinkedBlockingQueue<String>()
         HaAuth.mayBeHere = { home, on -> assertEquals(net.which, on.which); asked += home; true }
         try {
@@ -1666,7 +1667,7 @@ class HomesSignInTest {
             x.refusal = null
             assertFalse("nobody is asked where this is", HaAuth.homeRefused)
             assertEquals(x.signIn("one"), homes.signIn(a))
-            assertFalse(homes.get(a)!!.other!!.checked)
+            assertFalse(homes.get(a)!!.alternatives.single().address.checked)
             assertEquals(HomeReach.Way.Nowhere, look())
             x.asked.clear()
             assertEquals("not_at_home", (ask(force = true).get() as HaAuth.Access.Failed).reason)
@@ -1683,7 +1684,7 @@ class HomesSignInTest {
         x.ended += "x-one"
         val late = ask(force = true)
         assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
-        homes.change(a) { it.copy(other = null) }
+        homes.change(a) { it.copy(alternatives = emptyList()) }
         x.go.countDown()
         assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), late.get())
         assertEquals(x.signIn("one"), homes.signIn(a))
@@ -1736,10 +1737,10 @@ class HomesSignInTest {
         val late = ask(force = true)
         assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
         homes.keepSignIn(a, secured("anew"))
-        homes.change(a) { it.copy(other = HomeAddress(secure, "manual", checked = true)) }
+        homes.change(a) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(secure, "manual", checked = true)))) }
         x.go.countDown()
         assertTrue(late.get() is HaAuth.Access.Failed)
-        assertTrue(homes.get(a)!!.other!!.checked)
+        assertTrue(homes.get(a)!!.alternatives.single().address.checked)
         assertEquals(secured("anew"), homes.signIn(a))
     }
 
@@ -1753,7 +1754,7 @@ class HomesSignInTest {
         assertTrue(HaAuth.moveHome(a, secure, secured("out"), Where.AWAY))
         val h = homes.get(a)!!
         assertEquals(listOf(secure, x.base), listOf(h.away, h.atHome))
-        assertFalse(h.other!!.checked)
+        assertFalse(h.alternatives.single().address.checked)
         assertEquals(secure + hall, prefs.url)
         assertEquals("x for x-out", token())
         net = home.copy(which = 3)
@@ -1762,7 +1763,7 @@ class HomesSignInTest {
         HaAuth.homeFactsClient = { _, _ -> HomeFacts(null, null, null, null) }
         HaAuth.askAgain(a)
         until("the same one answers at home") { homes.get(a)!!.sure == 3L }
-        assertTrue(homes.get(a)!!.other!!.checked)
+        assertTrue(homes.get(a)!!.alternatives.single().address.checked)
         look()
         assertEquals(x.base, prefs.haBase)
         assertEquals(x.base + hall, prefs.url)

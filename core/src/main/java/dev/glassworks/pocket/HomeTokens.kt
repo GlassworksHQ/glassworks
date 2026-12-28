@@ -30,43 +30,31 @@ internal class HomeTokens(
 
     fun revoke(auth: StoredAuth): Boolean = send(auth) { client, at -> client.revoke(at) } == true
 
-    private fun mayUse(h: Home, url: String): Boolean =
-        (url == h.base || url == h.other?.url || url == homes?.reach(h)) &&
-            HomeReach.mayCarry(h, url, HomeReach.seen(h, on))
-
-    /** Only the original address and one checked against it are candidates. */
-    private fun secure(h: Home, auth: StoredAuth): String? {
-        if (!auth.haBase.startsWith("http://") || h.localOnly || h.other?.checked != true) return null
-        val url = if (FrontendUrls.sameOrigin(auth.haBase, h.other.url)) h.base else h.other.url
-        return url?.takeIf { it.startsWith("https://") && mayUse(h, it) }
+    /** Never send the long-lived credential anywhere the current dashboard could not be opened. */
+    private fun destinations(h: Home, auth: StoredAuth): List<String> {
+        val routes = HomeReach.candidates(h, homes?.reach(h) ?: h.base, HomeReach.seen(h, on))
+        if (!on.any || routes.none { it.url == auth.haBase }) return emptyList()
+        val bound = HomeFacts.boundTo(auth.clientId)
+        if (bound != null && !FrontendUrls.sameOrigin(bound, auth.haBase)) return emptyList()
+        val secure = if (bound != null || h.localOnly) emptyList() else routes.map { it.url }.filter { it.startsWith("https://") }
+        if (auth.haBase.startsWith("https://")) return listOf(auth.haBase) + (secure - auth.haBase)
+        // A signed link can be relayed. It cannot authorize HTTP when the secure addresses are offline.
+        if (h.byLink && h.sure == on.which) return secure
+        return secure + auth.haBase
     }
 
     private fun <T> send(auth: StoredAuth, post: (HaTokenClient, StoredAuth) -> T): T? {
-        if (!mayUse(home, auth.haBase)) return null
-        val bound = HomeFacts.boundTo(auth.clientId)
-        val preferred = secure(home, auth)?.takeIf { bound == null || FrontendUrls.sameOrigin(bound, it) }
-        fun allowed(at: String): Boolean {
-            val now = current() ?: return false
-            if (!mayUse(now, auth.haBase) || !mayUse(now, at)) return false
-            if (bound != null && !FrontendUrls.sameOrigin(bound, at)) return false
-            if (at == preferred) return secure(now, auth) == at
-            if (!at.startsWith("http://")) return true
-            // A signed link proves the other address, but the Wi-Fi itself may just have passed the link along.
-            if (now.byLink && now.sure == on.which) return false
-            return secure(now, auth) == secure(home, auth)
-        }
-        fun ask(at: String): T? {
-            if (on != HomeNetwork.now(context) || !allowed(at)) return null
-            val connection = HomeConnection(context, at, on, preferred = at == preferred) { allowed(at) }
-            return post(HaTokenClient(http.on(connection)), auth.copy(haBase = at))
-        }
-        if (preferred != null) {
+        val urls = destinations(home, auth)
+        fun unchanged() = current()?.let { destinations(it, auth) == urls } == true
+        for ((index, at) in urls.withIndex()) {
+            if (on != HomeNetwork.now(context) || !unchanged()) return null
+            val connection = HomeConnection(context, at, on, preferred = at != auth.haBase || index < urls.lastIndex, allowed = ::unchanged)
             try {
-                return ask(preferred)
+                return post(HaTokenClient(http.on(connection)), auth.copy(haBase = at))
             } catch (_: HomeConnection.Unreachable) {
-                // No HTTPS connection was made. Check the home and the network again before trying the local one.
+                // Only a DNS or TCP failure before writing anything. Any reply or TLS error ends this attempt.
             }
         }
-        return ask(auth.haBase)
+        return null
     }
 }

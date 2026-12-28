@@ -1475,6 +1475,23 @@ class VitroEngineTest {
     }
 
     @Test
+    fun aLiveDashboardReportsItsSocketLossAndRecoveryWithoutFailingThePage() {
+        val changes = mutableListOf<Boolean>()
+        val listening = object : PageHost by host {
+            override fun onDashboardConnection(connected: Boolean) { changes += connected }
+        }
+        val page = vitro().open(activity, listening, Color.BLACK).also { opened += it; idle() }
+        page.load("$base/wall-test/living")
+        awaitMain("the dashboard is on screen") { host.messages("ready").isNotEmpty() }
+        assertTrue(changes.isEmpty())
+        server.dropConnection()
+        server.awaitReconnect("the live page reconnected", tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+        assertFalse(host.pageStops.contains(false))
+        assertEquals(1, host.pageStarts.size)
+    }
+
+    @Test
     fun anUnreachableServerStopsThePageAsFailed() {
         server.refuseConnections = true
         val page = openPage(vitro())
