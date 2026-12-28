@@ -10,7 +10,10 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVariables
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardShape
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -26,39 +29,73 @@ import dev.glassworks.engine.vitro.ui.styleVars
 internal class LiveColors(
     private val parent: LiveColors?,
     private var own: Map<String, String>,
-    private val theme: Map<String, String> = emptyMap(),
+    // Only a named theme layer has a parent but no base of its own.
+    private val theme: ResolvedTheme? = null,
 ) {
     private var inherited: Map<String, String>? = null
-    private var resolved: Map<String, String> = emptyMap()
+    private lateinit var resolved: CssVariables
+    internal var subscribed = false
+    internal var hasHaCard = false
+    private var followStop: (() -> Unit)? = null
 
-    // Compute each alias where it is declared. A child's --brand cannot change the meaning of an
-    // inherited --ink: var(--brand). Children share this snapshot until a declaration above changes.
-    private fun values(): Map<String, String> {
-        val outer = parent?.values() ?: emptyMap()
-        if (inherited === outer) return resolved
-        inherited = outer
-        resolved = when {
-            own.isEmpty() -> outer
-            own.values.none { "var(" in it } -> outer + own
-            else -> {
-                val source = theme + outer
-                val invalid = ThemeResolver.invalidNames(own, source.keys)
-                val scope = (source + own) - invalid
-                outer + own.mapValues { (name, raw) ->
-                    if (name in invalid) "initial" else ThemeResolver.resolveValue(raw, scope, 0)
-                }
-            }
+    /** Claims the card's template subscription for its own surface, ending any wrapper fallback subscription. */
+    fun claimSubscription() {
+        subscribed = true
+        followStop?.invoke()
+        followStop = null
+    }
+
+    internal fun attachFollow(stop: () -> Unit) {
+        followStop?.invoke()
+        followStop = stop
+    }
+
+    private fun values(): CssVariables {
+        val outer = parent?.values() ?: theme?.elementInputs.orEmpty()
+        if (inherited !== outer) {
+            inherited = outer
+            resolved = CssVariables(outer, CssVariables.cascade(outer, own, theme = theme == null))
         }
         return resolved
     }
 
-    operator fun get(name: String): String? = values()[name]
+    // Repeated children commonly use the same theme. Only this read-only layer is shared.
+    // The templates on the children still own separate answers.
+    private val themes by lazy(LazyThreadSafetyMode.NONE) { java.util.IdentityHashMap<Map<String, String>, LiveColors>() }
+    fun themed(rules: Map<String, String>): LiveColors {
+        themes[rules]?.let { return it }
+        if (themes.size >= 8) themes.clear()
+        return LiveColors(this, rules).also { themes[rules] = it }
+    }
 
-    fun answer(view: View, vars: Map<String, String>) {
-        if (own == vars) return
+    operator fun get(name: String): String? = values().local(name)
+
+    // A new answer replaces this card's old declarations. Only the surrounding ones still apply.
+    fun surrounding() = parent?.values()
+
+    /** The current resolved variables of this layer, including any template answer already received. */
+    fun current(): CssVariables = values()
+
+    /** A child built after an answer starts with that same radius. Withdrawal restores the built surface. */
+    fun refreshSurface(view: CardSurface) {
+        val css = view.activeCardCss.orEmpty()
+        val mod = view.activeCardMod
+        val live = if (view.cardScope.ownColors) surrounding() ?: values() else values()
+        val applied = view.cardTheme.cardShape
+        val base = view.cardScope.theme
+        val changed = mod.inputs.any { (key, before) -> live[key] != before }
+        val ownShape = mod.declarations
+        if (changed || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
+            view.applyStyleCss(css, live)
+        }
+    }
+
+    fun answer(view: View, vars: Map<String, String>, inkChanged: Boolean = false) {
+        if (own == vars && !inkChanged) return
         own = vars
         inherited = null
         fun visit(v: View) {
+            if (v is CardSurface && v !== view) v.cardScope.colors?.refreshSurface(v)
             (v.getTag(R.id.vitro_colors) as? Runnable)?.run()
             if (v is ViewGroup) for (i in 0 until v.childCount) visit(v.getChildAt(i))
         }
@@ -66,21 +103,26 @@ internal class LiveColors(
     }
 }
 
-/** Keep the common case on the theme's already parsed colors. */
+/** A live layer replaces what was known at build time, including when a template withdraws a value. */
+private fun VitroCardContext.localColor(name: String): String? =
+    if (scope.colors == null) cardVars[name] else scope.colors?.get(name)
+
 internal fun VitroCardContext.colorOverride(name: String): Int? {
-    val live = scope.colors
-    val value = (if (live == null) cardVars[name] else live[name]) ?: return null
-    val computed = cssVar(name, value) ?: return null
-    // var() only tries another variable for a missing value. A set value such as "banana"
-    // stops that chain and invalidates color, which inherits the surrounding text color.
-    return CssColors.parse(computed) ?: if (name == "primary-text-color") null else primaryInk
+    val value = localColor(name) ?: return null
+    return cssVarColor(name, value) ?: if (name == "primary-text-color") scope.hostInk?.invoke() ?: theme.hostText else primaryInk
 }
 
-/** A component's own color variable comes before its fallback to the surrounding text. */
-internal fun VitroCardContext.componentInk(name: String): Int? =
-    colorOverride(name) ?: theme.vars[name]?.let { cssVarColor(name, it) }
+/** Missing component colors take the component's fallback. An invalid color inherits the surrounding text. */
+internal fun VitroCardContext.componentInk(name: String): Int? {
+    val value = localColor(name) ?: theme.vars[name] ?: return null
+    val computed = cssVar(name, value) ?: return null
+    return CssColors.parse(computed) ?: primaryInk
+}
 
-internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color") ?: theme.primaryTextColor
+internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color")
+    ?: if (scope.hostInk != null && "primary-text-color" in theme.themeDeclared && CssColors.parse(theme.vars["primary-text-color"].orEmpty()) == null) {
+        scope.hostInk?.invoke() ?: theme.hostText
+    } else theme.primaryTextColor
 internal val VitroCardContext.secondaryInk: Int get() = colorOverride("secondary-text-color") ?: theme.secondaryTextColor
 internal val VitroCardContext.iconInk: Int get() = colorOverride("state-icon-color") ?: theme.stateIconColor
 
@@ -107,17 +149,25 @@ internal fun VitroCardContext.followTitle(root: View) {
 /** A stack has no CardSurface to subscribe for it. Its own shadow root has no ha-card either. */
 internal fun VitroCardContext.followStack(root: View, card: CardConfig, template: String) {
     val colors = scope.colors ?: return
+    if (colors.subscribed) return
+    colors.subscribed = true
     fun subscribe() = subscribeCardModTemplate(template, card.source) { css ->
-        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, styleVars(), theme, css).rawCustomProperties)
+        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, colors.surrounding() ?: styleVars(), theme, css, hasHaCard = colors.hasHaCard).rawCustomProperties)
     }
     var end: (() -> Unit)? = subscribe()
+    var active = true
     fun stop() {
         end?.invoke()
         end = null
     }
-    root.endOnDrop(::stop)
+    fun release() {
+        active = false
+        stop()
+    }
+    colors.attachFollow(::release)
+    root.endOnDrop(::release)
     root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) { if (end == null) end = subscribe() }
+        override fun onViewAttachedToWindow(v: View) { if (active && end == null) end = subscribe() }
         override fun onViewDetachedFromWindow(v: View) = stop()
     })
 }

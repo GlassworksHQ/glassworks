@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,6 +37,8 @@ import org.robolectric.shadows.ShadowLooper.idleMainLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class PictureElementsConditionalTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private var now = NOW
@@ -49,7 +52,7 @@ class PictureElementsConditionalTest {
     private fun card(elements: String): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store, now = { now },
             haUser = { JSONObject().put("id", userId) }, openMoreInfo = { opened += it }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card

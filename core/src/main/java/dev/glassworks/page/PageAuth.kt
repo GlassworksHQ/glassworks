@@ -53,8 +53,15 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     @Volatile var home: String? = null
         private set
 
+    /** The sign-in number when the current page opened or loaded; stale messages from an earlier sign-in are ignored. */
+    @Volatile var signInNumber: Long = HaAuth.signInGeneration
+        private set
+
     /** A new page, for the home that's open now. */
-    fun pageOpened() { home = prefs.homeId; movedTo = null }
+    fun pageOpened() { home = prefs.homeId; signInNumber = HaAuth.signInGeneration; movedTo = null }
+
+    /** The page started loading under the current sign-in (panel reload or navigation after sign-in). */
+    fun pageLoaded() { signInNumber = HaAuth.signInGeneration }
 
     /** The page's home is still the open one: what it says may be kept. */
     val current: Boolean get() = home == null || home == prefs.homeId
@@ -140,10 +147,11 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes
+                    val how = "Signed in on this panel"
                     when {
-                        homes == null || home == null -> { prefs.auth = o.auth; null }
-                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase, on); null }
-                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on) -> null
+                        homes == null || home == null -> { HaAuth.storeSignIn(o.auth, how); null }
+                        movedTo == null -> { HaAuth.storeSignIn(o.auth, how, home, on); null }
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on, notify = true) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {
@@ -152,9 +160,6 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             }
             if (failed == null) {
                 Log.i(TAG, "Signed in on this panel (refresh token stored)")
-                if (home != null && home != prefs.homeId) return@Thread // kept for when that home opens
-                // Drops any access token cached for an earlier sign-in, and tells every screen.
-                HaAuth.signInStored("Signed in on this panel")
                 return@Thread
             }
             Log.w(TAG, "Sign-in on this panel failed: $failed")

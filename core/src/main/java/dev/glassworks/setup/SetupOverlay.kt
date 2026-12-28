@@ -57,6 +57,7 @@ import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.welcome.WelcomeLevel
 import dev.glassworks.welcome.WelcomeScene
+import kotlin.math.roundToLong
 
 private val T = Catalog("onboarding")
 
@@ -307,9 +308,13 @@ class SetupOverlay(
         onStart = { endWelcome() }
         onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
-        onPlain = { see(0f); fade(1f, 250) }
+        onPlain = { if (!behind) { see(0f); fade(1f, 250) } else see(seen) }
         onBehind = { behind = true; see(seen) }
-        onLamp = { still -> stage.lampComes(still) }
+        onLamp = { still ->
+            welcomeLamp = true
+            if (width > 0) stage.welcomeLimit = lampLimit
+            stage.lampComes(still)
+        }
         // Over the light, under the rest: its mark flies to where the stack will be, and the words come in over it.
         this@SetupOverlay.addView(this, lamp.views().size)
     } }
@@ -452,6 +457,14 @@ class SetupOverlay(
             shape = StageShape.of(w / dp, h / dp, letters)
             stage.shape = shape
             lamp.glass(w.toFloat(), h.toFloat(), shape)
+            if (welcoming) {
+                if (welcomeLamp) {
+                    if (welcomeUp && welcome.width > 0) stage.welcomeLimit = welcome.lampLimit
+                    stage.lampComes(still = true)
+                } else {
+                    aimWelcomeLamp()
+                }
+            }
             stage.namesFit = letters < StageShape.LARGE_LETTERS
             // What the stack holds up may have no room on this one ([bare]).
             model?.let(::bindStage)
@@ -532,7 +545,10 @@ class SetupOverlay(
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
         if (welcomeUp) {
             welcome.layout(0, 0, right - left, bottom - top)
-            if (welcoming) stage.welcomeLimit = welcome.lampLimit
+            if (welcoming) {
+                stage.welcomeLimit = welcome.lampLimit
+                if (!welcomeLamp) aimWelcomeLamp()
+            }
         }
         if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
         val edge = px(StageShape.BACK_EDGE)
@@ -561,6 +577,7 @@ class SetupOverlay(
         // Signed in just now, on this screen's own step or on Home Assistant's login page it opened.
         val asked = (isShowing && before?.preview == false && before.step == SetupFlow.SIGNIN && SetupFlow.SIGNIN !in before.done) || justSignedIn
         model = m
+        if (m.step == SetupFlow.DONE) stopWarm()
         if (m.signedIn && !m.preview && asked && SetupFlow.SIGNIN in m.done) hello()
         else if (isShowing && !m.preview && before?.preview == false && stepDrawn == SetupFlow.HA && SetupFlow.HA !in before.done && SetupFlow.HA in m.done && phone != null) added()
         if (awaitsName) return
@@ -628,6 +645,16 @@ class SetupOverlay(
     /** When its words were there; before that, when it was asked for. */
     private var welcomeSince = 0L
     private var welcomeReady = false
+    private var welcomeLamp = false
+
+    /** Centers the lamp under the welcome mark and keeps it dark until the welcome turns it on. */
+    private fun aimWelcomeLamp() {
+        val dp = g.dp
+        val a = shape.lampEnd
+        val y = if (shape.over && welcomeScene.isInitialized() && welcome.width > 0) minOf(a.y * dp, welcome.lampLimit) else a.y * dp
+        lamp.place(a.x * dp, y, a.width * dp, shows = 1f, flat = 1f)
+        lamp.turn(0f)
+    }
 
     /** What waits for it to end: the restart Home Assistant's address needs, or the end of setup. */
     private var afterWelcome: (() -> Unit)? = null
@@ -644,12 +671,16 @@ class SetupOverlay(
      * [untilGone]: where it stops, on its way in and out, for a preview.
      */
     fun welcome(still: Boolean = false, only: WelcomeLevel? = null, until: Float = Float.MAX_VALUE, untilGone: Float = Float.MAX_VALUE) {
+        stopWarm()
         welcome.until = until
         welcome.untilGone = untilGone
         welcoming = true
         welcomeReady = false
+        welcomeLamp = false
         behind = false
         welcomeSince = SystemClock.uptimeMillis()
+        stage.reset()
+        aimWelcomeLamp()
         stage.alpha = 0f
         welcome.screen(screenOn)
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
@@ -702,11 +733,13 @@ class SetupOverlay(
             afterWelcome = null
             arriving = false
             leavingWelcome = false
-            if (along) stage.alongWelcome(null)
+            if (along) stage.alongWelcome(null) else if (!welcomeLamp || !screenOn) lamp.turn(1f)
+            welcomeLamp = false
             along = false
             stage.alpha = seen
             onWelcomed?.invoke()
             if (then != null) then() else model?.let(::bindStage)
+            scheduleWarm()
         }
     }
 
@@ -719,12 +752,18 @@ class SetupOverlay(
     // Not onVisibilityAggregated: Android 6 never calls that.
     override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) seen() }
     override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); if (isAttachedToWindow && visibility == View.VISIBLE) seen() }
-    private fun seen() { if (isShown) lamp.retry() }
+    private fun seen() {
+        if (isShown) {
+            lamp.retry()
+            scheduleWarm()
+        }
+    }
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
         onApprovalStep?.invoke(ApprovalStep.END)
         removeCallbacks(welcomeEnds)
+        stopWarm()
         afterWelcome = null
         // Nor does it end setup, or start the app anew, once it's gone.
         for (r in listOf(opener, helloEnds, nameless, addedEnds, pictureLate)) removeCallbacks(r)
@@ -733,10 +772,13 @@ class SetupOverlay(
         unfolding = false
         unfoldings++
         // Nor is it anywhere in the welcome if it's ever put on a window again.
+        val wasWelcoming = welcoming
         welcoming = false
+        welcomeLamp = false
         leavingWelcome = false
         arriving = false
         if (welcomeUp) welcome.gone()
+        if (wasWelcoming) lamp.turn(1f)
         stage.alpha = seen
         wifiHere.password.forget()
         stopMoves()
@@ -755,12 +797,13 @@ class SetupOverlay(
     private fun dropWelcome() {
         val was = welcoming || arriving
         welcoming = false
+        welcomeLamp = false
         leavingWelcome = false
         arriving = false
         afterWelcome = null
         removeCallbacks(welcomeEnds)
         if (welcomeScene.isInitialized()) welcome.gone()
-        if (was) onWelcomed?.invoke()
+        if (was) { lamp.turn(1f); onWelcomed?.invoke() }
     }
 
     /** "That's my home" was tapped, or needn't be. */
@@ -911,9 +954,37 @@ class SetupOverlay(
 
     /** What this panel can hold of setup's movement. Tests set it, and the measuring does. */
     var can: Set<SetupMove> = SetupMove.of(context)
-        set(v) { field = v; stage.can = v; words.lines = SetupMove.WORDS in v }
+        set(v) {
+            val addedLight = SetupMove.LIGHT !in field && SetupMove.LIGHT in v
+            field = v; stage.can = v; words.lines = SetupMove.WORDS in v
+            if (SetupMove.LIGHT !in v) stopWarm() else if (addedLight) scheduleWarm()
+        }
 
     init { stage.can = can; words.lines = SetupMove.WORDS in can }
+
+    private val warmLamp = Runnable {
+        if (isShowing && screenOn && seen >= 1f && !welcoming && !leavingWelcome && !arriving && !unfolding &&
+            model?.step != SetupFlow.DONE && SetupMove.LIGHT in can && AppWindow.movingShaders && moves()) {
+            lamp.warmSpread()
+        }
+    }
+
+    private fun stopWarm() {
+        removeCallbacks(warmLamp)
+        lamp.cancelWarm()
+    }
+
+    /** Schedules early linking of the light spread's GPU programs once setup is open and still. */
+    private fun scheduleWarm() {
+        if (!isShowing || !screenOn || seen < 1f || welcoming || leavingWelcome || arriving || unfolding ||
+            model?.step == SetupFlow.DONE || SetupMove.LIGHT !in can || !AppWindow.movingShaders ||
+            !Motion.animatorsOn(context)) {
+            stopWarm()
+            return
+        }
+        removeCallbacks(warmLamp)
+        postDelayed(warmLamp, (WARM_DELAY_MS * Motion.durationScale(context).coerceAtLeast(1f)).roundToLong())
+    }
 
     private var screenOn = true
 
@@ -930,9 +1001,10 @@ class SetupOverlay(
         lamp.awake = on
         urlField.isCursorVisible = on
         wifiHere.password.blinks(on)
-        if (!on) { arrowMoves?.end(); fading?.end() }
+        if (!on) { stopWarm(); arrowMoves?.end(); fading?.end() }
         if (welcomeScene.isInitialized()) welcome.screen(on)
         stage.awake = on // at the very end that's the end of setup
+        if (on) scheduleWarm()
     }
 
     /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
@@ -951,6 +1023,7 @@ class SetupOverlay(
      */
     fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
         val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
+        stopWarm()
         onApprovalStep?.invoke(ApprovalStep.END)
         cancelFinish()
         restarts = restart
@@ -1036,6 +1109,7 @@ class SetupOverlay(
 
     private fun unfold() {
         if (unfolding) return
+        stopWarm()
         val preview = model?.preview == true
         fun over() { dev.glassworks.OpeningTime.mark("dashboard"); gone(); if (preview) onClosePreview?.invoke() }
         if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
@@ -1125,6 +1199,7 @@ class SetupOverlay(
     }
 
     fun hide() {
+        stopWarm()
         onApprovalStep?.invoke(ApprovalStep.END)
         if (isShowing && mayTakeInput()) hideKeyboard()
         stopMoves()
@@ -1159,6 +1234,7 @@ class SetupOverlay(
 
     /** Off the screen: the dashboard is there. */
     private fun gone() {
+        stopWarm()
         onApprovalStep?.invoke(ApprovalStep.END)
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
         stopMoves()
@@ -1172,7 +1248,7 @@ class SetupOverlay(
         viewing = null
         visibility = View.GONE
         stage.letGo()
-        stage.fold()
+        stage.reset()
         if (SetupLight.now != SetupLight.BRAND) leftIn = SetupLight.now
         SetupLight.now = SetupLight.BRAND
         lamp.rest()
@@ -1244,7 +1320,7 @@ class SetupOverlay(
         if (fresh) see(0f)
         visibility = View.VISIBLE
         bringToFront()
-        fade(1f, if (welcoming && welcome.drawsAll) 0 else 250)
+        fade(1f, if (welcoming && welcome.drawsAll) 0 else 250) { if (isShowing) scheduleWarm() }
     }
 
     // ------------------------------------------------------------------ binding
@@ -2115,5 +2191,8 @@ class SetupOverlay(
 
         /** The dashboard's picture comes within this, or the plate unfolds without one. */
         private const val PICTURE_MS = 700L
+
+        /** Still pause after setup has opened and settled before pre-linking the light spread's GPU programs. */
+        private const val WARM_DELAY_MS = 1_000L
     }
 }

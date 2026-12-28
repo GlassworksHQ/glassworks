@@ -96,6 +96,9 @@ interface PanelExtensions {
     /** What the voice assistant does now changed ([Glassworks.voiceState]'s words). Any thread. */
     fun voiceChanged(state: String) {}
 
+    /** Installed/running shards and their redacted structured diagnostics for the Manage API (#4812). */
+    fun diagnostics(context: Context): List<dev.glassworks.manage.ShardDiagnostic> = emptyList()
+
     /** The dashboard, as the activity shows it. Main thread. */
     interface Page {
         /** The page's address now, or null while none shows. */

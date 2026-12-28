@@ -22,9 +22,6 @@ import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
  * The Bubble Card pop-up open over the view on screen, at most one (#3362). The page's address says which: the view's
@@ -91,9 +88,9 @@ internal class PopUpHost(private val owner: VitroView) {
         NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
         // One that's open stays as it is.
         if (open?.let { it.view == view.index && it.hash == popUp.hash } != true) owner.iconSetReason(NamedIcons.of(popUp, scripts))?.let { return it }
-        bubblePopUpReason(themeOf(view))?.let { return it }
+        bubblePopUpReason(owner.viewTheme(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, scripts)).also { themedIn[popUp] = it }).second
         return owner.webCardReason(
             IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
             owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
@@ -201,20 +198,9 @@ internal class PopUpHost(private val owner: VitroView) {
         }
     }
 
-    /** The theme the last pop-up was drawn with, and what it was made of: working one out takes a wall panel several frames' time. */
-    private class Themed(val catalog: ThemeCatalog, val from: List<Any?>, val theme: ResolvedTheme)
-    private var themed: Themed? = null
-
-    private fun themeOf(view: ViewConfig): ResolvedTheme {
-        val name = view.theme ?: owner.userThemeName
-        val from = listOf(owner.darkMode, name, view.background)
-        themed?.takeIf { it.catalog === owner.themeCatalog && it.from == from }?.let { return it.theme }
-        return ThemeResolver.resolve(owner.themeCatalog, owner.darkMode, name, view.background).also { themed = Themed(owner.themeCatalog, from, it) }
-    }
-
     /** What the cards of [popUp] and its own parts are drawn with. */
     private fun context(view: ViewConfig, popUp: BubblePopUp): VitroCardContext? {
-        val theme = themeOf(view)
+        val theme = owner.viewTheme(view)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
         val hashes = linkHashes(view)
         return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))

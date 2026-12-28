@@ -9,7 +9,7 @@
   "flows": {
     "install": {
       "steps": [
-        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (verified on shipping 2.7.4). Cold recovery via a ~240 kΩ resistor between DOWN and GND on the rear 12-pin power-base connector is disassembly-verified in U-Boot but untested on hardware (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (verified on shipping 2.7.4) or cold-booting with a 220 kΩ resistor (220–270 kΩ) between DOWN and GND on the rear 12-pin power-base connector (verified end-to-end on real hardware 2026-12-27; recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
         { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
         { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["x2i-bootanimation", "x2i-splash"] },
         { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, masks Stargate's owner templates, closes TCP ADB, and enforces ro.adb.secure=1 before adbd starts." } },
@@ -31,13 +31,13 @@
     "photoAlt": "Back of the Shelly Wall Display X2i showing the recessed 12-pin power-base connector and the USB-C port on the right edge.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "The panel restarted into Kiln's temporary installer.",
+        "title": "One quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "title": "One last click and we're in",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "Jenna (2207:0006)"
       },
       "connect": {
@@ -52,7 +52,7 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
-      "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. During Undo, Kiln restarts into Loader over ADB automatically."
+      "body": "USB-C to USB-C cables won't connect to this panel, and the bottom pinhole is only a reset button. During Undo, Kiln restarts into recovery mode automatically."
     },
     "recoveryHelp": {
       "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",
@@ -74,12 +74,12 @@
       },
       {
         "id": "bridge",
-        "title": "Any firmware version (requires a 240 kΩ resistor)",
-        "detail": "Works on 2.8.6+ or if Android won't start. Bridges DOWN and GND on the rear 12-pin connector (disassembly-verified, untested on hardware).",
+        "title": "Any firmware version (requires a 220 kΩ resistor)",
+        "detail": "Works on 2.8.6+ or if Android won't start. Bridges DOWN and GND on the rear 12-pin connector.",
         "showRecovery": true,
         "steps": [
           "**Detach the display from its power base** so only USB powers the panel (do not use bottom pinhole G — it is hardware reset only).",
-          "**Hold a 240 kΩ resistor** (220–270 kΩ) between the **DOWN** and **GND** pins on the rear 12-pin power-base connector.",
+          "**Hold a 220 kΩ resistor** (220–270 kΩ) between the **DOWN** and **GND** pins on the rear 12-pin power-base connector.",
           "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port while holding the resistor in place.",
           "**Wait ~2 seconds, then remove the resistor.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
         ]
@@ -88,14 +88,14 @@
     "recoverySteps": [
       "**Detach the display from its power base** so only USB powers the panel.",
       "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port.",
-      "**Enter RockUSB Loader:** on Shelly firmware before 2.8.6 enable USB debugging (tap **F H F F H F H H** before 2.8.4, or **H F H H F F F F** on 2.8.4–2.8.5) and click **Restart into Loader**, or bridge **DOWN** to **GND** with a **240 kΩ resistor** (untested on hardware).",
+      "**Enter RockUSB Loader:** on Shelly firmware before 2.8.6 enable USB debugging (tap **F H F F H F H H** before 2.8.4, or **H F H H F F F F** on 2.8.4–2.8.5) and click **Restart into Loader**, or bridge **DOWN** to **GND** with a **220 kΩ resistor** (220–270 kΩ).",
       "**Wait ~2 seconds.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#troubleshooting",
@@ -116,7 +116,7 @@
         "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks, turns Shelly's launcher back on, and restarts straight into recovery mode.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks, turns Shelly's launcher back on, and restarts straight into recovery mode.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Shelly's launcher is back on",
         "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
@@ -131,21 +131,22 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
   "picker": {
+    "label": "X2i",
     "needs": [
-      "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
-      "Shelly firmware before 2.8.6 (USB only), or a 240 kΩ resistor for 2.8.6+ (disassembly-verified, untested on hardware)"
+      "A USB-C to USB-A data cable (USB-C to USB-C cables won't connect)",
+      "Shelly firmware before 2.8.6 (USB only), or a 220 kΩ resistor (220–270 kΩ) for 2.8.6+ or cold recovery"
     ],
-    "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots gracefully into Loader to restore stock Shelly software with cloud provisioning intact (verified end-to-end on real X2i).",
-    "why": "The picker's What you'll need bar: adb reboot loader and live DOWN/SARADC CH1 2 kΩ calibration verified on a real X2i on 2026-12-25; 240 kΩ cold-boot resistor path is disassembly-verified only (untested)."
+    "wayBack": "Kiln saves a backup of your panel before writing anything, and Undo restores Shelly's original software without erasing your Shelly Cloud pairing.",
+    "why": "The picker's What you'll need bar: adb reboot loader verified on 2026-12-25, and cold-boot DOWN/GND 220 kΩ resistor entry into RockUSB Loader + full Kiln install verified on real X2i on 2026-12-27."
   }
 }

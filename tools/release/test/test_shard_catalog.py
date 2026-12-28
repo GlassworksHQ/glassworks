@@ -34,14 +34,14 @@ shard {
 
 ENTRY = {
     "id": "chime", "name": "Chime", "description": "Rings.", "version": "0.2.0", "publisher": "Glassworks",
-    "apiVersion": 1, "minApp": "1.2.0", "minSdk": 26, "abis": ["arm64-v8a"], "uses": ["network", "speaker"],
+    "apiVersion": 1, "minSdk": 26, "abis": ["arm64-v8a"], "uses": ["network", "speaker"],
     "requires": ["speaker"], "key": KEY, "license": "MIT",
     "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/chime", "gwp": None,
 }
 
 
 def gwp(manifest=None, key=f"{ED} {SLH}"):
-    m = {k: ENTRY[k] for k in c.MANIFEST_FIELDS} | {"format": 1, "main": "dev.example.Chime"}
+    m = {k: ENTRY[k] for k in c.MANIFEST_FIELDS} | {"format": 2, "main": "dev.example.Chime"}
     m.update(manifest or {})
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
@@ -105,6 +105,18 @@ class Catalog(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no 'requires'"):
             self.check(e)
 
+    def test_panel_text_and_official_count_caps_are_enforced(self):
+        with self.assertRaisesRegex(ValueError, "at most 80 UTF-16 code units"):
+            self.check(ENTRY | {"name": "A" * 81})
+        with self.assertRaisesRegex(ValueError, "at most 80 UTF-16 code units"):
+            self.check(ENTRY | {"name": "\U0001f3b5" * 41})  # 41 code points = 82 UTF-16 units
+        with self.assertRaisesRegex(ValueError, "at most 300 UTF-16 code units"):
+            self.check(ENTRY | {"description": "D" * 301})
+        with Repo() as repo:
+            too_many = [ENTRY | {"id": f"s{i}"} for i in range(c.MAX_OFFICIAL + 1)]
+            with self.assertRaisesRegex(ValueError, f"at most {c.MAX_OFFICIAL} official shards"):
+                c.check_catalog({"format": 1, "shards": too_many}, repo.root, c.official_keys(repo.root))
+
     def test_an_entry_that_disagrees_with_its_gradle_build_fails(self):
         for change in ({"version": "0.3.0"}, {"publisher": "Someone"}, {"uses": ["network"], "requires": []}):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "build.gradle.kts"):
@@ -142,7 +154,6 @@ class Catalog(unittest.TestCase):
     def test_bad_values_fail(self):
         for change, message in (
             ({"id": "Chime"}, "id must be"),
-            ({"minApp": "1.2"}, "minApp must be"),
             ({"minSdk": True}, "minSdk must be"),
             ({"abis": ["mips"]}, "abis must list"),
             ({"abis": ["x86", "arm64-v8a"]}, "abis must be sorted"),
@@ -184,8 +195,8 @@ class Release(unittest.TestCase):
     keys = {KEY: f"{ED} {SLH}"}
 
     def test_the_released_gwp_passes(self):
-        data = gwp()
-        c.check_released(released(data), data, self.keys)
+        for data in (gwp(), gwp({"format": 1, "minApp": "1.2.0"})):
+            c.check_released(released(data), data, self.keys)
 
     def test_other_bytes_fail(self):
         data = gwp()
@@ -198,7 +209,7 @@ class Release(unittest.TestCase):
             c.check_released(e, other, self.keys)
 
     def test_a_manifest_or_key_that_disagrees_fails(self):
-        for data, message in ((gwp({"abis": []}), "manifest's abis"), (gwp({"minApp": "1.3.0"}), "manifest's minApp"),
+        for data, message in ((gwp({"abis": []}), "manifest's abis"), (gwp({"apiVersion": 2}), "manifest's apiVersion"),
                               (gwp(key=f"{'33' * 32} {SLH}"), "isn't signed with key")):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 c.check_released(released(data), data, self.keys)

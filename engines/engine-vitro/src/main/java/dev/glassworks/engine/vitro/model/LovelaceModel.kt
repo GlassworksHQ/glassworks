@@ -75,6 +75,8 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
+    val homeAccess: HomeAccess? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
@@ -97,9 +99,7 @@ data class DashboardConfig(
     fun viewIndex(path: String?, userId: String?): Int {
         if (views.isEmpty()) return 0
         if (path.isNullOrBlank()) return views.indexOfFirst { it.visibleTo(userId) }.coerceAtLeast(0)
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        return viewIndex(path)
     }
 }
 
@@ -179,35 +179,30 @@ data class ViewConfig(
      * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
      * config is fixed. The theme can change at runtime.
      */
-    internal val iconColors: Map<String?, Map<String, String>> by lazy {
-        val colors = mutableMapOf<String?, MutableMap<String, String>>()
-        fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
-            val theme = card.theme ?: inherited
+    internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
+        val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
+        fun walk(around: List<CardConfig>, parent: CardConfig? = null) {
+            val card = around.last()
             if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
+                val colors = mutableMapOf<String, String>()
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.getOrPut(theme) { mutableMapOf() }.putIfAbsent(color.value, card.type)
+                    colors.putIfAbsent(color.value, card.type)
                 }
-                fun record(row: EntityRowConfig) {
-                    record(row.stateColor)
-                    row.inner?.let(::record)
-                }
+                fun record(row: EntityRowConfig) { record(row.stateColor); row.inner?.let(::record) }
                 // A later match can add an icon without rebuilding the view. Include every possible row template.
                 if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
                     parent.entities().forEach(::record)
                     val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
-                    if (rules != null) for (i in 0 until rules.length()) {
-                        record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
-                    }
-                } else {
-                    card.entities().forEach(::record)
-                }
+                    if (rules != null) for (i in 0 until rules.length()) record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
+                } else card.entities().forEach(::record)
+                if (colors.isNotEmpty()) out += around to colors
             }
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value, card) }
         }
-        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
-        colors
+        CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
+        out
     }
 
     /**

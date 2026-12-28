@@ -34,11 +34,13 @@ import android.system.Os
 import android.system.OsConstants
 import android.text.StaticLayout
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.autofill.AutofillManager
 import java.io.File
 
 /**
@@ -196,6 +198,14 @@ open class PlatformApi(
     val hasRenderNode: Boolean get() = apiLevel >= 29
 
     /**
+     * `SurfaceView` hides its SurfaceControl automatically when an ancestor stops drawing it
+     * (`RenderNode.PositionUpdateListener.positionLost`, Android 10). Below Android 10 (verified on API 23, 26, 27, 28
+     * emulators; clean from API 29, 30, 34), a `VISIBLE` `SurfaceView` inside a `GONE` cached view stays live in
+     * SurfaceFlinger and punches through another view's `SurfaceView` hole (#4799).
+     */
+    val surfaceViewHidesWithParent: Boolean get() = apiLevel >= 29
+
+    /**
      * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
      * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
      */
@@ -238,8 +248,57 @@ open class PlatformApi(
     /** `View.setImportantForAutofill` is Android 8's: before, no autofill service reads a view. */
     private val hasAutofill: Boolean get() = apiLevel >= 26
 
-    /** No autofill service may read what's typed in [view], or offer to keep it. */
+    /**
+     * Only Android 11 (API 30) dereferences a null `AutofillManager.mService` on visibility changes
+     * (`notifyViewVisibilityChangedInternal` -> `startAutofillIfNeededLocked` -> `ensureServiceClientAddedIfNeededLocked`).
+     * Android 10 and earlier lack that branch; Android 12+ checks `mService == null` in `tryAddServiceClientIfNeededLocked` (#4660).
+     */
+    private val hasNullAutofillVisibilityBug: Boolean get() = apiLevel == 30
+
+    /**
+     * Cached result of the Android 11 autofill-service check: `true` if autofill is supported, `false` if cleanly
+     * confirmed unsupported, `null` if not yet probed (or if a probe threw/timed out, which is never cached).
+     */
+    @Volatile
+    private var autofillSupported: Boolean? = null
+
+    /**
+     * Whether this window should exclude its root from autofill on Android 11 because the system lacks a working
+     * autofill service (#4660). Returns `false` immediately with zero IPC on every other Android version.
+     *
+     * On API 30, `AutofillManager.isAutofillSupported()` returns `false` on its first line when `mService == null`
+     * without throwing; `PackageManager.FEATURE_AUTOFILL` is checked as a second reason to say no. Any exception or
+     * timeout (including in manager or feature lookups) indicates a transient failure or a live service that timed out,
+     * so it returns `false` without caching and leaves password managers enabled. An administrator policy that forbids
+     * autofill also answers `false` from `isAutofillSupported()`, which is harmless to guard because autofill is already
+     * disabled for that user.
+     */
+    fun shouldGuardAutofill(context: Context): Boolean {
+        if (!hasNullAutofillVisibilityBug) return false
+        autofillSupported?.let { return !it }
+        val supported = Api26.probeAutofillSupport(context) ?: return false
+        autofillSupported = supported
+        return !supported
+    }
+
+    /** Clears the cached [shouldGuardAutofill] result for unit tests that switch autofill availability in one process. */
+    fun resetAutofillSupportForTest() { autofillSupported = null }
+
+    /** No autofill service may read what's typed in [view] (or its children when a [ViewGroup]), or offer to keep it. */
     fun noAutofill(view: View) { if (hasAutofill) Api26.noAutofill(view) }
+
+    /**
+     * Keeps a window's root [view] (decor view, popup content, or overlay root) and its descendants out of autofill
+     * on Android 11 builds that lack a working autofill service (#4660). Leaves every other device untouched.
+     */
+    fun guardAutofill(view: View) {
+        if (shouldGuardAutofill(view.context)) Api26.noAutofill(view)
+    }
+
+    /** Same as [guardAutofill] for a [Window]'s `decorView`. */
+    fun guardAutofill(window: Window) {
+        if (shouldGuardAutofill(window.context)) Api26.noAutofill(window.decorView)
+    }
 
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
@@ -289,19 +348,22 @@ open class PlatformApi(
     val hasTextReplacement: Boolean get() = apiLevel >= 34
 
     /** Enter immersive mode on Android 11 and up. False leaves the window to its caller's legacy flags. */
-    fun hideSystemBarsWithInsets(window: Window): Boolean {
+    fun hideSystemBarsWithInsets(window: Window, edgeToEdge: Boolean = true): Boolean {
         if (!hasWindowInsetsController) return false
-        Api30.hideSystemBars(window)
+        Api30.hideSystemBars(window, edgeToEdge)
         return true
     }
 
-    /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
-    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+    /** Hide system bars on an attached popup root view (Android 11+). False leaves it to legacy flags. */
+    fun hideViewSystemBars(view: View): Boolean {
         if (!hasWindowInsetsController) return false
-        val immersive = Api30.hideSystemBars(window, owner)
-        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
-        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
+        Api30.hideViewSystemBars(view)
+        return true
     }
+
+    /** True when [window] draws behind the soft keyboard and must pad its own content (`onKeyboardCovers`). */
+    fun edgeToEdgeBehindKeyboard(window: Window, immersive: Boolean): Boolean =
+        immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
 
     /** Android's navigation buttons are dark, for something light under them, or light again (Android 8). */
     @Suppress("DEPRECATION")
@@ -666,7 +728,23 @@ open class PlatformApi(
     }
 
     private object Api26 {
-        fun noAutofill(view: View) { if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO }
+        /** Returns true/false on a clean answer, or null when a lookup or IPC throws/times out (never cached). */
+        fun probeAutofillSupport(context: Context): Boolean? {
+            if (Build.VERSION.SDK_INT < 26) return true
+            return try {
+                val manager = context.getSystemService(AutofillManager::class.java) ?: return false
+                if (!manager.isAutofillSupported()) return false
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOFILL)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        fun noAutofill(view: View) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                view.importantForAutofill = if (view is ViewGroup) View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    else View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+        }
         fun hintText(info: AccessibilityNodeInfo, text: String) { if (Build.VERSION.SDK_INT >= 26) info.hintText = text }
     }
 
@@ -703,26 +781,24 @@ open class PlatformApi(
             return intArrayOf(b.left, b.top, b.right, b.bottom)
         }
 
-        fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
+        fun hideSystemBars(window: Window, edgeToEdge: Boolean = true): Boolean {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
             if (Build.VERSION.SDK_INT < 30) return false
-            val status = WindowInsets.Type.statusBars()
-            val navigation = WindowInsets.Type.navigationBars()
-            val both = status or navigation
-            var hidden = both
-            if (owner != null) {
-                val insets = owner.decorView.rootWindowInsets ?: return false
-                if (insets.isVisible(status)) hidden = hidden and status.inv()
-                if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
-            }
-            if (hidden == 0) return false
-            val edgeToEdge = hidden == both
             if (edgeToEdge) window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {
-                it.hide(hidden)
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
             return edgeToEdge
+        }
+
+        fun hideViewSystemBars(view: View): Boolean {
+            if (Build.VERSION.SDK_INT < 30) return false
+            view.windowInsetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            return true
         }
 
         fun lastExitReason(context: Context, processName: String): Int? {

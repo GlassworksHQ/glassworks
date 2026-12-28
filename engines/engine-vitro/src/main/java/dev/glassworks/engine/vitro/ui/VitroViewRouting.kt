@@ -165,6 +165,140 @@ internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
     return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
 }
 
+/**
+ * A view tree produced by [buildView] before [showView] presents it: its root view, any cards deferred to sliced
+ * chunks ([CardStep]), the layer budget those chunks share, and the clock reading from the start of the build.
+ */
+internal class BuiltView(
+    val root: View,
+    val steps: List<CardStep>,
+    val layers: CardLayerBudget,
+    val clockAtStart: Long,
+)
+
+/** Resolves [viewCfg]'s effective theme against the dashboard's theme catalog, mode and user theme. */
+internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme = viewTheme(viewCfg)
+
+/**
+ * Builds view [index]'s tree and attaches it to [contentHost] (and any pinned cards to [overlayLayer]) under [theme],
+ * without changing history, selection, header, backdrop, global font, or visibility of the view currently on screen.
+ * When [index] is not [currentViewIndex], the built tree and its overlay start `GONE` with cards marked hidden so they
+ * do not cover the active view or render live updates until [showView] reveals them. Returns null when the page has no
+ * [session] yet.
+ */
+internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: ResolvedTheme): BuiltView? {
+    val clockAtStart = scheduler.sliceClock()
+    // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
+    // child later (auto-entities' refresh) while another view is shown still gets this view's font.
+    val hashes = popUps.linkHashes(viewCfg)
+    val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
+    val cardCtx = if (hashes.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = hashes))
+    val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
+    scheduler.pendingPinned = pinned
+    val deferred = ArrayList<CardStep>()
+    scheduler.pendingSteps = deferred
+    guessedStates.clear()
+    // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
+    dropView(index, keepIslands = true)
+    viewCache.staleViews -= index
+    scheduler.buildingIndex = index
+    val layers = CardLayerBudget(layerPool.budgetBytes())
+    layerPool.buildingLayers = layers
+    val foreground = index == currentViewIndex
+    if (foreground) clarity?.buildStarted(index)
+    val split = if (foreground) buildSplit else null
+    val passFrom = split?.now() ?: 0L
+    android.os.Trace.beginSection("Vitro first pass")
+    val built = try {
+        buildViewForSize(viewCfg, cardCtx)
+    } finally {
+        android.os.Trace.endSection()
+        if (split != null) split.firstPassNs += split.now() - passFrom
+        scheduler.pendingPinned = null
+        scheduler.pendingSteps = null
+        scheduler.buildingIndex = -1
+        layerPool.buildingLayers = null
+    }
+    layers.roots += built
+    viewCache[index] = built
+    viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
+    if (!foreground) {
+        built.visibility = GONE
+        viewCache.cardsHidden[built] = true
+        forEachCard(built) { it.setViewHidden(true) }
+    }
+    contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    if (pinned.isNotEmpty()) {
+        val frame = PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }
+        pinned.forEach { (v, lp) -> frame.addView(v, lp) }
+        layers.roots += frame
+        viewCache.overlayFrames[index] = frame
+        if (!foreground) {
+            frame.visibility = GONE
+            viewCache.cardsHidden[frame] = true
+            forEachCard(frame) { it.setViewHidden(true) }
+        }
+        overlayLayer.addView(frame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+    trimViewCache(keep = index)
+    keptViews.built(index)
+    return BuiltView(built, deferred, layers, clockAtStart)
+}
+
+/**
+ * Presents a built (or cached) view tree [viewRoot] for view [index] on screen: toggles [contentHost] and
+ * [overlayLayer] visibility, updates card/island active state, restores typed fields, and finishes the build or hands
+ * remaining cards to [BuildScheduler.startSliced].
+ */
+internal fun VitroView.showView(
+    index: Int,
+    viewCfg: ViewConfig,
+    theme: ResolvedTheme,
+    scrollImageBg: Boolean,
+    t0: Long,
+    viewRoot: View,
+    cached: Boolean,
+    built: BuiltView? = null,
+) {
+    keptViews.shown(index)
+    typedFields.shown(index)
+    // Keep-alive cache: toggle visibility instead of destroying built native views. Pinned cards follow their view.
+    for (i in 0 until contentHost.childCount) {
+        val child = contentHost.getChildAt(i)
+        child.visibility = if (child === viewRoot) VISIBLE else GONE
+    }
+    if (scrollImageBg) applyBackdrop(theme, viewRoot)
+    val activeOverlay = viewCache.overlayFrames[index]
+    for (i in 0 until overlayLayer.childCount) {
+        val child = overlayLayer.getChildAt(i)
+        child.visibility = if (child === activeOverlay) VISIBLE else GONE
+    }
+    // Shown again while it's still adding its cards: its build goes on, and finishes the view ([finishBuild]).
+    if (cached && scheduler.building?.index == index) {
+        updateIslandsShown()
+        updateCardsHidden()
+        return
+    }
+    val steps = built?.steps.orEmpty()
+    if (steps.isEmpty()) {
+        finishBuild(index, viewCfg, t0, cached = cached)
+        return
+    }
+    typedFields.putBack(index)
+    // The first screen is on screen; the cards below it follow ([SlicedBuild]), while 16 ms of the build are left
+    // now, the rest once that screen is drawn.
+    updateIslandsShown()
+    updateCardsHidden()
+    scheduler.startSliced(
+        index,
+        viewCfg,
+        t0,
+        steps,
+        built?.layers ?: CardLayerBudget(layerPool.budgetBytes()),
+        firstSliceFrom = built?.clockAtStart ?: scheduler.sliceClock(),
+    )
+}
+
 /** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */
 internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
     // Nothing to build: no island a rebuild gave up waits for it.
@@ -216,7 +350,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     currentViewIndex = index
     hideStatus()
 
-    val theme = ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background, viewCfg.backgroundObject)
+    val theme = resolveViewTheme(viewCfg)
     VitroFonts.family = VitroFonts.familyFor(theme)
     val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
     if (!scrollImageBg) applyBackdrop(theme)
@@ -247,91 +381,18 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         updateCardsHidden()
         return
     }
-    var steps: List<CardStep> = emptyList()
-    var stepLayers: CardLayerBudget? = null
-    val clockAtStart = scheduler.sliceClock()
-    val viewRoot = if (cached != null) {
+    val built: BuiltView?
+    val viewRoot: View
+    if (cached != null) {
         // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.
         viewCache.shownAgain(index, cached)
-        cached
+        built = null
+        viewRoot = cached
     } else {
-        // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
-        // child later (auto-entities' refresh) while another view is shown still gets this view's font.
-        val hashes = popUps.linkHashes(viewCfg)
-        val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
-        val cardCtx = if (hashes.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = hashes))
-        val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
-        scheduler.pendingPinned = pinned
-        val deferred = ArrayList<CardStep>()
-        scheduler.pendingSteps = deferred
-        guessedStates.clear()
-        // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
-        dropView(index, keepIslands = true)
-        viewCache.staleViews -= index
-        scheduler.buildingIndex = index
-        val layers = CardLayerBudget(layerPool.budgetBytes())
-        layerPool.buildingLayers = layers
-        clarity?.buildStarted(index)
-        val split = buildSplit
-        val passFrom = split?.now() ?: 0L
-        android.os.Trace.beginSection("Vitro first pass")
-        val built = try {
-            buildViewForSize(viewCfg, cardCtx)
-        } finally {
-            android.os.Trace.endSection()
-            if (split != null) split.firstPassNs += split.now() - passFrom
-            scheduler.pendingPinned = null
-            scheduler.pendingSteps = null
-            scheduler.buildingIndex = -1
-            layerPool.buildingLayers = null
-        }
-        layers.roots += built
-        steps = deferred
-        stepLayers = layers
-        viewCache[index] = built
-        viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
-        contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        if (pinned.isNotEmpty()) {
-            val frame = PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }
-            pinned.forEach { (v, lp) -> frame.addView(v, lp) }
-            layers.roots += frame
-            viewCache.overlayFrames[index] = frame
-            overlayLayer.addView(frame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
-        trimViewCache(keep = index)
-        keptViews.built(index)
-        built
+        built = buildView(index, viewCfg, theme) ?: return closePooledIslands()
+        viewRoot = built.root
     }
-
-    keptViews.shown(index)
-    typedFields.shown(index)
-    // Keep-alive cache: toggle visibility instead of destroying built native views. Pinned cards follow their view.
-    for (i in 0 until contentHost.childCount) {
-        val child = contentHost.getChildAt(i)
-        child.visibility = if (child === viewRoot) VISIBLE else GONE
-    }
-    if (scrollImageBg) applyBackdrop(theme, viewRoot)
-    val activeOverlay = viewCache.overlayFrames[index]
-    for (i in 0 until overlayLayer.childCount) {
-        val child = overlayLayer.getChildAt(i)
-        child.visibility = if (child === activeOverlay) VISIBLE else GONE
-    }
-    // Shown again while it's still adding its cards: its build goes on, and finishes the view ([finishBuild]).
-    if (cached != null && scheduler.building?.index == index) {
-        updateIslandsShown()
-        updateCardsHidden()
-        return
-    }
-    if (steps.isEmpty()) {
-        finishBuild(index, viewCfg, t0, cached = cached != null)
-        return
-    }
-    typedFields.putBack(index)
-    // The first screen is on screen; the cards below it follow ([SlicedBuild]), while 16 ms of the build are left
-    // now, the rest once that screen is drawn.
-    updateIslandsShown()
-    updateCardsHidden()
-    scheduler.startSliced(index, viewCfg, t0, steps, stepLayers ?: CardLayerBudget(layerPool.budgetBytes()), firstSliceFrom = clockAtStart)
+    showView(index, viewCfg, theme, scrollImageBg, t0, viewRoot, cached = cached != null, built = built)
 }
 
 /**

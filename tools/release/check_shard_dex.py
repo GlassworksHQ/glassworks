@@ -23,7 +23,8 @@ import zipfile
 # superclass, isn't taken for DexClassLoader, and ShardLoaderTest-like names in another package don't count.
 FORBIDDEN = re.compile(
     rb"(?<![A-Za-z0-9_])(?:InMemoryDexClassLoader|DexClassLoader|PathClassLoader)\b|"
-    rb"dev[./]glassworks[./]shards[./](?:ShardParentLoader|ShardLoader|ShardStore|ShardLinks)(?![A-Za-z0-9_])"
+    rb"dev[./]glassworks[./]shards[./](?:ShardParentLoader|ShardLoader|ShardStore|ShardLinks|HostedCatalog|CommunityCatalogs|ShardIndex)(?![A-Za-z0-9_])|"
+    rb"dev[./]glassworks[./]manage[./]ManageMarketplace(?![A-Za-z0-9_])"
 )
 BUILT_IN = re.compile(rb"dev[./]glassworks[./]shards[./]BuiltInShards(?![A-Za-z0-9_])")
 HOST = b"Ldev/glassworks/shards/ShardHost;"

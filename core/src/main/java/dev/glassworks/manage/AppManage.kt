@@ -58,17 +58,23 @@ import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.engine.Drawing
 import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.NetworkLamp
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.WifiSettings
+import dev.glassworks.settings.settingsText
 import dev.glassworks.setup.SetupState
+import dev.glassworks.update.FrameUpdateModel
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.update.UpdateModel
 import java.io.File
 import java.io.IOException
 import java.net.NetworkInterface
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * An app's Manage page (#33): the core's [ManageServer] on port 8099 with the QR-code pages ([SignInServer])
@@ -174,6 +180,8 @@ open class AppManage(
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
         pin = runtime.pinLock(app),
+        clients = ClientStore(File(dir, "clients.json")),
+        idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
     )
 
     /**
@@ -307,6 +315,24 @@ open class AppManage(
             PanelUpdate(m.latestOffer?.version?.toString()?.takeIf { m.updateAvailable }, m.currentPhase != UpdateModel.Phase.IDLE, tap = u.silentUpdates?.silent == false)
         }
 
+        override fun frameUpdate(): PanelUpdate? = runtime.updates?.frame?.takeIf { it.installs }?.let { f ->
+            val v = f.offer?.takeIf { it.bundle != null && f.installed.olderThan(it.version) }?.version?.toString()
+            PanelUpdate(v, f.busy)
+        }
+
+        override fun shardDiagnostics(): List<ShardDiagnostic> = runtime.extensions?.diagnostics(app).orEmpty()
+
+        override fun engineDiagnostics(): EngineDiagnostic {
+            val drawing = runCatching { runtime.engine.drawing() }.getOrNull()
+            return EngineDiagnostic(
+                name = runtime.engine.name,
+                vitroEnabled = prefs.vitroEnabled,
+                vitroActive = drawing != null,
+                sentinelDisabled = prefs.vitroTurnedOff != null,
+                drawing = drawing,
+            )
+        }
+
         override fun diagnostics(): String = buildString {
             val s = status()
             appendLine("Version: ${runtime.build.product} ${s.version} (${runtime.build.versionCode})")
@@ -382,6 +408,7 @@ open class AppManage(
     }
 
     private fun wifiTile(): Tile {
+        if (NetworkLamp.wired(app)) return wiredTile(PanelAddress.now(app))
         val link = try {
             WifiLink.of(app)
         } catch (e: RuntimeException) {
@@ -451,6 +478,36 @@ open class AppManage(
             u.onCommand(UpdateManager.CMD_INSTALL)
             return null
         }
+
+        override val canInstallFrameUpdate: Boolean get() {
+            val u = runtime.updates ?: return false
+            val f = u.frame ?: return false
+            return f.installs && f.offer?.let { it.bundle != null && f.installed.olderThan(it.version) } == true && !u.busy()
+        }
+
+        override fun installFrameUpdate(): String? {
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
+            val f = u.frame ?: return FrameUpdateModel.NOT_HERE.shown
+            if (!f.installs) return FrameUpdateModel.NOT_HERE.shown
+            val done = CountDownLatch(1)
+            val why = AtomicReference<String?>()
+            u.installFrame { err -> why.set(err); done.countDown() }
+            if (!done.await(FRAME_INSTALL_WAIT_MS, TimeUnit.MILLISECONDS)) return ManageFleet.PENDING
+            return why.get()
+        }
+
+        override val canControlSetup: Boolean get() = true
+
+        override fun openSetup(): String? {
+            prefs.armLanSetupFully()
+            return null
+        }
+
+        override fun closeSetup(): String? {
+            prefs.closeLanSetup()
+            runtime.lanSetup?.close()
+            return null
+        }
     }
 
     /**
@@ -462,9 +519,9 @@ open class AppManage(
     fun setUp(): Boolean =
         HaAuth.signedIn || SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped)
 
-    /** The panel's IP addresses now, `localhost`, its ESPHome name and its Android host name, as `.local`. */
+    /** The panel's IP addresses now, `localhost`, loopback literals, its ESPHome name and its Android host name, as `.local`. */
     private fun ownHosts(): Set<String> {
-        val out = hashSetOf("localhost")
+        val out = hashSetOf("localhost", "127.0.0.1", "::1")
         runtime.device?.nodeName?.let { out += "$it.local" }
         runCatching {
             for (i in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) for (a in i.inetAddresses.toList()) {
@@ -495,6 +552,9 @@ open class AppManage(
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
 
+        /** How long [Actions.installFrameUpdate] waits for the update thread to accept or refuse the start before returning [ManageFleet.PENDING]. */
+        private const val FRAME_INSTALL_WAIT_MS = 5_000L
+
         /** A tile's line in the diagnostics file, which people post: never the Wi-Fi network's name. */
         fun tileLine(t: Tile) = "${t.label}: ${t.inFile ?: t.value} (${t.detail})"
 
@@ -522,7 +582,13 @@ open class AppManage(
 
         fun wifiTile(link: WifiLink) = Tile(
             manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
-            listOfNotNull(link.rssi?.let(dev.glassworks.settings.NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let(NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+        )
+
+        /** Overview tile when traffic goes over Ethernet (even if Wi-Fi is disconnected). */
+        fun wiredTile(ipv4: String? = null) = Tile(
+            settingsText("settings.wifi.network"), settingsText("settings.wifi.wired"),
+            ipv4.orEmpty(), Tile.Tone.OK, inFile = manageText("manage.connected"),
         )
 
         internal fun memoryTile(total: Long, available: Long): Tile {

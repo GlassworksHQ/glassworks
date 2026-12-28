@@ -134,6 +134,9 @@ internal fun withMembersSection(
 
         override fun onReconnected() = mounted.onReconnected()
 
+        override fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) =
+            mounted.onSuperseded(state, seenVersion, liveVersion)
+
         override fun release() {
             mounted.release()
             section.release()

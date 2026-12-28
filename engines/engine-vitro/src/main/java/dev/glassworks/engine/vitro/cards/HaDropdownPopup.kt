@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.HaDropdown.Placement
@@ -82,10 +83,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         populate: (HaDropdown, PopupWindow) -> Unit,
     ) {
         if (open != null || !OpenWindows.canOpen(anchor.context, anchor)) return
-        val window = PopupWindow(anchor.context).apply { asksForInput(anchor.context) }
+        val window = PopupWindow(anchor.context)
         val menu = HaDropdown(anchor, theme, placement = placement) { window.dismiss() }
         populate(menu, window)
         window.contentView = menu
+        window.asksForInput(anchor.context)
         window.width = MATCH_PARENT
         window.height = MATCH_PARENT
         window.isFocusable = true
@@ -96,7 +98,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             menu.restoreTrigger()
             closed()
         }
-        window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
+        window.showForPanel(anchor.context) { showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0) }
         open = window
         OpenWindows.add(OpenWindows.Window(anchor.context, anchor, menu = true, showing = { open === window }, close = ::dismiss))
         anchor.addOnAttachStateChangeListener(this)

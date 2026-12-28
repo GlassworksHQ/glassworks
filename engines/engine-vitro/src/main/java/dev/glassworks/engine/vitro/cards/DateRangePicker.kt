@@ -111,12 +111,11 @@ internal class DateRangePicker(
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->
-            w.keepPanelFullscreen(ctx.context)
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
-        d.show()
+        d.showPanelDialog(ctx.context)
         dialog = d
         view = v
         v.enter()
@@ -159,7 +158,7 @@ internal class DateRangePicker(
             surface.isClickable = true
             VitroAccess.notAControl(surface)
             surface.background = GradientDrawable().apply {
-                setColor(theme.plainCardColor)
+                setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = theme.plainCardColor) else theme.plainCardColor)
                 if (sheet) cornerRadii = FloatArray(8) { if (it < 4) radius else 0f }
                 else {
                     cornerRadius = radius

@@ -1100,6 +1100,12 @@ class AbsoluteQueryLinkTest {
             edits.doneOn()
             val loads = edits.fp.loads.size
             edits.tap(action)
+            if (action == HeaderAction.EDIT_AREA) {
+                assertEquals("A queued room edit cannot open on a Lovelace dashboard", loads, edits.fp.loads.size)
+                edits.answer()
+                assertNative(edits.page, edits.fp)
+                continue
+            }
             assertEquals("$action opens HA's page", loads + 1, edits.fp.loads.size)
             assertEquals("$action", living, edits.fp.loads.last())
             val doc = connectHelper(edits.fpHost, living)

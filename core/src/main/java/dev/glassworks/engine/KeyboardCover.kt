@@ -45,6 +45,7 @@ private fun View.hearInsets(tell: (Int) -> Unit) {
     }
     addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (top != oldTop || bottom != oldBottom) post(::fit) }
     // A view that comes while the keyboard is open hears of it too.
+    if (isAttachedToWindow) requestApplyInsets()
     addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = v.requestApplyInsets()
         override fun onViewDetachedFromWindow(v: View) = Unit

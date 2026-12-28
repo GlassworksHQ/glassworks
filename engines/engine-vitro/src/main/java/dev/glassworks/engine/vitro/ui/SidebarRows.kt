@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.HaText
@@ -36,6 +37,7 @@ import kotlin.math.roundToInt
 
 /** Each sidebar row's inset from the list's edge (ha-sidebar.ts `ha-md-list-item`'s 4 px margin), in CSS px. */
 private const val ROW_INSET = 4
+private const val ROW_STEP = (40 + 4) * 60
 
 /** Under this height the app's rows scroll with the pages. */
 private const val LOW_SCREEN_DP = 480
@@ -82,21 +84,30 @@ internal class SidebarRows(
     }
     private val radius = ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-sm"], 4f) * owner.dp
 
+    private val perPx = GeckoSnap.perPx(owner.dp)
+    private val header = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
+    private val headerAu = (header * 60).roundToInt()
+    private fun snap(au: Int) = GeckoSnap.snap(au, owner.dp)
+
     val labels = mutableListOf<View>()
     val controls = mutableListOf<View>()
     val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
 
     fun build(panels: List<SidebarPanel>, user: JSONObject?, notices: Int, problems: Int?, app: List<SidebarRow> = emptyList()): View {
         val list = column()
-        for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
+        // Anchor each list to its own edge. Rounding every 40 px row and 4 px gap separately
+        // put the third label four device pixels low at 420 dpi. App rows add whole px in between.
+        val start = headerAu + 8 * 60
+        for ((index, panel) in panels.withIndex()) list.row(start + index * ROW_STEP, panel.path, panel.label(), panel.icon)
         // On a low screen (a phone on its side) the app's rows would leave the pages no room: with the pages then, to scroll.
         val low = context.resources.displayHeightDp < LOW_SCREEN_DP
         if (low && app.isNotEmpty()) list.appRows(app)
         val fixed = column()
-        if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)
-        fixed.row(null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
+        val last = -8 * 60 - ROW_STEP
+        if (problems != null) fixed.row(last - 2 * ROW_STEP, "config", HaText.ui("panel.config"), "mdi:cog", problems)
+        fixed.row(last - ROW_STEP, null, HaText.ui("ui.notification_drawer.title"), "mdi:bell", notices)
         if (!low && app.isNotEmpty()) fixed.appRows(app)
-        fixed.row("profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
+        fixed.row(last, "profile", (user?.opt("name") as? String).orEmpty(), null, user = user)
         // ha-sidebar.ts's safe area (#2208): the host's `padding-bottom`, the menu's height and `padding-top` from the
         // top inset, and each `ha-list-nav`'s `margin-left` from the left one (physical sides, as HA's CSS has them).
         return column().apply {
@@ -104,10 +115,11 @@ internal class SidebarRows(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setBackgroundColor(sidebarColor)
             setPadding(0, 0, 0, safe.bottom)
-            addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, owner.px(ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)) + safe.top))
+            val menuHeight = (header * owner.dp).roundToInt()
+            addView(menu(), LinearLayout.LayoutParams(MATCH_PARENT, menuHeight + safe.top))
             scroll.addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = px(8); bottomMargin = px(8); leftMargin = safe.left })
-            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = px(8); leftMargin = safe.left })
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = snap(start) - menuHeight; bottomMargin = px(8); leftMargin = safe.left })
+            addView(fixed, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8); bottomMargin = -snap(-8 * 60); leftMargin = safe.left })
         }
     }
 
@@ -140,7 +152,7 @@ internal class SidebarRows(
             // From the menu's edge, drawn from its exact CSS origin (SidebarLabel, #2198).
             val start = if (drawer) 20 else 55
             val title = label(name, theme.headerSize(true), 400,
-                color("sidebar-menu-button-text-color", theme.primaryTextColor), SidebarLabel(context, owner.dp * start, 0))
+                color("sidebar-menu-button-text-color", theme.primaryTextColor), SidebarLabel(context, owner.dp * start, 0, headerAu / 2))
             labels += title
             title.ellipsize = null
             bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, start))
@@ -150,7 +162,8 @@ internal class SidebarRows(
         addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
     }
 
-    private fun LinearLayout.row(path: String?, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
+    private fun LinearLayout.row(topAu: Int, path: String?, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
+        val center = topAu - snap(topAu) * perPx + 20 * 60
         val active = path == selected
         val item = FrameLayout(context).apply {
             tag = path ?: "notifications"
@@ -162,7 +175,7 @@ internal class SidebarRows(
                 setColor(selectedFill)
             }
             applyHaRipple(this, radius, theme.dark)
-            if (user != null) addView(avatar(user), frame(px(32), px(32), 8))
+            if (user != null) addView(avatar(user, center - (px(40) - px(32)) / 2 * perPx), frame(px(32), px(32), 8))
             else if (icon != null) addView(MdiIconView(context).apply {
                 setIcon(icon, if (active) selectedColor else iconColor)
             }, frame(px(24), px(24), 12))
@@ -171,7 +184,7 @@ internal class SidebarRows(
                 // From the sidebar's edge, past the row's own 4 px: one rounding of the whole offset, as two rounded parts
                 // drift (148 for 147 at 2.625×), and the rest drawn as a shift (SidebarLabel, #2198).
                 val start = ROW_INSET + if (user == null) 52 else 56
-                val text = label(name, theme.headerSize(false), 500, ink, SidebarLabel(context, owner.dp * start, px(ROW_INSET)))
+                val text = label(name, theme.headerSize(false), 500, ink, SidebarLabel(context, owner.dp * start, px(ROW_INSET), center))
                 addView(text.also { labels += it }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
                     marginStart = px(start) - px(ROW_INSET)
                     marginEnd = px(if (user != null) 0 else if (count > 0) 48 else 12)
@@ -188,7 +201,10 @@ internal class SidebarRows(
         // `:host([narrow][expanded]) ha-list-item-button { width: calc(240px - var(--safe-area-inset-left)) }` (#2208),
         // at 0 where CSS clamps it: a layout width under 0 would be MATCH_PARENT (-1) or WRAP_CONTENT (-2).
         val width = if (drawer) (px(240) - safe.left).coerceAtLeast(0) else px(if (expanded) 248 else 48)
-        addView(item, LinearLayout.LayoutParams(width, px(40)).apply { marginStart = px(ROW_INSET); bottomMargin = px(4) })
+        addView(item, LinearLayout.LayoutParams(width, px(40)).apply {
+            marginStart = px(ROW_INSET)
+            bottomMargin = snap(topAu + ROW_STEP) - snap(topAu) - height
+        })
     }
 
     /** The app's own rows, together on a tint of the brand's two lights: Home Assistant's rows are above and below. */
@@ -233,7 +249,7 @@ internal class SidebarRows(
         text = value
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        gravity = Gravity.START or Gravity.TOP
         includeFontPadding = false
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(theme))
@@ -261,7 +277,7 @@ internal class SidebarRows(
         item.addView(badge, params)
     }
 
-    private fun avatar(user: JSONObject): View {
+    private fun avatar(user: JSONObject, center: Int): View {
         val id = user.opt("id") as? String
         val pic = if (id == null) null else owner.store.all().values.firstOrNull { it.entityId.startsWith("person.") && it.attributes["user_id"] == id }?.entityPicture
         val shape = GradientDrawable().apply {
@@ -276,7 +292,7 @@ internal class SidebarRows(
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
-            theme.color("text-light-primary-color")).apply { gravity = Gravity.CENTER; background = shape }
+            theme.color("text-light-primary-color"), SidebarLabel(context, centerAu = center)).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; background = shape }
     }
 }
 
@@ -285,15 +301,38 @@ internal class SidebarRows(
  * its text is drawn [shiftX] device px over, where GeckoView starts it: the dock's 55 CSS px title is 82.5 px at 1.5×,
  * which a margin can only make 82 or 83. The shift is worked out from the laid-out position ([onLayout]: [exactStart]
  * less [containerStart] and the view's left), so drawing measures and allocates nothing, and the text keeps its own
- * glyph positions and paint ([CSS_TEXT_FLAGS]). Left to right only: a right-to-left sidebar draws as it did.
+ * glyph positions and paint ([CSS_TEXT_FLAGS]). Only left-to-right labels need the horizontal shift.
+ *
+ * Center text inside the row or avatar before rounding the baseline, in either direction (#4339). At 0.75x
+ * Android puts a 13 px line 8 px into the 30 px row. GeckoView puts it at 8.5 and snaps its baseline down.
+ * Place the line with TextView's own top inset so its bounds and baseline follow the text,
+ * leaving the avatar background and the row's bounds in place.
  */
-internal class SidebarLabel(context: Context, private val exactStart: Float, private val containerStart: Int) : TextView(context) {
+internal class SidebarLabel(
+    context: Context,
+    private val exactStart: Float? = null,
+    private val containerStart: Int = 0,
+    private val centerAu: Int? = null,
+) : TextView(context) {
     var shiftX = 0f
         private set
+    private var lineTop = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val dp = resources.displayMetrics.density
+        val scale = 60f / (GeckoSnap.perPx(dp) * dp)
+        val line = (textSize * 1.6f * 60f / dp).roundToInt()
+        val center = centerAu ?: GeckoSnap.au(measuredHeight.toFloat(), dp) / 2
+        val target = GeckoSnap.snap(center - line / 2 + GeckoSnap.baselineInLine(paint, line, dp, typeface, scale), dp)
+        lineTop = (target - layout.getLineBaseline(0)).coerceAtLeast(0)
+    }
+
+    override fun getExtendedPaddingTop(): Int = lineTop
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        shiftX = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
+        shiftX = if (exactStart == null || layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
     }
 
     override fun onDraw(canvas: Canvas) {

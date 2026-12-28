@@ -6,6 +6,13 @@ Vitro draws a dashboard the way Home Assistant's own page does, and a difference
 
 What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https://www.glassworks.dev/vitro#vitro-check) says that for your dashboard. Home Assistant quirks that Vitro copies are in [vitro-upstream-bugs.md](research/vitro-upstream-bugs.md).
 
+## Home areas
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
+| Mixed-case names after the room prefix in October | In HA 2026.10, `strip_prefix_from_entity_name.ts` checks an empty substring for a single word and turns “Lounge iPhone” into “IPhone” (read, not tried). | Vitro keeps “iPhone”. | Preserve the capitalization the user chose. | #1893, `HaDashboardClientTest.octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels` |
+
 ## Questions before an action
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -18,6 +25,16 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", on a lock that asks for a code | It says "Done" at once, also when the code is then cancelled (read in the source, not tried) | It says "Done" once the call went out. After a cancel it's "Open door" again | "Done" should mean the door was told to open | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
+
+## More Info dials and codes
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Undoing a menu choice before the device replies | Compares with the reported mode (read in the source) | Compares with the choice on screen and checks the latest list of modes | You can change your mind immediately. A removed mode cannot be sent from an old menu | #1906, `MoreInfoClimateTest` |
+| Closing a dialog after pressing + or − | The timer can run after the dialog closes (read in the source) | Sends a valid press when closing starts. Drops edits when the entity disappears, the unit changes or the new limits exclude the chosen value | An old dialog must never overwrite a newer command or send a value you didn’t choose | #1906, `DialStepsTest`, `MoreInfoClimateTest` |
+| Touching the dial while holding an arrow key | No Android D-pad comparison | Touch takes over and the dial ignores keys until the finger lifts | One gesture sends one command | #1906, `DialStepsTest` |
+| Small screens and large text | A 320 px dial and 48 px menu controls (read in the source) | The dial can shrink to the available width. Menus grow with their two lines | Both the dial and labels should fit | #1906, `MoreInfoClimateTest` |
+| Clearing a revealed code | No Android comparison | Masks the field before clearing it. Disables autofill and saved view state and asks the keyboard to skip personalized learning | Clearing a code must not expose it to accessibility services or leave it in Undo | #3886, `HaCodeDialogTest` |
 
 ## The dashboard's size
 
@@ -47,6 +64,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A size, shadow or color no browser can read, such as `--ha-entity-toggle-switch-size: banana`, on switches, sliders, headings or a tile's text | A switch shrinks to a line, a slider loses its track or its color, and a shadow is gone (measured on its page) | What Home Assistant draws without the variable. The log names an unreadable size or shadow once | A typo in a theme shouldn't make a switch hard to use | #3878, `ThemeSwitchesTest` |
 | A see-through card whose theme or card_mod gives it a wide, soft shadow, or a sharp ring, on Android 8.1 and older | The shadow or ring shows around the card | It isn't there | Android can't draw such a blur itself there, and what a ready-made one costs on these slow panels hasn't been measured yet | #4418, `BoxShadowsTest` |
 | A theme's blur behind its cards (`--ha-card-backdrop-filter`), as in Frosted Glass and visionOS | Each card blurs whatever is behind it, on every frame | The page's background is blurred once, and each card shows its piece of it. A card on another card, on a section with a color, or pinned over the page shows its color without a blur | Blurring on every frame is too much for a wall panel | #4227, `CardGlassTest` |
+| A translucent dialog or bottom sheet with a theme blur | Home Assistant blurs the dashboard behind the surface | Vitro blends the surface with the page color to make it solid. Images and gradients use the theme's primary background color | Dashboard text could show through the controls. Recording the page on the S1 delayed the first draw by a median of 30.5 ms across 11 warm pairs | #4648, `DialogThemeTest` |
 | A soft shadow of the card before, on a card with a theme's blur | The browser blurs it once more, which spreads it into the card | It lies on the glass as it is. Just inside the edge the card is up to 13 of 255 levels darker than Home Assistant's, and level with it about 12 px further in: an even gradient, measured on the emulator with a wide, dark shadow | Blurring the shadows again would be work for each card and every change | #4386, `CardShadowsTest` |
 | The edge of a blurred card | The card's own piece is mirrored at its edges (read in GeckoView's source) | A little of what's just outside the card shows in it, for a few pixels | Another picture for each place a card can have would be work on every frame of a scroll | #4227, `GlassPictureTest` |
 | A card's own blur (`backdrop-filter` in its card_mod) | It blurs what's behind that card | The card shows its color without a blur | Only the theme's blur is one picture for all cards | #4227 |

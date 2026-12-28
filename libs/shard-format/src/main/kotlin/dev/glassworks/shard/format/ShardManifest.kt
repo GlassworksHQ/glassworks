@@ -11,14 +11,13 @@ import dev.glassworks.shard.format.ShardRefusal.Kind
  *
  * ```json
  * {
- *   "format": 1,
+ *   "format": 2,
  *   "id": "hello",
  *   "name": "Hello",
  *   "version": "1.0.0",
  *   "publisher": "Glassworks",
  *   "main": "dev.glassworks.shard.hello.HelloShard",
  *   "apiVersion": 1,
- *   "minApp": "1.2.0",
  *   "minSdk": 26,
  *   "abis": [],
  *   "uses": ["speaker"]
@@ -34,7 +33,6 @@ import dev.glassworks.shard.format.ShardRefusal.Kind
  * @property apiVersion The SDK `apiVersion` the shard needs, 1 or more. A newer one than [API_VERSION] still reads, so a
  *   panel can say "needs a newer Glassworks" ([ShardPackage.installableOn]). A panel with an older SDK
  *   refuses it.
- * @property minApp The oldest Glassworks it runs on, `MAJOR.MINOR.PATCH`.
  * @property minSdk The oldest Android API level it runs on, 26 (Android 8) or later.
  * @property abis The ABIs its native libraries are built for, one `lib/<abi>/` folder each, from [ABIS]; empty when
  *   it has none (then it installs on every ABI).
@@ -47,7 +45,6 @@ public class ShardManifest(
     public val publisher: String,
     public val main: String,
     public val apiVersion: Int,
-    public val minApp: String,
     public val minSdk: Int,
     public val abis: List<String>,
     public val uses: List<String>,
@@ -60,7 +57,6 @@ public class ShardManifest(
         text(publisher, 60)?.let { bad("publisher $it") }
         if (!CLASS.matches(main) || main.length > 200) bad("main must be a class name, like com.example.MyShard")
         if (apiVersion < 1 || apiVersion > 9999) bad("apiVersion must be 1 or more")
-        if (!SEMVER.matches(minApp)) bad("minApp must be MAJOR.MINOR.PATCH")
         if (minSdk < MIN_SDK || minSdk > 99) bad("minSdk must be $MIN_SDK (Android 8) or later")
         if (abis.any { it !in ABIS }) bad("abis may only name ${ABIS.joinToString()}")
         if (abis.toSet().size != abis.size) bad("abis names an ABI twice")
@@ -75,7 +71,7 @@ public class ShardManifest(
     public fun toJson(): String = Json.write(
         linkedMapOf(
             "format" to FORMAT, "id" to id, "name" to name, "version" to version, "publisher" to publisher,
-            "main" to main, "apiVersion" to apiVersion, "minApp" to minApp, "minSdk" to minSdk,
+            "main" to main, "apiVersion" to apiVersion, "minSdk" to minSdk,
             "abis" to abis, "uses" to uses,
         ),
         indent = "  ",
@@ -92,8 +88,8 @@ public class ShardManifest(
 
     /** The layout version, the ABI and use names, and [parse]. */
     public companion object {
-        /** The package layout this module reads and writes: `format` in manifest.json. */
-        public const val FORMAT: Int = 1
+        /** The package layout this module writes: `format` in manifest.json. [parse] also reads format 1 (ignoring its retired `minApp`). */
+        public const val FORMAT: Int = 2
 
         /** The newest SDK `apiVersion` this module knows. It moves with `dev.glassworks:shard-sdk`'s `ShardSdk.API_VERSION`. */
         public const val API_VERSION: Int = 2
@@ -110,14 +106,16 @@ public class ShardManifest(
         private val ID = Regex("^[a-z][a-z0-9]{1,31}$")
         private val SEMVER = Regex("^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$")
         private val CLASS = Regex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*(\\$[A-Za-z0-9_]+)*$")
-        private val FIELDS = listOf("format", "id", "name", "version", "publisher", "main", "apiVersion", "minApp", "minSdk", "abis", "uses")
+        private val FIELDS = listOf("format", "id", "name", "version", "publisher", "main", "apiVersion", "minSdk", "abis", "uses")
+        private val FORMAT_1_FIELDS = FIELDS + "minApp"
 
         /** The prefix of the entity object ids shard [id] may add: `shard_<id>_`. */
         public fun entityPrefix(id: String): String = "shard_${id}_"
 
         /**
          * [text] read as a manifest. Every field is required and no other is allowed: a newer layout has a newer
-         * [FORMAT], which this panel refuses instead of half-reading. Throws [ShardRefusal] ([ShardRefusal.Kind.MANIFEST]).
+         * [FORMAT], which this panel refuses instead of half-reading. Format 1 packages (which carried a `minApp` field,
+         * now ignored in favor of `apiVersion`) still read. Throws [ShardRefusal] ([ShardRefusal.Kind.MANIFEST]).
          */
         public fun parse(text: String): ShardManifest {
             fun bad(what: String): Nothing = refuse(Kind.MANIFEST, "manifest.json: $what")
@@ -127,21 +125,26 @@ public class ShardManifest(
                 bad("not valid JSON (${e.message})")
             } as? Map<*, *> ?: bad("not a JSON object")
             val format = o["format"] as? Long ?: bad("no format")
-            if (format != FORMAT.toLong()) bad("format $format, but this panel reads format $FORMAT: it needs a newer Glassworks")
-            o.keys.firstOrNull { it !in FIELDS }?.let { bad("an unknown field \"${(it as String).take(40)}\"") }
+            val allowed = when (format) {
+                FORMAT.toLong() -> FIELDS
+                1L -> FORMAT_1_FIELDS
+                else -> bad("format $format, but this panel reads format $FORMAT: it needs a newer Glassworks")
+            }
+            o.keys.firstOrNull { it !in allowed }?.let { bad("an unknown field \"${(it as String).take(40)}\"") }
             fun str(k: String) = o[k] as? String ?: bad("$k must be a string")
             fun int(k: String) = (o[k] as? Long)?.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: bad("$k must be a whole number")
             fun list(k: String) = (o[k] as? List<*>)?.map { it as? String ?: bad("$k must be a list of strings") } ?: bad("$k must be a list")
+            if (format == 1L && !SEMVER.matches(str("minApp"))) bad("minApp must be MAJOR.MINOR.PATCH")
             return ShardManifest(
                 id = str("id"), name = str("name"), version = str("version"), publisher = str("publisher"),
-                main = str("main"), apiVersion = int("apiVersion"), minApp = str("minApp"), minSdk = int("minSdk"),
+                main = str("main"), apiVersion = int("apiVersion"), minSdk = int("minSdk"),
                 abis = list("abis"), uses = list("uses"),
             )
         }
 
         /**
          * `MAJOR.MINOR.PATCH` versions compared: negative when [a] is older than [b], 0 when equal, positive when newer.
-         * A Glassworks prerelease (`1.2.0-beta.3`) counts as its release, so a beta of 1.2.0 runs shards that need 1.2.0.
+         * Any prerelease suffix (`-beta.3`) is ignored so prereleases compare equal to their base version.
          */
         public fun compareVersions(a: String, b: String): Int {
             fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: -1 }

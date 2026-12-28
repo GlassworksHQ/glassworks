@@ -37,7 +37,7 @@ internal object Packages {
             packed["classes.dex"] = File(dir, "classes.dex")
             for ((path, bytes) in content) packed[path] = File(dir, "f${packed.size}").apply { writeBytes(bytes) }
             val abis = files.keys.filter { it.startsWith("lib/") }.map { it.split('/')[1] }.distinct()
-            val manifest = ShardManifest("test", "Test", "1.0.0", "Example", main.java.name, apiVersion, "1.2.0", minSdk, abis, uses)
+            val manifest = ShardManifest("test", "Test", "1.0.0", "Example", main.java.name, apiVersion, minSdk, abis, uses)
             val gwp = File(dir, "test.gwp")
             ShardPackageWriter.write(gwp, manifest, packed, key)
             return ShardCheck.check(gwp, requires, accept)

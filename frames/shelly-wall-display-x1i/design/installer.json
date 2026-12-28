@@ -31,13 +31,13 @@
     "photoAlt": "Back of the Shelly Wall Display X1i showing the USB-C cable at the bottom and the small pinhole button just above the crossed-out bin icon.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "The panel restarted into Kiln's temporary installer.",
+        "title": "One quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "title": "One last click and we're in",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "Cally (2207:0006)"
       },
       "connect": {
@@ -52,7 +52,7 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable",
-      "body": "USB-C to USB-C cables do not power or enumerate this panel — use a USB-C to USB-A data cable."
+      "body": "USB-C to USB-C cables don't power or connect to this panel — use a USB-C to USB-A data cable instead."
     },
     "recoveryHelp": {
       "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",
@@ -66,9 +66,9 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x1i/README.md#troubleshooting",
@@ -89,7 +89,7 @@
         "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Shelly's launcher is back on",
         "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
@@ -104,21 +104,22 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
   "picker": {
+    "label": "X1i",
     "needs": [
-      "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
+      "A USB-C to USB-A data cable (USB-C to USB-C cables won't connect)",
       "Nothing to open: detach from the power base and hold the rear pinhole button"
     ],
-    "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",
+    "wayBack": "Kiln saves a backup of your panel before writing anything, and Undo restores its original software.",
     "why": "The picker's What you'll need bar, verified on a real X1i on 2026-12-20 (rear pinhole enters RockUSB Loader 2207:330d)."
   }
 }

@@ -1,20 +1,18 @@
 'use client';
 // The wizard's screens (docs/design/kiln): one idea each, a short heading, at most one line under
 // it, one ember button. They read the state and call the session; none keeps hardware state.
-import { Outcome } from '../components/Outcome';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { paneById } from '@glassworks/frame-card';
+import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { fmtSize } from '@glassworks/kiln-core';
-import { hostOs } from './explain';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Recovery } from '../recovery/Recovery';
 import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { describeBackup, type StandardSession } from '../standard/session';
@@ -23,24 +21,70 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { Foot, TroubleReport } from '../components/Nav';
-import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, type ProgressRow } from '../components/Kit';
+import { BackButton, Foot, TroubleReport } from '../components/Nav';
+import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
+import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
+import {
+  backupHint,
+  canProveOriginal,
+  detectClientOs,
+  doneTitle,
+  failureAdvice,
+  firingSafetyNote,
+  hasUniqueLoaderPick,
+  isConnectNotFound,
+  isIdentifying,
+  notFoundStepTexts,
+  undoTruth,
+  type ClientOs,
+  type TruthFrame,
+} from './truth';
+
+export { detectClientOs, hasUniqueLoaderPick, isConnectNotFound, isIdentifying, notFoundStepTexts, type ClientOs };
 
 type P = { s: WizardState; session: Session; frame: KilnFrame };
 /** The standard flow's screens (every frame's steps after its install): any frame's session, the frame as the flow reads it. */
 type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
 
+/** Calculated remaining time from progress data alone (never splitting a translated string on punctuation). */
+function remainingTimeText(t: ReturnType<typeof useKilnT>, s: WizardState, now: number): string {
+  const { overall, started } = s.progress;
+  if (!started) return '';
+  const elapsed = (now - started) / 1000;
+  if (overall < 0.08 || overall >= 0.97 || elapsed < 20) return '';
+  const left = (elapsed / overall) * (1 - overall);
+  if (left > 90) return t('firing.eta.minutesLeft', { min: Math.round(left / 60) });
+  if (left > 15) return t('firing.eta.underMinuteLeft');
+  return '';
+}
+
+/** True during the brief post-connect handoff before backup/flash progress starts, when nothing has changed yet. */
+export function isFoundState(s: WizardState, writesLoader: boolean): boolean {
+  return (
+    s.screen === 'firing' &&
+    s.flow === 'install' &&
+    !s.ask &&
+    !s.changed &&
+    !s.wrote &&
+    !s.touched &&
+    !s.backupSavedThisRun &&
+    s.progress.phase === 'boot' &&
+    s.progress.overall > 0 &&
+    s.progress.overall < (writesLoader ? 0.015 : 0.05)
+  );
+}
 
 /**
- * 2 · Connect: the drawing, and beside it the frame's numbered steps to tick off (its `recoverySteps`), so both fit the
- * first screen. The picker opens inside the click.
+ * 2 · Connect: numbered tickable steps on the Uplight ground beside the recovery stage.
+ * While WebUSB's device picker is open (`s.busy === 'connect'` or `loaderRestart.phase === 'busy'`),
+ * switches to the dedicated Waiting view showing the browser's device list mockup.
  */
-export function Connect({ s, session, frame }: P) {
+export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecovery?: (show: boolean) => void }) {
   const t = useKilnT();
   const tx = useText();
   const methods = frame.recoveryMethods;
@@ -59,17 +103,108 @@ export function Connect({ s, session, frame }: P) {
   const restarted = s.loaderRestart?.phase === 'ok';
   const needsAdbRestart = adbLoader && !(undo && s.undo.inRecovery) && !restarted;
   const restartBusy = s.loaderRestart?.phase === 'busy';
+  const waitingForBrowser = s.busy === 'connect' || restartBusy;
+
+  useEffect(() => {
+    onShowRecovery?.(showRecovery);
+  }, [showRecovery, onShowRecovery]);
+
+  useEffect(() => {
+    if (!session.simulated || !methods?.length) return;
+    const wanted = new URLSearchParams(window.location.search).get('method');
+    if (wanted && methods.some((m) => m.id === wanted)) setMethodId(wanted);
+  }, [session.simulated, methods]);
+
   const selectMethod = (id: string) => {
     setMethodId(id);
+    const next = methods?.find((m) => m.id === id) ?? methods?.[0];
+    if (next) onShowRecovery?.(!!next.showRecovery);
     if (s.loaderRestart) session.store.dispatch({ type: 'loader-restart', state: undefined });
   };
+
+  if (waitingForBrowser) {
+    const listed = restartBusy ? frame.asks.connect.pick : frame.felPick;
+    const isSerial = Boolean(uart && !restartBusy);
+    const pickGuidance = restartBusy
+      ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code> }, { the })
+      : uart
+        ? rich(t, 'connect.waiting.pickUart', { pick: <code>{listed}</code> }, { the })
+        : adbLoader
+          ? rich(t, 'connect.waiting.pickAdb', { pick: <code>{listed}</code> })
+          : pads
+            ? rich(t, 'connect.waiting.pickBridge', { pick: <code>{listed}</code> })
+            : rich(t, 'connect.waiting.pickButton', { pick: <code>{listed}</code> });
+    return (
+      <section className="card" aria-labelledby="h">
+        <p className={x.eyebrow}>
+          <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
+          {restartBusy ? t('connect.adbLoader.busyTitle') : t('connect.waiting.eyebrow')}
+        </p>
+        <h2 id="h">{isSerial ? t('connect.waiting.title.serial') : t('connect.waiting.title')}</h2>
+        <p className="lede">
+          {undo
+            ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
+            : restartBusy
+              ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code> }, { the })
+              : isSerial
+                ? t('connect.waiting.lede.serial')
+                : t('connect.waiting.lede')}
+        </p>
+        {note && (
+          <Note tone="info" title={note.title}>
+            {note.body}
+            {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
+          </Note>
+        )}
+        <div className={x.waitingAsk}>
+          <BrowserAsk listed={listed} short={frame.short} the={the}>
+            {pickGuidance}
+          </BrowserAsk>
+        </div>
+        {steps?.length ? (
+          <ol className={x.waitingSteps} aria-label={t('connect.steps')}>
+            {steps.map((step, idx) => (
+              <li key={idx}>
+                <span className={x.waitingStepNum} aria-hidden="true">{idx + 1}</span>
+                <span>{frameRich(step)}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        <div className={x.connectActs}>
+          <button type="button" className="btn ghost" disabled aria-disabled="true">
+            {t('connect.waiting.button')}
+          </button>
+        </div>
+        <div className={x.footRow}>
+          {!undo && !s.changed && <span className="small">{t('connect.waiting.nothingWritten')}</span>}
+          <span className={x.footSpacer} />
+          {session.simulated && (
+            <button
+              type="button"
+              className={x.quietLink}
+              onClick={() => {
+                session.store.dispatch({ type: 'busy', busy: undefined });
+                session.store.dispatch({ type: 'loader-restart', state: undefined });
+              }}
+            >
+              {t('connect.backToSteps')}
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('connect.title')}</h2>
       <p className="lede">{undo
         ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
         : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
-        : t('connect.install', { the: frame.the ?? `the ${frame.short}` })}</p>
+        : frame.recipe.fel.writes ? t('connect.install.loader')
+        : !canProveOriginal(frame) ? t('connect.install.neutral')
+        : t('connect.install')}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && s.undo.appsBack && s.undo.inRecovery && (
         <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>
@@ -81,8 +216,6 @@ export function Connect({ s, session, frame }: P) {
           {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
         </Note>
       )}
-      {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
-      {!undo && <Usually time={frame.time?.total} />}
       {methods && methods.length > 1 && (
         <RadioGroup.Root className="list" value={method?.id ?? ''} onValueChange={selectMethod} aria-label={t('connect.method.label')} disabled={!!s.busy || restartBusy}>
           {methods.map((m) => (
@@ -99,19 +232,11 @@ export function Connect({ s, session, frame }: P) {
           {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
         </Note>
       )}
-      {steps?.length
-        ? (showRecovery
-          ? <div className="howto">
-              <div className="howto-art"><Recovery data={frame.recovery} /></div>
-              <Instructions steps={steps.map((x) => frameRich(x))} label={t('connect.steps')} />
-            </div>
-          : <Instructions steps={steps.map((x) => frameRich(x))} label={t('connect.steps')} />)
-        : <Recovery data={frame.recovery} />}
-      {s.loaderRestart?.phase === 'busy' && (
-        <Note tone="info" title={t('connect.adbLoader.busyTitle')}>
-          {rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })}
-        </Note>
-      )}
+      {steps?.length ? (
+        <div className={x.ticksWrap}>
+          <Instructions key={`${frame.id}:${method?.id ?? ''}`} steps={steps.map((step) => frameRich(step))} label={t('connect.steps')} />
+        </div>
+      ) : null}
       {s.loaderRestart?.phase === 'ok' && (
         <Note tone="ok" title={upperFirst(t('connect.adbLoader.okTitle', { the }))}>
           {rich(t, 'connect.adbLoader.okBody', { pick: <code>{frame.felPick}</code> })}
@@ -123,17 +248,51 @@ export function Connect({ s, session, frame }: P) {
         </Note>
       )}
       {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>}
-      <BrowserAsk listed={needsAdbRestart ? frame.asks.connect.pick : frame.felPick} short={frame.short} the={frame.the ?? `the ${frame.short}`}>
-        {needsAdbRestart
-          ? rich(t, 'connect.adbLoader.ask', { pick: <code>{frame.asks.connect.pick}</code>, loader: <code>{frame.felPick}</code> })
-          : rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
-      </BrowserAsk>
+
+      <div className={x.connectActs}>
+        {needsAdbRestart ? (
+          <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
+            {t('connect.adbLoader.button')}
+          </button>
+        ) : (
+          <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('connect', () => session.connectFel()); }}>
+            {t('common.connect')}
+          </button>
+        )}
+        <span className={x.askInline}>
+          {needsAdbRestart
+            ? rich(t, 'connect.adbLoader.ask', { pick: <code>{frame.asks.connect.pick}</code>, loader: <code>{frame.felPick}</code> })
+            : rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
+        </span>
+      </div>
+
+      {(needsAdbRestart || (adbLoader && restarted) || (!undo && s.changed && s.changed !== 'unknown')) && (
+        <div className="row">
+          {needsAdbRestart && (
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('connect', () => session.connectFel()); }}>
+              {t('connect.adbLoader.already')}
+            </button>
+          )}
+          {adbLoader && restarted && (
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
+              {t('connect.adbLoader.button')}
+            </button>
+          )}
+          {!undo && s.changed && s.changed !== 'unknown' && (
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('undo', () => session.openUndo()); }}>
+              {t('common.undoWithBackup')}
+            </button>
+          )}
+        </div>
+      )}
+
       <LastRun />
-      <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
-      <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy || restartBusy}>
-        <span className="links">
+
+      <div className={x.connectFoot}>
+        <Foot keepOrder back={undo && s.undo.appsBack ? { run: () => { void session.click('undo', () => session.openUndo()); } } : undefined} busy={!!s.busy || restartBusy}>
+          {!undo ? <Usually time={frame.time?.total} /> : <span />}
           <Dialog.Root>
-            <Dialog.Trigger className="btn ghost">{t('connect.photo')}</Dialog.Trigger>
+            <Dialog.Trigger className={`btn ghost ${x.quietPhoto}`}>{t('connect.photo')}</Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Overlay className="overlay" />
               <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
@@ -148,19 +307,71 @@ export function Connect({ s, session, frame }: P) {
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-          {needsAdbRestart && (
-            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('connect', () => session.connectFel())}>{t('connect.adbLoader.already')}</button>
-          )}
-          {adbLoader && restarted && (
-            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('restart-loader', () => session.restartToLoader())}>{t('connect.adbLoader.button')}</button>
-          )}
-          {/* an earlier attempt changed the panel (a reload mid-write): going back is as near as installing again */}
-          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('undo', () => session.openUndo())}>{t('common.undoWithBackup')}</button>}
-        </span>
-        {needsAdbRestart
-          ? <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => void session.click('restart-loader', () => session.restartToLoader())}>{t('connect.adbLoader.button')}</button>
-          : <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => void session.click('connect', () => session.connectFel())}>{t('common.connect')}</button>}
-      </Foot>
+        </Foot>
+        <div className={x.connectCredits}>
+          <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Full Uplight screen shown when ADB detects a different dedicated frame than the one selected. */
+export function WrongFrameScreen({
+  detected,
+  expectedName,
+  onSwitch,
+  onDismiss,
+  onHome,
+}: {
+  detected: DetectedFrame;
+  expectedName: string;
+  onSwitch: () => void;
+  onDismiss: () => void;
+  onHome: () => void;
+}) {
+  const t = useKilnT();
+  const target = detected.hasGlassworks ? `${detected.route}/set-up` : detected.route;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'escape') return;
+      if (e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      onDismiss();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); };
+  }, [onDismiss]);
+
+  return (
+    <section className="card" aria-labelledby="h" role="alert">
+      <p className={x.eyebrow}>
+        <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
+        {t('wrongFrame.title')}
+      </p>
+      <h2 id="h">{t('wrongFrame.heading', { name: detected.name })}</h2>
+      <p className="lede">{t('wrongFrame.lede', { expected: expectedName })}</p>
+      <div className={x.uCard}>
+        <div className={x.uCardBody}>
+          <b>{t('wrongFrame.detectedOverUsb')}</b>
+          <small>{detected.name} · {detected.hasGlassworks ? t('wrongFrame.hasApp') : t('wrongFrame.hasInstaller')}</small>
+        </div>
+        <p className="small">{t('wrongFrame.switchNote')}</p>
+      </div>
+      <div className={x.connectActs}>
+        <Link className="btn ember" href={target} onClick={onSwitch}>
+          {t('wrongFrame.switch', { name: detected.name })}
+        </Link>
+        <button type="button" className="btn ghost" onClick={onDismiss}>
+          {t('wrongFrame.tryAnother')}
+        </button>
+      </div>
+      <div className={x.footRow}>
+        <BackButton go={{ href: '/' }} onDone={onHome} label={t('wrongFrame.chooseAnother')} />
+      </div>
     </section>
   );
 }
@@ -175,9 +386,9 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet confirmation" onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
+        <Dialog.Content className={`sheet confirmation ${x.turnSheet}`} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
           {copy && <>
-            <span className="label"><span className="pulse" />{t('wizard.yourTurn')}</span>
+            <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
             <Dialog.Description>{copy.body} {t('ask.modeChanged')}</Dialog.Description>
             <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
@@ -202,11 +413,11 @@ function TechLog({ s }: { s: WizardState }) {
       <Collapsible.Content className="tech">
         {s.parts.length > 0 && (
           <div className="parts">
-            {s.parts.map(([p, x]) => (
+            {s.parts.map(([p, info]) => (
               <span key={p} style={{ display: 'contents' }}>
                 <code>{p}</code>
-                <span className="small">{x.size ? fmtSize(x.size) : ''}</span>
-                <span className="h">{x.sha256 ?? (x.state === 'cur' && x.pct !== undefined ? `${Math.round(x.pct * 100)}%` : x.state === 'pend' ? '–' : '')}</span>
+                <span className="small">{info.size ? fmtSize(info.size) : ''}</span>
+                <span className="h">{info.sha256 ?? (info.state === 'cur' && info.pct !== undefined ? `${Math.round(info.pct * 100)}%` : info.state === 'pend' ? '–' : '')}</span>
               </span>
             ))}
           </div>
@@ -217,36 +428,140 @@ function TechLog({ s }: { s: WizardState }) {
   );
 }
 
-/** 4 · Install: the firing. Every step with its mark and its word, what the person does (nothing), the log on request. */
+/** 4 · Install: the firing (plus the transient Checking / Found handoff right after Connect). */
 export function Firing({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(tick); }, []);
+  const [now, setNow] = useState(() => s.progress.started);
+  useEffect(() => {
+    setNow(Date.now());
+    const tick = setInterval(() => { setNow(Date.now()); }, 1000);
+    return () => { clearInterval(tick); };
+  }, []);
   const writesLoader = !!frame.recipe.fel.writes;
-  const steps = firingSteps(s, frame.short, writesLoader);
+  const identifying = isIdentifying(s);
+  const the = frame.the ?? `the ${frame.short}`;
+  const uartPowerStep = frame.recovery.uart && frame.recovery.power ? frame.recoverySteps?.at(-1) : undefined;
+
+  if (isFoundState(s, writesLoader)) {
+    const chipConfirmed = !identifying;
+    const uniqueChip = hasUniqueLoaderPick(frame.felPick);
+    const stepText = chipConfirmed
+      ? t('wizard.firing.start')
+      : s.progress.title && s.progress.title !== t('wizard.progress.starting')
+        ? tx(s.progress.title)
+        : t('connect.checking.step');
+    const stepSub = s.progress.sub ? tx(s.progress.sub) : '';
+    const hasNextPrompt = Boolean(frame.asks.fastboot);
+    const heading = !chipConfirmed
+      ? t('connect.checking.title')
+      : uniqueChip
+        ? t('connect.found.title', { short: frame.short })
+        : t('connect.connected.neutral');
+    return (
+      <section className="card" aria-labelledby="h">
+        <p className={x.eyebrow}>
+          <i className={x.dot} aria-hidden="true" />
+          {t('connect.found.eyebrow')}
+        </p>
+        <h2 id="h">{heading}</h2>
+        <p className="lede">{t('connect.found.lede')}</p>
+        <div className={x.foundRow} role="status">
+          <i className={x.foundSpin} aria-hidden="true" />
+          <div className={x.foundCopy}>
+            <span>{stepText}</span>
+            {stepSub && <small className={x.foundStepSub}>{stepSub}</small>}
+          </div>
+        </div>
+        {uartPowerStep && identifying && (
+          <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
+            {frameRich(uartPowerStep)}
+          </Note>
+        )}
+        <p className="small">{t('connect.found.keepPlugged')}</p>
+        <div className={x.foundFoot}>
+          <span>{hasNextPrompt ? t('connect.found.nextPrompt') : t('connect.found.auto')}</span>
+          <TechLog s={s} />
+        </div>
+      </section>
+    );
+  }
+
+  const steps = firingSteps(s, frame.short, writesLoader, canProveOriginal(frame));
   const at = steps.findIndex((m) => !m.done);
   const undo = s.flow === 'undo';
+  const proveOrig = canProveOriginal(frame);
+  const pct = Math.floor(s.progress.overall * 100);
+  const end = s.progress.overall >= 0.996;
+  const elapsedSec = s.progress.started ? Math.max(0, Math.floor((now - s.progress.started) / 1000)) : 0;
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
   const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: tx(m.text), state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next', ...(time(m) ? { time: time(m) } : {}) }));
+  const safety = firingSafetyNote(s, frame, t);
+  const remainingText = s.ask ? '' : remainingTimeText(t, s, now);
+  const showUndoChecking = safety.truth.undoVerifying;
+  const waitingForUartPower = Boolean(uartPowerStep && identifying);
+  const undoHeading = end
+    ? (proveOrig ? t('undo.restoring.done') : t('undo.restoring.done.neutral'))
+    : (proveOrig ? t('undo.restoring.title') : t('undo.restoring.title.neutral'));
+
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? t('undo.restoring.title') : t('firing.title')}</h2>
-      {!s.ask && <Hands the={frame.the ?? `the ${frame.short}`} />}
-      <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : tx(eta(s, now))} />
-      {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
-      <Note tone={!undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? 'info' : 'ok'}>{undo ? t('firing.note.undo')
-        : frame.recipe.fel.checkpoint && (s.progress.phase === 'boot' || s.progress.phase === 'backup') ? t('firing.note.checkpoint')
-        : s.progress.phase === 'boot' || s.progress.phase === 'backup' ? t('firing.note.backup', { short: frame.short })
-        : t('firing.note.saved')}</Note>
-      {!undo && s.backupSavedThisRun && s.backup && (
+      <h2 id="h">{undo ? undoHeading : (end ? t('firing.done') : t('firing.keepPluggedIn'))}</h2>
+      <p className="lede">
+        {end
+          ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp'))
+          : waitingForUartPower
+            ? t('connect.checking.uartLede', { the })
+            : (undo ? t('undo.restoring.lede') : t('firing.lede'))}
+      </p>
+
+      {waitingForUartPower && uartPowerStep && (
+        <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
+          {frameRich(uartPowerStep)}
+        </Note>
+      )}
+
+      <div className={x.nums}>
+        <div className={x.bigPct} aria-hidden="true"><span>{pct}</span><i>%</i></div>
+        <div className={x.clkCol}>
+          <div className={x.clk} aria-hidden="true">
+            <span>{clock(elapsedSec)}</span> <small>{t('firing.elapsed')}</small>
+          </div>
+          <span className={x.clkSub}>
+            {remainingText
+              ? remainingText
+              : showUndoChecking
+                ? t('firing.checkingParts')
+                : !undo && frame.time?.total
+                  ? <Usually time={frame.time.total} />
+                  : ''}
+          </span>
+        </div>
+      </div>
+
+      <div className={x.firingProgress}>
+        <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : tx(eta(s, now))} />
+      </div>
+
+      {/* what keeps the person safe while it writes (issue 672): derived from shared truth.ts */}
+      <p className={x.safetyLine}>
+        <i className={`${x.dot} ${safety.warn ? x.dotWarn : ''}`} aria-hidden="true" />
+        <span>{safety.text}</span>
+      </p>
+
+      {!undo && safety.truth.hasFullBackup && s.backup && (
         <div className={x.step} role="group" aria-label={t('firing.savedBackup')}>
-          <BackupDownload backup={describeBackup(s.backup)} session={session} stopped />
+          <BackupDownload backup={describeBackup(s.backup)} session={session} stopped proveOriginal={safety.truth.canProveOriginal} />
         </div>
       )}
+
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
-      <TechLog s={s} />
+
+      <div className={x.firingFoot}>
+        <span>{end ? '' : t('firing.darkScreen')}</span>
+        <TechLog s={s} />
+      </div>
     </section>
   );
 }
@@ -255,12 +570,6 @@ const zones = () => (Intl as { supportedValuesOf?: (k: string) => string[] }).su
 const LOCALES = ['en-US', 'en-GB', 'en-AU', 'en-CA', 'de-DE', 'fr-FR', 'fr-CA', 'es-ES', 'es-US', 'es-MX', 'it-IT', 'nl-NL', 'pt-PT', 'pt-BR',
   'pl-PL', 'cs-CZ', 'sv-SE', 'da-DK', 'nb-NO', 'fi-FI', 'ru-RU', 'uk-UA', 'tr-TR', 'el-GR', 'hu-HU', 'ro-RO', 'ja-JP', 'ko-KR', 'zh-CN', 'zh-TW', 'zh-HK'];
 
-/**
- * The app going in, as the panel reports it (provision's AppPhase): one row per APK the recipe
- * installs, with its copy and its `pm install`, and the steps between. Android stops and restarts
- * Glassworks while it installs and optimises it, and again on its first start: say so, so a restarting
- * panel reads as progress.
- */
 type Row = 'kiosk' | 'home' | 'keyboard' | 'prefs' | 'start';
 const ROWS: { id: Row; text: (t: T, app: string) => string }[] = [
   { id: 'kiosk', text: (t, app) => t('app.row.kiosk', { app }) },
@@ -272,11 +581,6 @@ const ROWS: { id: Row; text: (t: T, app: string) => string }[] = [
 type T = ReturnType<typeof useKilnT>;
 const rowOf = (p: AppPhase): Row => (p.step === 'apk' ? (p.apk as Row) : p.step);
 
-/**
- * `update`: the app was on the panel already. Then `pm install -r` stops it while it runs, it comes
- * back, and the end of dex2oat restarts it again (web-installer.md §7.1 in the frame's research). A first
- * install has no app running, so nothing there is said to restart.
- */
 function nowSays(t: T, p: AppPhase, update: boolean): { sub?: string; note?: string } {
   if (p.step === 'apk' && p.stage === 'copy') return { sub: `${t('app.now.copying')}${p.pct === undefined ? '' : ` · ${p.pct}%`}` };
   if (p.step === 'apk' && p.apk === 'kiosk') {
@@ -292,13 +596,10 @@ function Installing({ frame, setup }: { frame: Pick<StandardFrame, 'app'>; setup
   const now = seen.at(-1);
   const reached = new Set(seen.map(rowOf));
   const cur = now ? ROWS.findIndex((r) => r.id === rowOf(now)) : 0;
-  // the keyboard row while it is still to come, if asked for; one passed without an install is left out. Applying the
-  // settings to an app already on (`apply`) has only their row.
   const rows = setup.apply ? ROWS.filter((r) => r.id === 'prefs')
     : ROWS.filter((r, i) => r.id !== 'keyboard' || reached.has('keyboard') || (setup.chosen?.keyboard !== false && i > cur));
   const at = rows.findIndex((r) => r.id === ROWS[cur]?.id);
   const { sub, note } = now ? nowSays(t, now, setup.update) : {};
-  // the list changes only its marks, which a live region doesn't read: say the step in words
   const says = [rows[at]?.text(t, frame.app), sub, note].filter(Boolean).join('. ').replace(/\.\./g, '.');
   return (
     <section className="card" aria-labelledby="h">
@@ -331,45 +632,46 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
   const was = setup.chosen;
   const [locale, setLocale] = useState(() => was ? was.locale ?? '' : (LOCALES.includes(here) ? here : LOCALES.find((tag) => tag.split('-')[0] === here.split('-')[0]) ?? ''));
   const [tz, setTz] = useState(was ? was.timezone ?? '' : tzs.includes(tzHere) ? tzHere : '');
-  const [clock, setClock] = useState(was ? (was.clock24 ? '24' : '12') : new Intl.DateTimeFormat(here, { hour: 'numeric' }).resolvedOptions().hour12 ? '12' : '24');
+  const [clockMode, setClockMode] = useState(was ? (was.clock24 ? '24' : '12') : new Intl.DateTimeFormat(here, { hour: 'numeric' }).resolvedOptions().hour12 ? '12' : '24');
   const offersKeyboard = frame.touch && frame.offersKeyboard !== false;
   const [keyboard, setKeyboard] = useState(offersKeyboard && (was?.keyboard ?? true));
   const busy = !!setup.installing;
-  // kept as it changes, so going to another set-up step and back doesn't lose an edit not yet installed
   useEffect(() => {
-    session.keepSettings({ locale: locale || undefined, timezone: tz || undefined, clock24: clock === '24', keyboard });
-  }, [session, locale, tz, clock, keyboard]);
+    session.keepSettings({ locale: locale || undefined, timezone: tz || undefined, clock24: clockMode === '24', keyboard });
+  }, [session, locale, tz, clockMode, keyboard]);
   if (setup.installing) return <Installing frame={frame} setup={setup} />;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{setup.update && !setup.apply ? t('app.update.title', { app: frame.app }) : t('app.settings.title')}</h2>
       <p className="lede">{setup.update && !setup.apply ? t('app.update.lede') : t('app.settings.lede')}</p>
-      <div className="fields">
-        <label className="field"><span>{t('app.settings.language')}</span>
-          <select className="select" value={locale} onChange={(e) => setLocale(e.target.value)} disabled={busy}>
-            <option value="">{t('app.settings.leave')}</option>
-            {locales.map(({ tag, n }) => <option key={tag} value={tag}>{n} ({tag})</option>)}
-          </select>
-        </label>
-        <label className="field"><span>{t('app.settings.timeZone')}</span>
-          <select className="select" value={tz} onChange={(e) => setTz(e.target.value)} disabled={busy}>
-            <option value="">{t('app.settings.leave')}</option>
-            {tzs.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="spread">
-        <RadioGroup.Root className="seg" value={clock} onValueChange={setClock} aria-label={t('app.settings.clock')} disabled={busy}>
-          <RadioGroup.Item value="12">{t('app.settings.12h')}</RadioGroup.Item>
-          <RadioGroup.Item value="24">{t('app.settings.24h')}</RadioGroup.Item>
-        </RadioGroup.Root>
-        {offersKeyboard && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => setKeyboard(e.target.checked)} disabled={busy} /> {t('app.settings.keyboard')}</label>}
+      <div className={x.uCard}>
+        <div className="fields">
+          <label className="field"><span>{t('app.settings.language')}</span>
+            <select className="select" value={locale} onChange={(e) => { setLocale(e.target.value); }} disabled={busy}>
+              <option value="">{t('app.settings.leave')}</option>
+              {locales.map(({ tag, n }) => <option key={tag} value={tag}>{n} ({tag})</option>)}
+            </select>
+          </label>
+          <label className="field"><span>{t('app.settings.timeZone')}</span>
+            <select className="select" value={tz} onChange={(e) => { setTz(e.target.value); }} disabled={busy}>
+              <option value="">{t('app.settings.leave')}</option>
+              {tzs.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="spread">
+          <RadioGroup.Root className="seg" value={clockMode} onValueChange={setClockMode} aria-label={t('app.settings.clock')} disabled={busy}>
+            <RadioGroup.Item value="12">{t('app.settings.12h')}</RadioGroup.Item>
+            <RadioGroup.Item value="24">{t('app.settings.24h')}</RadioGroup.Item>
+          </RadioGroup.Root>
+          {offersKeyboard && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => { setKeyboard(e.target.checked); }} disabled={busy} /> {t('app.settings.keyboard')}</label>}
+        </div>
       </div>
       {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
       <Foot>
         {setup.apply ? <span /> : <span className="small">{t('app.settings.takes')}</span>}
         <button type="button" className="btn ember" disabled={busy || !!s.busy}
-          onClick={() => void session.click('install-app', () => session.installApp({ locale: locale || undefined, timezone: tz || undefined, clock24: clock === '24', keyboard }))}>
+          onClick={() => { void session.click('install-app', () => session.installApp({ locale: locale || undefined, timezone: tz || undefined, clock24: clockMode === '24', keyboard })); }}>
           {setup.apply ? t('common.continue') : setup.update ? t('app.update.go') : t('app.install', { app: frame.app })}
         </button>
       </Foot>
@@ -380,7 +682,6 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
 export function Waiting({ setup }: { setup: Extract<Setup, { phase: 'waiting' }> }) {
   const t = useKilnT();
   const tx = useText();
-  // the note is made in English (made.ts), whatever the language shown
   const connecting = /^Connecting\b/.test(setup.note);
   return (
     <section className="card" aria-labelledby="h">
@@ -422,10 +723,11 @@ export function ManagePageRow({ href, the }: { href: string; the: string }) {
   );
 }
 
-function BackupDownload({ backup, session, stopped = false }: {
+function BackupDownload({ backup, session, stopped = false, proveOriginal = true }: {
   backup: NonNullable<DoneState['backup']>;
   session: StandardSession;
   stopped?: boolean;
+  proveOriginal?: boolean;
 }) {
   const t = useKilnT();
   const tx = useText();
@@ -446,23 +748,21 @@ function BackupDownload({ backup, session, stopped = false }: {
   return (
     <>
       <div className={x.archive}>
-        <svg aria-hidden="true" width="42" height="50" viewBox="0 0 42 50" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-          <path d="M6 2h19l12 12v29a5 5 0 0 1-5 5H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z" fill="var(--well)" />
-          <path d="M25 2v12h12M13 3v19m-3-16h3m0 4h3m-6 4h3m0 4h3" />
-          <rect x="10" y="22" width="6" height="9" rx="2" />
-        </svg>
         <div className={x.file}>
           <strong>{backup.name}</strong>
           <span id="backup-info">{tx(backup.info)}</span>
+          {!backup.diagnostic && (
+            <span className={x.statusDotRow}>
+              <i className={x.dot} aria-hidden="true" />
+              {t('done.backup.inBrowser')}
+            </span>
+          )}
         </div>
         <button type="button" className={stopped || backup.diagnostic ? 'btn ghost' : 'btn ember'} disabled={preparing} aria-describedby="backup-info" onClick={() => { void saveBackup(); }}>
-          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
-          </svg>
           {preparing ? t('backup.preparing') : backup.diagnostic ? t('backup.downloadDiagnostic') : stopped ? t('backup.download') : t('backup.downloadZip')}
         </button>
       </div>
-      <p className="small">{tx(backup.hint)}{!stopped && !backup.diagnostic && <> {rich(t, 'backup.restore', { undo: <b>{t('backup.undo')}</b>, choose: <b>{t('backup.choose')}</b> })}</>}</p>
+      <p className="small">{backupHint(backup, proveOriginal, t, tx)}{!stopped && !backup.diagnostic && <> {rich(t, 'backup.restore', { undo: <b>{t('backup.undo')}</b>, choose: <b>{t('backup.choose')}</b> })}</>}</p>
       {error && <p role="alert" className="status err">{backup.diagnostic ? t('backup.failedDiagnostic') : t('backup.failed')}</p>}
       {preview && <p role="status" className="small">{t('backup.demo')}</p>}
       {backup.error && <p className="status err" role="alert">{tx(backup.error)}</p>}
@@ -471,27 +771,41 @@ function BackupDownload({ backup, session, stopped = false }: {
 }
 
 /**
- * 7 · Done: in one line. The backup is one row whose download is the ember action; undo is a link. `children`: what a
- * frame's own install left to say (a device frame's page), under the standard flow's lines.
+ * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
+ * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
-export function Done({ s, session, frame, children }: SP & { children?: ReactNode }) {
+export function Done({ s, session, frame, children, proveOriginal = true }: SP & { children?: ReactNode; proveOriginal?: boolean }) {
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
+  const isUndo = s.flow === 'undo';
+  const heading = doneTitle(d, proveOriginal, t, tx);
   return (
     <section className="card" aria-labelledby="h">
-      <Outcome>{tx(d.title)}</Outcome>
+      <p className={x.eyebrow}>
+        <i className={x.dot} aria-hidden="true" />
+        {isUndo ? t('undo.done.eyebrow') : t('shell.complete')}
+      </p>
+      <h2 id="h">{heading}</h2>
       {/* with a backup, two steps in order (issue 672): keep the backup first, then Home Assistant */}
       {d.backup ? <>
         <div className={x.step} role="group" aria-labelledby="backup-h">
           <h3 id="backup-h">{t('done.backup.title')}</h3>
-          <BackupDownload backup={d.backup} session={session} />
+          <BackupDownload backup={d.backup} session={session} proveOriginal={proveOriginal} />
         </div>
         <div className={x.step} role="group" aria-labelledby="next-h">
           <h3 id="next-h">{t('done.next.title')}</h3>
           <p className="lede">{tx(d.body)}</p>
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
+      {isUndo && (
+        <div className={x.uCard}>
+          <div className={x.uCardBody}>
+            <b>{t('undo.done.verifiedTitle')}</b>
+            <p className="small">{t('undo.done.verifiedBody')}</p>
+          </div>
+        </div>
+      )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
       {!!d.otherLaunchers?.length && (
         <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
@@ -502,10 +816,19 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
       {d.managePage && <ManagePageRow href={d.managePage} the={`the ${frame.short}`} />}
       {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}
       {s.flow === 'install' && <StarOnGitHub />}
-      <Foot back={null}>
-        {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>{t('done.undo')}</button> : <span />}
-        <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
-      </Foot>
+      {isUndo ? (
+        <div className={x.undoActs}>
+          <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
+          <button type="button" className={x.quietLink} onClick={() => { void session.route('install'); }}>
+            {t('undo.done.installAgain')}
+          </button>
+        </div>
+      ) : (
+        <Foot back={null}>
+          <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
+          {s.flow === 'install' && session.canUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button>}
+        </Foot>
+      )}
     </section>
   );
 }
@@ -519,57 +842,182 @@ export function Undo({ s, session, frame }: P) {
   const tx = useText();
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
+  const [cliOpen, setCliOpen] = useState(false);
   const depths = undoDepths(frame);
   const depth = undoDepth(u, frame);
   const the = frame.the ?? `the ${frame.short}`;
-  const refused = u.note?.kind === 'err' && !u.note.usable;
+  const uTruth = undoTruth(s, frame);
+  const busy = !!s.busy;
+  const fileDisabled = u.checking || busy;
+  const fileBtnLabel = u.source === 'file'
+    ? t('undo.backup.another')
+    : u.source === 'browser' && uTruth.usable
+      ? t('undo.backup.useFile')
+      : t('undo.backup.choose');
+  const chooseFileBtn = !u.locked ? (
+    <button
+      type="button"
+      className={uTruth.primaryAction === 'choose-file' ? 'btn ember' : 'btn ghost'}
+      disabled={fileDisabled}
+      onClick={() => { file.current?.click(); }}
+    >
+      {fileBtnLabel}
+    </button>
+  ) : null;
+  const eyebrowText = uTruth.eyebrow === 'apps-done'
+    ? t('undo.eyebrow.locked')
+    : uTruth.eyebrow === 'changed'
+      ? t('undo.eyebrow.changed')
+      : t('undo.eyebrow.clean');
+  const ledeText = uTruth.locked
+    ? t('undo.lede.locked', { the })
+    : depths.length > 1
+      ? (uTruth.usable ? t('undo.lede', { the }) : t('undo.lede.noBackup', { the }))
+      : t('undo.ledeOne', { detail: frame.undo[depth].detail, the });
+
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('undo.title')}</h2>
-      <p className="lede">{depths.length > 1
-        ? t('undo.lede', { the })
-        : t('undo.ledeOne', { detail: frame.undo[depth].detail, the })}</p>
+      <p className={x.eyebrow}>{eyebrowText}</p>
+      <h2 id="h">{uTruth.canProveOriginal ? t('undo.title') : t('undo.title.neutral')}</h2>
+      <p className="lede">{ledeText}</p>
+      {s.changed && !uTruth.locked && (
+        <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>
+      )}
       {depths.length > 1 && (
-        <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label={t('undo.option')}>
+        <RadioGroup.Root className="list" value={depth} onValueChange={(v) => { session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } }); }} aria-label={t('undo.option')}>
           {depths.map((d) => (
-            <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
+            <RadioGroup.Item key={d} value={d} className="opt">
+              <span className="rd" />
+              <span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span>
+            </RadioGroup.Item>
           ))}
         </RadioGroup.Root>
       )}
+
       {u.source === 'browser' && u.inBrowser ? (
-        <div className="well">
-          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</span><span className="small">{tx(u.inBrowser)}</span></span>
-          <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>{t('undo.backup.download')}</button>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
+              <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</b>
+            </span>
+            <span className="small">{tx(u.inBrowser)}</span>
+          </div>
+          {chooseFileBtn}
         </div>
       ) : u.source === 'file' && u.ready && u.file ? (
-        <div className="well">
-          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.file')}</span><span className="small">{tx(u.file)}</span></span>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
+              <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.file')}</b>
+            </span>
+            <span className="small">{tx(u.file)}</span>
+          </div>
+          <span className={x.undoBackupBtns}>
+            {!u.locked && u.inBrowser && (
+              <button type="button" className="btn ghost" disabled={fileDisabled} onClick={() => { void session.undoFromBrowser(); }}>
+                {t('undo.backup.useBrowser')}
+              </button>
+            )}
+            {chooseFileBtn}
+          </span>
         </div>
       ) : u.checking ? (
-        <Note tone="info" title={t('undo.backup.checking')}>{tx(u.file)}</Note>
-      ) : u.source === 'file' && u.file ? (
-        <Note tone="bad" title={t('undo.backup.badFile')}>{tx(u.file)}</Note>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
+              <b>{t('undo.backup.checking')}</b>
+            </span>
+            <span className="small">{tx(u.file)}</span>
+          </div>
+          <span className={x.undoBackupBtns}>
+            {!u.locked && u.inBrowser && (
+              <button type="button" className="btn ghost" disabled onClick={() => { void session.undoFromBrowser(); }}>
+                {t('undo.backup.useBrowser')}
+              </button>
+            )}
+            {chooseFileBtn}
+          </span>
+        </div>
+      ) : uTruth.badFile ? (
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
+              <b>{t('undo.backup.badFile')}</b>
+            </span>
+            <span className="small">{tx(u.file)}</span>
+          </div>
+          <span className={x.undoBackupBtns}>
+            {!u.locked && u.inBrowser && (
+              <button type="button" className="btn ghost" disabled={fileDisabled} onClick={() => { void session.undoFromBrowser(); }}>
+                {t('undo.backup.useBrowser')}
+              </button>
+            )}
+            {chooseFileBtn}
+          </span>
+        </div>
       ) : !u.note ? (
-        <Note tone="info" title={t('undo.backup.none.title')}>{t('undo.backup.none.body')}</Note>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />
+              <b>{t('undo.backup.none.title')}</b>
+            </span>
+            <span className="small">{t('undo.backup.none.body')}</span>
+          </div>
+          {chooseFileBtn}
+        </div>
       ) : null}
+
       {u.note && (
-        <Note tone={refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
+        <Note tone={uTruth.refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
           {tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
+          {uTruth.fileButtonInNote && chooseFileBtn && <div className={x.undoNoteAct}>{chooseFileBtn}</div>}
         </Note>
       )}
+
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
-      <Foot back={{ href: '/' }} busy={!!s.busy}>
-        {/* the panel was changed against this backup: no other may be picked now */}
-        {u.locked ? <span /> : <span className="links">
-          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => void session.undoFromBrowser()}>{t('undo.backup.useBrowser')}</button>}
-          <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? t('undo.backup.another') : t('undo.backup.choose')}</button>
-        </span>}
-        <button type="button" className="btn ember" disabled={!u.ready || u.checking || !!s.busy || refused} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
-          {t('common.continue')}
-        </button>
-      </Foot>
-      <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
+
+      <div className={x.undoActs}>
+        {uTruth.primaryAction === 'by-hand' ? (
+          <button type="button" className="btn ember" onClick={() => { setCliOpen(true); }}>
+            {t('failure.byHand')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={uTruth.primaryAction === 'continue' ? 'btn ember' : 'btn ghost'}
+            disabled={!uTruth.usable || busy}
+            aria-describedby={!uTruth.usable ? 'undo-continue-hint' : undefined}
+            onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}
+          >
+            {t('common.continue')}
+          </button>
+        )}
+        {u.source === 'browser' && uTruth.usable && (
+          <button type="button" className={x.quietLink} onClick={() => { session.downloadUndoBackup(); }}>
+            {t('undo.backup.download')}
+          </button>
+        )}
+        {!uTruth.usable && uTruth.primaryAction !== 'by-hand' && (
+          <span id="undo-continue-hint" className={x.undoContinueHint}>{t('undo.continueHint')}</span>
+        )}
+      </div>
+
+      <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen}>
+        <div className={`${x.footRow} ${x.undoFootRow}`}>
+          <BackButton go={{ href: '/' }} />
+          <span className={x.footSpacer} />
+          <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
+        </div>
+        <Collapsible.Content className={x.undoCliBox}>
+          <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
+        </Collapsible.Content>
+      </Collapsible.Root>
     </section>
   );
 }
@@ -594,13 +1042,24 @@ export function UndoRemove({ s, session, frame }: P) {
   if (giving) {
     return (
       <section className="card" aria-labelledby="h">
+        <p className={x.eyebrow}>
+          <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
+          {t('undo.remove.eyebrow')}
+        </p>
         <h2 id="h">{words.giving}</h2>
         <Wait what={tx(u.note?.sub || words.giving)} note={t('undo.remove.keep', { the })} />
       </section>
     );
   }
+  const skipLabel = wipes
+    ? t('undo.remove.skipButton')
+    : stopped && u.tried
+      ? t('undo.remove.bootOnly')
+      : t('undo.remove.bootOnlyStart');
+
   return (
     <section className="card" aria-labelledby="h">
+      <p className={x.eyebrow}>{t('undo.remove.eyebrow')}</p>
       <h2 id="h">{t('undo.remove.title', { app: frame.app })}</h2>
       <p className="lede">{canGoOn ? t('undo.remove.canGoOn') : words.lede}</p>
       {u.note && (
@@ -610,98 +1069,182 @@ export function UndoRemove({ s, session, frame }: P) {
         </Note>
       )}
       {!canGoOn && !(stopped && u.tried) && (
-        <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
-          {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
-        </BrowserAsk>
+        <div className={x.waitingAsk}>
+          <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
+            {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
+          </BrowserAsk>
+        </div>
       )}
       {!canGoOn && canSkip && (
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
-      <Foot busy={!!s.busy}>
+      <div className={x.undoActs}>
         {canGoOn ? (
           <>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>{t('common.tryAgain')}</button>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>{t('undo.remove.toRecovery')}</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}>
+              {t('undo.remove.toRecovery')}
+            </button>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+              {t('common.tryAgain')}
+            </button>
           </>
         ) : stopped && u.tried && canFactory ? (
           <>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-factory', () => session.undoSwitchToFactory())}>{t('undo.remove.toFactory')}</button>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>{t('common.tryAgain')}</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+              {t('common.tryAgain')}
+            </button>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.click('undo-factory', () => session.undoSwitchToFactory()); }}>
+              {t('undo.remove.toFactory')}
+            </button>
           </>
         ) : (
           <>
-            {canSkip
-              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>{wipes ? t('undo.remove.skipButton') : stopped && u.tried ? t('undo.remove.bootOnly') : t('undo.remove.bootOnlyStart')}</button>
-              : <span />}
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {stopped ? t('common.tryAgain') : t('undo.remove.title', { app: frame.app })}
             </button>
+            {canSkip && (
+              <button type="button" className={x.quietLink} disabled={!!s.busy} onClick={() => { void session.click('undo-skip', () => session.undoSkipRemove()); }}>
+                {skipLabel}
+              </button>
+            )}
           </>
         )}
-      </Foot>
+      </div>
+      <div className={x.undoFootWrap}>
+        <Foot busy={!!s.busy} />
+      </div>
     </section>
   );
 }
 
-/** 9 · When something fails: what happened, whether anything was written, the most likely fix. */
-/** `help`: the frame's help links; `frame`: the frame's recovery and driver help, shown when Connect failed. */
-export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Pick<KilnFrame, 'drivers' | 'help' | 'recoveryHelp'> }) {
+/** 9 · When something fails: state first, lamp off, rose 8 px status dot, fix, safe way back, details one click away. */
+export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Partial<TruthFrame> }) {
   const t = useKilnT();
+  const st = useSetupT();
   const tx = useText();
   const f = s.failure!;
   const [open, setOpen] = useState(false);
-  const os = useMemo(() => hostOs(), []);
-  const driver = f.connectHelp && frame && os !== 'other'
-    ? (os === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
-    : undefined;
+  const [os, setOs] = useState<ClientOs>('other');
+  useEffect(() => { setOs(detectClientOs()); }, []);
+  const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
   const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
   };
+  const driverGuide = frame?.help?.drivers ?? help?.drivers;
+  // The frame's own command for restoring by hand sits in More help: open it there, and take the focus along.
+  const byHandRef = useRef<HTMLParagraphElement>(null);
+  const [byHand, setByHand] = useState(0);
+  useEffect(() => { if (byHand) byHandRef.current?.focus(); }, [byHand]);
+  const showByHand = () => { setOpen(true); setByHand((n) => n + 1); };
+  const proveOriginal = canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined);
   return (
     <section className="card err" aria-labelledby="h" role="alert">
-      <Outcome stopped>{tx(f.title)}</Outcome>
-      {f.happened && f.fix ? <>
-        {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-        <Note tone={f.wrote ? 'info' : 'ok'} role="status">{tx(f.happened)}</Note>
-        <div className="fix" role="group" aria-labelledby="fix-h">
-          <b id="fix-h">{t('failure.fix')}</b>
-          <span>{tx(f.fix)}</span>
-        </div>
-      </> : <p className="lede">{tx(f.body)}</p>}
+      <p className={x.eyebrow}>
+        <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
+        {advice.connectNotFound ? t('failure.eyebrow.notPicked') : s.flow === 'undo' ? t('image.undo.error.title') : t('failure.eyebrow.stopped')}
+      </p>
+      <h2 id="h">{advice.title}</h2>
+      {advice.connectNotFound && f.happened ? (
+        <>
+          <p className="lede" role="status">{advice.happened}</p>
+          <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
+            <b id="fix-h">{t('failure.whatToDo')}</b>
+            <ol className={x.stepList}>
+              <li>
+                <span className={x.stepNum} aria-hidden="true">1</span>
+                <span>{advice.notFoundSteps.step1}</span>
+              </li>
+              <li>
+                <span className={x.stepNum} aria-hidden="true">2</span>
+                <span>{advice.notFoundSteps.step2}</span>
+              </li>
+              <li>
+                <span className={x.stepNum} aria-hidden="true">3</span>
+                <span>
+                  {advice.notFoundSteps.step3}
+                  {advice.notFoundSteps.showGuide && driverGuide && (
+                    <>
+                      {' '}
+                      <a className="link" href={driverGuide} target="_blank" rel="noopener">
+                        {st('kit.driver.guide')}
+                      </a>
+                    </>
+                  )}
+                </span>
+              </li>
+            </ol>
+          </div>
+        </>
+      ) : f.happened && advice.fix ? (
+        <>
+          {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
+          {f.wrote ? (
+            <Note tone="info" role="status">{advice.happened}</Note>
+          ) : (
+            <div className={x.plainSafeNote}>
+              <Note tone="ok" role="status">{advice.happened}</Note>
+            </div>
+          )}
+          <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
+            <b id="fix-h">{t('failure.fix')}</b>
+            <span>{advice.fix}</span>
+          </div>
+        </>
+      ) : (
+        <p className="lede">{tx(f.body)}</p>
+      )}
       {recoveryHelp && (
         <Note tone="info" title={recoveryHelp.title}>{recoveryHelp.body}</Note>
       )}
-      <DriverNote os={os} line={driver} guide={frame?.help.drivers ?? help?.drivers} />
+      {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {f.backup && (
         <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
-          <BackupDownload backup={f.backup} session={session} stopped />
+          <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
         </div>
       )}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
-        <Foot back={null}>
-          <span className={x.helpActions}>
-            <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
-            <TroubleReport />
-          </span>
-          <span className={x.recoveryActions}>
-            {f.wrote && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
-            {f.wrote
-              ? <button type="button" className="btn ember" onClick={() => void session.undo()}>{t('common.undoWithBackup')}</button>
-              : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
-          </span>
-        </Foot>
+        {advice.connectNotFound ? (
+          <div className={x.notPickedActs}>
+            <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
+            <Collapsible.Trigger className={x.quietLink}>{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
+          </div>
+        ) : (
+          <Foot back={null}>
+            {advice.primaryAction === 'undo' ? (
+              <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
+            ) : advice.primaryAction === 'choose-backup' ? (
+              <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
+            ) : advice.primaryAction === 'choose-undo' ? (
+              <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseRestoreOption')}</button>
+            ) : advice.primaryAction === 'by-hand' ? (
+              <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
+            ) : (
+              <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
+            )}
+            {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
+            {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
+            <span className={x.helpActions}>
+              <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
+            </span>
+          </Foot>
+        )}
         <Collapsible.Content className="more">
-          <ol className="tips">{f.tips.map(([b, tip]) => <li key={b}><b>{tx(b)}</b> {tx(tip)}</li>)}</ol>
+          <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && session.canUndo && (
-            <button type="button" className="link" onClick={() => void session.undo()}>{t('common.undoWithBackup')}</button>
+          {help && !f.wrote && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
+            <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help && <p className="small">{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {help && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>
+      <div className={`${x.footRow} ${x.failureFootRow}`}>
+        {!f.wrote && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
+        <TroubleReport />
+      </div>
     </section>
   );
 }
@@ -710,9 +1253,14 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
 /** `children`: what else the frame offers without USB (a download from the device's own browser), as the card's foot. */
 export function Browser({ children }: { children?: ReactNode } = {}) {
   const t = useKilnT();
-  const secure = typeof window !== 'undefined' && isSecureContext;
+  const [secure, setSecure] = useState(true);
+  useEffect(() => { setSecure(isSecureContext); }, []);
   return (
     <section className="card err" aria-labelledby="h">
+      <p className={x.eyebrow}>
+        <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
+        {secure ? t('shell.browser.useChrome') : t('shell.browser.needsHttps')}
+      </p>
       <h2 id="h">{secure ? t('browser.title') : t('browser.https.title')}</h2>
       <p className="lede">{secure ? t('browser.body') : t('browser.https.body')}</p>
       {children && <div className="foot"><span /><div className="foot-main">{children}</div></div>}

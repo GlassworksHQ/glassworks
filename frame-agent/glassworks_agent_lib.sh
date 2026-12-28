@@ -38,6 +38,7 @@
 #                            (Android 8.x: zygote's idmap --scan reads only the top level of /vendor/overlay)
 #   HN_LIVE_LIST             Android 8.x: zygote's overlays.list (/data/resource-cache/overlays.list), read for
 #                            whether the hotspot-name overlay is on instead of `cmd overlay list`
+#   ANIM_DST                 boot animation target mounted by the loader (default /system/media/bootanimation.zip)
 
 BOOT=${BOOT:-${GW_BOOT:-${0%/*}}}
 DIR=${DIR:-${GWA_DIR:-/data/glassworks/agent}}
@@ -47,6 +48,7 @@ VERIFY=${VERIFY:-${GWA_VERIFY:-$BOOT/glassworks_verify}}
 RBUNDLE=${RBUNDLE:-${GW_BUNDLE:-}}
 SOURCE=${SOURCE:-${GW_SOURCE:-boot}}
 DEV=${DEV:-${GW_DEV:-}}
+ANIM_DST=${ANIM_DST:-${GW_ANIM_DST:-/system/media/bootanimation.zip}}
 APP_UID=""
 TAKE_MTIME=0
 APP_FILE_REQUIRE_VERIFY=${APP_FILE_REQUIRE_VERIFY:-0}
@@ -79,7 +81,32 @@ gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists, a
   fi
 }
 
+# Resolves this boot's Magisk tmpfs path once at agent startup (works when BOOT=/dev/glassworks_boot
+# on NSPanel 120). Tries up to four candidate paths with a 1 s timeout each, falling back to $BOOT.
+gw_magisk_path() {
+  mp_=""
+  for mb_ in "$BOOT/magisk" magisk /debug_ramdisk/magisk /sbin/magisk; do
+    case "$mb_" in
+      /*) [ -x "$mb_" ] || continue ;;
+      *) command -v "$mb_" >/dev/null 2>&1 || continue ;;
+    esac
+    if [ -x "${OV_MAGISK_BB:-}" ]; then
+      mp_=$("$OV_MAGISK_BB" timeout -s KILL 1 "$mb_" --path 2>/dev/null)
+    else
+      mp_=$(timeout 1 "$mb_" --path 2>/dev/null)
+    fi
+    [ -n "$mp_" ] && break
+    mp_=""
+  done
+  if [ -z "$mp_" ] && [ -n "${BOOT:-}" ]; then mp_=$BOOT; fi
+  mp_=${mp_%/}
+  case "$mp_" in /*) printf '%s\n' "$mp_" ;; esac
+}
+
 gw_announce_agent() { # publishes the running agent's contract version and source
+  GW_POWERCTL_START=$(getprop sys.powerctl 2>/dev/null)
+  GW_MAGISK_PATH=$(gw_magisk_path)
+  trap gw_agent_term TERM
   setprop sys.glassworks.agent.version "$CONTRACT"
   setp sys.glassworks.agent.source "$SOURCE"
 }
@@ -993,15 +1020,254 @@ adb_sleep() { # sleep up to $1 seconds (default ${GWA_SLEEP:-5}), waking within 
   s_=${1:-${GWA_SLEEP:-5}}
   case "$s_" in
     ''|0) return 0 ;;
-    *[!0-9]*) sleep "$s_"; return 0 ;;
+    *[!0-9]*) gw_sleep "$s_"; return 0 ;;
   esac
-  if [ "$s_" -le 1 ]; then sleep "$s_"; return 0; fi
+  if [ "$s_" -le 1 ]; then gw_sleep "$s_"; return 0; fi
   req_="$APP_DATA/files/$APP_ADB_REQ"
   while [ "$s_" -gt 0 ]; do
     [ -e "$req_" ] && return 0
-    sleep 1
+    gw_sleep 1
     s_=$((s_ - 1))
   done
 }
 
 loops_stop() { tz_stop; portal_stop; adb_stop; }
+
+# Only act on full shutdown or reboot, never an ordinary restart, userspace reboot, or a
+# sys.powerctl value already latched before this agent started. Residual edge case: on
+# Android 11 init publishes sys.powerctl before validating a bootloader message, so a
+# reboot that aborts after startup leaves it set and a later SIGTERM would kill magiskd
+# (losing su until the next reboot; ordinary ctl.restart uses SIGKILL and bypasses TERM).
+gw_is_shutdown() {
+  pctl_=$(getprop sys.powerctl 2>/dev/null)
+  if [ -n "${GW_POWERCTL_START:-}" ] && [ "$pctl_" = "$GW_POWERCTL_START" ]; then return 1; fi
+  case "$pctl_" in
+    reboot,userspace|reboot,userspace,*) return 1 ;;
+    reboot|reboot,*|shutdown|shutdown,*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# init sends TERM to the service group on shutdown. gw_is_shutdown (getprop sys.powerctl)
+# and any foreground command running before TERM arrives (or zr_stop on NSPanels) precede
+# the outer timeout. Inside the timeout, the helper is bounded to 2 s total (0.5 s uptime
+# cap for magiskd exit plus one final look, 1 s per umount).
+gw_shutdown() {
+  gw_is_shutdown || return 0
+  [ -x "$OV_MAGISK_BB" ] || return 0
+  mpath_=${GW_MAGISK_PATH:-${BOOT:-}}
+  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "$mpath_" "${GW_KMSG:-/dev/kmsg}" "${ANIM_DST:-}" <<'SHUTDOWN' 2>/dev/null
+bb=$1
+module=$2
+part=$3
+entries=$4
+flat=$5
+mpath=${6%/}
+kmsg=$7
+anim=$8
+case "$mpath" in /*) ;; *) mpath="" ;; esac
+case "$anim" in /*) ;; *) anim="" ;; esac
+proc=/proc
+data_root=/data
+dst_root=""
+uptime_ms() {
+  "$bb" awk '{printf "%.0f", $1*1000}' "$proc/uptime" 2>/dev/null
+}
+t0_ms=$(uptime_ms)
+case "$t0_ms" in ''|*[!0-9]*) t0_ms=0 ;; esac
+klog() {
+  now_ms=$(uptime_ms)
+  case "$now_ms" in ''|*[!0-9]*) now_ms=$t0_ms ;; esac
+  dt_ms=$("$bb" awk -v a="$t0_ms" -v b="$now_ms" 'BEGIN{d=b-a; if(d<0)d=0; printf "%.0f", d}' 2>/dev/null)
+  case "$dt_ms" in ''|*[!0-9]*) dt_ms=0 ;; esac
+  echo "glassworks_agent: shutdown $1 elapsed_ms=$dt_ms" >> "$kmsg" 2>/dev/null || :
+}
+ns=$(readlink "$proc/self/ns/mnt") && [ -n "$ns" ] && [ "$ns" = "$(readlink "$proc/1/ns/mnt")" ] || {
+  klog "killed=0 gone=0 skipped=0 plain=0 lazy=0 reason=ns"
+  exit 0
+}
+mi=$proc/self/mountinfo
+dev=$("$bb" awk '$5=="/data" && $4=="/" {print $3}' "$mi") || dev=""
+case "$dev" in ''|*[!0-9:]*)
+  klog "killed=0 gone=0 skipped=0 plain=0 lazy=0 reason=data_dev"
+  exit 0 ;;
+esac
+data_st=$(stat -Lc '%d' "$data_root" 2>/dev/null) || data_st=""
+case "$data_st" in ''|*[!0-9]*)
+  klog "killed=0 gone=0 skipped=0 plain=0 lazy=0 reason=data_stat"
+  exit 0 ;;
+esac
+
+# A bind's root in mountinfo is relative to the filesystem, not to /data. Match only the
+# bundle bootanimation on this frame's configured destination and the frame's own overlay
+# layout (including //deleted after ov_apply swaps/removes an overlay before restart).
+# Skip stacks and anything with child mounts.
+owned() {
+  "$bb" awk -v dev="$dev" -v mod="$module" -v part="$part" -v entries="$entries" -v flat="$flat" -v anim="$anim" '
+    BEGIN { n=split(entries,e," ") }
+    { paths[$5]++ }
+    $3==dev {
+      root=$4; del=0
+      if (sub(/\/\/deleted$/, "", root)) del=1
+      if (anim != "" && root == "/glassworks/bundle/current/bootanimation.zip" && $5 == anim) { own[$5]=root; isdel[$5]=del }
+      for (i=1;i<=n;i++) {
+        split(e[i],pair,":")
+        name=pair[2]
+        if (name !~ /^[A-Za-z0-9_]+$/) continue
+        base="/" part "/" name
+        apk=base (flat==1 ? "" : "/" name) ".apk"
+        if (root=="/adb/modules/" mod apk) p=apk
+        else if (flat!=1 && root=="/adb/modules/" mod base) p=base
+        else continue
+        if ($5==p || $5==substr(p,8)) { own[$5]=root; isdel[$5]=del }
+      }
+    }
+    END {
+      for (t in own) {
+        if (paths[t]!=1) continue
+        child=0
+        for (u in paths) if (index(u,t "/")==1) child=1
+        if (child) continue
+        print split(t,a,"/"),isdel[t],own[t],t
+      }
+    }' "$mi"
+}
+
+verify_owned() {
+  owned | grep -Fxq "$1 $2 $3 $4" || return 1
+  [ ! -L "$dst_root$4" ] && [ ! -L "$data_root$3" ] || return 1
+  dst_id=$(stat -Lc '%d:%i' "$dst_root$4" 2>/dev/null) || return 1
+  [ "${dst_id%%:*}" = "$data_st" ] || return 1
+  case "$3" in
+    "/adb/modules/$module/"*) is_ov=1 ;;
+    *) is_ov=0 ;;
+  esac
+  if [ "$2" = 0 ] && [ -e "$data_root$3" ]; then
+    src_id=$(stat -Lc '%d:%i' "$data_root$3" 2>/dev/null) || return 1
+    if [ "$src_id" != "$dst_id" ]; then
+      # ov_apply can replace an overlay APK in place before a restart; allow only our
+      # configured module when both ends still resolve on /data's device.
+      [ "$is_ov" = 1 ] && [ "${src_id%%:*}" = "$data_st" ] || return 1
+    fi
+  elif [ "$is_ov" != 1 ] && [ "$2" != 1 ]; then
+    return 1
+  fi
+  return 0
+}
+
+is_magiskd() {
+  p_=$1
+  [ -n "$mpath" ] || return 1
+  case "$p_" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$p_" -gt 1 ] && [ "$p_" != "$$" ] || return 1
+  [ "$(cat "$proc/$p_/comm" 2>/dev/null)" = magiskd ] || return 1
+  "$bb" awk '
+    $1=="PPid:" && $2=="1" && NF==2 { ppid=1 }
+    $1=="Uid:" && $2=="0" && $3=="0" && $4=="0" && $5=="0" && NF==5 { uid=1 }
+    END { exit !(ppid && uid) }
+  ' "$proc/$p_/status" 2>/dev/null || return 1
+  exe_=$(readlink "$proc/$p_/exe" 2>/dev/null) || return 1
+  [ "$exe_" = "$mpath/magisk" ] || [ "$exe_" = "$mpath/magisk64" ] || [ "$exe_" = "$mpath/magisk32" ]
+}
+
+# Stop strictly confirmed magiskd with SIGKILL first: Magisk v31.1 blocks all catchable
+# signals (SigSet::all()), so SIGTERM never exits; never call magisk --stop (unmounts all
+# modules). The agent runs directly under init (not su), so stopping magiskd cannot cut off
+# our unmounts. Unconfirmed/foreign candidates are skipped; if a daemon lingers past 0.5 s,
+# log gone<killed and still proceed to unmount our own binds.
+pids=$(pidof magiskd 2>/dev/null) || pids=""
+kill_pids=""
+killed=0
+skipped=0
+for p in $pids; do
+  case " $kill_pids " in *" $p "*) continue ;; esac
+  if is_magiskd "$p"; then
+    if "$bb" kill -KILL "$p" 2>/dev/null; then
+      kill_pids="$kill_pids $p"
+      killed=$((killed + 1))
+    else
+      skipped=$((skipped + 1))
+    fi
+  else
+    skipped=$((skipped + 1))
+  fi
+done
+
+alive=0
+if [ "$killed" -gt 0 ]; then
+  t_kill=$(uptime_ms)
+  case "$t_kill" in ''|*[!0-9]*) t_kill=$t0_ms ;; esac
+  i=0
+  while [ "$i" -lt 10 ]; do
+    alive=0
+    for p in $kill_pids; do
+      is_magiskd "$p" && alive=$((alive + 1))
+    done
+    [ "$alive" -eq 0 ] && break
+    now_ms=$(uptime_ms)
+    case "$now_ms" in ''|*[!0-9]*) break ;; esac
+    "$bb" awk -v a="$t_kill" -v b="$now_ms" 'BEGIN{exit !(b - a >= 500)}' 2>/dev/null && break
+    "$bb" sleep 0.05 2>/dev/null || break
+    i=$((i + 1))
+  done
+  if [ "$alive" -ne 0 ]; then
+    alive=0
+    for p in $kill_pids; do
+      is_magiskd "$p" && alive=$((alive + 1))
+    done
+  fi
+fi
+gone=$((killed - alive))
+
+# Try plain umount first on our verified binds (deepest first); fall back to umount -l only
+# when plain umount fails (expected on an ro overlay APK still mapped by an exiting app
+# during init's SIGTERM window; init's FindPartitionsToUmount skips ro mounts, so detaching
+# lets the superblock close cleanly once those processes exit). Re-verify ownership right
+# before both plain and lazy umount so a replacement or stacked mount is never detached.
+plain=0
+lazy=0
+umount_err=0
+list=$(owned | sort -rn)
+if [ -n "$list" ]; then
+  while read -r depth del src dst; do
+    verify_owned "$depth" "$del" "$src" "$dst" || continue
+    if "$bb" timeout -s KILL 1 umount "$dst"; then
+      plain=$((plain + 1))
+    else
+      verify_owned "$depth" "$del" "$src" "$dst" || continue
+      if "$bb" timeout -s KILL 1 umount -l "$dst"; then
+        lazy=$((lazy + 1))
+      else
+        umount_err=$((umount_err + 1))
+        continue
+      fi
+    fi
+  done <<MOUNTS
+$list
+MOUNTS
+fi
+
+if [ "$umount_err" -ne 0 ]; then
+  klog "killed=$killed gone=$gone skipped=$skipped plain=$plain lazy=$lazy umount_err=$umount_err"
+else
+  klog "killed=$killed gone=$gone skipped=$skipped plain=$plain lazy=$lazy"
+fi
+SHUTDOWN
+}
+
+gw_agent_term() {
+  if ! gw_is_shutdown; then
+    trap - TERM
+    kill -TERM "$$"
+    exit 143
+  fi
+  trap '' TERM INT
+  gw_shutdown
+  exit 0
+}
+
+# Both dash and mksh defer traps during foreground commands. wait is interruptible.
+gw_sleep() {
+  sleep "$1" &
+  wait "$!" || :
+}

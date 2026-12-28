@@ -187,7 +187,7 @@ class GenericAndroid(
          * newer one is out, which and how to install it, in amber. On a frame whose bundles install from here
          * ([installs], [FrameUpdateModel.installs]) also Frame update: what Install does now or how it went, and the
          * Install button, the same install as Home Assistant's card. The panel's menu and the Manage page draw the same
-         * rows; from the Manage page Install needs the code the panel shows, as Reboot does: it restarts the panel.
+         * rows; from Manage, offline code sessions still confirm with a panel code while HA admins re-verify with HA.
          * They read the app's update check while one runs.
          */
         fun frameVersionItems(context: Context, release: FrameRelease, installs: Boolean): List<SettingsItem> {

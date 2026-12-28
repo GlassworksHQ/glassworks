@@ -24,12 +24,12 @@
     "photoAlt": "Die Platine des S1 Plus ohne Rückwand. Die markierte Wiederherstellungstaste liegt rechts neben der Aussparung im Abschirmblech, unter dem runden Sensorfenster.",
     "asks": {
       "fastboot": {
-        "title": "Ein Klick zum Fortfahren",
-        "body": "Das Panel ist mit dem temporären Installationsprogramm von Kiln neu gestartet."
+        "title": "Ein kurzer Klick zum Weitermachen",
+        "body": "Dein Panel ist bereit für den nächsten Schritt im temporären Installationsprogramm von Kiln."
       },
       "adb": {
-        "title": "Ein letzter Klick",
-        "body": "Das Panel startet die neue Software. Warte noch kurz, bevor du den Bildschirm berührst."
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
       },
       "connect": {
         "title": "Mit dem Panel verbinden",
@@ -46,13 +46,13 @@
       "**Zieh den Stecker des Panels**, damit es aus ist.",
       "**Dreh die 9 Schrauben** der Rückwand heraus.",
       "**Nimm die Rückwand ab.**",
-      "**Such die Wiederherstellungstaste** auf der Platine rechts neben der Aussparung im Abschirmblech, unter dem runden Sensorfenster. Verwechsle sie nicht mit der Reset-Taste am Gehäuse.",
+      "**Such die Wiederherstellungstaste** rechts neben der Aussparung im Abschirmblech, direkt unter dem runden Sensorfenster. Nicht die Reset-Taste am Gehäuse.",
       "**Halte die Taste gedrückt und steck das USB-C-Kabel** von diesem Computer ein.",
-      "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz. Das ist normal."
+      "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz."
     ],
     "drivers": {
-      "win": "Klicke zuerst auf „Verbinden“ und suche nach USB Device (1f3a:efe8). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise dem Gerät einmalig mit Zadig den WinUSB-Treiber zu. Zieh dann das Kabel ab und steck es wieder ein.",
-      "linux": "Klicke zuerst auf „Verbinden“ und suche nach USB Device (1f3a:efe8). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 1f3a:efe8 und 1f3a:1010 hinzu. Zieh dann das Kabel ab und steck es wieder ein."
+      "win": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und steck es wieder ein.",
+      "linux": "Wenn USB Device (1f3a:efe8) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 1f3a:efe8 / 1f3a:1010 hinzu, zieh dann dein Panel ab und steck es wieder ein."
     },
     "undo": {
       "factory": {
@@ -66,7 +66,7 @@
         "restored": "Das Panel startet mit der Originalsoftware und den Apps von Aqara neu. WLAN und Einstellungen bleiben erhalten. Später kannst du es in den erweiterten Einstellungen von Aqara auf die Werkseinstellungen zurücksetzen."
       },
       "giveBack": {
-        "lede": "Lass das Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und aktiviert die Aqara-Apps wieder, bevor es dein Backup wiederherstellt.",
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und schaltet die Aqara-Apps wieder ein, bevor dein Backup wiederhergestellt wird.",
         "giving": "Glassworks wird entfernt",
         "back": "Glassworks ist entfernt und die Aqara-Apps sind wieder aktiv",
         "stillOn": "Die Aqara-Apps sind wieder aktiv, aber Glassworks läuft noch"
@@ -79,11 +79,18 @@
       },
       "missing": {
         "word": "Jedes Mal tippen",
-        "line": "Jedes Update fragt nach einem Tippen auf dem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+        "line": "Jedes Update fragt nach einem Tippen auf deinem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
       },
       "unknown": {
         "word": "Nicht bestätigt",
-        "line": "Kiln konnte das nicht zurücklesen. Den Status findest du auf dem Panel unter Einstellungen → Gerät."
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
+      }
+    },
+    "recoveryNote": {
+      "title": "Kiln funktioniert möglicherweise nicht mit Charge 2023-W16",
+      "body": "Zwei chinesische S1-Plus-Panels (JYMKP01LM) mit der Markierung 1623 auf der Platine wurden über USB nicht erkannt. Alle anderen bisher getesteten Chargen haben funktioniert.",
+      "link": {
+        "text": "Issue #971 verfolgen"
       }
     }
   },
@@ -92,6 +99,6 @@
       "Ein USB-C-Datenkabel direkt an diesem Computer",
       "Ein kleiner Schraubendreher für die Rückwand"
     ],
-    "wayBack": "Kiln sichert das Panel vor dem ersten Schreibvorgang. Mit „Rückgängig“ stellst du die Originalsoftware wieder her."
+    "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird, und mit „Rückgängig“ stellst du die Originalsoftware wieder her."
   }
 }

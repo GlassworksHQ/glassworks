@@ -28,12 +28,12 @@
     "asks": {
       "fastboot": {
         "title": "Pick the Mirror's USB device",
-        "body": "First pick USB download gadget (Fastboot) to load Kiln's RAM-only helper, then pick Mirror v1.1 (ADB) once it finishes booting (~50 seconds).",
+        "body": "First pick USB download gadget to start Kiln's temporary helper in memory, then pick Mirror v1.1 once it finishes starting (~50 seconds).",
         "pick": "USB download gadget / Mirror v1.1"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The mirror is starting Glassworks on its patched boot image. Wait until the Glassworks boot animation finishes, then click to connect.",
+        "title": "One last click and we're in",
+        "body": "Your mirror is starting its new software. Wait until the Glassworks startup screen finishes, then click to connect.",
         "pick": "Mirror v1.1"
       },
       "connect": {
@@ -47,7 +47,7 @@
       "why": "Includes UART U-Boot catch, RAM helper boot (~50 s), double-read 64 MiB boot_a backup, Magisk patch, boot_b + 4 KiB U-Boot env write, and provisioning."
     },
     "recoveryNote": {
-      "title": "1.8 V UART ONLY — never use 3.3 V or 5 V",
+      "title": "Use 1.8 V UART only — never 3.3 V or 5 V",
       "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer."
     },
     "recoverySteps": [
@@ -58,8 +58,8 @@
     ],
     "felPick": "1.8 V USB-TTL Serial Port (A53_UART)",
     "drivers": {
-      "win": "On Windows, bind WinUSB once with Zadig to the 'USB download gadget' interface when Fastboot connects. ADB uses the standard Android WinUSB driver.",
-      "linux": "On Linux, ensure your user is in the dialout/plugdev groups and add udev rules for NXP Fastboot and Mirror ADB."
+      "win": "If USB download gadget doesn't show up or won't open when Fastboot connects, use Zadig to give it the WinUSB driver once. ADB uses the standard Android WinUSB driver.",
+      "linux": "If your mirror doesn't show up or won't open, make sure your user is in the dialout and plugdev groups and add udev rules for NXP Fastboot and Mirror ADB."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror-1.1/README.md",
@@ -71,16 +71,16 @@
     "undo": {
       "factory": {
         "title": "Restore original Mirror boot",
-        "detail": "Restores your backed-up boot_b and clears the 4 KiB U-Boot environment at 0x400000 so stock U-Boot boots untouched boot_a again. (To restore pre-install factory userdata, restore your full eMMC backup via ums 0 mmc 2.)",
-        "restored": "Your mirror is restarting into stock Mirror OS via untouched boot_a."
+        "detail": "Puts the start-up software from your backup back so the Mirror starts its own system again. Your app data stays unless you restore a full eMMC backup by hand.",
+        "restored": "Your mirror is restarting into its own system."
       },
       "keep": {
         "title": "Re-enable Mirror apps and restore boot",
-        "detail": "Re-enables all 8 stock Mirror apps, removes Glassworks, restores boot_b, and clears the 4 KiB U-Boot environment at 0x400000.",
-        "restored": "Your mirror is restarting into stock Mirror OS with its original apps enabled."
+        "detail": "Turns the Mirror's own apps back on, removes Glassworks, and puts the start-up software from your backup back.",
+        "restored": "Your mirror is restarting into its own system with its apps enabled."
       },
       "giveBack": {
-        "lede": "Leave the mirror powered on and plugged in over USB. Kiln re-enables Mirror's apps and removes Glassworks before restoring boot_b and clearing the U-Boot environment.",
+        "lede": "Keep your mirror powered on and plugged in over USB. Kiln removes Glassworks and turns the Mirror's own apps back on before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Mirror's apps are enabled again",
         "stillOn": "Mirror's apps are enabled again, but Glassworks is still active"
@@ -95,12 +95,12 @@
       "missing": {
         "word": "Manual",
         "tone": "n",
-        "line": "The root update service wasn't detected. Run Kiln again anytime to enable automatic updates."
+        "line": "Automatic updates aren't set up yet. Run Kiln again anytime to turn them on."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the mirror to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your mirror."
       }
     }
   },
@@ -109,7 +109,7 @@
       "A 1.8 V USB-TTL serial adapter on A53_UART (rear cover opened) plus a USB data cable",
       "Stock boot0, boot_a, vbmeta_a, and super stay untouched; userdata is formatted once for software Keymaster"
     ],
-    "wayBack": "Kiln backs up boot_a, boot_b, dtbo_a, vbmeta_a, misc, and the 4 KiB U-Boot env before writing anything, and Undo clears the U-Boot env to return to stock boot_a.",
+    "wayBack": "Kiln saves a backup of your mirror's startup software before writing anything, and Undo puts it back so the mirror starts its original system again.",
     "why": "Honest hard-install disclosure matching frames/lululemon-mirror-1.1/research/hardware.md."
   }
 }

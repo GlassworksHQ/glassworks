@@ -72,23 +72,25 @@ describe('wizard state', () => {
     expect(milestones(s, 'S1 Plus')).toEqual([{ text: 'Found your S1 Plus', done: false }]);
     s = reduce(s, progress(0.3, 'backup'));
     expect(milestones(s, 'S1 Plus').map((m) => `${m.done ? '✓' : '→'} ${m.text}`)).toEqual([
-      '✓ Found your S1 Plus', '✓ Started the installer in memory', '→ Backed up and verified the copy',
+      '✓ Found your S1 Plus', '✓ Started the temporary installer in memory', '→ Saving and checking your backup',
     ]);
+    const saved = reduce(s, { type: 'backup', backup: { id: 'b-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1, sha256: 'a' }] } });
+    expect(milestones(saved, 'S1 Plus').at(-1)).toEqual({ text: 'Saved and checked your backup', done: true });
     s = reduce(s, progress(0.7, 'flash'));
-    expect(milestones(s, 'S1 Plus').at(-1)).toEqual({ text: 'Writing and verifying the new software', done: false });
+    expect(milestones(s, 'S1 Plus').at(-1)).toEqual({ text: 'Writing and checking the new software', done: false });
     s = reduce(s, progress(0.98, 'verify'));
-    expect(milestones(s, 'S1 Plus').slice(-2)).toEqual([{ text: 'Writing and verifying the new software', done: true }, { text: 'Restarting the panel', done: false }]);
+    expect(milestones(s, 'S1 Plus').slice(-2)).toEqual([{ text: 'Writing and checking the new software', done: true }, { text: 'Restarting your panel', done: false }]);
   });
 
   it('the install screen lists every step from the start, the ones still to come too, in present-tense words', () => {
     let s = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.3, 'backup'));
     const marks = () => firingSteps(s, 'S1 Plus').map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`);
     expect(marks()).toEqual([
-      '✓ Find your S1 Plus', '✓ Start the installer in its memory', '● Back up your original software and check the copy',
-      '· Prepare the new software', '· Write the new software and check every write', '· Restart the panel',
+      '✓ Find your S1 Plus', '✓ Start the temporary installer in memory', '● Save a backup of your original software and check it',
+      '· Get the new software ready', '· Install the new software and read back every part', '· Restart your panel',
     ]);
     s = reduce(s, progress(0.98, 'verify'));
-    expect(marks().slice(-2)).toEqual(['✓ Write the new software and check every write', '● Restart the panel']);
+    expect(marks().slice(-2)).toEqual(['✓ Install the new software and read back every part', '● Restart your panel']);
   });
 
   it('keeps a writing loader connect step (overall <= 0.05, phase flash) on the loader row without bouncing', () => {
@@ -97,15 +99,15 @@ describe('wizard state', () => {
     expect(firingSteps(undo, 'Wall Display XL').map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
       '✓ Find your Wall Display XL',
       '● Start the temporary installer',
-      '· Restore and verify your original software',
-      '· Restart the panel',
+      '· Restore your original software and check every part',
+      '· Restart your panel',
     ]);
     const install = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.03, 'flash'));
     expect(install.touched).toBe(true);
     expect(firingSteps(install, 'Wall Display XL').slice(0, 3).map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
       '✓ Find your Wall Display XL',
-      '● Start the installer in its memory',
-      '· Back up your original software and check the copy',
+      '● Start the temporary installer in memory',
+      '· Save a backup of your original software and check it',
     ]);
   });
 

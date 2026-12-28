@@ -106,7 +106,7 @@ internal object VacuumCleanAreas {
         val ctx = host.ctx
         // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
         val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
-        val view = VacuumCleanAreasView(ctx, entityId, configure) { host.closeChild() }
+        val view = VacuumCleanAreasView(ctx, entityId, !host.bottomSheet, configure) { host.closeChild() }
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas"),
             content = view,
@@ -121,6 +121,7 @@ internal object VacuumCleanAreas {
 internal class VacuumCleanAreasView(
     private val ctx: VitroCardContext,
     private val entityId: String,
+    wide: Boolean,
     private val configure: () -> Unit,
     private val started: () -> Unit,
 ) : LinearLayout(ctx.context) {
@@ -144,7 +145,7 @@ internal class VacuumCleanAreasView(
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), ctx.px(17f), ctx.px(16f), ctx.px(16f))
         background = android.graphics.drawable.LayerDrawable(arrayOf(
-            GradientDrawable().apply { setColor(dialogSurface(theme)) },
+            GradientDrawable().apply { setColor(dialogSurface(theme, wide)) },
             GradientDrawable().apply { setColor(theme.dividerColor) },
         )).apply { setLayerHeight(1, ctx.px(1f)); setLayerGravity(1, Gravity.TOP) }
         visibility = GONE

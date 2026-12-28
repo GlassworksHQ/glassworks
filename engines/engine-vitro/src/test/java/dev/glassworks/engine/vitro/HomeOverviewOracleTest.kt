@@ -74,7 +74,7 @@ class HomeOverviewOracleTest {
     }
 
     @Test fun homeAreasMatchThePinnedStrategyAndBothParityThemes() {
-        checkSubview("area", minimum = 10) { source, fx ->
+        checkSubview("area", minimum = 12) { source, fx ->
             val area = source.registries.areas.getValue(fx.getString("area"))
             val attrs = list(fx.getJSONArray("states")).associate { it.getString("entity_id") to it.getJSONObject("attributes") }
             HomeAreaStrategy(source, attrs::get).generate(area)

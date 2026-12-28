@@ -1,6 +1,6 @@
 # HaDashboardClient: its public and internal members (HaDashboardClientApiTest). A test run writes the list as it is now
 # to engines/engine-vitro/build/api/HaDashboardClient.api; copy it here only for a deliberate change to the facade.
-constructor HaDashboardClient(java.lang.String, kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super kotlin.jvm.functions.Function1<? super dev.glassworks.engine.vitro.data.HaToken, kotlin.Unit>, kotlin.Unit>, dev.glassworks.engine.vitro.data.EntityStore, kotlin.jvm.functions.Function1<? super java.lang.String, ? extends dev.glassworks.auth.HaSocket>, dev.glassworks.engine.vitro.data.HaDashboardClient$Listener, long, long, long, long, long[], kotlin.jvm.functions.Function1<? super java.lang.String, dev.glassworks.engine.vitro.data.BubbleModules$FileProbe>, kotlin.jvm.functions.Function2<? super java.lang.Long, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.Boolean>)
+constructor HaDashboardClient(java.lang.String, kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super kotlin.jvm.functions.Function1<? super dev.glassworks.engine.vitro.data.HaToken, kotlin.Unit>, kotlin.Unit>, dev.glassworks.engine.vitro.data.EntityStore, kotlin.jvm.functions.Function1<? super java.lang.String, ? extends dev.glassworks.auth.HaSocket>, dev.glassworks.engine.vitro.data.HaDashboardClient$Listener, long, long, long, long, long[], kotlin.jvm.functions.Function1<? super java.lang.String, dev.glassworks.engine.vitro.data.BubbleModules$FileProbe>, kotlin.jvm.functions.Function2<? super java.lang.Long, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.Boolean>, java.lang.Long)
 field HaDashboardClient.AUTH_TIMEOUT_MS: long
 field HaDashboardClient.CONFIG_NOT_FOUND: java.lang.String
 field HaDashboardClient.Companion: dev.glassworks.engine.vitro.data.HaDashboardClient$Companion
@@ -58,6 +58,7 @@ method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
 method HaDashboardClient.getKnownUserId(): java.lang.String
+method HaDashboardClient.getSignIn(): java.lang.Long
 method HaDashboardClient.heldCount(): int
 method HaDashboardClient.isPanel(java.lang.String): boolean
 method HaDashboardClient.loadDisplayFor(java.util.Collection<java.lang.String>): boolean
@@ -70,6 +71,7 @@ method HaDashboardClient.releaseDashboard(): void
 method HaDashboardClient.start(java.lang.String): void
 method HaDashboardClient.subscribeForecast(java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super java.util.List<dev.glassworks.engine.vitro.data.ForecastDay>, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.subscribeTemplate(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
+method HaDashboardClient.subscribeTemplate(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, kotlin.jvm.functions.Function1<? super org.json.JSONObject, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.subscribeViewEntities(java.util.Set<java.lang.String>): void
 method HaDashboardClient.subscribeWs(org.json.JSONObject, kotlin.jvm.functions.Function1<? super org.json.JSONObject, kotlin.Unit>, kotlin.jvm.functions.Function1<? super org.json.JSONObject, kotlin.Unit>, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.subscribeWsFresh(kotlin.jvm.functions.Function0<? extends org.json.JSONObject>, kotlin.jvm.functions.Function2<? super org.json.JSONObject, ? super java.lang.Boolean, kotlin.Unit>, kotlin.jvm.functions.Function1<? super org.json.JSONObject, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>

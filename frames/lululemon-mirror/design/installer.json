@@ -45,8 +45,8 @@
       "why": "The name Chrome's USB list shows the Mirror by, over adb and in fastboot alike: nobody finds \"the Mirror\" there (maintainer, 2026-11-21). Kiln's screens say it wherever they ask for a pick, and set-up's sheet names it"
     },
     "drivers": {
-      "win": "Try finding the Mirror first: click Connect and look for Android. If it doesn’t appear (or won’t open), use Zadig to give USB ID 18d1:d00d the WinUSB driver once, then unplug and reconnect it.",
-      "linux": "Try finding the Mirror first: click Connect and look for Android. If it doesn’t appear (or won’t open), add a udev rule once for USB ID 18d1:d00d, then unplug and reconnect it.",
+      "win": "If Android doesn’t appear or won’t open, use Zadig to give USB ID 18d1:d00d the WinUSB driver once, then unplug the Mirror and plug it back in.",
+      "linux": "If Android doesn’t appear or won’t open, add a one-time udev rule for USB ID 18d1:d00d, then unplug the Mirror and plug it back in.",
       "guide": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/lululemon-mirror/README.md#one-time-setup-for-your-computer",
       "why": "Chrome on Windows opens a USB device only through WinUSB, and the Mirror's LK in fastboot (18d1:d00d, flash.ts MIRROR_FASTBOOT) gets no driver by itself; Google's USB Driver (android_winusb.inf) does not list PID d00d (confirmed on Windows, 2026-11-27), so Zadig -> WinUSB is required. On Linux a device needs a udev rule before the browser may open it (SecurityError, Access denied)."
     },
@@ -96,16 +96,16 @@
       "adb.firstStart": "Its first start takes a few minutes, and the screen stays dark until it’s ready. Click Connect now: Kiln waits for it and goes on by itself.",
       "done.noTouch": "Because the Mirror has no touchscreen, hide the other launcher again or plug in a USB mouse to choose Glassworks, then Always.",
       "done.noHomeFix": "Install a build of Glassworks made for Android 6 over USB.",
-      "error.noFill": "If the write failed on a sparse chunk, try compatibility write mode below — it transfers about 200 MB more, which works around older bootloaders.",
+      "error.noFill": "If writing stopped partway through, try compatibility mode below — it transfers about 200 MB more to work around older bootloaders.",
       "keep.steps": "Plug the Mirror's micro-USB cable into this computer with Glassworks running.",
       "community.ifVendor": "If the Mirror still runs lululemon's software, that original software can't be restored afterward.",
       "app.pick.release": "Kiln installs the latest Glassworks release over USB and sets it as the Mirror's only home screen.",
       "app.pick.local": "Choose the legacy build of Glassworks for Android. Kiln will set it as the Mirror's only home screen.",
-      "app.connectHelp": "Plug the Mirror into this computer, click Connect, and select it in the list. Then choose **Allow** on the Mirror using a USB mouse.",
+      "app.connectHelp": "Plug the Mirror into this computer, click Connect, and pick it in the list. Then choose **Allow** on the Mirror using a USB mouse.",
       "app.toImage": "Mirror still running lululemon's software?",
       "fastboot.notLetIn": "The Mirror didn't allow this browser to connect — it may still run lululemon's software, or Glassworks installed from another browser. Put it into fastboot mode using the steps above.",
       "inPlace.stage.lede": "Kiln keeps lululemon’s system and changes only the parts Glassworks needs. Before anything in it changes, you save a restore point to go back to.",
-      "inPlace.receive.lede": "The Mirror is restarting into a small setup helper. Android optimizes its apps on this start, so its Wi-Fi takes 5–7 minutes to appear and the screen may stay dark. Leave it plugged in with the back cover still off.",
+      "inPlace.receive.lede": "The Mirror is restarting into a small setup helper. Android sets up its apps on this first start, so its Wi-Fi takes 5–7 minutes to appear and the screen may stay dark. Leave it plugged in with the back cover still off.",
       "inPlace.receive.waiting": "Waiting for the Mirror to start its setup helper",
       "inPlace.receive.lan": "Copying over your local network",
       "inPlace.receive.ble": "Copying over Bluetooth. This takes about five minutes, so keep this computer near the Mirror.",
@@ -138,7 +138,7 @@
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back — check Settings → Device on the Mirror to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on the Mirror."
       }
     },
     "appRows": {
@@ -193,7 +193,7 @@
       "A micro-USB data cable",
       "On a first install from lululemon's software, a screwdriver for the back cover"
     ],
-    "wayBack": "The Mirror's bootloader can't read its software back, so the Glassworks image has no backup, and Kiln can always install the plain Lemon Glass Panes image instead. The install on the stock software keeps lululemon's system and saves a restore point first.",
+    "wayBack": "Two ways to install. One keeps lululemon's system and saves a restore point first. The other replaces it for good.",
     "why": "The picker's What you'll need bar (#672), as the frame's README and its fastboot steps say it"
   }
 }

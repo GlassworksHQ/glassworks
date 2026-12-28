@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,12 +21,16 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.onKeyboardCovers
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
+import dev.glassworks.engine.vitro.ui.BackdropFilter
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.span
@@ -120,37 +125,43 @@ internal class StateCardRow(context: Context, private val badge: View, private v
 }
 
 /**
- * What every dialog's window needs: the panel's immersive mode, and its input counted as the page's
- * ([asksForInput]), so the screen stays on while somebody uses it. True when the dialog must account for the keyboard itself.
+ * What every Vitro dialog needs: its input counted as the page's ([asksForInput]), tracked in [OpenDialogs],
+ * and shown through [Dialog.showForPanel] so Android's bars follow the owning activity's policy without flashing
+ * (#4800) and the window root is guarded against Android 11's missing-autofill crash (#4660).
+ * True when the dialog draws behind the soft keyboard and must pad its content itself ([avoidKeyboard]).
  */
-@Suppress("DEPRECATION")
-internal fun Window.keepPanelFullscreen(context: Context): Boolean {
-    var host = context
-    while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-    asksForInput(context)
-    dev.glassworks.engine.vitro.ui.OpenDialogs.add(this)
-    val owner = (host as? android.app.Activity)?.window ?: return false
-    if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
-        return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)
+internal fun Dialog.showPanelDialog(context: Context): Boolean {
+    window?.let { w ->
+        w.asksForInput(context)
+        dev.glassworks.engine.vitro.ui.OpenDialogs.add(w)
     }
-    setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-    decorView.systemUiVisibility = owner.decorView.systemUiVisibility
-    return attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
+    return showForPanel(context)
 }
 
 /**
- * Keeps a fullscreen dialog's content above the soft keyboard when [Window.keepPanelFullscreen] returned true
- * (fullscreen windows ignore `adjustResize` and may pan the focused field while leaving actions behind the keyboard).
+ * Keeps a fullscreen dialog's content above the soft keyboard when [Dialog.showPanelDialog] or
+ * [dev.glassworks.engine.drawsBehindKeyboard] is true (fullscreen windows ignore `adjustResize` and may pan the
+ * focused field while leaving actions behind the keyboard).
  */
 internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 
-/**
- * HA's dialog surface: `--ha-dialog-surface-background`, else `--card-background-color` (never `--ha-card-background`).
- */
-internal fun dialogSurface(theme: ResolvedTheme): Int =
-    ThemeResolver.parseColor(theme.vars["ha-dialog-surface-background"])
-        ?: ThemeResolver.parseColor(theme.vars["card-background-color"])
+/** Keep dashboard text from showing through a surface that HA would blur (#4648). */
+internal fun dialogSurface(theme: ResolvedTheme, wide: Boolean, unfiltered: Int? = null): Int {
+    val vars = theme.vars
+    val dialog = ThemeResolver.parseColor(vars["ha-dialog-surface-background"])
+        ?: ThemeResolver.parseColor(vars["card-background-color"])
         ?: theme.plainCardColor
+    val sheetBlur = if (wide) null else BackdropFilter.hasBlur(vars["ha-bottom-sheet-surface-backdrop-filter"])
+    if ((sheetBlur ?: BackdropFilter.hasBlur(vars["ha-dialog-surface-backdrop-filter"])) != true) return unfiltered ?: dialog
+    val surface = if (wide) dialog else ThemeResolver.parseColor(vars["ha-bottom-sheet-surface-background"]) ?: dialog
+    if (Color.alpha(surface) == 255) return surface
+
+    // A picture or gradient has the theme's page color underneath. Even that color can be transparent.
+    val base = ThemeDefaults.color("primary-background-color", theme.dark)!!
+    val primary = ThemeResolver.over(theme.color("primary-background-color"), base)
+    val page = (theme.background as? ThemeBackground.Solid)?.takeIf { theme.backgroundCss != null }
+    return ThemeResolver.over(surface, if (page == null) primary else ThemeResolver.over(page.color, primary))!!
+}
 
 /**
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px
@@ -172,7 +183,7 @@ internal class DialogSurface(
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
         background = GradientDrawable().apply {
-            setColor(dialogSurface(theme))
+            setColor(dialogSurface(theme, wide))
             // A single radius gives a round-rect outline that clips sticky footers even before Android 13.
             if (wide) cornerRadius = radius
             else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)

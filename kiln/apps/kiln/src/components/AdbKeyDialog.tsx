@@ -7,6 +7,7 @@ import { exportAdbKey, loadOrCreateAdbKey, type ExportedAdbKey, type KeyStorage 
 import { copy } from './copy';
 import { useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
+import d from './DialogSheet.module.css';
 import s from './AdbKeyDialog.module.css';
 
 function saveBlob(name: string, blob: Blob) {
@@ -152,7 +153,7 @@ export function AdbKeyControl(props: AdbKeyControlProps) {
       <Dialog.Trigger className={`link ${s.trigger}`}><KeyGlyph />{t('adbKey.link')}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet report">
+        <Dialog.Content className={`sheet report ${d.sheet}`}>
           {open && <AdbKeySheet {...props} />}
         </Dialog.Content>
       </Dialog.Portal>

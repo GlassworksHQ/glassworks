@@ -29,12 +29,12 @@
     "photoAlt": "Zbliżenie na przycisk kołyskowy w prawym górnym rogu ramki Shelly Wall Display XL. Biała dioda LED świeci przy górnym punkcie nacisku (przycisk 1).",
     "asks": {
       "fastboot": {
-        "title": "Jedno kliknięcie, aby kontynuować",
-        "body": "Panel uruchomił się ponownie w tymczasowym instalatorze Kiln."
+        "title": "Jeszcze jedno kliknięcie",
+        "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie",
-        "body": "Panel uruchamia nowe oprogramowanie. Nie dotykaj ekranu, dopóki nie skończy się uruchamiać."
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
       },
       "connect": {
         "title": "Połącz z panelem",
@@ -59,9 +59,9 @@
       "**Puść po około 2 sekundach.** Ekran pozostanie czarny, co jest normalne."
     ],
     "drivers": {
-      "win": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj Rockchip Loader (2207:350a). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo przypisz mu sterownik WinUSB za pomocą Zadig, a potem odłącz i podłącz kabel ponownie.",
+      "win": "Jeśli Rockchip Loader (2207:350a) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i podłącz go z powrotem.",
       "winHelp": "Gdy ekran pozostaje czarny w trybie odzyskiwania, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 350A, wybierz WinUSB i kliknij Install Driver (lub Replace Driver), a potem odłącz i podłącz kabel ponownie.",
-      "linux": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj Rockchip Loader (2207:350a). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo dodaj regułę udev dla 2207:350a, a potem odłącz i podłącz kabel ponownie."
+      "linux": "Jeśli Rockchip Loader (2207:350a) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 2207:350a, a potem odłącz panel i podłącz go z powrotem."
     },
     "undo": {
       "factory": {
@@ -75,7 +75,7 @@
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i launcherem Shelly. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach Shelly."
       },
       "giveBack": {
-        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i włączy z powrotem launcher Shelly, zanim przywróci twoją kopię zapasową.",
+        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy ekran główny Shelly przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
         "stillOn": "Launcher Shelly znów jest włączony, ale Glassworks nadal działa"
@@ -88,19 +88,19 @@
       },
       "missing": {
         "word": "Za każdym razem",
-        "line": "Każda aktualizacja wymaga dotknięcia panelu. Uruchom Kiln ponownie w dowolnym momencie, aby włączyć automatyczne aktualizacje."
+        "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {
         "word": "Niepotwierdzone",
-        "line": "Kiln nie mógł tego odczytać. Stan sprawdzisz na panelu w Ustawieniach → Urządzenie."
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
       }
     }
   },
   "picker": {
     "needs": [
-      "Kabel USB-C do USB-A do przesyłania danych (kable USB-C do USB-C mogą powodować spadki napięcia w panelu), najlepiej przez hub USB z własnym zasilaniem 5 V / 3 A",
+      "Kabel danych USB-C na USB-A (kable USB-C na USB-C mogą odcinać zasilanie panelu), najlepiej przez aktywny hub USB 5 V / 3 A",
       "Nic do otwierania: instalator uruchamia się górnym przyciskiem na ramce"
     ],
-    "wayBack": "Kiln wykonuje kopię zapasową panelu, zanim cokolwiek zapisze, a Cofnij przywraca jego oryginalne oprogramowanie."
+    "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
   }
 }

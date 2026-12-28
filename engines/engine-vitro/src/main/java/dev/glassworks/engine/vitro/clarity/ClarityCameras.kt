@@ -5,10 +5,14 @@
 package dev.glassworks.engine.vitro.clarity
 
 import android.view.View
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
+import dev.glassworks.engine.vitro.model.CardConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.IdentityHashMap
@@ -150,6 +154,18 @@ internal class ClarityCameras(private val now: () -> Double) {
     }
 
     /**
+     * Every camera in [cameras] currently has an open stream on [path] that has drawn a picture at or after [since].
+     * Used after scrolling rested cameras back into view so the playback window starts once they are live again.
+     */
+    fun allActiveSince(viewIndex: Int, cameras: List<String>, path: CameraStreamKind, nav: Double, since: Double): Boolean {
+        val end = now()
+        val open = ofView(viewIndex, nav, end).filter { it.kind == path && it.closedAt == null }
+        return cameras.isNotEmpty() && cameras.all { e ->
+            open.any { r -> r.entityId == e && r.frames.lastOrNull()?.let { it >= since } == true }
+        }
+    }
+
+    /**
      * harness.js camerasEnd: the `camera` line's `found` and `streams` over the window [t0, t1], for view [viewIndex]'s
      * [cameras] (its camera entities, in card order) of which [expected] were asked for. Only what happened by [t1]
      * counts (a stream opened, a picture, an error), so reading it later changes nothing. Each camera is graded on
@@ -282,6 +298,48 @@ internal class ClarityCameras(private val now: () -> Double) {
 
         /** The page line's path name back to its kind (`web_rtc`, `hls`), or null. */
         fun kindOf(path: String): CameraStreamKind? = CameraStreamKind.entries.firstOrNull { name(it) == path }
+
+        /** The live cameras of a view's cards, in card order (a grid's in its order): `camera_view: live` pictures. */
+        fun entitiesOf(cards: Collection<Pair<CardConfig, View>>): List<String> {
+            val out = ArrayList<String>()
+            fun walk(o: JSONObject) {
+                if (o.optString("camera_view") == "live") {
+                    (o.optString("camera_image").ifEmpty { null } ?: o.optString("entity").ifEmpty { null })
+                        ?.takeIf { it.startsWith("camera.") && it !in out }?.let { out += it }
+                }
+                o.optJSONArray("cards")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(::walk) }
+            }
+            for ((cfg, _) in cards) walk(cfg.raw)
+            return out
+        }
+
+        /** The built card/element view for each live camera in [entities], including cameras nested inside a grid card. */
+        fun cardsOf(cards: Collection<Pair<CardConfig, View>>, entities: List<String>): Map<String, View> {
+            val want = entities.toSet()
+            val out = LinkedHashMap<String, View>()
+            fun walk(v: View) {
+                when {
+                    v is PictureCardView && v.hasLiveCamera ->
+                        v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
+                    v is PictureImageElement && v.hasLiveCamera ->
+                        v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
+                }
+                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            for ((_, card) in cards) walk(card)
+            return out
+        }
+
+        /** harness.js camCount: the cameras tiers.json gives the view (a list in it is a grid of them). */
+        fun expectedCount(c: JSONObject, tier: String): Int {
+            val fallback = c.optJSONObject("FALLBACK")
+            val list = c.optJSONObject("CAMERAS")?.optJSONArray(fallback?.optString(tier)?.ifEmpty { null } ?: tier) ?: return 0
+            return (0 until list.length()).sumOf { (list.opt(it) as? JSONArray)?.length() ?: 1 }
+        }
+
+        /** harness.js pathOf: the path cameras are graded on (`CAMERA.path`, WebRTC; HLS on a fallback copy). */
+        fun cameraPath(c: JSONObject, tier: String): String =
+            if (c.optJSONObject("FALLBACK")?.has(tier) == true) "hls" else c.getJSONObject("CAMERA").getString("path")
 
         /** Where a Vitro stream's frames shown come from: the pictures its player drew, one call each. */
         const val SOURCE = "vitro-frames"

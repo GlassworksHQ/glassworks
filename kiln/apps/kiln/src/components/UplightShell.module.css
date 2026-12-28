@@ -1,0 +1,1246 @@
+/* Kiln Uplight wizard shell: centered step rail in header, two-column desktop (words on ground, stage in light),
+   naturally-scrolling phone layout with stage at top. Scoped to .page so LAN setup and PR 2 pages stay untouched. */
+.page {
+  width: min(100%, 1280px);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 3.2vw, 36px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Top header + horizontal step rail (centered on the page via 3-column grid) ----
+   Scoped under .page .top so specificity cleanly beats global .rail / .steps / .sub rules in globals.css. */
+.page .top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 0;
+}
+
+.page .top .topBrand {
+  justify-self: start;
+  min-width: 0;
+}
+
+.page .top .topRailNav {
+  justify-self: center;
+  position: static;
+  top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+.page .top .topRail {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Sub-steps hang beneath the main rail without shifting the main rail vertically */
+.page .top .topRail.hasSub {
+  padding-bottom: 0;
+}
+
+.page .top .topRail > li {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.page .top .topRail > li:global(.done) {
+  color: var(--muted);
+}
+
+.page .top .topRail > li:global(.now),
+.page .top .topRail > li:global(.turn) {
+  color: var(--fg);
+  background: none;
+  border-color: transparent;
+  font-weight: 500;
+}
+
+.page .top .topRail > li + li::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: var(--track);
+}
+
+.page .top .topRail > li:global(.done) + li::before {
+  background: var(--muted);
+}
+
+.page .top .topRail [aria-current="step"] {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.page .top .topRail > li:global(.can-go):hover,
+.page .top .topRail > li:global(.can-go):focus-within {
+  background: none;
+  border-color: transparent;
+}
+
+.page .top .topRail > li:global(.can-go) :global(.step-go),
+.page .top .topRail > li:global(.can-go) .railLink,
+.page .top .railLink {
+  flex: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page .top .topRail > li:global(.can-go) .railLink::after,
+.page .top .railLink::after {
+  display: none;
+}
+
+.page .top .topRail > li:global(.can-go) :global(.step-go:hover),
+.page .top .topRail > li:global(.can-go) .railLink:hover,
+.page .top .railLink:hover {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+/* Sub-steps breadcrumb hanging cleanly beneath Set up (App · Wi-Fi · Home Assistant · Shards · Panes · Radio) */
+.page .top .topRail .subTrail {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.page .top .topRail .subTrail > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.page .top .topRail .subTrail > li::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--track);
+}
+
+.page .top .topRail .subTrail > li.done {
+  color: var(--muted);
+}
+
+.page .top .topRail .subTrail > li.done::before {
+  background: var(--green);
+}
+
+.page .top .topRail .subTrail > li.now {
+  color: var(--fg);
+  background: none;
+  border: 0;
+  font-weight: 500;
+}
+
+.page .top .topRail .subTrail > li.now::before {
+  background: var(--fg);
+}
+
+.page .top .topRail .subTrail a,
+.page .top .topRail .subTrail button {
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.page .top .topRail .subTrail a:hover,
+.page .top .topRail .subTrail button:hover {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.page .top .topEnd {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.phoneStepBtn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.phoneStepBtn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 26%, transparent);
+}
+
+@media (max-width: 1180px) {
+  .page .top {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .page .top .topRailNav {
+    display: none;
+  }
+
+  .page .top .phoneStepBtn {
+    display: inline-flex;
+  }
+}
+
+/* ---- Two-column desktop layout: steady text measure on the left, generous stage in the light on the right ---- */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+  column-gap: clamp(32px, 5vw, 72px);
+  align-items: start;
+  padding-top: 0;
+  padding-bottom: 24px;
+}
+
+/* When .layout also carries .howto (for Connect tests), keep the two-column Uplight proportions */
+.layout:global(.howto) {
+  grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+  column-gap: clamp(32px, 5vw, 72px);
+}
+
+.col {
+  grid-column: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 28px;
+  min-height: calc(100dvh - 96px);
+}
+
+.stageCol {
+  grid-column: 2;
+  min-width: 0;
+  position: sticky;
+  top: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+@media (max-width: 1120px) and (min-width: 861px) {
+  .layout,
+  .layout:global(.howto) {
+    grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+    column-gap: 32px;
+  }
+}
+
+/* ---- Uplight ground styling for screens mounted inside the Uplight shell ----
+   Outer section.card dissolves onto the ground (no box wrapping the whole screen);
+   inner interactive boxes (forms, status wells, backups, radio lists) wear the 1px glass edge. */
+.page .col > :global(.card) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  gap: 18px;
+  flex: 1;
+  --line: color-mix(in srgb, var(--fg) 56%, transparent);
+}
+
+/* One neutral selected language across wizard screens (picker, radio, dashboard cards, pane switches).
+   Blue stays reserved for Glassworks' own screen and Done light; LAN setup page is outside .page so untouched. */
+.page .col > :global(.card) button[role="radio"]:not(:global(.opt))[aria-checked="true"] {
+  background: color-mix(in srgb, var(--fg) 6%, var(--glass));
+  border-color: color-mix(in srgb, var(--fg) 52%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 32%, transparent);
+}
+
+.page .col > :global(.card) button[role="radio"]:not(:global(.opt))[aria-checked="true"] > span[aria-hidden="true"] {
+  background: var(--fg);
+  border-color: transparent;
+  color: var(--bg);
+}
+
+.page .col > :global(.card) em {
+  color: var(--muted);
+  background: var(--well);
+  border: 1px solid var(--edge);
+}
+
+.page .col :global(.sw:checked) {
+  background: var(--fg);
+}
+
+.page .col :global(.sw:checked::after) {
+  background: var(--bg);
+}
+
+.page .col :global(.pn.on) {
+  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  background: color-mix(in srgb, var(--fg) 4%, var(--glass));
+}
+
+.page .col :global(.wait:not(.bar)),
+.page .col :global(.hands) {
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+/* Status colors live on 6–8 px dots only: keep labels neutral on Install "Your turn" and Done "Silent updates". */
+.page .col :global(.prow.turn .plabel) {
+  color: var(--fg);
+}
+
+.page .col :global(.su) {
+  border-radius: 18px;
+  padding: 14px 18px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.page .col :global(.su i) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.page .col :global(.su i::before) {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--faint);
+}
+
+.page .col :global(.su i.y::before) {
+  background: var(--green);
+}
+
+.page .col :global(.su i.w::before) {
+  background: var(--amber);
+}
+
+.page .col :global(.su i.n) {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Calm scanning hairline on Wi-Fi load (override .wait's card padding/border) */
+.page .col :global(.bar.wait) {
+  display: block;
+  padding: 0;
+  border: 0;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--track);
+  margin-top: -4px;
+}
+
+.page .col :global(.bar.wait > i) {
+  background: var(--muted);
+}
+
+/* Keep primary action visible without scrolling on tall Set up screens like Dashboard,
+   and keep one consistent button order across all of Kiln (ember left, secondary beside it, Back on its own row below). */
+.page .col > :global(.card) > :global(.foot) {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-top: auto;
+  padding: 18px 0 12px;
+  border-top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  background: linear-gradient(to top, var(--bg) calc(100% - 16px), transparent);
+}
+
+.page .col :global(.tech) > :global(.foot) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.page .col :global(.foot-main) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px 16px;
+  width: 100%;
+  flex: none;
+}
+
+.page .col :global(.foot-main > :last-child) {
+  margin-left: 0;
+}
+
+.page .col :global(.foot-why) {
+  margin-left: 0;
+  text-align: left;
+  flex-basis: 100%;
+}
+
+.page .col :global(.foot-main > .foot-alt) {
+  flex-basis: 100%;
+  justify-self: start;
+  text-align: left;
+  padding: 4px 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.page .col :global(.foot-main > .foot-alt:hover) {
+  color: var(--fg);
+}
+
+.page .col :global(.foot-main > .links) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 18px;
+}
+
+.page .col :global(.foot .btn.ghost) {
+  min-height: 44px;
+  padding: 9px 18px;
+  font-size: 14px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* Uniform quiet Report a problem link on every failure page (overrides report.css blue pill) */
+.page .col :global(.trouble-report) {
+  width: auto;
+}
+
+.page .col :global(.trouble-report .report-problem) {
+  min-height: 36px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.page .col :global(.trouble-report .report-problem:hover) {
+  background: none;
+  color: var(--fg);
+}
+
+/* Hide the shell's utility Report a problem when Failure renders its own Report a problem in the foot */
+.page:has(:global(.trouble-report)) .utilityFoot :global(.report-problem) {
+  display: none;
+}
+
+.col > :global(.card.err) {
+  border: 0;
+}
+
+.col > :global(.card.turn) {
+  border: 0;
+}
+
+.col > :global(.card) > h2,
+.col :global(.uHeading),
+.col :global(.outcome) h2 {
+  font-size: clamp(32px, 3.6vw, 44px);
+  font-weight: 500;
+  letter-spacing: -0.026em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Uplight eyebrow + 8 px status dot used by Outcome on stopped/complete pages (no underline, heading flush left). */
+.page .col :global(.u-eyebrow) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+
+.page .col :global(.u-dot) {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--green);
+}
+
+.page .col :global(.u-dot-bad) {
+  background: var(--rose);
+}
+
+@media (prefers-color-scheme: dark) {
+  .page .col :global(.u-dot) {
+    box-shadow: 0 0 9px -1px var(--green);
+  }
+
+  .page .col :global(.u-dot-bad) {
+    box-shadow: 0 0 9px -1px var(--rose);
+  }
+}
+
+.page .col :global(.outcome) {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* Status colors live on 6–8 px dots only: keep labels neutral on device, in-place, USB, and on-device screens. */
+.page .col :global(.status),
+.page .col :global(.live) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+/* "YOUR TURN" uses the wizard's eyebrow + 7 px circular amber dot (no monospace, no pill wash, no glow). */
+.page .col :global(.turn-label) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--f-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.page .col :global(.turn-label .pulse),
+.page .col :global(.live .pulse),
+.page .col :global(.chip.inline .pulse) {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: none;
+  animation: none;
+}
+
+/* Neutralize Progress step lists across image, USB, and resume screens to match Part 1's Installing list. */
+.page .col :global(.prow) {
+  padding: 7px 0;
+}
+
+.page .col :global(.prow[aria-current]::before) {
+  display: none;
+}
+
+.page .col :global(.prow:not(:last-child)::after) {
+  left: 10px;
+  top: 29px;
+  bottom: -7px;
+  width: 1px;
+  background: var(--track);
+}
+
+.page .col :global(.prow.done:not(:last-child)::after) {
+  background: var(--muted);
+}
+
+.page .col :global(.pmark) {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--track);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.page .col :global(.prow.done .pmark) {
+  border: 1px solid var(--muted);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.page .col :global(.prow.now .pmark) {
+  border-color: var(--fg);
+  background: transparent;
+}
+
+.page .col :global(.prow.turn .pmark) {
+  border: 1px solid var(--track);
+  background: var(--bg);
+}
+
+.page .col :global(.prow.turn .pmark .dot) {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  animation: none;
+  box-shadow: none;
+}
+
+.page .col :global(.prow.bad .pmark) {
+  border: 1px solid var(--track);
+  background: var(--bg);
+  color: var(--rose);
+}
+
+.page .col :global(.prow.done .pmeta) {
+  color: var(--muted);
+}
+
+.page .col :global(.prow.turn .pmeta),
+.page .col :global(.prow.bad .pmeta),
+.page .col :global(.prow.bad .plabel) {
+  color: var(--fg);
+}
+
+/* Neutral check lists, tickable instructions, and note glyphs (no green ticks/shields or amber hands). */
+.page .col :global(.join li.done::before) {
+  color: var(--muted);
+}
+
+.page .col :global(.join li.cur::before) {
+  color: var(--fg);
+}
+
+.page .col :global(.join li.fail) {
+  color: var(--fg);
+}
+
+.page .col :global(.join li.fail::before) {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rose);
+  margin-right: 11px;
+  vertical-align: 1px;
+}
+
+.page .col :global(.checks li.fail) {
+  color: var(--fg);
+}
+
+.page .col :global(.checks li.fail::before) {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rose);
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+
+.page .col :global(.isteps li.ticked .inum) {
+  border: 1px solid var(--muted);
+  background: transparent;
+  color: var(--fg);
+}
+
+.page .col :global(.keep) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 14px;
+}
+
+.page .col :global(.keep > .btn) {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 2px;
+}
+
+.page .col :global(.status.ok::before),
+.page .col :global(.status.err::before),
+.page .col :global(.status.work::before),
+.page .col :global(.live.ok::before) {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--muted);
+}
+
+.page .col :global(.status.ok::before),
+.page .col :global(.live.ok::before) {
+  background: var(--green);
+}
+
+.page .col :global(.status.err::before) {
+  background: var(--rose);
+}
+
+.page .col :global(.status.work::before) {
+  background: var(--amber);
+}
+
+.page .col :global(.live.ok .tick) {
+  display: none;
+}
+
+/* Uplight 18 px glass cards & neutral selection language for Image, InPlace, Keep, USB, and OnDevice screens */
+.page .col :global(.road),
+.page .col :global(.wifi),
+.page .col :global(.net),
+.page .col :global(.route),
+.page .col :global(.xfer),
+.page .col :global(.keep),
+.page .col :global(.fc),
+.page .col :global(.how),
+.page .col :global(.ask),
+.page .col :global(.warnbox) {
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+}
+
+.page .col :global(.warnbox) {
+  color: var(--muted);
+  padding: 13px 16px;
+}
+
+.page .col :global(.wifi-head .ico),
+.page .col :global(.net .ico),
+.page .col :global(.route .ico),
+.page .col :global(.keep .ico) {
+  background: var(--well);
+  color: var(--muted);
+  border: 1px solid var(--edge);
+}
+
+.page .col :global(.net.on),
+.page .col :global(.keep.kept) {
+  border-color: color-mix(in srgb, var(--fg) 42%, transparent);
+  background: color-mix(in srgb, var(--fg) 4%, var(--glass));
+}
+
+.page .col :global(.road-you),
+.page .col :global(.pill.soon) {
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--muted);
+}
+
+.page .col :global(.brand-pick) {
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  color: var(--fg);
+}
+
+.page .col :global(.brand-pick[data-state="checked"]) {
+  border-color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 5%, var(--glass));
+  box-shadow: none;
+}
+
+.page .col :global(.split) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.page .col :global(.grants > div) {
+  border-radius: 14px;
+  background: var(--glass);
+  border-color: var(--edge);
+  padding: 10px 14px;
+}
+
+.page .col :global(.grants i) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg);
+}
+
+.page .col :global(.grants i::before) {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--faint);
+}
+
+.page .col :global(.grants .y::before) {
+  background: var(--green);
+}
+
+.page .col :global(.grants .w::before) {
+  background: var(--amber);
+}
+
+.page .col :global(.grants .n) {
+  color: var(--muted);
+}
+
+/* Unified quiet chevron Back button everywhere inside the Uplight shell */
+.page .col :global(.foot .btn.back) {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.page .col :global(.foot .btn.back:hover) {
+  color: var(--fg);
+}
+
+/* Quiet flow actions (Start over, Restore the original system) in the utility footer */
+.page .utilityFoot :global(.btn.ghost.flow-action) {
+  width: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 4px 0;
+  min-height: 36px;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.page .utilityFoot :global(.btn.ghost.flow-action:hover) {
+  color: var(--fg);
+  background: none;
+  border: 0;
+}
+
+.page .utilityFoot :global(.rail-note) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  flex-basis: 100%;
+}
+
+/* Transparent stage grounds for UsbGuide and OnDevice 3D model standing on the fixed lit line */
+.page .stageCol :global(.usb-guide) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  color: var(--fg);
+  width: min(100%, 420px);
+}
+
+.page .stageCol :global(.tab-model) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  width: min(100%, 360px);
+}
+
+.col > :global(.card) > :global(.lede) {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.45;
+  max-width: 30em;
+  text-wrap: pretty;
+}
+
+/* Inputs & radio lists inside shared setup steps (Wi-Fi, HA, Panes, Radio, Settings, Undo) */
+.col :global(.list) {
+  border-radius: 16px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.col :global(.opt) {
+  padding: 13px 16px;
+}
+
+/* Keep all body/secondary copy on the Uplight ground at >= 4.5:1 WCAG AA */
+.page .col :global(.opt .t small),
+.page .col :global(.pn .t small),
+.page .col :global(.links),
+.page .col :global(.kv dt),
+.page .col :global(.plain),
+.page .col :global(.rawlog),
+.page .col :global(.join) {
+  color: var(--muted);
+}
+
+.col :global(.input),
+.col :global(.select) {
+  min-height: 46px;
+  border-radius: 13px;
+  background: var(--glass);
+  border-color: var(--edge);
+  padding: 10px 14px;
+}
+
+.col :global(.well) {
+  border-radius: 18px;
+  padding: 16px 18px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.col :global(.note) {
+  border-radius: 16px;
+  padding: 13px 16px;
+  background: var(--glass);
+  border-color: var(--edge);
+  text-wrap: pretty;
+}
+
+.col :global(.note b) {
+  text-wrap: balance;
+}
+
+.page .col :global(.note .ico),
+.page .col :global(.note.ok .ico),
+.page .col :global(.note.turn .ico),
+.page .col :global(.note.bad .ico),
+.page .col :global(.hands .ico) {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  width: 22px;
+  height: 22px;
+}
+
+.col :global(.note.ok),
+.col :global(.note.turn),
+.col :global(.note.bad) {
+  border-color: var(--edge);
+  background: var(--glass);
+}
+
+.col :global(.btn) {
+  min-height: 46px;
+  padding: 10px 24px;
+}
+
+.page .col :global(.foot) {
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+.col :global(.foot .link),
+.col :global(.links .link) {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.col :global(.foot .link:hover),
+.col :global(.links .link:hover) {
+  color: var(--fg);
+}
+
+/* Quiet utility footer under the left column (Report a problem, ADB key, lock note) */
+.utilityFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.utilityFoot :global(.link) {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.utilityFoot :global(.link:hover) {
+  color: var(--fg);
+}
+
+.lockLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* ---- Phone / narrow layout (<= 860px): generous air, natural vertical scroll ---- */
+@media (max-width: 860px) {
+  .page {
+    padding: 0 20px calc(24px + env(safe-area-inset-bottom));
+    overflow-x: clip;
+  }
+
+  .page .top {
+    min-height: 56px;
+    padding: 8px 0;
+    gap: 8px;
+  }
+
+  .page .top .topRailNav {
+    display: none;
+  }
+
+  .page .top .phoneStepBtn {
+    display: inline-flex;
+  }
+
+  .page .top :global(.wide) {
+    display: inline;
+  }
+
+  .page .top :global(.narrow) {
+    display: none;
+  }
+
+  .page .top .topBrand {
+    flex: 0 1 auto;
+  }
+
+  .page .top .topEnd {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .layout,
+  .layout:global(.howto) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 4px;
+    gap: 18px;
+  }
+
+  .stageCol {
+    order: 1;
+    position: static;
+    margin: 0 -20px;
+    padding: 0 20px;
+  }
+
+  .col {
+    order: 2;
+    padding-top: 0;
+    min-height: 0;
+  }
+
+  /* On phones, let the Dashboard list grow naturally instead of clipping a card mid-height inside an inner scroller. */
+  .page .col :global(.card) [role="radiogroup"] {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .col > :global(.card) > h2,
+  .col :global(.uHeading),
+  .col :global(.outcome) h2 {
+    font-size: clamp(25px, 6.5vw, 31px);
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+
+  .col > :global(.card) > :global(.lede) {
+    font-size: 15.5px;
+  }
+
+  /* On Uplight phones, let the page scroll calmly instead of squeezing behind a sticky footer bar */
+  .page .col > :global(.card) > :global(.foot),
+  .page .col :global(.foot) {
+    position: static;
+    margin: 12px 0 0;
+    padding: 8px 0 0;
+    border-top: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .page .col :global(.foot-main) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    gap: 10px 14px;
+  }
+
+  .page .col :global(.foot-main > .btn.ember) {
+    width: 100%;
+  }
+
+  .page .col :global(.foot-main > .btn.ghost) {
+    width: 100%;
+  }
+
+  .page .col :global(.foot-main > .links) {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .page .col :global(.keep > .btn) {
+    width: 100%;
+  }
+
+  .page .col :global(.foot > .btn.back) {
+    align-self: flex-start;
+    height: auto;
+    min-height: 44px;
+  }
+
+  .utilityFoot {
+    margin-top: 24px;
+  }
+}
+
+@media (max-width: 440px) {
+  .page .top :global(.brand) {
+    font-size: 15px;
+    gap: 7px;
+  }
+
+  .page .top :global(.wide) {
+    display: none;
+  }
+
+  .page .top :global(.narrow) {
+    display: inline;
+  }
+
+  .page .top .phoneStepBtn {
+    padding: 4px 9px;
+    font-size: 12.5px;
+    min-height: 34px;
+  }
+
+  .page .top :global(.lang-pick) {
+    padding: 4px 8px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 375px) {
+  .page {
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .stageCol {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page :global(.btn.ember.pulsing),
+  .page :global(.dlg .ring),
+  .page :global(.usb-signal) {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .topRail [aria-current="step"] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}

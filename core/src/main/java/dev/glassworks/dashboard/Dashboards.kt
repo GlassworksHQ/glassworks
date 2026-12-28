@@ -22,7 +22,20 @@ object Dashboards {
 
     fun report(list: List<Dashboard>) {
         latest = list
+        notify(list)
+    }
+
+    internal fun setLatest(list: List<Dashboard>) {
+        latest = list
+    }
+
+    internal fun notify(list: List<Dashboard>) {
         listeners.forEach { runCatching { it(list) } }
+    }
+
+    /** Notifies listeners only if [list] is still the active [latest] instance (guards deferred delivery after clear). */
+    internal fun notifyIfCurrent(list: List<Dashboard>) {
+        if (latest === list) notify(list)
     }
 
     /** Clears the in-memory list (e.g. on sign-out so a new account fetches its own). */

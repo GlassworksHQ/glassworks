@@ -24,20 +24,26 @@ afterEach(() => { cleanup(); for (const s of open.splice(0)) s.close(); });
 
 /** Each error demo and the title explain.ts gives its failure. */
 const TITLES: [Demo, string][] = [
-  ['error-no-recovery', 'No panel in recovery mode'],
+  ['error-no-recovery', 'Kiln can\'t see your panel'],
+  ['error-denied', 'Your computer blocked USB access'],
+  ['error-denied-written', 'Your computer blocked USB access'],
+  ['error-undo-backup-refused', 'This backup can\'t undo the install'],
+  ['error-undo-wipe-refused', 'Kiln can\'t factory-reset your panel right now'],
+  ['error-undo-denied', 'Your computer blocked USB access'],
+  ['error-loader', 'Your panel disconnected'],
   ['error-secure-boot', 'This panel only runs signed software'],
-  ['error-not-this-panel', 'This isn\'t a panel Kiln recognizes'],
+  ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
   ['error-usb-unreliable', 'The USB connection isn\'t steady'],
-  ['error-download', 'A download failed'],
-  ['error-release', 'A download failed'],
-  ['error-no-release', 'There\'s no release to install yet'],
-  ['error-not-started', 'The panel took too long to start'],
-  ['error-adb-held', 'Another program is using the panel'],
+  ['error-download', 'Kiln couldn\'t download a file'],
+  ['error-release', 'Kiln couldn\'t download a file'],
+  ['error-no-release', 'Glassworks isn\'t available to download yet'],
+  ['error-not-started', 'Your panel is taking a while to start'],
+  ['error-adb-held', 'Another program is using your panel'],
   ['error-backup-refused', 'This backup can\'t undo the install'],
   ['error-nothing-picked', 'Nothing was picked'],
-  ['error-earlier', 'The panel disconnected'],
-  ['error-unknown', 'Something went wrong'],
-  ['error-unknown-written', 'Something went wrong while writing'],
+  ['error-earlier', 'Your panel disconnected'],
+  ['error-unknown', 'Kiln couldn\'t finish'],
+  ['error-unknown-written', 'Kiln couldn\'t finish writing'],
 ];
 
 describe('the error screen, one demo per failure', () => {
@@ -59,7 +65,7 @@ describe('the error screen, one demo per failure', () => {
       const s = demoSession(s1Demo, which);
       open.push(s);
       await enterDemo(s, s1Demo, which);
-      expect(s.store.state.failure?.body, which).toMatch(/^The new software is in place\./);
+      expect(s.store.state.failure?.body, which).toMatch(/^The new software is already on your panel\./);
     }
   });
 });
