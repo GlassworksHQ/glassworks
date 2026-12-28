@@ -124,7 +124,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             onCancel = { runtime.voiceCancel?.invoke() }
             onShowingChanged = showing::showing
         }
-        val notes = NotificationOverlay(activity, notifications, notificationImages(activity), orbs = runtime.orbs).apply {
+        val notes = NotificationOverlay(activity, notifications, notificationImages(activity)).apply {
             screenOn = { runtime.screen.screenOn }
             input = runtime.frame.input
             onPage = host::openInPage
@@ -135,8 +135,6 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
         }
-        // What a pane shows is prepared ahead only while the pane is on.
-        notes.prepareWith(paneFile(activity, "notifications"))
         // The live badges sit below the timers' dock when they would overlap it.
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }

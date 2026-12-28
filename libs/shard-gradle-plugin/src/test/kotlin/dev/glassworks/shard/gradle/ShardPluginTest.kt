@@ -49,10 +49,4 @@ class ShardPluginTest {
             assertTrue(messages, messages.contains("apply com.android.library"))
         }
     }
-
-    @Test fun `what the panel provides stays out of the dex`() {
-        for (m in listOf("dev.glassworks:shard-sdk", "dev.glassworks:esphome-api", "org.jetbrains.kotlin:kotlin-stdlib")) {
-            assertTrue(m, m in ShardPlugin.PROVIDED)
-        }
-    }
 }

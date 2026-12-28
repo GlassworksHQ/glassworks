@@ -164,7 +164,12 @@ interface Overlay {
 The shard draws its own content, including live video and controls, or asks Core to draw text. Core owns
 placement, the shard name, dismissal and timing. A custom view can use the same type and controls as Core
 through `theme`. If it has a dismiss button, set `ownDismiss = true` and call `dismiss()` from that button.
-Core hides Close for that view. Back still dismisses the top card, and text-only cards always have Close.
+Core hides Close for that view. Back still dismisses the top overlay, and text-only cards always have Close.
+
+An urgent custom view takes the whole screen in the home’s colors. Core centers the content in a column up
+to 520 dp wide unless its height is `MATCH_PARENT`, which gives it the full space inside the margins and
+header. A determinate `ProgressBar` with ID `android.R.id.progress` can [set the light’s level](../../shards-authoring.md#show-an-overlay).
+Ordinary overlays and all `showText` messages stay on cards.
 
 Core admits six overlays per shard per rolling minute, one at a
 time. Ordinary overlays need a positive timeout, capped at five minutes. Non-urgent shard overlays wait while
