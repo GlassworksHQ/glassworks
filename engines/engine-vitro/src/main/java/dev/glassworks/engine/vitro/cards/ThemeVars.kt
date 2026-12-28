@@ -142,23 +142,6 @@ private fun VitroCardContext.beforeScale(px: Float, base: Float): Float {
     return if (kotlin.math.abs(size - base) < 0.001f) base else size
 }
 
-/** [size] as drawn in CSS px (after any theme override or scale), for line-height and layout math. */
-internal fun VitroCardContext.pageCssPx(size: PageSize): Float = pageSize(size) * theme.fontScale
-
-/**
- * A fixed CSS size (such as `0.75rem`, `0.875rem`, `9px`, `10px`, `36px`) that ignores `--ha-font-size-m` and
- * `--ha-font-size-scale` as in Home Assistant, scaling only when `--vitro-font-scale` is set explicitly. Returned before
- * [scaledSp] multiplies by [theme.fontScale].
- */
-internal fun VitroCardContext.fixedTextSize(cssPx: Float): Float {
-    val scale = theme.vars["vitro-font-scale"]?.trim()?.removeSuffix("x")?.toFloatOrNull()
-        ?.takeIf { it.isFinite() && it > 0f }
-        ?.coerceIn(0.7f, 2.2f)
-        ?: 1f
-    val result = cssPx * scale / theme.fontScale
-    return if (kotlin.math.abs(result - cssPx) < 0.001f) cssPx else result
-}
-
 /** [weight] as the card or the theme sets it, else Home Assistant's. */
 internal fun VitroCardContext.pageWeight(weight: PageWeight): Int {
     val value = cssVar(weight.variable) ?: return weight.css
