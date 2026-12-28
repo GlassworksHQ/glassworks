@@ -57,6 +57,7 @@ internal fun VitroView.rebuildForFonts() {
     fontsStale = false
     header.clear()
     sidebar.refresh()
+    openSheet?.rebuildForFonts()
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
     val run = {

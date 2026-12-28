@@ -486,19 +486,30 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
  */
 @SuppressLint("ViewConstructor")
 internal class StateInfoLabels(
-    ctx: VitroCardContext, private val name: TextView, private val time: TextView, inputNumber: Boolean,
+    ctx: VitroCardContext, private val name: TextView, private val time: TextView, private val inputNumber: Boolean,
 ) : LinearLayout(ctx.context) {
-    private val normal = if (inputNumber) time.paint.fontMetrics.let {
-        CssLineBoxSpan.normalLine(-it.ascent, it.descent, time.textSize, time.typeface)
-    } else null
-    private val nameHeight = 1.2f * name.textSize
-    private val timeHeight = normal?.get(0) ?: (1.6f * time.textSize)
-    val stackHeightPx = nameHeight + timeHeight
+    private var normal: FloatArray? = null
+    private val nameHeight get() = 1.2f * name.textSize
+    private val timeHeight get() = normal?.get(0) ?: (1.6f * time.textSize)
+    val stackHeightPx get() = nameHeight + timeHeight
 
     init {
         orientation = VERTICAL
-        addView(name, LayoutParams(LayoutParams.MATCH_PARENT, nameHeight.roundToInt()))
-        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, stackHeightPx.roundToInt() - nameHeight.roundToInt()))
+        addView(name, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        addView(time, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        fitLines()
+    }
+
+    /** The parent calls [snap] with the new height and both new paints on the next layout. */
+    fun fitLines() {
+        if (inputNumber) {
+            val fm = time.paint.fontMetrics
+            normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, time.textSize, time.typeface)
+        }
+        val first = nameHeight.roundToInt()
+        name.layoutParams.height = first
+        time.layoutParams.height = stackHeightPx.roundToInt() - first
+        requestLayout()
     }
 
     fun snap(rowHeight: Int) {

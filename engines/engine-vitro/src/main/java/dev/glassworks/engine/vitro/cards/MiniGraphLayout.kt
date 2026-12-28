@@ -96,7 +96,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /** A text in the header's own font, only read for its metrics: the icon's line is made of them. */
     private val headerFont by lazy(LazyThreadSafetyMode.NONE) {
         // Upstream's size is a plain `font-size` in px, whatever the theme's font scale.
-        text(fh, 0, Inter.REGULAR, 1.6f).apply { setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, fh) }
+        cssText(ctx, fh / ctx.theme.fontScale, 0)
     }
 
     /**

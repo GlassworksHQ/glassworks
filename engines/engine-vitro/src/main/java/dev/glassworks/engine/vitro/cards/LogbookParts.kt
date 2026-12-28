@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -149,7 +148,7 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
         // .initials (9 px at the cause's size; `.long`, three letters, `--ha-font-size-s`).
         val size = if (initials.length > 2) 12f else fontSize
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
-        cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        pageFont(ctx, Inter.REGULAR)
         setTextColor(theme.color("text-light-primary-color"))
         background = GradientDrawable().apply {
             cornerRadius = radius
