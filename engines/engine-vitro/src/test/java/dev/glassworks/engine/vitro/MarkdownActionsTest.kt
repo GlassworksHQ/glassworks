@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
+import dev.glassworks.engine.vitro.cards.MdListSymbol
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -373,8 +374,9 @@ class MarkdownActionsTest {
 
     @Test
     fun markdownCardDrawsTaskCheckboxesAndAnnouncesStateForTalkBack() {
+        val ctx = makeCtx()
         val card = MarkdownCardView(
-            makeCtx(),
+            ctx,
             CardConfig(
                 "markdown",
                 raw = JSONObject().put("type", "markdown").put("content", "- [ ] Filters\n- [x] Bulbs"),
@@ -383,12 +385,15 @@ class MarkdownActionsTest {
         layout(card)
         val tvs = allViews(card).filterIsInstance<TextView>().filter { it.text.contains("Filters") || it.text.contains("Bulbs") }
         assertEquals("both task items rendered", 2, tvs.size)
+        assertFalse("a task checkbox replaces the bullet", allViews(card).any { it is MdListSymbol })
         val open = tvs.single { it.text.contains("Filters") }
         val done = tvs.single { it.text.contains("Bulbs") }
         val openSpans = (open.text as Spanned).getSpans(0, open.text.length, android.text.style.ReplacementSpan::class.java)
         val doneSpans = (done.text as Spanned).getSpans(0, done.text.length, android.text.style.ReplacementSpan::class.java)
         assertEquals("unchecked task item draws a checkbox span in markdown card", 1, openSpans.size)
         assertEquals("checked task item draws a checkbox span in markdown card", 1, doneSpans.size)
+        val width = openSpans.single().getSize(open.paint, open.text, 0, 1, null)
+        assertEquals("no left margin, just the box and trailing margin", 17f * ctx.dp, width.toFloat(), 0.5f)
         assertNotNull("unchecked item has TalkBack description", open.contentDescription)
         assertNotNull("checked item has TalkBack description", done.contentDescription)
         assertTrue(

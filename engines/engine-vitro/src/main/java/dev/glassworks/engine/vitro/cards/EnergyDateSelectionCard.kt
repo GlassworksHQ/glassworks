@@ -280,7 +280,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
         /** The text at the width's size: 20 px and 14, or 14 px and 12 when it's narrow. */
         private fun size() {
             fun write(v: TextView, px: Float) {
-                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, px * ctx.theme.fontScale)
+                v.pageTextSize(ctx, px)
                 v.text = v.text.toString()
                 lineBox(ctx, v, px, 1.2f, gecko = true)
             }
