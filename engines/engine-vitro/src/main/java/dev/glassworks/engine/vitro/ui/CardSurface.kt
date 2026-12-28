@@ -839,7 +839,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             val before = ctx.scope.surfaceColor
             val live = ctx.scope.colors?.let { if (answered || ctx.scope.ownColors) it.surrounding() else it.current() }
             val local = withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css, ctx.theme))
-            if (local != null || ctx.theme.sheet?.resolve(emptyMap(), ctx.cardVars, live)?.let { it !== ctx.theme } == true) applyStyleCss(local.orEmpty(), live)
+            if (local != null) applyStyleCss(local, live)
+            else if (ctx.theme.sheet?.resolve(emptyMap(), ctx.cardVars, live)?.let { it !== ctx.theme } == true) applyStyleCss("", live)
             if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != ctx.scope.surfaceColor)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
@@ -876,8 +877,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        val base = ctx.theme.sheet?.resolve(mod.declarations, ctx.cardVars, live) ?: ctx.theme
-        val theme = CardShape.styled(base, mod.declarations, live)
+        val theme = CardShape.styled(ctx.scope, mod.declarations, live)
         val opacityChanged = theme.cardMod.opacity != cardTheme.cardMod.opacity
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.

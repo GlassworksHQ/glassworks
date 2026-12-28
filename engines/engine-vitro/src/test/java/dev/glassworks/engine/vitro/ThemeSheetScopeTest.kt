@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
@@ -20,6 +21,8 @@ import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -72,6 +75,72 @@ class ThemeSheetScopeTest {
         } finally {
             releaseBuildListeners(root)
         }
+    }
+
+    @Test fun onlyTheSurfaceReadingTheStackChangesAndThenItReturnsToTheOriginalDrawable() {
+        val stack = JSONObject("""{"type":"vertical-stack","card_mod":{"style":":host { {{ shade }} }"},"cards":[
+            {"type":"entities","entities":["sensor.example"],"theme":"TestSheet"},
+            {"type":"entities","entities":["sensor.example"],"theme":"TestSheet",
+             "card_mod":{"style":"ha-card { --ink: blue; --curve: 12px; }"}},
+            {"type":"entities","entities":["sensor.example"]}
+        ]}""")
+        val root = view.buildCard(LovelaceParser.parseCard(stack), ctx.withTheme(view.themes().view("ScopeMiddle")), false)
+        try {
+            fun cards() = ParityViews.all(root).filterIsInstance<CardSurface>().filter { it.cardType == "entities" }.toList()
+            val before = cards()
+            val backgrounds = before.map { it.background }
+            fun send(css: String) {
+                checkNotNull(answer).invoke(":host { $css }")
+                shadowOf(Looper.getMainLooper()).idle()
+                val now = cards()
+                assertEquals(3, now.size)
+                for (i in now.indices) {
+                    assertSame(before[i], now[i])
+                    if (i != 0) assertSame(backgrounds[i], now[i].background)
+                }
+                assertEquals(Seen(Color.BLUE, 12f, "blue"), now[1].seen())
+            }
+            send("--ink: #663344; --curve: 18px;")
+            val changed = before.first().background
+            assertNotSame(backgrounds.first(), changed)
+            assertEquals(Seen(0xff663344.toInt(), 18f, "#663344"), before.first().seen())
+            send("--ink: #663344; --curve: 18px; --other: red;")
+            assertSame(changed, before.first().background)
+            send("")
+            assertSame(backgrounds.first(), before.first().background)
+            assertEquals(control, before.first().seen())
+        } finally {
+            releaseBuildListeners(root)
+        }
+    }
+
+    private fun theme(css: String) = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes",
+        JSONObject().put("T", JSONObject().put("card-mod-theme", "T").put("card-mod-card", css)))), true, "T")
+
+    @Test fun fullSheetParserKeepsLayersConditionsAndRelativeColorsWithCardInputs() {
+        fun card(css: String) = checkNotNull(theme(css).sheet).resolve(
+            mapOf("ink" to "#6750a4", "curve" to "22px", "blur" to "13px"), emptyMap(), null)
+        val rules = "background: hsl(from var(--ink, red) h s calc(l - 20)); border-radius: VAR(--curve, 4px); backdrop-filter: blur(var(--blur, 5px));"
+        for (sheet in listOf(rules, "@supports (backdrop-filter: blur(1px)) { ha-card { $rules &:hover { background: blue; } } }")) {
+            val resolved = card(sheet)
+            assertEquals(0xff3c2f5f.toInt(), resolved.cardBackgroundColor)
+            assertEquals(22f, resolved.cardBorderRadiusDp)
+            assertEquals(13f, resolved.cardMod.blurRadiusDp)
+        }
+        val layered = card("""ha-card { clip-path: polygon(0% 0%, 100% 4px, 0% 100%); background: red; }
+            ha-card::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ink, blue); }""")
+        assertEquals(0xff6750a4.toInt(), layered.cardBackgroundColor)
+    }
+
+    @Test fun repeatedInputsShareASurfaceAndTheCacheEvictsOldAnswers() {
+        val base = theme("ha-card { border-radius: var(--curve, 4px); }")
+        val sheet = checkNotNull(base.sheet)
+        assertSame(base, sheet.resolve(mapOf("other" to "42px"), emptyMap(), null))
+        fun radius(n: Int) = sheet.resolve(mapOf("curve" to "${n}px"), emptyMap(), null)
+        val first = radius(1)
+        assertSame(first, sheet.resolve(emptyMap(), mapOf("curve" to "1px", "other" to "56px"), null))
+        for (n in 2..36) assertEquals(n.toFloat(), radius(n).cardBorderRadiusDp)
+        assertNotSame(first, radius(1))
     }
 
     @Test fun sheetUsesFallbacksWithoutAnyInputs() = probe { assertEquals(control, it.seen()) }

@@ -1528,8 +1528,7 @@ object ThemeResolver {
 
     private fun selectedStyle(mod: JSONObject?, raw: JSONObject?, vars: Map<String, String>, css: String?, theme: ResolvedTheme?): String? {
         val sheet = theme?.sheet
-        val selected = CardModClasses.select(sheet?.raw ?: vars["card-mod-card"], css, mod, raw)
-        return if (sheet != null && selected === css) sheet.withProperties(css) else selected
+        return CardModClasses.select(sheet?.raw ?: vars["card-mod-card"], css, mod, raw, sheet)
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod")), hasHaCard: Boolean = raw.text("type") !in NO_HA_CARD): CardModStyle =

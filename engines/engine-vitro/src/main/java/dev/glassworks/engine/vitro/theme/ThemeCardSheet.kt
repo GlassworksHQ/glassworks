@@ -4,11 +4,9 @@
 
 package dev.glassworks.engine.vitro.theme
 
-import dev.glassworks.engine.vitro.ui.withCardShape
-
 /** The same surface defaults at theme resolution and after substituting a card's own properties. */
-internal class SheetSurface(mod: CardModStyle, vars: Map<String, String>, dark: Boolean, fontScale: Float) {
-    private val color: (String) -> Int = { ThemeResolver.parseColor(vars[it]) ?: ThemeDefaults.color(it, dark)!! }
+internal class SheetSurface(mod: CardModStyle, private val vars: Map<String, String>, private val dark: Boolean, fontScale: Float) {
+    private fun color(name: String) = ThemeResolver.parseColor(vars[name]) ?: ThemeDefaults.color(name, dark)!!
     val background = mod.backgroundColor ?: ThemeResolver.parseColor(vars["ha-card-background"]) ?: color("card-background-color")
     val layers = themeCardLayers(vars["ha-card-background"], mod)
     val radius = mod.borderRadiusDp ?: vars["ha-card-border-radius"]?.let { CssRadiusReader.fixed(it, fontScale) } ?: 12f
@@ -68,7 +66,7 @@ internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) 
             cardBorderWidthDp = surface.width, cardBorderColor = surface.borderColor,
             cardBorderRadiusDp = surface.radius, cardBorderRadiusCss = surface.radiusCss,
             cardBorderDrawnDp = null, cardBorderInitial = false,
-        ).withCardShape(base.cardShape)
+        )
     }
 
     companion object {
