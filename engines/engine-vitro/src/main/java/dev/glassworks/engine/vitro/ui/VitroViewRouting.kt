@@ -398,9 +398,10 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val scrollBg = theme.background.hasScrollingLayers
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
-    val cached = if (forceRebuild || iconWebChanged || index in viewCache.staleViews) null else viewCache[index]?.takeIf {
-        sectionsIn(it)?.prepareToShow?.invoke() != false
-    }
+    val candidate = if (forceRebuild || iconWebChanged || index in viewCache.staleViews) null else viewCache[index]
+    val rebuildGrid = candidate != null && sectionsIn(candidate)?.prepareToShow?.invoke() == false
+    val cached = if (rebuildGrid) null else candidate
+    val scrollShare = if (rebuildGrid) currentScroll()?.scrollShare() else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false
     if (cached == null) session?.let {
@@ -440,6 +441,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     } else {
         built = buildView(index, viewCfg, theme, iconWeb) ?: return closePooledIslands()
         viewRoot = built.root
+        if (scrollShare != null) currentScroll()?.restoreScrollShare(scrollShare)
     }
     showView(index, viewCfg, theme, scrollBg, t0, viewRoot, cached = cached != null, built = built)
 }

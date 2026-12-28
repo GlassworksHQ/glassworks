@@ -83,10 +83,7 @@ internal fun VitroView.attachSectionsReflow(
         built.colGap = targetGap
         // The grid has requested layout, but its height still describes the old scroll range.
         val scroll = generateSequence(built.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
-        val share = if (scroll != null) {
-            val range = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
-            if (range > 0) scroll.scrollY.toFloat() / range else 0f
-        } else 0f
+        val share = scroll?.scrollShare() ?: 0f
         cancelScrollRestore?.invoke()
         // Abort any running fling from the old layout before restoring the proportional scroll share.
         scroll?.let { s ->
@@ -128,19 +125,27 @@ internal fun VitroView.rebuildForColumns(index: Int) {
         viewCache.staleViews += index
         return
     }
-    // HA re-lays its sections out in place, so the page stays about where it was: the new tree keeps the same share of
-    // its scroll range, applied once it has laid out with a range to scroll.
-    fun range(s: ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
-    val share = currentScroll()?.let { s -> range(s).takeIf { it > 0 }?.let { s.scrollY.toFloat() / it } } ?: 0f
+    val share = currentScroll()?.scrollShare() ?: 0f
     renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
+    currentScroll()?.restoreScrollShare(share)
+}
+
+private fun ScrollView.sectionRange() = (getChildAt(0)?.height ?: 0) - height
+
+internal fun ScrollView.scrollShare(): Float {
+    val range = sectionRange()
+    return if (range > 0) scrollY.toFloat() / range else 0f
+}
+
+/** A replacement grid keeps the same share of the old scroll range once its own range is known. */
+internal fun ScrollView.restoreScrollShare(share: Float) {
     if (share <= 0f) return
-    val scroll = currentScroll() ?: return
-    scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+    addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
         override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-            val now = range(scroll)
+            val now = sectionRange()
             if (now <= 0) return
-            scroll.removeOnLayoutChangeListener(this)
-            scroll.scrollTo(0, Math.round(share * now))
+            removeOnLayoutChangeListener(this)
+            scrollTo(0, Math.round(share * now))
         }
     })
 }
@@ -252,7 +257,6 @@ internal fun finishReflowOnLayout(
     share: Float,
     restoreScroll: Boolean,
 ): () -> Unit {
-    fun range(s: ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
     var active = true
     val listener = object : View.OnLayoutChangeListener {
         override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -260,7 +264,7 @@ internal fun finishReflowOnLayout(
             active = false
             built.removeOnLayoutChangeListener(this)
             if (restoreScroll) {
-                val now = range(scroll)
+                val now = scroll.sectionRange()
                 val target = if (now > 0 && share > 0f) Math.round(share * now) else 0
                 if (scroll.scrollY != target) scroll.scrollTo(0, target)
                 // Re-anchor and settle any in-flight OverScroller at target so the next draw()'s
