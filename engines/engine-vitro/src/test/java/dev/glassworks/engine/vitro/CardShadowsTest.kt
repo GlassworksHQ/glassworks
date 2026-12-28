@@ -644,6 +644,39 @@ class CardShadowsTest {
         }
     }
 
+    @Test fun aDeferredShadowCannotReplayTheLastVisibleShadow() {
+        show(long, fill = "white", shadow = "none")
+        val a = cards[1]
+        val b = cards.last()
+        val shadow = "ha-card { box-shadow: 0 0 0 16px red; }"
+        val plain = picture()
+        a.applyStyleCss(shadow)
+        frame()
+        assertTrue(castAgain() > 0)
+        assertEquals("the visible shadow is recorded", 0, castAgain())
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        val sheets = listOf(ground.background, ground.foreground).filterIsInstance<CardShadows.Sheet>()
+        assertEquals("both sides of the previous card", 2, sheets.size)
+        val stale = CardShadows.Sheet::class.java.getDeclaredField("stale").apply { isAccessible = true }
+        assertTrue(sheets.none { stale.getBoolean(it) })
+
+        a.applyStyleCss("ha-card { box-shadow: none; }")
+        frame()
+        assertTrue(ground.background !is CardShadows.Sheet && ground.foreground == null)
+        val recorded = CardShadows.recorded
+        assertTrue(at(b).top > view.height)
+        b.applyStyleCss(shadow)
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("the off-screen shadow waits", recorded, CardShadows.recorded)
+        assertTrue(ground.background === sheets[0] && ground.foreground === sheets[1])
+        // The hardware canvas replays a valid RenderNode even when drawUnder would cast nothing.
+        assertTrue("neither sheet can replay A", sheets.all { stale.getBoolean(it) })
+        assertEquals("B still waits", 0, castAgain())
+        assertTrue(plain.sameAs(picture()))
+        ShadowLooper.idleMainLooper(CardShadows.WAIT_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("B is recorded after the wait", castAgain() > 0)
+    }
+
     /** Android throws recordings away, say when it's short of memory: the shadows are drawn again then, though nothing about them changed. */
     @Test fun aRecordingThrownAwayIsMadeAgain() {
         show("""{"type":"masonry","cards":[$stacked]}""")
