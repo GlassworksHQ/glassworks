@@ -159,9 +159,8 @@ class DeviceParityRun {
             fallback = object : Engine by gecko {
                 override fun open(activity: android.app.Activity, host: PageHost, background: Int): Page {
                     val page = gecko.open(activity, host, background)
-                    val probe = handoff ?: return page
                     return object : Page by page {
-                        override fun load(url: String) = page.load(probe.tag(url))
+                        override fun load(url: String) = page.load(HandoffProbe.tagIsland(handoff?.tag(url) ?: url, control))
                     }
                 }
             },
@@ -304,6 +303,7 @@ class DeviceParityRun {
         val energyCompare = batch.optJSONObject("energyCompare")?.let(EnergyCompareStep::of)
         val storage = batch.optJSONObject("storage")
         val cardZoom = batch.optBoolean("cardZoom", false)
+        val marqueeMs = batch.optLong("marqueeMs", 0L)
         val regionSpecs = batch.optJSONArray("regions")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
@@ -471,7 +471,7 @@ class DeviceParityRun {
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
                 else -> onMain {
                     val dialogKind = if (dialogOpen) actionDialog else null
-                    if (freeze) VitroDump.holdStill(page.view, dialogKind)
+                    if (freeze) VitroDump.holdStill(page.view, dialogKind, marqueeMs)
                     val wantSidebar = chrome != null && (chromeAction == "drawer" || ((activity.root.width / density) > NativePanels.NARROW_MAX_CSS && (chromeSidebar == "docked" || chromeSidebar == "auto")))
                     VitroDump.dump(
                         page.view, density,

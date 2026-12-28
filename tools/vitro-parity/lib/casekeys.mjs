@@ -11,7 +11,7 @@ const READ = {
   more_info: '', more_info_tab: 'more_info', more_info_handoff: 'more_info', more_info_light_color: 'more_info',
   more_info_clean_areas: 'more_info', more_info_camera_talk: 'more_info', more_info_camera_zoom: 'more_info_camera_talk',
   panel_action: 'panel', panel_search: 'panel_action', recorder: 'panel',
-  zoom: '', dialog: '', chrome: '', toast: '', popup: '', card_tap: 'card', card_zoom: '',
+  zoom: '', dialog: '', chrome: '', toast: '', popup: '', card_tap: 'card', card_zoom: '', marquee_ms: 'card',
 };
 
 /** The keys that ask the device run for nothing, and why. */
@@ -36,6 +36,19 @@ export function checkCaseKeys(c) {
     if (needs && !(needs in c)) throw new Error(`${c.id}: \`${key}\` does nothing in the device run without \`${needs}\``);
   }
   if (c.before && c.transition) throw new Error(`${c.id}: \`before\` and \`transition\` both say what changes`);
+}
+
+/** Mid-scroll marquee hold time (`marquee_ms`, positive ms, #4025), or null when held at start. */
+export function marqueeMs(c) {
+  const ms = c.marquee_ms ?? null;
+  if (ms === null) return null;
+  if (typeof ms !== 'number' || !Number.isInteger(ms) || ms <= 0) {
+    throw new Error(`${c.id}: \`marquee_ms\` must be a positive integer (ms), not ${ms}`);
+  }
+  if (c.view_config || c.more_info || c.dialog || c.panel || c.chrome || c.toast || c.popup) {
+    throw new Error(`${c.id}: \`marquee_ms\` is for a plain card case with nothing else opened`);
+  }
+  return ms;
 }
 
 /** What [c]'s energy period is compared with (`energy_compare`), checked as the host does (ParityModel.kt); null for nothing. */

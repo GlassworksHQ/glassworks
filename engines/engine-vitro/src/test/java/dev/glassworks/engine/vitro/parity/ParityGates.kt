@@ -754,6 +754,9 @@ object ParityGates {
         return abs(luma(color) - luma(background(inBox))) / 255.0 < FAINT_TEXT
     }
 
+    /** How far apart the vertical cut amounts of a cut one-line text may sit, device px (#4675). */
+    const val MAX_CUT_DIFF_PX = 2.0
+
     /**
      * One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px), and its
      * text [color] (ARGB) when the dump gives one ([inkProfile]). [weighBox] is where its weight and width are read when
@@ -762,14 +765,36 @@ object ParityGates {
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
      * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it, and [cut]: something
-     * above or below cuts into its one line (the web's dump, [rowEnd]). [shared]: the
+     * above or below cuts into its one line ([cutTop], [cutBottom] in device px, #4675, [rowEnd]). [shared]: the
      * end columns of its crop another text ends in ([SharedEdge]).
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
         val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
         val faded: Boolean = false, val shared: SharedEdge.Sides? = null, val cut: Boolean = false,
+        val cutTop: Double = 0.0, val cutBottom: Double = 0.0,
     )
+
+    /**
+     * Vertical cut differences across paired one-line runs (#4675): when either side cuts into a line's glyphs
+     * (`cut == true`), both sides' top and bottom cut amounts (device px) must stay within [MAX_CUT_DIFF_PX].
+     * Catches Vitro showing a cut line whole or cutting it 2 px higher or lower than Home Assistant.
+     */
+    fun cutProblems(pairs: List<TextPair>): List<String> = buildList {
+        for (p in pairs) {
+            val v = p.vitro ?: continue
+            if (p.problems.isNotEmpty() || !samePairedText(p)) continue
+            if (!p.web.cut && !v.cut) continue
+            val dt = abs(p.web.cutTop - v.cutTop)
+            val db = abs(p.web.cutBottom - v.cutBottom)
+            if (dt >= MAX_CUT_DIFF_PX || db >= MAX_CUT_DIFF_PX) {
+                val edge = if (dt >= db) "top" else "bottom"
+                val wPx = if (dt >= db) p.web.cutTop else p.web.cutBottom
+                val vPx = if (dt >= db) v.cutTop else v.cutBottom
+                add("cut differently: “${norm(p.web.visible).take(60)}” is cut at its $edge by ${"%.1f".format(java.util.Locale.ROOT, wPx)} px on the web, ${"%.1f".format(java.util.Locale.ROOT, vPx)} px in Vitro")
+            }
+        }
+    }
 
     /**
      * How the edge of its row leaves [run] with only part of its ink, or null when it doesn't: the row's fade (a
@@ -854,11 +879,17 @@ object ParityGates {
             else -> return false
         }
         val text = norm(web.text)
-        if (norm(vitro.text) != text || !text.startsWith(norm(web.visible)) || !text.startsWith(norm(vitro.visible))) return false
+        val wv = norm(web.visible)
+        val vv = norm(vitro.visible)
+        if (norm(vitro.text) != text) return false
+        val prefix = text.startsWith(wv) && text.startsWith(vv)
+        val suffix = !prefix && text.endsWith(wv) && text.endsWith(vv)
+        if (!prefix && !suffix) return false
         val fromLeft = (b[0] - vitroAt[0]) - (a[0] - webAt[0])
-        // By its first letter, as `dir="auto"` has it.
+        // By its first letter, as `dir="auto"` has it. A suffix cut clips the starting end (#4206), so the anchor flips.
         val rtl = text.firstOrNull { it.isLetter() }?.directionality.let { it == CharDirectionality.RIGHT_TO_LEFT || it == CharDirectionality.RIGHT_TO_LEFT_ARABIC }
-        if (abs(if (rtl) fromLeft + b[2] - a[2] else fromLeft) > MAX_TEXT_SIDEWAYS_PX) return false
+        val anchorRight = if (prefix) rtl else !rtl
+        if (abs(if (anchorRight) fromLeft + b[2] - a[2] else fromLeft) > MAX_TEXT_SIDEWAYS_PX) return false
         return norm(sure.visible) == norm(requireNotNull(edge.inner)) || norm(sure.visible) == norm(requireNotNull(edge.outer))
     }
 

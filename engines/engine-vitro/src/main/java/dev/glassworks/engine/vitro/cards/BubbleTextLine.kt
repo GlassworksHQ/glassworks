@@ -70,8 +70,9 @@ internal class BubbleTextLine(
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var startedAt = -1L
 
-    /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
+    /** The marquee held at [heldMs] into its scroll loop ([holdStill] / [holdStillAt]): no frame moves it. */
     private var held = false
+    private var heldMs = 0L
 
     init {
         includeFontPadding = false
@@ -252,7 +253,7 @@ internal class BubbleTextLine(
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
         val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
-        val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        val shift = if (held) heldShiftPx(half, durationMs) else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
         drawnShift = shift
         val w = width.toFloat()
         val h = height.toFloat()
@@ -319,13 +320,46 @@ internal class BubbleTextLine(
         if (scrolling && isAttachedToWindow) onScreen.follow()
     }
 
+    private fun heldShiftPx(half: Float, durationMs: Double): Float =
+        if (heldMs <= 0L) 0f else -((heldMs.toDouble() % durationMs) / durationMs * half).toFloat()
+
+    /** One text segment drawn by a mid-scroll marquee, for the device parity dump (#4025). */
+    internal class MidScrollPiece(val text: String, val originX: Float, val baseline: Float, val paint: android.text.TextPaint)
+
+    /** The copies and separators as drawn when held mid-scroll (`heldMs > 0`), or null at offset 0 / non-overflowing. */
+    internal fun midScrollPieces(): List<MidScrollPiece>? {
+        if (!held || heldMs <= 0L || !overflows()) return null
+        val t = text?.toString().orEmpty()
+        if (t.isEmpty()) return null
+        val textPaint = android.text.TextPaint(paint).apply { color = currentTextColor }
+        val sep = android.text.TextPaint(textPaint).apply { alpha = (0.3f * alpha).roundToInt() }
+        val sepWidth = 8f * ctx.dp + sepPx + 6f * ctx.dp
+        val half = widthPx + sepWidth
+        val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
+        val shift = heldShiftPx(half, durationMs)
+        val base = getBaseline().toFloat()
+        var x = shift - portShift
+        val out = ArrayList<MidScrollPiece>(4)
+        repeat(2) {
+            out += MidScrollPiece(t, x, base, textPaint)
+            x += widthPx + 8f * ctx.dp
+            out += MidScrollPiece(SEP, x, base, sep)
+            x += sepPx + 6f * ctx.dp
+        }
+        return out
+    }
+
     /**
      * Bubble's marquee is an endless CSS animation (`bubble-scroll`) on the line's span: cancelled, as the device
-     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge.
+     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge. With
+     * [holdStillAt] (`ms > 0`, #4025), both sides hold the animation at the same offset into its loop.
      */
-    override fun holdStill() {
-        if (held) return
+    override fun holdStill() = holdStillAt(0L)
+
+    override fun holdStillAt(ms: Long) {
+        if (held && heldMs == ms) return
         held = true
+        heldMs = ms
         invalidate()
     }
 }
