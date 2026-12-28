@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.i18n.Language
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -207,6 +208,25 @@ class VitroFallbackReturnTest {
         ask(page, """{"action":"assist","start_listening":true}""")
         assertEquals(listOf(false, true), requests)
         assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun mutedHeaderTapShowsOneTranslatedMessageAndStartsNeitherRoute() {
+        Language.setProfile("de")
+        try {
+            val fb = RecordingEngine()
+            host.assistMicMuted = true
+            host.assist = { error("Muted before asking the pane") }
+            val root = tapHeaderAssist(fb, narrow = false).view as ViewGroup
+            fun messages() = (0 until root.childCount).map(root::getChildAt).filterIsInstance<TextView>()
+            assertEquals("Mikrofon stummgeschaltet", messages().single().text.toString())
+            assertTrue(fb.pages.isEmpty())
+            assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount())
+            after(2300)
+            assertTrue(messages().isEmpty())
+        } finally {
+            Language.reset()
+        }
     }
 
     @Test fun assistMuteAppliesBeforeEitherRouteAndBeforeTheBrowserConnects() {

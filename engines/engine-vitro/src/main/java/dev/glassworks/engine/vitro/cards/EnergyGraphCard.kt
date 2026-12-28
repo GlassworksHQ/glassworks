@@ -236,7 +236,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         showLegend()
         aside(lines, make) { drawn ->
             // Text is measured on the main thread only, which is quick; the lines are made aside again.
-            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h) } ?: return@aside place(drawn)
+            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, ctx.dp) } ?: return@aside place(drawn)
             aside(lines, { layout.scene(ctx) }) {
                 last = Drawn(drawn, layout, it)
                 place(drawn)
@@ -277,7 +277,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
      * data before its place draws the first one at once, or it would open empty.
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
-        val had = last ?: drawn.at(zoom).Layout(w, h).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
+        val had = last ?: drawn.at(zoom).Layout(w, h, ctx.dp).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
         if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) {
             laidOut = had.layout
             return had.scene
@@ -285,7 +285,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         if (!drawing) {
             drawing = true
             val turn = lines.last
-            val layout = drawn.at(zoom).Layout(w, h)
+            val layout = drawn.at(zoom).Layout(w, h, ctx.dp)
             GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
                 drawing = false
                 guarded("energy") {
@@ -304,10 +304,10 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun aside(drawn: EnergyChart) = ChartAside({ z, w, h, pan ->
         val now = drawn.at(z)
         pan.axis = now.values
-        now.Layout(w, h).let { { it.scene(ctx, pan) } }
+        now.Layout(w, h, ctx.dp).let { { it.scene(ctx, pan) } }
     }) { z, w, h, done ->
         val turn = lines.last
-        val layout = drawn.at(z).Layout(w, h)
+        val layout = drawn.at(z).Layout(w, h, ctx.dp)
         GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
             guarded("energy") {
                 if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
@@ -320,7 +320,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun moved(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float, pan: ChartPan?): ChartScene {
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
-        return now.Layout(w, h).also { laidOut = it }.scene(ctx, pan)
+        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(ctx, pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */

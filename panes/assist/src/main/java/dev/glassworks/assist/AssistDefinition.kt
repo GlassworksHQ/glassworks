@@ -147,7 +147,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
     companion object {
         /** The line under the heading. */
         fun status(muted: Boolean, wakeWord: String, custom: CustomWord? = null): String = when {
-            muted -> assistText("assist.muted")
+            muted -> AssistLauncher.mutedText
             wakeWord.isEmpty() -> assistText("assist.noWakeWord")
             else -> assistText("assist.listeningFor", "word" to WakeWords.parse(wakeWord, custom)?.phrase.toString())
         }

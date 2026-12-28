@@ -1,0 +1,70 @@
+{
+ "title": "Bubble Card pop-up plain CSS styles, dark (#3545)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "entity": "switch.fan",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ],
+    "styles": ".bubble-pop-up { border: 2px solid #4fc3f7; border-radius: 24px } .bubble-pop-up-background { background: #162231; border-radius: 22px } .bubble-close-button { background: #22384f; border: 1px solid #4fc3f7 } .bubble-close-icon { color: #81d4fa } .bubble-backdrop { background: #050a14; opacity: 0.72 } .bubble-container { background: #1e3247; border-radius: 16px } .bubble-icon { color: #ffca28 !important } .bubble-sub-button-1 { background: #2e7d32; color: #ffffff }",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "In the pop-up"
+     },
+     {
+      "type": "markdown",
+      "content": "Kitchen notes"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

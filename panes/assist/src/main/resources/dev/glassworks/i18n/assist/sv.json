@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} Väckningsordet fungerar inte förrän panelen har modellen. {retry}",
   "assist.mute": "Stäng av mikrofonen",
   "assist.muteDetail": "Väckningsordet slutar lyssna",
-  "assist.muted": "Mikrofonen avstängd",
   "assist.noAnswer": "Home Assistant svarade inte",
   "assist.noSelection": "Inget",
   "assist.noWakeWord": "Inget väckningsord: starta Assist från Home Assistant",

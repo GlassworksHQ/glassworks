@@ -414,14 +414,19 @@ class ViewInCardTest {
 
     @Test
     fun moreInfoOpenedFromItIsNotCovered() {
+        var occupied = false
+        overlay.onOccupied = { column, _, _ -> occupied = column != null }
         post(""","priority":"high"""")
         val view = thermostat()
         asks.single().answer(view, null)
         later(10)
         val use = asks.single().block.use!!
+        assertTrue(occupied)
         use.onSheet(true)
+        assertFalse(occupied)
         assertFalse(seen(view))
         use.onSheet(false)
+        assertTrue(occupied)
         assertTrue(seen(view))
         // The screen went off with it open, or Home Assistant did: the next view hears when it closes.
         use.onSheet(true)

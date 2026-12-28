@@ -86,27 +86,60 @@ class ScannerShard : Shard {
         private val reader = CodeReader()
         private var ended = false
 
-        /** On [worker]. */
-        fun openCamera() {
-            if (!shard.camera.take()) return main.post { view.say(shard.words("scanner.nocamera")) }.let {}
-            // The card may have gone while the camera opened.
-            if (going !== this) return shard.camera.release()
-            shard.camera.analyze(FRAMES) { frame ->
-                val picture = Picture.of(frame)
-                view.show(picture)
-                reader.read(picture)?.let { code -> main.post { end(code) } }
+        // Each visible interval owns its frames, including results waiting on the main thread.
+        @Volatile private var reading: Any? = null
+        private var visible = true
+
+        init {
+            view.onVisibility = { shown ->
+                visible = shown
+                if (card != null && !ended) followVisibility()
             }
-            main.post { if (!ended) view.say(shard.words("scanner.hold")) }
+        }
+
+        fun followVisibility() {
+            if (visible == (reading != null)) return
+            if (visible) {
+                val session = Any()
+                reading = session
+                view.say(shard.words("scanner.opening"))
+                worker.execute { openCamera(session) }
+            } else {
+                reading = null
+                view.clear()
+                worker.execute(shard.camera::release)
+            }
+        }
+
+        /** On [worker]. */
+        private fun openCamera(session: Any) {
+            if (reading !== session) return
+            if (!shard.camera.take()) {
+                main.post { if (reading === session) view.say(shard.words("scanner.nocamera")) }
+                return
+            }
+            if (reading !== session) return shard.camera.release()
+            shard.camera.analyze(FRAMES) { frame ->
+                if (reading !== session) return@analyze
+                val picture = Picture.of(frame)
+                if (reading !== session) return@analyze
+                view.show(picture)
+                reader.read(picture)?.let { code -> main.post { if (reading === session) end(code) } }
+            }
+            main.post { if (reading === session) view.say(shard.words("scanner.hold")) }
         }
 
         /** Main thread. The camera's privacy switch went on, or its frames stopped, or [coming] back: the card says so instead of a frozen picture. */
         fun frames(coming: Boolean) {
+            if (reading == null) return
             if (coming) { if (shard.camera.isHeld) view.say(shard.words("scanner.hold")) } else { view.clear(); view.say(shard.words("scanner.nocamera")) }
         }
 
         /** Main thread. The shard stops: the card goes, and Home Assistant hears nothing more of it. */
         fun abandon() {
             ended = true
+            reading = null
+            view.onVisibility = null
             going = null
             card?.dismiss()
         }
@@ -114,9 +147,7 @@ class ScannerShard : Shard {
         /** Main thread. The first of a code, a dismissal or the timeout ends it. */
         fun end(code: Code?) {
             if (ended) return
-            ended = true
-            going = null
-            card?.dismiss()
+            abandon()
             // Closing the camera can wait on a frame.
             if (!worker.isShutdown) worker.execute(shard.camera::release)
             if (code != null) {
@@ -135,8 +166,8 @@ class ScannerShard : Shard {
         going = scan
         val card = shard.overlays.show(view, OverlayOptions(timeoutMs = 60_000, wakeScreen = true) { scan.end(null) })
         scan.card = card
-        // The panel shows no card during Do Not Disturb, or after six in a minute: no camera behind one nobody sees.
-        if (!card.isShowing) scan.end(null) else if (going === scan) worker.execute(scan::openCamera)
+        // A scan that cannot start never waits behind a notification or Do not disturb.
+        if (!card.isShowing) scan.end(null) else if (going === scan) scan.followVisibility()
     }
 
     private companion object {
