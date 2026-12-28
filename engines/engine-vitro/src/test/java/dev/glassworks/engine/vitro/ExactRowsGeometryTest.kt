@@ -258,6 +258,12 @@ class ExactRowsGeometryTest {
                 logbook.setHeightCap(true)
                 place(logbook, Math.round(500f * dp))
                 assertEquals("capped at $dpi", Math.round(290f * dp), logbook.measuredHeight)
+
+                // A narrow column still stacks full 1.6em lines, with the divider inside the track.
+                place(logbook, Math.round(238f * dp))
+                assertTrue("value wraps at $dpi", value.lineCount > 1)
+                val wrapped = value.lineCount * 22.4f * dp + CardSurface.borderPx(1f, dp)
+                assertEquals("wrapped value at $dpi", wrapped, third.height.toFloat(), 1f)
             }
         }
     }
