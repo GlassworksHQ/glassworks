@@ -711,7 +711,7 @@ function bubbleSubReasons(card: Obj): string[] {
   const menus = buttons.filter((b) => (b.sub_button_type == null ? /^(input_)?select$/.test(domain(b)) || Boolean(b.select_attribute) : b.sub_button_type === "select"));
   const lists: Record<string, string[] | undefined> = NATIVE_OPTIONS.bubbleMenus;
   const unknown = menus.some((b) => !lists[domain(b)]?.includes(String(b.select_attribute || "")));
-  const menu = unknown ? "bubbleSubMenu" : menus.some(stacked) && "bubbleMenuStack";
+  const menu = unknown && "bubbleSubMenu";
   const short = card.card_layout === "large-2-rows" && buttons.some(stacked);
   return [menu, short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }

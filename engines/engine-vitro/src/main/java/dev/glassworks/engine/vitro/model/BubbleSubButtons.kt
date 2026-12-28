@@ -56,19 +56,14 @@ internal class BubbleSubButtons(
             )
         }
 
-        /**
-         * A sub-button's menu Vitro doesn't draw: of a list [BubbleMenu] doesn't know, or with its icon over or under its
-         * text, where the arrow's box is squeezed. One without an entity takes its card's.
-         */
+        /** A menu with a list [BubbleMenu] doesn't know. A button without an entity takes its card's. */
         fun menuReason(raw: JSONObject): String? {
             val card = raw.text("entity")
-            val menus = of(raw)?.all.orEmpty().filter { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: card) }
-            val gap = when {
-                menus.any { BubbleMenu.of(it.raw, it.raw.text("entity") ?: card) == null } -> "bubbleSubMenu"
-                menus.any(::isStacked) -> "bubbleMenuStack"
-                else -> return null
+            val unknown = of(raw)?.all.orEmpty().any {
+                val entity = it.raw.text("entity") ?: card
+                BubbleMenu.isMenu(it.raw, entity) && BubbleMenu.of(it.raw, entity) == null
             }
-            return NativeOptions.gapReason("custom:bubble-card", "sub_button", gap)
+            return if (unknown) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleSubMenu") else null
         }
 
         /** Its icon is over or under its text. */

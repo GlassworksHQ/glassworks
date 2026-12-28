@@ -102,6 +102,54 @@ class BubbleMenuTest {
 
     private fun open(sub: String = plain): BubbleCardView = show(sub).also { tap(it.sub()); assertTrue(menu() != null) }
 
+    @Test fun stackedPickSendsOnlyTheChosenOption() {
+        open("""[{"entity":"input_select.mode","content_layout":"icon-top","show_name":true}]""")
+        assertTrue(did.isEmpty())
+        menu()!!.dropdownRows()[2].performClick()
+        assertEquals(listOf("input_select.select_option {entity_id=input_select.mode, option=away}"), did)
+    }
+
+    @Test @Config(qualifiers = "mdpi") fun stackedAtMdpi() = stackedBounds()
+    @Test @Config(qualifiers = "tvdpi") fun stackedAtTvdpi() = stackedBounds()
+    @Test @Config(qualifiers = "hdpi") fun stackedAtHdpi() = stackedBounds()
+    @Test @Config(qualifiers = "xhdpi") fun stackedAtXhdpi() = stackedBounds()
+    @Test @Config(qualifiers = "420dpi") fun stackedAt420dpi() = stackedBounds()
+
+    private fun stackedBounds() {
+        fun check(css: Float, px: Float) = assertEquals(css * ctx.dp, px, 1f)
+        fun stacked(where: String, extra: String = "") =
+            show("""[{"entity":"input_select.mode","content_layout":"icon-$where"$extra}]""").sub()
+
+        val plain = stacked("top")
+        check(40f, plain.width.toFloat())
+        check(36f, plain.height.toFloat())
+        val (mark, arrow) = plain.icons()
+        check(0f, mark.top.toFloat())
+        check(28f, (arrow.top + arrow.bottom) / 2f)
+        check(20f, (arrow.left + arrow.right) / 2f)
+
+        // Bubble Card 3.4.3 on GeckoView shrinks a 19.2 px name and a 36 px dropdown into the 20 px left by the icon.
+        for (where in listOf("top", "bottom")) {
+            val sub = stacked(where, ""","show_name":true""")
+            val (icon, chevron) = sub.icons()
+            check(if (where == "top") 0f else 20f, icon.top.toFloat())
+            check(if (where == "top") 29.48f else 6.52f, (chevron.top + chevron.bottom) / 2f)
+            val text = ParityViews.all(sub).filterIsInstance<BubbleTextLine>().single()
+            val clip = text.parent as View
+            check(if (where == "top") 16f else 13.04f, clip.top.toFloat())
+            check(6.96f, clip.height.toFloat())
+        }
+        val hidden = stacked("bottom", ""","show_arrow":false""")
+        // With no label the icon is 20 px tall, so the hidden dropdown gets the other 16 px.
+        check(16f, hidden.icons().single().top.toFloat())
+
+        val tall = stacked("top", ""","show_name":true,"custom_height":90""")
+        val (top, down) = tall.icons()
+        check(9.4f, top.top.toFloat())
+        check(62.6f, (down.top + down.bottom) / 2f)
+        check(19.2f, (ParityViews.all(tall).filterIsInstance<BubbleTextLine>().single().parent as View).height.toFloat())
+    }
+
     @Test fun aTapOpensItAndAPickSendsOneCommand() {
         open("""[{"entity": "input_select.mode", "tap_action": {"action": "more-info"}}]""")
         assertEquals("its own tap action never runs", emptyList<String>(), did)

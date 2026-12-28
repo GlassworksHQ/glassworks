@@ -1177,7 +1177,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const card = { type: "custom:bubble-card", card_type: "sub-buttons", sub_button: { main, bottom: [{ entity: "scene.movie" }] } };
     native(card);
     native({ ...card, sub_button: main });
-    island({ ...card, sub_button: { bottom: main } }, "squeezes the arrow");
+    native({ ...card, sub_button: { bottom: main } });
     island({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } }, "sliders");
     const footer = { ...card, footer_mode: true };
     frontend(footer, "footer");
@@ -1185,9 +1185,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend({ type: "custom:auto-entities", card: footer, filter: {} }, "footer");
   });
 
-  it("names both reasons of a Bubble card's sub-buttons", () => {
+  it("keeps a stacked menu in a short two-row layout with HA", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
-    island(card, "squeezes the arrow");
     island(card, "too short for both");
   });
 

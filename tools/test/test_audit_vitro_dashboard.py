@@ -459,11 +459,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertIn("[HA FRONTEND]", out)
             self.assertIn("footer", out)
 
-    def test_a_bubble_card_names_both_reasons_of_its_sub_buttons(self):
+    def test_a_stacked_menu_still_requires_room_in_a_two_row_layout(self):
         card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
                 "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
         reasons = auditor.option_reasons(card, "custom:bubble-card")
-        self.assertEqual([True, True], ["squeezes the arrow" in reasons[0], "too short for both" in reasons[1]], reasons)
+        self.assertEqual(1, len(reasons))
+        self.assertIn("too short for both", reasons[0])
 
     def test_bubble_styles_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"

@@ -209,18 +209,22 @@ internal class BubbleSubButtonView(
     private val showsIcon = (!inlineSub || withInfo) && raw.optBoolean("show_icon", true)
     private val textLook = (if (inlineSub) BubbleLook.NONE else look).text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)
     private val scrolls = (raw.opt("scrolling_effect") ?: card.opt("scrolling_effect")) != false
-    /** Text line-height: 1.6 while scrolling, 1.1 where a long text wraps instead of scrolling. */
+    /** GeckoView uses a 1.6 line height while scrolling and 1.1 when the text wraps. */
     private val lineHeight = textLook.size * if (scrolls) 1.6f else 1.1f
     private val line = BubbleTextLine(ctx, textLook, scrolls, lineHeight, spills = false)
+    private val layout = raw.text("content_layout") ?: "icon-left"
     private val icon = MdiIconView(ctx.context)
     private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
-    private val layout = raw.text("content_layout") ?: "icon-left"
     private val corners = BubbleCorners(radius * ctx.dp, oval = subRadius == BubbleLook.ROUND)
     private val fill = corners.fill(0)
     private val framedBg = subBorder?.over(fill, ctx.dp, corners)
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
     private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
+    // .bubble-sub-button-name-container clips a full line to the space left after flex-shrink.
+    private val nameBox: View = if (menu != null && vertical) FrameLayout(ctx.context).apply {
+        addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    } else line
     private val arrow = if (menu != null && raw.opt("show_arrow") !in NO_ARROW) MdiIconView(ctx.context) else null
     private var openBorder: GradientDrawable? = null
 
@@ -240,7 +244,7 @@ internal class BubbleSubButtonView(
                 icon.alpha = line.alpha
             }
         }
-        addView(line, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
+        addView(nameBox, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
         arrow?.let { addView(it, LayoutParams(0, 0)) }
         clipToOutline = true
         if (inlineSub) {
@@ -407,7 +411,7 @@ internal class BubbleSubButtonView(
             // .bubble-sub-button-bottom-container sets --slider-container-min-width.
             return if (button.fill) content else maxOf(if (inBottom) 36f else 96f, content)
         }
-        return if (fullPicture) 0f else 2 * inset + if (vertical) maxOf(text, iconSize) else text + gap + iconSize + arrowRoom
+        return if (fullPicture) 0f else 2 * inset + if (vertical) maxOf(text, iconSize, arrowRoom) else text + gap + iconSize + arrowRoom
     }
 
     private var box = BubbleSubLayout.Box(0f, 0f, 0f, 0f)
@@ -435,7 +439,7 @@ internal class BubbleSubButtonView(
         // where its box does, each edge on its device px.
         val at = box.x + textX
         val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
-        line.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        nameBox.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
         if (fullPicture) {
             picture.measure(exactly(MeasureSpec.getSize(widthMeasureSpec) - 2 * borderPx), exactly(MeasureSpec.getSize(heightMeasureSpec) - 2 * borderPx))
@@ -457,7 +461,7 @@ internal class BubbleSubButtonView(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = pageRtl(this)
         // Snapped where it stands on the card, as GeckoView does, not within the button.
-        fun put(v: View, x: Float, y: Float, w: Float) {
+        fun put(v: View, x: Float, y: Float, w: Float, h: Int = v.measuredHeight) {
             if (v.visibility == GONE) return
             // The slider's reversed info row anchors the name's inline start beside the icon. Its
             // measured line rounds outwards, so place that edge first or the gap can lose a pixel.
@@ -467,7 +471,7 @@ internal class BubbleSubButtonView(
                 else -> snap(box.x + box.w) - snap(box.x + x + w)
             }
             val top = snap(box.y + y) - snap(box.y)
-            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            v.layout(left, top, left + v.measuredWidth, top + h)
         }
         slider?.layout(0, 0, width, height)
         val mark: View = if (hasImage) picture else icon
@@ -489,14 +493,29 @@ internal class BubbleSubButtonView(
         // One line's exact height; two lines', as measured.
         val height = if (!hasText) 0f else if (line.lineCount > 1) line.measuredHeight / ctx.dp else lineHeight * ctx.theme.fontScale
         // GeckoView snaps the text's baseline to the screen, not its box.
-        fun text(x: Float, y: Float) {
-            put(line, x, y, textWidth)
-            line.offsetTopAndBottom(floor((box.y + y) * ctx.dp + line.exactBaseline() + 0.5f).toInt() - snap(box.y) - line.baseline - line.top)
+        fun text(x: Float, y: Float, room: Float = height) {
+            if (!hasText) return
+            val top = snap(box.y + y)
+            val h = if (nameBox === line) line.measuredHeight else snap(box.y + y + room) - top
+            put(nameBox, x, y, textWidth, h)
+            val baseline = floor((box.y + y) * ctx.dp + line.exactBaseline() + 0.5f).toInt()
+            line.offsetTopAndBottom(baseline - (if (nameBox === line) snap(box.y) else top) - line.baseline - line.top)
         }
         if (vertical) {
-            val y = (exactHeight - size - height) / 2f
-            put(mark, (exactWidth - size) / 2f, if (iconFirst) y else y + height, size)
-            text(textX, if (iconFirst) y + size else y)
+            // components/sub-button/styles.css: even a hidden arrow leaves a 36 px dropdown.
+            // It and the name shrink in proportion. Only the icon keeps its full height.
+            val dropdown = if (menu == null) 0f else 36f
+            val scale = if (menu == null) 1f else ((exactHeight - 2 * borderCss - size) / (height + dropdown)).coerceIn(0f, 1f)
+            val label = height * scale
+            val slot = dropdown * scale
+            val y = (exactHeight - size - label - slot) / 2f
+            val labelY = y + if (iconFirst) size else slot
+            put(mark, (exactWidth - size) / 2f, if (iconFirst) y else labelY + label, size)
+            text(textX, labelY, label)
+            arrow?.let {
+                val slotY = if (iconFirst) labelY + label else y
+                put(it, (exactWidth - ARROW) / 2f, slotY + (slot - ARROW) / 2f, ARROW)
+            }
         } else {
             val x = startX
             val textAt = textX

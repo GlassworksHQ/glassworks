@@ -1307,7 +1307,7 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     menus = [b for b in buttons if is_menu(b)]
     stacked = [b for b in buttons if b.get("content_layout") in ("icon-top", "icon-bottom")]
     unknown = any(str(b.get("select_attribute") or "") not in lists.get(domain(b), []) for b in menus)
-    gaps = ["bubbleSubMenu"] if unknown else ["bubbleMenuStack"] if any(b in menus for b in stacked) else []
+    gaps = ["bubbleSubMenu"] if unknown else []
     if card.get("card_layout") == "large-2-rows" and stacked:
         gaps.append("bubbleShortStack")
     return [gap_reason("custom:bubble-card", "sub_button", name) for name in gaps]
