@@ -17,7 +17,10 @@ import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
+import dev.glassworks.engine.vitro.cards.StateInfoLabels
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.refreshMoreInfoFontsInPlace
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
@@ -153,6 +156,43 @@ class WebFontsTest {
         font("p.ttf", "pacifico.ttf")
         configure("fonts.css")
         VitroFonts.family = "Pacifico, sans-serif"
+    }
+
+    @Test fun aRetainedInputNumberMatchesAFreshOpenWithPacifico() {
+        startPacifico()
+        val id = "input_number.target"
+        val store = EntityStore().apply {
+            putLocal(EntityState(id, "20", mapOf(
+                "friendly_name" to "Target", "mode" to "box", "min" to 5, "max" to 30, "step" to 1,
+            ), lastChanged = 1_700_000_000.0))
+        }
+        fun open() = MoreInfoSheet(testContext(activity, store = store)) {}.also {
+            activity.setContentView(it)
+            it.show(id)
+        }
+        fun labels(sheet: View) = ParityViews.all(sheet).filterIsInstance<StateInfoLabels>().single()
+        fun metrics(sheet: MoreInfoSheet): List<Pair<Int, Int>> {
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+            sheet.measure(exact(960), exact(640))
+            sheet.layout(0, 0, 960, 640)
+            val stack = labels(sheet)
+            return (0..1).map { index ->
+                val line = stack.getChildAt(index) as TextView
+                assertTrue(line.text.isNotEmpty())
+                line.height to stack.top + line.top + line.drawnBaseline
+            }
+        }
+        val kept = open()
+        val before = metrics(kept)
+        val original = labels(kept)
+        drain()
+        kept.rebuildForFonts()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MORE_INFO_FONT_REBUILD_BATCH_MS + 10))
+        val refreshed = metrics(kept)
+        assertSame(original, labels(kept))
+        val fresh = metrics(open())
+        assertNotEquals("different time line heights", before.last().first, fresh.last().first)
+        assertEquals("name and time heights and baselines", fresh, refreshed)
     }
 
     @Test fun aRetainedMenuRemeasuresBothLinesAfterPacificoArrives() {
