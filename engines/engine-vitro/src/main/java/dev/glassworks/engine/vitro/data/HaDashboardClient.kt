@@ -137,6 +137,8 @@ class HaDashboardClient(
      * thread. A test passes a clock it moves itself.
      */
     scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this client was created for; null when untracked. */
+    val signIn: Long? = null,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
@@ -270,11 +272,10 @@ class HaDashboardClient(
         displayIds = { entities.displayIds() },
     )
 
-    /**
-     * The entity states ([HaEntitySync]): which entities the page follows, their `subscribe_entities`, and the
-     * snapshots and diffs written to [store]. A first snapshot loads its entities' display data
-     * ([HaBootstrapMetadata.loadDisplayFor]).
-     */
+    /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
+    @Volatile internal var onEntitySnapshotsSettled: (() -> Unit)? = null
+
+    /** The entity states ([HaEntitySync]): followed ids, `subscribe_entities`, and snapshots written to [store]. */
     private val entities: HaEntitySync = HaEntitySync(
         store = store,
         transport = transport,
@@ -282,6 +283,7 @@ class HaDashboardClient(
         storeWriteLock = storeWriteLock,
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
+        onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
     )
 
     /**
@@ -308,6 +310,7 @@ class HaDashboardClient(
      */
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
     internal fun fetchResources() = metadata.fetchResources()
+    internal fun seedExtraModules(urls: List<String>) = metadata.seedExtraModules(urls)
     internal fun panels() = metadata.panels
 
     /**
@@ -402,6 +405,11 @@ class HaDashboardClient(
      */
     fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
+
+    /** Current entity-scope checks and pending-snapshot status ([HaEntitySync]). */
+    internal fun coversEntity(id: String): Boolean = entities.coversEntity(id)
+    internal fun coversAny(ids: Set<String>): Boolean = entities.coversAny(ids)
+    internal fun hasPendingEntitySnapshots(): Boolean = entities.hasPendingSnapshots()
 
     /**
      * The page shows [urlPath] again without asking: an answer still on its way for another path is dropped, and
@@ -650,7 +658,15 @@ class HaDashboardClient(
     fun watchRegistries(onChange: (JSONObject) -> Unit): () -> Unit = metadata.watchRegistries(onChange)
 
     /** Subscribes to HA's server-side Jinja2 `render_template` (for markdown & mushroom-template-card). */
-    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit {
+    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit =
+        subscribeTemplate(template, onRendered) {}
+
+    /** Like [subscribeTemplate], calling [onError] once if Home Assistant refuses the template. */
+    internal fun subscribeTemplate(
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ): () -> Unit {
         val msg = JSONObject()
             .put("type", "render_template")
             .put("template", template)
@@ -658,7 +674,7 @@ class HaDashboardClient(
         return hold({ JSONObject(msg.toString()) }, { ev, _ ->
             val rendered = ev.opt("result")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
             onRendered(rendered)
-        }, {})
+        }, onError)
     }
 
     /**

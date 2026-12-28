@@ -207,7 +207,7 @@ internal object MediaSourceResolver {
             if (fullColor) append("#argb8888")
         }
         fun cacheKey(loaded: Bitmap? = null) =
-            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded)
+            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(ctx, plainKey, plainKey, name = mediaId) else null
         if (shape?.waits(again = { loadCached(ctx, mediaId, maxDim, fullColor, box = box, done = done) }, none = done) == true) return
         val load = ImageLoads.start("image", mediaId)
@@ -405,7 +405,10 @@ internal object MediaSourceResolver {
                         diagnosticLabel,
                         draw,
                         { got ->
-                            deliver(got?.let { DecodedBitmap(it, it.width, it.height) })
+                            deliver(got?.let {
+                                val (natW, natH) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
+                                DecodedBitmap(it, natW, natH)
+                            })
                         },
                     ) { url, why -> ctx.main.post { ctx.session.svgNeedsFrontend(url, why) } }
                     else -> {

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.DashboardCamera
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
@@ -25,6 +26,8 @@ import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.displayLongerPx
+import dev.glassworks.engine.vitro.ui.findVitroView
+import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
 import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
 import kotlin.math.abs
@@ -50,11 +53,14 @@ internal class PictureImageElement(
     private val raw: JSONObject,
     observe: (String, (EntityState?) -> Unit) -> Unit,
     bindActions: (View) -> Unit,
-) : FrameLayout(ctx.context), ContentBoxInsets {
+) : FrameLayout(ctx.context), ContentBoxInsets, DashboardCamera {
     private val entity: String? = raw.text("entity")
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
     private val stream: Boolean = !ctx.scope.lookOnly && cameraImage != null && raw.text("camera_view") == "live"
+    internal val hasLiveCamera: Boolean get() = stream
+    internal val cameraForTests: String? get() = cameraImage
+    internal val feedForTests: LiveCameraFeed? get() = feed
     private val staticImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("image"))
     private val darkModeImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("dark_mode_image"))
     private val stateImage: JSONObject? = raw.optJSONObject("state_image")
@@ -117,8 +123,8 @@ internal class PictureImageElement(
     private var lastHeight = 0
     private var windowVisible = false
     private val visibleRect = Rect()
-    private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen() }
-    private val onLaidOut = ViewTreeObserver.OnGlobalLayoutListener { followOnScreen() }
+    private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen(scrolled = true) }
+    private val onLaidOut = ViewTreeObserver.OnGlobalLayoutListener { followOnScreen(scrolled = false) }
 
     init {
         clipChildren = clickable
@@ -133,6 +139,8 @@ internal class PictureImageElement(
 
         cameraImage?.let { cam ->
             observe(cam) { s ->
+                val had = !latestCameraPicture.isNullOrBlank()
+                val wasUnavailable = cameraUnavailable
                 latestCameraPicture = s?.entityPicture
                 if (placeholder != null) {
                     // HA's hui-image shows ha-camera-placeholder for unavailable (snapshot & live) and for a missing
@@ -140,6 +148,9 @@ internal class PictureImageElement(
                     // (!isMissing) don't flash the placeholder before the first snapshot arrives.
                     val unavailable = s?.state == "unavailable" || (!stream && s == null && ctx.store.isMissing(cam))
                     setCameraUnavailable(unavailable, s?.entityPicture)
+                }
+                if (!cameraUnavailable && !wasUnavailable && !had && !latestCameraPicture.isNullOrBlank()) {
+                    runGuarded("camera") { feed?.pictureAvailable() }
                 }
             }
         }
@@ -354,6 +365,12 @@ internal class PictureImageElement(
         setMeasuredDimension(hostW, hostH)
     }
 
+    override fun setCoveredBySheet(covered: Boolean) {
+        feed?.setCovered(covered)
+    }
+
+    override fun recheckVisibility() = followOnScreen(scrolled = false)
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val padL = elementPadding.leftPx(containingWidth, ctx.dp)
         val padT = elementPadding.topPx(containingWidth, ctx.dp)
@@ -361,6 +378,7 @@ internal class PictureImageElement(
             val c = getChildAt(i)
             c.layout(padL, padT, padL + c.measuredWidth, padT + c.measuredHeight)
         }
+        if (feed != null && isAttachedToWindow) followOnScreen(scrolled = false)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -379,14 +397,14 @@ internal class PictureImageElement(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         windowVisible = windowVisibility == VISIBLE
-        followShown()
         if (feed != null) {
+            feed.setCovered(findVitroView()?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
-            followOnScreen()
         } else if (shownUrl == null && loadingUrl == null) {
             updateVisuals()
         }
+        followShown()
     }
 
     override fun onDetachedFromWindow() {
@@ -394,6 +412,7 @@ internal class PictureImageElement(
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
         }
+        earlyStarted = false
         runGuarded("camera") { feed?.stop() }
         super.onDetachedFromWindow()
     }
@@ -409,23 +428,20 @@ internal class PictureImageElement(
         if (isAttachedToWindow) followShown()
     }
 
-    private fun followOnScreen() {
+    private var earlyStarted = false
+
+    private fun followOnScreen(scrolled: Boolean) {
         val f = feed ?: return
-        if (!isAttachedToWindow) return
-        val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        runGuarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
+        runGuarded("camera") {
+            CameraRest.followView(
+                this, f, stream, cameraUnavailable, windowVisible, visibleRect, scrolled,
+                earlyStarted, clearEarly = { earlyStarted = false }, markEarly = { earlyStarted = true },
+            )
+        }
     }
 
     private fun followShown() {
         val f = feed ?: return
-        if (cameraUnavailable) return
-        runGuarded("camera") {
-            if (isShown && windowVisible) {
-                f.start()
-                f.setActive(true)
-            } else {
-                f.setActive(false)
-            }
-        }
+        runGuarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowVisible) { followOnScreen(scrolled = false) } }
     }
 }

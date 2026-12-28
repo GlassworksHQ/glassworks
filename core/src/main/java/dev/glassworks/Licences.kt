@@ -9,8 +9,8 @@ import android.app.AlertDialog
 import android.graphics.Typeface
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.i18n.Catalog
-import dev.glassworks.platform.Platform
 
 private val T = Catalog("panel")
 
@@ -40,7 +40,7 @@ object Licences {
             .setTitle(T("panel.licenses.title"))
             .setItems(docs.map { it.label }.toTypedArray()) { _, i -> showText(activity, docs[i]) }
             .setNegativeButton(T("panel.close"), null)
-            .show().apply { window?.let(Platform::guardAutofill) }
+            .showForPanel(activity)
     }
 
     private fun showText(activity: Activity, doc: Doc) {
@@ -60,6 +60,6 @@ object Licences {
             .setTitle(doc.label)
             .setView(ScrollView(activity).apply { addView(view) })
             .setPositiveButton(T("panel.close"), null)
-            .show().apply { window?.let(Platform::guardAutofill) }
+            .showForPanel(activity)
     }
 }

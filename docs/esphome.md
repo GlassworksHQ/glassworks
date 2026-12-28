@@ -139,7 +139,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Timer sound, Wake sound URL, Timer sound URL | `timer_sound`, `wake_sound_url`, `timer_sound_url` | Assist | Config | No | One-time sound choices |
 | Music (pane switch) | `music` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
-| Show what's playing | `music_card` | Music | Config | No | The audio halo over the dashboard on/off (off by default) |
+| Show what's playing | `music_card` | Music | Config | No | Show the current track on the dashboard (off by default) |
 | Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
@@ -202,7 +202,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
 | `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
 | `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
-| `switch` **Show what's playing** | `music_card` | Shows the audio halo over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
+| `switch` **Show what's playing** | `music_card` | Shows the current track on the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
 | `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
 | `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
@@ -354,7 +354,7 @@ Available on devices with a speaker. The pane starts turned off until you enable
 
 | Entity | `object_id` | Category / default | Behavior |
 |---|---|---|---|
-| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), full screen or as the audio halo. Encrypted connections only |
+| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), with full-screen video or a compact audio card. Encrypted connections only |
 | Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
 | `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
 | `switch` **Video** | `video` | Config / Off | Pane on/off switch |
@@ -385,7 +385,7 @@ Reads `ro.glassworks.frame.id` and `ro.glassworks.frame.version` (showing *Befor
 
 After Glassworks starts, **Frame update** stays unknown until the first successful release check. This lets Home Assistant remember a skipped version across restarts and notify you when a newer version is available.
 
-**Installing from Home Assistant (Aqara S1 Plus with the frame loader).** Press **Install** on the **Frame update** card, call `update.install` from an automation, or press **Install** on the **Frame update** row of the Device page (on the panel, or on the Manage page with the code the panel shows). Glassworks then:
+**Installing from Home Assistant (Aqara S1 Plus with the frame loader).** Press **Install** on the **Frame update** card, call `update.install` from an automation, or press **Install** on the **Frame update** row of the Device page (on the panel, on the Manage page, or from **All panels**). Glassworks then:
 
 1. Downloads the release's `frame-bundle-<id>-<version>.zip` and its `.sha256` over HTTPS from `github.com`, and checks the zip against both the `.sha256` file and GitHub's asset digest, like an app update. The card shows progress while it downloads.
 2. Unpacks only the files the bundle should hold (its `manifest`, `manifest.sig` and the files the manifest lists, at their listed sizes and SHA-256) into the app's staging folder. It refuses links, folders, unlisted files, paths outside the loader's rules, and a bundle for another frame or version.
@@ -429,7 +429,7 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 | HA → panel | `RUN_START`, `STT_VAD_END`, `INTENT_PROGRESS`, `INTENT_END`, `TTS_END`, `RUN_END`, `ERROR` | Drives overlay states, streaming TTS playback, and 5-minute continued conversations |
 | panel → HA | `VoiceAssistantAnnounceFinished` | Signals playback completion (re-triggers listening automatically when `continue_conversation` is set) |
 | HA → panel | `VoiceAssistantAnnounceRequest` | Plays optional pre-announce chime and announcement media, optionally starting a conversation |
-| HA → panel | `VoiceAssistantTimerEventResponse` | Updates on-screen timer orbs; wakes screen and rings 3 chimes when a timer finishes |
+| HA → panel | `VoiceAssistantTimerEventResponse` | Updates on-screen timer pills; wakes screen and rings 3 chimes when a timer finishes |
 
 Safety watchdogs cap audio streaming at 15 seconds, start replies at 10 seconds, and response waits at 60 seconds, with a 3-second cooldown between detections.
 
@@ -467,10 +467,10 @@ Technical benchmarks and implementation notes live in [research/microwakeword.md
 
 Home Assistant owns all timer state, and the panel renders active timers natively (`TimerOverlay`, `TimerBoard`, `panes/timers`):
 
-- **Running & paused timers:** Start at the top center and adapt to the **Appearance** page's theme and **Assist** look—showing a single-edge countdown beam with theme-tinted glass pills in **Edge glow** mode (default), or circular glass rings in **Orb** mode. Three or more timers gather into a single board; the final 10 seconds escalate to amber.
+- **Running & paused timers:** Start at the top center as quiet tinted glass pills with a thin progress line in your home's colors (or your picked **Appearance** theme). Three or more timers gather into a single quiet board; the final 10 seconds enlarge the pill and digits in the same calm colors without flashing the edges.
 - **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
-- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into the docked edge (leaving a quiet countdown beam and compact chip in **Edge glow** mode, or a half-orb in **Orb** mode); tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
-- **Completion screen:** Wakes the display, shows a full-perimeter theme glow with a floating caption in **Edge glow** mode (or a full-screen orb stage in **Orb** mode), groups simultaneous finishes, and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
+- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into a compact edge chip; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
+- **Completion screen:** Wakes the display and fades in over the dashboard with a soft light along the bottom edge (or a thin accent line on light themes), groups simultaneous finishes, shows a **Stop** button (or a self-closing note on screens without touch), and chimes three times (~3 seconds apart). Tap **Stop** or anywhere on the screen to dismiss, or it closes automatically after 60 seconds.
 
 ### Announce on every panel
 

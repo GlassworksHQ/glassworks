@@ -36,89 +36,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** HA's size classes of a state control (`xs` < 130 px, `sm` < 190, `md` < 250, `lg`). */
-internal enum class DialSize {
-    XS, SM, MD, LG;
-
-    companion object {
-        fun of(widthCss: Float): DialSize = when {
-            widthCss < 130f -> XS
-            widthCss < 190f -> SM
-            widthCss < 250f -> MD
-            else -> LG
-        }
-    }
-}
-
-/**
- * Where GeckoView draws an `ha-svg-icon` in a line of text, as in the dial's `.label.secondary`
- * (`state-control-circular-slider-style`): `vertical-align: middle`, `position: relative; bottom: 5%`. On the device
- * run, HA's thermometer sat on whole device px, Vitro's 0.7 px above it and 0.5 to 1 px left of it (#1314).
- *  - `middle` centers the icon half the parent's x-height over its baseline, and GeckoView takes that x-height rounded
- *    to a whole device px (`nsFontMetrics::XHeight`): 13 px for 16 px Roboto at 1.5x, where the face's is 12.68.
- *  - `bottom: 5%` is a share of the containing block's height: the `.label` line (1.6 em, 38.4 px at 1.5x), not the
- *    icon. It raises the icon 1.92 px, not 1.2.
- *  - The inline `<svg>` is drawn at the nearest whole device px, across and down: the run's icons all sat on the
- *    pixel grid, at `round` of where HA's layout puts them (212.2 → 212, 342.55 → 343, 376.28 → 376).
- */
-internal object GeckoMiddleIcon {
-    /** Roboto's x-height over its em (OS/2 `sxHeight`, 1082 of 2048), which GeckoView's FreeType fonts read. */
-    const val ROBOTO_X_HEIGHT = 1082f / 2048f
-
-    /**
-     * The x-height of [paint]'s font at its size, px, unrounded: its "x" as a path, which has no overshoot (1082 of
-     * 2048 in Roboto, its `sxHeight`; 1118 in Inter). Roboto's when the font has no "x" to read.
-     */
-    fun xHeight(paint: android.graphics.Paint): Float {
-        val path = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
-        val bounds = android.graphics.RectF().also { path.computeBounds(it, true) }
-        return if (bounds.height() > 0f) bounds.height() else ROBOTO_X_HEIGHT * paint.textSize
-    }
-
-    /** The top of a [iconPx] icon on a [lineH] line whose text, [fontPx], sits on [baseline] (all device px), unsnapped. */
-    fun top(baseline: Float, fontPx: Float, iconPx: Float, lineH: Float): Float =
-        baseline - Math.round(ROBOTO_X_HEIGHT * fontPx) / 2f - iconPx / 2f - 0.05f * lineH
-
-    /** [v] at the device px GeckoView draws an inline `<svg>` at: the nearest, a half up. */
-    fun snap(v: Float): Float = Math.round(v).toFloat()
-}
-
-/**
- * Where `hui-thermostat-card` puts its dial's `<svg>` (`ha-control-circular-slider`), and where GeckoView draws it.
- * On the device run, HA's ring sat a quarter to a half device px below Vitro's, a quarter px to one side, and was
- * half a px wider (#1314):
- *  - The card caps the control at `max-width: <.container's clientHeight>px`. GeckoView draws the card's 1 px border
- *    as one device px (it floors a border to whole device px), so a 312 px cell leaves the container 262.67 CSS px,
- *    and `clientHeight` rounds that to 263: a 394.5 px dial at 1.5x, where a whole-px one is 394.
- *  - The control (8 px of padding round the dial, 16 px less below the large size, its slider's `margin-bottom:
- *    -16px`) is centered in the container, so the dial's box can start at a fraction: 72.75 px down at w324, 182.5
- *    at w150.
- *  - GeckoView draws an outer `<svg>` from its box's origin rounded to a whole device px, at its box's size:
- *    HA's ring was centered at (243.25, 270.25) at w324, (373.25, 270.25) at w498 and 282.5 down at w150.
- * All in device px, in the dial's container: [containerH] tall and as wide as the card's content box (inside its
- * border).
- */
-internal object GeckoDialBox {
-    /** The dial's size: 320 px at most, 16 px narrower than the card, no wider than the container is tall ([fixed]). */
-    fun size(contentW: Int, containerH: Int, fixed: Boolean, dp: Float): Float {
-        var css = minOf(320f, contentW / dp - 16f)
-        if (fixed) css = minOf(css, Math.round(containerH / dp).toFloat())
-        return (css * dp).coerceAtLeast(0f)
-    }
-
-    /** The dial's top in the container: the control centered, the dial 8 px into it. */
-    fun top(size: Float, containerH: Int, dp: Float): Float {
-        val controlH = size + if (DialSize.of(size / dp) == DialSize.LG) 16f * dp else 0f
-        return (containerH - controlH) / 2f + 8f * dp
-    }
-
-    /** The dial's left in a container [frameW] wide that shares the card's middle. */
-    fun left(size: Float, frameW: Int): Float = (frameW - size) / 2f
-
-    /** Where GeckoView draws a box edge at [v]: the nearest device px, a half up. */
-    fun snap(v: Float): Float = kotlin.math.floor(v + 0.5f)
-}
-
 /** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
 internal enum class SliderMode { START, END, FULL }
 
@@ -143,8 +60,9 @@ internal enum class SliderMode { START, END, FULL }
  */
 internal class ThermostatDialView(
     private val ctx: VitroCardContext,
-    private val unit: String,
+    unit: String,
     private val showCurrentInDial: Boolean = true,
+    private val humidifierDialog: Boolean = false,
 ) : View(ctx.context), DragControl {
     private val dp = ctx.dp
     /** ha-control-circular-slider: a 24 / 320 ring at radius 145 / 320 of the dial's size. */
@@ -156,10 +74,10 @@ internal class ThermostatDialView(
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { style = Paint.Style.FILL }
     /** The texts in the dial's middle ([DialInfo]). */
     private val info = DialInfo(ctx, unit, showCurrentInDial, object : DialReadings {
-        override val target get() = this@ThermostatDialView.target
+        override val target get() = this@ThermostatDialView.target ?: readOnlyTarget
         override val low get() = this@ThermostatDialView.low
         override val high get() = this@ThermostatDialView.high
         override val step get() = this@ThermostatDialView.step
@@ -167,6 +85,7 @@ internal class ThermostatDialView(
         override val stateLabel get() = this@ThermostatDialView.stateLabel
         override val waterHeater get() = this@ThermostatDialView.waterHeater
         override val humidifier get() = this@ThermostatDialView.humidifier
+        override val climateHumidity get() = humidifier && !showCurrentInDial && !humidifierDialog
         override val rtl get() = pageRtl(this@ThermostatDialView)
     })
 
@@ -187,7 +106,7 @@ internal class ThermostatDialView(
      * side, the current humidity after a water-percent icon, blue while on, the arc from the start (to the end for
      * a dehumidifier).
      */
-    var humidifier = false
+    var humidifier = humidifierDialog
 
     /** A humidifier's `device_class`, or null: a climate's target humidity has none, and an entity needn't have one. */
     var deviceClass: String? = null
@@ -253,7 +172,7 @@ internal class ThermostatDialView(
      */
     private fun describe() {
         val cur = current
-        val t = target
+        val t = target ?: readOnlyTarget
         val parts = ArrayList<String>(5)
         val lo = low
         val hi = high
@@ -269,6 +188,7 @@ internal class ThermostatDialView(
             parts += info.targetText(hi)
             if (cur != null && showCurrentInDial) parts += info.curText(cur)
         } else if (t == null) {
+            if (humidifierDialog && mode != "unavailable") label?.takeIf { it.isNotEmpty() }?.let { parts += it }
             if (stateLabel.isNotEmpty()) parts += stateLabel
             if (cur != null && showCurrentInDial) parts += info.offCurText(cur)
         } else {
@@ -285,6 +205,9 @@ internal class ThermostatDialView(
     private var step = 0.5
     private var current: Double? = null
     private var target: Double? = null
+    /** An unavailable humidifier may still report a target to print, without a thumb or a slider action. */
+    private var readOnlyTarget: Double? = null
+    var sliderDescription: ((Double) -> String)? = null
 
     /** The ends of a heat/cool range, as shown (a drag or a key moves them before HA hears about it). */
     private var low: Double? = null
@@ -295,7 +218,7 @@ internal class ThermostatDialView(
     private var boundHigh: Double? = null
 
     /** What − and + set and HA wasn't told yet. */
-    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS), ::sendSteps)
+    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS)) { sendSteps() }
 
     /** The target as drawn on the ring; eases towards [target] when it changes from a nudge or from HA. */
     private var shownTarget: Double? = null
@@ -411,6 +334,7 @@ internal class ThermostatDialView(
 
     /** The target Home Assistant last reported, kept during a drag so a cancelled one goes back to it. */
     private var boundTarget: Double? = null
+    private var validLimits = true
 
     /** The state as HA shows it big when there's no target ("Off"). */
     private var stateLabel = ""
@@ -437,12 +361,15 @@ internal class ThermostatDialView(
         low: Double? = null,
         high: Double? = null,
         hvacModes: List<String> = emptyList(),
+        readOnlyTarget: Double? = null,
     ) {
+        this.readOnlyTarget = readOnlyTarget
         val wasRange = isRange
         this.hvacModes = hvacModes
         this.stateLabel = stateLabel
+        validLimits = max > min
         this.min = min
-        this.max = if (max > min) max else min + 1.0
+        this.max = if (validLimits) max else min + 1.0
         if (step != this.step) {
             info.stepChanged()
         }
@@ -454,13 +381,20 @@ internal class ThermostatDialView(
         // No target any more (turned off, say): a single target's key edit has nothing to set, so it's dropped now, not
         // sent by a release that comes after the target is back.
         val single = steps.target != null
+        val unavailable = mode == "unavailable"
+        val lostSingle = target == null
+        val lostRange = target != null || low == null || high == null
         // Turned off, it drops what waits: some devices start heating on a new target. HA's timer would still send it.
         if (mode == "off" && this.mode != "off") steps.clear()
-        if (mode == "unavailable" || single && target == null || !single && (target != null || low == null || high == null)) steps.clear()
-        if (keyPending && !wasRange && target == null) dropEdit()
-        if (!dragging && !keyPending) showTargets()
+        if (unavailable || single && lostSingle || !single && lostRange) steps.clear()
         this.mode = mode
         this.action = action
+        val cancelDrag = unavailable || ((finger.down || dragging) && if (activeHandle != null || wasRange) lostRange else lostSingle)
+        val cancelKey = unavailable || (keyPending && if (wasRange) lostRange else lostSingle)
+        if (unavailable) pressedNumber = null
+        if (cancelDrag) finger.stop()
+        if (cancelKey && keyPending) dropEdit()
+        if (!dragging && !keyPending) showTargets()
         describe()
         if (wasRange != isRange) {
             // The virtual sliders went (or came): no stale accessibility focus or hover on them.
@@ -469,6 +403,72 @@ internal class ThermostatDialView(
             notifyA11y()
         }
         invalidate()
+    }
+
+    /** A value chosen in one temperature unit cannot be reused in another. */
+    fun changeUnit(unit: String) {
+        clearControl()
+        info.unit = unit
+    }
+
+    internal var currentVersion: () -> Long = { 0L }
+    private var stepsVersion = 0L
+    private var gestureVersion = 0L
+
+    /** Drops queued +/- steps and ends any active drag or key edit, restoring HA's last bound targets. */
+    fun cancelEdits() {
+        val hadSteps = steps.waiting
+        steps.clear()
+        pressedNumber = null
+        val hadTouch = finger.down || dragging
+        finger.stop()
+        if (keyPending) dropEdit()
+        else if (hadSteps && !hadTouch) {
+            showTargets()
+            describe()
+            invalidate()
+        }
+    }
+
+    /** Drops queued +/- steps — and on removal or unavailability, any active drag or key edit — older than a superseded transition. */
+    fun cancelEditsBefore(seenVersion: Long, liveVersion: Long, removed: Boolean, endGesture: Boolean = false) {
+        fun stale(edit: Long) = if (removed) edit != liveVersion else seenVersion == 0L || edit < seenVersion
+        var changed = false
+        if (steps.waiting && stale(stepsVersion)) {
+            steps.clear()
+            changed = true
+        }
+        if (endGesture && (finger.down || dragging || keyPending || pressedNumber != null) && stale(gestureVersion)) {
+            pressedNumber = null
+            finger.stop()
+            if (keyPending) dropEdit()
+            changed = true
+        }
+        if (changed && !dragging && !keyPending) {
+            showTargets()
+            describe()
+            invalidate()
+        }
+    }
+
+    /** A missing entity must not leave an edit behind for its replacement. */
+    fun clearControl() {
+        steps.clear()
+        finger.stop()
+        keyPending = false
+        keyCodePending = 0
+        pressedNumber = null
+        bind(0.0, 1.0, 1.0, null, null, "unavailable", null)
+    }
+
+    /** A changed limit cannot turn a pending press into a different command on close. */
+    fun discardOutOfRangeSteps() {
+        val cleared = if (!validLimits) steps.waiting.also { if (it) steps.clear() } else steps.discardOutside(min, max)
+        if (cleared && !dragging && !keyPending) {
+            showTargets()
+            describe()
+            invalidate()
+        }
     }
 
     /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
@@ -493,6 +493,7 @@ internal class ThermostatDialView(
             low = lo
             high = hi
             steps.press(selected, if (selected == ClimateHandle.LOW) lo else hi)
+            stepsVersion = currentVersion()
             if (dragging || keyPending) steps.hold() else showTargets()
             afterRangeMove()
             return
@@ -502,6 +503,7 @@ internal class ThermostatDialView(
         val next = ClimateTargets.plus(t, sign * step).coerceIn(min, max)
         if (next == t) return
         steps.press(null, next)
+        stepsVersion = currentVersion()
         if (dragging || keyPending) steps.hold()
         showTarget(next)
     }
@@ -590,11 +592,16 @@ internal class ThermostatDialView(
         describe()
     }
 
-    override fun onDetachedFromWindow() {
+    /** Finish a dialog's pending press before its exit animation. Detach can happen much later. */
+    fun finishEdits() {
         finger.stop()
         if (keyPending) dropEdit()
         // HA's timer outlives its card and dialog, so what was pressed is still sent.
         sendSteps()
+    }
+
+    override fun onDetachedFromWindow() {
+        finishEdits()
         targetAnimator?.cancel()
         targetAnimator = null
         shownTarget = target
@@ -725,6 +732,13 @@ internal class ThermostatDialView(
         }
 
         val tgt = shownTarget ?: target
+        // more-info-water_heater has a read-only full ring while active with no writable target.
+        if (waterHeater && !showCurrentInDial && tgt == null && isActive) {
+            modeColor(mode)?.let { color ->
+                halfArc(canvas, min, max, color)
+                if (cur != null && cur in min..max) onArcMarker(canvas, cur)
+            }
+        }
         if (tgt != null && !unavailable) {
             val color = modeColor(mode)
             if (isActive && color != null) {
@@ -759,12 +773,13 @@ internal class ThermostatDialView(
                 // HA's third control with the entity unavailable (or a water heater with no target): the state as the
                 // label (grey while unavailable), no big value.
                 val labelColor = if (unavailable) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
-                info.draw(canvas, stateLabel, labelColor, null, cur, ctx.theme.primaryTextColor)
+                info.draw(canvas, stateLabel, labelColor, DialInfo.Primary.SINGLE.takeIf { readOnlyTarget != null }, cur, ctx.theme.primaryTextColor)
                 return
             }
             // ha-state-control-climate-temperature with no target: an empty label, the state (`.primary-state`, 36 px at
             // every size) and the current temperature, in the info's column as any other.
-            info.draw(canvas, "", ctx.theme.primaryTextColor, DialInfo.Primary.STATE, cur, ctx.theme.primaryTextColor)
+            val actionLabel = if (humidifierDialog) label.orEmpty() else ""
+            info.draw(canvas, actionLabel, actionTint ?: ctx.theme.primaryTextColor, DialInfo.Primary.STATE, cur, ctx.theme.primaryTextColor)
             return
         }
         val tint = actionTint ?: ctx.theme.primaryTextColor
@@ -961,6 +976,10 @@ internal class ThermostatDialView(
         dragging = false
         val handle = activeHandle
         activeHandle = null
+        if (mode == "unavailable") {
+            dropEdit()
+            return
+        }
         // TalkBack reads what the drag left, as it does a SeekBar's.
         if (handle != null) {
             commitRange(handle, valueAt(x, y))
@@ -984,6 +1003,7 @@ internal class ThermostatDialView(
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (mode == "unavailable") return false
             // A range's numbers lie over the slider, as in HA: beside the ring as it's drawn, they win over a thumb's reach.
             pressedNumber = when {
                 !isRange || onDrawnRing(event.x, event.y) -> null
@@ -991,10 +1011,16 @@ internal class ThermostatDialView(
                 info.highRect.contains(event.x, event.y) -> ClimateHandle.HIGH
                 else -> null
             }
-            if (pressedNumber != null) return true
+            if (pressedNumber != null) {
+                gestureVersion = currentVersion()
+                if (keyPending) dropEdit()
+                return true
+            }
             if (target == null && !isRange) return false
             val away = fromThumb(event.x, event.y)
             if (if (inCard) !RingTouch.holds(away, boxSize, dp) else !onRing(event.x, event.y)) return false
+            if (keyPending) dropEdit()
+            gestureVersion = currentVersion()
             finger.start(event, sets = !inCard || RingTouch.sets(away, boxSize))
             return true
         }
@@ -1063,8 +1089,8 @@ internal class ThermostatDialView(
         val tenth = maxOf(step, (max - min) / 10.0)
         // Left and right, as on Android's SeekBar: up and down stay free for moving between controls.
         return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_RIGHT -> from + step
-            KeyEvent.KEYCODE_DPAD_LEFT -> from - step
+            KeyEvent.KEYCODE_DPAD_RIGHT -> ClimateTargets.plus(from, step)
+            KeyEvent.KEYCODE_DPAD_LEFT -> ClimateTargets.plus(from, -step)
             KeyEvent.KEYCODE_PAGE_UP -> from + tenth
             KeyEvent.KEYCODE_PAGE_DOWN -> from - tenth
             KeyEvent.KEYCODE_MOVE_HOME -> min
@@ -1073,14 +1099,17 @@ internal class ThermostatDialView(
         }
     }
 
-    /** Where a key takes the value: Home and End to the device's exact limits, the others snapped to a step. */
-    private fun keyTarget(keyCode: Int, v: Double): Double =
-        if (keyCode == KeyEvent.KEYCODE_MOVE_HOME || keyCode == KeyEvent.KEYCODE_MOVE_END) v.coerceIn(min, max) else snap(v)
+    /** Arrow keys and Home/End stay within the device's limits without snapping; only Page Up and Page Down use the step grid. */
+    private fun keyTarget(keyCode: Int, v: Double): Double = when (keyCode) {
+        KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> snap(v)
+        else -> v.coerceIn(min, max)
+    }
 
     private fun isConfirmKey(keyCode: Int) =
         keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (mode == "unavailable" || finger.down || pressedNumber != null) return super.onKeyDown(keyCode, event)
         if (isRange) {
             if (isConfirmKey(keyCode)) {
                 // Enter moves the − and + (and the arrow keys) to the other end of the range.
@@ -1102,6 +1131,7 @@ internal class ThermostatDialView(
                 keyProposal = proposal
                 return true
             }
+            if (!keyPending) gestureVersion = currentVersion()
             keyPending = true
             steps.hold()
             keyHandle = handle
@@ -1116,6 +1146,7 @@ internal class ThermostatDialView(
         val next = keyTarget(keyCode, keyValue(keyCode, t) ?: return super.onKeyDown(keyCode, event))
         if (next == t) return if (keyPending && keyCode == keyCodePending) true else super.onKeyDown(keyCode, event)
         dragTarget(next)
+        if (!keyPending) gestureVersion = currentVersion()
         keyPending = true
         steps.hold()
         keyCodePending = keyCode
@@ -1170,6 +1201,7 @@ internal class ThermostatDialView(
         super.onInitializeAccessibilityNodeInfo(info)
         val t = target
         if (isRange || t == null) return
+        sliderDescription?.let { info.contentDescription = it(t) }
         info.className = SEEK_BAR
         info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, min.toFloat(), max.toFloat(), t.toFloat())
         if (t < max) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)

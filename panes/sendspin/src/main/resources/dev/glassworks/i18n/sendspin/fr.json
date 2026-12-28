@@ -19,7 +19,7 @@
   "sendspin.sender": "l’appareil à l’origine de la lecture",
   "sendspin.sendspinDetail": "Music Assistant diffuse le son sur le panneau en synchronisation avec les autres enceintes",
   "sendspin.show": "Afficher le morceau en cours",
-  "sendspin.showDetail": "Une douce lueur apparaît au bas de l’écran pendant la lecture. Fais-la glisser vers le haut pour voir le morceau",
+  "sendspin.showDetail": "Chaque morceau apparaît brièvement en bas de l’écran. Sur un écran tactile, touche le morceau ou la poignée pour voir les commandes.",
   "sendspin.silent": "Aucune lecture en cours",
   "sendspin.starting": "Démarrage",
   "sendspin.stopped": "Arrêté : {it}",

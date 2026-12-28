@@ -37,9 +37,9 @@ async function show(d: ImageDemo) {
 describe('the image install in German', () => {
   it('names the choice, its rail and its button in German, with the frame naming the device', async () => {
     await show('image-choose');
-    expect(screen.getByRole('heading', { name: 'Wähle, was auf the Mirror installiert werden soll' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Wie möchtest du the Mirror einrichten?' })).toBeTruthy();
     expect([...document.querySelectorAll('.steps > li')].map((li) => li.textContent)).toContain('Auswählen');
-    expect(screen.getByRole('button', { name: /^Weiter mit / })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeTruthy();
   });
 
   it('shows what the session made in English in German: a stopped write, and a connect nobody picked', async () => {

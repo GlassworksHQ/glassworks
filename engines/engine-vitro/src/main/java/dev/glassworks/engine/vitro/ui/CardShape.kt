@@ -10,6 +10,8 @@ import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
@@ -25,6 +27,18 @@ internal object CardShape {
     const val COLOR = "ha-card-border-color"
     const val SHADOW = "ha-card-box-shadow"
     val NAMES = listOf(BACKGROUND, RADIUS, WIDTH, COLOR, SHADOW)
+
+    /** The card's declarations take priority over those passed down by live stacks. */
+    fun styled(base: ResolvedTheme, own: Map<String, String>, live: CssVariables?): ResolvedTheme {
+        if (own.isEmpty() && live == null) return base
+        val shape = buildMap {
+            for (key in NAMES) {
+                val value = own[key] ?: live?.shape(key, base) ?: continue
+                put(key, value)
+            }
+        }
+        return base.withCardShape(shape)
+    }
 
     /** What a stack that is a panel view's one card gives its cards back from the view (hui-stack-card.ts `:host([ispanel]) #root`). */
     val RESTORED = setOf(RADIUS, WIDTH, SHADOW)
@@ -53,7 +67,7 @@ internal object CardShape {
         fun value(name: String, use: (String) -> Unit) {
             val v = own[name]?.trim() ?: return
             // `inherit` and its kin leave the value around the card.
-            if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(if (v.equals("initial", ignoreCase = true) || "var(" in v) "" else v)
+            if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(if (v.equals("initial", ignoreCase = true) || CssVarCalls.contains(v)) "" else v)
         }
         value(BACKGROUND) { v ->
             if (mod.backgroundColor != null || mod.backgroundGradient != null || mod.backgroundLayers != null) return@value
@@ -90,8 +104,9 @@ internal object CardShape {
      */
     private fun background(v: String, theme: ResolvedTheme): Pair<Int, CssBackground?>? {
         if (quoted(v) || v.equals("none", ignoreCase = true)) return Color.TRANSPARENT to null
-        if ("gradient(" in v.lowercase(Locale.ROOT)) return CssBackground.parse(v)?.let { (it.color ?: Color.TRANSPARENT) to it }
-        if ("url(" in v || "image-set(" in v) return null
+        val lower = v.lowercase(Locale.ROOT)
+        if ("gradient(" in lower) return CssBackground.parse(v)?.let { (it.color ?: Color.TRANSPARENT) to it }
+        if ("url(" in lower || "image-set(" in lower) return null
         val color = color(v, invalid = null, theme) ?: if ('(' in v) return null else v.split(SPACE).firstNotNullOfOrNull(CssColors::parse)
         return (color ?: Color.TRANSPARENT) to null
     }

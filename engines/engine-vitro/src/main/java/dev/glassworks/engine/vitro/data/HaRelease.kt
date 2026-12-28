@@ -62,8 +62,17 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
     LIGHT_GROUP_MEMBER_COLOR(2026, 11),
 
+    /** More Info's dial labels and PendingValueSync for target changes. */
+    MORE_INFO_DIAL_SYNC(2026, 11),
+
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
+
+    /** Themes on elements inherit list font tokens and set picture radii. */
+    ELEMENT_PICTURE_RADII(2026, 11),
+
+    /** A theme applied below the root also sets the content gutter and the new cover color. */
+    ELEMENT_CONTENT_GUTTER(2026, 12),
 
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),

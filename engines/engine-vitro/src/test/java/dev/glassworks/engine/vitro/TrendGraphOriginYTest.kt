@@ -213,7 +213,7 @@ class TrendGraphOriginYTest {
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-213dpi")
-    fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(60.0 / 45, 6.5, 5.5)
+    fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(dp.toDouble(), 6.5, 5.5)
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-213dpi")
@@ -232,12 +232,12 @@ class TrendGraphOriginYTest {
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-420dpi")
-    fun fixedRowsUseGeckosScaleForTheLineCenters() = fixedRows(60.0 / 23, 12.5, 11.0)
+    fun fixedRowsUseAndroidDpForTheLineCenters() = fixedRows(dp.toDouble(), 13.0, 11.0)
 
     private fun fixedRows(scale: Double, nameOffset: Double, stateOffset: Double) {
-        // #4565. ha-tile-info centers 22.4 + 14.4 CSS px in 56. In 120, ha-tile-container
+        // #4565 / #4880. ha-tile-info centers 22.4 + 14.4 CSS px in 56. In 120, ha-tile-container
         // centers 36 + 2 + 32 + 2 + 14.4, with the name centered in its 32 px reservation.
-        // GeckoView uses 45 or 23 app units to a device px. Roboto's baseline offsets are already in device px.
+        // Tile vertical geometry uses Android dp so icons, labels, and card border stay aligned (#4880).
         for (vertical in listOf(false, true)) {
             val card = """{"type":"tile","entity":"sensor.lounge","vertical":$vertical}"""
             val centers = if (vertical) listOf(70.8, 96.0) else listOf(20.8, 39.2)

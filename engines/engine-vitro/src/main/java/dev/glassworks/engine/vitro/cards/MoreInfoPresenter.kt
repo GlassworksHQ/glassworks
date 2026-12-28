@@ -47,6 +47,9 @@ internal interface MoreInfoPresenter {
     /** The header's History button (HA's `_shouldShowHistory`, when HA has a history or a logbook to show). */
     val hasHistoryTab: Boolean get() = true
 
+    /** Recheck the route when a reading or list can change it without changing the feature bits. */
+    val recheckOnUpdate: Boolean get() = false
+
     /**
      * Why HA's frontend shows this entity's dialog instead of the sheet ([MoreInfoRoute.handOff]), or null when the
      * sheet draws it as HA does. [state] is null before the entity has one. The default is what every dialog the sheet
@@ -74,9 +77,18 @@ internal fun interface MoreInfoBinding {
     /** The connection to HA came back. */
     fun onReconnected() {}
 
+    /** A state [state] delivered at [seenVersion] before [liveVersion]: cancel earlier edits without drawing it. */
+    fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {}
+
     /** The sheet closes, or draws its body again (the History button): stop what runs. */
     fun release() {}
 }
+
+/**
+ * A binding whose first non-null state supplies everything a fresh mount would. Other dialogs need that state
+ * at mount time, e.g. for the default dialog's Activity section or the legacy cover's choice of buttons.
+ */
+internal fun interface LateStateBinding : MoreInfoBinding
 
 /** What a [MoreInfoPresenter] gets from the sheet: its context, sizes and body, and what it can do to the sheet. */
 internal interface MoreInfoHost {
@@ -148,9 +160,6 @@ internal interface MoreInfoHost {
 
     /** Adds [v] to the body, centered, [topDp] under what's over it, at a size (dp) or its own. */
     fun addCentered(v: View, topDp: Float = 0f, widthDp: Float? = null, heightDp: Float? = null)
-
-    /** Adds the big vertical pill, [controlGap] under what's over it. */
-    fun addPill(v: View)
 
     /** A sticky footer under the scrolling body (an update's actions). */
     fun setFooter(footer: View)

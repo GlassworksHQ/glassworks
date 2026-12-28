@@ -77,7 +77,7 @@ describe('the tablet after its install', () => {
   it('Done is the S1\'s, with the tablet\'s Manage page', async () => {
     const { standard } = await show('done');
     await vi.waitFor(() => expect(standard.store.state.done?.managePage).toBeDefined());
-    expect(screen.getByRole('heading', { name: 'You\'re all set' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
     expect(screen.getByText(/change any of these later on the Manage page, using a 6-digit code shown on the tablet/i)).toBeTruthy();
   });
 

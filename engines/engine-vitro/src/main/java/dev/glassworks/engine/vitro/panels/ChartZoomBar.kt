@@ -38,7 +38,7 @@ internal class ChartZoomBar(
     }
     internal val slider = ChartZoomSlider(ctx, onZoom, onReset, onHold)
     private val radius = ctx.px(theme.cardBorderRadiusDp).toFloat()
-    private val shadow = DialogShadow(theme.dark, ctx.dp, radius, theme.cardBackgroundColor)
+    private val shadow = DialogShadow(theme.dark, ctx.dp, radius)
 
     init {
         val border = ctx.px(theme.cardBorderWidthDp)

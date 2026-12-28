@@ -19,12 +19,12 @@
     "photoAlt": "Placa do S1 Plus sem a tampa traseira. O botão de recuperação está circulado, à direita do recorte da blindagem, abaixo da janela redonda do sensor.",
     "asks": {
       "fastboot": {
-        "title": "Um clique para continuar",
-        "body": "O painel reiniciou no instalador temporário do Kiln."
+        "title": "Um clique rápido para seguir",
+        "body": "Seu painel está pronto para a próxima etapa no instalador temporário do Kiln."
       },
       "adb": {
-        "title": "Um último clique",
-        "body": "O painel está iniciando o novo software. Aguarde o fim da inicialização sem tocar na tela."
+        "title": "Um último clique e entramos",
+        "body": "Seu painel está iniciando o software novo. Deixe a tela quieta enquanto ele termina de ligar."
       },
       "connect": {
         "title": "Conecte-se ao seu painel",
@@ -41,13 +41,13 @@
       "**Desconecte o painel da energia** para desligá-lo.",
       "**Retire os 9 parafusos** da tampa traseira.",
       "**Levante e retire a tampa traseira.**",
-      "**Localize o botão de recuperação** na placa, à direita do recorte da blindagem metálica, abaixo da janela redonda do sensor. Não confunda com o botão de redefinição na carcaça.",
+      "**Encontre o botão de recuperação** à direita do recorte da blindagem, logo abaixo da janela redonda do sensor. Não o botão de redefinição na carcaça.",
       "**Mantenha o botão pressionado e conecte o cabo USB-C** deste computador.",
-      "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar preta."
+      "**Solte após 2 segundos.** Uma tela escura é normal."
     ],
     "drivers": {
-      "win": "Primeiro, tente localizar o painel. Clique em Conectar e procure USB Device (1f3a:efe8). Se não aparecer ou não abrir, use o Zadig para instalar o driver WinUSB uma única vez. Depois, desconecte e reconecte o painel.",
-      "linux": "Primeiro, tente localizar o painel. Clique em Conectar e procure USB Device (1f3a:efe8). Se não aparecer ou não abrir, adicione uma única vez uma regra udev para 1f3a:efe8 e 1f3a:1010. Depois, desconecte e reconecte o painel."
+      "win": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, use o Zadig para colocar o driver WinUSB uma vez, depois desconecte o painel e conecte de novo.",
+      "linux": "Se USB Device (1f3a:efe8) não aparecer ou não abrir, adicione uma regra udev uma vez para 1f3a:efe8 / 1f3a:1010, depois desconecte o painel e conecte de novo."
     },
     "undo": {
       "factory": {
@@ -61,7 +61,7 @@
         "restored": "Seu painel está reiniciando com o software e os apps originais da Aqara. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, escolha Restaurar configurações de fábrica nas configurações avançadas da Aqara."
       },
       "giveBack": {
-        "lede": "Deixe o painel ligado e conectado. O Kiln remove o Glassworks e ativa novamente os aplicativos da Aqara antes de restaurar seu backup.",
+        "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e reativa os apps da Aqara antes de restaurar seu backup.",
         "giving": "Removendo o Glassworks",
         "back": "O Glassworks foi removido e os apps da Aqara foram reativados",
         "stillOn": "Os apps da Aqara foram reativados, mas o Glassworks continua ativo"
@@ -74,11 +74,11 @@
       },
       "missing": {
         "word": "Um toque por atualização",
-        "line": "Cada atualização pede um toque no painel. Execute o Kiln de novo quando quiser para ativar as atualizações automáticas."
+        "line": "Cada atualização vai pedir um toque no painel. Rode o Kiln de novo quando quiser para ativar as atualizações automáticas."
       },
       "unknown": {
         "word": "Não confirmado",
-        "line": "O Kiln não conseguiu confirmar isso: verifique o status em Configurações → Dispositivo no painel."
+        "line": "O Kiln não conseguiu checar isso sozinho — veja em Configurações → Dispositivo no seu painel."
       }
     },
     "theForms": {
@@ -86,6 +86,13 @@
       "em": "no painel",
       "a": "ao painel",
       "por": "pelo painel"
+    },
+    "recoveryNote": {
+      "title": "O Kiln pode não funcionar com o lote 2023-W16",
+      "body": "Dois painéis S1 Plus chineses (JYMKP01LM) marcados com 1623 na placa não apareceram por USB. Todos os outros lotes testados até agora funcionaram.",
+      "link": {
+        "text": "Acompanhar a issue #971"
+      }
     }
   },
   "picker": {
@@ -93,6 +100,6 @@
       "Um cabo de dados USB-C, conectado diretamente a este computador",
       "Uma chave de fenda pequena para remover a tampa traseira"
     ],
-    "wayBack": "O Kiln faz um backup do painel antes de gravar algo, e Desfazer restaura o software original."
+    "wayBack": "O Kiln salva um backup do seu painel antes de gravar qualquer coisa, e Desfazer restaura o software original."
   }
 }

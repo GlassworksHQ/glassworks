@@ -63,6 +63,12 @@ class VitroSession(
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
         { _, _, _, _, _ -> },
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
+    /** [subscribeTemplate], calling `onError` once if Home Assistant refuses the template (or with null when there is no connection). */
+    val subscribeTemplateWithError: (
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ) -> () -> Unit = { template, onRendered, _ -> subscribeTemplate(template, onRendered) },
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
     val openIslandPage: ((url: String) -> Page?)? = null,
@@ -247,6 +253,8 @@ class VitroSession(
      */
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this session was created for; null in standalone card tests. */
+    val signIn: Long? = null,
 ) {
     /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
     internal var viewport: HostViewport? = null

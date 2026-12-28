@@ -70,7 +70,7 @@ describe('AskBridge', () => {
       return 'fb';
     }, new AbortController().signal);
     await bridge.click();
-    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'No device was selected. Click the button again to open the list.' });
+    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'Nothing was picked. Click the button again to open the list.' });
     await bridge.click();
     await expect(asked).resolves.toBe('fb');
     expect(st.get().ask).toBeUndefined();
@@ -179,8 +179,8 @@ describe('the real InstallFlow through the wizard', () => {
     await s.asks.click();
     await done;
     expect(s.store.state.screen).toBe('error');
-    expect(s.store.state.failure).toMatchObject({ title: 'This isn\'t a panel Kiln recognizes', wrote: false, at: 2 });
-    expect(s.store.state.failure!.body).toMatch(/^Nothing was written\./);
+    expect(s.store.state.failure).toMatchObject({ title: 'Kiln doesn\'t recognize this panel', wrote: false, at: 2 });
+    expect(s.store.state.failure!.body).toMatch(/^Don't worry, nothing was written to your panel\./);
     expect(uboot.flashed).toEqual([]);
     expect(saved).toEqual([]);
   });
@@ -220,7 +220,7 @@ describe('the real InstallFlow through the wizard', () => {
     await s.undoContinue(); // Step 1 (Backup) -> Step 2 (Remove Glassworks)
     expect(s.store.state.screen).toBe('undo-remove');
     await s.undoRemove(); // the clean-up over adb: this panel's Android isn't reachable, so Kiln lets it go on without it
-    expect(s.store.state.undo).toMatchObject({ tried: true, note: { title: 'Couldn\'t reach the panel over USB' } });
+    expect(s.store.state.undo).toMatchObject({ tried: true, note: { title: 'Kiln can\'t see your panel' } });
     await s.undoContinue();
     expect(s.store.state.screen).toBe('connect');
     const done = s.connectFel();

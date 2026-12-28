@@ -184,6 +184,7 @@ class GeckoPinHarness(
     override fun close() {
         haAuthPrefs()?.auth = null
         controller.pause().stop().destroy()
+        if (haAuthPrefs() != null) HaAuth.signInStored("test over") // read again, as gone: what Home Assistant said of it isn't the next test's
         Uplight.bakeOn = bakeOn
     }
 

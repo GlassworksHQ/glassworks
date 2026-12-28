@@ -52,12 +52,23 @@ internal class WarmStart(
     private val follow: (String?, DashboardConfig) -> Unit,
     /** Puts the kept config on screen if nothing is there yet and HA's answer hasn't come. Main thread. */
     private val show: (path: String?, config: DashboardConfig) -> Unit,
+    /** Process-wide current sign-in number, when tracked; a mismatch drops every warm-start read and write. */
+    private val currentSignIn: (() -> Long)? = null,
 ) {
     /** The sign-in this client's answers are kept under, once its token came; null keeps nothing. */
     @Volatile private var key: WarmDashboardCache.Key? = null
+    @Volatile private var boundSignIn: Long? = null
+    @Volatile private var invalidated = false
     private val asked = AtomicBoolean(false)
     private val askedHome = AtomicBoolean(false)
     @Volatile private var liveHome = false
+
+    private fun stillSignedIn(): Boolean {
+        if (invalidated) return false
+        val expected = boundSignIn ?: return true
+        val now = currentSignIn?.invoke() ?: return true
+        return expected == now
+    }
 
     /** The kept config of [firstPath], read and parsed, until HA has said whether this user may open it. */
     private val config = AtomicReference<Pair<String?, DashboardConfig>?>(null)
@@ -85,10 +96,28 @@ internal class WarmStart(
 
     /**
      * Every answer of the token provider: who signs in decides which warm start is this client's and where its answers
-     * go ([signedIn]); with no token (signed out), nothing more is kept. Any thread.
+     * go ([signedIn]); with no token or a different sign-in number, nothing more is kept. Any thread.
      */
-    fun token(token: String?) {
-        if (token != null) signedIn(token) else key = null
+    fun token(token: String?, signIn: Long? = null) {
+        if (token == null) {
+            invalidated = true
+            key = null
+            return
+        }
+        if (invalidated) return
+        val existing = boundSignIn
+        if (existing != null && signIn != null && existing != signIn) {
+            invalidated = true
+            key = null
+            return
+        }
+        if (signIn != null && currentSignIn != null && currentSignIn.invoke() != signIn) {
+            invalidated = true
+            key = null
+            return
+        }
+        if (existing == null && signIn != null) boundSignIn = signIn
+        signedIn(token)
     }
 
     /** HA said who the user is and which panels they have ([HaDashboardClient.Listener.onAccessKnown]). */
@@ -102,6 +131,7 @@ internal class WarmStart(
     }
 
     private fun homeKey(account: HomeAccess?): WarmDashboardCache.Key? {
+        if (!stillSignedIn()) return null
         val signIn = key ?: return null
         val c = client() ?: return null
         if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
@@ -190,10 +220,11 @@ internal class WarmStart(
 
     /** The cache's thread: the kept look goes on screen; the kept config waits for HA's access check ([take]). */
     private fun loaded(bundle: WarmDashboardCache.Bundle) {
-        if (bundle.isEmpty || !current()) return
-        post { applyLook(bundle) }
+        if (bundle.isEmpty || !current() || !stillSignedIn()) return
+        bundle.resources?.extraModules?.takeIf { it.isNotEmpty() }?.let { client()?.seedExtraModules(it) }
+        post { if (stillSignedIn()) applyLook(bundle) }
         val kept = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
-        if (liveConfigIn) return
+        if (liveConfigIn || !stillSignedIn()) return
         CompatWarmup.start(kept, viewPath())
         follow(firstPath, kept)
         config.set(firstPath to kept)
@@ -217,29 +248,42 @@ internal class WarmStart(
     private fun take() {
         val (path, kept) = config.getAndSet(null) ?: return
         val c = client() ?: return
-        if (liveConfigIn || !current() || !c.mayOpen(path) || !c.isPanel(path)) return
-        post { if (!liveConfigIn) show(path, kept) }
+        if (liveConfigIn || !current() || !stillSignedIn() || !c.mayOpen(path) || !c.isPanel(path)) return
+        post { if (!liveConfigIn && stillSignedIn()) show(path, kept) }
     }
 
     /** Runs [block] on the cache's thread with the key this client's answers go under, if any. */
     private fun keep(block: WarmDashboardCache.(WarmDashboardCache.Key) -> Unit) {
         val k = key ?: return
-        if (current()) cache?.block(k)
+        if (current() && stillSignedIn()) cache?.block(k)
     }
 }
 
-/** Follow the first view off the UI thread before its cards request their states. The selection on the UI thread
- * corrects anything that changed in the meantime. Only an unscoped client needs this head start. */
-internal fun HaDashboardClient.followFirstView(config: DashboardConfig, path: String?, logTag: String) {
-    val view = config.views.getOrNull(config.viewIndex(path, currentUser.optString("id", "").ifEmpty { null })) ?: return
-    val (follow, first) = when {
-        CardRouter.followsAllEntities(view) -> null to emptySet<String>()
-        else -> {
-            val refs = CardRouter.referencedEntities(view)
-            CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
-        }
+/**
+ * Follow the first view off the UI thread before its cards request their states. Only the active view's entities
+ * (plus [extra], e.g. sidebar items) are subscribed right away; when the dashboard has more views under
+ * [MAX_DASHBOARD_ENTITIES], [onDeferred] arms the deferred second subscribe (released once the active view is usable
+ * or after the hard limit). Only an unscoped client needs this head start.
+ */
+internal fun HaDashboardClient.followFirstView(
+    config: DashboardConfig,
+    path: String?,
+    logTag: String,
+    extra: Set<String> = emptySet(),
+    onDeferred: (viewIndex: Int, all: Set<String>, first: Set<String>) -> Unit = { _, _, _ -> },
+) {
+    val index = config.viewIndex(path, currentUser.optString("id", "").ifEmpty { null })
+    val view = config.views.getOrNull(index) ?: return
+    if (CardRouter.followsAllEntities(view)) {
+        if (followEntitiesIfUnscoped(null, emptySet())) Log.i(logTag, "Config in: following every entity")
+        return
     }
-    if (followEntitiesIfUnscoped(follow, first)) {
-        Log.i(logTag, "Config in: following ${if (follow == null) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
+    val refs = CardRouter.referencedEntities(view)
+    val first = if (extra.isEmpty()) refs else refs + extra
+    val all = CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)
+    val rest = all?.count { it !in first } ?: 0
+    if (followEntitiesIfUnscoped(first, first)) {
+        Log.i(logTag, "Config in: following ${first.size} entities for the first view${if (rest > 0) " ($rest more after usable)" else ""}")
+        if (rest > 0 && all != null) onDeferred(index, all, first)
     }
 }

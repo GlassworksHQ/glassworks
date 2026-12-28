@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
       "../{panes,pane-api}/**/README.md",
       "../frame-agent/README.md",
       "../shards/*/{README.md,src/main/shard/icon.svg}",
+      "../core/src/main/resources/dev/glassworks/shards/*.webp",
       "../marketplace/shards/*.json",
       "../skills/glassworks-shard/references/sdk.md",
       "../branding/glass-tile/preview.webp",
@@ -47,7 +48,12 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingExcludes: {
     "*": [
-      "../{tools,LICENSES,core,engines,testing}/**",
+      "../{tools,LICENSES,engines,testing}/**",
+      "../core/!(src)/**",
+      "../core/src/!(main)/**",
+      "../core/src/main/!(resources)/**",
+      "../core/src/main/resources/dev/glassworks/!(shards)/**",
+      "../core/src/main/resources/dev/glassworks/shards/!(*.webp)",
       "../kiln/{src,apps,packages}/**/!(README.md)",
       "../frames/*/{installer,android,panes}/**",
       "../frames/*/clarity/report.*",

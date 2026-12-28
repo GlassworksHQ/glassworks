@@ -226,6 +226,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val since: (EntityState, Long) -> String? = { s, now ->
                     s.timestampDisplay(now, e.timeFormat) ?: if (e.lastChanged) s.relativeLastChanged(now / 1000.0) else null
                 }
+                fun tintOf(s: EntityState?) = HaStateColor.badge(ctx, s, color) {
+                    stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
+                }
+                ctx.onColors(icon) { if (!warned) icon.tintColor = tintOf(ctx.store[e.entity]) }
                 observe(e.entity, { StateDraws.mayWait(config) }) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
@@ -235,11 +239,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         ctx.showTimestampOr(state, null, e.entity)
                         return@observe
                     }
-                    val tint = HaStateColor.badge(ctx, s, color) {
-                        stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
-                    }
                     // Set with a picture too, which it shows until one comes.
-                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
+                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tintOf(s))
                     if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), e.entity)
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.

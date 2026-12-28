@@ -9,15 +9,11 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASH
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeAccess
-import dev.glassworks.engine.vitro.model.LovelaceResource
-import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -237,22 +233,9 @@ internal class HaBootstrapMetadata(
         listener.onDashboardRefused(refused)
     }
 
-    private val resourceRevision = AtomicInteger()
+    fun fetchResources() = resources.fetchResources()
 
-    fun fetchResources() {
-        val revision = resourceRevision.incrementAndGet()
-        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
-            if (revision != resourceRevision.get() || isTransportError(res)) return@request
-            // A refusal releases the waiting view with no resources. A disconnect retries on reconnect.
-            val items = res.optJSONArray("result")?.takeIf { res.optBoolean("success") } ?: JSONArray()
-            val resources = (0 until items.length()).mapNotNull { i ->
-                val item = items.optJSONObject(i) ?: return@mapNotNull null
-                val url = item.optString("url", "").ifEmpty { return@mapNotNull null }
-                LovelaceResource(url, item.optString("type", "module"))
-            }
-            deliverResources(resources, revision)
-        }
-    }
+    fun seedExtraModules(urls: List<String>) = resources.seedExtraModules(urls)
 
     /** `lovelace/dashboards/list`, for the panel's Dashboard select: the user's dashboards, once their panels are known. */
     private fun fetchDashboardList() {
@@ -642,11 +625,24 @@ internal class HaBootstrapMetadata(
      */
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
 
+    /** Connection generation and `components` array from its initial `get_config`. */
+    @Volatile private var initialComponents: Pair<Int, JSONArray>? = null
+
     /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
-    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) { gen ->
-        // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
-        if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
-    }
+    private val requests = DisplayRequests(
+        transport,
+        displayCount,
+        { write -> applyDisplay(write) },
+        ::settleDisplay,
+        { gen ->
+            // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
+            if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
+        },
+        loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
+        onComponentsSettled = {
+            if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true)
+        },
+    )
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -695,11 +691,17 @@ internal class HaBootstrapMetadata(
     /** HA's own origin, where its frontend files are (`http(s)://host:port`). */
     private val origin: String? = runCatching { java.net.URL(haBase).let { "${it.protocol}://${it.authority}" } }.getOrNull()
 
+    /** Lovelace resources merged with HA start-page extra modules and Bubble Card module probes. */
+    private val resources = HaResources(haBase, origin, transport, listener, closed, fileProbe) {
+        ensureStrings(revalidate = true)
+    }
+
     /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
     private fun ensureStrings(revalidate: Boolean = false) {
         val o = origin ?: return
         val language = HaLocale.current.language
-        HaFrontend.ensure(requester, o, language, revalidate) {
+        val readEpoch = resources.currentStartPageEpoch()
+        HaFrontend.ensure(requester, o, language, revalidate, readEpoch) {
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
             localeChanged()
@@ -718,7 +720,7 @@ internal class HaBootstrapMetadata(
         HaLocale.reset()
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
-        origin?.let { HaFrontend.claim(requester, it) }
+        origin?.let { HaFrontend.claim(requester, it, resources::onStartPage) }
         origin?.let { o -> HaFrontend.ensureCached(requester, o, HaLocale.current.language) { if (!closed.get()) localeChanged() } }
     }
 
@@ -728,6 +730,7 @@ internal class HaBootstrapMetadata(
      */
     fun onAuthenticatedBeforeEntities() {
         clearConnectionAccess()
+        resources.onConnectionReset()
         pathLock.locked { hasDelivered = false }
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -748,11 +751,15 @@ internal class HaBootstrapMetadata(
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
         // Core config and updates. A refusal also settles a generated panel waiting on this connection.
+        val configGen = transport.generation
+        initialComponents = null
         core.follow(transport) { config ->
             if (config != null) {
+                if (initialComponents?.first != configGen) config.optJSONArray("components")?.let { initialComponents = configGen to it }
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }
+            if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
         }
         // 1. Themes
@@ -856,53 +863,6 @@ internal class HaBootstrapMetadata(
         registryLock.locked { startRegistries() }
     }
 
-    /**
-     * Hands [resources] to the listener, with whether Bubble Card modules may restyle Bubble cards here
-     * ([BubbleModules]), which only matters, and is only asked, when a resource loads Bubble Card. The three sources are
-     * asked in turn, and the first that may hold modules answers.
-     */
-    private fun deliverResources(resources: List<LovelaceResource>, revision: Int) {
-        if (!BubbleModules.loaded(resources)) {
-            listener.onResources(LovelaceResourceList(resources, bubbleModules = false))
-            return
-        }
-        val answered = AtomicBoolean(false)
-        // A later reload or reconnect supersedes an outstanding Bubble Card probe.
-        val gen = transport.generation
-        fun answer(modules: Boolean) {
-            if (!closed.get() && gen == transport.generation && revision == resourceRevision.get() && answered.compareAndSet(false, true)) {
-                listener.onResources(LovelaceResourceList(resources, modules))
-            }
-        }
-        fun legacyFile() {
-            val url = (origin ?: haBase.trimEnd('/')) + BubbleModules.LEGACY_FILE
-            try {
-                bubbleProbeExecutor.execute { answer(BubbleModules.fileAnswer(fileProbe(url))) }
-            } catch (_: RejectedExecutionException) {
-                answer(true)
-            }
-        }
-        fun sensor() {
-            var subId = -1
-            val gotFirst = AtomicBoolean(false)
-            subId = transport.subscribeWithId(
-                JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().put(BubbleModules.SENSOR)),
-                onError = { answer(true) },
-            ) { id, ev ->
-                if (!gotFirst.compareAndSet(false, true)) return@subscribeWithId
-                transport.unsubscribe(id)
-                if (BubbleModules.sensorAnswer(ev)) answer(true) else legacyFile()
-            }
-            if (subId < 0) answer(true)
-        }
-        val sent = transport.request(JSONObject().put("type", BubbleModules.TOOLS_COMMAND)) { res ->
-            if (BubbleModules.toolsAnswer(res)) answer(true) else sensor()
-        }
-        if (sent < 0) answer(true)
-    }
-
-    private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
-
     /** Drops this connection's confirmation while keeping the last confirmed user and panels on screen. */
     private fun clearConnectionAccess() = accessLock.locked {
         account = null
@@ -919,7 +879,7 @@ internal class HaBootstrapMetadata(
             panelsAnswered = false
             heldForAccess.clear()
         }
-        bubbleProbeExecutor.shutdownNow()
+        resources.close()
     }
 
     private companion object {

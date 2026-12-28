@@ -85,8 +85,10 @@ class ManageLiveScreenTest {
     }
 
     @Test fun thePageBehindADialogHasNoScript() {
-        b.post("/action/reboot", mapOf("csrf" to csrf))
-        assertFalse(b.get("/confirm/reboot").text().contains("overview.js"))
+        assertFalse(b.post("/action/reboot", mapOf("csrf" to csrf)).text().contains("overview.js"))
+        val code = codeBrowser()
+        code.post("/action/reboot", mapOf("csrf" to code.csrf()))
+        assertFalse(code.get("/confirm/reboot").text().contains("overview.js"))
     }
 
     // ------------------------------------------------------------------ who may

@@ -43,7 +43,7 @@ import org.robolectric.annotation.Config
 import kotlin.math.roundToInt
 
 /**
- * The way back from a page Vitro doesn't draw (`/energy`, `/todo`, `/config/...`), which the fallback engine shows:
+ * The way back from a page Vitro doesn't draw (`/todo`, `/todo`, `/config/...`), which the fallback engine shows:
  * Back, Reload dashboard and Home Assistant's own moves to a dashboard return to the native view, and nothing of either
  * side shows over the other.
  */
@@ -480,12 +480,12 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb)
         page.load(wall)
         idle()
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
 
-        // Home Assistant's page moved on within itself (/energy → /config/energy): Back goes back there first.
+        // Home Assistant's page moved on within itself (/todo → /config/energy): Back goes back there first.
         fp.canGoBack = true
         page.goBack()
         assertEquals(1, fp.backs)
@@ -552,7 +552,7 @@ class VitroFallbackReturnTest {
         idle()
         assertTrue("a view switch too", page.keepsPageThroughLoad)
 
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         assertEquals("the native view covers the page while it loads", View.VISIBLE, vitroView(page).visibility)
@@ -587,7 +587,7 @@ class VitroFallbackReturnTest {
     @Test fun aSlowHandOffKeepsTheNativeViewUnderTheVeilAndTheWayBackFadesItIn() {
         val fb = RecordingEngine(paints = false)
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         val vv = vitroView(page)
@@ -623,11 +623,11 @@ class VitroFallbackReturnTest {
     @Test fun aPageStopBeforeThePaintKeepsTheNativeViewOverItAndAFailedOneUncoversIt() {
         val fb = RecordingEngine(paints = false)
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         val fpHost = fb.fallbackOpen().host
-        fpHost.onPageStart("$base/energy")
+        fpHost.onPageStart("$base/todo")
         fpHost.onPageStop(true)
         settleHandoff()
         assertTrue("still covering its unpainted page", page.keepsPageThroughLoad)
@@ -657,7 +657,7 @@ class VitroFallbackReturnTest {
 
         for ((n, leave) in listOf<(HandoffVeil) -> Unit>({ it.cancel.performClick() }, { page.goBack() }).withIndex()) {
             val before = if (n == 0) "21.5" else "30.5"
-            page.load("$base/energy")
+            page.load("$base/todo")
             solidVeil()
             assertEquals("not drawn", View.INVISIBLE, view.visibility)
             assertFalse("at rest", view.dashboardShown)
@@ -677,7 +677,7 @@ class VitroFallbackReturnTest {
             assertNative(page, fb.fallbackPage())
         }
 
-        page.load("$base/energy")
+        page.load("$base/todo")
         solidVeil()
         assertFalse(view.dashboardShown)
         fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
@@ -703,7 +703,7 @@ class VitroFallbackReturnTest {
         vitroView(page).setConnectionBanner("Connection lost. Reconnecting…")
         // Ready while the veil still comes up, then ready under the solid one.
         for (solid in listOf(false, true)) {
-            page.load("$base/energy")
+            page.load("$base/todo")
             veilComesUp(page)
             assertEquals("the veil comes up: the island still shows on the native view", View.VISIBLE, surface.visibility)
             if (solid) {
@@ -724,7 +724,7 @@ class VitroFallbackReturnTest {
             assertEquals(View.VISIBLE, surface.visibility)
         }
         // Cancelled under the solid veil: nothing fades, so it shows with the native view.
-        page.load("$base/energy")
+        page.load("$base/todo")
         solidVeil()
         assertEquals(View.INVISIBLE, surface.visibility)
         page.goBack()
@@ -740,7 +740,7 @@ class VitroFallbackReturnTest {
         awaitMain("an island") { fb.islandPages().isNotEmpty() }
         val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
         for (solid in listOf(false, true)) {
-            page.load("$base/energy")
+            page.load("$base/todo")
             if (solid) solidVeil() else veilComesUp(page)
             fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
             idle()
@@ -775,7 +775,6 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("sensor.living_room_temperature"), panel!!.shown.entityIds)
 
         // Previous: the range moves back by its length here, the page's location replaced with the panel's new URL.
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         // Idling the main looper doesn't wait for the socket. Hold the new range's statistics so the
         // disabled chip and its eventual handoff are exercised regardless of how quickly HA replies.
         val statistics = "recorder/statistics_during_period"
@@ -1221,7 +1220,6 @@ class VitroFallbackReturnTest {
         idle()
         val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
         // The second's remove button leaves the living room alone.
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val remove = dev.glassworks.engine.vitro.data.HaText.ui("ui.common.remove")
         fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
         // HA disables the pane while the history loads: once it has.
@@ -1311,7 +1309,7 @@ class VitroFallbackReturnTest {
     @Test fun eachPageVitroSendsTheFallbackStartsWithNoHistory() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/calendar")
         val fp = fb.fallbackPage()
         assertEquals("a new page is empty already", 0, fp.restarts)
 
@@ -1328,7 +1326,7 @@ class VitroFallbackReturnTest {
         // A second page Vitro sends while one shows starts over too.
         page.load("$base/logbook?area_id=kitchen")
         assertEquals(2, fp.restarts)
-        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook?area_id=kitchen"), fp.loads.toList())
+        assertEquals(listOf("$base/calendar", "$base/todo", "$base/logbook?area_id=kitchen"), fp.loads.toList())
         assertEquals("one fallback page for all of them", 1, fb.opens.count { it.background == Color.BLACK })
 
         // Back from it goes to the native view, not through the pages HA's frontend drew on the way (one of them can
@@ -1336,7 +1334,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertNative(page, fp)
-        assertEquals(listOf("$base/energy", "$base/todo", "$base/logbook?area_id=kitchen"), fp.loads.toList())
+        assertEquals(listOf("$base/calendar", "$base/todo", "$base/logbook?area_id=kitchen"), fp.loads.toList())
     }
 
     @Test fun aMoreInfoOpenBeforeTheFallbackClosesAndDoesNotTakeTheFirstBack() {
@@ -1586,7 +1584,7 @@ class VitroFallbackReturnTest {
         }
         ha.onLocationChange(target)
         val frame = document(target, false)
-        val other = document("$base/energy")
+        val other = document("$base/todo")
         val doc = document(target.replace("?", "/?"))
         ha.onConnect(frame)
         ha.onConnect(other)
@@ -1618,7 +1616,7 @@ class VitroFallbackReturnTest {
         val ha = fb.fallbackOpen().host
         ha.onLocationChange(fp.loads.single())
         ha.onLocationChange(living)
-        ha.onLocationChange("$base/energy")
+        ha.onLocationChange("$base/todo")
         idle()
         assertFallback(page, fp)
         ha.onLocationChange(living)
@@ -1628,7 +1626,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertFallback(page, fp)
-        assertEquals("$base/energy", fp.loads.last())
+        assertEquals("$base/todo", fp.loads.last())
     }
 
     @Test fun nullLocationAfterTheBareViewKeepsTheIdleRecovery() {
@@ -1833,7 +1831,7 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb)
         page.load(wall)
         idle()
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
 
         page.reload()
@@ -1848,13 +1846,13 @@ class VitroFallbackReturnTest {
         idle()
         assertNative(page, fp)
         assertEquals(0, vitroView(page).currentViewIndex)
-        assertEquals(listOf("$base/energy"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
     }
 
     @Test fun reloadDashboardFromAPageThePanelStartedOnGoesToTheDashboardItIsSetTo() {
         val fb = RecordingEngine()
         val page = page(engine(fb))
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         page.reload()
         awaitMain("native dashboard") { host.messages("ready").isNotEmpty() }
@@ -1911,7 +1909,7 @@ class VitroFallbackReturnTest {
         server.dashboardConfigs = emptyMap()
         page.load(webDash)
         awaitMain("native") { host.messages("ready").isNotEmpty() }
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
 
@@ -1924,7 +1922,7 @@ class VitroFallbackReturnTest {
     @Test fun withNoDashboardToGoToReloadReloadsTheFallbackPage() {
         val fb = RecordingEngine()
         val page = page(engine(fb, settings.copy(dashboard = null)))
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         page.reload()
         assertEquals(1, fp.reloads)
@@ -1934,7 +1932,7 @@ class VitroFallbackReturnTest {
     @Test fun reloadOnTheNativeViewStillFetchesTheDashboardAgain() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         page.goBack()
         idle()
         page.reload()
@@ -1947,13 +1945,13 @@ class VitroFallbackReturnTest {
     @Test fun aSidebarTapToADashboardVitroDrawsHandsThePageBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fpHost = fb.fallbackOpen().host
         assertNotSame("the fallback reports through Vitro", host, fpHost)
         val fp = fb.fallbackPage()
 
         // Its own pages are the host's to know about.
-        fpHost.onLocationChange("$base/energy")
+        fpHost.onLocationChange("$base/todo")
         fpHost.onLocationChange("$base/config/energy")
         assertEquals("$base/config/energy", host.locations.last())
         assertFallback(page, fp)
@@ -1965,19 +1963,19 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
         assertEquals(1, vitroView(page).currentViewIndex)
         assertTrue("ready again", host.messages("ready").size > readies)
-        assertEquals("no fallback page for it", listOf("$base/energy"), fp.loads.toList())
+        assertEquals("no fallback page for it", listOf("$base/todo"), fp.loads.toList())
 
         // Back from there returns to the HA page it came from.
         page.goBack()
         idle()
         assertFallback(page, fp)
-        assertEquals("$base/energy", fp.loads.last())
+        assertEquals("$base/todo", fp.loads.last())
     }
 
     @Test fun pagesVitroDoesNotDrawStayOnTheFallback() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fpHost = fb.fallbackOpen().host
         val fp = fb.fallbackPage()
         listOf(
@@ -1994,7 +1992,7 @@ class VitroFallbackReturnTest {
     @Test fun aNewerLocationCancelsAQueuedHandBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fpHost = fb.fallbackOpen().host
         val fp = fb.fallbackPage()
         // HA's frontend passes through the dashboard on its way to edit mode, before the hand-back runs.
@@ -2033,7 +2031,7 @@ class VitroFallbackReturnTest {
     @Test fun overviewFromHomeAssistantsPageOnItsWayToTheHomePanelIsNoLoop() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         val fpHost = fb.fallbackOpen().host
         fpHost.onLocationChange(overview)
@@ -2041,7 +2039,7 @@ class VitroFallbackReturnTest {
         Thread.sleep(150)
         idle()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/energy"), fp.loads.toList())
+        assertEquals(listOf("$base/todo"), fp.loads.toList())
         assertEquals(0, overviewRequests())
         // Overview alone (the redirect not reported yet): handed back, and Vitro sends it to the Home panel itself.
         val readies = host.messages("ready").size
@@ -2057,7 +2055,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/energy", "$base/energy"), fp.loads.toList())
+        assertEquals(listOf("$base/todo", "$base/todo"), fp.loads.toList())
     }
 
     // ---- Overview with no config: HA's Home panel, drawn by Vitro (#1855) ----
@@ -2098,7 +2096,7 @@ class VitroFallbackReturnTest {
         val page = page(engine(fb, settings.copy(dashboard = overview)))
         page.load(overview)
         awaitMain("the Home panel") { host.messages("ready").isNotEmpty() }
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
         val readies = host.messages("ready").size
@@ -2418,7 +2416,7 @@ class VitroFallbackReturnTest {
         summaryTile(page, "maintenance").performClick()
         awaitMain("native Maintenance panel") { host.messages("ready").size > before }
         assertTrue(fb.opens.isEmpty())
-        assertEquals("$base/maintenance?historyBack=1", host.locations.last())
+        assertEquals("$base/maintenance?historyBack=1&backPath=/home", host.locations.last())
         val back = host.messages("ready").size
         all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
             .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
@@ -2601,10 +2599,10 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb, "$base/energy?historyBack=1&backPath=home")
         assertEquals("$base/energy/electricity?historyBack=1&backPath=home", host.locations.last())
         vitroView(page).header.navigationView!!.performClick()
-        awaitMain("the relative path on HA") { fb.opens.isNotEmpty() || host.locations.last() == "$base/home/overview" }
-        assertTrue("the relative path opens the bare Energy panel", fb.opens.isNotEmpty())
-        awaitMain("the selected view's sibling") { fb.fallbackPage().loads.isNotEmpty() }
-        assertEquals("$base/energy/home", fb.fallbackPage().loads.single())
+        awaitMain("the bare Energy panel from the relative path") { host.locations.last() == "$base/energy/electricity" }
+        assertTrue("the relative path stays on the native Energy panel", fb.opens.isEmpty())
+        assertFalse("the bare route switches to the menu toggle", vitroView(page).header.hasBackArrow)
+        assertEquals("never resolved against /energy to reach /home", 0, overviewRequests())
     }
 
     @Test fun energyArrowLeavesTheDefaultPanelToHAForAnExternalBackPath() {
@@ -2677,13 +2675,11 @@ class VitroFallbackReturnTest {
         assertEquals(1, fb.fallbackPage().loads.size)
     }
 
-    /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
+    /** Admin Security needs HA's editor whether opened from Home or the sidebar, and keeps its query. */
     @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
-        // The admin's Security panel has an editor. Bare Energy uses the sidebar even with a supported meter.
-        gridMeter()
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        val paths = listOf("/security?historyBack=1", "/energy?backPath=/home")
+        val paths = listOf("/security?historyBack=1", "/security")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
             page.load(path)
@@ -2820,9 +2816,9 @@ class VitroFallbackReturnTest {
         assertEquals("$base/home", host.locations.last())
     }
 
-    /** Started straight on `/light` (the panel set to it, or a cold start there): HA's page, never "New section". */
-    @Test fun aColdStartOnTheLightPanelIsHomeAssistantsPage() {
-        server.otherPanels = summaryPanels
+    /** An unlisted strategy panel (not in HA's get_panels for this user) stays in HA's frontend without looping. */
+    @Test fun anUnlistedLightPanelStaysOnHomeAssistantsPageWithoutLooping() {
+        server.otherPanels = summaryPanels - "light"
         val fb = RecordingEngine()
         val page = page(engine(fb, settings.copy(dashboard = "$base/light")))
         page.load("$base/light")
@@ -2830,13 +2826,219 @@ class VitroFallbackReturnTest {
         assertFallback(page, fb.fallbackPage())
         assertEquals(listOf("$base/light"), fb.fallbackPage().loads.toList())
         assertTrue("never a view of its own", vitroView(page).dashboard == null)
-        // HA's page reporting where it is: still the page without the arrow, which Vitro would only send back (a loop).
         fb.fallbackOpen().host.onLocationChange("$base/light")
         Thread.sleep(150)
         idle()
         assertFallback(page, fb.fallbackPage())
         assertEquals(listOf("$base/light"), fb.fallbackPage().loads.toList())
         assertTrue("never a view of its own", vitroView(page).dashboard == null)
+    }
+
+    /** Bare /light, /climate, /maintenance, /security (member), and /energy (2026.12) open natively with their menu toggle. */
+    @Test fun bareStrategyPanelsOpenNativelyWithSidebarToggleAndKeepUrls() {
+        gridMeter()
+        server.currentUser = wallUser
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
+        idle()
+        for (panel in listOf("light", "climate", "maintenance", "security")) {
+            val readies = host.messages("ready").size
+            page.load("/$panel")
+            awaitMain("native /$panel") { host.messages("ready").size > readies }
+            assertEquals("$base/$panel", host.locations.last())
+            val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+            assertEquals(View.GONE, bar.backButton.visibility)
+            assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
+            assertTrue("can return to previous page", page.canGoBack)
+        }
+        val energyReady = host.messages("ready").size
+        page.load("/energy/electricity?foo=bar")
+        awaitMain("native /energy/electricity?foo=bar") { host.messages("ready").size > energyReady }
+        assertEquals("$base/energy/electricity?foo=bar", host.locations.last())
+        assertFalse(view.header.hasBackArrow)
+        assertTrue(view.header.navigationView is dev.glassworks.engine.vitro.ui.SidebarToggle)
+        page.load("/energy/unknown?foo=baz")
+        awaitMain("unknown energy tab keeps search") { host.locations.last() == "$base/energy/electricity?foo=baz" }
+        assertFalse(view.header.hasBackArrow)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    /** Switching between bare and ?historyBack=1 updates the toolbar navigation in place for single-view and Energy panels. */
+    @Test fun strategyPanelsSwitchBetweenBareAndHistoryBackInPlace() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
+        idle()
+        assertFalse("cold bare /light has no back target", page.canGoBack)
+        val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        assertEquals(View.GONE, bar.backButton.visibility)
+        assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
+
+        page.load("$base/light?historyBack=1")
+        awaitMain("light switches to back arrow") { host.locations.last() == "$base/light?historyBack=1" }
+        assertEquals(View.VISIBLE, bar.backButton.visibility)
+        assertEquals(View.GONE, bar.sidebarToggle?.visibility)
+        assertTrue(page.canGoBack)
+        bar.backButton.performClick()
+        awaitMain("back arrow returns to bare /light") { host.locations.last() == "$base/light" }
+        assertEquals(View.GONE, bar.backButton.visibility)
+        assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
+        assertFalse(page.canGoBack)
+
+        val energyReady = host.messages("ready").size
+        page.load("$base/energy")
+        awaitMain("bare /energy") { host.messages("ready").size > energyReady }
+        assertEquals("$base/energy/electricity", host.locations.last())
+        assertFalse(view.header.hasBackArrow)
+        assertTrue(view.header.navigationView is dev.glassworks.engine.vitro.ui.SidebarToggle)
+
+        page.load("$base/energy?historyBack=1&backPath=/home")
+        awaitMain("energy with historyBack") { host.locations.last() == "$base/energy/electricity?historyBack=1&backPath=/home" }
+        assertTrue(view.header.hasBackArrow)
+        assertEquals("Back", view.header.navigationView?.contentDescription)
+
+        page.load("$base/energy")
+        awaitMain("back to bare energy") { host.locations.last() == "$base/energy/electricity" }
+        assertFalse(view.header.hasBackArrow)
+        assertTrue(view.header.navigationView is dev.glassworks.engine.vitro.ui.SidebarToggle)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    /** Full kiosk (header & sidebar hidden): title only on cold start, Back arrow when opened from another page (#1001, #4870). */
+    @Test fun kioskHidesSidebarToggleOnBareStrategyPanelsAndKeepsBackArrow() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        // Cold start in full kiosk (default hideHeader = true, hideSidebar = true): no history -> title only.
+        val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        assertEquals(View.GONE, bar.backButton.visibility)
+        assertEquals(View.GONE, bar.sidebarToggle?.visibility)
+
+        // Turning chrome on without changing the URL reveals the menu toggle immediately.
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
+        idle()
+        assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":true,"hideSidebar":true}}"""))
+        idle()
+        assertEquals(View.GONE, bar.sidebarToggle?.visibility)
+
+        // Cold start bare /energy in full kiosk keeps its header with no dead menu button (and no actions).
+        val energyCold = host.messages("ready").size
+        page.loadHome("$base/energy")
+        awaitMain("kiosk cold bare energy") { host.messages("ready").size > energyCold }
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 720)
+        assertTrue("bare Energy keeps its header in kiosk", view.header.isShown)
+        assertEquals("no dead menu button on cold start", View.GONE, view.header.navigationView?.visibility)
+
+        // Opened from another page in full kiosk: both bare /light and bare /energy show a Back arrow returning via pageBack.
+        val homeReady = host.messages("ready").size
+        page.loadHome("$base/home")
+        awaitMain("Home panel") { host.messages("ready").size > homeReady }
+
+        val lightFromHome = host.messages("ready").size
+        page.load("$base/light")
+        awaitMain("bare /light from Home") { host.messages("ready").size > lightFromHome }
+        val lightBar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        assertEquals("way out in full kiosk", View.VISIBLE, lightBar.backButton.visibility)
+        assertEquals(View.GONE, lightBar.sidebarToggle?.visibility)
+        val backFromLight = host.messages("ready").size
+        lightBar.backButton.performClick()
+        awaitMain("Back arrow returns from bare /light to Home") { host.messages("ready").size > backFromLight }
+        assertEquals("$base/home/overview", host.locations.last())
+
+        val energyFromHome = host.messages("ready").size
+        page.load("$base/energy")
+        awaitMain("bare /energy from Home") { host.messages("ready").size > energyFromHome }
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 1080, 720)
+        assertTrue(view.header.isShown)
+        assertEquals(View.VISIBLE, view.header.navigationView?.visibility)
+        assertEquals("Back", view.header.navigationView?.contentDescription)
+        val backFromEnergy = host.messages("ready").size
+        view.header.navigationView!!.performClick()
+        awaitMain("Back arrow returns from bare /energy to Home") { host.messages("ready").size > backFromEnergy }
+        assertEquals("$base/home/overview", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    /** Reconnecting while Home Assistant is still starting (light not yet listed) keeps an open native panel and waits for panels. */
+    @Test fun reconnectingWhileHomeAssistantStartsKeepsOpenLightPanelNative() {
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        assertEquals("$base/light", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+
+        // Home Assistant restarts and reconnects while still starting without listing `light` yet.
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.otherPanels = emptyMap()
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected while starting", tick = { after(50) }) { server.connectUrls.size > before }
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("stays native while HA is starting", fb.opens.isEmpty())
+        assertEquals(View.VISIBLE, view.visibility)
+
+        // Home Assistant finishes starting and lists `light` again.
+        server.otherPanels = summaryPanels
+        server.haConfig.put("state", "RUNNING")
+        server.pushPanelsUpdated()
+        server.eventSubscriptionId("core_config_updated")?.let {
+            server.pushEvent(it, JSONObject().put("event_type", "core_config_updated"))
+        }
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("never handed off to HA", fb.opens.isEmpty())
+        assertEquals("$base/light", host.locations.last())
+    }
+
+    @Test fun emptyLightsIsReadyForThePanelAndHeaderReaders() {
+        server.initialEntities = JSONObject()
+        server.otherPanels = mapOf("light" to "light")
+        val page = readyPage(RecordingEngine(), "$base/light")
+        val view = vitroView(page)
+        val exact = View.MeasureSpec.EXACTLY
+        view.measure(View.MeasureSpec.makeMeasureSpec(1080, exact), View.MeasureSpec.makeMeasureSpec(1920, exact))
+        view.layout(0, 0, 1080, 1920)
+        assertTrue(dev.glassworks.engine.vitro.device.VitroDump.slots(view).isEmpty())
+        for (chrome in listOf(false, true)) {
+            val dump = dev.glassworks.engine.vitro.device.VitroDump.dump(view, view.dp, panel = true, chrome = chrome)
+            assertEquals("chrome=$chrome", 0, dump.getInt(if (chrome) "chromePending" else "panelPending"))
+        }
+    }
+
+    /** Guard for existing behavior. Older Energy and unlisted panels stay in Home Assistant without looping. */
+    @Test fun olderReleaseEnergyAndUnlistedBareStrategyPanelsStayInHomeAssistant() {
+        gridMeter()
+        server.haConfig.put("version", "2026.11.3")
+        server.otherPanels = summaryPanels - "climate" - "energy"
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels - "climate")
+        for (path in listOf("/energy", "/climate")) {
+            val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
+            page.load(path)
+            awaitMain("$path stays in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.size > loads }
+            assertEquals("$base$path", fb.fallbackPage().loads.last())
+            assertFallback(page, fb.fallbackPage())
+            fb.fallbackOpen().host.onLocationChange("$base$path")
+            after(200)
+            assertFallback(page, fb.fallbackPage())
+            val readies = host.messages("ready").size
+            page.goBack()
+            awaitMain("back to Home from $path") { host.messages("ready").size > readies }
+            assertNative(page, fb.fallbackPage())
+        }
     }
 
     /**
@@ -3106,7 +3308,7 @@ class VitroFallbackReturnTest {
         assertNative(page, fp)
 
         // Reload and Back never return to the refused dashboard.
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         page.reload()
         idle()
@@ -3135,7 +3337,7 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine()
         val page = readyPage(fb)
         awaitMain("panels_updated subscribed") { server.eventSubscriptionId("panels_updated") != null }
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
@@ -3146,7 +3348,7 @@ class VitroFallbackReturnTest {
         page.goBack()
         awaitMain("handed to HA's frontend") { fp.loads.contains(living) }
         assertFallback(page, fp)
-        assertEquals(listOf("$base/energy", living), fp.loads.toList())
+        assertEquals(listOf("$base/todo", living), fp.loads.toList())
     }
 
     @Test fun startedOnAnAdminOnlyDashboardAUserWhoIsntAnAdministratorGetsHomeAssistantsPage() {
@@ -3173,11 +3375,10 @@ class VitroFallbackReturnTest {
     /** The panel's Dashboard select lists what HA's frontend lists for the user, as the web engine reports it. */
     @Test fun theDashboardListLeavesOutAdminOnlyDashboardsForAUserWhoIsntAnAdministrator() {
         server.currentUser = wallUser
-        val page = readyPage(RecordingEngine())
+        readyPage(RecordingEngine())
         awaitMain("dashboards") { host.messages("dashboards").isNotEmpty() }
         val list = org.json.JSONArray(host.messages("dashboards").single().getString("json"))
         assertEquals("no admin-only", listOf("wall-test", "web-test"), (0 until list.length()).map { list.getJSONObject(it).getString("url_path") })
-        assertNotNull(page)
     }
 
     // ---- No half-native states ----
@@ -3187,7 +3388,7 @@ class VitroFallbackReturnTest {
         // restarts that page alone, not the activity's page (which would close the native connection and draw again).
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         val fpHost = fb.fallbackOpen().host
         page.goBack()
@@ -3205,7 +3406,7 @@ class VitroFallbackReturnTest {
         assertEquals("the native dashboard keeps its connection", connections, server.connectUrls.size)
 
         // In front, it's the page the user sees: the activity is told, as for any page.
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         assertFallback(page, fp)
         fpHost.onContentGone(killed = false)
@@ -3243,7 +3444,7 @@ class VitroFallbackReturnTest {
         // The posted restart hasn't run yet when a page goes to the fallback: it restarts before it loads.
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         val fpHost = fb.fallbackOpen().host
         page.goBack()
@@ -3295,7 +3496,7 @@ class VitroFallbackReturnTest {
         awaitMain("fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().view.visibility == View.VISIBLE }
         val fp = fb.fallbackPage()
         // In HA's page, the user goes on to the energy dashboard.
-        fb.fallbackOpen().host.onLocationChange("$base/energy")
+        fb.fallbackOpen().host.onLocationChange("$base/todo")
         server.configError = null
         val connections = server.connectUrls.size
         server.dropConnection()
@@ -3340,10 +3541,10 @@ class VitroFallbackReturnTest {
         idle()
         assertNative(page, fp)
         // Later: another HA page, then HA's sidebar back to the view the dialog once opened over.
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fpHost = fb.fallbackOpen().host
-        fpHost.onLocationChange("$base/energy")
+        fpHost.onLocationChange("$base/todo")
         fpHost.onLocationChange(living)
         idle()
         assertNative(page, fp)
@@ -3351,17 +3552,17 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertFallback(page, fp)
-        assertEquals("$base/energy", fp.loads.last())
+        assertEquals("$base/todo", fp.loads.last())
     }
 
     @Test fun aFallbackPageBehindTheNativeViewReportsNothing() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fpHost = fb.fallbackOpen().host
         // In front, its page reports as any page does.
-        fpHost.onPageStart("$base/energy")
-        assertEquals("$base/energy", host.pageStarts.last())
+        fpHost.onPageStart("$base/todo")
+        assertEquals("$base/todo", host.pageStarts.last())
         page.goBack()
         idle()
 
@@ -3370,13 +3571,13 @@ class VitroFallbackReturnTest {
         val paints = host.firstPaints.get()
         val locations = host.locations.size
         val messages = host.portMessages.size
-        fpHost.onPageStart("$base/energy")
+        fpHost.onPageStart("$base/todo")
         fpHost.onPageStop(false)
         fpHost.onFirstPaint()
-        fpHost.onLocationChange("$base/energy")
+        fpHost.onLocationChange("$base/todo")
         fpHost.onLocationChange(wall) // behind the native view: no hand-back either
         val port = object : PagePort {
-            override val url: String? = "$base/energy"
+            override val url: String? = "$base/todo"
             override val topLevel = true
             override fun post(message: JSONObject) {}
         }
@@ -3404,7 +3605,7 @@ class VitroFallbackReturnTest {
         val island = fb.islandPages().single()
         val first = surfaceOf(island)
 
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         val fp = fb.fallbackPage()
         assertEquals(View.INVISIBLE, first.visibility)
@@ -3436,7 +3637,7 @@ class VitroFallbackReturnTest {
         val island = fb.islandPages().single()
         val surface = (island.view as ViewGroup).getChildAt(0) as SurfaceView
 
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         vitroView(page).setUserTheme("night", true)
         idle()
@@ -3464,7 +3665,7 @@ class VitroFallbackReturnTest {
         assertTrue("its surface is on screen", surface.isShown)
         assertTrue("the page has a size here", page.view.width > 0)
 
-        page.load("$base/energy")
+        page.load("$base/todo")
         idle()
         assertFallback(page, fb.fallbackPage())
         assertEquals("no picture with blank holes", null, capture(page))
@@ -3474,7 +3675,7 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine()
         val page = page(engine(fb, settings.copy(dashboard = null)))
         assertFalse(page.canGoBack)
-        page.load("$base/energy")
+        page.load("$base/todo")
         val fp = fb.fallbackPage()
         assertFalse("no history and no dashboard", page.canGoBack)
         fp.canGoBack = true

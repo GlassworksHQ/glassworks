@@ -73,6 +73,7 @@ class FontViewsTest {
     @Test
     fun aViewBackOnScreenAfterAnotherDashboardTookTheFontsRebuilds() {
         Inter.load = { File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes() }
+        val fontBefore = dev.glassworks.engine.vitro.fontWorkLeft()
         WebFonts.reset()
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "s1" }
@@ -100,17 +101,6 @@ class FontViewsTest {
         // through this test's main looper: one still on its way when the test ends is never run (the next test gets a
         // new looper), and the process-wide count (WebFonts.pending) then holds every later render's wait until it
         // times out (the font and harness tests after this one, CI on #1584).
-        settleFonts()
-    }
-
-    /** Runs the main looper until the font loader has no work out, so none of it outlives this test. */
-    private fun settleFonts() {
-        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        val end = System.nanoTime() + 10_000_000_000L
-        while (WebFonts.pending.get() > 0) {
-            check(System.nanoTime() < end) { "font work still out after 10 s: ${WebFonts.describe()}" }
-            Thread.sleep(5)
-            looper.idle()
-        }
+        dev.glassworks.engine.vitro.awaitWebFontJobs(fontBefore)
     }
 }

@@ -535,6 +535,24 @@ class LayoutCardAreaGridTest {
         assertEquals(48, short.measuredHeight)
     }
 
+    @Test
+    fun upperCaseGridUnitsKeepTheirTrackSizes() {
+        assertEquals(List(2) { LayoutCardView.Track(0f, 100f) },
+            LayoutCardView.parseColumns("REPEAT(2, 100PX)", 400))
+        assertEquals(LayoutCardView.parseColumns("minmax(2em, 3fr) 25% 2fr", 400),
+            LayoutCardView.parseColumns("MINMAX(2EM, 3FR) 25% 2Fr", 400))
+        assertEquals(LayoutCardAreaGrid.parseRowTracks("repeat(2, 15px 1em)", 14f),
+            LayoutCardAreaGrid.parseRowTracks("REPEAT(2, 15PX 1EM)", 14f))
+    }
+
+    @Test
+    fun gridFunctionsIgnoreCaseInBothAxes() {
+        assertEquals(LayoutCardView.parseColumns("repeat(2, minmax(100px, 1fr))", 400),
+            LayoutCardView.parseColumns("REPEAT(2, MinMax(100px, 1fr))", 400))
+        assertEquals(LayoutCardAreaGrid.parseRowTracks("repeat(2, 32px)", 14f),
+            LayoutCardAreaGrid.parseRowTracks("Repeat(2, 32px)", 14f))
+    }
+
     @Test fun minmaxWithAutoMaxGrowsAndStretches() {
         val tracks = LayoutCardView.parseColumns("minmax(100px, auto) 100px", 400)
         assertArrayEquals(

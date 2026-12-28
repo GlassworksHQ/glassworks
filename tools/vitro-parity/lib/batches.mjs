@@ -719,7 +719,7 @@ export function planBatches(cases, {
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     const vp = b.viewport || null;
     const zoom = zoomOf(first);
-    const chromeDashboard = first.chrome ? {
+    const chromeDashboard = first.chrome && !first.panel ? {
       title: first.chrome.title || 'Home Assistant',
       ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
       views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
@@ -892,6 +892,7 @@ export function spillsRight(c, width) {
       if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2 && (width <= single || o.layout?.mediaquery)) spills = true;
       if (width === narrow && o.type === 'custom:mini-media-player' && o.tts) spills = true;
       if (width === narrow && o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
+      if (width === narrow && o.type === 'custom:horizon-card' && o.language) spills = true;
       if (width <= single && o.type === 'timer-presets' && o.style !== 'dropdown') spills = true;
       Object.values(o).forEach(walk);
     }

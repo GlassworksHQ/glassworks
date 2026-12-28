@@ -6,6 +6,7 @@
 // out on every screen. Nothing here names a frame: what the device is called and what only it needs said come in
 // `words`, from the frame's data.
 import { useState, type ReactNode } from 'react';
+import { FilePick } from '../components/FilePick';
 import { Foot } from '../components/Nav';
 import { BrowserAsk, Hands, Instructions, Note, Problem, Progress, Wait, rowsAt } from '../components/Kit';
 import { cap, useText } from '../i18n/I18n';
@@ -211,10 +212,11 @@ function FilePicker({ onPickFile, label }: { onPickFile(file: File): void; label
   const t = useKilnT();
   return (
     <div className="fields">
-      <label className="field"><span>{label ?? t('inPlace.file.label')}</span>
-        <input className="input" type="file" accept=".bin,application/octet-stream"
-          onChange={(e) => { const x = e.target.files?.[0]; if (x) onPickFile(x); }} />
-      </label>
+      <FilePick
+        label={label ?? t('inPlace.file.label')}
+        accept=".bin,application/octet-stream"
+        onFile={onPickFile}
+      />
     </div>
   );
 }

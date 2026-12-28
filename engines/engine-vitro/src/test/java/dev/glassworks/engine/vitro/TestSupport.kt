@@ -157,26 +157,45 @@ fun View.isInvalidated(): Boolean = privateFlags.getInt(this) and pflagInvalidat
  * `(String) -> HaSocket` shape both [HaDashboardClient] and `VitroEngine` take. Addresses are RFC 5737.
  */
 /**
- * Serves no HA frontend files (HaFrontend) for each test, and puts back the fetch that was there after it. HA's
- * frontend files are fetched over HTTP, not through [FakeHaServer]'s socket: without this a test's clients would go to
- * the network for them (192.0.2.10 only times out, on the one thread every frontend read shares). A test that serves
- * them sets [dev.glassworks.engine.vitro.data.HaFrontend.fetch] itself, after this has run.
+ * Serves no HA frontend files (HaFrontend) or web fonts (WebFonts) for each test, and puts back the fetchers that
+ * were there after it. Both are fetched over HTTP, not through [FakeHaServer]'s socket: without this a test's clients
+ * would go to the network for them (192.0.2.10 only times out, on the shared frontend/font workers, and a late font
+ * result posted as a test ends is dropped with Robolectric's looper, leaving [dev.glassworks.engine.vitro.fonts.WebFonts.pending]
+ * stuck for every later parity render, #4889). A test that serves them sets [dev.glassworks.engine.vitro.data.HaFrontend.fetch]
+ * or [dev.glassworks.engine.vitro.fonts.WebFonts.fetcher] itself, after this has run.
  */
 class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
     private var saved: ((String) -> ByteArray?)? = null
+    private var savedFonts: dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher? = null
+    private var fontBefore = 0
 
     override fun before() {
+        // First, so that nothing is stubbed if it fails. An earlier test's job that lands during this one isn't counted.
+        fontBefore = fontWorkLeft()
         saved = dev.glassworks.engine.vitro.data.HaFrontend.fetch
         dev.glassworks.engine.vitro.data.HaFrontend.fetch = { null }
+        savedFonts = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
+        dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ -> null }
     }
 
     override fun after() {
-        // A read the test's clients queued may still be waiting on the shared thread: retire it first (reset drops the
-        // owner, so a queued read skips its fetch) and let the thread drain while the stub is in, or it would reach
-        // the network with the fetch put back.
-        dev.glassworks.engine.vitro.data.HaFrontend.reset()
-        dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
-        saved?.let { dev.glassworks.engine.vitro.data.HaFrontend.fetch = it }
+        try {
+            // A read the test's clients queued may still be waiting on the shared thread: retire it first (reset drops the
+            // owner, so a queued read skips its fetch) and let the thread drain while the stub is in, or it would reach
+            // the network with the fetch put back.
+            dev.glassworks.engine.vitro.data.HaFrontend.reset()
+            dev.glassworks.engine.vitro.data.HaFrontend.awaitIdle()
+            // WebFonts is the same: FakeHaServer carries a `type: css` resource, so a VitroView test starts stylesheet
+            // jobs on the shared font worker. Drain this test's own jobs while the stub is still in and before
+            // Robolectric discards its main looper (#4889).
+            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+            if (dev.glassworks.engine.vitro.fonts.WebFonts.pending.get() > fontBefore) {
+                awaitWebFontJobs(fontBefore)
+            }
+        } finally {
+            saved?.let { dev.glassworks.engine.vitro.data.HaFrontend.fetch = it }
+            savedFonts?.let { dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = it }
+        }
     }
 }
 
@@ -291,6 +310,7 @@ class FakeHaServer {
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
+    @Volatile var failTemplate = false
 
     val todoItems = org.json.JSONArray()
 
@@ -572,12 +592,21 @@ class FakeHaServer {
     /**
      * Closes every connection and refuses new ones, so reader threads wind down after a test. Fails for a page or client that
      * is still connected: it would try again for as long as the process lives, and each try posts to the main thread that
-     * later tests share (#4387).
+     * later tests share (#4387). Gives sockets a short grace period ([graceMs]) so a client whose `close()` ran while its
+     * reader thread was still inside [connect] can finish closing the socket in its `finally` (#4897). [onGrace] runs as
+     * it starts to wait.
      */
-    fun shutdown() {
+    fun shutdown(graceMs: Long = 1_000, onGrace: () -> Unit = {}) {
         val open = synchronized(socketsLock) {
             refuseConnections = true
             sockets.toList()
+        }
+        if (open.any { !it.closed } && graceMs > 0) {
+            onGrace()
+            val deadline = System.nanoTime() + graceMs * 1_000_000L
+            while (open.any { !it.closed } && System.nanoTime() < deadline) {
+                Thread.sleep(5)
+            }
         }
         val held = open.filter { !it.closed }.map { it.n }
         open.forEach { it.close() }
@@ -740,7 +769,7 @@ class FakeHaServer {
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
-            "render_template" -> {
+            "render_template" -> if (failTemplate) fail(sock, id, "template_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("result", templateResult))
             }
@@ -1088,6 +1117,53 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
         "every picture load this test started has finished (${dev.glassworks.engine.vitro.ui.ImageLoads.describe()})", before,
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
     )
+}
+
+/**
+ * The font jobs earlier tests left behind for good, for [awaitWebFontJobs] and `ParityRenderer`: taken as a test or
+ * render starts. [dev.glassworks.engine.vitro.fonts.WebFonts.pending] is one count for the whole test process, and
+ * Robolectric drops what a test left on its looper, a font job's last step too: then the count stays up for all tests
+ * after it, and one that waits for 0 times out (#4889).
+ *
+ * A slow job isn't a lost one: both single-thread font workers (`executor` and `checkExecutor`) finish what they have,
+ * and what they hand to the main looper lands, until nothing more comes. What's still counted then never will be
+ * counted down.
+ */
+internal fun fontWorkLeft(): Int {
+    val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+    if (count.get() < fontJobsLost) fontJobsLost = count.get().coerceAtLeast(0)
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (count.get() > fontJobsLost) {
+        val main = ShadowLooper.getShadowMainLooper() // only here: a test without Robolectric has none, and no font jobs
+        if (System.nanoTime() > until) fail("an earlier test's font jobs have been starting new ones for 30 s")
+        getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.executor, 1, until)
+        getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.checkExecutor, 1, until)
+        if (main.isIdle) { fontJobsLost = count.get().coerceAtLeast(0); break }
+        main.idle()
+    }
+    return count.get()
+}
+
+/** Those known to be lost, so that only the first test or render after one asks the font workers. */
+@Volatile internal var fontJobsLost = 0
+
+/**
+ * Runs the main looper until every [dev.glassworks.engine.vitro.fonts.WebFonts] job started since [before] has
+ * finished on the main thread, so none is dropped when Robolectric tears down this test's looper (#4889).
+ */
+internal fun awaitWebFontJobs(before: Int, timeoutMs: Long = 10_000) {
+    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+    while (true) {
+        ShadowLooper.idleMainLooper()
+        if (dev.glassworks.engine.vitro.fonts.WebFonts.pending.get() <= before) return
+        if (System.nanoTime() > until) {
+            fail(
+                "${dev.glassworks.engine.vitro.fonts.WebFonts.pending.get()} font job(s) still pending after $timeoutMs ms, " +
+                    "$before before the test (${dev.glassworks.engine.vitro.fonts.WebFonts.describe()})",
+            )
+        }
+        Thread.sleep(5)
+    }
 }
 
 /**

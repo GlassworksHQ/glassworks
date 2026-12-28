@@ -17,7 +17,7 @@ Two cases need extra care.
 
 ## Tier 2 custom cards with native option rules
 
-`custom:auto-entities`, `custom:bar-card`, `custom:bubble-card`, `custom:clock-weather-card`, `custom:gap-card`, `custom:layout-break`, `custom:layout-card`, `custom:mini-graph-card`, `custom:mini-media-player`, `custom:mod-card`, `custom:modern-circular-gauge`, `custom:mushroom-alarm-control-panel-card`, `custom:mushroom-chips-card`, `custom:mushroom-climate-card`, `custom:mushroom-cover-card`, `custom:mushroom-empty-card`, `custom:mushroom-entity-card`, `custom:mushroom-fan-card`, `custom:mushroom-humidifier-card`, `custom:mushroom-light-card`, `custom:mushroom-lock-card`, `custom:mushroom-media-player-card`, `custom:mushroom-number-card`, `custom:mushroom-person-card`, `custom:mushroom-select-card`, `custom:mushroom-template-card`, `custom:mushroom-title-card`, `custom:mushroom-vacuum-card`, `custom:stack-in-card`, `custom:swipe-card`, `custom:vertical-stack-in-card`, `custom:weather-card`
+`custom:auto-entities`, `custom:bar-card`, `custom:bubble-card`, `custom:clock-weather-card`, `custom:gap-card`, `custom:horizon-card`, `custom:layout-break`, `custom:layout-card`, `custom:mini-graph-card`, `custom:mini-media-player`, `custom:mod-card`, `custom:modern-circular-gauge`, `custom:mushroom-alarm-control-panel-card`, `custom:mushroom-chips-card`, `custom:mushroom-climate-card`, `custom:mushroom-cover-card`, `custom:mushroom-empty-card`, `custom:mushroom-entity-card`, `custom:mushroom-fan-card`, `custom:mushroom-humidifier-card`, `custom:mushroom-light-card`, `custom:mushroom-lock-card`, `custom:mushroom-media-player-card`, `custom:mushroom-number-card`, `custom:mushroom-person-card`, `custom:mushroom-select-card`, `custom:mushroom-template-card`, `custom:mushroom-title-card`, `custom:mushroom-vacuum-card`, `custom:stack-in-card`, `custom:swipe-card`, `custom:vertical-stack-in-card`, `custom:weather-card`
 
 **Mushroom chips** — `action`, `alarm-control-panel`, `back`, `conditional`, `entity`, `light`, `menu`, `spacer`, `template`, `weather`
 
@@ -266,6 +266,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:bubble-card` when `card_type: separator` — `card_layout: normal | large | large-2-rows | large-sub-buttons-grid`, `grid_options`, `icon`, `modules`, `name`, `rows`, `styles`, `sub_button`
 - `custom:clock-weather-card` — `date_pattern`, `entity`, `forecast_rows`, `hide_clock`, `hide_date`, `hide_dividers`, `hide_forecast_section`, `hide_today_section`, `hourly_forecast`, `locale`, `round_temperatures: true | false`, `sections`, `show_decimal`, `show_humidity`, `sun_entity`, `tap_action`, `temperature_unit: celsius | fahrenheit`, `time_format`, `time_pattern`, `time_zone`, `title`, `use_browser_time`, `weather_icon_type: fill | flat | line | monochrome`
 - `custom:gap-card` — `height`, `size`
+- `custom:horizon-card` — `language: bg | ca | cs | da | de | el | en | es | et | fa | fi | fr | gl | he | hr | hu | is | it | ja | ko | lt | lv | ms | nb | nl | nn | pl | pt | pt-BR | ro | rs | ru | sk | sl | sv | tr | uk | ur | zh-Hans | zh-Hant`
 - `custom:layout-break` — no additional keys
 - `custom:layout-card` when `layout_type: (unset)` — `cards`, `column_width`, `layout`, `layout_options`
 - `custom:layout-card` when `layout_type: custom:grid | custom:grid-layout | custom:horizontal | custom:horizontal-layout | custom:masonry | custom:masonry-layout | custom:vertical | custom:vertical-layout | grid | grid-layout | horizontal | horizontal-layout | masonry | masonry-layout | vertical | vertical-layout` — `cards`, `layout`, `layout_options`
@@ -621,7 +622,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:vertical-stack-in-card.cases.true.keys.title.gap` | a title over a horizontal vertical-stack-in-card spills its row past the card in HA |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw |
-| `view.keys.background.anyOf[1].why` | only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend) |
+| `view.keys.background.anyOf[1].why` | only url() layers and linear/radial gradients with standard position, size, repeat, attachment and a trailing color are drawn natively (var(), conic-gradient(), and repeating gradients stay on HA's frontend) |
 | `view.keys.background.anyOf[2].keys.size.why` | Vitro sizes a view background with auto, cover, contain or px/% lengths |
 | `view.keys.background.anyOf[2].keys.alignment.why` | Vitro aligns a view background with HA's 9 grid positions |
 | `view.keys.background.why` | only a single-layer view background (color, gradient, single url() shorthand, or HA's background object) is drawn natively |

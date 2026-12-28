@@ -27,7 +27,9 @@ class IslandClearDeviceTest {
         override fun onPageStart(url: String) {}
         override fun onPageStop(success: Boolean) {}
         var paints = 0
+        var composites = 0
         override fun onFirstPaint() { paints++ }
+        override fun onFirstComposite() { composites++ }
         override fun onLocationChange(url: String?) {}
         override fun redirect(url: String): String? = null
         override fun onContentGone(killed: Boolean) {}
@@ -65,9 +67,19 @@ class IslandClearDeviceTest {
                 page.setSurfaceColor(Color.BLUE)
                 checkClear(Color.BLUE)
                 first.contentDelegate!!.onFirstContentfulPaint(first)
+                first.contentDelegate!!.onFirstComposite(first)
                 assertEquals(1, host.paints)
+                assertEquals(1, host.composites)
                 page.restart()
                 assertNotSame(first, view.session)
+                // Stale callbacks from the closed previous session must be ignored.
+                first.contentDelegate?.onFirstContentfulPaint(first)
+                first.contentDelegate?.onFirstComposite(first)
+                assertEquals(1, host.paints)
+                assertEquals(1, host.composites)
+                val second = checkNotNull(view.session)
+                second.contentDelegate!!.onFirstComposite(second)
+                assertEquals(2, host.composites)
                 checkClear(Color.BLUE)
                 page.setSurfaceColor(null)
                 checkClear(Color.WHITE)

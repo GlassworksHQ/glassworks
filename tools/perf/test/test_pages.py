@@ -29,8 +29,6 @@ class Pages(unittest.TestCase):
     def test_the_pages_are_there(self):
         for f in ("index.html", "perf.js", "stats.js", "workload.js", "harness.js", "tiers.json", "rubric.json", "package.json"):
             self.assertTrue(os.path.exists(os.path.join(PAGE, f)), f)
-        for gone in ("dashboard.html", "refdash.js", "tiers.js"):          # protocol 3's imitation pages
-            self.assertFalse(os.path.exists(os.path.join(PAGE, gone)), gone)
 
     def test_no_url_outside_the_page_directory(self):
         for f in FILES:

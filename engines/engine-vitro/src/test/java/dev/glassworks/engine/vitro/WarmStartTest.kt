@@ -63,6 +63,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 class WarmStartTest {
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+    @get:Rule val lockOrder = LockOrderChecks()
 
     private val base = FakeHaServer.BASE
     private var dashboardUrl = "$base/wall-test/living"
@@ -1092,12 +1093,70 @@ class WarmStartTest {
         themesChange("#00ff00")
         assertTrue("written through while signed in", server1.readText().contains("#00ff00"))
 
-        // Signed out: the token goes, the warm start goes, and the page is still connected with its old answers due.
+        // Signed out: a theme answer already in flight cannot restore the warm cache, and the client retires.
+        server.holdTypes += "frontend/get_themes"
+        server.themes = JSONObject(server.themes.toString()).apply {
+            getJSONObject("themes").getJSONObject("glass_night").put("primary-color", "#0000ff")
+        }
+        server.pushEvent(server.eventSubscriptionId("themes_updated")!!, JSONObject().put("event_type", "themes_updated"))
+        awaitMain("theme request in flight") { server.commands("frontend/get_themes").size == 3 }
         token = null
         assertTrue(HaPageData.forgetWarmStart(activity.applicationContext.cacheDir))
-        settle(300)
-        themesChange("#0000ff")
+        server.release("frontend/get_themes")
+        awaitMain("signed-out client retired") { vitroView(page).dashboard == null }
+        settle(200)
+        flushCache()
         assertFalse("nothing of the old sign-in comes back", warmDir.exists() && warmDir.walkTopDown().any { it.isFile })
+    }
+
+    @Test
+    fun replacementTokenOnOldClientCannotWriteOldAnswersUnderNewUsersWarmKey() {
+        var signInGen = 1L
+        var token: String = TOKEN
+        val engine = VitroEngine(
+            fallback = RecordingEngine(),
+            settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl) },
+            tokenProvider = { _, done -> done(HaToken.Ok(token, signIn = signInGen)) },
+            socketFactory = server::connect,
+            testDashboard = { null },
+            signInNumber = { signInGen },
+        ).also {
+            it.warmStart = true
+            engines += it
+        }
+        val page = open(engine)
+        page.load(dashboardUrl)
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        flushCache()
+
+        // Hold an in-flight theme refresh for user A with a distinct marker color.
+        server.holdTypes += "frontend/get_themes"
+        server.themes = JSONObject(server.themes.toString()).apply {
+            getJSONObject("themes").getJSONObject("glass_night").put("primary-color", "#aa1122")
+        }
+        server.pushEvent(server.eventSubscriptionId("themes_updated")!!, JSONObject().put("event_type", "themes_updated"))
+        awaitMain("theme request in flight for user A") { server.commands("frontend/get_themes").size >= 2 }
+
+        // User B replaces user A while main-thread signInChanged() has NOT run yet; a token check on A's client sees B's token.
+        val tokenB = jwt("user-b")
+        val keyB = WarmDashboardCache.Key.of(base, dev.glassworks.engine.vitro.ui.VitroCardContext.tokenSignIn(tokenB))!!
+        signInGen = 2L
+        token = tokenB
+        val clientA = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
+        val got = CountDownLatch(1)
+        clientA.refreshToken(force = false) { got.countDown() }
+        assertTrue(got.await(5, TimeUnit.SECONDS))
+
+        // Release user A's held theme answer BEFORE idling the main looper (signInChanged() still queued).
+        server.release("frontend/get_themes")
+        val waitUntil = System.nanoTime() + 250 * 1_000_000L
+        while (server.answered.count { it == "frontend/get_themes" } < 2 && System.nanoTime() < waitUntil) Thread.sleep(10)
+        flushCache()
+        var keptB: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(keyB, "wall-test") { keptB = it }
+        assertNull("user A's theme answer must never be written under user B's warm key", keptB?.themes)
+        val bFiles = warmDir.listFiles().orEmpty().filter { it.readText().contains("#aa1122") }
+        assertTrue("no warm file may contain A's stale theme under B's key: $bFiles", bFiles.isEmpty())
     }
 
     @Test
@@ -1143,7 +1202,10 @@ class WarmStartTest {
         val page = open(engine())
         val vv = vitroView(page)
         page.load(dashboardUrl)
-        awaitMain("server theme before a selection") { vv.dashboard != null && vv.backdrop.visibility == View.VISIBLE &&
+        fun hasGradientBackdrop(): Boolean =
+            vv.backdrop.visibility == View.VISIBLE ||
+                (vv.viewCache[0] as? android.widget.ScrollView)?.getChildAt(0)?.background is dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
+        awaitMain("server theme before a selection") { vv.dashboard != null && hasGradientBackdrop() &&
             vv.headerTheme().name == "Ocean" }
         fun capture(name: String) {
             val dir = System.getProperty("vitro.mockupDir") ?: return
@@ -1158,7 +1220,7 @@ class WarmStartTest {
         val sub = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }
         server.pushEvent(sub.getInt("id"), JSONObject("""{"value":{"theme":"default","dark":false}}"""))
         awaitMain("the stock profile theme replaces the server gradient") {
-            vv.headerTheme().name == "default" && vv.backdrop.visibility == View.GONE
+            vv.headerTheme().name == "default" && !hasGradientBackdrop()
         }
         capture("after")
     }

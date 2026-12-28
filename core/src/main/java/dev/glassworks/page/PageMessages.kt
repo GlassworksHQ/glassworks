@@ -113,9 +113,12 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
             Log.w(TAG, "dashboard list${from(sender)} ignored (not the Home Assistant in use)")
             return
         }
+        val page = auth.home
+        val pageSignIn = auth.signInNumber
+        if (!auth.stillUp(page) || pageSignIn != HaAuth.signInGeneration) return
         val list = DashboardOptions.parse(m.optString("json")) ?: return
         Log.d(TAG, "${list.size} dashboard(s) from the frontend")
-        Dashboards.report(list)
+        if (pageSignIn == HaAuth.signInGeneration) Dashboards.report(list)
     }
 
     /**

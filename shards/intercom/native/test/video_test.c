@@ -395,6 +395,13 @@ void intercom_camera_refused(struct call *call)
 	re_cancel();
 }
 
+void intercom_video_stats(const char *id, uint64_t packets_rx, uint64_t packets_dropped)
+{
+	(void)id;
+	(void)packets_rx;
+	(void)packets_dropped;
+}
+
 /* "clash": the camera goes out once the other side takes the offer that clashed. */
 static void retried(void *arg)
 {

@@ -51,7 +51,7 @@ if [ "$EVENT" = pull_request ]; then
   # GitHub doesn't answer: no labels is an answer.
   labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, -) || labels=$LABELS
   case ",$labels," in
-    *,device-full,*) set -- --full-label ;;
+    *,device-full,*) set -- --full-label; full_wanted=1 ;;
     *) set -- --pr-no-full ;;
   esac
   # `device-fresh`: Home Assistant's page is drawn afresh on every screen (lib/reusecheck.mjs asks for it when the
@@ -83,6 +83,10 @@ else
   exit 0
 fi
 if ! plan --base "$base" --head HEAD "$@"; then
+  if [ "$EVENT" = pull_request ] && [ "${full_wanted:-0}" != 1 ]; then
+    echo "::error title=Device parity::the case selection failed on this pull request; re-run failed jobs instead of drawing the whole corpus"
+    exit 1
+  fi
   echo "::warning title=Device parity::the case selection failed: the whole corpus runs"
   full "case selection failed"
 fi

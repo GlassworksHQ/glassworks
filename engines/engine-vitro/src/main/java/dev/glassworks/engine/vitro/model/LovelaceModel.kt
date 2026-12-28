@@ -52,6 +52,7 @@ data class LovelaceResource(
 class LovelaceResourceList(
     private val items: List<LovelaceResource>,
     val bubbleModules: Boolean,
+    val extraModules: List<String> = emptyList(),
 ) : List<LovelaceResource> by items {
     // A List like any other: equal to a list of the same resources, and hashed as one. Whoever needs [bubbleModules]
     // compares it on its own (VitroView.resourcesList).
@@ -180,35 +181,30 @@ data class ViewConfig(
      * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
      * config is fixed. The theme can change at runtime.
      */
-    internal val iconColors: Map<String?, Map<String, String>> by lazy {
-        val colors = mutableMapOf<String?, MutableMap<String, String>>()
-        fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
-            val theme = card.theme ?: inherited
+    internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
+        val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
+        fun walk(around: List<CardConfig>, parent: CardConfig? = null) {
+            val card = around.last()
             if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
+                val colors = mutableMapOf<String, String>()
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.getOrPut(theme) { mutableMapOf() }.putIfAbsent(color.value, card.type)
+                    colors.putIfAbsent(color.value, card.type)
                 }
-                fun record(row: EntityRowConfig) {
-                    record(row.stateColor)
-                    row.inner?.let(::record)
-                }
+                fun record(row: EntityRowConfig) { record(row.stateColor); row.inner?.let(::record) }
                 // A later match can add an icon without rebuilding the view. Include every possible row template.
                 if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
                     parent.entities().forEach(::record)
                     val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
-                    if (rules != null) for (i in 0 until rules.length()) {
-                        record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
-                    }
-                } else {
-                    card.entities().forEach(::record)
-                }
+                    if (rules != null) for (i in 0 until rules.length()) record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
+                } else card.entities().forEach(::record)
+                if (colors.isNotEmpty()) out += around to colors
             }
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value, card) }
         }
-        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
-        colors
+        CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
+        out
     }
 
     /**
@@ -471,6 +467,8 @@ object CardRouter {
     /** Built-in cards with a native renderer; defined in [VitroSupport.CORE_CARD_TYPES]. */
     val NATIVE_CORE_TYPES: Set<String> get() = VitroSupport.CORE_CARD_TYPES
 
+    /** The cards whose setConfig calls HA's createHeaderFooterElement (hui-entities-, -entity- and -statistic-card.ts), and for which keys. */
+    private val HEADER_FOOTER_KEYS = mapOf("entities" to listOf("header", "footer"), "entity" to listOf("footer"), "statistic" to listOf("footer"))
     /** Keys besides `entity` / `entities` where core cards name an entity id. */
     private val EXTRA_ENTITY_KEYS = listOf("temperature_entity", "humidity_entity", "camera_image", "image_entity")
 
@@ -662,7 +660,7 @@ object CardRouter {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             val el = arr.optJSONObject(i) ?: continue
-            el.optString("entity", "").takeIf { isEntityId(it) }?.let { out += it }
+            for (key in ELEMENT_ENTITY_KEYS) (el.opt(key) as? String)?.takeIf { isEntityId(it) }?.let { out += it }
             addMediaImageEntity(el.opt("image"), out)
             addMediaImageEntity(el.opt("dark_mode_image"), out)
             el.stateImages().forEach { addMediaImageEntity(it, out) }
@@ -671,7 +669,8 @@ object CardRouter {
         }
     }
 
-    private val ACTION_KEYS = listOf("tap_action", "hold_action", "double_tap_action")
+    /** hui-image-element.ts reads all three; the first an element has is also the one its More Info opens (handle-action.ts). */
+    private val ELEMENT_ENTITY_KEYS = listOf("entity", "camera_image", "image_entity")
 
     /**
      * Every `entity_id` referenced anywhere in [view]: the view's own, which its first build waits for, and with every
@@ -695,46 +694,23 @@ object CardRouter {
         val out = LinkedHashSet<String>()
         view.backgroundObject?.let { bg -> addMediaImageEntity(bg.opt("image"), out) }
         fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
-        // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
-        // More Info sheet it opens reads that entity from the store.
-        // Trimmed as ActionConfig.parse reads it, so " light.hall " subscribes the entity the tap opens.
-        fun actionTargets(raw: JSONObject?) {
-            if (raw == null) return
-            for (key in ACTION_KEYS) {
-                (raw.optJSONObject(key)?.opt("entity") as? String)?.trim()?.takeIf { isEntityId(it) }?.let { out += it }
-            }
-        }
-        // A row's actions, and those of the rows inside it: a conditional row's `row`, a buttons row's `entities`.
-        fun rowTargets(row: JSONObject?, depth: Int = 0) {
-            if (row == null || depth > 8) return
-            actionTargets(row)
-            rowTargets(row.optJSONObject("row"), depth + 1)
-            if (row.optString("type", "") == "buttons") {
-                row.optJSONArray("entities")?.let { arr -> for (i in 0 until arr.length()) rowTargets(arr.optJSONObject(i), depth + 1) }
-            }
-        }
         fun walkCard(c: CardConfig) {
             c.entity?.let { out += it }
             c.entities().forEach { it.referencedEntities(out) }
-            actionTargets(c.raw)
+            ConfigEntities.actionTargets(c.raw, out)
             addMediaImageEntity(c.raw.opt("image"), out)
             c.raw.stateImages().forEach { addMediaImageEntity(it, out) }
-            c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
-            // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
-            // chips' entities and actions.
-            if (c.type == "entities") for (key in listOf("header", "footer")) {
+            // An entities card's `header` and `footer`, an entity or statistic card's `footer`: a graph's entity and
+            // the buttons' chips'. Their actions' entities are the card's own above.
+            for (key in HEADER_FOOTER_KEYS[c.type].orEmpty()) {
                 val hf = c.raw.optJSONObject(key) ?: continue
                 if (hf.optString("type") == "graph") hf.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
-                if (hf.optString("type") == "picture") actionTargets(hf)
                 if (hf.optString("type") != "buttons") continue
                 val arr = hf.optJSONArray("entities") ?: continue
                 for (i in 0 until arr.length()) {
                     when (val e = arr.opt(i)) {
                         is String -> e.trim().takeIf { isEntityId(it) }?.let { out += it }
-                        is JSONObject -> {
-                            e.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
-                            actionTargets(e)
-                        }
+                        is JSONObject -> e.optString("entity", "").trim().takeIf { isEntityId(it) }?.let { out += it }
                     }
                 }
             }
@@ -752,8 +728,10 @@ object CardRouter {
             // Deep-scan custom cards (e.g. room arrays, sleep/outside/camera objects) so the entity
             // subscription captures every entity without knowing each card's schema.
             if (c.type.startsWith("custom:")) scanJson(c.raw)
-            // weather-card reads `sun.sun` for its night icons and the sunrise and sunset, whatever its config says.
-            if (c.type == "custom:weather-card") out += "sun.sun"
+            // Whatever its config says: weather-card's night icons, sunrise and sunset, and when horizon-card draws again.
+            if (c.type == "custom:weather-card" || c.type == "custom:horizon-card") out += "sun.sun"
+            // clock-weather-card's `sun_entity ?? 'sun.sun'`, as ClockWeatherCardModel reads it (one it names is scanned above).
+            if (c.type == "custom:clock-weather-card" && (c.raw.opt("sun_entity") as? String).isNullOrEmpty()) out += "sun.sun"
             for (key in EXTRA_ENTITY_KEYS) {
                 c.raw.optString(key, "").takeIf { isEntityId(it) }?.let { out += it }
             }
@@ -948,7 +926,7 @@ object LovelaceParser {
         val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
-        if (first in NON_DASHBOARD_PREFIXES || (first == EnergyPanel.PANEL && !StrategyPanels.historyBack(url))) return false
+        if (first in NON_DASHBOARD_PREFIXES) return false
         // hui-root renders this special YAML route outside the dashboard's configured views.
         if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))

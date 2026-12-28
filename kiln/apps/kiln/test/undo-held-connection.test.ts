@@ -52,7 +52,7 @@ describe('Undo right after an install, in the same tab', () => {
   it('turns a connect that never gets in into an error, with nothing changed', async () => {
     const s = await setup(async () => { throw new Error('the device didn\'t let this browser in'); });
     await s.click('undo-remove', () => s.undoRemove());
-    expect(s.store.state.undo.note).toMatchObject({ kind: 'err', title: 'Couldn\'t connect to the panel' });
+    expect(s.store.state.undo.note).toMatchObject({ kind: 'err', title: 'Kiln couldn\'t connect to your panel' });
     expect(s.store.state.undo.note?.sub).toContain('Nothing was changed.');
     expect(s.store.state.undo.appsBack).toBeFalsy();
   });

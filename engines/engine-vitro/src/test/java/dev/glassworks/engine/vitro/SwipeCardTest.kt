@@ -13,7 +13,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.SwipeCardView
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -21,6 +23,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.shadowReachPx
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -480,6 +483,463 @@ class SwipeCardTest {
             assertTrue("$parameters: its own page shows", (250 to 70) in red)
             assertEquals("$parameters: past its edge", emptyList<Pair<Int, Int>>(), red.filter { (x, y) -> x !in 100 until 400 || y !in 20 until 120 }.take(3))
         }
+    }
+
+    /** #4817: off-screen swipe-card slides pause timers/caches and catch up as soon as they slide into view. */
+    @Test fun offScreenSlidesPauseAndResumeOnSwipeDragLoopMultiViewAndCull() {
+        val store = EntityStore().apply {
+            for (i in 0..2) putLocal(EntityState("lock.door_$i", "unlocked", mapOf("friendly_name" to "Door $i"), lastChanged = 1_700_000_000.0))
+        }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            now = { 1_700_000_300_000L },
+        )
+        fun cardPager(parameters: String = "{}"): Pair<SwipeCardView, List<AlertCardView>> {
+            val cards = (0..2).joinToString(",") { """{"type":"alert","entity":"lock.door_$it"}""" }
+            val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":$parameters,"cards":[$cards]}"""))
+            val built = ArrayList<AlertCardView>()
+            val pager = SwipeCardView(ctx, cfg) { c -> AlertCardView(ctx, c).also { built += it } }
+            activity.setContentView(pager, ViewGroup.LayoutParams(300, 120))
+            idle(32)
+            return pager to built
+        }
+
+        // 1) Initial state: only slide 0 runs; slides 1 & 2 are paused with timers stopped.
+        val (p, alerts) = cardPager()
+        assertEquals(listOf(false, true, true), alerts.map { it.paused })
+        assertEquals(listOf(true, false, false), alerts.map { it.tickPosted })
+
+        // 2) Partial drag immediately un-pauses the incoming slide before it finishes settling.
+        drag(p, 250f, 220f, 100, up = false)
+        assertEquals("slide 1 wakes as it enters viewport", listOf(false, false, true), alerts.map { it.paused })
+        assertTrue(alerts[1].tickPosted)
+
+        // 3) Completing swipe to slide 1 pauses slide 0 and keeps slide 1 running.
+        drag(p, 250f, 50f, 150)
+        assertEquals(1, page(p))
+        assertEquals(listOf(true, false, true), alerts.map { it.paused })
+        assertEquals(listOf(false, true, false), alerts.map { it.tickPosted })
+
+        // 4) Composes cleanly with ViewportCull (setCulled) and VitroView (setViewHidden): un-culling resumes only active slide.
+        alerts.forEach { it.setCulled(true) }
+        assertEquals(listOf(true, true, true), alerts.map { it.paused })
+        alerts.forEach { it.setCulled(false) }
+        assertEquals("inactive slides stay paused after un-cull", listOf(true, false, true), alerts.map { it.paused })
+        alerts.forEach { it.setViewHidden(true) }
+        assertEquals(listOf(true, true, true), alerts.map { it.paused })
+        alerts.forEach { it.setViewHidden(false) }
+        assertEquals("inactive slides stay paused after view shown", listOf(true, false, true), alerts.map { it.paused })
+
+        // 5) slidesPerView: 1.5 shows slides 0 and 1, pauses slide 2; swiping to page 1 hides slide 0 and wakes slide 2.
+        val (multi, mAlerts) = cardPager("""{"slidesPerView":1.5}""")
+        assertEquals(listOf(false, false, true), mAlerts.map { it.paused })
+        drag(multi, 250f, 220f, 100)
+        idle(1_000)
+        assertEquals(listOf(true, false, false), mAlerts.map { it.paused })
+
+        // 6) loop: true dragging backwards from slide 0 wraps slide 2 into view via drawTheOtherEnd and wakes it.
+        val (looped, lAlerts) = cardPager("""{"loop":true}""")
+        assertEquals(listOf(false, true, true), lAlerts.map { it.paused })
+        drag(looped, 100f, 140f, 100, up = false)
+        assertFalse("wrapped slide 2 wakes during loop drag", lAlerts[2].paused)
+
+        // 7) Nested SwipeCard: hiding outer slide pauses inner autoplay and inner active slide; returning restores only inner active slide.
+        val innerBuilt = ArrayList<AlertCardView>()
+        val innerCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{"autoplay":{"delay":1000}},"cards":[{"type":"alert","entity":"lock.door_0"},{"type":"alert","entity":"lock.door_1"}]}"""))
+        val inner = SwipeCardView(ctx, innerCfg) { c -> AlertCardView(ctx, c).also { innerBuilt += it } }
+        val outerCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{},"cards":[{"type":"alert","entity":"lock.door_2"},{"type":"markdown","content":"inner"}]}"""))
+        var slot = 0
+        val outer = SwipeCardView(ctx, outerCfg) { c -> if (slot++ == 0) AlertCardView(ctx, c) else inner }
+        activity.setContentView(outer, ViewGroup.LayoutParams(300, 120))
+        idle(32)
+        assertFalse("inner autoplay paused while outer slide 1 is off-screen", inner.autoplayPosted)
+        assertEquals(listOf(true, true), innerBuilt.map { it.paused })
+        drag(outer, 250f, 50f, 150)
+        assertEquals(1, page(outer))
+        assertTrue("inner autoplay resumes when outer slide 1 shows", inner.autoplayPosted)
+        assertEquals("only inner active slide wakes", listOf(false, true), innerBuilt.map { it.paused })
+
+        // 8) RTL: slide 0 active, slides 1 & 2 paused.
+        val savedLocale = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            val (rtlPager, rtlAlerts) = cardPager()
+            assertEquals(listOf(false, true, true), rtlAlerts.map { it.paused })
+            drag(rtlPager, 50f, 250f, 150)
+            idle(1_000)
+            assertEquals(listOf(true, false, true), rtlAlerts.map { it.paused })
+        } finally {
+            HaLocale.set(savedLocale, notify = false)
+        }
+
+        // 9) Off-screen slides skip drawChild so paused cards don't re-draw or re-allocate cached bitmaps behind the clip.
+        val draws = IntArray(2)
+        val drawCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"markdown","content":"0"},{"type":"markdown","content":"1"}]}"""))
+        var drawSlot = 0
+        val drawPager = SwipeCardView(ctx, drawCfg) {
+            val idx = drawSlot++
+            object : View(activity) {
+                init { minimumHeight = 40 }
+                override fun onDraw(canvas: Canvas) { draws[idx]++ }
+            }
+        }
+        activity.setContentView(drawPager, ViewGroup.LayoutParams(300, 120))
+        idle(32)
+        val bmp = Bitmap.createBitmap(300, 120, Bitmap.Config.ARGB_8888)
+        drawPager.draw(Canvas(bmp))
+        assertTrue("active slide drew", draws[0] > 0)
+        assertEquals("off-screen slide skipped draw", 0, draws[1])
+        drag(drawPager, 250f, 220f, 100, up = false)
+        drawPager.draw(Canvas(bmp))
+        assertTrue("incoming slide draws during drag", draws[1] > 0)
+
+        // 10) Dynamic child replacement (auto-entities / entity-filter via ViewportCull.contentChanged) inside an off-screen slide pauses immediately and unpauses cleanly.
+        val holder = FrameLayout(activity)
+        val dynCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"alert","entity":"lock.door_0"},{"type":"markdown","content":"dyn"}]}"""))
+        var dynSlot = 0
+        val dynPager = SwipeCardView(ctx, dynCfg) { c -> if (dynSlot++ == 0) AlertCardView(ctx, c) else holder }
+        activity.setContentView(dynPager, ViewGroup.LayoutParams(300, 120))
+        idle(32)
+        val added = AlertCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"alert","entity":"lock.door_1"}""")))
+        holder.addView(added)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(holder)
+        assertTrue("dynamically added child in hidden slide pauses immediately", added.paused)
+        assertFalse("dynamically added child's timer is not posted", added.tickPosted)
+        // Idempotent: a second contentChanged doesn't double-count.
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(holder)
+        drag(dynPager, 250f, 50f, 150)
+        assertFalse("dynamically added child resumes cleanly when swiped into view", added.paused)
+        assertTrue(added.tickPosted)
+    }
+
+    /** #4817: off-screen slides still apply live content/template changes so the pager keeps its tallest-slide height without jumping on swipe. */
+    @Test fun offScreenSlideContentUpdatesGrowPagerWithoutJumpingOnSwipe() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("sensor.a", "10", mapOf("friendly_name" to "A")))
+            putLocal(EntityState("sensor.b", "20", mapOf("friendly_name" to "B")))
+            putLocal(EntityState("sensor.c", "30", mapOf("friendly_name" to "C")))
+            putLocal(EntityState("binary_sensor.extra", "off", mapOf("friendly_name" to "Extra")))
+        }
+        val listeners = ArrayList<(String) -> Unit>()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, cb -> listeners += cb; { listeners -= cb } },
+        )
+
+        // 1) Markdown template answered 500 ms after first layout with 6 lines grows the pager immediately while slide 1 stays paused.
+        val mdCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[
+            {"type":"markdown","content":"One"},
+            {"type":"markdown","content":"{{ states('sensor.note') }}"}
+        ]}"""))
+        val mdCards = ArrayList<dev.glassworks.engine.vitro.cards.MarkdownCardView>()
+        val mdPager = SwipeCardView(ctx, mdCfg) { c -> dev.glassworks.engine.vitro.cards.MarkdownCardView(ctx, c).also { mdCards += it } }
+        activity.setContentView(mdPager, ViewGroup.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle(32)
+        val mdBefore = mdPager.height
+        assertTrue("slide 1 paused before template arrives", mdCards[1].paused)
+        assertTrue("template subscribed", listeners.isNotEmpty())
+        idle(500)
+        listeners.last().invoke("Line 1\n\nLine 2\n\nLine 3\n\nLine 4\n\nLine 5\n\nLine 6")
+        idle(64)
+        val mdAfter = mdPager.height
+        assertTrue("slide 1 stays paused while off-screen", mdCards[1].paused)
+        assertTrue("pager grew when off-screen template answered ($mdBefore -> $mdAfter)", mdAfter > mdBefore)
+        assertEquals("pager matches off-screen slide height", mdCards[1].height, mdAfter)
+        drag(mdPager, 250f, 50f, 150)
+        assertEquals(1, page(mdPager))
+        assertEquals("no height jump when swiping to slide 1", mdAfter, mdPager.height)
+
+        // 2) Entities card gaining rows on state change grows the pager immediately while slide 1 stays paused.
+        val entCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[
+            {"type":"markdown","content":"One"},
+            {"type":"entities","entities":[
+                "sensor.a",
+                {"type":"conditional","conditions":[{"entity":"binary_sensor.extra","state":"on"}],"row":{"entity":"sensor.b"}},
+                {"type":"conditional","conditions":[{"entity":"binary_sensor.extra","state":"on"}],"row":{"entity":"sensor.c"}}
+            ]}
+        ]}"""))
+        lateinit var entCard: dev.glassworks.engine.vitro.cards.EntitiesCardView
+        var slot = 0
+        val entPager = SwipeCardView(ctx, entCfg) { c ->
+            if (slot++ == 0) dev.glassworks.engine.vitro.cards.MarkdownCardView(ctx, c)
+            else dev.glassworks.engine.vitro.cards.EntitiesCardView(ctx, c).also { entCard = it }
+        }
+        activity.setContentView(entPager, ViewGroup.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle(32)
+        val entBefore = entPager.height
+        assertTrue("entities slide paused while off-screen", entCard.paused)
+        store.putLocal(EntityState("binary_sensor.extra", "on", mapOf("friendly_name" to "Extra")))
+        idle(64)
+        val entAfter = entPager.height
+        assertTrue("entities slide stays paused while off-screen", entCard.paused)
+        assertTrue("pager grew when off-screen entities card gained rows ($entBefore -> $entAfter)", entAfter > entBefore)
+        assertEquals("pager matches off-screen entities height", entCard.height, entAfter)
+        drag(entPager, 250f, 50f, 150)
+        assertEquals(1, page(entPager))
+        assertEquals("no height jump when swiping to entities slide", entAfter, entPager.height)
+    }
+
+    /** #4817: neighbor slide shadows still reach into the pager at small gaps, while slides whose painted area clears the pager skip drawing. */
+    @Test fun offScreenNeighborShadowReachesIntoPagerAtSmallGaps() {
+        val shadowTheme = ThemeResolver.resolve(
+            ThemeCatalog(
+                defaultTheme = "Shadowed",
+                defaultDarkTheme = "Shadowed",
+                themes = mapOf("Shadowed" to ThemeCatalog.ThemeDefinition(base = mapOf(
+                    "ha-card-background" to "rgba(0, 0, 0, 0)",
+                    "ha-card-border-width" to "1px",
+                    "ha-card-border-color" to "rgba(0, 0, 0, 0)",
+                    "ha-card-box-shadow" to "0px 0px 12px 4px rgba(255, 0, 0, 1)",
+                ))),
+            ),
+            true,
+        )
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = shadowTheme, resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        fun runGap(gap: Int, spill: Boolean = false): Pair<Boolean, IntArray> {
+            val draws = IntArray(3)
+            val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{"spaceBetween":$gap},"cards":[
+                {"type":"markdown","content":"0"},{"type":"markdown","content":"1"},{"type":"markdown","content":"2"}
+            ]}"""))
+            var idx = 0
+            val pager = SwipeCardView(ctx, cfg) {
+                val k = idx++
+                if (k == 0) {
+                    object : View(activity) {
+                        init { minimumHeight = 80 }
+                        override fun onDraw(canvas: Canvas) { draws[0]++ }
+                    }
+                } else {
+                    object : dev.glassworks.engine.vitro.ui.CardSurface(ctx) {
+                        init {
+                            contentSpills = spill && k == 1
+                            addView(View(ctx.context).apply { minimumHeight = 80 }, LayoutParams(LayoutParams.MATCH_PARENT, 80))
+                        }
+                        override fun dispatchDraw(canvas: Canvas) {
+                            draws[k]++
+                            super.dispatchDraw(canvas)
+                        }
+                    }
+                }
+            }
+            activity.setContentView(pager, ViewGroup.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT))
+            idle(32)
+            assertTrue("gap=$gap: slide 1 paused", (pager.getChildAt(1) as dev.glassworks.engine.vitro.ui.CardSurface).paused)
+            assertTrue("gap=$gap: slide 2 paused", (pager.getChildAt(2) as dev.glassworks.engine.vitro.ui.CardSurface).paused)
+            draws.fill(0)
+            val bmp = Bitmap.createBitmap(300, pager.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            pager.draw(Canvas(bmp))
+            val hasRedAtRightEdge = (0 until bmp.height).any { y ->
+                val p = bmp.getPixel(299, y)
+                Color.alpha(p) > 0 && Color.red(p) > 0
+            }
+            return hasRedAtRightEdge to draws
+        }
+
+        val (red0, draws0) = runGap(0)
+        assertTrue("gap=0: neighbor shadow reaches into pager", red0)
+        assertTrue("gap=0: slide 1 drew for its shadow", draws0[1] > 0)
+        assertEquals("gap=0: far slide 2 skipped draw", 0, draws0[2])
+
+        val (red8, draws8) = runGap(8)
+        assertTrue("gap=8: neighbor shadow reaches into pager", red8)
+        assertTrue("gap=8: slide 1 drew for its shadow", draws8[1] > 0)
+        assertEquals("gap=8: far slide 2 skipped draw", 0, draws8[2])
+
+        // The second slide can paint outside its box even with no finite bound on that distance.
+        assertTrue("a spilling neighbor still casts its shadow", runGap(8, spill = true).first)
+
+        val (red40, draws40) = runGap(40)
+        assertFalse("gap=40: neighbor shadow clears pager", red40)
+        assertEquals("gap=40: slide 1 skipped draw once shadow clears pager", 0, draws40[1])
+        assertEquals("gap=40: far slide 2 skipped draw", 0, draws40[2])
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h400dp-mdpi")
+    fun offScreenSlidesAreClippedOutOfVisibleRectsInNarrowPagerRtlLoopAndMultiPerView() {
+        fun check(label: String, paramsJson: String, count: Int, rtl: Boolean = false, visibleIndices: Set<Int>, extra: ((SwipeCardView, List<View>) -> Unit)? = null) {
+            val saved = HaLocale.current
+            if (rtl) HaLocale.set(saved.copy(language = "he"), notify = false)
+            try {
+                val cardsJson = (0 until count).joinToString(",") { """{"type":"markdown","content":"$it"}""" }
+                val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":$paramsJson,"cards":[$cardsJson]}"""))
+                val leaves = ArrayList<View>()
+                val ctx = VitroCardContext(
+                    context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+                    theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+                    callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                )
+                val pager = SwipeCardView(ctx, cfg) {
+                    val leaf = View(activity).apply { minimumHeight = 80 }
+                    leaves += leaf
+                    android.widget.FrameLayout(activity).apply { addView(leaf, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 80)) }
+                }
+                val host = android.widget.FrameLayout(activity).apply {
+                    clipChildren = false
+                    addView(pager, android.widget.FrameLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = 350 })
+                }
+                activity.setContentView(host, ViewGroup.LayoutParams(1000, 400))
+                idle(32)
+                val global = android.graphics.Rect()
+                val local = android.graphics.Rect()
+                for (i in 0 until count) {
+                    val want = i in visibleIndices
+                    assertEquals("$label slide $i getGlobalVisibleRect", want, leaves[i].getGlobalVisibleRect(global))
+                    assertEquals("$label slide $i getLocalVisibleRect", want, leaves[i].getLocalVisibleRect(local))
+                }
+                extra?.invoke(pager, leaves)
+            } finally {
+                HaLocale.set(saved, notify = false)
+            }
+        }
+
+        check("narrow LTR", "{}", count = 2, visibleIndices = setOf(0)) { pager, leaves ->
+            val evDown = MotionEvent.obtain(0, 0, DOWN, 280f, 40f, 0)
+            val evMove = MotionEvent.obtain(0, 10, MOVE, 180f, 40f, 0)
+            try {
+                pager.onTouchEvent(evDown)
+                pager.onTouchEvent(evMove)
+            } finally {
+                evDown.recycle()
+                evMove.recycle()
+            }
+            val local = android.graphics.Rect()
+            assertTrue("dragged-in slide 1 has visible rect", leaves[1].getLocalVisibleRect(local))
+            assertEquals("dragged-in slide 1 clipped to visible 100 px", android.graphics.Rect(0, 0, 100, 80), local)
+        }
+        check("narrow RTL", "{}", count = 2, rtl = true, visibleIndices = setOf(0))
+        check("loop", """{"loop":true}""", count = 3, visibleIndices = setOf(0))
+        check("slidesPerView=2", """{"slidesPerView":2}""", count = 3, visibleIndices = setOf(0, 1))
+        check("slidesPerView=1.5", """{"slidesPerView":1.5}""", count = 3, visibleIndices = setOf(0, 1))
+    }
+
+    @Test fun growingLiveShadowRecordsThePagerAgainWhenTheNeighborWasSkipped() {
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{"spaceBetween":24},
+            "cards":[{"type":"markdown","content":"0"},{"type":"markdown","content":"1"}]}"""))
+        val neighbor = dev.glassworks.engine.vitro.ui.CardSurface(ctx).apply {
+            minimumHeight = 80
+            applyStyleCss("ha-card { box-shadow: 0px 0px 2px 2px red; }")
+        }
+        var first = true
+        var recordings = 0
+        val pager = SwipeCardView(ctx, cfg) {
+            if (first) View(activity).apply { first = false; minimumHeight = 80 } else neighbor
+        }
+        pager.background = object : android.graphics.drawable.ColorDrawable(Color.WHITE) {
+            override fun draw(canvas: Canvas) { recordings++; super.draw(canvas) }
+        }
+        activity.setContentView(pager, ViewGroup.LayoutParams(300, 100))
+        idle(32)
+        hardwareFrame(pager)
+        assertTrue("initial pager recording", recordings > 0)
+        assertTrue(neighbor.paused && neighbor.shadowReachPx in 1..24)
+        val before = recordings
+        neighbor.applyStyleCss("ha-card { box-shadow: 0px 0px 24px 16px red; }")
+        assertTrue(neighbor.shadowReachPx > 24)
+        hardwareFrame(pager)
+        assertTrue("the pager must now include the neighboring shadow", recordings > before)
+    }
+
+    @Test
+    fun slideWithThemeShadowRedrawsColorAndChildChangesOnHardwareCanvas() {
+        val theme = ThemeResolver.resolve(
+            ThemeCatalog(
+                defaultTheme = "Shadowed",
+                defaultDarkTheme = "Shadowed",
+                themes = mapOf("Shadowed" to ThemeCatalog.ThemeDefinition(base = mapOf(
+                    "ha-card-box-shadow" to "0px 0px 12px 4px rgba(255, 0, 0, 1)",
+                ))),
+            ),
+            false,
+        )
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = theme, resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        var fillColor = Color.BLUE
+        var lastRecordedColor = 0
+        var cardDraws = 0
+        var badgeDraws = 0
+        val badge = object : View(activity) {
+            init { visibility = View.GONE }
+            override fun onDraw(canvas: Canvas) {
+                badgeDraws++
+                canvas.drawColor(Color.GREEN)
+            }
+        }
+        lateinit var slideCard: dev.glassworks.engine.vitro.ui.CardSurface
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"markdown","content":"0"},{"type":"markdown","content":"1"}]}"""))
+        var idx = 0
+        val pager = SwipeCardView(ctx, cfg) {
+            val k = idx++
+            object : dev.glassworks.engine.vitro.ui.CardSurface(ctx) {
+                init {
+                    if (k == 0) {
+                        slideCard = this
+                        addView(badge, LayoutParams(40, 40))
+                    } else {
+                        addView(View(ctx.context).apply { minimumHeight = 80 }, LayoutParams(LayoutParams.MATCH_PARENT, 80))
+                    }
+                }
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    if (k == 0) {
+                        cardDraws++
+                        lastRecordedColor = fillColor
+                        val p = android.graphics.Paint().apply { color = fillColor }
+                        canvas.drawRect(60f, 10f, 120f, 70f, p)
+                    }
+                }
+            }.apply { minimumHeight = 80 }
+        }
+        activity.setContentView(pager, ViewGroup.LayoutParams(300, 100))
+        idle(32)
+
+        val renderNodeField = View::class.java.getDeclaredField("mRenderNode").apply { isAccessible = true }
+        fun hasDisplayList(v: View) = (renderNodeField.get(v) as android.graphics.RenderNode).hasDisplayList()
+
+        // Frame 1: hardware display-list pass records pager and references the slide's own RenderNode.
+        hardwareFrame(pager)
+        assertEquals("frame 1 recorded blue", Color.BLUE, lastRecordedColor)
+        assertTrue("slide card owns a live RenderNode referenced by pager", hasDisplayList(slideCard))
+        assertEquals("frame 1 hidden badge not drawn", 0, badgeDraws)
+
+        // Frame 2: invalidate ONLY the slide card (color change), never invalidating the pager.
+        val drawsAfterFrame1 = cardDraws
+        fillColor = Color.MAGENTA
+        slideCard.invalidate()
+        hardwareFrame(pager)
+        assertTrue("frame 2 re-recorded slide card without redrawing pager", cardDraws > drawsAfterFrame1)
+        assertEquals("frame 2 recorded magenta", Color.MAGENTA, lastRecordedColor)
+
+        // Frame 3: show a child inside the slide card, then hide it again.
+        val drawsAfterFrame2 = cardDraws
+        badge.visibility = View.VISIBLE
+        idle(32)
+        hardwareFrame(pager)
+        assertTrue("frame 3 recorded shown badge", badgeDraws > 0)
+        assertTrue("frame 3 re-recorded slide card for shown badge", cardDraws > drawsAfterFrame2)
+
+        val drawsAfterFrame3 = cardDraws
+        val badgeDrawsAfterFrame3 = badgeDraws
+        badge.visibility = View.GONE
+        idle(32)
+        hardwareFrame(pager)
+        assertTrue("frame 4 re-recorded slide card for hidden badge", cardDraws > drawsAfterFrame3)
+        assertEquals("frame 4 hidden badge no longer drawn", badgeDrawsAfterFrame3, badgeDraws)
     }
 
     private companion object {

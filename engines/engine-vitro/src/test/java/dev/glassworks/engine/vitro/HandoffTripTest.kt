@@ -43,6 +43,8 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HandoffTripTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
     private var configured = living
@@ -133,8 +135,8 @@ class HandoffTripTest {
     private fun uncovered(why: String) { settleHandoff(); assertEquals(why, View.GONE, native.visibility); assertEquals(why, View.VISIBLE, fp.view.visibility) }
 
     @Test fun theNativeViewStaysUntilHomeAssistantsPageIsReadyNotJustPainted() {
-        open("$base/energy")
-        val doc = document("$base/energy")
+        open("$base/todo")
+        val doc = document("$base/todo")
         doc.says("launch")
         frontend.onFirstPaint() // HA's launch screen, with its own "Loading..."
         frontend.onPageStop(true)
@@ -146,7 +148,7 @@ class HandoffTripTest {
     }
 
     @Test fun aPageThatSaysNothingIsUncoveredAfterTenSecondsAndASlowStartAfterFortyFive() {
-        open("$base/energy")
+        open("$base/todo")
         frontend.onFirstPaint()
         after(9_000)
         covered("no word yet")
@@ -154,8 +156,8 @@ class HandoffTripTest {
         uncovered("no helper on this page")
 
         page.goBack(); settleHandoff()
-        open("$base/energy")
-        document("$base/energy").says("launch")
+        open("$base/todo")
+        document("$base/todo").says("launch")
         after(43_000)
         covered("HA said it is loading")
         after(3_000)
@@ -163,18 +165,18 @@ class HandoffTripTest {
     }
 
     @Test fun aStartHomeAssistantCantFinishShowsItsOwnMessage() {
-        open("$base/energy")
-        val doc = document("$base/energy")
+        open("$base/todo")
+        val doc = document("$base/todo")
         doc.says("launch")
         doc.says("startFailed")
         uncovered("its error")
     }
 
     @Test fun onlyTheTopDocumentOfThisTripEndsTheWait() {
-        open("$base/energy")
-        document("$base/energy", topLevel = false).says("ready")
+        open("$base/todo")
+        document("$base/todo", topLevel = false).says("ready")
         covered("a frame's word")
-        val left = document("$base/energy")
+        val left = document("$base/todo")
         page.goBack()
         settleHandoff()
         covered("cancelled")
@@ -186,14 +188,14 @@ class HandoffTripTest {
         covered("the cancelled page's word")
         page.goBack()
         settleHandoff()
-        open("$base/energy")
+        open("$base/todo")
         left.says("ready")
         covered("the first visit's word, on the same page")
         page.goBack()
         settleHandoff()
         open("$base/todo")
         // Its connection can come late too.
-        Document("$base/energy").also { frontend.onConnect(it) }.says("ready")
+        Document("$base/todo").also { frontend.onConnect(it) }.says("ready")
         covered("a late connection of the cancelled page")
         document("$base/todo").says("ready")
         uncovered("this trip's")
@@ -204,15 +206,15 @@ class HandoffTripTest {
      * engine loads it again with that one (GeckoEngine's `replacing` keeps the first load's end to itself).
      */
     @Test fun aPageLoadedAgainForItsHelperStaysCoveredUntilTheSecondLoadIsReady() {
-        open("$base/energy")
+        open("$base/todo")
         after(300)
         // The old helper got as far as this before it was stopped, or there was none at all.
-        for (old in listOf(document("$base/energy"), null)) {
-            if (old == null) frontend.onPageStart("$base/energy")
+        for (old in listOf(document("$base/todo"), null)) {
+            if (old == null) frontend.onPageStart("$base/todo")
             frontend.onFirstPaint()
             covered("HA without the app's helper: its \"Unable to connect\" isn't shown")
             after(500)
-            val again = document("$base/energy")
+            val again = document("$base/todo")
             old?.says("ready")
             covered("the old helper's last word")
             again.says("launch")
@@ -223,7 +225,7 @@ class HandoffTripTest {
             uncovered("ready")
             page.goBack()
             settleHandoff()
-            open("$base/energy")
+            open("$base/todo")
             after(300)
         }
     }
@@ -232,13 +234,13 @@ class HandoffTripTest {
     @Test fun aPageThatReloadsRightAfterItsReadyStaysCovered() {
         fun ready(doc: Document, settleMs: Long = 150) { frontend.onPortMessage(doc, JSONObject().put("type", "ready").put("settleMs", settleMs)); idle() }
         for (starts in listOf(true, false)) {
-            open("$base/energy")
+            open("$base/todo")
             after(1_000)
-            ready(document("$base/energy"))
+            ready(document("$base/todo"))
             after(100)
             // The reload is seen as its load starts, or only once its helper connects.
-            val again = Document("$base/energy")
-            if (starts) { frontend.onPageStart("$base/energy"); after(3_000) }
+            val again = Document("$base/todo")
+            if (starts) { frontend.onPageStart("$base/todo"); after(3_000) }
             frontend.onConnect(again)
             covered("the reloaded page isn't there yet")
             again.says("launch")
@@ -253,34 +255,34 @@ class HandoffTripTest {
             settleHandoff()
         }
         // A page can't ask for longer than a second.
-        open("$base/energy")
+        open("$base/todo")
         after(1_000)
-        ready(document("$base/energy"), settleMs = 600_000)
+        ready(document("$base/todo"), settleMs = 600_000)
         after(1_000)
         uncovered("at most a second")
     }
 
     @Test fun aHelperThatConnectsBeforeThisTripsPageStartsIsTheLastVisits() {
         // The same page again: the address doesn't tell the two visits apart, only that this one hasn't started yet.
-        open("$base/energy")
-        frontend.onPageStart("$base/energy")
+        open("$base/todo")
+        frontend.onPageStart("$base/todo")
         page.goBack()
         settleHandoff()
-        open("$base/energy")
-        val late = Document("$base/energy").also { frontend.onConnect(it) }
+        open("$base/todo")
+        val late = Document("$base/todo").also { frontend.onConnect(it) }
         late.says("ready")
         late.says("startFailed")
         covered("the first visit's helper, connected late")
-        frontend.onPageStart("$base/energy")
+        frontend.onPageStart("$base/todo")
         late.says("ready")
         covered("nor once this visit's page has started")
-        document("$base/energy").says("ready")
+        document("$base/todo").says("ready")
         uncovered("this visit's")
     }
 
     @Test fun backWhileItLoadsCancelsAndNothingOpensLaterByItself() {
-        open("$base/energy")
-        val doc = document("$base/energy")
+        open("$base/todo")
+        val doc = document("$base/todo")
         doc.says("launch")
         fp.canGoBack = true // HA's page has a step of its own already: Back cancels all the same
         page.goBack()
@@ -289,7 +291,7 @@ class HandoffTripTest {
         assertEquals("the page goes", View.GONE, fp.view.visibility)
         val locations = host.locations.size
         frontend.onFirstPaint()
-        frontend.onLocationChange("$base/energy")
+        frontend.onLocationChange("$base/todo")
         frontend.onPageStop(true)
         doc.says("ready")
         after(60_000)
@@ -364,8 +366,8 @@ class HandoffTripTest {
 
     @Test fun theKeyboardGoesWithHomeAssistantsPage() {
         val keyboard = activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-        open("$base/energy")
-        document("$base/energy").says("ready")
+        open("$base/todo")
+        document("$base/todo").says("ready")
         uncovered("ready")
         keyboard.showSoftInput(fp.view, 0)
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
@@ -375,7 +377,7 @@ class HandoffTripTest {
         assertFalse("no text field is left for it", shadowOf(keyboard).isSoftInputVisible)
         // Going to a page leaves it alone: Home Assistant's search opens it there.
         keyboard.showSoftInput(native, 0)
-        open("$base/energy")
+        open("$base/todo")
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
     }
 
@@ -506,17 +508,90 @@ class HandoffTripTest {
         }
     }
 
-    @Test fun aPanelWithoutItsArrowStaysHomeAssistants() {
-        // `/light` with no historyBack is HA's own page to draw, whatever failed before.
-        server.otherPanels = mapOf("light" to "light")
+    @Test fun anUnlistedPanelStaysHomeAssistants() {
+        // `/light` unlisted in HA's panels is HA's own page to draw, whatever failed before.
+        server.otherPanels = emptyMap()
         server.pushPanelsUpdated()
-        awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "light" } }
         val doc = failedThenReconnected("$base/light?historyBack=1", open = "$base/light") { server.failStates = it }
         doc.says("ready")
         doc.says("frontendIdle")
         repeat(20) { Thread.sleep(20); after(50) }
         uncovered("no arrow")
         assertEquals(1, fp.loads.size)
+    }
+
+    @Test fun anAdminSecurityPanelStaysHomeAssistantsAcrossReconnect() {
+        // An administrator's bare `/security` needs HA's editor (`ADMIN_EDITS`): kept for the session, never reloaded on reconnect.
+        server.otherPanels = mapOf("security" to "security")
+        server.pushPanelsUpdated()
+        awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "security" } }
+        fun reads() = server.commands("frontend/get_system_data").count { it.optString("key") == "security" }
+        val initial = reads()
+        open("$base/security")
+        awaitCondition("HA's Security panel", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == "$base/security" }
+        val doc = document("$base/security").also { it.says("ready") }
+        uncovered("admin edits")
+        assertEquals("tried the generated Security panel before handing off", initial + 1, reads())
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        doc.says("frontendIdle")
+        repeat(20) { Thread.sleep(20); after(50) }
+        uncovered("still HA's Security panel")
+        assertEquals("the editor stays in HA without generating Security again", initial + 1, reads())
+        assertEquals("never reloaded on reconnect", 1, fp.loads.size)
+    }
+
+    @Test fun aLightPanelOpenedWhileHomeAssistantStartsUsesHaThenReturnsOnPanelsUpdated() =
+        startingPanel("light", "$base/light")
+
+    @Test fun electricityComesBackWhenListedWithItsQueryIntact() =
+        startingPanel("energy", "$base/energy/electricity?historyBack=1&backPath=%2Fhome")
+
+    @Test fun gasIsRetriedAfterReconnectAtTheSameTabAndQuery() =
+        startingPanel("energy", "$base/energy/gas?historyBack=1&backPath=%2Fhome", reconnect = true)
+
+    private fun startingPanel(panel: String, url: String, reconnect: Boolean = false) {
+        fun notifyConfig() {
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            server.pushPanelsUpdated()
+        }
+        server.haConfig.put("state", "NOT_RUNNING").put("version", "2026.12.2").put("components", JSONArray().put("energy"))
+        server.otherPanels = emptyMap()
+        notifyConfig()
+        repeat(10) { Thread.sleep(20); after(50) }
+        open(url)
+        awaitCondition("HA's page while starting", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == url }
+        val doc = document(url).also { it.says("ready") }
+        uncovered("starting")
+        val source = if (reconnect) """{"type":"gas","stat_energy_from":"sensor.gas"}"""
+            else """{"type":"grid","stat_energy_from":"sensor.import"}"""
+        server.energyPrefs = JSONObject("""{"energy_sources":[$source],"device_consumption":[]}""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf(panel to panel)
+        if (reconnect) {
+            val before = server.connectUrls.size
+            server.dropConnection()
+            server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        } else notifyConfig()
+        awaitCondition("asked once $panel is listed", tick = { after(50) }) { "whenIdle" in doc.asked }
+        if (panel == "energy" && !reconnect) {
+            frontend.onLocationChange("$base/energy/setup")
+            repeat(10) { Thread.sleep(20); after(500) }
+            uncovered("HA navigated to its wizard before the page was idle")
+            frontend.onLocationChange(url)
+        }
+        doc.says("frontendIdle")
+        if (reconnect) {
+            // Gas is still HA's to draw. The retry must return to exactly the same page.
+            awaitCondition("gas handed back", tick = { after(50) }) { fp.loads.size == 2 }
+            assertEquals(listOf(url, url), fp.loads.toList())
+            assertTrue(server.commands("energy/get_prefs").isNotEmpty())
+        } else {
+            vitroHasIt(panel)
+            if (panel == "energy") assertEquals("electricity", native.dashboard?.views?.singleOrNull()?.path)
+            assertEquals(url, host.locations.last())
+        }
     }
 
     @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
@@ -564,10 +639,10 @@ class HandoffTripTest {
 
     @Test fun aServersRedirectIsStillThisTripsPage() {
         // GeckoView says where a redirect went only as the page's location: no second onPageStart.
-        open("$base/energy")
-        frontend.onPageStart("$base/energy")
-        frontend.onLocationChange("https://www.example.com/energy")
-        val doc = Document("https://www.example.com/energy").also { frontend.onConnect(it) }
+        open("$base/todo")
+        frontend.onPageStart("$base/todo")
+        frontend.onLocationChange("https://www.example.com/todo")
+        val doc = Document("https://www.example.com/todo").also { frontend.onConnect(it) }
         doc.says("launch")
         covered("loading")
         doc.says("ready")
@@ -575,34 +650,34 @@ class HandoffTripTest {
         // What a page left behind says of where it is doesn't make it the next trip's.
         page.goBack(); settleHandoff()
         open("$base/todo")
-        frontend.onLocationChange("https://www.example.com/energy")
-        Document("https://www.example.com/energy").also { frontend.onConnect(it) }.says("ready")
+        frontend.onLocationChange("https://www.example.com/todo")
+        Document("https://www.example.com/todo").also { frontend.onConnect(it) }.says("ready")
         covered("reported before this trip's page began")
         frontend.onPageStart("$base/todo")
-        frontend.onLocationChange("https://www.example.com/energy")
+        frontend.onLocationChange("https://www.example.com/todo")
         doc.says("ready")
         covered("a page known to be left behind")
     }
 
     @Test fun onlyThisTripsLoadCanFail() {
-        open("$base/energy")
+        open("$base/todo")
         frontend.onPageStop(false)
         covered("the load before it, ended")
-        frontend.onPageStart("$base/energy")
+        frontend.onPageStart("$base/todo")
         frontend.onPageStop(false)
         uncovered("its own error")
     }
 
     @Test fun theEnginesWordsForAPageItWontOpenAreSeenAtOnce() {
         // Its lockdown refuses the address, or isn't up yet: it says so over the page, which hasn't begun to load.
-        open("$base/energy")
+        open("$base/todo")
         covered("on its way")
         frontend.onBlocked("The lockdown hasn't started. Waiting for it")
         uncovered("the words over the page")
         assertEquals("the activity's loading screen goes too", 1, host.blocked.size)
         // It was only a wait: the page opens by itself, in sight, and the trip is as done as any.
-        frontend.onPageStart("$base/energy")
-        val doc = document("$base/energy").also { it.says("launch") }
+        frontend.onPageStart("$base/todo")
+        val doc = document("$base/todo").also { it.says("launch") }
         uncovered("HA's own launch screen")
         doc.says("ready")
         uncovered("HA's page")
@@ -629,8 +704,8 @@ class HandoffTripTest {
         fun ready(url: String) { host().onPageStart(url); val d = Document(url); host().onConnect(d); host().onPortMessage(d, JSONObject().put("type", "ready")); settleHandoff() }
         ready(configured)
         assertEquals(View.GONE, native.visibility)
-        open("$base/energy")
-        ready("$base/energy")
+        open("$base/todo")
+        ready("$base/todo")
         page.loadHome(configured)
         awaitCondition("home again", tick = { idle() }) { shown().loads.last() == configured }
         assertEquals("the native view covers it", View.VISIBLE, native.visibility)
@@ -646,8 +721,8 @@ class HandoffTripTest {
         // HA's page went to the dashboard for its editor; its own tabs and "Done" wait for the page to confirm
         // editing ended (`frontendIdle`, not HA's strip-and-restore), then return to the view Vitro draws.
         for ((from, to) in listOf("$living?edit=1" to living, "$living?edit=1" to "$base/wall-test/wall")) {
-            open("$base/energy")
-            val doc = document("$base/energy").also { it.says("ready") }
+            open("$base/todo")
+            val doc = document("$base/todo").also { it.says("ready") }
             uncovered("energy")
             frontend.onLocationChange(from)
             idle()
@@ -674,8 +749,8 @@ class HandoffTripTest {
             .flatten().filterIsInstance<ScrollView>().first { it.isShown && it.canScrollVertically(1) }
         scroll.scrollTo(0, 40)
         assertEquals(40, scroll.scrollY)
-        open("$base/energy")
-        document("$base/energy").says("ready")
+        open("$base/todo")
+        document("$base/todo").says("ready")
         uncovered("energy")
         page.goBack()
         settleHandoff(); idle()
@@ -684,13 +759,13 @@ class HandoffTripTest {
     }
 
     @Test fun theVeilSaysWhatIsOpening() {
-        server.otherPanels = mapOf("energy" to "energy")
-        server.panelTitles = mapOf("energy" to "energy", "web-test" to "Upstairs")
+        server.otherPanels = mapOf("map" to "map")
+        server.panelTitles = mapOf("map" to "map", "web-test" to "Upstairs")
         server.pushPanelsUpdated()
-        awaitCondition("the new panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "energy" } }
-        HaText.install("de", mapOf("panel.energy" to "Energie", "panel.config" to "Einstellungen"))
+        awaitCondition("the new panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "map" } }
+        HaText.install("de", mapOf("panel.map" to "Karte", "panel.config" to "Einstellungen"))
         try {
-            for ((url, name) in listOf("$base/energy" to "Energie", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/energy" to null)) {
+            for ((url, name) in listOf("$base/map" to "Karte", "$base/config/areas" to "Einstellungen", "$base/web-test/home" to "Upstairs", "https://example.com/map" to null)) {
                 open(url)
                 awaitCondition("the veil for $url", tick = { after(50) }) { veil() != null }
                 val veil = veil()!!
@@ -706,8 +781,8 @@ class HandoffTripTest {
     }
 
     @Test fun eachTripIsTimedInTheLogWithoutSayingWhere() {
-        open("$base/energy")
-        val doc = document("$base/energy")
+        open("$base/todo")
+        val doc = document("$base/todo")
         after(400)
         frontend.onFirstPaint()
         after(1_000)

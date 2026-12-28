@@ -469,6 +469,83 @@ class LovelaceModelTest {
     }
 
     @Test
+    fun anEntityOrStatisticCardsFooterEntitiesAreReferenced() {
+        // hui-entity-card.ts and hui-statistic-card.ts make their `footer` with the entities card's
+        // createHeaderFooterElement: buttons, a graph or a picture. Nothing else on the view may name these entities.
+        for (type in listOf("entity", "statistic")) {
+            fun refs(footer: String) = CardRouter.referencedEntities(view("""{"cards": [{"type": "$type", "entity": "sensor.temp", "footer": $footer}]}"""))
+            assertEquals(
+                "$type, buttons",
+                setOf("sensor.temp", "light.desk", "scene.movie", "switch.fan", "sensor.fan_power"),
+                refs(
+                    """{"type": "buttons", "entities": ["light.desk", {"entity": "scene.movie", "name": "Movie"},
+                        {"entity": "switch.fan", "hold_action": {"action": "more-info", "entity": "sensor.fan_power"}}]}""",
+                ),
+            )
+            assertEquals("$type, graph", setOf("sensor.temp", "sensor.humidity"), refs("""{"type": "graph", "entity": "sensor.humidity"}"""))
+            assertEquals(
+                "$type, picture",
+                setOf("sensor.temp", "camera.porch", "lock.door"),
+                refs(
+                    """{"type": "picture", "image": "/local/a.png", "tap_action": {"action": "more-info", "entity": "camera.porch"},
+                        "double_tap_action": {"action": "more-info", "entity": "lock.door"}}""",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun onlyAnEntitiesCardHasAHeader() {
+        // An entity or statistic card's `header` draws nothing in HA, so nothing is asked for it.
+        fun refs(type: String) = CardRouter.referencedEntities(
+            view("""{"cards": [{"type": "$type", "entity": "sensor.temp", "entities": [], "header": {"type": "buttons", "entities": ["light.desk"]}}]}"""),
+        )
+        assertTrue("light.desk" in refs("entities"))
+        assertEquals(setOf("sensor.temp"), refs("entity"))
+        assertEquals(setOf("sensor.temp"), refs("statistic"))
+    }
+
+    @Test
+    fun aPictureElementsPictureCameraAndActionEntitiesAreReferenced() {
+        val v = view(
+            """{"cards": [{"type": "picture-elements", "image": "/local/a.png", "elements": [
+                 {"type": "image", "image_entity": "image.door"},
+                 {"type": "image", "camera_image": "camera.porch", "entity": "light.porch"},
+                 {"type": "icon", "icon": "mdi:lamp", "entity": "light.desk", "tap_action": {"action": "more-info", "entity": "sensor.desk_power"}},
+                 {"type": "conditional", "conditions": [{"entity": "sun.sun", "state": "below_horizon"}], "elements": [
+                   {"type": "image", "image_entity": "image.night", "hold_action": {"action": "more-info", "entity": "sensor.lux"}}]}
+               ]}]}""",
+        )
+        assertEquals(
+            setOf("image.door", "camera.porch", "light.porch", "light.desk", "sensor.desk_power", "sun.sun", "image.night", "sensor.lux"),
+            CardRouter.referencedEntities(v),
+        )
+    }
+
+    @Test
+    fun everyActionsOwnEntityIsReferencedWhereverTheCardHoldsIt() {
+        fun refs(card: String) = CardRouter.referencedEntities(view("""{"cards": [$card]}"""))
+        for (key in listOf("tap_action", "hold_action", "double_tap_action", "icon_tap_action", "icon_hold_action", "icon_double_tap_action")) {
+            assertEquals(key, setOf("light.a", "sensor.b"), refs("""{"type": "tile", "entity": "light.a", "$key": {"action": "more-info", "entity": "sensor.b"}}"""))
+        }
+        assertEquals("an area's picture", setOf("sensor.b"), refs("""{"type": "area", "area": "hall", "image_tap_action": {"action": "more-info", "entity": "sensor.b"}}"""))
+        assertEquals("a heading's badge", setOf("light.a", "sensor.b"),
+            refs("""{"type": "heading", "badges": [{"type": "entity", "entity": "light.a", "tap_action": {"action": "more-info", "entity": "sensor.b"}}]}"""))
+        assertEquals("a cell of multiple-entity-row", setOf("light.a", "light.c", "sensor.b"),
+            refs("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a",
+                "entities": [{"entity": "light.c", "tap_action": {"action": "more-info", "entity": "sensor.b"}}]}]}"""))
+        assertEquals("a card in a card is walked once, by its own type", setOf("light.a", "sensor.b"),
+            refs("""{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a", "icon_tap_action": {"action": "more-info", "entity": "sensor.b"}}]}"""))
+        // What an action does to an entity needs no state of it here.
+        assertEquals("a target", setOf("light.a"), refs("""{"type": "tile", "entity": "light.a", "tap_action": {"action": "perform-action",
+            "perform_action": "light.turn_on", "target": {"entity_id": "light.z"}, "data": {"entity": "light.y"}}}"""))
+    }
+
+    @Test
+    fun aHorizonCardsSunIsReferenced() =
+        assertEquals(setOf("sun.sun"), CardRouter.referencedEntities(view("""{"cards": [{"type": "custom:horizon-card"}]}""")))
+
+    @Test
     fun referencedEntitiesReachCustomCardsInsideStacks() {
         val v = view(
             """{"cards": [{"type": "horizontal-stack", "cards": [
@@ -708,6 +785,8 @@ class LovelaceModelTest {
             "http://192.0.2.10:8123/wall-test/living",
             "http://192.0.2.10:8123/clarity-ref",
             "https://homeassistant.local:8123/dashboard-wall/home?kiosk=1",
+            "http://192.0.2.10:8123/energy",
+            "http://192.0.2.10:8123/energy/electricity",
             // A dot in a view's path isn't a file.
             "http://192.0.2.10:8123/wall-test/v1.2",
         )) {
@@ -723,7 +802,6 @@ class LovelaceModelTest {
             "http://192.0.2.10:8123/hacs/entry",
             "http://192.0.2.10:8123/logbook",
             "http://192.0.2.10:8123/history",
-            "http://192.0.2.10:8123/energy",
             "http://192.0.2.10:8123/map",
             "http://192.0.2.10:8123/media-browser/browser",
             "http://192.0.2.10:8123/calendar",

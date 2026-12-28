@@ -1081,6 +1081,8 @@ function connectBridge() {
         if (changed && cardEl) feedCard();
         const waiter = typeof m.rid === 'number' ? tokenWaiters.get(m.rid) : undefined;
         if (waiter) { tokenWaiters.delete(m.rid); waiter(); }
+      } else if (m.type === 'frame') {
+        vitroWaitForFrame(m);
       } else if (m.type === 'conn') {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
@@ -1420,6 +1422,12 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // How long the page waits for its states before it says so (it keeps waiting), and for HA's config.
 const STATES_NOTICE_MS = 8000;
 const CONFIG_WAIT_MS = 3000;
+const VITRO_HAS_CARD_MOD = "__VITRO_FILL_hasCardMod__" === "true";
+const CARD_MOD_WAIT_MS = 1000;
+const SCRIPT_LOAD_WAIT_MS = 4000;
+const scriptsSettled = () => (!document || !document.readyState || document.readyState === 'complete'
+  ? Promise.resolve()
+  : new Promise((done) => window.addEventListener('load', done, { once: true })));
 
 // An honest notice in the card's place while the panel's states don't reach it: never a blank card, never a card
 // drawn with no states. HA's own words for it when the page has them.
@@ -1435,8 +1443,15 @@ function showWaiting() {
 
 async function boot() {
   connectBridge();
+  const cardReady = customElements.whenDefined(tag);
+  // With async resource modules, boot() starts before scripts finish downloading: wait for the card's element,
+  // page load, or a bounded cap so a slow card bundle doesn't flash the missing-element error card prematurely
+  // while a hanging sibling module never blocks a missing card forever.
+  if (!customElements.get(tag) && document && document.readyState && document.readyState !== 'complete') {
+    try { await Promise.race([cardReady, scriptsSettled(), sleep(SCRIPT_LOAD_WAIT_MS)]); } catch (e) {}
+  }
   // The card's script, and HA's strings for its localize (a card reads them on its first render).
-  try { await Promise.race([Promise.all([customElements.whenDefined(tag), stringsReady]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
+  try { await Promise.race([Promise.all([cardReady, stringsReady]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
   // HA's createCardElement: a custom element that isn't defined in time, or a setConfig that throws, is HA's error
   // card ("Custom element doesn't exist: <tag>.", or what setConfig threw). The island says so, and its card becomes
   // that error card natively, instead of an empty page (#885: a card type its script no longer defines).
@@ -1460,6 +1475,19 @@ async function boot() {
     }
   }
   await Promise.race([untilConfig(), sleep(CONFIG_WAIT_MS)]);
+  // When card-mod is among the page's resources, give its async script a short window to define and patch
+  // ha-card before creating the card so nested ha-cards style on first connect; a missing or hanging card-mod
+  // never blocks the card, and a late arrival still styles existing ha-cards via island-shims.js.
+  if (VITRO_HAS_CARD_MOD && !customElements.get('card-mod')) {
+    try {
+      await Promise.race([customElements.whenDefined('card-mod'), sleep(CARD_MOD_WAIT_MS)]);
+      const HaCard = customElements.get('ha-card');
+      if (customElements.get('card-mod') && HaCard && typeof HaCard.prototype.firstUpdated !== 'function') {
+        await sleep(0);
+      }
+    } catch (e) {}
+  }
+  window.__vitroAfterCardMod = vitroAfterUpdate;
   const el = document.createElement(tag);
   try {
     if (typeof el.setConfig === 'function') el.setConfig(cfg);
@@ -1688,6 +1716,35 @@ function vitroAfterUpdate() {
     vitroReportCover();
     if (cardUpdate !== seen) vitroAfterUpdate();
   }));
+}
+// Acknowledge a restored surface or late-script growth only after the visible document draws the requested frames at its size.
+let cancelFrameWait;
+function vitroWaitForFrame(m) {
+  if (cancelFrameWait) cancelFrameWait();
+  const dpr = window.devicePixelRatio || 1;
+  const tol = Math.max(1, dpr) + 0.01;
+  const need = m.frames === 1 ? 1 : 2;
+  const matches = () => document.visibilityState !== 'hidden' && (!m.height || Math.abs(window.innerHeight * dpr - m.height) <= tol);
+  const done = () => {
+    if (cancelFrameWait !== cancel || !matches()) return;
+    cancel();
+    sendIfOpen({ type: 'frame', id: m.id });
+  };
+  const check = () => {
+    if (!matches()) return;
+    if (need === 1) vitroNextFrame(done);
+    else vitroNextFrame(() => vitroNextFrame(done));
+  };
+  const cancel = cancelFrameWait = () => {
+    clearTimeout(timer);
+    window.removeEventListener('resize', check);
+    document.removeEventListener('visibilitychange', check);
+    cancelFrameWait = null;
+  };
+  const timer = setTimeout(cancel, 5000);
+  window.addEventListener('resize', check);
+  document.addEventListener('visibilitychange', check);
+  check();
 }
 function vitroNextFrame(fn) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());
