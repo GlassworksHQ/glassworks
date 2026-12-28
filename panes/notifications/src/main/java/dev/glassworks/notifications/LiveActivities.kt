@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 
 /**
  * The live activities over the dashboard and the screensaver (#3551), inside [NotificationOverlay]: a row of badges at
- * the top centre, or, after a tap, the one activity expanded in a card at the same spot.
+ * the top centre, with the selected activity expanded in a card just below its badge.
  *
  * - A badge is drawn as a voice timer's pill ([GlassPill]): the title in small capitals, a large value (the clock, else
  *   the chip text, else the percent), and the progress as the bar along the bottom. At most [MAX_BADGES] show, fewer
@@ -52,6 +52,8 @@ import kotlin.math.roundToInt
 internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(o.context) {
     private val g get() = o.g
     private val dp = g.dp
+    private val compact get() = o.compactPills()
+    private val pillGap get() = px(if (compact) GlassPill.COMPACT_BETWEEN_DP else GlassPill.BETWEEN_DP)
     private fun px(v: Float) = o.px(v)
     private val main = Handler(Looper.getMainLooper())
 
@@ -108,79 +110,146 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         return handled
     }
 
+    private var openCard: View? = null
+    val pictureActivity: Long? get() = expandedActivity?.takeIf { openCard != null }
+    private var drawnActivity: Long? = null
+    private var anchor: View? = null
+    private var outside: Long? = null
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            outside = expandedActivity?.takeIf { openCard?.isShown == true && !o.hitsOtherSurface(event.x, event.y) }
+        }
+        val pressed = outside ?: return false
+        if (event.actionMasked == MotionEvent.ACTION_UP && pressed == expandedActivity) collapse()
+        return true
+    }
+
+    fun closeExpanded(): Boolean {
+        if (expandedActivity == null) return false
+        collapse()
+        return true
+    }
+
     private fun rebuild() {
-        val scrolled = scroller?.scrollY ?: 0
+        val scrolled = if (expandedActivity == drawnActivity) scroller?.scrollY ?: 0 else 0
         stale = false
+        val expanded = badges.firstOrNull { it.activity == expandedActivity }
+        val space = if (badges.isEmpty()) null else o.liveSpace(expanded != null)
+        val wasVisible = visibility == VISIBLE && childCount > 0
+        if (expanded == null && space != null) openCard?.let { o.motion.leave(it) }
         removeAllViews()
         targets.clear()
         clocks.clear()
         scroller = null
-        val expanded = badges.firstOrNull { it.activity == expandedActivity }
-        val space = if (badges.isEmpty()) null else o.liveSpace(expanded != null)
+        openCard = null
+        anchor = null
         visibility = if (space == null) GONE else VISIBLE
         if (space != null) {
             val room = o.screenW() - space.left - space.right - 2 * px(MARGIN_DP)
-            val v = if (expanded != null) card(expanded) else row(room)
-            if (expanded != null) targets += v
-            val w = if (expanded != null) MeasureSpec.makeMeasureSpec(minOf(px(NotificationOverlay.CARD_DP), room), MeasureSpec.EXACTLY) else MeasureSpec.UNSPECIFIED
-            v.measure(w, MeasureSpec.makeMeasureSpec(o.screenH() - space.top - px(MARGIN_DP), MeasureSpec.AT_MOST))
-            naturalW = v.measuredWidth
-            naturalH = v.measuredHeight
-            addView(v, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            val pills = row(room)
+            pills.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            naturalW = pills.measuredWidth
+            naturalH = pills.measuredHeight
+            addView(pills, LayoutParams(-2, -2, Gravity.TOP or Gravity.LEFT))
+            if (!wasVisible) o.motion.enter(pills)
+            if (expanded != null) {
+                val card = card(expanded)
+                openCard = card
+                targets += card
+                addView(card, LayoutParams(-2, -2, Gravity.TOP or Gravity.LEFT))
+                if (expanded.activity != drawnActivity) o.motion.enter(card)
+            }
             place()
             scroller?.takeIf { scrolled > 0 }?.let { s -> s.post { s.scrollTo(0, scrolled) } }
         }
+        drawnActivity = expanded?.activity
+        o.prunePictures()
         scheduleTick()
     }
 
-    /**
-     * Sets where the row or the card stays: below the timers' dock when it is in the way at the top, above it when it
-     * is lower down. A dock that leaves too little there (a board of many timers) gets the card beside it, narrower if
-     * need be, and is covered only when neither side has the room. The badges wait instead: the timers are being used.
-     */
+    /** Fit the strip and its open card together. Prefer beside a small dock, then below or above it.
+     * If the timer board fills the panel, wait rather than laying a control over it. */
     fun place() {
-        val v = getChildAt(0) ?: return
-        val card = expandedActivity != null
-        val space = o.liveSpace(card) ?: return
-        val w = o.screenW()
-        val h = o.screenH()
-        val margin = px(MARGIN_DP)
-        var left = space.left
-        var top = space.top
-        var right = space.right
-        var bottom = margin
-        var fits = true
-        val x = left + (w - left - right - naturalW) / 2
-        o.keepClear?.takeIf { it.left < x + naturalW && it.right > x }?.let { dock ->
-            if (dock.centerY() >= h / 2f) bottom = maxOf(bottom, h - dock.top.toInt() + px(GAP_DP))
-            else if (dock.top < top + naturalH && dock.bottom > top) top = dock.bottom.toInt() + px(GAP_DP)
-            if (h - top - bottom < minOf(naturalH, px(MIN_CARD_DP))) {
-                fits = card
-                top = space.top
-                bottom = margin
-                // The pill at the right took the same room at the left, to keep the card centred: beside the dock it isn't.
-                val atLeft = dock.left.toInt()
-                val atRight = w - right - dock.right.toInt()
-                if (card && maxOf(atLeft, atRight) - 2 * margin >= px(NotificationOverlay.LIVE_MIN_DP)) {
-                    if (atLeft >= atRight) { left = 0; right = w - dock.left.toInt() } else left = dock.right.toInt()
-                }
-            }
+        val pills = getChildAt(0)
+        if (pills == null) {
+            if (badges.isNotEmpty() && o.liveSpace(expandedActivity != null) != null) redraw()
+            return
         }
-        val shown = if (fits) VISIBLE else INVISIBLE
-        if (v.visibility != shown) {
-            v.visibility = shown
-            // No clock steps while nobody sees it; back on screen, they catch up at once.
+        val card = openCard
+        val space = o.liveSpace(card != null)
+        if (space == null) {
+            pills.visibility = INVISIBLE
+            card?.visibility = INVISIBLE
+            visibility = GONE
             main.removeCallbacks(tick)
-            if (fits) main.post(tick)
+            return
         }
-        // Padding, not margins: the row stays centred in what is free as its clocks get narrower.
-        setPadding(left, 0, right, 0)
-        val width = if (card) minOf(naturalW, w - left - right - 2 * margin) else -2
+        visibility = VISIBLE
+        val margin = px(MARGIN_DP)
+        val gap = pillGap
+        var left = space.left + margin
+        var right = o.screenW() - space.right - margin
+        var top = space.top
+        var bottom = o.screenH() - margin
+        val required = naturalH + if (card == null) 0 else gap + px(MIN_CARD_DP)
+        val preferred = maxOf(naturalW, if (card == null) 0 else px(NotificationOverlay.CARD_DP))
+        val dock = o.keepClear
+        var centerAt = (left + right) / 2
+        if (dock != null && dock.right + gap > left && dock.left - gap < right && dock.bottom > top) {
+            // The left inset mirrors a lone notification pill only to center the row.
+            // Its side is available when a timer board forces the activity off center.
+            val before = dock.left.toInt() - gap - margin
+            val after = right - kotlin.math.ceil(dock.right).toInt() - gap
+            val below = kotlin.math.ceil(dock.bottom).toInt() + gap
+            val above = dock.top.toInt() - gap
+            val beside = maxOf(before, after)
+            val inWay = dock.left < centerAt + (preferred + 1) / 2 && dock.right > centerAt - preferred / 2
+            when {
+                !inWay -> {
+                    if (dock.left >= centerAt) right = minOf(right, dock.left.toInt())
+                    else left = maxOf(left, kotlin.math.ceil(dock.right).toInt())
+                }
+                above - top >= required -> bottom = above
+                beside >= preferred && dock.height() <= px(100f) ->
+                    if (before >= after) { right = margin + before; left = right - preferred }
+                    else { left = right - after; right = left + preferred }
+                bottom - below >= required -> top = below
+                card != null && beside >= maxOf(naturalW, px(NotificationOverlay.LIVE_MIN_DP)) ->
+                    if (before >= after) { left = margin; right = left + before } else left = right - after
+                else -> bottom = top
+            }
+            if (inWay) centerAt = (left + right) / 2
+        }
+        val fits = right - left >= naturalW && bottom - top >= required
+        val shown = if (fits) VISIBLE else INVISIBLE
+        if (pills.visibility != shown) {
+            pills.visibility = shown
+            card?.visibility = shown
+            main.removeCallbacks(tick)
+            if (fits && clocks.isNotEmpty() && o.canTick()) main.post(tick)
+        }
+        if (!fits) return
+        val x = (centerAt - naturalW / 2).coerceIn(left, right - naturalW)
+        position(pills, x, top, naturalW, 0)
+        if (card != null) {
+            val width = minOf(px(NotificationOverlay.CARD_DP), right - left)
+            val center = anchor?.let { child ->
+                val index = (pills as LinearLayout).indexOfChild(child)
+                val offset = (0 until index).sumOf { pills.getChildAt(it).measuredWidth + pillGap }
+                x + offset + child.measuredWidth / 2
+            } ?: (x + naturalW / 2)
+            position(card, (center - width / 2).coerceIn(left, right - width), top + naturalH + gap, width, o.screenH() - bottom)
+        }
+    }
+
+    private fun position(v: View, x: Int, y: Int, width: Int, bottom: Int) {
         val p = v.layoutParams as LayoutParams
-        if (p.topMargin == top && p.bottomMargin == bottom && p.width == width) return
-        p.topMargin = top
-        p.bottomMargin = bottom
+        if (p.leftMargin == x && p.topMargin == y && p.width == width && p.bottomMargin == bottom) return
+        p.leftMargin = x
+        p.topMargin = y
         p.width = width
+        p.bottomMargin = bottom
         v.requestLayout()
     }
 
@@ -188,18 +257,33 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** The badges in one row at most [room] px wide. */
     private fun row(room: Int): View {
-        val gap = px(GlassPill.BETWEEN_DP)
-        val pills = badges.take(MAX_BADGES).map(::badge)
+        val gap = pillGap
+        val pills = MutableList(minOf(MAX_BADGES, badges.size)) { badge(badges[it]) }
         val more = plus(badges.size)
-        for (v in pills + more) v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        fun width(k: Int) = pills.take(k).sumOf { it.measuredWidth } + gap * (k - 1) + if (badges.size > k) gap + more.measuredWidth else 0
-        var k = pills.size
-        while (k > 1 && width(k) > room) k--
-        if (k == 1) shrink(pills[0], width(1) - room)
-        // A badge that didn't fit isn't drawn: its clock doesn't step.
-        clocks.removeAll { (pill, _) -> pill in pills.drop(k) }
-        targets += pills.take(k)
-        if (badges.size > k) targets += plus(badges.size - k)
+        more.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        var width = 0
+        for (v in pills) {
+            v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            width += v.measuredWidth + gap
+        }
+        // Reserve the count only once some badges no longer fit.
+        fun rowWidth() = if (badges.size > pills.size) width + more.measuredWidth else width - gap
+        while (pills.size > 1 && rowWidth() > room) width -= pills.removeAt(pills.lastIndex).measuredWidth + gap
+        if (pills.size == 1) shrink(pills[0], rowWidth() - room)
+        if (expandedActivity != null) {
+            val index = badges.indexOfFirst { it.activity == expandedActivity }
+            if (index in pills.indices) anchor = pills[index] else {
+                val selected = badge(badges[index])
+                selected.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+                shrink(selected, selected.measuredWidth - pills[0].measuredWidth)
+                pills[0] = selected
+                anchor = selected
+            }
+        }
+        // Only the badges still in the row need their clocks stepped.
+        clocks.removeAll { (v, _) -> v !in pills }
+        targets += pills
+        if (badges.size > pills.size) targets += plus(badges.size - pills.size)
         return LinearLayout(context).apply {
             clipChildren = false
             targets.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = gap }) }
@@ -226,28 +310,38 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         gravity = Gravity.CENTER
         onPill(l.progress)
         addView(if (value == null) g.text(TITLE_ALONE_SP, weight = Inter.MEDIUM).apply { text = title; maxWidth = px(TITLE_ALONE_MAX_DP); oneLine() }
-        else g.text(GlassPill.NAME_SP, g.colors.mu, Inter.MEDIUM).apply {
+        else g.text(if (compact) GlassPill.COMPACT_NAME_SP else GlassPill.NAME_SP, o.look.glassMu, Inter.MEDIUM).apply {
             text = title.uppercase(Language.locale)
-            letterSpacing = GlassPill.NAME_SPACING
-            maxWidth = px(GlassPill.NAME_MAX_DP)
+            letterSpacing = if (compact) GlassPill.COMPACT_NAME_SPACING else GlassPill.NAME_SPACING
+            maxWidth = px(if (compact) GlassPill.COMPACT_NAME_MAX_DP else GlassPill.NAME_MAX_DP)
             oneLine()
         })
         contentDescription = listOfNotNull(title, value).joinToString(", ")
         if (value != null) {
-            val tv = valueView(value, if (value.length > GlassPill.VALUE_LONG) GlassPill.VALUE_LONG_SP else GlassPill.VALUE_SP)
-            addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(GlassPill.GAP_DP) })
+            val tv = valueView(value, when {
+                value.length > GlassPill.VALUE_LONG -> if (compact) GlassPill.COMPACT_VALUE_LONG_SP else GlassPill.VALUE_LONG_SP
+                compact -> GlassPill.COMPACT_VALUE_SP
+                else -> GlassPill.VALUE_SP
+            })
+            addView(tv, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(if (compact) GlassPill.COMPACT_GAP_DP else GlassPill.GAP_DP) })
             if (l.clock != null) clocks += this to {
                 step(tv, valueText(e)).also { contentDescription = "$title, ${tv.text}" }
             }
         }
         if (o.touch) {
-            setOnClickListener { expand(e) }
+            setOnClickListener { if (expandedActivity == e.activity) collapse() else expand(e) }
+            dismissAction { current(e)?.let { o.hub.dismiss(it.id) } }
             setOnLongClickListener {
                 val entity = current(e)?.notification?.live?.entityId
                 if (entity != null) o.onMoreInfo?.invoke(entity) else expand(e)
                 true
             }
-            setOnTouchListener(Swipe(this) { current(e)?.let { o.hub.dismiss(it.id) } })
+            setOnTouchListener(Swipe(this) { dx, dy ->
+                current(e)?.let {
+                    o.motion.leave(this, swipeX = dx, swipeY = dy)
+                    o.hub.dismiss(it.id)
+                }
+            })
         }
     }
 
@@ -262,11 +356,10 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** Makes this a timer's pill, with [progress] along its bottom when there is some: the words are centred above it. */
     private fun View.onPill(progress: Float?) {
-        minimumHeight = px(GlassPill.HEIGHT_DP)
-        background = Pill(dp, o.look, progress)
-        elevation = 6 * dp
-        val side = px(GlassPill.PAD_H_DP)
-        if (progress == null) setPadding(side, 0, side, 0) else setPadding(side, px(2f), side, px(GlassPill.BAR_RESERVE_DP))
+        minimumHeight = px(if (compact) GlassPill.COMPACT_HEIGHT_DP else GlassPill.HEIGHT_DP)
+        background = Pill(dp, o.look, progress, compact)
+        val side = px(if (compact) GlassPill.COMPACT_PAD_H_DP else GlassPill.PAD_H_DP)
+        setPadding(side, 0, side, if (progress != null) px(GlassPill.BAR_RESERVE_DP) else 0)
     }
 
     // ------------------------------------------------------------------ the card
@@ -276,24 +369,20 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val n = e.notification
         val l = n.live!!
         orientation = LinearLayout.VERTICAL
-        background = o.glassBg(24f)
-        elevation = 12 * dp
-        setPadding(px(20f), px(16f), px(20f), px(18f))
+        background = o.glassBg(22f)
+        setPadding(px(18f), px(3f), px(18f), px(14f))
+        val close = { collapse() }
+        dismissAction(close)
         addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val label = notificationText("notifications.live") + "  ·  " + NotificationsDefinition.ago(o.now() - e.postedAt)
-            addView(g.label(label).apply { setTextColor(g.colors.fa) }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(g.text(22f, g.colors.mu, Inter.LIGHT).apply {
-                text = "×"
-                contentDescription = notificationText("notifications.collapse")
-                setPadding(px(10f), 0, 0, 0)
-                setOnClickListener { collapse() }
-            })
+            addView(House(context, o.look.glassMu), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(7f) })
+            val label = notificationText("notifications.live") + " · " + NotificationsDefinition.ago(o.now() - e.postedAt)
+            addView(g.text(14f, o.look.glassMu, Inter.MEDIUM).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(o.closeButton(notificationText("notifications.collapse"), close))
         })
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        if (n.title.isNotEmpty()) body.addView(g.text(19f, weight = Inter.MEDIUM).apply { text = n.title }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-        if (n.message.isNotEmpty()) body.addView(g.text(15.5f, g.colors.mu).apply { text = n.message; setLineSpacing(0f, 1.2f) },
+        if (n.title.isNotEmpty()) body.addView(g.text(18f, weight = 600).apply { text = n.title }, LinearLayout.LayoutParams(-1, -2))
+        if (n.message.isNotEmpty()) body.addView(g.text(14f, o.look.glassMu).apply { text = n.message; setLineSpacing(0f, 1.2f) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
         valueText(e)?.let { v ->
             val tv = valueView(v, 30f)
@@ -312,7 +401,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             scroller = this
         }, LinearLayout.LayoutParams(-1, -2, 1f))
         if (n.actions.isNotEmpty()) {
-            addView(NotificationOverlay.ButtonRows(context, px(8f), equalWhenPossible = true).apply {
+            addView(o.actions {
                 n.actions.forEach { a -> addView(o.smallPill(a.title).apply { setOnClickListener { tapAction(e, a.id) } }) }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
         }
@@ -393,7 +482,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     /** Starts or stops the clocks' steps, as something to step is on screen, the screen is on and the window is shown, or not. */
     fun scheduleTick() {
         main.removeCallbacks(tick)
-        if (clocks.isNotEmpty() && o.canTick() && getChildAt(0)?.visibility == VISIBLE) main.postDelayed(tick, TICK_MS)
+        if (clocks.isNotEmpty() && o.canTick() && visibility == VISIBLE && getChildAt(0)?.visibility == VISIBLE) main.postDelayed(tick, TICK_MS)
     }
 
     /** Whether [value] is wider or narrower than what [tv] says: then it waits while a finger is on the row, like the row's new place. */
@@ -422,17 +511,25 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     // ------------------------------------------------------------------ pieces
 
-    /** A badge's glass: the timers' pill, lit from the top edge the badges are at. */
-    private class Pill(dp: Float, private val look: OverlayLook, private val progress: Float?) : Drawable() {
+    /** Opaque glass with a single physical pixel around it, like the card. */
+    private class Pill(dp: Float, private val look: OverlayLook, private val progress: Float?, compact: Boolean) : Drawable() {
+        private val radius = (if (compact) GlassPill.COMPACT_RADIUS_DP else GlassPill.RADIUS_DP) * dp
+        private val box = RectF()
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.glass }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = OverlayLook.withAlpha(look.glassInk, 0.22f)
+            strokeWidth = 1f
+        }
         private val pill = GlassPill(dp)
-        private val radius = GlassPill.RADIUS_DP * dp
 
         override fun draw(c: Canvas) {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
-            pill.glass(c, w, h, look, fromTop = true)
-            pill.rim(c, w, h, look)
-            progress?.let { pill.bar(c, w, h, look, it) }
+            box.set(0.5f, 0.5f, w - 0.5f, h - 0.5f)
+            c.drawRoundRect(box, radius, radius, fill)
+            c.drawRoundRect(box, radius, radius, stroke)
+            if (progress != null) pill.bar(c, w, h, look, progress, GlassPill.Fill.LEFT)
         }
 
         override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, radius)
@@ -462,14 +559,16 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** The expanded card: a swipe sideways or up collapses it, except up over a text that can still scroll that way. */
     private inner class ExpandedCard(context: Context) : LinearLayout(context) {
-        private val swipe = Swipe(this, ::collapse)
+        private val swipe = Swipe(this) { _, _ -> collapse() }
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
+        private var multiple = false
 
         override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY }
-            if (e.actionMasked != MotionEvent.ACTION_MOVE) return false
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.rawX; downY = e.rawY; multiple = false }
+            if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) multiple = true
+            if (multiple || e.actionMasked != MotionEvent.ACTION_MOVE) return false
             val dx = abs(e.rawX - downX)
             val up = downY - e.rawY
             val swiped = (dx > slop && dx > abs(up)) || (up > slop && scroller?.canScrollVertically(1) != true)
@@ -483,15 +582,15 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     private enum class Press { DOWN, DRAG, OVER }
 
     /**
-     * A touch on [view]: a drag sideways or up follows the finger, and past [SWIPE_DP] runs [onSwipe]; short of that it
-     * springs back. Up, half the way to the screen's edge is enough: a badge is nearer to it than [SWIPE_DP]. One that
+     * A touch on [view]: a drag sideways or up past [SWIPE_DP] runs [onSwipe]. Up, half the way to the screen's edge is enough: a badge is nearer to it than [SWIPE_DP]. One that
      * doesn't move is a click, or a long click when held.
      */
-    private inner class Swipe(private val view: View, private val onSwipe: () -> Unit) : OnTouchListener {
+    private inner class Swipe(private val view: View, private val onSwipe: (Float, Float) -> Unit) : OnTouchListener {
         private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
         private var press = Press.OVER
+        private var followsFinger = false
         private val hold = Runnable { if (view.performLongClick()) press = Press.OVER }
 
         /** The gesture that began at ([x], [y]) on something inside [view] turned out to be a swipe. */
@@ -499,6 +598,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             downX = x
             downY = y
             press = Press.DRAG
+            followsFinger = o.motion.beginDrag(view)
         }
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -509,14 +609,20 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                     downX = e.rawX
                     downY = e.rawY
                     press = Press.DOWN
+                    followsFinger = o.motion.beginDrag(view)
                     main.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    main.removeCallbacks(hold)
+                    if (press == Press.DRAG) o.motion.settle(v)
+                    press = Press.OVER
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (press == Press.DOWN && maxOf(abs(dx), abs(dy)) > slop) {
                         main.removeCallbacks(hold)
                         press = if (abs(dx) > slop || dy < 0) Press.DRAG else Press.OVER
                     }
-                    if (press == Press.DRAG) {
+                    if (press == Press.DRAG && followsFinger) {
                         v.translationX = dx
                         v.translationY = minOf(0f, dy)
                     }
@@ -526,8 +632,8 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                     val up = e.actionMasked == MotionEvent.ACTION_UP
                     val far = abs(dx) > SWIPE_DP * dp || (-dy > abs(dx) && -dy > minOf(SWIPE_DP * dp, downY / 2))
                     when {
-                        press == Press.DRAG && up && far -> onSwipe()
-                        press == Press.DRAG -> v.animate().translationX(0f).translationY(0f).setDuration(SPRING_MS)
+                        press == Press.DRAG && up && far -> onSwipe(dx, dy)
+                        press == Press.DRAG -> o.motion.settle(v)
                         press == Press.DOWN && up -> v.performClick()
                     }
                     press = Press.OVER
@@ -541,7 +647,6 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         /** How many badges the row shows before its "+N" pill. */
         const val MAX_BADGES = 3
         const val MARGIN_DP = 16f
-        const val GAP_DP = 8f
         /** A badge that has no value: its title, larger. */
         const val TITLE_ALONE_SP = 15f
         const val TITLE_ALONE_MAX_DP = 180f
@@ -553,6 +658,5 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         const val SWIPE_DP = 72f
         const val COLLAPSE_MS = 15_000L
         const val TICK_MS = 1_000L
-        const val SPRING_MS = 160L
     }
 }
