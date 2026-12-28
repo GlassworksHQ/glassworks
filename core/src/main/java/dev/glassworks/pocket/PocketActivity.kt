@@ -5,7 +5,10 @@
 package dev.glassworks.pocket
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -112,6 +115,9 @@ class PocketActivity : Activity() {
         closedInUse = false
         swipe.stop()
         // Nothing the loading screen says of the last home is about the next one.
+        deniedShown = false
+        endAccountSwitch()
+        handler.removeCallbacks(deniedRetry)
         failed = false
         unreached = false
         retryAt = 0
@@ -200,6 +206,7 @@ class PocketActivity : Activity() {
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
+        HaAuth.addDeniedListener(deniedListener)
         Homes.addListener(homesChanged)
         HaAuth.addAskedListener(homesChanged)
         HaAuth.mayBeHere = ::mayBeHere
@@ -282,6 +289,150 @@ class PocketActivity : Activity() {
         thisPage?.closed = true
     }
 
+    private var deniedShown = false
+    private var stopped = false
+    private val deniedRetry = Runnable { probeDenied() }
+    private val switchIdle = Runnable { cancelAccountSwitch() }
+    private var switchScreenOff: BroadcastReceiver? = null
+
+    private val deniedListener: (String?) -> Unit = { reason ->
+        if (!isDestroyed) {
+            if (reason != null) showAccessDenied(reason) else clearAccessDenied()
+        }
+    }
+
+    /** Home Assistant's login page is up over a kept sign-in ("Use another account"), until [endAccountSwitch]. */
+    private fun beginAccountSwitch() {
+        auth.switchingAccount = true
+        resetSwitchIdle()
+        if (switchScreenOff == null) {
+            val r = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_SCREEN_OFF) cancelAccountSwitch()
+                }
+            }
+            runCatching { registerReceiver(r, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+                .onSuccess { switchScreenOff = r }
+        }
+    }
+
+    private fun resetSwitchIdle() {
+        if (!auth.switchingAccount) return
+        handler.removeCallbacks(switchIdle)
+        handler.postDelayed(switchIdle, MainActivity.SWITCH_IDLE_MS)
+    }
+
+    private fun endAccountSwitch() {
+        auth.switchingAccount = false
+        handler.removeCallbacks(switchIdle)
+        switchScreenOff?.let { r ->
+            switchScreenOff = null
+            runCatching { unregisterReceiver(r) }
+        }
+    }
+
+    /** Nobody finished it: the login page doesn't stay for the next person. */
+    private fun cancelAccountSwitch() {
+        if (!auth.switchingAccount) return
+        endAccountSwitch()
+        HaAuth.accessDenied?.let(::showAccessDenied) ?: allowedAgain()
+    }
+
+    /** The dashboard, on a page of its own: no way back from it to a login page, or on to a new address nobody signed in at. */
+    private fun allowedAgain() {
+        if (!HaAuth.signedIn) return
+        unreached = false
+        loading.startOver()
+        showConnecting(prefs.url)
+        if (!pageGone) newPage()
+        open()
+    }
+
+    private fun scheduleDeniedRetry() {
+        handler.removeCallbacks(deniedRetry)
+        if (stopped) return // nobody is looking: [onStart] asks
+        val wait = HaAuth.nextRetryWaitMs()
+        if (wait < Long.MAX_VALUE) handler.postDelayed(deniedRetry, wait.coerceAtLeast(HaAuth.DENIED_PROBE_FLOOR_MS))
+    }
+
+    private fun showAccessDenied(reason: String) {
+        if (auth.switchingAccount) return
+        val wasDenied = deniedShown
+        deniedShown = true
+        failed = false
+        unreached = true
+        addsThere = false
+        asksHere = false
+        pageShown = false
+        frontendLoading = false
+        notDrawnAfterAll()
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(showAnyway)
+        handler.removeCallbacks(askWhere)
+        handler.removeCallbacks(deniedRetry)
+        hideBar()
+        liftCurtain()
+        menu.finish()
+        // Drop both Vitro session and GeckoView page/socket so old states cannot stay visible (#4789).
+        if (!wasDenied || page != null) {
+            page?.onSignedOut()
+            closePage()
+            pageGone = true
+        }
+        loading.stuck(
+            words = HaAuth.deniedTitle(),
+            why = HaAuth.deniedMessage(reason),
+            act = HaAuth.deniedRetry(),
+            on = HomeNetwork.now(this).which,
+            secondAct = HaAuth.deniedSwitchAccount(),
+            secondThen = ::switchAccount,
+        ) {
+            if (HaAuth.retryNow()) probeDenied()
+        }
+        showWayOut()
+        scheduleDeniedRetry()
+    }
+
+    private fun clearAccessDenied() {
+        val was = deniedShown || auth.switchingAccount
+        deniedShown = false
+        endAccountSwitch()
+        handler.removeCallbacks(deniedRetry)
+        if (was && HaAuth.signInGeneration == auth.signInNumber) allowedAgain() // else another sign-in: [authListener] opens its dashboard
+    }
+
+    private fun probeDenied() {
+        if (!deniedShown || isDestroyed) return
+        handler.removeCallbacks(deniedRetry)
+        HaAuth.accessToken(force = true) { access ->
+            handler.post {
+                if (isDestroyed || !deniedShown) return@post
+                if (access is HaAuth.Access.Ok) clearAccessDenied()
+                else if (HaAuth.accessDenied != null) scheduleDeniedRetry()
+            }
+        }
+    }
+
+    /** Opens HA's login page without clearing the kept sign-in; only a successful new sign-in replaces it (#4789). */
+    private fun switchAccount() {
+        if (auth.loginBase == null) return
+        deniedShown = false
+        handler.removeCallbacks(deniedRetry)
+        handler.removeCallbacks(retry)
+        failed = false
+        unreached = false
+        loading.startOver()
+        // Before the login page's address: a new page forgets the network the last one came up on ([PageAuth.pageOpened]).
+        if (pageGone || page == null) newPage()
+        val login = auth.loginPage() ?: return
+        beginAccountSwitch()
+        showConnecting(login)
+        loaded = true
+        openedAt = prefs.haBase
+        openedFor = prefs.homes?.current?.base
+        page?.load(login)
+    }
+
     /**
      * The dashboard, or Home Assistant's login page while nobody is signed in to that Home Assistant, in a new page if the
      * last one's process is gone. As long as no page was there since, it's the one someone had in front of them ([left]).
@@ -289,6 +440,7 @@ class PocketActivity : Activity() {
     private fun open() {
         handler.removeCallbacks(retry)
         failed = false
+        endAccountSwitch()
         val state = HaAuth.authState
         if (state is AuthRead.Unavailable) {
             // Keystore is temporarily unreadable: keep the sign-in, don't open login, and retry shortly.
@@ -298,6 +450,10 @@ class PocketActivity : Activity() {
         }
         val isSignedIn = (state as? AuthRead.Present)?.auth?.isFor(prefs.haBase) == true
         if ((!isSignedIn || !signsInElsewhere) && noWay()) return // a sign-in at a new address goes on
+        HaAuth.accessDenied?.let { reason ->
+            showAccessDenied(reason)
+            return
+        }
         if (pageGone) newPage()
         val p = page ?: return
         loaded = true
@@ -479,6 +635,14 @@ class PocketActivity : Activity() {
     private fun networkChanged() {
         HaAuth.onNetworkChanged()
         if (!visible) return
+        if (deniedShown) {
+            if (offer()) return
+            if (noWay()) return
+            // In place of what [noWay] said while the phone was away: the probe may have to wait.
+            HaAuth.accessDenied?.let(::showAccessDenied)
+            probeDenied()
+            return
+        }
         leaveNetwork() // Android may not have said so yet
         addresses?.changed() // it asks about the Wi-Fi
         if (HomeNetwork.now(this).which != listenedOn) listen()
@@ -503,6 +667,7 @@ class PocketActivity : Activity() {
     private fun used() {
         touched = true
         usedAt = SystemClock.elapsedRealtime()
+        resetSwitchIdle()
     }
 
     override fun onUserInteraction() {
@@ -681,6 +846,8 @@ class PocketActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        val returning = stopped
+        stopped = false
         visible = true
         frontSince = SystemClock.elapsedRealtime()
         touched = false
@@ -701,6 +868,15 @@ class PocketActivity : Activity() {
             return
         }
         if (!handedOver && offer()) return
+        if (!handedOver && deniedShown) {
+            if (returning) {
+                HaAuth.lookAgain()
+                probeDenied()
+            } else {
+                scheduleDeniedRetry()
+            }
+            return
+        }
         if (!handedOver) leaveNetwork() // Android may not have said so in the background
         // No network to be seen, and the page may only be used on one: Android held the app back, or the phone is on none. Which
         // one comes says whether the page may go on, and not the other way round.
@@ -725,12 +901,14 @@ class PocketActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        stopped = true
         visible = false
         if (!handedOver) { stopListening(); seen(leaving = true) }
         word?.goAway()
         tip?.goAway()
         if (!handedOver) swipe.stop()
         handler.removeCallbacks(retry) // nobody is looking: no more tries until someone is
+        handler.removeCallbacks(deniedRetry)
         if (!isChangingConfigurations) VitroSentinel.leftScreen()
     }
 
@@ -744,6 +922,8 @@ class PocketActivity : Activity() {
         if (up?.get() === this) up = null
         HaAuth.removeListener(authListener)
         HaAuth.removeRefusedListener(refusedListener)
+        HaAuth.removeDeniedListener(deniedListener)
+        endAccountSwitch()
         Homes.removeListener(homesChanged)
         HaAuth.removeAskedListener(homesChanged)
         HaAuth.mayBeHere = null
@@ -779,6 +959,10 @@ class PocketActivity : Activity() {
             return
         }
         if (menu.back() || leaveLogin()) return
+        if (auth.switchingAccount && HaAuth.accessDenied != null) {
+            cancelAccountSwitch()
+            return
+        }
         if (HaAuth.signedIn && auth.loginBase != prefs.haBase) return changeHome {} // nobody signed in there: back to the home as it is
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
@@ -900,14 +1084,22 @@ class PocketActivity : Activity() {
     private fun signInThere(where: Where, url: String, plain: Boolean) {
         addressing = null // a page that still waits for the browser to know its address mustn't come over this one, which needs none
         closeFinder()
+        if (deniedShown) {
+            deniedShown = false
+            handler.removeCallbacks(deniedRetry)
+            unreached = false
+            loading.startOver()
+        }
         newPage()
         failed = false
         handler.removeCallbacks(retry)
+        val login = auth.loginPageAt(url, where, plain)
+        if (HaAuth.accessDenied != null) beginAccountSwitch()
         showConnecting(url)
         loaded = true
         openedAt = url
         openedFor = null
-        page?.load(auth.loginPageAt(url, where, plain))
+        page?.load(login)
     }
 
     private fun showAddresses() {
@@ -1088,6 +1280,7 @@ class PocketActivity : Activity() {
     /** The page never said that it's drawn: show it as it is, later while Home Assistant's frontend is still starting. */
     private val showAnyway: Runnable = object : Runnable {
         override fun run() {
+            if (deniedShown) return
             val left = MainActivity.LAUNCH_FALLBACK_MS - (SystemClock.uptimeMillis() - loadedAt)
             if (frontendLoading && left > 0) { handler.postDelayed(this, left); return }
             page?.post(JSONObject().put("type", "revealLaunch"))
@@ -1119,6 +1312,7 @@ class PocketActivity : Activity() {
 
     /** The page is on screen. [shown]: one to keep there through the next page change, so not a login page. */
     private fun reveal(why: String, shown: Boolean) {
+        if (deniedShown) return
         frontendLoading = false
         unreached = false
         asksHere = false
@@ -1186,6 +1380,7 @@ class PocketActivity : Activity() {
         override fun sidebarRows() = this@PocketActivity.sidebarRows()
         override fun trusts(url: String) = TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts())
         override fun redirect(url: String): String? = auth.redirect(url)
+        override fun onTyped() = resetSwitchIdle()
         override fun onConnect(port: PagePort) = messages.onConnect(port)
         override fun onPortMessage(port: PagePort, message: JSONObject) = messages.onMessage(message, port)
         override fun onLocationChange(url: String?) { currentUrl = url }
@@ -1205,6 +1400,7 @@ class PocketActivity : Activity() {
         }
 
         override fun onPageStart(url: String) {
+            if (deniedShown) return
             notDrawnAfterAll()
             handler.removeCallbacks(retry)
             handler.removeCallbacks(showAnyway)
@@ -1220,9 +1416,10 @@ class PocketActivity : Activity() {
             }
         }
 
-        override fun onFirstPaint() = waitForPage()
+        override fun onFirstPaint() { if (!deniedShown) waitForPage() }
 
         override fun onPageStop(success: Boolean) {
+            if (deniedShown) return
             if (success) return waitForPage()
             notDrawnAfterAll()
             handler.removeCallbacks(showAnyway)
@@ -1267,10 +1464,11 @@ class PocketActivity : Activity() {
     private val around = object : PageAuth.Host, PageMessages.Host {
         override fun post(block: () -> Unit) { handler.post(block) }
         override val alive get() = !isDestroyed
-        /** Not over a load that failed or a page that's gone: there's nothing to show, and [open] still has to come. */
-        override fun stopWaiting(reason: String) { if (!failed && !pageGone) reveal(reason, shown = false) }
+        /** Not over a load that failed, a page that's gone, or the denied screen: there's nothing to show, and [open] still has to come. */
+        override fun stopWaiting(reason: String) { if (!deniedShown && !failed && !pageGone) reveal(reason, shown = false) }
         override fun signInFinishing(url: String) = showConnecting(url)
         override fun signInFailed(loginPage: String?) {
+            if (deniedShown) return HaAuth.accessDenied?.let(::showAccessDenied) ?: Unit // the switch ended meanwhile: in place of [signInFinishing]'s words
             if (loginPage != null) page?.load(loginPage)
             else if (!pageGone && auth.lostLogin) {
                 closeForNow()
@@ -1289,9 +1487,11 @@ class PocketActivity : Activity() {
         override fun openSettings() = openSettings(null)
 
         override fun ready(why: String, settleMs: Long, signInPage: Boolean) {
+            if (deniedShown) return
             notDrawnAfterAll()
             val show = Runnable {
                 drawn = null
+                if (deniedShown) return@Runnable
                 reveal("ready, ${why.ifEmpty { "page" }}", shown = !signInPage)
                 VitroSentinel.pageDrawn()
                 if (!signInPage) loading.afterwards { if (!isDestroyed) showTip() } // a tap meant for this screen would dismiss it

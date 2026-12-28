@@ -362,7 +362,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         elementAlpha(style)?.let { view.alpha = it }
         if (boxStyle?.needsSurface != true) {
-            ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.primaryInk)?.let(view::setBackgroundColor)
+            ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.cardInk)?.let(view::setBackgroundColor)
         }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(tooltip())
@@ -537,10 +537,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // hui-state-label-element, nothing behind its text but the element's own background. Its `style`'s text CSS is
         // the text's, as its div inherits it (#3335, #3993).
         val view = StateLabelView(ctx, textStyle, iconPx(el, 24f))
-        if (ctx.scope.colors != null) {
-            val ink = elementCtx(el)
-            ink.onColors(view) { view.label.setTextColor(HaStateColor.rawCssColor(ink, styleOf(el)?.text("color")) ?: ink.primaryInk) }
-        }
+        val ink = elementCtx(el)
+        ink.onColors(view) { view.label.setTextColor(HaStateColor.rawCssColor(ink, styleOf(el)?.text("color")) ?: ink.cardInk) }
         if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
@@ -563,7 +561,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             vars[key.drop(2)] = value
         }
         val local = vars ?: return font
-        val scope = font.scope.forChild(font.cardVars + local, font.cardLayout)
+        val scope = font.scope.withLocalVars(local)
         font.scope.colors?.let { scope.colors = LiveColors(it, local, font.theme) }
         return VitroCardContext(font.session, scope)
     }
@@ -586,7 +584,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val box = iconLine(icon, side)
         if (bindOwnActions) bindActions(box, el, "more-info")
         val ink = elementCtx(el)
-        fun color() = HaStateColor.rawCssColor(ink, styleOf(el)?.text("color")) ?: ink.primaryInk
+        fun color() = HaStateColor.rawCssColor(ink, styleOf(el)?.text("color")) ?: ink.cardInk
         ink.onColors(icon) { icon.tintColor = color() }
         icon.setIcon(el.icon.orEmpty(), color())
         return box

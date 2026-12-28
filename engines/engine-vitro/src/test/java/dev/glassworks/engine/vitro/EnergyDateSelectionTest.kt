@@ -666,6 +666,25 @@ class EnergyDateSelectionTest {
     }
 
     @Test
+    fun aFirstVisitShowsSeparateMetersOnceToCardsOnBothSidesOfThePicker() {
+        grids = listOf("sensor.in", "sensor.night")
+        val first = mutableListOf<Boolean?>()
+        val last = mutableListOf<Boolean?>()
+        val key = "energy_dashboard"
+        val collection = ctx.session.energyCollection(key)
+        fun observer(values: MutableList<Boolean?>) = object : dev.glassworks.engine.vitro.cards.EnergyCardView(
+            ctx, LovelaceParser.parseCard(JSONObject("{type:'energy-sankey',collection_key:'$key'}")),
+        ) {
+            override fun show(d: dev.glassworks.engine.vitro.energy.EnergyData) { values.add(d.combineSources) }
+        }
+        show(observer(first), picker(",show_combine_sources:true,collection_key:'$key'"), observer(last))
+        assertEquals(listOf(false), first)
+        assertEquals(listOf(false), last)
+        assertEquals(false, collection.combineSources)
+        assertEquals(null, EnergyChoices(ctx).combine(key))
+    }
+
+    @Test
     fun combiningSourcesIsForTheWholeCollectionAndTheNextTime() {
         val word = "Combine sources"
         fun items(card: EnergyDateSelectionCardView) = texts(menu(card))

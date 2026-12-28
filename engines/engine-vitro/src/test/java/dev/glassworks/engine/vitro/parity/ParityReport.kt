@@ -75,6 +75,11 @@ data class ParityMeasure(
     val extraUnjudged: Boolean = false,
     /** Set when a color one side lacks fails the case ([ColorCheck]): what it is, for a person to read. No baseline takes it in. */
     val strayColor: String? = null,
+    /** Set when a text's drawn color fails ([HostTextColor], #3608): what it is, and its channel delta. No baseline takes it in. */
+    val textColor: String? = null,
+    val textColorDelta: Int? = null,
+    /** Matched text boxes for [HostTextColor], discarded before report writing. */
+    internal val textColorEntries: List<HostTextColor.Entry> = emptyList(),
 ) {
     val slotsHa: Int get() = haSlots.size
     val slotsVitro: Int get() = vitroSlots.size
@@ -137,7 +142,7 @@ data class ParityResult(
 fun fatalResults(results: List<ParityResult>, acceptDrift: Boolean): List<ParityResult> = results.filter {
     it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE ||
         (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty() ||
-            it.measure?.positionFailure() != null || it.measure?.strayColor != null))
+            it.measure?.positionFailure() != null || it.measure?.strayColor != null || it.measure?.textColor != null))
 }
 
 internal fun pct(v: Double) = String.format(Locale.ROOT, "%.1f%%", v * 100)
@@ -238,6 +243,8 @@ object ParityCompare {
         }
         val matches = matchTexts(render, haSlots, references, needles, vitroTexts, describedTexts)
         val canvas = CanvasTexts(describedTexts)
+        val overlays = HostTextColor.shownOverlays(render.root)
+        val colorEntries = ArrayList<HostTextColor.Entry>()
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
@@ -294,11 +301,12 @@ object ParityCompare {
             } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
                 nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
+            HostTextColor.entry(ref, references, t, needle, vt, start, endOffset, render, overlays)?.let { colorEntries += it }
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
         val extra = if (capped) emptyList() else vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
-        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped)
+        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped, textColorEntries = colorEntries)
     }
 
     /**
@@ -542,10 +550,34 @@ object ParityCompare {
         return pixel to side
     }
 
+    /** Visual diff, HA | Vitro | diff strip, and per-text drawn color finding (#3608) in one bitmap decode. */
+    internal fun measureVisualWithTextColor(
+        case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender, entries: List<HostTextColor.Entry>,
+    ): Triple<PixelDiff, Bitmap, HostTextColor.Finding?> {
+        val c = Crops(case, frame, ref, render)
+        val pixel = ParityDiff.compare(c.ha, c.vitro, c.w, c.h, c.masks)
+        val textColor = HostTextColor.check(entries, c.ha, c.vitro, c.masks, frame.density)
+        val spot = pixel.stray.at?.takeIf { pixel.stray.delta > StrayColor.LIMIT } ?: textColor?.at
+        val side = ParityDiff.sideBySide(c.ha, c.vitro, pixel.image, "${pct(pixel.tolerant)} differ", frame.density, spot = spot)
+        c.recycle()
+        return Triple(pixel, side, textColor)
+    }
+
     /** [measureVisual]'s stray color alone: all CI needs of the pictures of a case whose structure matches. */
     fun measureColor(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): StrayColor.Found {
         val c = Crops(case, frame, ref, render)
         return StrayColor.worst(ParityDiff.downsample(c.ha, c.w, c.h), ParityDiff.downsample(c.vitro, c.w, c.h), c.w, c.h, c.masks).also { c.recycle() }
+    }
+
+    /** Stray color and per-text drawn color (#3608) in one bitmap decode for the CI fast path. */
+    internal fun measureColors(
+        case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender, entries: List<HostTextColor.Entry>,
+    ): Pair<StrayColor.Found, HostTextColor.Finding?> {
+        val c = Crops(case, frame, ref, render)
+        val stray = StrayColor.worst(ParityDiff.downsample(c.ha, c.w, c.h), ParityDiff.downsample(c.vitro, c.w, c.h), c.w, c.h, c.masks)
+        val textColor = HostTextColor.check(entries, c.ha, c.vitro, c.masks, frame.density)
+        c.recycle()
+        return stray to textColor
     }
 
     /** How far past a number field's box HA's may reach in the reference, CSS px. */
@@ -737,7 +769,7 @@ object ParityReportWriter {
     private fun json(r: ParityResult) = JSONObject().apply {
         put("corpus", r.corpus); put("frame", r.frame.id); put("case", r.case.id); put("title", r.case.title); put("status", r.status.name.lowercase())
         r.measure?.let { m ->
-            put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("stray", m.pixel.stray.delta); m.pixel.stray.at?.let { put("strayAt", it.flattenToString()) }; m.strayColor?.let { put("strayColor", it) }; put("meanLuma", m.pixel.meanLuma)
+            put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("stray", m.pixel.stray.delta); m.pixel.stray.at?.let { put("strayAt", it.flattenToString()) }; m.strayColor?.let { put("strayColor", it) }; m.textColor?.let { put("textColor", it) }; m.textColorDelta?.let { put("textColorDelta", it) }; put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
             put("placementDelta", m.placementDelta)

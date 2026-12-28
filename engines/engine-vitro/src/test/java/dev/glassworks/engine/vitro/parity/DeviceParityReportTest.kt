@@ -1448,19 +1448,24 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
          * drew what HA draws, so its capture is the card's look. Or black to its bottom on both sides (#1442's test,
          * IslandComposite): HA's card is that black too, so the island drew it, and its capture is judged.
          *
-         * For a card holding several islands ([islands], their rects in [vitro]), the run looks at each island too
-         * (#1599: a stack of two, the gap between them lit). Each one black to its bottom is matched with the same place
-         * in HA's card, at its offset in the slot: black there too for every one of them, and the islands drew what HA
-         * draws.
+         * For a card holding one or more islands ([islands], their rects in [vitro]), the run checks each island on its
+         * own (#1599, #4840: a stack with a native sibling or a lit gap between two islands). Every island black to its
+         * bottom or filled with one flat color must match the same place in HA's card, at its offset in the slot.
          */
-        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int, islands: List<IntArray> = emptyList()): Boolean =
-            sameFlatFill(flatFill(web.px, web.w, web.h, wr, inset), flatFill(vitro.px, vitro.w, vitro.h, vr, inset)) ||
-                blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset) ||
-                islands.filter { blackBottom(vitro.px, vitro.w, vitro.h, it, inset) }.let { black ->
-                    black.isNotEmpty() && black.all { ir ->
-                        blackBottom(web.px, web.w, web.h, intArrayOf(wr[0] + ir[0] - vr[0], wr[1] + ir[1] - vr[1], ir[2], ir[3]), inset)
-                    }
-                }
+        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int, islands: List<IntArray> = emptyList()): Boolean {
+            if (islands.isEmpty()) {
+                return sameFlatFill(flatFill(web.px, web.w, web.h, wr, inset), flatFill(vitro.px, vitro.w, vitro.h, vr, inset)) ||
+                    blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset)
+            }
+            fun offset(ir: IntArray) = intArrayOf(wr[0] + ir[0] - vr[0], wr[1] + ir[1] - vr[1], ir[2], ir[3])
+            val black = islands.filter { blackBottom(vitro.px, vitro.w, vitro.h, it, inset) }
+            val flat = islands.mapNotNull { ir -> flatFill(vitro.px, vitro.w, vitro.h, ir, inset)?.let { ir to it } }
+            if (black.isEmpty() && flat.isEmpty()) {
+                return blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset)
+            }
+            return black.all { ir -> blackBottom(web.px, web.w, web.h, offset(ir), inset) } &&
+                flat.all { (ir, fill) -> sameFlatFill(flatFill(web.px, web.w, web.h, offset(ir), inset), fill) }
+        }
 
         private fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewLikeHa: (wi: Int, vi: Int, inset: Int) -> Boolean): IslandMiss.Outcome {
             fun ints(key: String) = vit.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }.orEmpty()
@@ -1504,9 +1509,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /** The one color a slot's inside ([r] less [inset] on every side) is filled with, or null when it holds more (DeviceParityRun's `flat`). */
         private fun flatFill(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Int? {
             val x = r[0] + inset; val y = r[1] + inset; val rw = r[2] - 2 * inset; val rh = r[3] - 2 * inset
-            if (rw <= 0 || rh <= 0) return null
-            val x0 = x.coerceIn(0, w - 1); val y0 = y.coerceIn(0, h - 1)
-            val x1 = (x + rw).coerceIn(x0 + 1, w); val y1 = (y + rh).coerceIn(y0 + 1, h)
+            if (rw <= 0 || rh <= 0 || w <= 0 || h <= 0) return null
+            val x0 = maxOf(x, 0); val y0 = maxOf(y, 0)
+            val x1 = minOf(x + rw, w); val y1 = minOf(y + rh, h)
+            if (x1 <= x0 || y1 <= y0) return null
             val first = px[y0 * w + x0]
             for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (!near(px[yy * w + xx], first)) return null
             return first
@@ -1532,7 +1538,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "stray", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide", "phone-tall", "wide-tall")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 
