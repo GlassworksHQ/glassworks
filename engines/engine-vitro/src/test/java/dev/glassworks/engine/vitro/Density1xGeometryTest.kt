@@ -397,7 +397,8 @@ class Density1xGeometryTest {
     fun chartLegendEntryClipsAtPaddingBoxAcrossAllDensities() {
         for (dpi in allDpis) {
             val (_, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
-            val legend = ChartLegendView(ctx)
+            // The parity page has a fine pointer. Touch entries use a wider toggle and no padding.
+            val legend = ChartLegendView(testContext(ctx.context, session = testSession(touch = false)))
             legend.setItems(listOf(LegendItem("s1", "Living room", Color.BLUE, "1,017.0 hPa")))
             // history-graph-narrow: w150, two cells, 8px gap, 1px borders and 16px padding.
             val w = (((150 - 8) / 2 - 2 * (16 + 1)) * ctx.dp).roundToInt()
