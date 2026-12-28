@@ -112,8 +112,10 @@ internal class MoreInfoStateHeader(
     override var exactHeightPx = Float.NaN
         private set
 
-    private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
-    private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
+    private val timeSize = ctx.pageSize(PageSize.L)
+    private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
+    private val timeText = cssLine(ctx, timeSize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        .apply { setCssLetterSpacing(ctx.spacingEm(0.1f, timeSize)) }
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
@@ -123,8 +125,8 @@ internal class MoreInfoStateHeader(
     init {
         orientation = VERTICAL
         addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 36f, 1.2f)))
-        // .last-changed: a 25.6 px line with 4 px above and below.
-        timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, 16f, 1.6f) + ctx.px(8f), Gravity.CENTER))
+        // .last-changed: a 1.6× --ha-font-size-l line with 4 px above and below.
+        timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, timeSize, 1.6f) + ctx.px(8f), Gravity.CENTER))
         if (centerRuns) timeText.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         timeText.isClickable = true
         timeText.setOnGuardedClick {

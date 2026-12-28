@@ -585,6 +585,18 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
+    /** Re-reads web fonts for the header and active body or child view when a font arrives while open (#3493). */
+    internal fun rebuildForFonts() {
+        if (dismissed || entityId == null || panel.fullscreen) return
+        guarded("build") {
+            val sv = body.parent as? ScrollView
+            val y = sv?.scrollY ?: 0
+            header.refreshFonts()
+            child?.rebuild?.invoke() ?: buildBody()
+            if (y > 0) sv?.post { sv.scrollTo(0, y) }
+        }
+    }
+
     private fun buildBody() {
         val id = entityId ?: return
         releaseBody()
@@ -1499,14 +1511,4 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return HaFormat.capitalize(HaFormat.relativeTime((lastChangedSec * 1000).toLong(), nowMs))
         }
     }
-}
-
-/**
- * Names this view for TalkBack as a pane of its own, said as it shows and as the name changes. False before Android 9,
- * which has no pane titles: the caller says it another way, or not. The one place that sets it.
- */
-internal fun View.setPaneTitle(text: CharSequence): Boolean {
-    if (!dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) return false
-    accessibilityPaneTitle = text
-    return true
 }

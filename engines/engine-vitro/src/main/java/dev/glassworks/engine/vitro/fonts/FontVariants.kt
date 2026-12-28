@@ -7,10 +7,12 @@ package dev.glassworks.engine.vitro.fonts
 import android.graphics.Typeface
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.platform.Platform
+import dev.glassworks.platform.variableTypeface
 import java.io.File
 
 /** CSS face matching and the synthesized styles of single-file faces. */
 internal object FontVariants {
+    private const val MAX_VARIANTS = 256
     private val variants = HashMap<String, Typeface>()
 
     fun clear() = variants.clear()
@@ -44,24 +46,46 @@ internal object FontVariants {
         }
     }
 
-    fun variant(base: Typeface, file: File, url: String, face: FontFace, weight: Int, italic: Boolean): Typeface {
-        // A variable font that can't be varied draws its default instance, taken to be the regular one.
-        val varies = face.variable && Platform.hasTypefaceBuilder
-        val effective = if (face.variable && !varies) 400 else weight.coerceIn(face.weightMin, face.weightMax)
+    fun variant(
+        base: Typeface,
+        file: File,
+        url: String,
+        face: FontFace,
+        axes: Sfnt.Axes,
+        weight: Int,
+        italic: Boolean,
+        sizeSp: Float,
+    ): Typeface {
+        // Variable files vary `wght` (following an omitted descriptor or declared range) and `opsz` from sizeSp on API 26+.
+        // Below API 26, a variable font draws its default instance (taken to be 400); static files skip variations and reuse across sizes.
+        val variesWeight = axes.weight && Platform.hasTypefaceBuilder
+        val variesOpsz = axes.opticalSize && Platform.hasTypefaceBuilder && sizeSp.isFinite() && sizeSp > 0f
+        val effective = when {
+            variesWeight && face.autoWeight -> weight.coerceIn(1, 1000)
+            face.variable && !variesWeight -> 400
+            else -> weight.coerceIn(face.weightMin, face.weightMax)
+        }
         // The browser's font-synthesis: bold when 600+ is asked of a lighter face, a slant when no italic face exists.
         val fakeBold = weight >= 600 && effective < 600
         val fakeItalic = italic && !face.italic
+        val opsz = if (variesOpsz) sizeSp else 0f
+        val varies = variesWeight || variesOpsz
         // Everything that builds the Typeface: one file can be a static alias and a variable family at once.
-        val key = "$url|$effective|$varies|${face.italic}|$fakeBold|$fakeItalic"
+        val key = "$url|$effective|$variesWeight|$opsz|${face.italic}|$fakeBold|$fakeItalic"
         variants[key]?.let { return it }
         var tf = base
         if (varies) {
-            tf = runCatching { Platform.typefaceAtWeight(file, effective, face.italic) }
+            val settings = buildList {
+                if (variesWeight) add("'wght' $effective")
+                if (variesOpsz) add("'opsz' $opsz")
+            }.joinToString(", ")
+            tf = runCatching { variableTypeface(file, effective, face.italic, settings) }
                 .getOrNull()?.takeUnless { it === Typeface.DEFAULT } ?: tf
         }
         val style = (if (fakeBold) Typeface.BOLD else 0) or (if (fakeItalic) Typeface.ITALIC else 0)
         if (style != 0) tf = Typeface.create(tf, style)
         if (tf !== base) CssLineBoxSpan.inheritWebFace(base, tf)
+        if (variants.size >= MAX_VARIANTS) variants.clear()
         variants[key] = tf
         return tf
     }

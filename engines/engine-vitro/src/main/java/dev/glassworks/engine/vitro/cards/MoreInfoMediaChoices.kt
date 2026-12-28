@@ -146,6 +146,6 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = applyFilter()
         })
         bind(initial)
-        host.showChild(MoreInfoChild(title, body, bind = ::bind))
+        host.showChild(MoreInfoChild(title, body, bind = ::bind, rebuild = { picker(title, ctx.store[id] ?: initial, attribute, feature, pick) }))
     }
 }

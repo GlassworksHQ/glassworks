@@ -114,6 +114,7 @@ internal object VacuumCleanAreas {
             headerAction = view.headerAction,
             bind = { view.refresh() },
             release = view::release,
+            rebuild = { open(host, entityId) },
         ))
     }
 }

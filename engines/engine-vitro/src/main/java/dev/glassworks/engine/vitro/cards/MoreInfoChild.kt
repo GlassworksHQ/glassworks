@@ -22,4 +22,5 @@ internal class MoreInfoChild(
     val headerAction: View? = null,
     val bind: (dev.glassworks.engine.vitro.data.EntityState?) -> Unit = {},
     val release: () -> Unit = {},
+    val rebuild: (() -> Unit)? = null,
 )

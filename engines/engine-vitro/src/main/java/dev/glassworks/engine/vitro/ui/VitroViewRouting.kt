@@ -57,13 +57,15 @@ internal fun VitroView.rebuildForFonts() {
     fontsStale = false
     header.clear()
     sidebar.refresh()
-    val cfg = dashboard ?: return
-    if (cfg.views.getOrNull(currentViewIndex) == null) return
-    // HA's page re-renders in place: the view stays where it was scrolled.
-    val scrolledTo = currentScroll()?.scrollY ?: 0
-    dropBuiltViews(keepIslands = true)
-    renderView(currentViewIndex, forceRebuild = true, inPlace = true)
-    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    val cfg = dashboard
+    if (cfg != null && cfg.views.getOrNull(currentViewIndex) != null) {
+        // HA's page re-renders in place: the view stays where it was scrolled.
+        val scrolledTo = currentScroll()?.scrollY ?: 0
+        dropBuiltViews(keepIslands = true)
+        renderView(currentViewIndex, forceRebuild = true, inPlace = true)
+        if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    }
+    openSheet?.rebuildForFonts()
 }
 
 /**

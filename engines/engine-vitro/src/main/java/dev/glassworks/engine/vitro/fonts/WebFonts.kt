@@ -303,7 +303,7 @@ object WebFonts {
             Face.Failed -> Lookup.Absent
             is Face.Ready -> {
                 checkCached(state)
-                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, weight, italic))
+                Lookup.Ready(FontVariants.variant(state.base, state.file, id, face, state.axes, weight, italic, sizeSp))
             }
         }
     }

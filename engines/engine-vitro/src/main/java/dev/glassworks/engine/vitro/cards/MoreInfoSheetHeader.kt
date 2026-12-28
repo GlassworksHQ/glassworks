@@ -267,6 +267,12 @@ internal class MoreInfoSheetHeader(
         }
     }
 
+    /** Re-reads web fonts for the header lines once a late web font arrives (#3493). */
+    fun refreshFonts() {
+        breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, breadcrumbWeight, 14f)
+        titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 20f)
+    }
+
     private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {
         icon.setIcon(name, theme.primaryTextColor)
         // ha-icon-button: a 24 px icon in its 48 px circle.
@@ -283,4 +289,14 @@ internal class MoreInfoSheetHeader(
         /** ha-dialog-header's height. */
         const val HEIGHT_DP = 68f
     }
+}
+
+/**
+ * Names this view for TalkBack as a pane of its own, said as it shows and as the name changes. False before Android 9,
+ * which has no pane titles: the caller says it another way, or not. The one place that sets it.
+ */
+internal fun View.setPaneTitle(text: CharSequence): Boolean {
+    if (!dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) return false
+    accessibilityPaneTitle = text
+    return true
 }

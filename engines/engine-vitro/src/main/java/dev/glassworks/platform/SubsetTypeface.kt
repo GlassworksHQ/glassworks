@@ -17,6 +17,16 @@ import java.nio.ByteBuffer
 
 internal class SubsetFont(val face: FontFace, val file: File, val axes: Sfnt.Axes)
 
+/** Single-file variable font with CSS variation axes (API 26+). Older Android keeps the file's default face. */
+internal fun variableTypeface(file: File, weight: Int, italic: Boolean, variations: String): Typeface? {
+    if (Build.VERSION.SDK_INT < 26) return null
+    return Typeface.Builder(file)
+        .setFontVariationSettings(variations)
+        .setWeight(weight)
+        .setItalic(italic)
+        .build()
+}
+
 /** Loader thread only. Each file gets a family so equal weights can cover different scripts. */
 internal fun subsetTypeface(
     faces: List<SubsetFont>,

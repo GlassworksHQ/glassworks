@@ -1534,4 +1534,127 @@ class WebFontsTest {
         assertEquals("a b", String(WebFonts.decodeDataUri("data:text/plain,a%20b", 1024)!!))
         assertNull(WebFonts.decodeDataUri("data:font/woff;base64,d09GRg==", 2))
     }
+
+    /** #2642: single-file variable fonts apply wght (when omitted or ranged) and opsz (from sizeSp); static files reuse across sizes. */
+    @Test
+    fun singleFileVariableFontAppliesWghtAndOpszAndStaticReusesAcrossSizes() {
+        val interFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
+        served["$base/local/inter.ttf"] = interFile.readBytes()
+        font("p.ttf", "pacifico.ttf")
+        css(
+            "var.css",
+            """
+            @font-face { font-family: VarAuto; src: url(inter.ttf); }
+            @font-face { font-family: VarExplicit; src: url(inter.ttf); font-weight: 400; }
+            @font-face { font-family: VarRange; src: url(inter.ttf); font-weight: 100 900; }
+            @font-face { font-family: StaticOnly; src: url(p.ttf); }
+            """.trimIndent(),
+        )
+        configure("var.css")
+        drain()
+
+        fun resolve(family: String, weight: Int, size: Float): Typeface {
+            VitroFonts.typeface(activity, weight, size, fontFamily = "$family, sans-serif")
+            drain()
+            return VitroFonts.typeface(activity, weight, size, fontFamily = "$family, sans-serif")
+        }
+        fun measure(tf: Typeface, size: Float): Float =
+            Paint().apply { typeface = tf; textSize = size }.measureText("Ωμέγα".repeat(20))
+        fun direct(weight: Int, opsz: Float): Typeface =
+            Typeface.Builder(interFile).setFontVariationSettings("'wght' $weight, 'opsz' $opsz").setWeight(weight).build()!!
+
+        // At 14 and 28 px (weight 500): omitted weight and range both match wght=500 + opsz=size; explicit 400 stays wght=400 + opsz=size.
+        for (size in listOf(14f, 28f)) {
+            val auto = resolve("VarAuto", 500, size)
+            val explicit = resolve("VarExplicit", 500, size)
+            val ranged = resolve("VarRange", 500, size)
+            val ref500 = measure(direct(500, size), size)
+            val ref400 = measure(direct(400, size), size)
+            assertNotEquals("500 and 400 must differ at $size", ref400, ref500, 1f)
+            assertEquals("omitted weight at $size", ref500, measure(auto, size), 0.1f)
+            assertEquals("range weight at $size", ref500, measure(ranged, size), 0.1f)
+            assertEquals("explicit 400 at $size", ref400, measure(explicit, size), 0.1f)
+        }
+        // Optical sizing at 28 px differs from keeping opsz=14.
+        val range28 = resolve("VarRange", 500, 28f)
+        assertNotEquals("opsz=28 must differ from opsz=14", measure(direct(500, 14f), 28f), measure(range28, 28f), 1f)
+        // Cached across repeated lookups at the same size.
+        assertSame(range28, VitroFonts.typeface(activity, 500, 28f, fontFamily = "VarRange, sans-serif"))
+        // Static file has no variable axes: reused across sizes without rebuilding.
+        val static14 = resolve("StaticOnly", 400, 14f)
+        val static28 = resolve("StaticOnly", 400, 28f)
+        assertSame(static14, static28)
+    }
+
+    /** #3493: an open More Info sheet (main dialog and Details child view) refreshes its fonts when a late web font arrives. */
+    @Test
+    fun anOpenMoreInfoSheetAndDetailsViewPickUpALateWebFont() {
+        css("sheet.css", "@font-face { font-family: Pacifico; src: url(sheet.ttf) }")
+        font("sheet.ttf", "pacifico.ttf")
+        val store = EntityStore().apply {
+            putLocal(
+                dev.glassworks.engine.vitro.data.EntityState(
+                    "light.desk",
+                    "on",
+                    mapOf("friendly_name" to "Desk Lamp", "brightness" to 200),
+                ),
+            )
+        }
+        val view = VitroView(activity, store, 0).apply {
+            useTestSession(haBase = base)
+            resourcesList = listOf(LovelaceResource("/local/sheet.css", "css"))
+            hideHeader = true
+            val userTheme = ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "Pacifico, sans-serif"))
+            val viewTheme = ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "Roboto, sans-serif"))
+            setThemes(ThemeCatalog(themes = mapOf("User" to userTheme, "PlainView" to viewTheme)))
+            setUserTheme("User", false)
+        }
+        activity.setContentView(view)
+        view.setDashboard(
+            LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","theme":"PlainView","cards":[]}]}""")),
+            null,
+        )
+        // Main More Info dialog opens before the web font arrives, then refreshes in place.
+        view.openMoreInfo("light.desk")
+        val sheet = requireNotNull(view.openSheet)
+        fun sheetTexts(s: View) = ParityViews.all(s).filterIsInstance<TextView>()
+        val titleBefore = sheetTexts(sheet).first { it.text.toString() == "Desk Lamp" }.typeface
+        val stateBefore = sheetTexts(sheet).first { it.text.toString() == "On" }.typeface
+        drain()
+        assertSame("sheet stays open in place", sheet, view.openSheet)
+        val expected20 = VitroFonts.typeface(activity, 500, 20f, fontFamily = "Pacifico")
+        val expectedBody = VitroFonts.typeface(activity, 400, 36f, fontFamily = "Pacifico")
+        assertNotEquals(titleBefore, expected20)
+        assertSame("header title swapped to Pacifico", expected20, sheetTexts(sheet).first { it.text.toString() == "Desk Lamp" }.typeface)
+        assertNotEquals(stateBefore, expectedBody)
+        assertSame("body state swapped to Pacifico", expectedBody, sheetTexts(sheet).first { it.text.toString() == "On" }.typeface)
+        view.closeMoreInfo()
+
+        // Details child view (and YAML mode) opened before a second web font arrives also refreshes in place without leaving Details.
+        css("sheet2.css", "@font-face { font-family: ComicNeue; src: url(comic.ttf) }")
+        font("comic.ttf", "comic-neue-400.ttf")
+        view.resourcesList = listOf(LovelaceResource("/local/sheet2.css", "css"))
+        view.setThemes(
+            ThemeCatalog(
+                themes = mapOf(
+                    "User2" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "ComicNeue, sans-serif")),
+                    "PlainView" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "Roboto, sans-serif")),
+                ),
+            ),
+        )
+        view.setUserTheme("User2", false)
+        view.setDashboard(
+            LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","theme":"PlainView","cards":[]}]}""")),
+            null,
+        )
+        view.openMoreInfoDetails("light.desk")
+        val detailsSheet = requireNotNull(view.openSheet)
+        val detailsBefore = sheetTexts(detailsSheet).first { it.text.toString() == "light.desk" }.typeface
+        drain()
+        assertSame("details sheet stays open in place", detailsSheet, view.openSheet)
+        val expectedComic = VitroFonts.typeface(activity, 400, 14f, fontFamily = "ComicNeue")
+        assertNotEquals(detailsBefore, expectedComic)
+        assertSame("details value swapped to ComicNeue", expectedComic, sheetTexts(detailsSheet).first { it.text.toString() == "light.desk" }.typeface)
+        assertSame("details header swapped to ComicNeue", VitroFonts.typeface(activity, 500, 20f, fontFamily = "ComicNeue"), sheetTexts(detailsSheet).first { it.text.toString() == "Details" }.typeface)
+    }
 }
