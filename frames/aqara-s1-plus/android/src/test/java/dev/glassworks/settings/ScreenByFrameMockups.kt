@@ -94,6 +94,10 @@ class ScreenByFrameMockups {
         settingsApp(frame)
         val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
         val prefs = KioskPrefs(app)
+        if (frame.sleepMode == dev.glassworks.frame.SleepMode.BACKLIGHT_OFF) {
+            runtime.screen.start(app)
+            runtime.screen.setManualBrightness(0.05f)
+        }
         val model = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = true, fullScreen = {}, blueprints = ::card, context = app)
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         o.show(model)
@@ -115,6 +119,7 @@ class ScreenByFrameMockups {
         val browser = f.Browser().also { it.signInWithHa() }
         File(Mockup.dir!!, "manage").mkdirs()
         File(Mockup.dir!!, "manage/screen-$name.html").writeBytes(browser.get("/screen").body)
+        runtime.screen.stop()
     }
 
     @Test fun s1() {

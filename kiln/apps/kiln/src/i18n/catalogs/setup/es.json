@@ -22,7 +22,7 @@
   "lan.top.paired": "Emparejado",
   "lan.top.notPaired": "No emparejado",
   "lan.pair.off.title": "El emparejamiento está desactivado",
-  "lan.pair.off.body": "Home Assistant ya ha añadido este panel, así que solo se emparejará con un navegador si lo autorizas. Elige {allow} en la página del dispositivo en Home Assistant o en la sección «Home Assistant y panel de control» de los ajustes del panel. El emparejamiento estará disponible durante 30 minutos.",
+  "lan.pair.off.body": "En el panel, abre Ajustes → Seguridad y elige {allow}. También puedes hacerlo en la página del dispositivo en Home Assistant. El emparejamiento estará disponible durante 30 minutos.",
   "lan.pair.off.allow": "Permitir la configuración por red",
   "lan.pair.off.check": "Volver a comprobar",
   "lan.pair.title": "Emparejar con el panel",

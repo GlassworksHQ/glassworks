@@ -26,6 +26,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         open?.dismiss()
     }
 
+    /** Replace the list in place. Null returns to the same choices. */
+    fun replaceOptions(content: View?) {
+        (open?.contentView as? HaDropdown)?.replaceOptions(content)
+    }
+
     /** Marks option [index] of the open list as the selected one. */
     fun mark(index: Int) {
         (open?.contentView as? HaDropdown)?.mark(index)
@@ -37,10 +42,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
     /** Keep the service value separate from the displayed label, including a mini-media-player null source. */
     fun <T> options(
         anchor: View, theme: ResolvedTheme, options: List<Pair<T, String>>, selected: T?,
-        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, pick: (T) -> Unit,
+        placement: Placement = Placement.Select, icon: ((T) -> String?)? = null, closed: () -> Unit = {}, keepOpen: Boolean = false, pick: (T) -> Unit,
     ) = show(anchor, theme, placement, closed) { menu, window ->
         for ((value, label) in options) {
-            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor) { pick(value) }
+            menu.addOption(label, value == selected, icon?.invoke(value)).onPick(window, anchor, { pick(value) }, keepOpen)
         }
     }
 
@@ -70,10 +75,10 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         menu.selectTrigger(theme.primaryTextColor)
     }
 
-    private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit) = setOnClickListener {
+    private fun View.onPick(window: PopupWindow, anchor: View, action: () -> Unit, keepOpen: Boolean = false) = setOnClickListener {
         // A stale click from a dismissed sheet must never act on a newly opened list.
         if (!window.isShowing) return@setOnClickListener
-        window.dismiss()
+        if (!keepOpen) window.dismiss()
         // The popup is in a different window from the card or sheet that owns this callback.
         anchor.sheetGuarded("menu") { action() }
     }

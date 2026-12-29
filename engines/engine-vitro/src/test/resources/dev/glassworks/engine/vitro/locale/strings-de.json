@@ -556,6 +556,7 @@
  "ui.dialogs.update_backup.title": "Backup erstellen?",
  "ui.errors.config.configuration_error": "Konfigurationsfehler",
  "ui.errors.config.configuration_warning": "Konfigurationswarnung",
+ "ui.login-form.password": "Passwort",
  "ui.notification_drawer.title": "Benachrichtigungen",
  "ui.notification_toast.action_failed": "Die Aktion {service} konnte nicht ausgeführt werden.",
  "ui.notification_toast.connection_lost": "Verbindung getrennt. Wird erneut verbunden …",

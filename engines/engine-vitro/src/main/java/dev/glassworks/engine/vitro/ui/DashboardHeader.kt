@@ -265,10 +265,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
                 LayoutParams(LayoutParams.MATCH_PARENT, px(2), Gravity.BOTTOM))
             applyHaRipple(this, 0f, style.dark)
             isFocusable = true
-            setOnClickListener {
-                if (index != owner.currentViewIndex) owner.onTabNavigation?.invoke()
-                owner.renderView(index, forceRebuild = false)
-            }
+            setOnClickListener { owner.openViewAsTab(index) }
         }
     }
 }

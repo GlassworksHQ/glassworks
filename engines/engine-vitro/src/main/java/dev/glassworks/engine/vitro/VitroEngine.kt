@@ -250,6 +250,7 @@ class VitroEngine(
         private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
+        private val frontPage get() = fallbackPage?.takeIf { fallbackInFront() }
         @Volatile private var client: HaDashboardClient? = null
         private fun clientFor(signIn: Long?): HaDashboardClient? =
             client?.takeIf { signIn == null || (it.signIn == signIn && (signInNumber == null || signInNumber.invoke() == signIn)) }
@@ -416,7 +417,10 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
-                if (fallbackInFront()) { handBack.connect(port); trip.connected(port); linkState.onEditConnected(trip) }
+                if (fallbackInFront()) {
+                    handBack.connect(port, currentUserId()?.takeIf { sameSignIn(pageSignIn) && PanelOrigin.same(signedInBase(), port.url) })
+                    trip.connected(port); linkState.onEditConnected(trip)
+                }
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -768,8 +772,8 @@ class VitroEngine(
                 callWs = reqs::call, connection = reqs::connection,
                 navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
                 navigateReplace = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path, replace = true) },
-                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId)) },
-                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
+                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) frontPage.openMoreInfoInFront(moreInfoMessage(haBase, entityId), vitroView::openMoreInfo) },
+                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) frontPage.openMoreInfoInFront(moreInfoMessage(haBase, entityId), vitroView::replaceMoreInfo) },
                 fetchHistory = { ids, hours, done -> clientFor(sessionSignIn)?.fetchHistory(ids, hours, done) },
                 fetchHistoryUntil = { ids, hours, endMs, done -> clientFor(sessionSignIn)?.fetchHistoryUntil(ids, hours, endMs, done) },
                 fetchStateHistory = { id, hours, endMs, value, done -> clientFor(sessionSignIn)?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -888,7 +892,7 @@ class VitroEngine(
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }, fallback.lockedDown) { visit ->
                 val again = visit.action != null && rereads()
                 if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
                 val v = visit.view.takeUnless { again }
@@ -904,7 +908,7 @@ class VitroEngine(
                 val target = visit.target(url)
                 if (visit.dialog != null) {
                     currentUrl?.let(::remember)
-                    handBack.openDialog(url, target)
+                    handBack.openDialog(url, target, visit.moreInfo, currentUserId())
                 }
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
@@ -1031,7 +1035,7 @@ class VitroEngine(
                 val previousNative = lastNativeUrl
                 lastNativeUrl = pageUrl // its config is on screen already
                 client?.claimDashboard(dashPath)
-                vitroView.navigateToView(viewPath)
+                vitroView.navigateToView(viewPath, freshVisit = visit != PageVisit.LOAD)
                 // A view Vitro doesn't draw left for the fallback, which signals ready itself. It's no return target:
                 // the way back from it is the native view before it.
                 if (nativeActive) readyWhenBuilt("view") else lastNativeUrl = previousNative
@@ -1128,6 +1132,7 @@ class VitroEngine(
             vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
+                handBack.cancelContinuation()
                 // The page itself too: Reload tries a dashboard whose config failed natively again.
                 val target = returnTarget(orThePage = true)
                 if (target == null) {
@@ -1171,6 +1176,7 @@ class VitroEngine(
             recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
+                handBack.cancelContinuation()
                 // Home Assistant's page first (not while it loads: Back cancels), within its own history (the fallback starts over for each page Vitro
                 // sends it, so that history is this visit's alone). Then where the page came from: Vitro's history,
                 // or the native dashboard when there is none (the panel started on that page).
@@ -1258,7 +1264,7 @@ class VitroEngine(
 
         override fun post(message: JSONObject) {
             if (message.optString("type") == "moreInfo") {
-                main.post { openMoreInfoInFront(message) }
+                main.post { frontPage.openMoreInfoInFront(message, vitroView::openMoreInfo) }
                 return
             }
             handleFromHost(message)
@@ -1270,7 +1276,7 @@ class VitroEngine(
         override val keepsPageThroughLoad: Boolean get() = !fallbackInFront() || curtain.covering
         override val showsLoading: Boolean get() = curtain.step == HandoffCurtain.Step.OPENING
 
-        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(fallbackPage?.takeIf { fallbackInFront() }, trip, main, done)
+        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(frontPage, trip, main, done)
 
         private fun handleFromHost(m: JSONObject) {
             when (m.optString("type")) {
@@ -1285,15 +1291,6 @@ class VitroEngine(
                 }
             }
         }
-
-        /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
-        private fun openMoreInfoInFront(m: JSONObject, native: (String) -> Unit = vitroView::openMoreInfo) {
-            if (fallbackInFront()) fallbackPage?.post(m)
-            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(native)
-        }
-
-        /** [base]: Home Assistant's page opens it only for its own address (content.js). */
-        private fun moreInfo(base: String, entityId: String) = JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", base)
 
         /**
          * Opens [path] (a card's `navigate` or `url` action) on this page. [replace]: HA's `navigate(path, {replace:
@@ -1656,6 +1653,7 @@ class VitroEngine(
                 // A view's `visible` follows the user: which tabs show.
                 post {
                     dropStaleHome()
+                    handBack.userChanged(currentUserId())
                     vitroView.userChanged()
                     if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                 }

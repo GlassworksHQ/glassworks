@@ -36,6 +36,7 @@ export const code = {
   // eWeLink back and Glassworks gone, then straight into the Loader: this kernel's reboot-mode maps `bootloader` to
   // BOOT_LOADER (0x5242c301), which U-Boot turns into RockUSB (research/hardware.md, "Loader again after a reset").
   // The Connect screen keeps the UBOOT pad steps for when it doesn't come up.
+  restoresControllerFirmwareOnRemoval: true,
   giveBack: async (p: PanelShell, on: (step: string, detail?: string) => void) => {
     const r = await unprovision(p, on);
     if (r.app !== 'removed' || !p.rebootToBootloader) return r;

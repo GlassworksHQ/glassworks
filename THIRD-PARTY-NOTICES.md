@@ -1070,6 +1070,15 @@ These two are examples for shard authors, and aren't in the app or in a release 
 
 Questions about source: open an issue at https://github.com/GlassworksHQ/glassworks/issues.
 
+## Gather
+
+Gather uses the same bundled Inter subset as Manage (Copyright 2020 The Inter Project Authors,
+[SIL Open Font License 1.1](LICENSES/OFL-1.1.txt)).
+
+The frame catalog uses React and React DOM 19.3.0 and scheduler 0.28.0 (MIT, Copyright (c)
+Meta Platforms, Inc. and affiliates). See [React](https://github.com/facebook/react) and the
+[MIT license](LICENSES/MIT.txt).
+
 ## Gather development tools
 
 Gather uses [Miniflare 4.20260730.0](https://www.npmjs.com/package/miniflare/v/4.20260730.0)

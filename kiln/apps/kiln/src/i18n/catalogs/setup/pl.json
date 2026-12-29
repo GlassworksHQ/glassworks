@@ -22,7 +22,7 @@
   "lan.top.paired": "Sparowano",
   "lan.top.notPaired": "Nie sparowano",
   "lan.pair.off.title": "Parowanie wyłączone",
-  "lan.pair.off.body": "Home Assistant już dodał ten panel, więc paruje się on z przeglądarką tylko wtedy, gdy na to pozwolisz. Wybierz {allow} na stronie urządzenia panelu w Home Assistant albo w ustawieniach panelu w sekcji Home Assistant i dashboard. Parowanie pozostaje otwarte przez 30 minut.",
+  "lan.pair.off.body": "Na panelu otwórz Ustawienia → Bezpieczeństwo i wybierz {allow}. Możesz to też zrobić na stronie urządzenia w Home Assistant. Parowanie będzie dostępne przez 30 minut.",
   "lan.pair.off.allow": "Zezwól na konfigurację przez sieć",
   "lan.pair.off.check": "Sprawdź ponownie",
   "lan.pair.title": "Sparuj z panelem",

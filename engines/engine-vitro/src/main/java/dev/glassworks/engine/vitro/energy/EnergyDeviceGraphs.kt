@@ -41,7 +41,9 @@ object EnergyDeviceGraphs {
         val out = ArrayList<Device>()
         devices.all.forEachIndexed { idx, (id, _) ->
             if (hideCompound && id in devices.children) return@forEachIndexed
-            out += Device(id, EnergyColor(graph = idx), own(data.stats, id), compared?.let { own(it, id) })
+            // HA keeps negative corrections on leaf meters here. The comparison still subtracts children.
+            val current = if (hideCompound) growth(data.stats, id) else own(data.stats, id)
+            out += Device(id, EnergyColor(graph = idx), current, compared?.let { own(it, id) })
         }
         if (untracked) {
             val (sums, sumsCompared) = EnergySums.summedData(data.prefs, data.stats, compared)

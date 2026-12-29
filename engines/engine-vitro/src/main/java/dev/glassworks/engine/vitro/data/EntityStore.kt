@@ -91,11 +91,11 @@ data class EntityState(
      * HA's numeric display path (compute_state_display.ts): `isNumericFromAttributes` (a unit or a truthy state class),
      * a number domain, or a sensor of a numeric device class. A number state on it is number-formatted.
      */
-    val numericDisplay: Boolean get() = unit != null || stateClassSet || domain in NUMBER_DOMAINS ||
+    val numericDisplay: Boolean get() = numericFromAttributes || domain in NUMBER_DOMAINS ||
         (domain == "sensor" && deviceClass in SENSOR_NUMERIC_DEVICE_CLASSES)
 
-    /** `Boolean(attributes.state_class)`: an empty one is unset. */
-    private val stateClassSet: Boolean get() = when (val c = attributes["state_class"]) {
+    /** HA's isNumericFromAttributes accepts a unit or a truthy state class. */
+    internal val numericFromAttributes: Boolean get() = unit != null || when (val c = attributes["state_class"]) {
         null, "", false -> false
         is Number -> c.toDouble() != 0.0 && !c.toDouble().isNaN()
         else -> true
