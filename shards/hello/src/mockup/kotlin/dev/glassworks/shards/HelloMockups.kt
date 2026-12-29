@@ -9,10 +9,10 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.i18n.Language
-import dev.glassworks.setup.Backdrop
 import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.hello.showGreetingCard
+import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -46,7 +46,7 @@ class HelloMockups {
         for (lang in listOf("en", "de")) {
             Language.setProfile(lang)
             for ((width, height) in listOf(360 to 640, 600 to 800, 900 to 540, 1280 to 720)) {
-                val layer = FrameLayout(app).apply { background = Backdrop() }
+                val layer = FrameLayout(app).apply { setBackgroundColor(Glass.BG) }
                 val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
                 val host = overlays.Host("hello", "Hello") { it() }
                 fun save(name: String) {

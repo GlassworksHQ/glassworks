@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DashboardCamera
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -189,27 +191,81 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         clipBounds = Rect(0, 0, w, h)
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+    // Moving a stack leaves its children's own bounds unchanged. Find its cameras on layout,
+    // including after a card replaces children, so a drag never has to walk the slide tree.
+    private val nestedCameras = arrayOfNulls<MutableList<DashboardCamera>>(slides.size)
+
+    private fun collectCameras(i: Int, parent: ViewGroup) {
+        for (k in 0 until parent.childCount) {
+            val child = parent.getChildAt(k)
+            if (child is DashboardCamera) {
+                val cameras = nestedCameras[i] ?: ArrayList<DashboardCamera>().also { nestedCameras[i] = it }
+                cameras.add(child)
+            } else if (child is ViewGroup) collectCameras(i, child)
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for ((i, slide) in slides.withIndex()) {
+            nestedCameras[i]?.clear()
+            if (slide is ViewGroup) collectCameras(i, slide)
+        }
+        place()
+    }
 
     private fun step(): Float = slideW + gap
 
     /** Distance to shift a wrapped copy during a `loop` drag/animation; 0 when no wrap copy is active. */
     private fun loopWrapPx(): Float = if (loop && drag + animated != 0f && slides.size >= perView) slides.size * step() else 0f
 
-    /** Whether a horizontal span `[left, right]` in this pager's coordinates intersects `[0, width)`, including any `loop` wrap copy. */
-    internal fun overlapsViewportX(left: Float, right: Float): Boolean {
-        if (left < width && right > 0f) return true
+    /** A span in pager coordinates, including its loop copy, against the whole pager or its visible part. */
+    internal fun overlapsViewportX(left: Float, right: Float, viewport: Rect? = null): Boolean {
+        val start = viewport?.left ?: 0
+        val end = viewport?.right ?: width
+        if (left < end && right > start) return true
         val round = loopWrapPx()
         if (round <= 0f) return false
-        return if (pageRtl(this)) right - round > 0f && left - round < width else left + round < width && right + round > 0f
+        val shift = if (pageRtl(this)) -round else round
+        return left + shift < end && right + shift > start
     }
+
+    /** Android clips the real child before drawTheOtherEnd paints its copy. Check the camera's own
+     * bounds against the part of the pager still visible inside any surrounding scroller. */
+    internal fun showsLoopCamera(camera: View, viewport: Rect): Boolean {
+        if (loopWrapPx() <= 0f || !getLocalVisibleRect(viewport)) return false
+        cameraBounds.set(0f, 0f, camera.width.toFloat(), camera.height.toFloat())
+        var child = camera
+        while (child !== this) {
+            val group = child.parent as? ViewGroup ?: return false
+            if (!child.matrix.isIdentity) child.matrix.mapRect(cameraBounds)
+            cameraBounds.offset((child.left - group.scrollX).toFloat(), (child.top - group.scrollY).toFloat())
+            if (group !== this) {
+                if (group.clipChildren && !cameraBounds.intersect(0f, 0f, group.width.toFloat(), group.height.toFloat())) return false
+                // The offset above already accounts for scroll. An inner pager clips in these
+                // local coordinates even though it lets its children paint past their own edges.
+                if (group.getClipBounds(cameraClip)) {
+                    val clip = cameraClip
+                    if (!cameraBounds.intersect(clip.left.toFloat(), clip.top.toFloat(), clip.right.toFloat(), clip.bottom.toFloat())) return false
+                }
+            }
+            child = group
+        }
+        return cameraBounds.top < viewport.bottom && cameraBounds.bottom > viewport.top &&
+            overlapsViewportX(cameraBounds.left, cameraBounds.right, viewport)
+    }
+
+    private val cameraBounds = RectF()
+    private val cameraClip = Rect()
+    private var hadLoopCopy = false
 
     private fun place() {
         val n = slides.size
         if (n == 0) return
         val rtl = pageRtl(this)
         val stepPx = step()
-        val round = loopWrapPx()
+        val hasLoopCopy = loopWrapPx() > 0f
+        val copyChanged = hasLoopCopy != hadLoopCopy
+        hadLoopCopy = hasLoopCopy
         val origin = (if (centered) (width - slideW) / 2f else 0f) + drag + animated
         for ((i, s) in slides.withIndex()) {
             var x = origin + i * stepPx - shift(index)
@@ -218,12 +274,16 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             if (loop && stepPx > 0f) x -= (ceil((x + stepPx) / (n * stepPx)) - 1f) * n * stepPx
             val left = if (rtl) width - x.roundToInt() - s.measuredWidth else x.roundToInt()
             val right = left + s.measuredWidth
+            val moved = left != s.left
             s.layout(left, 0, right, s.measuredHeight)
             if (width > 0) {
-                val mainVisible = s.visibility != GONE && left < width && right > 0
-                val wrappedVisible = round > 0f && s.visibility != GONE &&
-                    (if (rtl) right - round > 0f && left - round < width else left + round < width && right + round > 0f)
-                updateSlideHidden(i, !(mainVisible || wrappedVisible))
+                val wasHidden = slideHidden[i]
+                updateSlideHidden(i, s.visibility == GONE || !overlapsViewportX(left.toFloat(), right.toFloat()))
+                // A camera in the second column can enter later than the slide, after its pause ends.
+                // The copy can appear or disappear between two frames that round to the same pixel.
+                if (copyChanged || (moved && (!wasHidden || !slideHidden[i]))) {
+                    nestedCameras[i]?.forEach { it.recheckVisibility() }
+                }
             }
         }
     }

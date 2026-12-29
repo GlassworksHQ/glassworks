@@ -275,6 +275,19 @@ describe('replaceBootSecond', () => {
   });
 });
 
+describe('replaceBootSecond past the last block', () => {
+  it('drops a page-aligned copy of the DTB there, as the boot patch does', async () => {
+    const img = boot(2, STOCK, { size: 0x40000 });
+    const at = 0x3f000;
+    img.set(DTB, at);
+    const out = await replaceBootSecond(img, STOCK);
+    expect(out.subarray(at, at + DTB.length).every((x) => x === 0)).toBe(true);
+    expect(blocksOf(out).blocks[4]).toEqual(DTB);
+    img[at + DTB.length + 1] = 1;
+    await expect(replaceBootSecond(img, STOCK)).rejects.toThrow(/data after its last block/);
+  });
+});
+
 describe('replaceBootRsceLogos', () => {
   it('writes the new splash as logo.bmp and logo_kernel.bmp and leaves the rest of the boot image alone', async () => {
     const img = boot(2, STOCK);

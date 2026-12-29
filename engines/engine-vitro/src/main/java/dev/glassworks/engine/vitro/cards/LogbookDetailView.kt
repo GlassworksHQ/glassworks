@@ -67,6 +67,8 @@ internal class LogbookDetailView(
 ) : FrameLayout(ctx.context), GroupedRows {
     private val theme = ctx.theme
     private val titleSize = ctx.pageSize(PageSize.XL)
+    // ha-dialog-header has 10 px on each side of the taller of the close button and the title line.
+    private val headerCss = 20f + maxOf(48f, 1.2f * titleSize * theme.fontScale)
     private val bodySize = ctx.pageSize(PageSize.M)
     private val subSize = ctx.pageSize(PageSize.S)
     internal val wide = resources.let { it.displayWidthDp > 870 && it.displayHeightDp > 500 }
@@ -107,7 +109,7 @@ internal class LogbookDetailView(
             addView(headerChromeView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(ScrollView(ctx.context).apply {
                 isVerticalScrollBarEnabled = false
-                content.setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(68f, 92f))
+                content.setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(headerCss, headerCss + 24f))
                 addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         }
@@ -275,7 +277,7 @@ internal class LogbookDetailView(
     /** Exact screen top and height of an uncapped panel; null while scrolling (capped). */
     private fun uncappedPanel(containerHeight: Int): Pair<Float, Float>? {
         if (content.childCount == 0) return null
-        val exact = 92f * ctx.dp + content.exactHeight - content.paddingBottom
+        val exact = (headerCss + 24f) * ctx.dp + content.exactHeight - content.paddingBottom
         val free = containerHeight - exact
         return when {
             wide && free >= 80f * ctx.dp -> free / 2 to exact
@@ -300,8 +302,8 @@ internal class LogbookDetailView(
         }
     }
 
-    /** Place both frames from the same unrounded panel top. The header and bottom padding
-     * occupy 68 and 24 CSS px. A capped panel keeps its actual screen position while scrolling. */
+    /** Carry the fractions lost when both the panel top and the header height snapped to pixels.
+     * A capped panel keeps its actual screen position while scrolling. */
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         val uncapped = uncappedPanel(height)
@@ -310,7 +312,7 @@ internal class LogbookDetailView(
             val snappedTop = Math.round(start)
             if (panel.top != snappedTop) panel.offsetTopAndBottom(snappedTop - panel.top)
         }
-        content.placeFrom(start - panel.top + 68f * ctx.dp - headerChromeView.height) { child, y, _ ->
+        content.placeFrom(start - panel.top + headerCss * ctx.dp - headerChromeView.height) { child, y, _ ->
             when (child) {
                 is DialogColumn -> child.placeFrom(y - child.top, ::placeRow)
                 is TextView -> placeLine(child, y)

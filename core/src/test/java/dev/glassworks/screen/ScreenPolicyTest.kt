@@ -14,6 +14,10 @@ import android.content.ComponentName
 import android.provider.Settings as AndroidSettings
 import dev.glassworks.frame.SleepMode
 import dev.glassworks.platform.WindowBrightness
+import dev.glassworks.shard.HomeAssistantMedia
+import dev.glassworks.shard.Screensaver
+import dev.glassworks.shards.IdleDisplay
+import dev.glassworks.shards.IdleHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,6 +103,35 @@ class ScreenPolicyTest {
         assertTrue(screen.screenOn)
         screen.stop()
         assertEquals(null, button.press)
+    }
+
+    @Test fun thePanelCodeTakesDownTheNightClockBeforeTheWindowAndKeepsItDown() {
+        val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
+        val dashboard = android.widget.FrameLayout(context)
+        val clock = IdleHost("photos", "Photos", false, { true }, { it() }).apply {
+            register(object : Screensaver {
+                override fun create(context: Context, media: HomeAssistantMedia) =
+                    android.widget.TextView(context).apply { text = "1:22" }
+            })
+        }
+        // The night clock is an idle layer in the activity, below the service window.
+        val display = IdleDisplay(dashboard, { clock }, 10_000L, { false })
+        screen.onIdle = display::idle
+        screen.start(context)
+        try {
+            advance(20_000)
+            assertTrue(display.showing)
+            // KioskService does these synchronously, before CodeOverlay.show.
+            screen.stayOn("panel code", true)
+            screen.wake("panel code")
+            assertEquals(0, dashboard.childCount)
+            advance(299_000)
+            assertFalse(display.showing)
+            assertEquals(0, dashboard.childCount)
+            screen.stayOn("panel code", false)
+            advance(20_000)
+            assertTrue(display.showing)
+        } finally { screen.stop() }
     }
 
     @Test fun aSaverNeverChangesThePowerDeadlineAndWakesResetIdleImmediately() {

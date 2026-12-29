@@ -117,6 +117,37 @@ class CardShadowsTest {
 
     private val stacked = """$tile,{"type":"vertical-stack","cards":[$tile,{"type":"horizontal-stack","cards":[$tile,$tile]}]},$tile"""
 
+    @Test fun onlyOrderShadowsWhileThereIsOneToCast() {
+        val ordered = CardShadows.ordered
+        val recorded = CardShadows.recorded
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "white", shadow = "none")
+        assertEquals(ordered, CardShadows.ordered)
+        assertEquals(recorded, CardShadows.recorded)
+        val card = cards.last()
+        val plain = picture()
+        repeat(2) {
+            card.applyStyleCss("ha-card { box-shadow: 0 0 0 6px red; }")
+            frame()
+            assertRing(card, picture())
+            assertTrue(card.shadowSurface?.shadowElsewhere == true)
+            card.offsetTopAndBottom(-20)
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("overlaps the shadowless card", card.drawsShadow)
+            card.offsetTopAndBottom(20)
+            repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+            assertTrue("back on the ground", card.shadowSurface?.shadowElsewhere == true)
+            card.applyStyleCss("ha-card { box-shadow: none; }")
+            frame()
+            assertTrue("no ring left", plain.sameAs(picture()))
+            val settled = CardShadows.ordered to CardShadows.recorded
+            card.offsetTopAndBottom(1)
+            view.viewTreeObserver.dispatchOnPreDraw()
+            card.offsetTopAndBottom(-1)
+            frame()
+            assertEquals(settled, CardShadows.ordered to CardShadows.recorded)
+        }
+    }
+
     @Test fun masonry() = show("""{"type":"masonry","cards":[$stacked]}""").run { assertOnGround(5) }
 
     @Test fun filled() = show("""{"type":"masonry","cards":[$stacked]}""", fill = "rgb(30, 44, 66)").run { assertOnGround(5) }
@@ -611,6 +642,39 @@ class CardShadowsTest {
             view.viewTreeObserver.dispatchOnPreDraw()
             assertTrue("glass $glassy: other corners", castAgain() > 0)
         }
+    }
+
+    @Test fun aDeferredShadowCannotReplayTheLastVisibleShadow() {
+        show(long, fill = "white", shadow = "none")
+        val a = cards[1]
+        val b = cards.last()
+        val shadow = "ha-card { box-shadow: 0 0 0 16px red; }"
+        val plain = picture()
+        a.applyStyleCss(shadow)
+        frame()
+        assertTrue(castAgain() > 0)
+        assertEquals("the visible shadow is recorded", 0, castAgain())
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        val sheets = listOf(ground.background, ground.foreground).filterIsInstance<CardShadows.Sheet>()
+        assertEquals("both sides of the previous card", 2, sheets.size)
+        val stale = CardShadows.Sheet::class.java.getDeclaredField("stale").apply { isAccessible = true }
+        assertTrue(sheets.none { stale.getBoolean(it) })
+
+        a.applyStyleCss("ha-card { box-shadow: none; }")
+        frame()
+        assertTrue(ground.background !is CardShadows.Sheet && ground.foreground == null)
+        val recorded = CardShadows.recorded
+        assertTrue(at(b).top > view.height)
+        b.applyStyleCss(shadow)
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("the off-screen shadow waits", recorded, CardShadows.recorded)
+        assertTrue(ground.background === sheets[0] && ground.foreground === sheets[1])
+        // The hardware canvas replays a valid RenderNode even when drawUnder would cast nothing.
+        assertTrue("neither sheet can replay A", sheets.all { stale.getBoolean(it) })
+        assertEquals("B still waits", 0, castAgain())
+        assertTrue(plain.sameAs(picture()))
+        ShadowLooper.idleMainLooper(CardShadows.WAIT_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("B is recorded after the wait", castAgain() > 0)
     }
 
     /** Android throws recordings away, say when it's short of memory: the shadows are drawn again then, though nothing about them changed. */
