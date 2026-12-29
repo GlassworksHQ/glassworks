@@ -1,9 +1,11 @@
 import { part } from '../worker/public/uplight.mjs';
 import { questions } from './new-device.mjs';
+import { observations } from './bringup.mjs';
 import { redact } from '../../tools/remote-bench/policy.mjs';
 import { report } from './recipes.mjs';
 
 const prompts = {
+  ...Object.fromEntries(Object.entries(observations).map(([id,entry]) => [id,entry.slice(2)])),
   model: [
     'What’s the make and model?',
     'Look for a model name on the case. Leave out serial numbers, addresses and QR codes.',
@@ -26,12 +28,64 @@ export function rail(step) {
 }
 
 export function clean(text) {
-  return redact(text).replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email removed]');
+  return redact(text).replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email removed]')
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu,' ');
+}
+
+// Compare chunks on this computer. The result is a normal answer the owner can review or leave out.
+function compareFiles(box, sync) {
+  const label = part('label','Compare two stock reads locally (optional)','file-pair');
+  const picker = part('input');
+  picker.type = 'file';
+  picker.multiple = true;
+  const status = part('small','Choose two files together. No filenames or file contents enter the report.');
+  status.setAttribute('role','status');
+  label.append(picker,status);
+  box.append(label);
+  const answer = box.querySelector('input[type=hidden]');
+  let generation = 0;
+  function reset() {
+    generation++;
+    picker.value = '';
+    status.textContent = 'Choose two files together. No filenames or file contents enter the report.';
+  }
+  const radios = [...box.querySelectorAll('input[type=radio]')];
+  for (const radio of radios) radio.addEventListener('change',reset);
+  picker.onchange = async () => {
+    const files = [...picker.files];
+    reset();
+    const current = generation;
+    for (const radio of radios) radio.checked = false;
+    answer.value = '';
+    sync();
+    if (files.length !== 2 || files.some(f=>!f.size)) {
+      status.textContent = 'Choose exactly two nonempty files.';
+      return;
+    }
+    const [a,b] = files;
+    status.textContent = 'Comparing on this computer…';
+    try {
+      let same = a.size === b.size;
+      const chunk = 1024*1024;
+      for (let i=0;same && i<a.size;i+=chunk) {
+        const [left,right] = await Promise.all(files.map(async file=>new Uint8Array(await file.slice(i,i+chunk).arrayBuffer())));
+        if (generation !== current) return;
+        if (left.length !== Math.min(chunk,a.size-i) || left.length !== right.length) throw Error();
+        same = left.every((byte,j)=>byte === right[j]);
+      }
+      radios.find(r=>r.value === (same ? 'Match':'Differ')).click();
+      status.textContent = same ? 'Bytes match. Coverage and recovery still need separate checks.' : 'The files differ. Stop before changing storage.';
+    } catch {
+      if (current === generation) status.textContent = 'Could not finish comparing. Leave this unchecked.';
+    }
+  };
+  return reset;
 }
 
 export function questionFlow(check, el, showReport, paint) {
   const ids = check.questions;
   let index = 0;
+  let cancelComparison;
   const named = check.name !== 'New device';
   const groups = ids.map((id) => {
     const box = part('fieldset', '', 'opts');
@@ -76,6 +130,7 @@ export function questionFlow(check, el, showReport, paint) {
     input.placeholder = 'Make and model only';
     input.oninput = sync;
     box.append(input);
+    if (id === 'copy-proof') cancelComparison = compareFiles(box,sync);
     el('questions').append(box);
     return box;
   });
@@ -128,6 +183,7 @@ export function questionFlow(check, el, showReport, paint) {
   }
   el('next').onclick = advance;
   el('skipQuestion').onclick = () => {
+    cancelComparison?.();
     const group = groups[index];
     for (const radio of group.querySelectorAll('input[type=radio]')) radio.checked = false;
     const input = el(ids[index]);
@@ -136,6 +192,7 @@ export function questionFlow(check, el, showReport, paint) {
     advance();
   };
   el('prev').onclick = el('backQuestions').onclick = () => {
+    cancelComparison?.();
     index--;
     draw();
   };
@@ -145,17 +202,18 @@ export function questionFlow(check, el, showReport, paint) {
       draw();
     },
     reset() {
+      cancelComparison?.();
       index = 0;
       for (const g of groups) {
         for (const radio of g.querySelectorAll('input[type=radio]')) radio.checked = false;
-        g.lastElementChild.hidden = !!g.querySelector('input[type=radio]');
+        g.querySelector('input[id]').hidden = !!g.querySelector('input[type=radio]');
       }
       draw();
     },
   };
 }
 
-export function reportEditor(check, el, rows, source) {
+export function reportEditor(check, el, rows, source, reviewed) {
   const omitted = new Set();
   const reply = el('reply');
   const summary = el('summary');
@@ -179,6 +237,7 @@ export function reportEditor(check, el, rows, source) {
     if (cleaned) included.push(['Note', cleaned.replaceAll('\n', ' ')]);
     reply.value = report(check, included, source);
     reply.rows = Math.min(22, included.length + 6);
+    reviewed(included);
   }
   summary.replaceChildren();
   for (const [i, [name, value]] of rows.entries()) {
@@ -201,9 +260,10 @@ export function reportEditor(check, el, rows, source) {
   el('textTab').onclick = () => switchTo(true);
   el('rowsTab').onclick = () => switchTo(false);
   el('rowsTab').disabled = false;
+  const edited = reply.oninput;
   reply.oninput = () => {
     el('rowsTab').disabled = true;
-    privateDetails.textContent = 'Using your edited text. Check it for private details before sharing.';
+    edited();
   };
   switchTo(false);
   update();

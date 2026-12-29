@@ -4,7 +4,7 @@ import { upload, download, binaryLimit } from './worker/public/transfers.mjs';
 import { betaSchema, kilnBeta } from './beta.mjs';
 import { frameSchema } from './checks/frames.mjs';
 import { publishFrame } from './frame-push.mjs';
-import { makeScript, scriptSchema } from './checks/new-device.mjs';
+import { makeScript, profiles, scriptSchema } from './checks/new-device.mjs';
 import { asks, steps } from './worker/public/steps.mjs';
 import { watcher } from './wake.mjs';
 import { forget, recall, remember } from './pairing.mjs';
@@ -34,7 +34,7 @@ const definitions = [
   ],
   [
     'script',
-    'Generate a shareable Gather script for day 0 recon or hardware compatibility. No room, pairing or sign-in. Read-only unless modeSwitch is explicitly requested and the owner separately approves a restart. Omit steps for the standard day-zero questions, USB and optional Android checks. Returns a link, exact plan and message to give the owner. Never runs a command or sends a message.',
+    'Generate a portable Gather script for any bring-up pass. Use gather_steps for profiles, or pick individual steps. Omit both for day zero. Returns a browser link, pinned script JSON, CLI preview arguments, exact reads and an owner message. No room or sign-in. Mode switches require separate owner approval in the browser. Never runs a command or sends a message.',
     scriptSchema,
     [],
   ],
@@ -349,7 +349,7 @@ async function execute(name, args) {
   }
   if (name === 'gather_frame') return publishFrame(origin, args, undefined, await savedGrant(origin));
   if (name === 'gather_script') return makeScript(origin, args);
-  if (name === 'gather_steps') return { script: scriptSchema, steps, asks };
+  if (name === 'gather_steps') return { script: scriptSchema, profiles, steps, asks };
   if (name === 'gather_disconnect') {
     disconnect();
     return { disconnected: true };

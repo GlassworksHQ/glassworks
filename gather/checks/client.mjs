@@ -1,6 +1,7 @@
 import { checks, commands, androidResults, layoutResults, report } from './recipes.mjs';
 import { read } from './read.mjs';
-import { newDevice, fromFragment } from './new-device.mjs';
+import { newDevice, fromFragment, scriptFile } from './new-device.mjs';
+import { evidenceFile } from './evidence.mjs';
 import { setupScript } from './script-ui.mjs';
 import { stage, themeControl } from '../worker/public/uplight.mjs';
 import { rail, reportEditor } from './owner.mjs';
@@ -10,13 +11,35 @@ const fragment = location.hash.slice(1);
 const check = fragment ? (checks.find((item) => item.id === fragment) ?? fromFragment(fragment)) : newDevice;
 window.addEventListener('hashchange', () => location.reload());
 let clearScript;
+function download(name,value) {
+  const a = document.createElement('a');
+  const json = name.endsWith('.json');
+  a.href = URL.createObjectURL(new Blob([json ? JSON.stringify(value,null,2) : value], { type: json ? 'application/json' : 'text/plain' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 function show(rows, source) {
   rail(2);
   el('intro').hidden = !!check.paths;
   el('reply').value = report(check, rows, source);
   el('reply').rows = Math.min(20, rows.length + 6);
   el('results').hidden = false;
-  const changed = check.paths ? reportEditor(check, el, rows, source) : null;
+  const save = el('saveEvidence');
+  function reviewed(included) {
+    const text = el('reply').value;
+    save.disabled = false;
+    save.onclick = () => {
+      if (el('reply').value !== text) return;
+      download('gather-evidence.json',evidenceFile(check,included,source));
+    };
+  }
+  reviewed(rows);
+  el('reply').oninput = () => {
+    save.disabled = true;
+    el('privacy').textContent = 'Save your edited text as Markdown. JSON is disabled to keep removed details out.';
+  };
+  const changed = check.paths ? reportEditor(check, el, rows, source, reviewed) : null;
   el('reviewTitle').focus();
   el('results').scrollIntoView({ block: 'nearest' });
   el('status').textContent = 'Finished locally. Nothing has been sent.';
@@ -90,14 +113,11 @@ if (check) {
       el('status').textContent = 'Copy the selected text.';
     }
   };
-  el('download').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([el('reply').value], { type: 'text/plain' }));
-    a.download = check.id + '.md';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  };
+  el('download').onclick = () => download(check.id + '.md',el('reply').value);
+  el('saveScript').onclick = () => download('gather-script.json',scriptFile(check));
   el('clear').onclick = () => {
+    el('saveEvidence').onclick = el('reply').oninput = el('note').oninput = null;
+    el('rowsTab').onclick = el('textTab').onclick = null;
     el('results').hidden = true;
     el('values').value = '';
     el('reply').value = '';

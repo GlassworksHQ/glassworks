@@ -90,3 +90,6 @@ await build({
 copyFileSync(new URL('../../core/src/main/assets/manage/inter.woff2', import.meta.url), new URL('inter.woff2', assets));
 copyFileSync(new URL('../checks/new-device.mjs', import.meta.url), new URL('new-device.mjs', assets));
 copyFileSync(new URL('../checks/android-details.mjs', import.meta.url), new URL('android-details.mjs', assets));
+copyFileSync(new URL('../checks/bringup.mjs', import.meta.url), new URL('bringup.mjs', assets));
+copyFileSync(new URL('../checks/recipes.mjs', import.meta.url), new URL('recipes.mjs', assets));
+copyFileSync(new URL('../checks/evidence.mjs', import.meta.url), new URL('evidence.mjs', assets));
