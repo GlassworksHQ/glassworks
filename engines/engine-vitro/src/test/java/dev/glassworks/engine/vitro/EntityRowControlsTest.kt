@@ -95,7 +95,7 @@ class EntityRowControlsTest {
         return true
     }
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it !is EditText && shown(it, v) && it.text.isNotEmpty() }.map { it.text.toString() }
-    private fun button(v: View, label: String) = all(v).filterIsInstance<TextView>().first { it.text == label && shown(it, v) }
+    private fun button(v: View, label: String) = all(v).filterIsInstance<TextView>().first { it.text.toString() == label && shown(it, v) }
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
         store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = (NOW - 5 * 60_000) / 1000.0))
     private fun entities(vararg rows: String) =
@@ -921,6 +921,31 @@ class EntityRowControlsTest {
         val share = over / (0.3f * 300f * d + 200f * d)
         assertEquals(120f * d * (1 - share), both[0], 0.01f)
         assertEquals(80f * d * (1 - share), both[1], 0.01f)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aRunningScriptsLabelCanUnwrapAndWrapAgainAtTheSameWidth() {
+        fun count(n: Int) {
+            store.putLocal(EntityState("script.chime", "on", mapOf("mode" to "queued", "current" to n, "max" to 10, "friendly_name" to "Chime")))
+            idle()
+        }
+        count(2)
+        val c = entities("\"script.chime\"")
+        activity.setContentView(c)
+        layout(c, 150)
+        val cancel = button(c, "Cancel 2")
+        val height = cancel.height
+        assertEquals(2, cancel.lineCount)
+        count(0)
+        layout(c, 150)
+        assertEquals("Cancel", cancel.text.toString())
+        assertEquals(1, cancel.lineCount)
+        assertEquals(1, cancel.maxLines)
+        count(3)
+        layout(c, 150)
+        assertEquals("Cancel 3", cancel.text.toString())
+        assertEquals(2, cancel.lineCount)
+        assertEquals(height, cancel.height)
     }
 
     /**

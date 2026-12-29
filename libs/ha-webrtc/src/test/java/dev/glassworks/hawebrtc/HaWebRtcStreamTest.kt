@@ -43,6 +43,86 @@ class HaWebRtcStreamTest {
         return peer to sub
     }
 
+    @Test fun configAndSetupCanFinishInEitherOrderWithoutDelayingTheRequestOrOfferingTwice() {
+        for (earlyConfig in listOf(true, false)) {
+            val s = stream()
+            val before = channel.calls.size
+            val count = peers.made.size
+            s.preparing = true
+            s.start()
+            assertEquals(before + 1, channel.calls.size)
+            if (earlyConfig) channel.answerConfig()
+            clock.advance(300)
+            assertEquals(count, peers.made.size)
+            s.preparing = false
+            if (!earlyConfig) channel.answerConfig()
+            clock.runAll()
+            s.preparing = false
+            assertEquals(count + 1, peers.made.size)
+            val peer = peers.last
+            peer.offer()
+            clock.runAll()
+            assertEquals(count + 1, channel.subs.size)
+            peer.events.onFrame(640, 360)
+            clock.runAll()
+            assertEquals("first 300 640x360", log.last())
+            s.close()
+        }
+    }
+
+    @Test fun closingHidingAndRestoringDuringSetupDiscardTheOldConfig() {
+        val s = stream(HaWebRtcStream.Options(idleTeardownMs = 0))
+        s.preparing = true
+        s.start()
+        channel.answerConfig()
+        clock.runAll()
+        s.setActive(false)
+        s.preparing = false
+        assertTrue(peers.made.isEmpty())
+        s.setActive(true)
+        s.preparing = true
+        channel.answerConfig()
+        clock.runAll()
+        s.connectionRestored()
+        s.preparing = false
+        assertTrue(peers.made.isEmpty())
+        s.preparing = true
+        channel.answerConfig()
+        clock.runAll()
+        s.close()
+        s.preparing = false
+        assertTrue(peers.made.isEmpty())
+        assertTrue(channel.subs.isEmpty())
+        assertEquals(0, clock.pendingTimers())
+    }
+
+    @Test fun aRetainedHiddenAttemptWaitsUntilResumeToOffer() {
+        val s = stream()
+        s.preparing = true
+        s.start()
+        channel.answerConfig()
+        clock.runAll()
+        s.setActive(false)
+        s.preparing = false
+        assertTrue(peers.made.isEmpty())
+        s.setActive(true)
+        assertEquals(1, peers.made.size)
+        s.close()
+    }
+
+    @Test fun aBlockedFactoryDoesNotStopTheConnectionClock() {
+        val s = stream(HaWebRtcStream.Options(connectTimeoutMs = 700))
+        s.preparing = true
+        s.start()
+        channel.answerConfig()
+        clock.advance(699)
+        assertTrue(log.isEmpty())
+        clock.advance(1)
+        assertEquals(listOf("error timeout"), log)
+        s.preparing = false
+        assertTrue(peers.made.isEmpty())
+    }
+
     @Test
     fun `one connection as the frontend makes it`() {
         val s = stream()

@@ -336,6 +336,14 @@ internal class LayoutCardAreaGrid(
         /** Parses CSS `grid-template-areas` per CSS Grid Level 1 §7.3 ([GridTemplateAreas.parse]). */
         internal fun parseAreas(raw: String?): List<List<String>>? = GridTemplateAreas.parse(raw)
 
+        // Gecko's nsGridContainerFrame clamps line numbers to ±10000 (CSS Grid §5.4).
+        private const val MAX_LINE = 10_000
+        private const val LAST_LINE_INDEX = MAX_LINE - 1
+
+        /** A signed integer matched by the grid grammar, possibly too large for an Int. */
+        internal fun gridLineNumber(text: String): Int =
+            text.toIntOrNull()?.coerceIn(-MAX_LINE, MAX_LINE) ?: if (text.startsWith('-')) -MAX_LINE else MAX_LINE
+
         /** Parses `view_layout.grid-area` into [AreaPlacement]. */
         internal fun parseGridArea(raw: String?): AreaPlacement {
             val s = raw?.trim().orEmpty()
@@ -343,13 +351,13 @@ internal class LayoutCardAreaGrid(
             if ('/' in s) {
                 val parts = s.split('/').map { it.trim() }
                 if (parts.size !in 2..4) return AreaPlacement.Auto
-                val rStart = LINE_INT.find(parts[0])?.groupValues?.get(1)?.toIntOrNull() ?: return AreaPlacement.Auto
-                val cStart = LINE_INT.find(parts[1])?.groupValues?.get(1)?.toIntOrNull() ?: return AreaPlacement.Auto
+                fun line(p: String) = LINE_INT.matchEntire(p)?.let { gridLineNumber(it.value) }
+                val rStart = line(parts[0]) ?: return AreaPlacement.Auto
+                val cStart = line(parts[1]) ?: return AreaPlacement.Auto
                 fun parseEnd(p: String?): LineEnd? {
                     if (p == null || p.equals("auto", ignoreCase = true)) return null
-                    LINE_INT.find(p)?.groupValues?.get(1)?.toIntOrNull()?.let { return LineEnd.Line(it) }
-                    LINE_SPAN.find(p)?.groupValues?.get(1)?.toIntOrNull()?.let { return LineEnd.Span(it) }
-                    return null
+                    line(p)?.let { return LineEnd.Line(it) }
+                    return LINE_SPAN.matchEntire(p)?.let { LineEnd.Span(gridLineNumber(it.groupValues[1])) }
                 }
                 return AreaPlacement.Lines(rStart, cStart, parseEnd(parts.getOrNull(2)), parseEnd(parts.getOrNull(3)))
             }
@@ -378,6 +386,19 @@ internal class LayoutCardAreaGrid(
                 }
             }
             return out
+        }
+
+        /** Zero-based edges. A span stops at the last line, and a collapsed area occupies one track inside it. */
+        private fun resolveLines(start: Int, end: LineEnd?, explicit: Int): Pair<Int, Int> {
+            fun index(n: Int) = if (n > 0) n - 1 else explicit + 1 + n
+            val a = index(start).coerceAtMost(LAST_LINE_INDEX)
+            val b = when (end) {
+                is LineEnd.Line -> index(end.n)
+                is LineEnd.Span -> a + end.count
+                null -> a + 1
+            }.coerceAtMost(LAST_LINE_INDEX)
+            if (a == b) return if (a == LAST_LINE_INDEX) a - 1 to a else a to a + 1
+            return minOf(a, b) to maxOf(a, b)
         }
 
         /**
@@ -409,8 +430,6 @@ internal class LayoutCardAreaGrid(
                 }
             }
 
-            fun resolveLine(line: Int, exp: Int): Int = if (line > 0) line - 1 else exp + 1 + line
-
             // Pass 1: resolve explicitly placed items (may produce negative indices when negative lines reach past line 1).
             val rawExplicit = arrayOfNulls<AreaRect>(items.size)
             var minR = 0
@@ -421,22 +440,8 @@ internal class LayoutCardAreaGrid(
                         rawExplicit[i] = areaMap[a.name] ?: AreaRect(expRows + 1, rawExpCols + 1, expRows + 2, rawExpCols + 2)
                     }
                     is AreaPlacement.Lines -> {
-                        var r0 = resolveLine(a.rStart, expRows)
-                        var c0 = resolveLine(a.cStart, rawExpCols)
-                        var r1 = when (val re = a.rEnd) {
-                            is LineEnd.Line -> resolveLine(re.n, expRows)
-                            is LineEnd.Span -> r0 + re.count
-                            null -> r0 + 1
-                        }
-                        var c1 = when (val ce = a.cEnd) {
-                            is LineEnd.Line -> resolveLine(ce.n, rawExpCols)
-                            is LineEnd.Span -> c0 + ce.count
-                            null -> c0 + 1
-                        }
-                        if (r1 < r0) { val tmp = r0; r0 = r1; r1 = tmp }
-                        if (c1 < c0) { val tmp = c0; c0 = c1; c1 = tmp }
-                        if (r1 == r0) r1 = r0 + 1
-                        if (c1 == c0) c1 = c0 + 1
+                        val (r0, r1) = resolveLines(a.rStart, a.rEnd, expRows)
+                        val (c0, c1) = resolveLines(a.cStart, a.cEnd, rawExpCols)
                         if (r0 < minR) minR = r0
                         if (c0 < minC) minC = c0
                         rawExplicit[i] = AreaRect(r0, c0, r1, c1)
@@ -450,30 +455,20 @@ internal class LayoutCardAreaGrid(
             var totalCols = rawExpCols.coerceAtLeast(1) + colShift
             var totalRows = expRows + rowShift
             val rects = arrayOfNulls<AreaRect>(items.size)
-            val occupied = ArrayList<BooleanArray>()
-            fun ensureSize(r: Int, c: Int) {
-                if (c > totalCols) {
-                    totalCols = c
-                    for (i in occupied.indices) occupied[i] = occupied[i].copyOf(totalCols)
-                }
-                if (r > totalRows) totalRows = r
-                while (occupied.size < r) occupied += BooleanArray(totalCols)
-            }
-            fun mark(rect: AreaRect) {
-                ensureSize(rect.r1, rect.c1)
-                for (r in rect.r0 until rect.r1) for (c in rect.c0 until rect.c1) occupied[r][c] = true
-            }
-            fun isFree(r: Int, c: Int, span: Int): Boolean {
-                val row = occupied.getOrNull(r) ?: return true
-                for (k in c until c + span) if (k < row.size && row[k]) return false
-                return true
+            // Even a clamped grid can have millions of empty cells. Only explicit rectangles can block
+            // the cursor: each auto item takes one row and the cursor never moves back over one.
+            val occupied = ArrayList<AreaRect>()
+            fun overlap(r: Int, c: Int, span: Int) = occupied.firstOrNull {
+                r >= it.r0 && r < it.r1 && c < it.c1 && c + span > it.c0
             }
 
             for (i in items.indices) {
                 val raw = rawExplicit[i] ?: continue
                 val shifted = AreaRect(raw.r0 + rowShift, raw.c0 + colShift, raw.r1 + rowShift, raw.c1 + colShift)
                 rects[i] = shifted
-                mark(shifted)
+                occupied += shifted
+                totalCols = max(totalCols, shifted.c1)
+                totalRows = max(totalRows, shifted.r1)
             }
 
             // Pass 2: sparse row-major auto-placement (items without grid-area, filling `.` and other free cells).
@@ -485,23 +480,21 @@ internal class LayoutCardAreaGrid(
                 val pinnedCol = items[i].colStart?.let { (it + colShift).coerceIn(0, totalCols - span) }
                 if (pinnedCol != null) {
                     if (pinnedCol < cc) cr++
-                    while (!isFree(cr, pinnedCol, span)) cr++
-                    val rect = AreaRect(cr, pinnedCol, cr + 1, pinnedCol + span)
-                    rects[i] = rect
-                    mark(rect)
-                    cc = pinnedCol + span
+                    cc = pinnedCol
+                    while (true) cr = overlap(cr, cc, span)?.r1 ?: break
                 } else {
                     while (true) {
-                        while (cc + span <= totalCols && !isFree(cr, cc, span)) cc++
-                        if (cc + span <= totalCols) break
-                        cr++
-                        cc = 0
+                        if (cc + span > totalCols) {
+                            cr++
+                            cc = 0
+                        }
+                        cc = overlap(cr, cc, span)?.c1 ?: break
                     }
-                    val rect = AreaRect(cr, cc, cr + 1, cc + span)
-                    rects[i] = rect
-                    mark(rect)
-                    cc += span
                 }
+                val row = cr.coerceAtMost(rowShift + LAST_LINE_INDEX - 1)
+                rects[i] = AreaRect(row, cc, row + 1, cc + span)
+                totalRows = max(totalRows, row + 1)
+                cc += span
             }
 
             return Placement(

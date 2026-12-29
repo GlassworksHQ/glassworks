@@ -20,7 +20,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
 | **Backup** | Download this panel's settings as a file, or restore one after reviewing every change ([details below](#back-up-and-restore-settings)). |
 | **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the [settings PIN](#settings-pin) and sensitive actions: **Allow setup over the network**, **Close setup over the network**, **Remote control**, and **Reset the panel** ([details below](#sensitive-actions-and-panel-codes)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
-| **Shards** *(non-Play builds)* | Install, update, and remove official shards and browse community shards from `glassworks.dev` or administrator-added HTTPS shard catalogs. Every third-party shard stays unreviewed by Glassworks and requires a Home Assistant administrator plus an on-panel confirmation code; the panel contacts only `glassworks.dev` and any custom catalog hosts an administrator explicitly adds. |
+| **Shards** *(non-Play builds)* | Install, update, and remove official shards and browse community shards from `glassworks.dev` or administrator-added HTTPS shard catalogs. Glassworks doesn’t review third-party code. A Home Assistant administrator confirms installs in Manage without a code from the panel. Only install shards from publishers you trust. The panel also contacts package hosts and rechecks saved links for updates. |
 | **About** | App and frame versions, hardware frame ID, and open-source licenses. |
 
 The interface adapts cleanly to mobile browsers (folding navigation behind the `☰` menu) and automatically matches your browser's light or dark theme.
@@ -179,11 +179,11 @@ When you are signed in offline with the **panel's code** (instead of Home Assist
 | **Close setup over the network** | Shown while pairing is open. Closes network pairing right away, disconnects any paired setup browser, and shuts down the panel's setup Wi-Fi. |
 | **Reset the panel** | Resets the Glassworks app to factory defaults (without wiping Android). Shows a clear summary of what gets cleared and what stays before running. |
 
-**Before you reset:** save a [backup](#back-up-and-restore-settings) if you want your settings back afterward.
+**Before you reset:** save a [backup](#back-up-and-restore-settings) if you want your settings back afterward. The backup doesn’t include installed shards.
 
-**What a reset clears:** All Glassworks app and pane settings, setup answers, the dashboard's Home Assistant sign-in, and every browser signed in to Manage—then restarts the app into first-boot setup. Glassworks also asks Home Assistant to revoke the dashboard's refresh token (if Home Assistant is offline or moved, Glassworks clears its local copy anyway and logs a note so you can revoke the old token under your Home Assistant profile → **Security → Refresh tokens**).
+**What a reset clears:** Glassworks resets app and pane preferences, clears setup answers and the dashboard sign-in, signs browsers out of Manage, and revokes API clients. It removes installed shards and custom catalogs. On Google Play builds it turns off built-in shards and clears their data. The app restarts in setup. Glassworks also asks Home Assistant to revoke the dashboard's refresh token (if Home Assistant is offline or moved, Glassworks clears its local copy anyway and logs a note so you can revoke the old token under your Home Assistant profile → **Security → Refresh tokens**).
 
-**What a reset keeps:** Android's Wi-Fi connection, the installed Glassworks app, the rolling Log, your radio configuration (keeping any active Zigbee or Thread network running—turn the radio off on its own page if you want to stop it), and your panel's device entry and ESPHome encryption key in Home Assistant. To remove the panel from Home Assistant as well, delete it from Home Assistant's ESPHome integration.
+**What a reset keeps:** Android's Wi-Fi connection, the installed Glassworks app, the rolling Log, your Sendspin player identity and pairings, your radio configuration (keeping any active Zigbee or Thread network running—turn the radio off on its own page if you want to stop it), and your panel's device entry and ESPHome encryption key in Home Assistant. To remove the panel from Home Assistant as well, delete it from Home Assistant's ESPHome integration.
 
 **Fast multi-address fallback:** If your Home Assistant `.local` hostname resolves to both IPv6 and IPv4 addresses—for instance, when an mDNS reflector advertises an unreachable IPv6 address—Glassworks races connections across addresses like a modern browser so sign-in succeeds quickly without timing out.
 
@@ -282,7 +282,7 @@ Panels on an older Glassworks still list, open and copy. Update them to get the 
 
 A picture shows the dashboard and what the panel draws over it. It never shows the panel's settings menu, its setup, a QR code, or a 6-digit panel code: those prove that someone is standing at the panel. While one of the first three is open, the panel gives no picture and says why.
 
-Only a Home Assistant administrator can ask for a picture. The panel makes it when asked, keeps no copy, and writes who asked in its Log. Your dashboard may show camera images or who's home, and the picture crosses your network over plain HTTP like the rest of Manage.
+Home Assistant administrators can request a picture. So can API clients, including MCP clients, if you grant them the `screen` permission. That permission doesn’t let them control the screen. The panel makes it when asked, keeps no copy, and writes who asked in its Log. Your dashboard may show camera images or who's home, and the picture crosses your network over plain HTTP like the rest of Manage.
 
 ### How cross-panel security works
 

@@ -9,13 +9,17 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.BuildScheduler
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
@@ -169,6 +173,49 @@ class MasonrySlicesTest {
         }
         walk(columns(vv), 0)
         return out
+    }
+
+    @Test fun sixRowCardsShareTheStartOfASliceAndEachArrivesWhole() {
+        val store = EntityStore()
+        val ids = List(10) { "sensor.desk_$it" }
+        ids.forEach { store.putLocal(EntityState(it, "21", emptyMap())) }
+        fun entities(count: Int) = JSONObject().put("type", "entities").put("entities", JSONArray(ids.take(count)))
+        fun heavy(rows: Int, twoThirdsSpent: Boolean) = BuildScheduler.isHeavyCard(LovelaceParser.parseCard(entities(rows)), twoThirdsSpent)
+        assertFalse(heavy(5, true))
+        assertFalse(heavy(6, false))
+        assertTrue(heavy(6, true))
+        assertFalse(heavy(9, false))
+        assertTrue(heavy(9, true))
+        assertTrue(heavy(10, false))
+        val cards = JSONArray().apply { repeat(24) { put(entities(6)) } }
+        val view = JSONObject().put("cards", cards)
+        val dashboard = JSONObject().put("views", JSONArray().put(view)).toString()
+        val vv = vitroView(dashboard, sliced = true, store = store)
+        fun completeCards(): Int {
+            val built = all(columns(vv)).filterIsInstance<EntitiesCardView>()
+            for (card in built) assertEquals(6, all(card).filterIsInstance<EntityRowView>().size)
+            return built.size
+        }
+        var seen = completeCards()
+        assertTrue(seen in 1..20)
+        // With 24 ms available the next six-row card fits at 15 ms, but waits at 16 and 17 ms.
+        var time = vv.scheduler.sliceClock()
+        fun checkChunk(elapsed: Long, expected: Int) {
+            vv.scheduler.sliceClock = { time += elapsed; time }
+            chunk()
+            seen += expected
+            assertEquals("after $elapsed ms of a 24 ms slice", seen, completeCards())
+        }
+        checkChunk(15, 2)
+        checkChunk(16, 1)
+        checkChunk(17, 1)
+        vv.scheduler.sliceClock = { time += 5L; time }
+        drain(vv) {
+            // At 5 ms per clock read, the fourth card takes the slice past two thirds of its 24 ms budget.
+            seen = minOf(24, seen + 4)
+            assertEquals(seen, completeCards())
+        }
+        assertEquals(24, seen)
     }
 
     @Test

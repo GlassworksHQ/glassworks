@@ -22,12 +22,16 @@ import kotlin.math.sqrt
  */
 data class PictureBox(
     val width: Int, val height: Int, val fills: Boolean, val most: Int, val across: Float = width.toFloat(), val small: Boolean = false,
-    val filterPng: Boolean = false, val maxPixels: Int = 0,
+    val filterPng: Boolean = false, val maxPixels: Int = 0, val oversample: Boolean = false,
 ) {
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
-        val scale = max(width.toDouble() / w, height.toDouble() / h)
-        return ImageBody.sampleOf(max(w, h), min(VitroCardContext.MAX_IMAGE_DIM, max(1, ceil(2 * max(w, h) * scale).toInt() - 1)))
+        val across = width.toDouble() / w
+        val scale = if (fills || height <= 0) max(across, height.toDouble() / h) else min(across, height.toDouble() / h)
+        // Tiled backgrounds need a sample above an exact fit. Android skips pixels before
+        // the final filtered half, which otherwise turns fine alternating lines solid.
+        val limit = ceil(2 * max(w, h) * scale).toInt() - if (oversample) 0 else 1
+        return ImageBody.sampleOf(max(w, h), limit.coerceIn(1, VitroCardContext.MAX_IMAGE_DIM))
     }
 
     /**

@@ -130,8 +130,8 @@
     }
   },
   "install": {
-    "compatibility": "Verified on shipping Shelly 2.7.4 (and 2.8.4–2.8.5 with USB debugging) over USB alone, and on any firmware version including 2.8.6+ using a 220 kΩ resistor across DOWN and GND on the rear 12-pin connector.",
-    "how": "Automatic browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, and enter recovery via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor across DOWN and GND (2.8.6+). Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime."
+    "compatibility": "Tested over USB on Shelly 2.7.4 and on 2.8.4–2.8.5 with USB debugging. For 2.8.6 and later, use the hardware recovery method below. Kiln checks the bootloader and partition layout before installing.",
+    "how": "Automatic browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, and enter recovery via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor across DOWN and GND (2.8.6+). Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {
     "difficulty": {
@@ -140,7 +140,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores your stock Shelly software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original Shelly software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",
