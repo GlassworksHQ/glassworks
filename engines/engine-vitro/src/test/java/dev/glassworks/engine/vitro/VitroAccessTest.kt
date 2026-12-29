@@ -181,6 +181,24 @@ class VitroAccessTest {
     }
 
     @Test
+    fun hidingTheContentsOfANamedCardKeepsTheCardFocusable() {
+        val card = FrameLayout(activity).apply {
+            isClickable = true
+            contentDescription = "Desk lamp"
+            addView(FrameLayout(activity).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            })
+        }
+        VitroAccess.applyDefaults(card)
+        assertEquals(View.FOCUSABLE, card.focusable)
+        assertEquals("android.widget.Button", card.node().className)
+        assertEquals("Desk lamp", card.node().contentDescription)
+        val controls = mutableListOf<View>()
+        assertTrue(A11yWalk.problems(card) { controls.add(it) }.isEmpty())
+        assertEquals(listOf(card), controls)
+    }
+
+    @Test
     fun moreInfoIsModalForTalkBackAndKeys() {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk lamp", "supported_color_modes" to listOf("onoff"))))
@@ -192,10 +210,16 @@ class VitroAccessTest {
         // The dashboard behind the sheet is hidden from TalkBack and takes no focus, as behind HA's dialog.
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, view.overlayLayer.importantForAccessibility)
         assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, view.overlayLayer.descendantFocusability)
+        // Blocking the rows doesn't block the sidebar itself. The outside-tap listener must never take focus.
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, view.sidebar.importantForAccessibility)
+        assertFalse(VitroAccess.isControl(view.sidebar))
+        assertFalse(view.sidebar.isFocusable)
         view.closeMoreInfo()
         ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, view.overlayLayer.importantForAccessibility)
         assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, view.overlayLayer.descendantFocusability)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, view.sidebar.importantForAccessibility)
+        assertFalse(view.sidebar.isFocusable)
     }
 
     @Test
