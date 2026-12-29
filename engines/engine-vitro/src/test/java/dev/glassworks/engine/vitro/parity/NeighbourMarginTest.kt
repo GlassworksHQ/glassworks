@@ -48,7 +48,7 @@ class NeighbourMarginTest {
     private fun differs(a: IntArray, b: IntArray) = BooleanArray(a.size) { a[it] != b[it] }
 
     private fun ink(a: IntArray, b: IntArray, masks: List<IntArray>) =
-        ParityGates.inkShare(a, b, differs(a, b), ParityGates.boxMask(masks, w, h, 1.0, 1.0)).share
+        ParityGates.inkShare(a, b, differs(a, b), w, ParityGates.boxMask(masks, w, h, 1.0, 1.0)).share
 
     /**
      * [NeighbourSpill.entering] on a crop alone: none of its px are the card's own, and the neighbour's reach holds its
