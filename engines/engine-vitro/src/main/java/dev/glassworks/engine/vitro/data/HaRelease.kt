@@ -218,4 +218,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A tile can set the hour and minute of a time or date and time entity. */
     TILE_TIME_SET(2027, 1),
+
+    /** A not group requires no matches, and a blank numeric reading no longer counts as zero. */
+    CONDITION_NONE_AND_BLANKS(2027, 1),
 }
