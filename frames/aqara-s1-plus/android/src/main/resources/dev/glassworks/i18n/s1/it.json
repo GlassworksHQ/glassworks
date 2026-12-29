@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "La portata del sensore non è cambiata: l’app richiede l’autorizzazione a scrivere le impostazioni protette (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "La portata del sensore non è cambiata: Android non ha salvato l’impostazione. Riprova.",
   "s1.settings_app": "Impostazioni Aqara",
+  "s1.settings_app.note": "Non aprire la pagina WLAN delle impostazioni Aqara. Il pannello dimentica le altre reti Wi-Fi salvate e, se sbagli la password, può restare senza reti. Usa invece la voce Rete in questa schermata.",
   "s1.boot.starting": "Avvio in corso",
   "s1.manage.thread_link": "Condividi la rete Thread di Home Assistant (avvia prima la condivisione sul pannello)",
   "s1.manage.licence": "MIT, con il core Glassworks sotto MPL-2.0",

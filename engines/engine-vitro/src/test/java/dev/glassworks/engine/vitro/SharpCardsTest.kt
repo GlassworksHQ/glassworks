@@ -995,6 +995,48 @@ class SharpCardsTest {
         }
     }
 
+    @Test fun picturePaddingSurroundsTheImageAndSizesTheRow() {
+        val ctx = photoServer()
+        for ((url, height) in listOf("/square" to 200, "/panorama" to 100)) {
+            val json = JSONObject("""{"type":"custom:button-card","show_name":false,"show_entity_picture":true,
+                "entity_picture":"$url","size":"200px","styles":{"card":[{"border":"none"},{"padding":"0px"}],
+                "entity_picture":[{"padding":"20px"}]}}""")
+            val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+            attach(card, 400)
+            drainMain(true) { entityOf(card) != null }
+            assertNotNull(entityOf(card))
+            val picture = allViews(card).filterIsInstance<ImageView>().single { it.isShown }
+            assertEquals(200, picture.width - picture.paddingLeft - picture.paddingRight)
+            assertEquals(height, picture.height - picture.paddingTop - picture.paddingBottom)
+            assertEquals(240, picture.width)
+            assertEquals(80, picture.left)
+            assertEquals(height + 40, picture.height)
+            assertEquals(height + 40, card.height)
+            assertEquals(height + 40f, card.exactHeightPx, 0.001f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w854dp-h534dp-hdpi")
+    fun fixedButtonCentersThePaddedPictureInTheCell() {
+        val ctx = photoServer()
+        val json = JSONObject("""{"type":"custom:button-card","show_name":false,"show_entity_picture":true,
+            "entity_picture":"/square","styles":{"card":[{"height":"160px"},{"border":"none"},{"padding":"0px"}],
+            "img_cell":[{"padding":"0px 20px"}],"entity_picture":[{"width":"200px"},{"padding":"10px 5% 30px 10%"}]}}""")
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+        attach(card, 600)
+        drainMain(true) { entityOf(card) != null }
+        assertNotNull(entityOf(card))
+        val picture = allViews(card).filterIsInstance<ImageView>().single { it.isShown }
+        // Image cell content is 360 CSS px wide. The 240 CSS px tall picture overflows symmetrically.
+        assertEquals(54, picture.paddingLeft)
+        assertEquals(27, picture.paddingRight)
+        assertEquals(381, picture.width)
+        assertEquals(360, picture.height)
+        assertEquals(110, picture.left)
+        assertEquals(-60, picture.top)
+        assertEquals(240, card.height)
+    }
+
     @Test fun entityPictureStaysUntilTheNewStateAnswersAndClearsWithTheUrl() {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -1079,6 +1121,7 @@ class SharpCardsTest {
                 onRequest(ex.requestURI.path)
                 val bytes = when (ex.requestURI.path) {
                     "/square" -> photoJpeg(512, 512)
+                    "/panorama" -> photoJpeg(512, 256)
                     "/tall" -> tall
                     else -> wide
                 }

@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.coverPadding
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -121,9 +122,11 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         say(ctx.now())
     }
 
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = coverPadding(message)
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
-        val width = (MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx) / ctx.dp - 32f
+        val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }

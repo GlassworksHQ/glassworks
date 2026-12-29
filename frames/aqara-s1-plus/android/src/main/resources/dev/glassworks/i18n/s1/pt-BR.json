@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "O alcance do sensor não mudou: o app precisa da permissão para escrever configurações seguras (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "O alcance do sensor não mudou: o Android não salvou a configuração. Tente novamente.",
   "s1.settings_app": "Configurações Aqara",
+  "s1.settings_app.note": "Não abra a página WLAN das configurações da Aqara. O painel esquecerá as outras redes Wi-Fi salvas e, se você errar a senha, poderá ficar sem nenhuma. Use a opção “Rede” aqui.",
   "s1.boot.starting": "Iniciando",
   "s1.manage.thread_link": "Compartilhar a rede Thread do Home Assistant (inicie o compartilhamento no painel primeiro)",
   "s1.manage.licence": "MIT, com o núcleo do Glassworks sob MPL-2.0",

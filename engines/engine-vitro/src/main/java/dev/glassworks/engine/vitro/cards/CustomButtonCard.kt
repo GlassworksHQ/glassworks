@@ -933,7 +933,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         var iconHeight: ButtonCardCss.Length? = null
         var fixedCard = false
         var showingPicture = false
-        /** `styles.entity_picture` padding: inside the picture's box, in % of the cell's width. */
+        /** `img#icon` uses content-box. Its padding surrounds the picture and percentages use the cell's inner width. */
         var picturePadding: List<ButtonCardCss.Length> = ZERO_BOX
         private var justify = "center"
         private var alignItems = "center"
@@ -955,8 +955,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             padCss = sides(decls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
         }
 
-        private fun iconBoxWidth(cellW: Int): Int {
-            val inner = (cellW - padPx(1, cellW) - padPx(3, cellW)).coerceAtLeast(0)
+        private fun innerWidth(cellW: Int) = (cellW - padPx(1, cellW) - padPx(3, cellW)).coerceAtLeast(0)
+
+        private fun iconBoxWidth(inner: Int): Int {
             val l = iconWidth ?: return inner
             if (l.isAuto) return inner
             return px(l.px(inner / ctx.dp, BASE_FONT_PX))
@@ -964,12 +965,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         private fun padPx(i: Int, cellW: Int) = px(padCss[i].px(cellW / ctx.dp))
 
+        private fun picturePad(i: Int, inner: Float) = geckoPaddingPx(picturePadding[i], inner / ctx.dp, ctx.dp)
+
         /** The cell's content height at [cellW]: the square icon, a fixed icon height, or the picture at its aspect. */
         override fun naturalHeight(width: Int): Int {
             val cellW = width
-            val iw = iconBoxWidth(cellW)
+            val inner = innerWidth(cellW)
+            val iw = iconBoxWidth(inner)
             val h = when {
-                showingPicture -> (iw * picture.aspect).roundToInt()
+                showingPicture -> (iw * picture.aspect + picturePad(0, inner.toFloat()) + picturePad(2, inner.toFloat())).roundToInt()
                 iconHeight != null -> px(iconHeight!!.px(0f, BASE_FONT_PX))
                 // A card of fixed height puts the icon out of the flow (`position: absolute`): it sizes nothing.
                 fixedCard -> 0
@@ -984,7 +988,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             if (iconWidth?.unit == "em" || iconHeight?.unit == "em") return Float.NaN
             val iw = iconWidth?.takeIf { !it.isAuto }?.let { geckoPaddingPx(it, inner / ctx.dp, ctx.dp) } ?: inner
             val h = when {
-                showingPicture -> if (iw.isNaN()) iw else geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * picture.aspect, "px"), 0f, ctx.dp)
+                showingPicture -> if (iw.isNaN()) iw else {
+                    val image = geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * picture.aspect, "px"), 0f, ctx.dp)
+                    image + picturePad(0, inner) + picturePad(2, inner)
+                }
                 iconHeight != null -> geckoPaddingPx(iconHeight!!, 0f, ctx.dp).takeIf { iconHeight!!.unit != "%" } ?: Float.NaN
                 fixedCard -> 0f
                 else -> iw
@@ -996,18 +1003,25 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             val innerH = (h - padPx(0, w) - padPx(2, w)).coerceAtLeast(0)
-            val iw = iconBoxWidth(w)
+            val inner = innerWidth(w)
+            val iw = iconBoxWidth(inner)
+            if (showingPicture) {
+                val innerPx = inner.toFloat()
+                val (left, right) = snapSides(picturePad(3, innerPx), picturePad(1, innerPx))
+                val (top, bottom) = snapSides(picturePad(0, innerPx), picturePad(2, innerPx))
+                picture.setPadding(left, top, right, bottom)
+            }
+            val outerWidth = if (showingPicture) iw + picture.paddingLeft + picture.paddingRight else iw
             val ih = when {
-                showingPicture -> min((iw * picture.aspect).roundToInt(), innerH.takeIf { !fixedCard } ?: Int.MAX_VALUE)
+                showingPicture -> {
+                    val height = (iw * picture.aspect).roundToInt() + picture.paddingTop + picture.paddingBottom
+                    if (fixedCard) height else min(height, innerH)
+                }
                 iconHeight != null -> px(iconHeight!!.px(innerH / ctx.dp, BASE_FONT_PX))
                 else -> innerH
             }
-            if (showingPicture) {
-                val p = picturePadding.map { px(it.px(w / ctx.dp)) }
-                picture.setPadding(p[3], p[0], p[1], p[2])
-            }
             for (i in 0 until childCount) {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih.coerceAtLeast(0), MeasureSpec.EXACTLY))
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(outerWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih.coerceAtLeast(0), MeasureSpec.EXACTLY))
             }
             setMeasuredDimension(w, h)
         }

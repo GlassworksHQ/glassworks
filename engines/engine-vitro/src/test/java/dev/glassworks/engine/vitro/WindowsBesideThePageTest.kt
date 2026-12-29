@@ -117,13 +117,9 @@ class WindowsBesideThePageTest {
     private fun items(on: View) {
         wait("to-do items") { all(on).filterIsInstance<TodoItemRow>().isNotEmpty() }
     }
-    /** The services called up to now. The fake server hears of them on a thread of its own, so a marker goes after them first, on the same socket. */
-    private fun sent(): List<String> {
-        val markers = server.commands(MARKER).size
-        dashboard.session!!.callWs(JSONObject().put("type", MARKER)) { _, _, _ -> }
-        wait("what was sent") { server.commands(MARKER).size > markers }
-        return server.commands("call_service").map { it.getString("domain") + "." + it.getString("service") }
-    }
+    /** The services called up to now ([callsSent]). */
+    private fun sent(): List<String> =
+        server.callsSent(dashboard) { later(100) }.map { it.getString("domain") + "." + it.getString("service") }
 
     /** The view as Core keeps it over the photos, on top of the page; with [use] as a notification does. */
     private inner class Over(use: ViewBlock.Use? = null) {
@@ -442,6 +438,4 @@ class WindowsBesideThePageTest {
         controller.destroy()
         assertEquals("the page's", 0, held())
     }
-
-    private companion object { const val MARKER = "test/marker" }
 }

@@ -122,7 +122,7 @@ class IdleBlockGuardTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).flatMap(::drawnWords)
-    private fun calls() = server.commands("call_service")
+    private fun calls() = server.callsSent(main) { later(100) }
 
     // ---- Nothing of it stays behind
 

@@ -16,14 +16,14 @@ import kotlin.math.roundToInt
 internal const val BUBBLE_AFTER_KEY_MS = 500L
 
 /**
- * `ha-control-slider`'s tooltip (`tooltip-mode="interaction"`) on a More Info slider (#3655): the value beside the
- * slider while a finger drags it, or a key moves it and for half a second after. It stands to the slider's left, in a
- * right-to-left page too (`tooltipPosition ?? "left"` for a vertical one), 4 px off it, level with the value.
+ * `ha-control-slider`'s tooltip (`tooltip-mode="interaction"`): above a tile slider during a drag, or to the left
+ * of a vertical More Info slider (#3655), 4 px off the track, level with the value.
  *
  * It's drawn over the whole sheet ([MoreInfoSheet], or the window without one), so neither the slider nor what holds it
  * cuts it. Where the text is wider than the room left of the slider, it moves in from the screen's edge, over the slider.
  */
-internal class SliderBubble(ctx: VitroCardContext, slider: View) : SliderTip(ctx, slider, PageSize.XL, FADE_MS) {
+internal class SliderBubble(ctx: VitroCardContext, slider: View, private val horizontal: Boolean = false) :
+    SliderTip(ctx, slider, if (horizontal) PageSize.M else PageSize.XL, FADE_MS) {
     /**
      * Where `.tooltip` puts `--value` on the slider: a bar that fills from its start or its end, with or without a
      * handle, or a cursor.
@@ -42,7 +42,7 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View) : SliderTip(ctx
         fill.color = ctx.theme.color("clear-background-color")
     }
 
-    /** Shows [value] level with [at] (`--value`: 0 at the bottom, 1 at the top). */
+    /** Shows [value] level with [at] (`--value`: from the bottom vertically, from the left horizontally). */
     fun show(value: String, at: Float, track: Track) {
         level = at
         this.track = track
@@ -51,21 +51,23 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View) : SliderTip(ctx
 
     override fun place(host: ViewGroup, x: Int, y: Int): Float {
         // `--handle-spacing`: two margins of an eighth of the slider's thickness, and the 4 px handle.
-        val spacing = slider.width / 4f + 4f * dp
-        val range = slider.height - if (track.room) spacing else 0f
+        val length = if (horizontal) slider.width else slider.height
+        val spacing = (if (horizontal) slider.height else slider.width) / 4f + 4f * dp
+        val range = length - if (track.room) spacing else 0f
         // `:dir(rtl)` swaps what `.start` and `.end` take off; the cursor's is the same both ways.
         val side = if (track != Track.CURSOR && pageRtl(slider)) -track.offset else track.offset
-        val up = (level * range + side * spacing).coerceIn(0f, slider.height.toFloat())
+        val offset = (level * range + side * spacing).coerceIn(0f, length.toFloat())
         val fm = text.fontMetrics
         // `padding: 0.2em 0.4em` round a `line-height: normal` line.
         val h = fm.descent - fm.ascent + 0.4f * text.textSize
         val w = text.measureText(label) + 0.8f * text.textSize
         val edge = EDGE * dp
-        val right = maxOf(x - 4f * dp, minOf(edge + w, host.width - edge))
-        val middle = y + slider.height - up
-        val left = (right - w).roundToInt().toFloat()
-        val top = (middle - h / 2f).roundToInt().toFloat()
-        at.set(left, top, left + w, top + h)
+        val left = if (horizontal) {
+            (x + offset - w / 2f).coerceIn(edge, maxOf(edge, host.width - edge - w))
+        } else maxOf(x - 4f * dp, minOf(edge + w, host.width - edge)) - w
+        val top = if (horizontal) maxOf(edge, y - 4f * dp - h) else y + slider.height - offset - h / 2f
+        at.set(0f, 0f, w, h)
+        at.offsetTo(left.roundToInt().toFloat(), top.roundToInt().toFloat())
         return SHADOW * dp
     }
 
