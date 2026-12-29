@@ -177,7 +177,7 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
       )}
       {setup.note && !setup.ha.signedIn && <p className="status" role="status">{tx(setup.note)}</p>}
       {setup.error && <p className="status err" role="alert">{typeof address === 'string'
-        ? rich(t, 'ha.error.serverAddress', { address: <button type="button" className="link" onClick={() => edit(address)}>{address}</button> })
+        ? <span>{rich(t, 'ha.error.serverAddress', { address: <button type="button" className="link" onClick={() => edit(address)}>{address}</button> })}</span>
         : tx(setup.error)}</p>}
       {/* One way on: Sign in until the panel is signed in, Continue after. */}
       {setup.ha.signedIn ? (

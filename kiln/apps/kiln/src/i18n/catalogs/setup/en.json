@@ -47,7 +47,7 @@
   "lan.error.notClosed": "Your setup is saved, though the panel didn't finish disconnecting this browser. Click Try again to close it cleanly.",
   "wifi.lan.joinNote": "The panel is switching to {ssid} now. This page can't follow it across networks, so continue on the panel's screen and reconnect this device to your regular Wi-Fi.",
   "wifi.lan.stillOnHotspot": "The panel still has its setup Wi-Fi up, so it didn't join {ssid}. Check the network and password, and try again.",
-  "ha.error.serverAddress": "Use just {address}. Choose your dashboard after sign-in. Servers that require a path aren’t supported.",
+  "ha.error.serverAddress": "Use just {address}. Choose your dashboard after sign-in. Servers that require a path aren't supported.",
   "ha.error.notAnAddress": "That doesn't look like a web address (http://… or https://…).",
   "wifi.looking": "Looking for networks the panel can see…",
   "wifi.inRange": "{count, plural, one {# network in range} other {# networks in range}}",
