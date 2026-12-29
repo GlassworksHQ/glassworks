@@ -1,8 +1,10 @@
 // Same-origin /beta/<pr> proxy for kiln.glassworks.dev.
 // Because /beta/<pr> shares kiln.glassworks.dev's origin (ADB key, IndexedDB backups, WebUSB permissions,
 // Gather service, and Refract allowlist), ONLY maintainer-dispatched builds verified through GitHub
-// Deployments (open same-repo PR targeting main, current head SHA, github-actions[bot] kiln-beta
-// deployment with state=success and a *.vercel.app upstream) may be proxied.
+// Deployments (open same-repo maintainer PR targeting main, current head SHA, github-actions[bot]
+// kiln-beta deployment from .github/workflows/kiln-beta.yml on main with state=success and a
+// glassworks-kiln-beta-*.vercel.app upstream, plus Ed25519 signature when KILN_BETA_PUBLIC_KEY is set)
+// may be proxied.
 import { NextResponse, type NextRequest } from 'next/server';
 import { REPO } from '../app/api/release/lines';
 import en from '../i18n/catalogs/kiln/en.json';
@@ -10,18 +12,26 @@ import en from '../i18n/catalogs/kiln/en.json';
 const t = (key: keyof typeof en, pr?: number): string => en[key].replace('{pr}', String(pr ?? ''));
 
 const BETA_PATH = /^\/beta\/([1-9]\d{0,8})(?:\/(.*))?$/;
-const VERCEL_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
+const VERCEL_ORIGIN = /^https:\/\/glassworks-kiln-beta-[a-z0-9-]+\.vercel\.app$/;
 const FRAME_SEGMENT = /^[a-z0-9][a-z0-9.-]{0,80}$/;
+const RETURN_SEGMENT = /^[a-z0-9][a-z0-9._-]{0,80}$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const SUBRESOURCE_PREFIX = /^(?:_next|assets|api)(?:\/|$)/;
 const BOT_LOGIN = 'github-actions[bot]';
+const WORKFLOW_PATH = '.github/workflows/kiln-beta.yml';
 const MAINTAINER_ASSOC = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 const HIT_TTL_MS = 30_000;
-const MISS_TTL_MS = 10_000;
+const STALE_ERROR_MS = 10 * 60_000;
+const NO_BUILD_TTL_MS = 20_000;
+const MISS_TTL_MS = 60_000;
 const ERROR_TTL_MS = 5_000;
-const MAX_CACHE = 64;
+const MAX_CACHE = 512;
 const MAX_STATUS_CHECKS = 5;
+const COLD_WINDOW_MS = 60_000;
+const MAX_COLD_PER_WINDOW = 30;
+const RUN_CLOCK_SKEW_MS = 10_000;
+const RUN_POST_WINDOW_MS = 120_000;
 
 export type UnavailableReason = 'invalid' | 'closed' | 'ineligible' | 'not-found' | 'no-build' | 'error';
 
@@ -33,6 +43,7 @@ export interface ParsedBetaPath {
   pr: number;
   rest: string;
   frame?: string;
+  returnPath?: string;
   subresource: boolean;
 }
 
@@ -53,28 +64,54 @@ export function parseBetaPath(pathname: string): ParsedBetaPath | undefined {
   if (!Number.isSafeInteger(pr) || pr < 1 || pr > 999_999_999) return undefined;
   const rest = match[2] ?? '';
   const subresource = SUBRESOURCE_PREFIX.test(rest);
-  const first = rest.split('/')[0] ?? '';
+  const segments = rest.split('/').filter(Boolean);
+  const first = segments[0] ?? '';
   const frame = !subresource && FRAME_SEGMENT.test(first) ? first : undefined;
-  return { pr, rest, frame, subresource };
+  const safeSegments =
+    frame && segments.length <= 6 && segments.every((s) => RETURN_SEGMENT.test(s) && s !== '.' && s !== '..')
+      ? '/' + segments.join('/')
+      : frame
+        ? '/' + frame
+        : undefined;
+  return { pr, rest, frame, returnPath: safeSegments, subresource };
 }
 
 interface CacheEntry {
   value: BetaResolution;
   until: number;
+  lastGood?: { upstream: string; sha: string; at: number };
 }
 
 const cache = new Map<number, CacheEntry>();
+const inFlight = new Map<number, Promise<BetaResolution>>();
+let coldTimestamps: number[] = [];
 let refusedToken: string | undefined;
 
 export function clearBetaProxyCache(): void {
   cache.clear();
+  inFlight.clear();
+  coldTimestamps = [];
   refusedToken = undefined;
 }
 
-function cachePut(pr: number, value: BetaResolution, now: number): void {
-  const ttl = value.ok ? HIT_TTL_MS : value.reason === 'error' ? ERROR_TTL_MS : MISS_TTL_MS;
+function allowColdLookup(now: number): boolean {
+  coldTimestamps = coldTimestamps.filter((ts) => now - ts < COLD_WINDOW_MS);
+  if (coldTimestamps.length >= MAX_COLD_PER_WINDOW) return false;
+  coldTimestamps.push(now);
+  return true;
+}
+
+function cachePut(pr: number, value: BetaResolution, now: number, prevGood?: CacheEntry['lastGood']): void {
+  const ttl = value.ok
+    ? HIT_TTL_MS
+    : value.reason === 'error'
+      ? ERROR_TTL_MS
+      : value.reason === 'no-build'
+        ? NO_BUILD_TTL_MS
+        : MISS_TTL_MS;
+  const lastGood = value.ok ? { upstream: value.upstream, sha: value.sha, at: now } : prevGood;
   cache.delete(pr);
-  cache.set(pr, { value, until: now + ttl });
+  cache.set(pr, { value, until: now + ttl, lastGood });
   while (cache.size > MAX_CACHE) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
@@ -85,6 +122,7 @@ function cachePut(pr: number, value: BetaResolution, now: number): void {
 export interface ResolveDeps {
   fetch?: typeof fetch;
   token?: string;
+  publicKey?: string;
   now?: () => number;
   skipCache?: boolean;
 }
@@ -123,6 +161,30 @@ async function githubGet(
   });
 }
 
+function fromBase64(b64: string): Uint8Array<ArrayBuffer> {
+  const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = norm.length % 4 ? '='.repeat(4 - (norm.length % 4)) : '';
+  const bin = atob(norm + pad);
+  const out = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function verifyBetaSignature(
+  publicKeyB64: string,
+  payload: { pr: number; sha: string; route: string; upstream: string; sig: unknown },
+): Promise<boolean> {
+  if (typeof payload.sig !== 'string' || !/^[A-Za-z0-9+/_-]{80,100}={0,2}$/.test(payload.sig)) return false;
+  try {
+    const alg = { name: 'ED25519' };
+    const key = await crypto.subtle.importKey('spki', fromBase64(publicKeyB64), alg, false, ['verify']);
+    const msg = new TextEncoder().encode(`${payload.pr}:${payload.sha}:${payload.route}:${payload.upstream}`);
+    return await crypto.subtle.verify(alg, key, fromBase64(payload.sig), msg);
+  } catch {
+    return false;
+  }
+}
+
 interface GitHubPull {
   state?: unknown;
   author_association?: unknown;
@@ -135,8 +197,9 @@ interface GitHubDeployment {
   task?: unknown;
   environment?: unknown;
   sha?: unknown;
+  created_at?: unknown;
   creator?: { login?: unknown };
-  payload?: { upstream?: unknown; route?: unknown };
+  payload?: { upstream?: unknown; route?: unknown; run_id?: unknown; sig?: unknown };
 }
 
 interface GitHubDeploymentStatus {
@@ -144,23 +207,68 @@ interface GitHubDeploymentStatus {
   creator?: { login?: unknown };
 }
 
-export async function resolveBetaUpstream(pr: number, deps: ResolveDeps = {}): Promise<BetaResolution> {
-  const now = deps.now ?? Date.now;
-  if (!deps.skipCache) {
-    const hit = cache.get(pr);
-    if (hit && hit.until > now()) return hit.value;
-    if (hit) cache.delete(pr);
+interface GitHubWorkflowRun {
+  path?: unknown;
+  head_branch?: unknown;
+  event?: unknown;
+  created_at?: unknown;
+  updated_at?: unknown;
+  repository?: { full_name?: unknown };
+}
+
+async function verifyWorkflowRun(
+  runId: number,
+  deploymentCreatedAt: unknown,
+  get: typeof fetch,
+  token: string | undefined,
+  now: number,
+): Promise<boolean> {
+  const res = await githubGet(`/actions/runs/${runId}`, {}, get, token);
+  if (!res.ok) return false;
+  const run = (await res.json()) as GitHubWorkflowRun;
+  if (
+    run.path !== WORKFLOW_PATH ||
+    run.head_branch !== 'main' ||
+    run.event !== 'workflow_dispatch' ||
+    typeof run.repository?.full_name !== 'string' ||
+    run.repository.full_name.toLowerCase() !== REPO.toLowerCase()
+  ) {
+    return false;
   }
+  const depMs = typeof deploymentCreatedAt === 'string' ? Date.parse(deploymentCreatedAt) : NaN;
+  const startMs = typeof run.created_at === 'string' ? Date.parse(run.created_at) : NaN;
+  const endMs = typeof run.updated_at === 'string' ? Date.parse(run.updated_at) : now;
+  if (!Number.isFinite(depMs) || !Number.isFinite(startMs)) return false;
+  return depMs >= startMs - RUN_CLOCK_SKEW_MS && depMs <= Math.max(endMs, startMs) + RUN_POST_WINDOW_MS;
+}
+
+async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEntry['lastGood']): Promise<BetaResolution> {
+  const now = deps.now ?? Date.now;
   const get = deps.fetch ?? fetch;
-  const token = deps.token ?? process.env.RELEASE_GITHUB_TOKEN;
+  const token = deps.token ?? process.env.BETA_GITHUB_TOKEN ?? process.env.RELEASE_GITHUB_TOKEN;
+  const pubKey = (deps.publicKey ?? process.env.KILN_BETA_PUBLIC_KEY)?.trim() || undefined;
+
+  const fallbackOnError = (): BetaResolution => {
+    const tNow = now();
+    if (prevGood && tNow - prevGood.at < STALE_ERROR_MS) {
+      const stale: BetaResolution = { ok: true, upstream: prevGood.upstream, sha: prevGood.sha };
+      if (!deps.skipCache) cachePut(pr, stale, tNow, prevGood);
+      return stale;
+    }
+    const err: BetaResolution = { ok: false, reason: 'error' };
+    if (!deps.skipCache) cachePut(pr, err, tNow, prevGood);
+    return err;
+  };
+
   const store = (result: BetaResolution): BetaResolution => {
-    if (!deps.skipCache) cachePut(pr, result, now());
+    if (!deps.skipCache) cachePut(pr, result, now(), result.ok ? undefined : prevGood);
     return result;
   };
+
   try {
     const pullRes = await githubGet(`/pulls/${pr}`, {}, get, token);
     if (pullRes.status === 404) return store({ ok: false, reason: 'not-found' });
-    if (!pullRes.ok) return store({ ok: false, reason: 'error' });
+    if (!pullRes.ok) return fallbackOnError();
     const pull = (await pullRes.json()) as GitHubPull;
     if (pull.state !== 'open') return store({ ok: false, reason: 'closed' });
     const sha = pull.head?.sha;
@@ -177,9 +285,9 @@ export async function resolveBetaUpstream(pr: number, deps: ResolveDeps = {}): P
     }
 
     const depRes = await githubGet('/deployments', { sha, task: 'kiln-beta', per_page: '20' }, get, token);
-    if (!depRes.ok) return store({ ok: false, reason: 'error', sha });
+    if (!depRes.ok) return fallbackOnError();
     const list = (await depRes.json()) as GitHubDeployment[];
-    if (!Array.isArray(list)) return store({ ok: false, reason: 'error', sha });
+    if (!Array.isArray(list)) return fallbackOnError();
 
     const prefix = `kiln-beta-${pr}-`;
     const exact = `kiln-beta-${pr}`;
@@ -192,25 +300,65 @@ export async function resolveBetaUpstream(pr: number, deps: ResolveDeps = {}): P
         (entry.environment === exact || entry.environment.startsWith(prefix)) &&
         typeof entry.id === 'number' &&
         Number.isSafeInteger(entry.id) &&
-        isVerifiedVercelOrigin(entry.payload?.upstream),
+        isVerifiedVercelOrigin(entry.payload?.upstream) &&
+        typeof entry.payload?.route === 'string' &&
+        /^\/[a-z0-9][a-z0-9.-]{0,80}$/.test(entry.payload.route) &&
+        typeof entry.payload?.run_id === 'number' &&
+        Number.isSafeInteger(entry.payload.run_id) &&
+        entry.payload.run_id > 0,
     );
 
     for (const entry of candidates.slice(0, MAX_STATUS_CHECKS)) {
+      const upstream = entry.payload!.upstream as string;
+      const route = entry.payload!.route as string;
+      const runId = entry.payload!.run_id as number;
+      if (pubKey) {
+        const sigOk = await verifyBetaSignature(pubKey, { pr, sha, route, upstream, sig: entry.payload!.sig });
+        if (!sigOk) continue;
+      }
+      const runOk = await verifyWorkflowRun(runId, entry.created_at, get, token, now());
+      if (!runOk) continue;
       const statusRes = await githubGet(`/deployments/${entry.id as number}/statuses`, { per_page: '1' }, get, token);
       if (!statusRes.ok) continue;
       const statuses = (await statusRes.json()) as GitHubDeploymentStatus[];
       const latest = Array.isArray(statuses) ? statuses[0] : undefined;
       if (latest?.state === 'success' && latest.creator?.login === BOT_LOGIN) {
-        return store({ ok: true, upstream: entry.payload!.upstream as string, sha });
+        return store({ ok: true, upstream, sha });
       }
     }
     return store({ ok: false, reason: 'no-build', sha });
   } catch {
-    return store({ ok: false, reason: 'error' });
+    return fallbackOnError();
   }
 }
 
-export function unavailableHtml(pr: number | undefined, reason: UnavailableReason, frame?: string): string {
+export async function resolveBetaUpstream(pr: number, deps: ResolveDeps = {}): Promise<BetaResolution> {
+  const now = deps.now ?? Date.now;
+  let prevGood: CacheEntry['lastGood'];
+  if (!deps.skipCache) {
+    const hit = cache.get(pr);
+    if (hit) {
+      if (hit.until > now()) return hit.value;
+      prevGood = hit.lastGood;
+      cache.delete(pr);
+    }
+    const existing = inFlight.get(pr);
+    if (existing) return existing;
+    if (!allowColdLookup(now())) {
+      if (prevGood && now() - prevGood.at < STALE_ERROR_MS) {
+        return { ok: true, upstream: prevGood.upstream, sha: prevGood.sha };
+      }
+      return { ok: false, reason: 'error' };
+    }
+  }
+  const work = fetchResolution(pr, deps, prevGood).finally(() => {
+    if (!deps.skipCache && inFlight.get(pr) === work) inFlight.delete(pr);
+  });
+  if (!deps.skipCache) inFlight.set(pr, work);
+  return work;
+}
+
+export function unavailableHtml(pr: number | undefined, reason: UnavailableReason, returnPath?: string): string {
   const title = pr ? t('beta.unavailable.title', pr) : t('beta.unavailable.notFound');
   const detail =
     reason === 'closed'
@@ -223,8 +371,8 @@ export function unavailableHtml(pr: number | undefined, reason: UnavailableReaso
             ? t('beta.unavailable.error', pr)
             : t('beta.unavailable.invalid');
   const brand = t('beta.unavailable.brand');
-  const backHref = frame ? `/${frame}` : '/';
-  const backLabel = frame ? t('beta.unavailable.backPanel') : t('beta.unavailable.backHome');
+  const backHref = returnPath ?? '/';
+  const backLabel = returnPath ? t('beta.unavailable.backPanel') : t('beta.unavailable.backHome');
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -233,17 +381,14 @@ export function unavailableHtml(pr: number | undefined, reason: UnavailableReaso
 <meta name="robots" content="noindex,nofollow">
 <title>${title} · Kiln</title>
 <style>
-  :root { color-scheme: light dark; --bg: #0b0c0e; --card: #14161a; --fg: #f3f4f6; --muted: #a1a8b3; --edge: rgba(255,255,255,.12); --accent: #f07b55; }
-  @media (prefers-color-scheme: light) {
-    :root { --bg: #f6f7f9; --card: #ffffff; --fg: #14171d; --muted: #5a6270; --edge: rgba(20,23,29,.12); --accent: #d95a32; }
-  }
+  :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--fg); font: 400 15px/1.55 system-ui, -apple-system, sans-serif; }
-  main { width: min(100%, 480px); padding: 28px; border-radius: 20px; background: var(--card); border: 1px solid var(--edge); }
-  small { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: Canvas; color: CanvasText; font: 400 15px/1.55 system-ui, -apple-system, sans-serif; }
+  main { width: min(100%, 480px); padding: 28px; border-radius: 20px; background: color-mix(in srgb, Canvas 94%, CanvasText); border: 1px solid color-mix(in srgb, CanvasText 14%, transparent); }
+  small { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, CanvasText 60%, transparent); margin-bottom: 10px; }
   h1 { margin: 0 0 10px; font-size: 22px; font-weight: 500; letter-spacing: -.02em; line-height: 1.25; }
-  p { margin: 0 0 22px; color: var(--muted); }
-  a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 500; font-size: 14px; }
+  p { margin: 0 0 22px; color: color-mix(in srgb, CanvasText 70%, transparent); }
+  a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: AccentColor; color: AccentColorText; text-decoration: none; font-weight: 500; font-size: 14px; }
   a:hover { filter: brightness(1.06); }
 </style>
 </head>
@@ -280,7 +425,7 @@ export async function handleBetaRequest(request: NextRequest, deps: ResolveDeps 
         headers: { ...commonHeaders, 'content-type': 'text/plain; charset=utf-8' },
       });
     }
-    return new NextResponse(unavailableHtml(parsed.pr, resolved.reason, parsed.frame), {
+    return new NextResponse(unavailableHtml(parsed.pr, resolved.reason, parsed.returnPath), {
       status,
       headers: { ...commonHeaders, 'content-type': 'text/html; charset=utf-8' },
     });

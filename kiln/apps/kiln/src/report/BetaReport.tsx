@@ -1,6 +1,7 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { frameSegment, stripBase } from '../basePath';
@@ -10,11 +11,27 @@ import { shareable } from './gatherLink';
 import { progress, watchProgress, type LocalFailure, type Progress } from './progress';
 import './beta.css';
 
-const HOME_PATH = /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s\x22\x27\x60<>|]+/g;
+// Use hex escapes for quotes inside regexes so static string scanners do not misparse them.
+const HOME_PATH = /(?:\/Users\/|\/home\/|\/Volumes\/|[A-Za-z]:\\Users\\)[^\n\x22\x27\x60<>|,;:)\]]+/g;
+const WIFI_PHRASE = /\b(connected to Wi-Fi|join(?:ed|ing)?(?:\s+Wi-Fi)?|didn[\x27\u2019]t join)\s+[^\n.,;)\]]+/gi;
+const BARE_ID = /\b(serial(?:no|number)?|eui64|panid|bssid|mac|imei|imsi)\s+[a-z0-9:_-]{6,}/gi;
+const LOCAL_HOST = /\b[a-z0-9][a-z0-9-]*\.local\b/gi;
+const SENSITIVE_LINE = /\b(?:password|passphrase|passcode|psk|wpa_passphrase|dataset|network[_ ]?key|token|cookie|secret|api[_-]?key|authorization|bearer|androidboot\.)\b/i;
 const CLOCK = /^\d\d:\d\d:\d\d /;
 
 export function cleanBetaText(text: string): string {
-  return redact(text).replace(HOME_PATH, '[path]').trim();
+  return redact(text)
+    .replace(WIFI_PHRASE, '$1 [redacted]')
+    .replace(BARE_ID, '$1 [redacted]')
+    .replace(LOCAL_HOST, '[host]')
+    .replace(HOME_PATH, '[path]')
+    .trim();
+}
+
+function cleanLogLine(entry: string): string | undefined {
+  if (SENSITIVE_LINE.test(entry)) return undefined;
+  const cleaned = cleanBetaText(entry);
+  return cleaned || undefined;
 }
 
 export function betaInfo(build: string) {
@@ -51,21 +68,24 @@ function cleanFailure(f: LocalFailure): LocalFailure {
 }
 
 function cleanRecentLog(rawLog: readonly string[]): string[] {
-  return rawLog
-    .slice(-40)
-    .map((line) => cleanBetaText(line))
-    .filter(Boolean);
+  const out: string[] = [];
+  for (const line of rawLog.slice(-40)) {
+    const cleaned = cleanLogLine(line);
+    if (cleaned) out.push(cleaned);
+  }
+  return out;
 }
 
-function activeFrame(fallback: string): string {
-  if (typeof location === 'undefined') return fallback;
-  return frameSegment(location.pathname) || fallback;
-}
-
-function mainKilnHref(fallbackFrame: string): string {
-  if (typeof location === 'undefined') return '/' + fallbackFrame;
+function resolveMainPath(pathname: string | null): string {
+  if (pathname && pathname.startsWith('/')) return stripBase(pathname);
+  if (typeof location === 'undefined') return '/';
   const stripped = stripBase(location.pathname);
-  return stripped.startsWith('/') ? stripped : '/' + fallbackFrame;
+  return stripped.startsWith('/') ? stripped : '/';
+}
+
+function resolveFrame(pathname: string | null, fallback: string): string {
+  const main = resolveMainPath(pathname);
+  return main.split('/')[1] || fallback;
 }
 
 function failureLines(f: LocalFailure): string[] {
@@ -109,35 +129,64 @@ export function formatBetaReport(
   return sections.join('\n\n');
 }
 
-function snapshotNow(current: Progress | undefined, demo: string): BetaCapture {
-  if (!current) return { events: [], recentLog: [] };
-  const { snapshot, failure, rawLog } = current;
-  const label = [
-    snapshot.demo ? demo : '',
-    snapshot.at && snapshot.total ? `${snapshot.at}/${snapshot.total}` : '',
-    snapshot.step,
-    snapshot.phase,
-    snapshot.state,
-  ]
+function formatStateLabel(raw: Progress, demo: string): string {
+  const current = shareable(raw.snapshot.frame);
+  const parts = current
+    ? [raw.snapshot.demo ? demo : '', current.at ? `${current.at}/${current.total}` : '', current.step, current.phase, current.state]
+    : [
+        raw.snapshot.demo ? demo : '',
+        raw.snapshot.at && raw.snapshot.total ? `${raw.snapshot.at}/${raw.snapshot.total}` : '',
+        raw.snapshot.step,
+        raw.snapshot.phase,
+        raw.snapshot.state,
+      ];
+  return parts
+    .filter(Boolean)
+    .map((part) => cleanBetaText(String(part)))
     .filter(Boolean)
     .join(' · ');
+}
+
+function snapshotNow(current: Progress | undefined, demo: string): BetaCapture {
+  if (!current) return { events: [], recentLog: [] };
+  const label = formatStateLabel(current, demo);
   return {
     events: [],
-    failure: failure ? cleanFailure(failure) : undefined,
+    failure: current.failure ? cleanFailure(current.failure) : undefined,
     lastState: label || undefined,
-    recentLog: cleanRecentLog(rawLog),
+    recentLog: cleanRecentLog(current.rawLog),
   };
+}
+
+/** Find new entries appended to a bounded ring-buffer log (e.g. capped at 400 lines). */
+function newLogTail(prev: readonly string[], curr: readonly string[]): readonly string[] {
+  if (!curr.length) return [];
+  if (!prev.length) return curr;
+  // Find the longest suffix of prev that matches a prefix of curr.
+  const maxOverlap = Math.min(prev.length, curr.length);
+  for (let overlap = maxOverlap; overlap > 0; overlap--) {
+    let match = true;
+    const prevStart = prev.length - overlap;
+    for (let i = 0; i < overlap; i++) {
+      if (prev[prevStart + i] !== curr[i]) {
+        match = false;
+        break;
+      }
+    }
+    if (match) return curr.slice(overlap);
+  }
+  return curr;
 }
 
 // Local-only recorder: captures step timings, milestones, redacted error details, and redacted recent log lines.
 // Nothing leaves this browser unless the person copies or saves the reviewed text.
-export function recordBeta(frame: string, demo: string, changed: (capture: BetaCapture) => void) {
+export function recordBeta(fallbackFrame: string, demo: string, changed: (capture: BetaCapture) => void) {
   const started = Date.now();
   const events: string[] = [];
-  const seenMilestones = new Set<string>();
   let previousLabel = '';
   let lastFailure: LocalFailure | undefined;
-  let lastRawLogCount = 0;
+  let lastRawLog: string[] = [];
+  let lastFrame = '';
 
   const pushEvent = (elapsed: string, line: string) => {
     events.push(elapsed + line);
@@ -146,52 +195,45 @@ export function recordBeta(frame: string, demo: string, changed: (capture: BetaC
 
   const record = () => {
     const raw = progress();
-    const onFrame = frameSegment(location.pathname) === frame;
-    if (!raw || !onFrame) return;
+    if (!raw) return;
+    const onFrame = frameSegment(location.pathname) || fallbackFrame;
+    if (raw.snapshot.frame && raw.snapshot.frame.toLowerCase() !== 'kiln' && raw.snapshot.frame !== onFrame) return;
 
-    const current = shareable(frame);
     const elapsed = Math.floor((Date.now() - started) / 1000) + 's  ';
-    const label = current
-      ? [raw.snapshot.demo ? demo : '', current.at ? `${current.at}/${current.total}` : '', current.step, current.phase, current.state]
-          .filter(Boolean)
-          .join(' · ')
-      : [raw.snapshot.demo ? demo : '', raw.snapshot.at && raw.snapshot.total ? `${raw.snapshot.at}/${raw.snapshot.total}` : '', raw.snapshot.step, raw.snapshot.phase, raw.snapshot.state]
-          .filter(Boolean)
-          .join(' · ');
-
+    const label = formatStateLabel(raw, demo);
     let dirty = false;
+
+    if (onFrame !== lastFrame) {
+      if (lastFrame) pushEvent(elapsed, `Frame: ${onFrame}`);
+      lastFrame = onFrame;
+      lastRawLog = [];
+      dirty = true;
+    }
+
     if (label && previousLabel !== label) {
       pushEvent(elapsed, label);
       previousLabel = label;
       dirty = true;
     }
 
-    for (const line of current?.lines ?? []) {
-      const stripped = line.replace(CLOCK, '');
-      if (!seenMilestones.has(stripped)) {
-        seenMilestones.add(stripped);
-        pushEvent(elapsed, stripped);
-        dirty = true;
-      }
-    }
-
-    if (raw.rawLog.length < lastRawLogCount) lastRawLogCount = 0;
-    if (raw.rawLog.length > lastRawLogCount) {
-      for (const entry of raw.rawLog.slice(lastRawLogCount)) {
-        const cleaned = cleanBetaText(entry.replace(CLOCK, ''));
-        if (!cleaned || seenMilestones.has(cleaned)) continue;
-        seenMilestones.add(cleaned);
+    const added = newLogTail(lastRawLog, raw.rawLog);
+    if (added.length) {
+      for (const entry of added) {
+        const cleaned = cleanLogLine(entry.replace(CLOCK, ''));
+        if (!cleaned) continue;
         pushEvent(elapsed, cleaned);
         dirty = true;
       }
-      lastRawLogCount = raw.rawLog.length;
     }
+    lastRawLog = [...raw.rawLog];
 
     const cleanedFailure = raw.failure ? cleanFailure(raw.failure) : undefined;
-    if (cleanedFailure && !sameFailure(lastFailure, cleanedFailure)) {
+    if (!sameFailure(lastFailure, cleanedFailure)) {
       lastFailure = cleanedFailure;
-      const summary = cleanedFailure.raw || cleanedFailure.detail || cleanedFailure.title;
-      if (summary) pushEvent(elapsed, 'Error: ' + summary);
+      if (cleanedFailure) {
+        const summary = cleanedFailure.raw || cleanedFailure.detail || cleanedFailure.title;
+        if (summary) pushEvent(elapsed, 'Error: ' + summary);
+      }
       dirty = true;
     }
 
@@ -230,8 +272,15 @@ function markWelcomed(pr: string, revision: string): void {
   }
 }
 
+function hasPendingGatherInvite(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as Window & { kilnGather?: string };
+  return Boolean(w.kilnGather || location.hash.startsWith('#gather='));
+}
+
 export function BetaReport({ build }: { build: string }) {
   const t = useKilnT();
+  const pathname = usePathname();
   const info = betaInfo(build);
   const [welcome, setWelcome] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -246,6 +295,12 @@ export function BetaReport({ build }: { build: string }) {
 
   useEffect(() => {
     if (!pr || !revision) return;
+    // Avoid stacking two full-screen dialogs when arriving from a Gather live-sharing invite.
+    if (hasPendingGatherInvite()) {
+      markWelcomed(pr, revision);
+      setWelcome(false);
+      return;
+    }
     setWelcome(!wasWelcomed(pr, revision));
   }, [pr, revision]);
 
@@ -260,8 +315,7 @@ export function BetaReport({ build }: { build: string }) {
 
   useEffect(() => {
     if (!recording || !frame) return;
-    const targetFrame = activeFrame(frame);
-    return recordBeta(targetFrame, demo, setCapture);
+    return recordBeta(frame, demo, setCapture);
   }, [recording, frame, demo]);
 
   useEffect(() => {
@@ -274,8 +328,8 @@ export function BetaReport({ build }: { build: string }) {
 
   const shortRev = info.revision.slice(0, 10);
   const heading = t('beta.heading', { pr: info.pr, revision: shortRev });
-  const currentFrame = activeFrame(info.frame);
-  const mainHref = mainKilnHref(info.frame);
+  const currentFrame = resolveFrame(pathname, info.frame);
+  const mainHref = resolveMainPath(pathname);
   const reportText = formatBetaReport(info, heading, capture, currentFrame);
   const failureSummary = capture.failure?.raw || capture.failure?.detail || capture.failure?.title;
   const hasRecorded = capture.events.length > 0 || Boolean(capture.failure) || capture.recentLog.length > 0;
@@ -290,14 +344,23 @@ export function BetaReport({ build }: { build: string }) {
     }
   };
 
-  const openReport = () => {
+  const openReport = (fromRecording = false) => {
     const live = snapshotNow(progress(), demo);
-    setCapture((prev) => ({
-      events: prev.events,
-      failure: prev.failure ?? live.failure,
-      lastState: prev.lastState ?? live.lastState,
-      recentLog: live.recentLog.length ? live.recentLog : prev.recentLog,
-    }));
+    setCapture((prev) =>
+      fromRecording
+        ? {
+            events: prev.events,
+            failure: live.failure ?? prev.failure,
+            lastState: live.lastState ?? prev.lastState,
+            recentLog: live.recentLog.length ? live.recentLog : prev.recentLog,
+          }
+        : {
+            events: prev.events,
+            failure: live.failure,
+            lastState: live.lastState,
+            recentLog: live.recentLog,
+          },
+    );
     setCopied(false);
     setReview(true);
   };
@@ -305,7 +368,7 @@ export function BetaReport({ build }: { build: string }) {
   const toggleRecord = () => {
     if (recording) {
       setRecording(false);
-      openReport();
+      openReport(true);
     } else {
       setCapture({ events: [], recentLog: [] });
       setReview(false);
@@ -345,7 +408,7 @@ export function BetaReport({ build }: { build: string }) {
             {recording ? t('beta.stop') : t('beta.record')}
           </button>
           {!recording && (hasRecorded || hasLiveDetails) && (
-            <button type="button" className="btn ghost sm" onClick={openReport}>
+            <button type="button" className="btn ghost sm" onClick={() => openReport(false)}>
               {t('beta.viewReport')}
             </button>
           )}
@@ -357,7 +420,7 @@ export function BetaReport({ build }: { build: string }) {
 
       <Dialog.Root open={welcome} onOpenChange={() => {}}>
         <Dialog.Portal>
-          <Dialog.Overlay className="overlay kiln-beta-overlay" />
+          <Dialog.Overlay className="overlay kiln-beta-welcome-overlay" />
           <Dialog.Content
             className={`sheet dialog ${sheet.sheet} kiln-beta-welcome`}
             onInteractOutside={(e) => e.preventDefault()}
@@ -388,7 +451,7 @@ export function BetaReport({ build }: { build: string }) {
 
       <Dialog.Root open={review} onOpenChange={setReview}>
         <Dialog.Portal>
-          <Dialog.Overlay className="overlay kiln-beta-overlay" />
+          <Dialog.Overlay className="overlay kiln-beta-report-overlay" />
           <Dialog.Content className={`sheet dialog ${sheet.sheet} kiln-beta-report-sheet`}>
             <Dialog.Title asChild>
               <h3>{t('beta.reportTitle', { pr: info.pr })}</h3>

@@ -8,6 +8,7 @@ import { KILN } from '@glassworks/frames/kiln';
 import type { BrowserFacts, OnDevice } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { withBase } from '../basePath';
 import { readFacts } from '../device/onDevice/facts';
 import { abiFor, buildFor, download, loadRelease, type Release } from '../device/onDevice/model';
 import { FRAMES } from '../frames/catalog';
@@ -124,7 +125,7 @@ export function AndroidLanding({
   const unavailable = Boolean(release && !file);
 
   async function sendLink() {
-    const url = typeof window !== 'undefined' ? window.location.origin : 'https://kiln.glassworks.dev';
+    const url = typeof window !== 'undefined' ? `${window.location.origin}${withBase('/')}` : 'https://kiln.glassworks.dev';
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: document.title, url });

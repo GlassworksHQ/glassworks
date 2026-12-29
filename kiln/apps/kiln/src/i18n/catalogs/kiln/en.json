@@ -373,6 +373,7 @@
   "diagnosis.check.startup": "Kiln timed out waiting for Android to confirm startup.",
   "diagnosis.check.connectStopped": "Kiln stopped at the connection step.",
   "diagnosis.check.installStopped": "Kiln stopped during installation.",
+  "diagnosis.check.undoStopped": "Kiln stopped while restoring the backup.",
   "diagnosis.check.setupStopped": "Kiln stopped during setup.",
   "diagnosis.observed.home": "The owner saw the home screen.",
   "diagnosis.observed.logo": "The owner saw the startup logo.",

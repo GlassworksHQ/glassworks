@@ -60,6 +60,11 @@ export async function access(req, env, url, local) {
     }
     return live;
   };
+  const clearOwnedGrant = async (id) => {
+    const stub = getGrant(env, id);
+    const grant = await stub.grant();
+    if (grant?.parent === parentId) await stub.clear();
+  };
   if (req.method === 'GET') {
     const agents = await activeAgents();
     return json({ login: user.login, agents, active: agents.at(-1) ?? null });
@@ -69,14 +74,18 @@ export async function access(req, env, url, local) {
   if (body?.op === 'revoke') {
     if (body.id !== undefined && !digest(body.id)) return json({ error: 'Invalid agent.' }, 400);
     const { removed } = await parent.removeAgent(body.id ?? null);
-    for (const id of removed) await getGrant(env, id).clear();
+    for (const id of removed) await clearOwnedGrant(id);
     const agents = await activeAgents();
     return json({ login: user.login, agents, active: agents.at(-1) ?? null, revoked: true });
   }
-  if (body?.op !== 'authorize' || !digest(body.id) || !(await getGrant(env, body.id).approve(parentId)))
+  if (body?.op !== 'authorize' || !digest(body.id))
+    return json({ error: 'This approval is no longer available.' }, 409);
+  // Prune expired or self-revoked agents before adding so dead entries never evict a live agent.
+  await activeAgents();
+  if (!(await getGrant(env, body.id).approve(parentId)))
     return json({ error: 'This approval is no longer available.' }, 409);
   const { evicted } = await parent.addAgent(body.id);
-  for (const old of evicted) await getGrant(env, old).clear();
+  for (const old of evicted) await clearOwnedGrant(old);
   const agents = await activeAgents();
   return json({ login: user.login, agents, active: body.id });
 }

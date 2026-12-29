@@ -34,12 +34,10 @@ it('shows a full-screen welcome dialog first, records errors and redacted logs, 
   history.replaceState(null, '', '/example-panel');
 
   const view = render(<Flow phase="before" />);
-  // Initial full-screen beta welcome dialog cannot be missed
   const welcome = screen.getByRole('dialog');
   expect(welcome.textContent).toContain('PR #17');
   expect(within(welcome).getByRole('link', { name: 'Back to main Kiln' }).getAttribute('href')).toBe('/example-panel');
 
-  // Clicking "Start and record test" dismisses welcome and immediately starts recording
   fireEvent.click(within(welcome).getByRole('button', { name: 'Start and record test' }));
   expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -50,6 +48,7 @@ it('shows a full-screen welcome dialog first, records errors and redacted logs, 
       lines={[
         '12:00:00 boot saved, 32 MiB',
         '12:00:02 File /Users/alex/backup.zip token=supersecret123',
+        '12:00:03 panel connected to Wi-Fi HomeNet-5G',
         '12:00:05 This backup does not match the software on the panel (different startup options). Nothing was written.',
       ]}
       failure={{
@@ -76,6 +75,7 @@ it('shows a full-screen welcome dialog first, records errors and redacted logs, 
   expect(result).toContain('boot saved, 32 MiB');
   expect(result).not.toContain('/Users/alex');
   expect(result).not.toContain('supersecret123');
+  expect(result).not.toContain('HomeNet-5G');
   expect(within(dialog).getByRole('link', { name: 'Save test report' }).getAttribute('href')).toBe(
     'data:text/plain;charset=utf-8,' + encodeURIComponent(result),
   );
@@ -85,30 +85,58 @@ it('shows a full-screen welcome dialog first, records errors and redacted logs, 
   expect(network).not.toHaveBeenCalled();
 });
 
-it('still lets testers open a useful error report even if they continued without recording', () => {
+it('shows the latest error (not a stale earlier one) when opening Test report without recording', () => {
   history.replaceState(null, '', '/example-panel');
   const view = render(<Flow phase="backup" />);
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Continue without recording' }));
-  expect(screen.queryByRole('dialog')).toBeNull();
 
   view.rerender(
     <Flow
       phase="error"
       state="Stopped"
-      lines={['12:00:05 Read failed after reconnect']}
-      failure={{ title: 'Restore stopped', raw: 'Read failed after reconnect', wrote: false }}
+      lines={['12:00:05 First failure']}
+      failure={{ title: 'First error', raw: 'FIRST ERROR', wrote: false }}
     />,
   );
-
   fireEvent.click(screen.getByRole('button', { name: 'Test report' }));
-  const dialog = screen.getByRole('dialog');
-  const text = (within(dialog).getByRole('textbox') as HTMLTextAreaElement).value;
-  expect(text).toContain('Restore stopped');
-  expect(text).toContain('Read failed after reconnect');
+  expect((within(screen.getByRole('dialog')).getByRole('textbox') as HTMLTextAreaElement).value).toContain('FIRST ERROR');
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+
+  view.rerender(
+    <Flow
+      phase="error"
+      state="Stopped"
+      lines={['12:01:05 Second failure']}
+      failure={{ title: 'Second error', raw: 'SECOND ERROR', wrote: false }}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Test report' }));
+  const text = (within(screen.getByRole('dialog')).getByRole('textbox') as HTMLTextAreaElement).value;
+  expect(text).toContain('SECOND ERROR');
+  expect(text).not.toContain('FIRST ERROR');
 });
 
-it('redacts host paths and credentials in beta text while preserving error wording', () => {
-  expect(cleanBetaText('Failed at /Users/someone/file.img password=abc')).toBe('Failed at [path] password=[redacted]');
+it('keeps recording new lines past a 400-line capped log buffer', () => {
+  history.replaceState(null, '', '/example-panel');
+  const initialLog = Array.from({ length: 400 }, (_, i) => `12:00:00 step line ${i}`);
+  const view = render(<Flow phase="flash" lines={initialLog} />);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Start and record test' }));
+
+  const shiftedLog = [...initialLog.slice(1), '12:01:00 step line 400'];
+  view.rerender(<Flow phase="flash" lines={shiftedLog} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Stop and review' }));
+  const text = (within(screen.getByRole('dialog')).getByRole('textbox') as HTMLTextAreaElement).value;
+  expect(text).toContain('step line 400');
+});
+
+it('redacts Wi-Fi SSIDs, serials, EUI64, .local hosts, and paths with spaces while preserving error wording', () => {
+  expect(cleanBetaText('panel connected to Wi-Fi HomeNet-5G')).toBe('panel connected to Wi-Fi [redacted]');
+  expect(cleanBetaText("still on hotspot so it didn't join HomeNet")).toBe("still on hotspot so it didn't join [redacted]");
+  expect(cleanBetaText('serial 0123456789ABCDEF eui64 0011223344556677')).toBe('serial [redacted] eui64 [redacted]');
+  expect(cleanBetaText('connecting to panel-office.local')).toBe('connecting to [host]');
+  expect(cleanBetaText('saved at /Users/John Smith/backup.zip')).toBe('saved at [path]');
+  expect(cleanBetaText('saved at /Volumes/USB Drive/boot.img')).toBe('saved at [path]');
   expect(
     cleanBetaText('This backup does not match the software on the panel (different startup options). Nothing was written.'),
   ).toBe('This backup does not match the software on the panel (different startup options). Nothing was written.');

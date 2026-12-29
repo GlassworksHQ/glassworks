@@ -30,13 +30,13 @@ async function update(body) {
   if (!response.ok) throw Error();
   return response.json();
 }
-function control(text, action, cls = 'strong') {
+function control(text, action, cls = 'strong', keepAsk = false) {
   const b = part('button', text, cls);
   b.onclick = async () => {
     b.disabled = true;
     try {
       const result = await update(action);
-      if (result) show(result, false);
+      if (result) show(result, keepAsk);
     } catch {
       state.textContent = 'Approval expired or unavailable. Check your agent and try again.';
     } finally {
@@ -62,12 +62,12 @@ function show(data, ask) {
     const list = part('div', '', 'stack');
     for (const id of agents) {
       const row = part('div', '', 'row');
-      row.append(part('pre', code(id)), control('Revoke', { op: 'revoke', id }, 'ghost'));
+      row.append(part('pre', code(id)), control('Revoke', { op: 'revoke', id }, 'ghost', ask));
       list.append(row);
     }
     current.append(list);
     if (agents.length > 1) {
-      current.append(control('Revoke all agents', { op: 'revoke' }));
+      current.append(control('Revoke all agents', { op: 'revoke' }, 'strong', ask));
     }
   }
   if (ask && digest(pending) && !agents.includes(pending)) {
@@ -79,7 +79,12 @@ function show(data, ask) {
         'p',
         'Compare this code with the one in your agent. Only continue if you requested access and the codes match.',
       ),
-      part('p', 'You can keep up to 10 coding agents authorized across different machines or environments. The request expires in five minutes.'),
+      part(
+        'p',
+        agents.length >= 10
+          ? 'You already have 10 authorized agents. Authorizing this one will revoke the oldest agent below.'
+          : 'You can keep up to 10 coding agents authorized across different machines or environments. The request expires in five minutes.',
+      ),
       control('Authorize as maintainer', { op: 'authorize', id: pending }),
     );
   } else if (!agents.length && !data.revoked) {

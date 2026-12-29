@@ -41,7 +41,11 @@ export function benchOf(s: WizardState): BenchDetails {
   } else if (s.screen === 'setup' && s.setup.phase === 'settings' && s.setup.error) {
     failure = { detail: s.setup.error };
   } else if (s.screen === 'setup' && s.setup.phase === 'wifi' && s.setup.joining?.error) {
-    failure = { detail: s.setup.joining.error };
+    let detail = s.setup.joining.error;
+    for (const ssid of [s.setup.joining.ssid, s.setup.on?.ssid]) {
+      if (ssid) detail = detail.replaceAll(ssid, '[redacted]');
+    }
+    failure = { detail };
   } else if (s.screen === 'connect' && s.loaderRestart?.phase === 'err' && s.loaderRestart.message) {
     failure = { detail: s.loaderRestart.message };
   }

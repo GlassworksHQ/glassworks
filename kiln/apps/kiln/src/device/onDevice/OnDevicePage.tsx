@@ -9,6 +9,7 @@ import { DeviceModel, KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glasswork
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { withBase } from '../../basePath';
 import { ApkDownload } from '../../components/ApkDownload';
 import { Foot, NavContext } from '../../components/Nav';
 import { Shell } from '../../components/Shell';
@@ -131,7 +132,7 @@ function Elsewhere({ onTablet, load }: { onTablet: () => void; load: (line: Line
   const t = useKilnT();
   const { dev, base, here } = useWhere();
   const [shown, setShown] = useState('');
-  useEffect(() => setShown(`${location.host}${here}`), [here]);
+  useEffect(() => setShown(`${location.host}${withBase(here)}`), [here]);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('onDevice.downloadApp')}</h2>
@@ -271,7 +272,7 @@ function Kiln({ on, go }: P) {
   const one = st.debugging.length === 1;
   const first = st.debugging[0];
   const [here, setHere] = useState('');
-  useEffect(() => setHere(`${location.host}${base}`), [base]);
+  useEffect(() => setHere(`${location.host}${withBase(base)}`), [base]);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('usb.debug.title')}</h2>

@@ -26,8 +26,6 @@ const config: NextConfig = {
   // rule 4 is checking the deployed function's files (PR #104, "Before merge").
   images: { unoptimized: true },
   async rewrites() {
-    // Refract allows the production origin. A beta uses the same fixed download service via its own origin.
-    if (process.env.NEXT_PUBLIC_KILN_BETA) return [{ source: '/__beta-refract/:path*', destination: 'https://refract.glassworks.dev/:path*' }];
     if (process.env.NEXT_PUBLIC_KILN_BENCH !== '1') return [];
     const port = Number(process.env.PUBLIC_PORT || 8788);
     return [

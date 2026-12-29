@@ -37,9 +37,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ $PR =~ ^[1-9][0-9]{0,8}$ && $SHA =~ ^[0-9a-f]{40}$ && $FRAME =~ ^[a-z0-9][a-z0-9.-]{0,80}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+          pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          printf '%s' "$pull" |
             jq -e --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" \
               '.state == "open" and .base.ref == "main" and .head.repo.full_name == $repo and .head.sha == $sha and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")'
+          author=$(printf '%s' "$pull" | jq -er '.user.login')
+          [[ $author =~ ^[A-Za-z0-9-]{1,39}$ ]]
+          if role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.role_name' 2>/dev/null); then
+            test "$role" = "admin" -o "$role" = "maintain"
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.sha }}
@@ -62,6 +68,15 @@ jobs:
           set -euo pipefail
           : "${VERCEL_TOKEN:?}" "${VERCEL_ORG_ID:?}" "${PRODUCTION_PROJECT:?}"
           test "$(git -C source rev-parse HEAD)" = "$SHA"
+          # Same-origin betas share IndexedDB with main Kiln. Refuse any PR that bumps an IDB schema version.
+          for dbfile in kiln/packages/kiln-core/src/backup.ts kiln/packages/adb/src/key.ts kiln/packages/kiln-core/src/inPlace/bundle.ts; do
+            if [ -f "source/$dbfile" ]; then
+              if grep -En "indexedDB\.open\([^)]*,\s*[2-9]|const\s+DB_VERSION\s*=\s*[2-9]" "source/$dbfile"; then
+                echo "Refusing same-origin beta: IndexedDB schema version bump detected in $dbfile" >&2
+                exit 1
+              fi
+            fi
+          done
           route=$(jq -er --arg frame "$FRAME" 'select(.id == $frame) | .kiln' "source/frames/$FRAME/design/frame.json")
           [[ $route =~ ^/[a-z0-9][a-z0-9.-]{0,80}$ ]]
           echo "route=$route" >> "$GITHUB_OUTPUT"
@@ -92,7 +107,7 @@ jobs:
             --build-env "NEXT_PUBLIC_KILN_BETA_BASE=/beta/$PR" \
             --build-env "NEXT_PUBLIC_KILN_BETA=$PR:$SHA:${route#/}" \
             --token "$VERCEL_TOKEN")
-          [[ $url =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
+          [[ $url =~ ^https://glassworks-kiln-beta-[a-z0-9-]+\.vercel\.app$ ]]
           echo "upstream=$url" >> "$GITHUB_OUTPUT"
           echo "url=https://kiln.glassworks.dev/beta/$PR$route" >> "$GITHUB_OUTPUT"
       - name: Verify the public installer and record it for Gather
@@ -101,6 +116,8 @@ jobs:
           UPSTREAM: ${{ steps.preview.outputs.upstream }}
           URL: ${{ steps.preview.outputs.url }}
           ROUTE: ${{ steps.preview.outputs.route }}
+          RUN_ID: ${{ github.run_id }}
+          KILN_BETA_SIGNING_KEY: ${{ secrets.KILN_BETA_SIGNING_KEY }}
         run: |
           set -euo pipefail
           code=$(curl -sS --max-time 45 -o page -D headers -w '%{http_code}' "$UPSTREAM/beta/$PR$ROUTE")
@@ -108,9 +125,18 @@ jobs:
           tr -d '\r' < headers | grep -Fix "x-kiln-beta: $PR:$SHA:${ROUTE#/}"
           grep -Fq "Kiln beta" page
           test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)" = "$SHA"
+          sig=""
+          if [[ -n "$KILN_BETA_SIGNING_KEY" ]]; then
+            sig=$(node -e '
+              const crypto = require("node:crypto");
+              const key = crypto.createPrivateKey(process.env.KILN_BETA_SIGNING_KEY);
+              const msg = Buffer.from(`${process.env.PR}:${process.env.SHA}:${process.env.ROUTE}:${process.env.UPSTREAM}`);
+              process.stdout.write(crypto.sign(null, msg, key).toString("base64"));
+            ')
+          fi
           env="kiln-beta-$PR-$FRAME"
-          id=$(jq -n --arg ref "$SHA" --arg env "$env" --arg route "$ROUTE" --arg upstream "$UPSTREAM" \
-            '{ref:$ref,environment:$env,task:"kiln-beta",payload:{route:$route,upstream:$upstream},auto_merge:false,required_contexts:[],transient_environment:true,production_environment:false}' |
+          id=$(jq -n --arg ref "$SHA" --arg env "$env" --arg route "$ROUTE" --arg upstream "$UPSTREAM" --argjson run_id "$RUN_ID" --arg sig "$sig" \
+            '{ref:$ref,environment:$env,task:"kiln-beta",payload:({route:$route,upstream:$upstream,run_id:$run_id} + (if $sig != "" then {sig:$sig} else {} end)),auto_merge:false,required_contexts:[],transient_environment:true,production_environment:false}' |
             gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=success -f environment_url="$URL" --silent
           printf '### [Test Kiln for %s](%s)\n\nPR #%s · %s\n' "$FRAME" "$URL" "$PR" "$SHA" >> "$GITHUB_STEP_SUMMARY"

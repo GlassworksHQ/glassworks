@@ -22,6 +22,7 @@ interface Props {
   primary?: boolean;
   localOnly?: boolean;
   includeEvidence?: boolean;
+  flow?: 'install' | 'undo';
   log?: readonly string[];
 }
 // The wizard, APK and image installers each own their failed attempt and dispose of it on retry.
@@ -33,6 +34,7 @@ interface ReviewProps {
   diagnosis: Diagnosis;
   enabled: boolean;
   includeEvidence?: boolean;
+  flow?: 'install' | 'undo';
   log?: readonly string[];
   session?: StandardSession;
   screen?: StartupScreen;
@@ -161,10 +163,17 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
 }
 
 export function CheckDetails(props: Props) {
-  const { failure, session, localOnly } = props;
+  const { failure, session, localOnly, flow } = props;
   const service = gatherService();
   const enabled = !!service && !localOnly && (!session.simulated || service.startsWith('http://127.0.0.1:'));
-  const check = failure.at === 1 ? 'connectStopped' : failure.at === 2 ? 'installStopped' : 'setupStopped';
+  const check =
+    flow === 'undo'
+      ? 'undoStopped'
+      : failure.at === 1
+        ? 'connectStopped'
+        : failure.at === 2
+          ? 'installStopped'
+          : 'setupStopped';
   const diagnosis: Diagnosis = failure.diagnosis ?? { check };
   if (!enabled && !failure.diagnosis) return null;
   return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} />;

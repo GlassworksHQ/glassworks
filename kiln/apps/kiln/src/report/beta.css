@@ -1,7 +1,13 @@
-.kiln-beta {
+/* Single sticky container so Beta and Gather strips stack cleanly and Stop sharing stays reachable above report modals. */
+.kiln-top-bars {
   position: sticky;
   top: 0;
-  z-index: 4;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+}
+
+.kiln-beta {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -51,8 +57,8 @@
   gap: 6px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bad, #e05252) 16%, transparent);
-  color: var(--bad, #e05252);
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+  color: var(--bad);
   font-size: 12px;
   font-weight: 500;
 }
@@ -90,15 +96,22 @@
   color: var(--fg);
 }
 
-.kiln-beta-overlay {
-  z-index: 40;
+/* Initial full-screen welcome dialog sits above the top bars; report review modal sits below .kiln-top-bars so Gather's Stop sharing stays clickable. */
+.kiln-beta-welcome-overlay {
+  z-index: 50;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(10px);
 }
 
 .kiln-beta-welcome {
-  z-index: 41;
+  z-index: 51;
   width: min(calc(100vw - 32px), 520px);
+}
+
+.kiln-beta-report-overlay {
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
 }
 
 .kiln-beta-report-sheet {
@@ -129,8 +142,8 @@
   margin: 14px 0 0;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--bad, #e05252) 35%, var(--edge));
-  background: color-mix(in srgb, var(--bad, #e05252) 10%, var(--glass));
+  border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--edge));
+  background: color-mix(in srgb, var(--bad) 10%, var(--glass));
 }
 
 .kiln-beta-error-box strong {
@@ -170,6 +183,11 @@
   gap: 10px 16px;
   margin-top: 18px;
 }
+
+html:has(.kiln-beta) { scroll-padding-top: 64px; }
+body:has(.kiln-beta) .rail { top: 60px; }
+html:has(.kiln-beta):has(.gather-sharing) { scroll-padding-top: 116px; }
+body:has(.kiln-beta):has(.gather-sharing) .rail { top: 112px; }
 
 @media (max-width: 640px) {
   .kiln-beta {
