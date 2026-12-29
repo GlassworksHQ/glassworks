@@ -9,7 +9,7 @@ import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
-import type { AppPhase, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AppSettings, GiveBackResult, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
 /**
@@ -139,6 +139,8 @@ export interface UndoState {
   depth?: UndoDepth;
   /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
+  /** Kept separately from transient USB messages when returning to backup selection. */
+  removal?: UndoState['note'];
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
   inRecovery?: boolean;
   /**
@@ -157,6 +159,9 @@ export interface UndoState {
 }
 
 export interface DoneState {
+  /** Recovery restored the backup without running Android's radio recovery step. */
+  radioSkipped?: boolean;
+  removal?: UndoState['removal'];
   title: string;
   body: string;
   /** The device's Manage page (`http://<address>:8099/`, #34), when the app on it has one: Done hands off to it. */
@@ -544,6 +549,33 @@ export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean 
 /** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. */
 export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
   undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
+
+export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<UndoState['note']> {
+  const launcher = frame.undoLauncher;
+  const active = r.app === 'running';
+  if (!launcher || !r.launcher) {
+    return { kind: active ? 'err' : 'ok', title: active ? frame.undo.giveBack.stillOn : frame.undo.giveBack.back, sub: r.note };
+  }
+  if (active) {
+    const sub = r.adminRetained ? t('undo.result.admin', { launcher }) : t('undo.result.active', { launcher });
+    return { kind: 'err', title: t('undo.result.running'), sub };
+  }
+  const title = r.app === 'disabled' ? t('undo.result.disabled') : t('undo.result.removed');
+  const sub = r.launcher === 'enabled' ? t('undo.result.enabled', { launcher }) : t('undo.result.unknown', { launcher });
+  return { kind: r.launcher === 'enabled' ? 'ok' : 'err', title, sub };
+}
+
+export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
+  const skipped = u.skipped && !u.appsBack;
+  const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
+  if (skipped && frame.restoresControllerFirmwareOnRemoval) {
+    return { title: t('undo.done.bootOnly'), body, radioSkipped: true };
+  }
+  if (u.appsBack && u.removal) {
+    return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
+  }
+  return { title: t('undo.restored.title'), body };
+}
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
 export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
