@@ -28,9 +28,11 @@ import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -56,6 +58,12 @@ internal class SidebarRows(
     private val avatarPicture: String? = null,
 ) {
     private val context = owner.context
+    private val compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR)
+    private fun length(name: String, fallback: Float, basis: Float = Float.NaN) =
+        CssLength.parse(theme.vars[name])?.toDp(basis)?.takeIf { it.isFinite() && it >= 0f } ?: fallback
+    private val avatarSize = if (compactAvatar) length("ha-space-8", 32f) else 40f
+    private val avatarInset = if (compactAvatar) length("ha-space-2", 8f) else length("ha-space-1", 4f)
+    private fun labelStart(hasUser: Boolean) = ROW_INSET + if (hasUser) avatarInset + avatarSize + 16f else 52f
     private var currentExpanded = expanded
     private var currentSelected = selected
 
@@ -294,14 +302,14 @@ internal class SidebarRows(
 
     private fun createRowLabel(name: String, hasUser: Boolean, centerAu: Int, active: Boolean): TextView {
         val ink = if (active) selectedColor else textColor
-        val start = ROW_INSET + if (!hasUser) 52 else 56
+        val start = labelStart(hasUser)
         return label(name, theme.headerSize(false), 500, ink, SidebarLabel(context, owner.dp * start, px(ROW_INSET), centerAu))
     }
 
     private fun rowLabelParams(hasUser: Boolean, count: Int): FrameLayout.LayoutParams {
-        val start = ROW_INSET + if (!hasUser) 52 else 56
+        val start = labelStart(hasUser)
         return FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-            marginStart = px(start) - px(ROW_INSET)
+            marginStart = (owner.dp * start).roundToInt() - px(ROW_INSET)
             marginEnd = px(if (hasUser) 0 else if (count > 0) 48 else 12)
         }
     }
@@ -321,8 +329,12 @@ internal class SidebarRows(
                 setColor(selectedFill)
             }
             applyHaRipple(this, radius, theme.dark)
-            if (user != null) addView(avatar(user, center - (px(40) - px(32)) / 2 * perPx), frame(px(32), px(32), 8))
-            else if (icon != null) addView(MdiIconView(context).apply {
+            if (user != null) {
+                val size = (owner.dp * avatarSize).roundToInt()
+                addView(avatar(user, center - (px(40) - size) / 2 * perPx), frame(size, size, 0).apply {
+                    marginStart = (owner.dp * avatarInset).roundToInt()
+                })
+            } else if (icon != null) addView(MdiIconView(context).apply {
                 setIcon(icon, if (active) selectedColor else iconColor)
                 iconView = this
             }, frame(px(24), px(24), 12))
@@ -452,7 +464,9 @@ internal class SidebarRows(
     private fun avatar(user: JSONObject, center: Int): View {
         val pic = avatarPicture
         val shape = GradientDrawable().apply {
-            cornerRadius = ThemeResolver.parseDimensionDp(theme.vars["ha-picture-border-radius"], 12f) * owner.dp
+            val radius = if (compactAvatar) length("ha-picture-border-radius", 12f, avatarSize)
+                else length("ha-border-radius-circle", avatarSize / 2, avatarSize)
+            cornerRadius = radius.coerceAtMost(avatarSize / 2) * owner.dp
             setColor(theme.color("light-primary-color"))
         }
         if (pic != null) return ImageView(context).apply {

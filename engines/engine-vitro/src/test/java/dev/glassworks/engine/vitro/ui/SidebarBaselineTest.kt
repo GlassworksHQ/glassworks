@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.ui
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.graphics.drawable.GradientDrawable
+import android.widget.ImageView
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -15,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -95,6 +98,43 @@ class SidebarBaselineTest {
         is TextView -> if (v.text.isEmpty()) emptyList() else listOf(v)
         is ViewGroup -> (0 until v.childCount).flatMap { labels(v.getChildAt(it)) }
         else -> emptyList()
+    }
+
+    @Test fun profileAvatarFollowsTheFrontendRelease() = runMatrix { activity, dp, _, rtl ->
+        for (month in 10..12) {
+            case = "$dp $rtl 2026.$month"
+            val owner = VitroView(activity, EntityStore(), 0)
+            owner.setThemes(ThemeCatalog(haVersion = "2026.$month.1"))
+            val dock = SidebarRows(owner, owner.headerTheme(), false, true, "profile")
+                .build(emptyList(), JSONObject().put("name", "Sam"), 0, 0)
+            dock.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            dock.place((256 * dp).roundToInt(), (640 * dp).roundToInt())
+            val avatar = labels(dock).single { it.text.toString() == "S" }
+            val size = if (month == 10) 40 else 32
+            compare("width", (size * dp).roundToInt(), avatar.width)
+            compare("height", (size * dp).roundToInt(), avatar.height)
+            compare("inset", ((if (month == 10) 4 else 8) * dp).roundToInt(),
+                (avatar.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
+            assertEquals(case, (if (month == 10) 20 else 12) * dp,
+                (avatar.background as GradientDrawable).cornerRadius.toDouble(), 0.001)
+
+            val theme = owner.headerTheme()
+            val custom = theme.copy(vars = theme.vars + mapOf(
+                "ha-space-1" to "3px", "ha-space-2" to "6px", "ha-space-8" to "35px",
+                "ha-picture-border-radius" to "7px", "ha-border-radius-circle" to "10px",
+            ))
+            val rail = SidebarRows(owner, custom, false, false, "profile", avatarPicture = "/local/avatar.png")
+                .build(emptyList(), JSONObject().put("name", "Sam"), 0, 0)
+            rail.layoutDirection = dock.layoutDirection
+            rail.place((56 * dp).roundToInt(), (640 * dp).roundToInt())
+            val profile = rail.findViewWithTag<ViewGroup>("profile")
+            val picture = profile.getChildAt(0) as ImageView
+            compare("photo", ((if (month == 10) 40 else 35) * dp).roundToInt(), picture.width)
+            compare("inset", ((if (month == 10) 3 else 6) * dp).roundToInt(),
+                (picture.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
+            assertEquals(case, (if (month == 10) 10 else 7) * dp,
+                (picture.background as GradientDrawable).cornerRadius.toDouble(), 0.001)
+        }
     }
 
     @Test fun sidebarBaselines() = runMatrix { activity, dp, perPx, rtl ->

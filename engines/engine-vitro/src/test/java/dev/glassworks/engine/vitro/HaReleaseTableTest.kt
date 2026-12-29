@@ -96,6 +96,7 @@ class HaReleaseTableTest {
             "MORE_INFO_DIAL_SYNC" to "2026.11",
             "ASSIST_CHIP_LABEL_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
+            "SIDEBAR_COMPACT_AVATAR" to "2026.11",
             "ELEMENT_PICTURE_RADII" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
             "TIMELINE_TAP_LINE" to "2026.11",
