@@ -132,7 +132,7 @@ class HaDiscovery(
 
     /** Manual entry from the sign-in screen (main thread); probed off-thread, [done] on that thread. */
     fun setManual(raw: String, done: (ok: Boolean, url: String?) -> Unit) {
-        val url = HaUrls.normalize(raw)
+        val url = if (TypedAddress.serverPart(raw) == null) HaUrls.normalize(raw) else null
         if (url == null) { done(false, null); return }
         exec.execute {
             val ok = probe(url)
@@ -149,7 +149,7 @@ class HaDiscovery(
      * why with [Typed.NOT_THERE], on this object's thread.
      */
     fun type(raw: String, done: (Typed, url: String?, why: NoHome?) -> Unit) {
-        val urls = TypedAddress.candidates(raw)
+        val urls = TypedAddress.serverCandidates(raw)
         if (urls.isEmpty()) return done(Typed.NOT_ONE, null, null)
         check(urls) { url, why ->
             when {

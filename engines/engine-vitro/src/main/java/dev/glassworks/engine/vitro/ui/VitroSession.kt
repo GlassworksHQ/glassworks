@@ -137,6 +137,8 @@ class VitroSession(
      * island. Any thread. The default (tests, no engine) does nothing.
      */
     val watchEntity: (entityId: String) -> Unit = {},
+    /** A cached card can read a state after another view has taken the screen. */
+    val watchViewEntity: (ViewBuildTag, String) -> Unit = { _, id -> watchEntity(id) },
     /**
      * Asks Home Assistant now for the display data (state words, icons) of [entityIds] that Vitro doesn't have yet,
      * rather than once a subscription's snapshot brings them (More Info of an entity outside the dashboard's, #1744).

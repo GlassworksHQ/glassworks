@@ -114,8 +114,20 @@ internal fun TileCardView.buildFeatures(
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
     if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && (it is CoverRow || it is ForecastFeatureView)) }) featureTracks = views
+    // Both a tile and a Mushroom template host this column. A CSS answer is not a new HA state.
+    if (entityId != null && featureBinders.isNotEmpty()) ctx.onColors(rootCol) { repaintFeatures(ctx.store[entityId]) }
     refreshFeatureLayout = rootCol::syncRows
     return views
+}
+
+/** A control that keeps a choice locally until HA answers must distinguish a repaint from a state update. */
+internal class PendingFeature(val bind: (EntityState?, colorsOnly: Boolean) -> Unit) : (EntityState?) -> Unit {
+    override fun invoke(state: EntityState?) = bind(state, false)
+}
+
+internal fun TileCardView.repaintFeatures(state: EntityState?) {
+    if (state == null) return
+    featureBinders.forEach { if (it is PendingFeature) it.bind(state, true) else it(state) }
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
@@ -247,6 +259,8 @@ private fun TileCardView.buildFeatureView(
         "counter-actions" -> buildCounterActionsFeature(cfg, entityId)
         "date-set" -> buildDateSetFeature(entityId)
         "timer-actions" -> buildTimerActionsFeature(cfg, entityId)
+        "time-set" -> if (HaRelease.has(HaChange.TILE_TIME_SET, ctx.haConfig())) buildTimeSet(cfg, entityId) else null
+        "timer-progress" -> if (HaRelease.has(HaChange.TILE_TIMER_PROGRESS, ctx.haConfig())) buildTimerProgress() else null
         "timer-presets" -> buildTimerPresetsFeature(cfg, entityId)
         "update-actions" -> buildUpdateActionsFeature(cfg, entityId)
         "lawn-mower-commands" -> buildLawnMowerCommandsFeature(cfg, entityId)
@@ -568,9 +582,7 @@ private fun TileCardView.buildFeatureView(
                 settle?.let { ctx.main.removeCallbacks(it) }
                 settle = null
             }
-            fun paint(on: Boolean) {
-                switchChecked = on
-                val st = ctx.store[entityId]
+            fun tint(on: Boolean, st: EntityState?) {
                 val color = when {
                     tintsFeatures -> featureColor(st)
                     on -> st?.lightTintColor() ?: ctx.theme.activeColor(domain)
@@ -578,6 +590,11 @@ private fun TileCardView.buildFeatureView(
                 }
                 track.setColor(inkOpacity(color, 0.2f))
                 (knob.background as GradientDrawable).setColor(color)
+            }
+            fun paint(on: Boolean) {
+                switchChecked = on
+                val st = ctx.store[entityId]
+                tint(on, st)
                 (knob.layoutParams as LayoutParams).gravity = if (on) Gravity.END else Gravity.START
                 knob.requestLayout()
                 knobIcon.setIcon(toggleFeatureIcon(domain, on), Color.WHITE)
@@ -625,8 +642,12 @@ private fun TileCardView.buildFeatureView(
                     cancelSwitchGesture()
                 })
             }
-            featureBinders += { s ->
-                if (s !== lastBound) {
+            featureBinders += PendingFeature { s, colorsOnly ->
+                if (colorsOnly && bar.visibility == VISIBLE) {
+                    tint(switchChecked, s)
+                    return@PendingFeature
+                }
+                if (!colorsOnly && s !== lastBound) {
                     lastBound = s
                     toggleGen++
                     cancelSettle()

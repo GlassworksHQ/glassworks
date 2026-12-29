@@ -45,6 +45,9 @@ class VitroCardContextShapeTest {
 
     private val seen = ArrayList<Pair<String, ViewBuildTag>>()
 
+    private val unscoped = mutableListOf<String>()
+    private val reads = mutableListOf<Pair<ViewBuildTag, String>>()
+
     private fun session() = VitroSession(
         haBase = "http://192.0.2.1:8123",
         store = EntityStore(),
@@ -55,6 +58,8 @@ class VitroCardContextShapeTest {
         fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
         touch = false,
+        watchEntity = { id -> unscoped += id },
+        watchViewEntity = { tag, id -> reads += tag to id },
         watchAllEntities = { tag -> seen += "watchAllEntities" to tag },
         needsFrontend = { tag, _, _, _ -> seen += "needsFrontend" to tag },
         islandCardSize = { tag, _, _ -> seen += "islandCardSize" to tag },
@@ -140,6 +145,19 @@ class VitroCardContextShapeTest {
             assertEquals(bound.map { it to scope.build }.toSet(), seen.toSet())
             assertEquals(4, seen.size)
         }
+    }
+
+    @Test
+    fun runtimeReadsUseTheCardsOwnViewEvenWhenAnotherSharesItsSession() {
+        val session = session()
+        val first = scope()
+        val other = first.copy(build = first.build.copy(viewIndex = 4))
+        val card = VitroCardContext(session, first).withFontFamily("serif")
+        VitroCardContext(session, other).watchEntity("sensor.garden")
+        card.watchEntity("sensor.kitchen")
+        VitroCardContext(session, first.copy(build = ViewBuildTag())).watchEntity("sensor.hall")
+        assertEquals(listOf(other.build to "sensor.garden", first.build to "sensor.kitchen"), reads)
+        assertEquals(listOf("sensor.hall"), unscoped)
     }
 
     @Test

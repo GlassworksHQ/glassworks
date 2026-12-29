@@ -91,11 +91,22 @@ export const JOIN_CHECK_MS = 45_000;
 /** The panel answered [JOIN_CHECK_MS] after a join: its setup Wi-Fi is still up, so it didn't join. */
 export const stillOnHotspot = (ssid: string) => t('wifi.lan.stillOnHotspot', { ssid });
 
-const notAnAddress = () => t('ha.error.notAnAddress');
+/** Inspect what was pasted before URL normalizes away dot segments and empty query or fragment markers. */
+function serverError(url: string): string | undefined {
+  const parts = /^https?:\/\/[^/?#\\]+(.*)$/i.exec(url);
+  if (!validHaUrl(url) || !parts || url.includes('\\')) return t('ha.error.notAnAddress');
+  if (parts[1] && parts[1] !== '/') return t('ha.error.serverAddress', { address: new URL(url).origin });
+}
 const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
 
 export class ChannelSetup {
-  haAddress?: string;
+  private typed?: string;
+  get haAddress() { return this.typed; }
+  set haAddress(value: string | undefined) {
+    this.typed = value;
+    const s = this.d.phase();
+    if (s.phase === 'ha' && s.error) this.d.show({ ...s, error: undefined });
+  }
   panesDraft?: Record<string, boolean>;
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   /** The panel's address on Wi-Fi, from the last state it sent. */
@@ -286,7 +297,8 @@ export class ChannelSetup {
   signIn(url: string): void {
     const s = this.d.phase();
     if (s.phase !== 'ha') return;
-    if (!validHaUrl(url)) { this.haState({ ...this.channel!.state!, ha: s.ha }, { error: notAnAddress() }); return; }
+    const error = serverError(url);
+    if (error) { this.d.show({ ...s, error }); return; }
     const here = this.d.signInHere;
     const tab = here ? null : (this.d.openTab ?? (() => openSignInWindow()))('about:blank');
     const note = here ? t('ha.signIn.here') : t('ha.signIn.window');
@@ -330,7 +342,8 @@ export class ChannelSetup {
     const currentDashboard = this.channel?.state?.ha.dashboard ?? 'Default';
     const saveDashboard = !!dashboard && (!!engine || (dashboard !== currentDashboard && dashboard !== 'Custom'));
     if (urlChanged) {
-      if (!validHaUrl(url)) { this.d.show({ ...s, error: notAnAddress() }); return; }
+      const error = serverError(url);
+      if (error) { this.d.show({ ...s, error }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
       try { await this.request((x) => x.setHa(url)); } catch (e) {
         if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
@@ -388,7 +401,7 @@ export class ChannelSetup {
 
   /** Moves on without signing in: a valid address is saved as Continue would; anything else is left for the panel. */
   async skipHa(url: string): Promise<void> {
-    if (!validHaUrl(url)) return this.shards();
+    if (serverError(url)) return this.shards();
     return this.saveHa(url);
   }
 

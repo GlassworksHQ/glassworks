@@ -91,12 +91,13 @@ internal class HaBootstrapMetadata(
     val haConfig get() = core.current
 
     /** The version HA's `auth_ok` reported, which the themes carry (HA's base theme follows its frontend release). */
-    @Volatile var haVersion: String = ""
-        private set
+    val haVersion: String get() = release?.version.orEmpty()
 
-    /** `auth_ok` came ([authOk]): the version it reports is [haVersion] from now on. */
+    private data class Release(val generation: Int, val version: String)
+    @Volatile private var release: Release? = null
+
     fun authenticated(authOk: JSONObject) {
-        haVersion = authOk.optString("ha_version", "")
+        release = Release(transport.generation, authOk.optString("ha_version", ""))
     }
 
     // This connection's confirmed auth/current_user answer (null while disconnected or pending).
@@ -317,6 +318,14 @@ internal class HaBootstrapMetadata(
         HaFrontend.afterRead(ready)
     }) { listener.onEnergyPrefs(it) }
 
+    /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
+    fun allowsRoomLights(generation: Int, ids: JSONArray?): Boolean {
+        val confirmed = release ?: return false
+        if (confirmed.generation != generation) return false
+        return !HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, confirmed.version) ||
+            (ids != null && generated.allowsRoomLights(ids))
+    }
+
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
 
@@ -403,7 +412,7 @@ internal class HaBootstrapMetadata(
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
                 when {
                     !allowed -> listener.onDashboardRefused(urlPath)
-                    ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, { stillShown(urlPath) },
+                    ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, haVersion, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath, fetch)

@@ -329,6 +329,20 @@ class SetupChannelTest {
     }
 
     @Test
+    fun bothNamesForSettingTheDashboardUrlKeepTheViewPath() {
+        val url = "https://homeassistant.local:8123/lovelace/0"
+        for (op in listOf("ha.set_url", "set_ha")) {
+            val fake = Fake(base)
+            val (line, after) = fake.channel().handle("""{"id":1,"op":"$op","url":"$url"}""")
+            assertTrue(line, JSONObject(line).getBoolean("ok"))
+            assertEquals(listOf("set_ha $url"), fake.calls)
+            assertTrue(fake.after.isEmpty())
+            requireNotNull(after).invoke()
+            assertEquals(listOf("reload $url"), fake.after)
+        }
+    }
+
+    @Test
     fun errorsAreOkFalseWithAReason() {
         val fake = Fake(base)
         val c = fake.channel()

@@ -225,6 +225,7 @@
   "onboarding.loading.other": "Há outro Home Assistant na sua rede. Você pode mudar para ele nas configurações deste painel.",
   "onboarding.offline.no_bluetooth": "{why}. Tente usar o Kiln em um computador. Se nada mais funcionar, {settings} no menu do painel também tem uma tela de Wi-Fi, mas abri-la faz o painel esquecer as redes salvas.",
   "onboarding.wifi.reason.kept_password": "Outro app salvou esta rede, então o painel não pode mudar a senha, e a que está salva não funcionou. Escolha outra rede.",
+  "onboarding.serverAddress": "Digite apenas {address}. Escolha seu dashboard depois de entrar. Servidores que exigem um caminho não são compatíveis.",
   "onboarding.connecting": "Conectando a {home}",
   "onboarding.find.still.title": "Ainda procurando",
   "onboarding.find.still.body": "O Home Assistant pode demorar um pouco para responder.",

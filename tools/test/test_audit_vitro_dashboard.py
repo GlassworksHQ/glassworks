@@ -438,6 +438,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
 
+    def test_bubble_card_state_items(self):
+        card = {"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk"}
+        def reasons(items):
+            return auditor.option_reasons(dict(card, state_content=items), card["type"])
+
+        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes"]))
+        for item in ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]:
+            with self.subTest(item=item):
+                self.assertIn("state_content", reasons(["state", item])[0])
+
     def test_standalone_bottom_buttons_and_fixed_footers(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = [c for c in json.loads(path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith(("#4975:", "#3544:"))]

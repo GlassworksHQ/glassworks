@@ -32,13 +32,22 @@ object EnergyTotals {
     fun power(prefs: EnergyPrefs, read: (String) -> Reading?): Double {
         fun watts(source: EnergyPrefs.Source): Double? = rate(source)?.let(read)?.let { EnergyPowerGraph.watts(it.state, it.unit) }
         prefs.sources.firstOrNull { it.type == "home" && rate(it) != null }?.let(::watts)?.let { return maxOf(0.0, it) }
-        var used = 0.0
-        for (s in prefs.sources) when (s.type) {
-            // What the inverter draws at night isn't taken off.
-            "solar" -> used += maxOf(0.0, watts(s) ?: 0.0)
-            "grid", "battery" -> used += watts(s) ?: 0.0
+        // HA adds the subtotals in this order. A running sum can round differently at half a display unit.
+        var solar = 0.0
+        var fromGrid = 0.0
+        var toGrid = 0.0
+        var fromBattery = 0.0
+        var toBattery = 0.0
+        for (source in prefs.sources) {
+            if (source.type !in POWER || source.type == "home") continue
+            val value = watts(source) ?: continue
+            when (source.type) {
+                "solar" -> solar += maxOf(0.0, value)
+                "grid" -> if (value > 0) fromGrid += value else toGrid -= value
+                "battery" -> if (value > 0) fromBattery += value else toBattery -= value
+            }
         }
-        return maxOf(0.0, used)
+        return maxOf(0.0, fromGrid + solar + fromBattery - toGrid - toBattery)
     }
 
     /**

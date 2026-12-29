@@ -834,6 +834,17 @@ test('chrome cases expand by device_viewports without a default canvas screen an
   assert.equal(tabsBatch.chrome_dashboard.views[1].title, 'Climate');
 });
 
+test('both engines draw a selected sidebar row docked and in the drawer in both themes (#2859)', () => {
+  const sidebar = loadCases(corpusDir).filter((c) => c.id.startsWith('chrome-sidebar-'));
+  const { screens } = devicePlan(corpusDir, sidebar);
+  const selected = screens.filter((b) => ['web', 'vitro'].every((engine) => fixtureForEngine(b, engine).show_in_sidebar === true));
+  for (const dark of [false, true]) {
+    const theme = selected.filter((b) => sidebar.find((c) => c.id === b.cases[0]).dark === dark);
+    assert.ok(theme.some((b) => b.viewport === 'wide' && b.chrome.sidebar === 'docked'), `docked dark=${dark}`);
+    assert.ok(theme.some((b) => b.viewport === 'narrow' && b.chrome.action === 'drawer'), `drawer dark=${dark}`);
+  }
+});
+
 test('chrome_dashboard preserves button_card_templates and batchManifest preserves chrome (#2211)', () => {
   const templated = {
     id: 'chrome-header-templated',

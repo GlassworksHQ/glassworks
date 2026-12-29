@@ -177,6 +177,49 @@ class BubbleMarqueeTest {
     }
 
     @Test
+    fun theScrollMaskFadesEvenWhenItsCssStopsMeetOrCross() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = density
+                for (name in listOf("Hall lamp over the table", "מנורה מעל השולחן")) {
+                    val line = BubbleTextLine(context(EntityStore()), 13f, 600, scrolling = true)
+                    line.setLine(name)
+                    line.holdStill()
+                    for (css in listOf(4, 12, 17, 18, 19, 60)) checkMask(line, css, density)
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    private fun checkMask(line: BubbleTextLine, css: Int, density: Float) {
+        // Bubble 3.4.3 base-card/styles.css measures its gradient over the border box.
+        val span = Math.round(css * density)
+        val width = span - 2 * density.toInt()
+        val height = Math.round(18 * density)
+        line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        line.layout(0, 0, width, height)
+        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        // Solid ink reveals the mask at every column, independent of glyph shapes and font hinting.
+        line.draw(object : Canvas(image) {
+            override fun drawText(text: String, x: Float, y: Float, paint: Paint) = drawColor(-1)
+        })
+        for (x in 0 until width - 1) {
+            val at = (x + 0.5f) / density + 1f
+            val end = span / density - 1f
+            val alpha = when {
+                at < 9f -> (at - 1f) / 8f
+                at <= end - 8f -> 1f
+                else -> (end - at) / minOf(8f, end - 9f)
+            }
+            assertEquals("width $css at $density, x=$x", alpha * 255f, (image.getPixel(x, height / 2) ushr 24).toFloat(), 2f)
+        }
+    }
+
+    @Test
     fun theMarqueeHeldStillDrawsTheSameFrameAsTimePasses() {
         val (_, line) = nameAt(150)
         fun frame(): Bitmap = Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888).also { line.draw(Canvas(it)) }
