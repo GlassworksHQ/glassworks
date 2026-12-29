@@ -71,7 +71,22 @@ class GeckoBehaviourPinTest {
     private fun harness(start: Intent? = null, prefs: (KioskPrefs) -> Unit = ::configured) = GeckoPinHarness(start, prefs)
 
     @Test fun repeatedPanelSignOutAfterExpiryLoadsAgainEachTime() = harness().use { h ->
-        // Expiry has already removed the credential. The sign-in page is still in the old context.
+        h.signIn(base)
+        val http = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+        val real = http.get(null)
+        http.set(null, object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = 400 to """{"error":"invalid_grant"}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        try {
+            val answers = LinkedBlockingQueue<HaAuth.Access>()
+            HaAuth.accessToken(force = true) { answers += it }
+            val expired = answers.poll(10, TimeUnit.SECONDS) as HaAuth.Access.Failed
+            assertTrue(expired.signedOut)
+            h.idle()
+        } finally {
+            http.set(null, real)
+        }
         assertNull(KioskPrefs(h.app).auth)
         repeat(2) {
             val before = h.session
@@ -81,7 +96,9 @@ class GeckoBehaviourPinTest {
             h.idle()
             assertTrue(h.session !== before)
             assertEquals(WebContexts.current(h.app, ""), h.session.settings.contextId)
-            assertTrue(h.events.any { it == "s${GeckoShadows.sessions.size}.load $dash" })
+            val closed = h.events.indexOf("s${GeckoShadows.sessions.indexOf(before) + 1}.close")
+            val loaded = h.events.indexOf("s${GeckoShadows.sessions.size}.load $dash")
+            assertTrue("release before the next login load", closed in 0 until loaded)
         }
     }
 
