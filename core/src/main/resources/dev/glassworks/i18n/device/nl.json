@@ -19,5 +19,11 @@
   "device.frame_update.install": "Installeren",
   "device.frame_update.confirm.title": "Frame-update installeren?",
   "device.frame_update.confirm.body": "Het paneel downloadt hem, controleert hem en herstart één keer om af te ronden. Dat duurt een paar minuten.",
-  "device.frame_update.no_service": "De updateservice draait niet."
+  "device.frame_update.no_service": "De updateservice draait niet.",
+  "device.remove": "Glassworks verwijderen",
+  "device.remove.detail": "Schakelt apparaatbeheer uit en opent de app-pagina in Android zodat je Glassworks zonder computer kunt verwijderen.",
+  "device.remove.action": "Verwijderen",
+  "device.remove.confirm.title": "Glassworks verwijderen?",
+  "device.remove.confirm.body": "Glassworks geeft apparaatbeheerdersrechten op zodat Android de app kan verwijderen, en opent daarna de app-pagina om het af te ronden.",
+  "device.remove.no_settings": "Apparaatbeheer is uitgeschakeld, maar de app-pagina in Android kon niet worden geopend. Verwijder Glassworks in de Android-instellingen."
 }

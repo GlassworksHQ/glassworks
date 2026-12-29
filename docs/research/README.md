@@ -349,6 +349,12 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [hardware.md](../../frames/apolosign-calendar/research/hardware.md) | Phase 0 hardware research for the Apolosign 15.6", 21.5", and 27" Digital Calendar family (`FA1569T`/`FA158AT`/`WF1589T`, `FA2169T`/`WF2189T`, `FA2769T`/`FA2769T4K`): RK3576, 4 GB RAM, 64 GB storage, Google EDLA-certified Android 15–16, zero-collision Play Console device codenames, live 21.5" owner logs (no camera, no battery, ambient light sensor, RK3576 mic HAL noise gate, `com.elclcd.screensaver` overlay), and Day-1 verification checklist (read, untested) |
 
+### Meta Portal ([`frames/meta-portal/`](../../frames/meta-portal/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/meta-portal/research/hardware.md) | Phase 0 hardware research for corded tabletop Meta Portal models (8" Mini `atlas`, 10" 2nd gen `omni` WD50JM & 1st gen `aloha`, Portal+ 14" `cipher` & 15.6" `ohana`): stock Android 9–10 ADB Enabled quirks (identical on/off toggle, resets on reboot, locked Qualcomm AVB), Portal+ `com.millennium` mic hold & tilting arm, reversible Home-saving USB install, and real-device verification checklist (untested) |
+
 ### Dahua VTH5341G-W ([`frames/dahua-vth5341g/`](../../frames/dahua-vth5341g/README.md))
 
 | File | What's in it |

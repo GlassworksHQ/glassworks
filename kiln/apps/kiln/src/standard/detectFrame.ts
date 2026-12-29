@@ -28,7 +28,9 @@ export async function detectWrongFrame(
 
   const hardware = await read('getprop ro.hardware');
   const productVersion = await read('getprop ro.product.version');
+  const device = await read('getprop ro.product.device');
+  const model = await read('getprop ro.product.model');
   const packages = (await read('pm list packages')).split(/\r?\n/).map(l => l.trim().replace(/^package:/, ''));
-  const found = detectFrameFromIdentity({ hardware, productVersion, packages });
+  const found = detectFrameFromIdentity({ hardware, productVersion, device, model, packages });
   return found && found.id !== expectedFrameId ? found : undefined;
 }

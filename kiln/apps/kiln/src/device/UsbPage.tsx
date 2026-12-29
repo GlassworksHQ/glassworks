@@ -80,7 +80,7 @@ function realSession(dev: UsbFrame, base: string, on: boolean, from: ApkFrom = '
       }
       return { vendorId: d.vendorId, ...(d.productName ? { productName: d.productName } : {}) };
     },
-    connect: () => adb.request(dev.prepared ? { authMs: 15_000 } : undefined),
+    connect: () => adb.request(dev.prepared && !dev.prepared.allowPrompt ? { authMs: 15_000 } : undefined),
     reopen: adb.reopen,
     picked: adb.picked,
     ...(from === 'release' ? { release: releaseRoute } : {}),
@@ -197,11 +197,11 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
-      <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
+      <p className="lede">{dev.prepared ? (s.flow === 'undo' && dev.prepared.undoIntro ? dev.prepared.undoIntro : dev.prepared.intro) : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
       {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
       {s.flow === 'install' && isBetaRelease(s.release) && <p className="small">{t('release.beta')}</p>}
-      {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
+      {s.flow === 'install' && dev.prepared && <p className="small">{dev.prepared.note ?? t('usb.find.prepared')}</p>}
       {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
       <div className="usb-options">
         {s.flow === 'install' && apk && <Link className="link" href={apk}>{t('usb.downloadApk')}</Link>}
@@ -232,7 +232,7 @@ function Named({ s, session }: { s: UsbState; session: UsbSession }) {
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{dev.prepared ? t('usb.named.checkSelected') : t('usb.named.title', { who })}</h2>
-      {dev.prepared ? <p className="lede">{dev.prepared.confirm}</p> : <p className="lede">{lede} {s.flow === 'undo' ? t('usb.named.nextRemove') : t('usb.named.nextInstall')}</p>}
+      {dev.prepared ? <p className="lede">{s.flow === 'undo' && dev.prepared.undoConfirm ? dev.prepared.undoConfirm : dev.prepared.confirm}</p> : <p className="lede">{lede} {s.flow === 'undo' ? t('usb.named.nextRemove') : t('usb.named.nextInstall')}</p>}
       <div className={f ? 'split' : undefined}>
         {f && (
           <div className="fc">
@@ -299,8 +299,8 @@ function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   if (dev.prepared) return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.prepared.undoTitle') : t('usb.prepared.title')}</h2>
-      <p className="lede">{dev.prepared.confirm}</p>
-      {s.flow === 'undo' && <p className="small">{t('usb.prepared.undoNote')}</p>}
+      <p className="lede">{s.flow === 'undo' && dev.prepared.undoConfirm ? dev.prepared.undoConfirm : dev.prepared.confirm}</p>
+      {s.flow === 'undo' && <p className="small">{dev.prepared.undoNote ?? t('usb.prepared.undoNote')}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot back={{ run: () => session.backFromSteps() }}>
         <span />
@@ -345,11 +345,12 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
   const tx = useText();
   const dev = useDevice();
   const [help, setHelp] = useState(false);
+  const paired = !!dev.prepared && !dev.prepared.allowPrompt;
   return (
     <section className="card" aria-labelledby="h">
-      {dev.prepared ? <>
+      {paired ? <>
         <h2 id="h">{t('usb.allow.paired')}</h2>
-        <p className="lede">{dev.prepared.confirm}</p>
+        <p className="lede">{s.flow === 'undo' && dev.prepared?.undoConfirm ? dev.prepared.undoConfirm : dev.prepared?.confirm}</p>
       </> : <>
         <span className="turn-label"><span className="pulse" />{t('wizard.yourTurn')}</span>
         <h2 id="h">{t('usb.allow.title', { the: dev.the })}</h2>
@@ -371,7 +372,7 @@ function Allow({ s, session }: { s: UsbState; session: UsbSession }) {
           <ul className="tips">
             <li>{t('usb.allow.tip.pick', { the: dev.the })}</li>
             <li>{rich(t, 'usb.allow.tip.replug', { tryAgain: <b>{t('common.tryAgain')}</b> })}</li>
-            {!dev.prepared && <li>{t('usb.allow.tip.toggle')}</li>}
+            {!paired && <li>{t('usb.allow.tip.toggle')}</li>}
             <li>{rich(t, 'usb.allow.tip.otherTool', { cmd: <code>adb kill-server</code> }, { the: dev.the })}</li>
           </ul>
         </Collapsible.Content>

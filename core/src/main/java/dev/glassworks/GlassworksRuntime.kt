@@ -159,8 +159,9 @@ class GlassworksRuntime(
             val setup = SetupPrefs(ctx)
             listOfNotNull(
                 setupShards(ctx)?.let { ShardsStep(it, { setup.extrasAnswered }, { setup.extrasAnswered = true }) },
-                // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
-                thisDevice(ctx, updating).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
+                // Not on a device a frame recognises (the Mirror) or whose UI refuses system grant dialogs (Meta Portal):
+                // its Kiln recipe sets both over ADB.
+                thisDevice(ctx, updating).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && frame.offersSystemGrantDialogs && touch },
                 updating,
                 if (touch) SetupDashboard(ctx).step(this) else null,
             )

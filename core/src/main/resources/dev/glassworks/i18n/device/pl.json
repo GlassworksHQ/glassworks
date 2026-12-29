@@ -19,5 +19,11 @@
   "device.frame_update.install": "Zainstaluj",
   "device.frame_update.confirm.title": "Zainstalować aktualizację frame'a?",
   "device.frame_update.confirm.body": "Panel ją pobierze, sprawdzi i uruchomi się ponownie, aby zakończyć. To potrwa kilka minut.",
-  "device.frame_update.no_service": "Usługa aktualizacji nie działa."
+  "device.frame_update.no_service": "Usługa aktualizacji nie działa.",
+  "device.remove": "Usuń Glassworks",
+  "device.remove.detail": "Wyłącza uprawnienia administratora urządzenia i otwiera stronę aplikacji w Androidzie, aby odinstalować Glassworks bez komputera.",
+  "device.remove.action": "Usuń",
+  "device.remove.confirm.title": "Usunąć Glassworks?",
+  "device.remove.confirm.body": "Glassworks zrezygnuje z uprawnień administratora urządzenia, aby Android mógł go odinstalować, a następnie otworzy stronę aplikacji.",
+  "device.remove.no_settings": "Uprawnienia administratora urządzenia zostały usunięte, ale nie udało się otworzyć strony aplikacji w Androidzie. Odinstaluj Glassworks w ustawieniach Androida."
 }

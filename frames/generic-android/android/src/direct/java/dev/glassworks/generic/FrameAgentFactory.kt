@@ -9,6 +9,7 @@ import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.NoAgent
 import dev.glassworks.manage.AgentAdbComputers
 import dev.glassworks.manage.AppManage
+import dev.glassworks.screen.PresenceSource
 import java.io.File
 
 /**
@@ -24,6 +25,9 @@ internal object FrameAgentFactory {
         } else {
             NoAgent
         }
+
+    fun presenceFor(frame: DeviceFrame?): PresenceSource? =
+        if (frame == DeviceFrame.META_PORTAL) MetaPortalPresence() else null
 
     fun manageOwn(agent: FrameAgent): AppManage.Own =
         if (agent is DeviceFrameAgent) {

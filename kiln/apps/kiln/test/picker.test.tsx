@@ -161,7 +161,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     render(<Picker />);
     const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
     const groupOrder = [...ready.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
-    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Dahua', 'Apolosign', 'Android']);
+    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Dahua', 'Apolosign', 'Meta', 'Android']);
 
     expect(radioNames('Aqara')).toEqual(['Aqara S1 Plus']);
     expect(radioNames('Shelly')).toEqual([
@@ -179,6 +179,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     ]);
     expect(radioNames('Dahua')).toEqual(['Dahua VTH5341G-W, Beta']);
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
+    expect(radioNames('Meta')).toEqual(['Meta Portal, Beta']);
     expect(radioNames('Android')).toEqual([
       'Any tablet or phone, Generic Android',
       'Google Pixel Tablet',

@@ -178,7 +178,8 @@ export function identifyPicked(id?: BrandId): Identified {
 
 /**
  * A device with a frame of its own, which Kiln installs from that frame's page: the generic app would take its
- * app's place as the home screen. Matched by `ro.hardware`, the check its own app uses to know its frame.
+ * app's place as the home screen or miss frame-specific safeguards. Matched by `ro.hardware` or by
+ * `ro.product.device` + `ro.product.model`.
  */
 export type { OwnFrame } from '@glassworks/kiln-core';
 
@@ -186,7 +187,21 @@ export const OWN_FRAMES: OwnFrame[] = [
   // AqaraS1Plus.HARDWARE (frames/aqara-s1-plus/android, read 2026-11-14). Its maker and model are Allwinner's SDK
   // defaults ("Allwinner", "QUAD-CORE R818 EVB2"), so they can't name it.
   { frame: 'aqara-s1-plus', name: 'Aqara S1 Plus', route: '/aqara-s1-plus', hardware: 'sun50iw10p1' },
+  // Meta Portal tabletop family (Portal Mini 8" atlas, Portal 10" omni/aloha, Portal+ cipher/ohana): saves Meta's Home
+  // before changing it, skips the camera grant and chooser, and restores Meta's Home on Undo.
+  {
+    frame: 'meta-portal',
+    name: 'Meta Portal',
+    route: '/meta-portal',
+    devices: ['omni', 'atlas', 'cipher', 'ohana', 'aloha'],
+    models: ['Portal', 'Portal Mini', 'Portal+', 'Portal Plus'],
+  },
 ];
 
-/** The frame of its own this device is, from adb's `ro.hardware`; undefined for any other device. */
-export const ownFrame = (d: { hardware: string }): OwnFrame | undefined => OWN_FRAMES.find((f) => f.hardware === d.hardware.trim());
+/** The frame of its own this device is, from adb's `ro.hardware` or `ro.product.device` + `ro.product.model`; undefined for any other device. */
+export const ownFrame = (d: { hardware?: string; device?: string; model?: string }): OwnFrame | undefined => OWN_FRAMES.find((f) => {
+  if (f.hardware !== undefined && f.hardware !== d.hardware?.trim()) return false;
+  if (f.devices !== undefined && !f.devices.includes(d.device?.trim() ?? '')) return false;
+  if (f.models !== undefined && !f.models.some((m) => m.toLowerCase() === (d.model?.trim() ?? '').toLowerCase())) return false;
+  return f.hardware !== undefined || f.devices !== undefined || f.models !== undefined;
+});

@@ -267,19 +267,20 @@ export class UsbSession {
     if (this.state.connecting || this.state.screen === 'working') return;
     const kept = this.device;
     const { reopen, picked } = this.d;
+    const paired = !!this.frame.prepared && !this.frame.prepared.allowPrompt;
     const asking = kept ? Promise.resolve({ panel: kept }) : askAdb({
       request: () => this.d.connect(), ...(reopen ? { reopen: (o) => reopen.call(this.d, o) } : {}), ...(picked ? { picked: () => picked.call(this.d) } : {}),
     }, {
       // each try waits for Allow as long as the window has left, as the first one does: a deadline would close the
       // device and redraw its dialog under the person's finger
-      authMs: this.frame.prepared ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
+      authMs: paired ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
       onWait: (why) => this.log('', `${cap(this.d.frame.the)} didn't let this browser in yet (${why}). Asking again in 5 s.`),
     });
     this.set({ screen: 'allow', connecting: true, connectError: undefined, error: undefined });
     const asked = await asking;
     if (!asked.panel) {
       const e = asked.last;
-      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (this.frame.prepared ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
+      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (paired ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
       return;
     }
     this.device = asked.panel as Device;

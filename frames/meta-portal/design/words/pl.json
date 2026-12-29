@@ -1,0 +1,13 @@
+{
+  "device": {
+    "short": "Portal",
+    "the": "Portal",
+    "theForms": {
+      "acc": "Portal",
+      "dat": "Portalowi",
+      "gen": "Portalu",
+      "ins": "Portalem",
+      "loc": "Portalu"
+    }
+  }
+}

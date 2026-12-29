@@ -13,6 +13,8 @@ export const KILN: Record<string, () => Promise<KilnEntry>> = {
     .then(([k, s]) => ({ kind: 'device', frame: k.kilnFrame, sim: s.kilnSim })),
   'lululemon-mirror-1.1': () => Promise.all([import('@glassworks/lululemon-mirror-1.1-installer/kiln'), import('@glassworks/lululemon-mirror-1.1-installer/sim')])
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
+  'meta-portal': () => Promise.all([import('@glassworks/meta-portal-installer/kiln'), import('@glassworks/meta-portal-installer/sim')])
+    .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'generic-android': () => Promise.all([import('@glassworks/generic-android-installer/kiln'), import('@glassworks/generic-android-installer/sim')])
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'sonoff-nspanel-pro-120': () => Promise.all([import('@glassworks/sonoff-nspanel-pro-120-installer/kiln'), import('@glassworks/sonoff-nspanel-pro-120-installer/sim')])

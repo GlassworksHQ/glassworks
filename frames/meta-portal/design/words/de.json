@@ -1,0 +1,11 @@
+{
+  "device": {
+    "short": "Portal",
+    "the": "das Portal",
+    "theForms": {
+      "acc": "das Portal",
+      "dat": "dem Portal",
+      "gen": "des Portals"
+    }
+  }
+}

@@ -37,6 +37,11 @@ class DeviceFrame(
     val namedBy: NamedBy = NamedBy.FRAME,
     /** Whether this device frame ships a root frame agent (`frame-agent/`, docs/frame-agent.md) in its Kiln boot image. */
     val hasAgent: Boolean = false,
+    /**
+     * Whether Android's own Home and Device Admin dialogs work in setup's This device step. False on devices whose
+     * firmware refuses those dialogs in UI (e.g. Meta Portal, where Kiln sets Home over ADB instead).
+     */
+    val offersSystemGrantDialogs: Boolean = true,
 ) {
     /**
      * frame.json's `name`: [brand], a space, then [modelName], the product's model as Home Assistant's device info gives
@@ -148,7 +153,36 @@ class DeviceFrame(
             namedBy = NamedBy.MODEL,
         )
 
-        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR)
+        /**
+         * Corded tabletop Meta / Facebook Portal family: Portal Mini 8" (`atlas`), Portal 10" 2nd gen (`omni`, WD50JM)
+         * and 1st gen (`aloha`), and Portal+ 14" 2nd gen (`cipher`) and 15.6" 1st gen (`ohana`). Battery-powered
+         * Portal Go (`terry`) and screenless Portal TV (`ripley`) are excluded.
+         */
+        val META_PORTAL = DeviceFrame(
+            id = "meta-portal",
+            brand = "Meta",
+            modelName = "Portal",
+            mark = { prop ->
+                prop("ro.product.device") in PORTAL_DEVICES && PORTAL_MODEL.matches(prop("ro.product.model"))
+            },
+            // Keep Android's display awake under a black overlay at brightness 0 so Meta's Smart Camera presence
+            // service stays active (full screen-off puts it into standby, and community reports also note wake
+            // loops under lockNow). Also removes the need for Device Admin on Portal.
+            sleepMode = SleepMode.BACKLIGHT_OFF,
+            // Corded tabletop AC displays with no internal battery (Portal Go `terry` is excluded).
+            mayHaveBattery = false,
+            // Follows the Portal's own orientation policy (Mini & 10" rotate; Portal+ 2nd gen is fixed landscape).
+            mayAutoRotate = true,
+            // Keeps Home Assistant entity names stable if installed before this frame existed.
+            namedBy = NamedBy.MODEL,
+            // Portal UI reportedly refuses Android's Home dialog; Kiln sets Home over ADB.
+            offersSystemGrantDialogs = false,
+        )
+
+        private val PORTAL_DEVICES = setOf("omni", "atlas", "cipher", "ohana", "aloha")
+        private val PORTAL_MODEL = Regex("""^Portal(?:\s+(?:Mini|Plus)|\+)?$""", RegexOption.IGNORE_CASE)
+
+        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR, META_PORTAL)
 
         /** The device frame whose mark this device carries, by its system properties ([prop]); null for any other device. */
         fun of(prop: (String) -> String): DeviceFrame? = ALL.firstOrNull { it.mark(prop) }

@@ -90,7 +90,7 @@ export interface UsbInstallOptions {
 }
 
 /** A device with a frame of its own, which Kiln installs from that frame's page. */
-export interface OwnFrame { frame: string; name: string; route: string; hardware: string }
+export interface OwnFrame { frame: string; name: string; route: string; hardware?: string; devices?: readonly string[]; models?: readonly string[] }
 
 /** Refused before anything changed on the device. */
 export class Refused extends Error {
@@ -177,7 +177,17 @@ export interface UsbFrame {
   /** The page while it is locked to the public: its heading, and where to follow its work. */
   off: { title: string; follow: string };
   /** Devices that must already expose an Android debugging interface before Kiln can start. */
-  prepared?: { intro: string; confirm: string; missing: string };
+  prepared?: {
+    intro: string;
+    undoIntro?: string;
+    confirm: string;
+    undoConfirm?: string;
+    missing: string;
+    note?: string;
+    undoNote?: string;
+    /** True when the device shows Android's normal Allow USB debugging prompt instead of being pre-paired. */
+    allowPrompt?: boolean;
+  };
   /** The brands the brand screen offers, in order; "Other" follows them. */
   brands: { id: string; name: string }[];
   /** Each grant's name and what is missing without it, by UsbGrant `what`. */
