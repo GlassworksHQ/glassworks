@@ -90,6 +90,8 @@ class DeviceParityReportTest {
         val widthTol: Double = ParityGates.MAX_WIDTH,
         val colorsChecked: Int = 0,
         val fadedNotChecked: Int = 0,
+        val fragmentsChecked: Int = 0,
+        val fragmentsNotChecked: Int = 0,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -164,6 +166,7 @@ class DeviceParityReportTest {
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
             .put("unmeasured", unmeasured)
             .put("colorsChecked", colorsChecked).put("fadedNotChecked", fadedNotChecked)
+            .put("fragmentsChecked", fragmentsChecked).put("fragmentsNotChecked", fragmentsNotChecked)
             .apply {
                 if (chromePos != null) put("chromePos", chromePos).put("chromePosName", chromePosName ?: JSONObject.NULL)
                 if (chromeColor != null) put("chromeColor", chromeColor).put("chromeColorName", chromeColorName ?: JSONObject.NULL)
@@ -611,7 +614,10 @@ class DeviceParityReportTest {
                     val vitroSide = CutInk.Side(vpx, vb.width, vb.height, vr[0], vr[1])
                     val cuts = ParityGates.cutProblems(pairs) { CutInk.rows(it, webSide, vitroSide) }
                     val colors = DeviceTextColor.check(weighed, webSide, vitroSide)
-                    val fadedNotChecked = lines.pairs.count { it.web.faded } - colors.faded
+                    val fragments = FragmentInk.measure(weighed, webSide, vitroSide, density)
+                    val fragmentsNotChecked = lines.pairs.count { it.problems.isEmpty() && !ParityGates.samePairedText(it) } - fragments.checked
+                    if (fragmentsNotChecked > 0) notes += "Ink not judged for $fragmentsNotChecked text fragments"
+                    val fadedNotChecked = lines.pairs.count { it.web.faded } - colors.faded - fragments.fadedColors
                     if (fadedNotChecked > 0) notes += "Color not judged for $fadedNotChecked faded runs"
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
@@ -628,8 +634,10 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows + cuts + colors.problems + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT, widthTol = ParityGates.widthTolerance(density),
-                        colorsChecked = colors.checked, fadedNotChecked = fadedNotChecked,
+                        pairs.flatMap { it.problems } + rows + cuts + colors.problems + fragments.problems +
+                            (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT, widthTol = ParityGates.widthTolerance(density),
+                        colorsChecked = colors.checked + fragments.colors, fadedNotChecked = fadedNotChecked,
+                        fragmentsChecked = fragments.checked, fragmentsNotChecked = fragmentsNotChecked,
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
@@ -912,6 +920,8 @@ class DeviceParityReportTest {
             .put("staleRule", if (staleFailsRun) "fail" else "warn").put("chartsNotJudged", cards.sumOf { ChartTexts.leftOut(it.notes) })
             .put("colorsChecked", cards.sumOf { it.gates?.colorsChecked ?: 0 })
             .put("fadedNotChecked", cards.sumOf { it.gates?.fadedNotChecked ?: 0 })
+            .put("fragmentsChecked", cards.sumOf { it.gates?.fragmentsChecked ?: 0 })
+            .put("fragmentsNotChecked", cards.sumOf { it.gates?.fragmentsNotChecked ?: 0 })
             .put("chartLabelsRebroken", cards.sumOf { ChartTexts.rebroken(it.notes) }).put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", c.unit).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
                 .put("device", c.gates?.json() ?: JSONObject.NULL).put("covered", c.covered).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
@@ -1407,6 +1417,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
                 ov.overflow, ov.overflowSide, max(a.stray, b.stray), a.widthTol,
                 a.colorsChecked + b.colorsChecked, a.fadedNotChecked + b.fadedNotChecked,
+                a.fragmentsChecked + b.fragmentsChecked, a.fragmentsNotChecked + b.fragmentsNotChecked,
             )
         }
 
