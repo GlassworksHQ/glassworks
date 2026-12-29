@@ -75,6 +75,17 @@ class JanuaryEnergyTest {
         assertNotNull(dashboard(december, "2026.12.4"))
     }
 
+    @Test fun januaryDoesNotNeedTheDeprecatedListsButRejectsAPartialCopy() {
+        val answer = januaryEnergy()
+        for (key in listOf("energy_sources", "device_consumption", "device_consumption_heat", "device_consumption_water", "device_consumption_gas")) {
+            answer.remove(key)
+        }
+        assertNotNull(dashboard(answer))
+        assertNull(dashboard(answer, "2026.12.4"))
+        answer.put("energy_sources", JSONArray())
+        assertNull(dashboard(answer))
+    }
+
     @Test fun theLegacyPowerConfigHasToDescribeTheSameReading() {
         val answer = januaryEnergy()
         val rate = JSONObject().put("stat_rate", "sensor.grid_rate")
@@ -102,7 +113,7 @@ class JanuaryEnergyTest {
     private fun reason(card: String, prefs: JSONObject = januaryEnergy(), version: String = "2027.1.0b0"): String? {
         val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[$card]}"""))
         val config = JSONObject().put("version", version)
-        return NewerCards.decision(view, config, EnergyResources.check(config, EnergyPrefs.parse(prefs)))?.reason
+        return NewerCards.decision(view, config, EnergyResources.check(config, EnergyPrefs.parse(prefs, config)))?.reason
     }
 
     @Test fun onlyViewsThatUseTheMissingNumbersGoToHomeAssistant() {
