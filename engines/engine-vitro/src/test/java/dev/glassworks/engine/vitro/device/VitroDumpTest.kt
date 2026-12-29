@@ -16,6 +16,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
+import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.FakeHaServer
 import dev.glassworks.engine.vitro.cards.ChartScene
@@ -671,26 +672,29 @@ class VitroDumpTest {
                     {"title": "Empty Masonry", "path": "empty-masonry", "cards": []},
                     {"title": "Hidden Sections", "path": "hidden-sec", "type": "sections", "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "light.hidden_sec"}]}]},
                     {"title": "Shown Sections", "path": "shown-sec", "type": "sections", "sections": [{"type": "grid", "cards": [
-                        {"type": "tile", "entity": "light.shown_1"},
+                        {"type": "tile", "entity": "light.shown_1",
+                         "tap_action": {"action": "navigate", "navigation_path": "/lovelace/hidden-sec"}},
                         {"type": "tile", "entity": "light.shown_2"}
                     ]}]}
                 ]
             }"""
             val cfg = LovelaceParser.parseDashboard(JSONObject(dashboard))
-            view.setDashboard(cfg, "shown-sec")
+            view.setDashboard(cfg, "empty-masonry")
+            view.navigateToView("shown-sec")
             ShadowLooper.idleMainLooper()
             view.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
             view.layout(0, 0, 1080, 800)
 
-            // Wait for idle preparation so empty masonry (index 0) and hidden sections (index 1) are attached GONE in contentHost.
+            // The visited masonry view and one prepared link are both attached and hidden.
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.ui.IdleViewPreparer.IDLE_DELAY_MS + 1_000L))
             val hiddenMasonry = view.viewCache[0]!!
             val hiddenSections = view.viewCache[1]!!
             val shownSections = view.viewCache[2]!!
-            assertTrue("Expected index 0 to be prepared off-screen", 0 in view.viewCache.preparedViews)
-            assertTrue("Expected index 1 to be prepared off-screen", 1 in view.viewCache.preparedViews)
+            assertEquals(View.GONE, hiddenMasonry.visibility)
+            assertEquals(View.GONE, hiddenSections.visibility)
+            assertEquals(setOf(1), view.viewCache.preparedViews)
 
-            // Put both hidden prepared views BEFORE the shown view in contentHost to cover both sibling orders.
+            // Put both hidden views before the shown view in contentHost to cover both sibling orders.
             view.contentHost.removeView(hiddenMasonry)
             view.contentHost.removeView(hiddenSections)
             view.contentHost.addView(hiddenMasonry, 0)

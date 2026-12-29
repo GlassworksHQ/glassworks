@@ -111,14 +111,21 @@ internal class SlicedBuild(
     fun stillPreparedIn(cache: ViewCache): Boolean =
         !foreground && index in cache.preparedViews && cache.unfinished[index] === unfinished && index in cache
 
+    /** Attach the cards in order. An attached card can request a font for the first time. */
+    fun place(view: VitroView, made: List<Pair<CardStep, View>>) {
+        fun attach() {
+            for ((step, card) in made) step.place(card)
+        }
+        android.os.Trace.beginSection("Vitro place")
+        try {
+            if (foreground) attach() else view.trackOffscreenFontAsks(index) { attach() }
+        } finally {
+            android.os.Trace.endSection()
+        }
+    }
+
     fun unschedule() {
         scheduled?.invoke()
         scheduled = null
     }
-}
-
-/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
-internal fun afterAFrame(task: () -> Unit) {
-    val frames = android.view.Choreographer.getInstance()
-    frames.postFrameCallback { frames.postFrameCallback { task() } }
 }

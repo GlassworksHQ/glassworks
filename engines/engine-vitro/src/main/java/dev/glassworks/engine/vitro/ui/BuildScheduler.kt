@@ -629,17 +629,7 @@ internal class BuildScheduler(private val view: VitroView) {
             if (b.stillPreparedIn(view.viewCache)) view.keptViews.drop(b.index)
             return
         }
-        // Into their columns, in config order: the next frame lays out and draws these.
-        android.os.Trace.beginSection("Vitro place")
-        try {
-            if (b.foreground) {
-                for ((step, card) in made) step.place(card)
-            } else view.trackOffscreenFontAsks(b.index) {
-                for ((step, card) in made) step.place(card)
-            }
-        } finally {
-            android.os.Trace.endSection()
-        }
+        b.place(view, made)
         if (split != null) split.chunkPlaceNs += split.now() - placeFrom
         val added = made.map { it.second }
         onChunk?.invoke(added)
@@ -796,4 +786,10 @@ internal class BuildScheduler(private val view: VitroView) {
         fun isHeavyCard(card: CardConfig, twoThirdsSpent: Boolean = false): Boolean =
             CardSpecs[card.type]?.heavy?.invoke(card, twoThirdsSpent) ?: card.childCards.any { isHeavyCard(it, twoThirdsSpent) }
     }
+}
+
+/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
+internal fun afterAFrame(task: () -> Unit) {
+    val frames = android.view.Choreographer.getInstance()
+    frames.postFrameCallback { frames.postFrameCallback { task() } }
 }
