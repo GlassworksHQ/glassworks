@@ -3359,6 +3359,24 @@
               }
             }
           },
+          "timer-progress": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "time-set": {
+            "keys": {
+              "type": "any",
+              "time_format": {
+                "values": [
+                  "language",
+                  "system",
+                  "12",
+                  "24"
+                ]
+              }
+            }
+          },
           "timer-presets": {
             "keys": {
               "type": "any",
@@ -9054,6 +9072,7 @@
               "sun",
               "switch",
               "text",
+              "time",
               "timer",
               "todo",
               "update",
@@ -11023,6 +11042,12 @@
               }
             }
           },
+          "hidden_entities": {
+            "list": "text",
+            "array": true,
+            "why": "HA makes a set of it"
+          },
+          "hide_empty": "@displayFlag",
           "vertical": "@displayFlag",
           "tap_action": "@haAction",
           "hold_action": "@haAction",

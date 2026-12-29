@@ -171,6 +171,8 @@ export const UNSWEPT = {
   "card:custom:swipe-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "card:custom:vertical-stack-in-card": "hand-written vertical-stack-in-card* cases cover its options (source not extracted yet)",
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
+  "feature:time-set": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; TileTimeSetTest covers it until the pin moves (#5266)",
+  "feature:timer-progress": "Home Assistant 2027.1's, which the pinned frontend doesn't have yet; TileTimerProgressTest covers it until the pin moves (#5266)",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
   "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
   "row:cast": "the hand-written entities-cast-row case shows each option that changes what a browser that can't cast draws (name, icon, hide_if_unavailable); view and dashboard only matter once one can",

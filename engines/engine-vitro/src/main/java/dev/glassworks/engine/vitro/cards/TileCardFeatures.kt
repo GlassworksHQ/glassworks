@@ -402,7 +402,7 @@ private fun TileCardView.buildFeatureView(
                     }
                     first = false
                     val enabled = when (b.bit) {
-                        COVER_OPEN -> CoverState.canOpen(state, modern)
+                        COVER_OPEN -> CoverState.canOpen(state, modern, HaRelease.has(HaChange.COVER_OPEN_NO_STOP, ctx.haConfig()))
                         COVER_CLOSE -> CoverState.canClose(state)
                         else -> state.state != "unavailable"
                     }
