@@ -289,16 +289,16 @@ internal fun TileCardView.buildMushroomTemplate() {
     // GeckoView snaps default multiline template lines from the stack's fractional origin (measured at 1x, 4/3x,
     // 2.625x with borders 0 and 1: at 1x moving ofY from -0.2 to 0.0 shifts line 2 from 58 to 59 px; at 213 dpi
     // c1 matches 0 px on all 3 lines and c3 matches 0 px in stack coords).
-    fun exactTop(): Double = ExactOrigin.ofY(this).toDouble() + labelTopCardPx()
     val column = when {
         fixedInfo -> null
         multiline -> CssLinesColumn.FromOrigin(ctx.context)
         else -> CssLinesColumn(ctx.context)
     }
     val labels = (column?.apply {
-        // Wrapped lines need the page fraction at measure time. For single lines placeLabels
-        // snaps the baseline at layout, even if a parent changes the fraction without remeasuring.
-        if (multiline) originPx = { ExactOrigin.fraction(exactTop()) }
+        // Single lines measure from the card. placeLabels applies the page fraction at layout,
+        // so an origin-only move gives the same baselines as a fresh measure (ExactScreensTest).
+        // Wrapped lines need it here for each line and remeasure when it changes.
+        originPx = { ExactOrigin.fraction(labelTopCardPx() + if (multiline) ExactOrigin.ofY(this).toDouble() else 0.0) }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
     } ?: LinearLayout(ctx.context)).apply {
