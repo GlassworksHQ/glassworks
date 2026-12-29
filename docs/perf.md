@@ -230,7 +230,7 @@ broadcast and says so. It doesn't try `su`, since an `su` such as Magisk's can p
 and 11 and falls back to the broadcast the same way, so on those frames a grade measures the compile an update leaves.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
-each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
+each with its ISA, status and reason (`reason` is `null` on Android 8, which prints none), whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
 answer (`profile_installer_result`, 1 when it wrote the profile) or `profile_by: "profman"` with what profman said
 (`profman_said`), what the compile said (`compile_said`), the
 compiled code's size before and after (`odex_bytes_before`, `odex_bytes`: `base.odex` beside the APK, when adb's shell
@@ -241,8 +241,8 @@ with that as the reason. `--no-compile` grades the app exactly as installed, and
 "Compiled" can say more than the code does. `speed-profile` compiles only what the app's profile names: on the S1
 (2026-12-04) the broadcast and the compile left a 564 KB `base.odex`, because profman merged the 5,982-byte current
 profile into an 854-byte reference profile. When ProfileInstaller answers anything but 1, the report and stderr say
-so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 10 to 14 print
-it; an Android that prints another form (Android 7 and 8 do) leaves the state unknown, with a warning, and not
+so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 8 to 14 print
+it; an Android that prints another form (Android 7 does) leaves the state unknown, with a warning, and not
 provisional. Android 6 has neither step and compiles an app in full when it installs it, so nothing is done there.
 
 ### Other Glassworks apps, and Android 6

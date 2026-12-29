@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Una pressione breve attiva o disattiva il relè · il LED segue lo stato del relè",
   "relay.buttons.none": "Home Assistant riceve ogni pressione come un evento",
   "relay.detail": "Relè di alimentazione, interruttore a parete, pulsanti e LED",
+  "relay.detail.no_buttons": "Relè di alimentazione e interruttore a parete cablato",
   "relay.button": "Pulsante {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relè",
@@ -23,5 +24,6 @@
   "relay.link.detail": "Azionando l’interruttore a parete cablato, attivi o disattivi il relè localmente, anche senza Home Assistant",
   "relay.bezel": "Pulsanti della cornice",
   "relay.title": "Relè",
-  "relay.off_note": "Il modulo del relè è disattivato. Il relè mantiene lo stato attuale. Il relè, l’interruttore a parete, i pulsanti e i LED non sono disponibili in Home Assistant finché non riattivi il modulo."
+  "relay.off_note": "Il modulo del relè è disattivato. Il relè mantiene lo stato attuale. Il relè, l’interruttore a parete, i pulsanti e i LED non sono disponibili in Home Assistant finché non riattivi il modulo.",
+  "relay.off_note.no_buttons": "Il modulo del relè è disattivato. Il relè mantiene lo stato attuale. Il relè e l’interruttore a parete non sono disponibili in Home Assistant finché non riattivi il modulo."
 }
