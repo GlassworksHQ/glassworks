@@ -119,6 +119,15 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Tapping the selected dashboard tab no longer scrolls to the top. */
     KEEP_SELECTED_TAB_SCROLL(2026, 11),
 
+    /** `target-temperature` honors `style: slider`; before, it always draws stepper buttons. */
+    TARGET_TEMPERATURE_SLIDER(2026, 11),
+
+    /** The `light-color` tile feature is registered; before, HA shows a configuration error card. */
+    LIGHT_COLOR_FEATURE(2026, 11),
+
+    /** `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does. */
+    TILE_ICON_GESTURE_ACTIONS(2026, 11),
+
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
 
@@ -169,6 +178,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A fan's speed buttons give way to the slider when they don't fit at 24 px each. */
     FAN_SPEED_FIT(2026, 12),
+
+    /** `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the inherited feature color. */
+    BAR_GAUGE_THRESHOLDS(2026, 12),
 
     /** ha-control-slider announces a missing value as unknown instead of its lower bound. */
     SLIDER_UNKNOWN_VALUE(2026, 12),

@@ -633,7 +633,7 @@
           "keys": {
             "type": "any",
             "style": {"values": ["dropdown", "buttons"]},
-            "options": {"list": "text"}
+            "options": {"list": "text", "array": true, "why": "HA's filterModes throws on options that aren't a list"}
           }
         },
         "numeric-input": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
@@ -673,7 +673,7 @@
         "alarm-modes": {
           "keys": {
             "type": "any",
-            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}}
+            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}, "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
           }
         },
         "lawn-mower-commands": {
@@ -731,7 +731,9 @@
                   "turn_on", "turn_off", "power", "media_play", "media_pause", "media_play_pause", "media_stop",
                   "media_previous_track", "media_next_track", "volume_down", "volume_up", "volume_mute", "shuffle", "repeat"
                 ]
-              }
+              },
+              "array": true,
+              "why": "HA filters controls as a list and throws on anything else"
             },
             "hide_disabled_controls": {"values": [true, false]}
           }
@@ -743,7 +745,7 @@
           "keys": {"type": "any", "fan_speeds": {"list": "text", "array": true, "why": "HA's filterModes throws on fan_speeds that aren't a list"}}
         },
         "vacuum-commands": {
-          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
+          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}, "array": true, "why": "HA filters commands as a list and throws on anything else"}}
         }
       }
     },

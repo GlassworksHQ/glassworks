@@ -402,6 +402,9 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_CAMERA_SNAPSHOT` | 2026.11 | The camera menu offers Download snapshot. Native panels show an unsupported notice and do not save an image. | `cards/MoreInfoActions.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
 | `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
+| `TARGET_TEMPERATURE_SLIDER` | 2026.11 | `target-temperature` honors `style: slider`; before, it always draws buttons | `cards/TileCardNumericFeatures.kt` |
+| `LIGHT_COLOR_FEATURE` | 2026.11 | The `light-color` tile feature is registered; before, HA draws an error card for the unknown type | `cards/TileCardFeatures.kt` |
+| `TILE_ICON_GESTURE_ACTIONS` | 2026.11 | `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does | `cards/TileCard.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
@@ -418,6 +421,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
+| `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
 | `SLIDER_UNKNOWN_VALUE` | 2026.12 | The brightness slider announces an unknown level when the light supplies none | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
 | `GAUGE_SEGMENT_THEME_COLOR` | 2026.12 | A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS | `cards/GaugeCard.kt` |
