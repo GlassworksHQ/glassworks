@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPart
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import org.json.JSONArray
@@ -326,6 +327,119 @@ class EnergyCollectionTest {
         val before = calls.size
         advanceTo(ms("2026-11-13T12:00:00Z"))
         assertEquals("nothing once no one subscribes", before, calls.size)
+    }
+
+    private fun nowTab() = EnergyCollection(
+        "energy_dashboard_now", callWs, watchConnection, { EnergyZones("server", berlin, berlin) }, { clock }, scheduler,
+        midnightRollover = true,
+    )
+
+    @Test fun nowRollsAtBothMidnightsOfTheDayBerlinChangesToWinterTime() {
+        clock = ms("2026-10-24T21:59:59Z")
+        val live = nowTab()
+        live.subscribe {}
+        runDue()
+        val start = ms("2026-10-24T22:00:00Z")
+        val next = ms("2026-10-25T23:00:00Z")
+        advanceTo(start)
+        assertEquals(start to next - 1, live.start to live.end)
+        assertEquals("2026-10-24T22:00:00.000Z", statisticsCalls().last().getString("start_time"))
+        assertEquals("opening Now just after midnight also starts today", start, nowTab().start)
+        assertTrue("dated collections still show yesterday", collection().start < start)
+        advanceTo(next - 1)
+        assertEquals(start, live.start)
+        advanceTo(next)
+        assertEquals(next, live.start)
+        assertEquals("2026-10-25T23:00:00.000Z", statisticsCalls().last().getString("start_time"))
+    }
+
+    @Test fun aHistoricalPeriodAndComparisonSurviveALongVisitToNow() {
+        clock = ms("2026-11-12T22:59:59Z") // One second before midnight in Berlin.
+        val dated = collection()
+        val leave = dated.subscribe {}
+        runDue()
+        val historical = ms("2026-09-02T22:00:00Z")
+        dated.setPeriod(historical, ms("2026-09-03T21:59:59.999Z"))
+        dated.setCompare(CompareMode.PREVIOUS)
+        dated.refresh()
+        runDue()
+        leave()
+        val live = nowTab()
+        val leaveNow = live.subscribe {}
+        advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS + 1)
+        assertNull(dated.state)
+        assertEquals("Now follows midnight before the first statistic", ms("2026-11-12T23:00:00Z"), live.start)
+        assertEquals(CompareMode.NONE, live.compare)
+        leaveNow()
+        val back = ArrayList<EnergyData>()
+        dated.subscribe { back += it }
+        runDue()
+        assertEquals(historical, back.single().start)
+        assertEquals(CompareMode.PREVIOUS, back.single().compareMode)
+    }
+
+    @Test fun panelPreferencesOvertakeTheFirstReadWithoutLosingTheFirstStatistics() {
+        val c = collection()
+        val seen = ArrayList<EnergyData>()
+        hold = true
+        c.subscribe { seen += it }
+        assertEquals(listOf("energy/get_prefs"), types())
+        c.applyPrefs(EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.new_grid"}]}""")))
+        release()
+        assertEquals("sensor.new_grid", seen.single().prefs.sources.single().stat("stat_energy_from"))
+        assertEquals("""["sensor.new_grid"]""", statisticsCalls().single().getJSONArray("statistic_ids").toString())
+        assertEquals(seen.single().prefs, c.prefs)
+    }
+
+    @Test fun confirmedPanelPreferencesOutliveAnOlderNotFoundOnReconnect() {
+        val c = collection()
+        val seen = ArrayList<EnergyData>()
+        c.subscribe { seen += it }
+        runDue()
+        val current = seen.single().prefs
+        hold = true
+        onConnection!!.invoke(true)
+        runDue()
+        assertEquals("energy/get_prefs", held.single().first.getString("type"))
+        c.applyPrefs(current)
+        prefsNotFound = true
+        release()
+        assertEquals(current, c.prefs)
+        assertEquals(current, seen.last().prefs)
+        assertEquals(2, statisticsCalls().size)
+    }
+
+    @Test fun applyPrefsRefreshesOnlyWhenPreferencesActuallyChange() {
+        val c = nowTab()
+        val seen = ArrayList<EnergyData>()
+        val leave = c.subscribe(setOf(EnergyPart.POWER)) { seen += it }
+        runDue()
+        val initial = seen.single().prefs
+        val before = calls.size
+        // Same settings with reordered keys do not refetch.
+        val reordered = EnergyPrefs.parse(JSONObject().put("device_consumption_gas", org.json.JSONArray())
+            .put("device_consumption_water", org.json.JSONArray()).put("device_consumption", org.json.JSONArray())
+            .put("energy_sources", initial.raw.getJSONArray("energy_sources")))
+        c.applyPrefs(reordered)
+        runDue()
+        assertEquals("unchanged prefs do not refetch", before, calls.size)
+        // A changed power sensor refreshes immediately while active.
+        val replaced = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import","stat_rate":"sensor.power_2"}],"device_consumption":[],"device_consumption_water":[],"device_consumption_gas":[]}"""))
+        c.applyPrefs(replaced)
+        runDue()
+        assertEquals(2, seen.size)
+        assertEquals("sensor.power_2", seen.last().prefs.sources.single().stat("stat_rate"))
+        // An inactive collection within grace drops its stale cache and fetches with the new prefs on return.
+        leave()
+        val third = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import","stat_rate":"sensor.power_3"}],"device_consumption":[],"device_consumption_water":[],"device_consumption_gas":[]}"""))
+        val whileAway = calls.size
+        c.applyPrefs(third)
+        runDue()
+        assertEquals("inactive collection does not fetch while away", whileAway, calls.size)
+        val back = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.POWER)) { back += it }
+        runDue()
+        assertEquals("sensor.power_3", back.single().prefs.sources.single().stat("stat_rate"))
     }
 
     @Test fun theLiveDayRollsOverAnHourAfterMidnight() {

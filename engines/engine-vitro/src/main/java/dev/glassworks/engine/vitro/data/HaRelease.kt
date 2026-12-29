@@ -155,6 +155,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A fan's speed buttons give way to the slider when they don't fit at 24 px each. */
     FAN_SPEED_FIT(2026, 12),
 
+    /** ha-control-slider announces a missing value as unknown instead of its lower bound. */
+    SLIDER_UNKNOWN_VALUE(2026, 12),
+
     /** A gauge's single level starts at `min`; before, at 0. */
     GAUGE_LEVEL_FROM_MIN(2026, 12),
 

@@ -134,7 +134,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             if (!isTemplate(template)) continue
             val sent = withTemplateCardVariables(template, null, null, ctx.haUser().optString("name", ""), setConfig)
             renewing {
-                ctx.whileShown.subscribeTemplate(sent) { text ->
+                ctx.whileShown.subscribeTemplate(sent, template) { text ->
                     ctx.main.post(guardedRunnable("template") {
                         rendered[key] = text.trim()
                         bind(eid, ctx.store[eid])
