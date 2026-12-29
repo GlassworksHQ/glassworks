@@ -7,6 +7,9 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **Wake word verification over the voice API.** `VoiceSubscriptionHandler` offers the subscription flags and a sender tied to the client that requested the audio. Existing voice handlers continue to receive the same callbacks.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
