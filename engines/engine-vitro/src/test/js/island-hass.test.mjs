@@ -1243,10 +1243,88 @@ test('protected button fails closed for missing values, a mismatch and a superse
   assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Try again' }]);
   assert.deepEqual(page.sent('action'), []);
   const node = { localName: 'button-card', isConnected: true };
-  for (const protect of [{ pin: '' }, { password: undefined }, { password: [] }]) {
+  for (const protect of [{ pin: '1234' }, { password: 'invented' }, { password: [] }, { get pin() { throw new Error(); } }]) {
     hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle', protect } }, 'tap', node);
   }
-  assert.deepEqual(page.sent('action'), []);
+  assert.equal(page.sent('action').length, 0);
+});
+
+test('button-card exemptions follow the evaluated credentials for each press', async () => {
+  const page = await protectedPage();
+  const node = { localName: 'button-card', isConnected: true };
+  for (const protect of [{ pin: '' }, { password: undefined }, {}]) {
+    // The last case is the empty object produced when the top-level template returns nothing.
+    node._config = Object.keys(protect).length ? {} : { protect: '[[[ return undefined; ]]]' };
+    const count = page.sent('action').length;
+    hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle', protect } }, 'tap', node);
+    assert.equal(page.sent('action').length, count + 1);
+    const { request, result } = askButton(page, '1234', 'pin', node);
+    assert.equal(page.sent('action').length, count + 1);
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    assert.equal(page.sent('action').length, count + 2);
+  }
+});
+
+async function approvedEvent(page, node, callback) {
+  const { request, result } = askButton(page, 'invented', 'password', node);
+  const action = node._protectedAction.tap_action;
+  action.action = 'fire-dom-event';
+  if (callback) action.buttonCardCustomAction = { type: 'multi-actions', callback };
+  page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+  await result;
+  await tick();
+}
+
+for (const leave of [false, true]) {
+  test('a new approved sequence replaces an unfinished one' + (leave ? ' after a kept page returns' : ''), async () => {
+    const page = await protectedPage();
+    const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true });
+    node.addEventListener('ll-custom', ev => ev.detail.buttonCardCustomAction.callback(ev));
+    const toggle = () => hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle' } }, 'tap', node);
+    let release, resume;
+    await approvedEvent(page, node, async () => {
+      toggle();
+      await new Promise(resolve => { release = resolve; });
+    });
+    const first = page.sent('action')[0].receipt;
+    if (leave) page.ws().push({ type: 'discardActions' });
+    await approvedEvent(page, node, async () => {
+      toggle();
+      await new Promise(resolve => { resume = resolve; });
+      toggle();
+    });
+    assert.equal(page.sent('action').length, 2);
+    const answer = id => page.ws().push({ type: 'wsReply', id, ok: true });
+    answer(first);
+    release();
+    await tick();
+    assert.equal(page.sent('toast').length, 0);
+    answer(page.sent('action')[1].receipt);
+    resume();
+    await tick();
+    assert.equal(page.sent('toast').length, 0);
+    const last = page.sent('action')[2].receipt;
+    assert.ok(last);
+    answer(last);
+    await tick();
+    assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Accepted' }]);
+  });
+}
+
+test('a protected plain custom event shows success only after dispatch on the same visit', async () => {
+  const page = await protectedPage();
+  const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true });
+  let notices;
+  node.addEventListener('ll-custom', () => { notices = page.sent('toast').length; });
+  await approvedEvent(page, node);
+  assert.equal(notices, 0);
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Accepted' }]);
+  node.addEventListener('ll-custom', () => page.ws().push({ type: 'discardActions' }));
+  await approvedEvent(page, node);
+  node.dispatchEvent = () => { throw new Error(); };
+  await approvedEvent(page, node);
+  assert.equal(page.sent('toast').length, 1);
 });
 
 test('protected button drops late decisions after detach, disconnect, cancellation and account change', async () => {

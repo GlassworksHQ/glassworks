@@ -3934,33 +3934,40 @@ function fireCustomAction(node, action, approved) {
   const event = new Event('ll-custom', { bubbles: true, composed: true });
   event.detail = action;
   const custom = action.buttonCardCustomAction;
+  const visit = codeVisit;
+  function notifySuccess() {
+    if (approved?.success && visit === codeVisit && node.isConnected) {
+      sendIfOpen({ type: 'toast', message: approved.success });
+    }
+  }
   if (approved && typeof custom?.callback === 'function') {
-    const visit = codeVisit;
-    const calls = [];
+    const sequence = { visit, calls: [] };
     let called = false;
     const callback = async ev => {
-      if (called || visit !== codeVisit || sequences.has(node)) return;
+      if (called || visit !== codeVisit) return;
       called = true;
-      sequences.set(node, { visit, calls });
+      // A wait_completion can last forever. Only the latest run can report or release this slot.
+      sequences.set(node, sequence);
       try {
         const outer = collecting;
         let result;
         try {
-          collecting = calls;
+          collecting = sequence.calls;
           result = custom.callback(ev);
         } finally { collecting = outer; }
         await result;
-        const accepted = (await Promise.all(calls)).every(Boolean);
-        if (accepted && approved.success && visit === codeVisit && node.isConnected) {
-          sendIfOpen({ type: 'toast', message: approved.success });
-        }
+        const accepted = (await Promise.all(sequence.calls)).every(Boolean);
+        if (accepted && sequences.get(node) === sequence) notifySuccess();
       } catch {
         // The card failed. Its exception can contain the source of a template.
-      } finally { sequences.delete(node); }
+      } finally {
+        if (sequences.get(node) === sequence) sequences.delete(node);
+      }
     };
     event.detail = { ...action, buttonCardCustomAction: { ...custom, callback } };
   }
   node.dispatchEvent(event);
+  if (!custom) notifySuccess();
 }
 
 // HA's handleAction for a `hass-action` event: the card says which gesture, its config says what it does.
@@ -3974,10 +3981,12 @@ function runAction(config, gesture, node) {
       if (approvedPress?.config === config && approvedPress.node === node) {
         approved = approvedPress;
         approvedPress = undefined;
+        sequences.delete(node);
       } else {
-        // button-card normalizes an unprotected action to protect: {}. A declared
-        // but empty PIN or password skips its helper and must not reach the panel.
+        // Like button-card's _buildActionConfig, use the evaluated values. A template
+        // can exempt this user by returning an empty PIN or no protection at all.
         const p = action.protect;
+        if (p?.pin || p?.password) return;
         const sequence = sequences.get(node);
         if (sequence && !('protect' in action)) {
           if (sequence.visit !== codeVisit) return;
@@ -3990,7 +3999,7 @@ function runAction(config, gesture, node) {
             }));
             return;
           }
-        } else if (node._config?.protect != null || p != null && (typeof p !== 'object' || Object.keys(p).length)) return;
+        }
       }
     } catch { return; }
   }
@@ -3999,7 +4008,7 @@ function runAction(config, gesture, node) {
     if (!action.confirmation) {
       const outer = collecting;
       try {
-        collecting = sequences.get(node)?.calls;
+        collecting = 'protect' in action ? undefined : sequences.get(node)?.calls;
         return fireCustomAction(node, action, approved);
       } finally { collecting = outer; }
     }
