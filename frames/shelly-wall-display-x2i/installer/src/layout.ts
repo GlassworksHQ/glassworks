@@ -11,6 +11,7 @@ const VBMETA = { startLba: 0xc000, sectors: sectors(1 * MiB) };
 export const X2I_LAYOUT: RockUsbLayout = {
   chips: ['3326'],
   gptSectors: 64,
+  modelPart: { name: 'stback', startLba: 0x1d8800, sectors: sectors(128 * MiB) },
   parts: {
     uboot: UBOOT,
     misc: MISC,

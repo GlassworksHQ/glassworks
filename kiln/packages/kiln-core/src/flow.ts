@@ -100,13 +100,13 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
    * When `opts.forUndo` is true, install-only assets (`fel.installAssets`, `fel.brandingAssets`) are skipped so undo
    * never fails on downloads it does not use.
    */
-  async bootFromFel(fel: D, opts?: { forUndo?: boolean }): Promise<void> {
+  async bootFromFel(fel: D, opts?: { forUndo?: boolean; undoFiles?: ReadonlyMap<string, Uint8Array> }): Promise<void> {
     fel.log = (l) => this.log(l);
     const writes = this.recipe.fel.writes;
     const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
       this.ui.progress({ overall, phase, phasePct, title, sub });
     p(0.005, 'Checking the panel', 'Reading its chip over USB');
-    this.log(await this.recipe.fel.checkChip(fel));
+    this.log(await this.recipe.fel.checkChip(fel, opts?.forUndo ? opts.undoFiles ?? new Map() : undefined));
     const loader = await Promise.all(this.recipe.fel.loader.map((n) => this.d.asset(n)));
     if (!opts?.forUndo) {
       if (this.recipe.fel.installAssets?.length) {

@@ -29,6 +29,8 @@ export interface RockUsbLayout {
    * so `sectors` acts as a lower bound instead of an exact length.
    */
   parts: Readonly<Record<string, { startLba: number; sectors: number; minSectors?: boolean }>>;
+  /** Distinguishes models with the same writable ranges. Checked only before unlocking Copy A. */
+  modelPart?: { name: string; startLba: number; sectors: number };
   /** The loader partition: Copy A in its first `copyBytes`, Copy B in the next. */
   loader: { part: string; copyBytes: number };
   /** Where a stock loader's read wall starts, and the byte it fills reads past it with. Probed after the restart. */
@@ -112,7 +114,16 @@ export class RockUsbLoader implements LoaderDevice {
   constructor(transport: RockUsbTransport) { this.dev = new RockUsbDevice(transport); }
 
   /** Read-only: the chip, the GPT and its layout, the whole loader partition, and Copy A's state. */
-  async read(l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
+  async read(l: RockUsbLayout, make: MakeLoader, undo?: ReadonlyMap<string, Uint8Array>): Promise<LoaderRead> {
+    if (l.modelPart) {
+      // An older install could have used the wrong recipe. Undo must match the saved GPT
+      // even then, and a backup without this evidence still has the original layout checks.
+      const { name } = l.modelPart;
+      const saved = undo?.get('gpt');
+      const expected = saved ? findPartition(parseGpt(saved).partitions, name) : undo ? undefined : l.modelPart;
+      if (expected) l = { ...l, parts: { ...l.parts, [name]: expected } };
+      else this.log(`This backup has no ${name} layout to compare. Check that it came from this panel.`);
+    }
     this.found = await readLoader(this.dev, l, make);
     return this.found;
   }

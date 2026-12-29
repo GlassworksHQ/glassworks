@@ -163,7 +163,7 @@ export class Session extends StandardSession {
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
+      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo', undoFiles: this.undoFiles });
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);

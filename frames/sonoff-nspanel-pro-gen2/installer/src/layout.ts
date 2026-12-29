@@ -17,6 +17,7 @@ const GEN2_PARTS = {
 export const GEN2_LAYOUT: RockUsbLayout = {
   chips: ['3326'],
   gptSectors: 64,
+  modelPart: { name: 'stback', startLba: 0x1d8800, sectors: sectors(1500 * MiB) },
   parts: { ...GEN2_PARTS },
   // uboot.img holds two byte-identical 2 MiB legacy LOADER copies (Copy A + Copy B).
   loader: { part: 'uboot', copyBytes: 2 * MiB },

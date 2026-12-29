@@ -25,7 +25,7 @@ export async function loaders(copyBytes: number): Promise<{ stock: Uint8Array; t
 }
 
 export function gptFor(l: RockUsbLayout, change: Record<string, { startLba: number; sectors: number }> = {}): Uint8Array {
-  const parts = { security: { startLba: 0x2000, sectors: 0x2000 }, ...l.parts, ...change };
+  const parts = { security: { startLba: 0x2000, sectors: 0x2000 }, stback: { startLba: 0x1d8800, sectors: 1500 * 2048 }, ...l.parts, ...change };
   return buildGpt(Object.entries(parts).map(([name, p]) => ({ name, ...p })));
 }
 
