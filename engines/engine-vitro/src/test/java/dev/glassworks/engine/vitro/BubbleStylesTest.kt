@@ -441,6 +441,22 @@ class BubbleStylesTest {
         for (other in listOf("1 2 3", "1, 2", "1, 2, 3, .5", "1 2 3 / .5", "red")) assertTrue(other, tint(other).unreadable)
     }
 
+    @Test fun ordinarySubButtonsCompareAgainstTheComputedSliderFill() {
+        val number = EntityState("input_number.level", "30", emptyMap())
+        val fan = EntityState("switch.fan", "on", emptyMap())
+        val card = JSONObject("""{"card_type":"button","button_type":"slider","entity":"input_number.level"}""")
+        val accent = Color.rgb(51, 102, 204)
+        for (icon in listOf(false, true)) {
+            val vars = mutableMapOf("bubble-accent-color" to "#3366cc", "bubble-button-accent-color" to "#c62828")
+            if (icon) vars["bubble-icon-color"] = "#2e7d32"
+            val colors = BubbleColors(context(theme()), vars)
+            val behind = colors.behindOnSlider(number, card)
+            fun background(s: EntityState) = colors.subButton(s, JSONObject(), card, s == number, behind).background
+            assertEquals(if (icon) Color.rgb(46, 125, 50) else accent, background(number))
+            assertEquals(accent, background(fan))
+        }
+    }
+
     @Test fun anEntityWithANumberTakesTheIconColorThenItsOwnFallback() {
         val lamp = EntityState("input_number.level", "42", mapOf("friendly_name" to "Level", "min" to 0, "max" to 100))
         val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "input_number.level"}""")
