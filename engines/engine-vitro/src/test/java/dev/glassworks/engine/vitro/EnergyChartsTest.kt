@@ -488,6 +488,27 @@ class EnergyChartsTest {
     }
 
     @Test
+    fun aQuotedDeviceLimitLeavesOnlyTheLargestAndTheRestIsUntracked() {
+        withDevices()
+        val detail = show(card("energy-devices-detail-graph", ",max_devices:'1'"))
+        val first = at(detail, 0).orEmpty()
+        assertTrue(first, "Car: 1 kWh" in first && "Untracked consumption: 1.05 kWh" in first)
+        assertFalse(first, "Oven" in first || "TV" in first)
+        val summary = show(card("energy-devices-graph", ",max_devices:'1',modes:['bar']"))
+        assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+    }
+
+    @Test
+    fun aFractionalLimitComparesTheDeviceRankInDetailButTruncatesTheSummary() {
+        withDevices()
+        val detail = show(card("energy-devices-detail-graph", ",max_devices:1.5"))
+        val first = at(detail, 0).orEmpty()
+        assertTrue(first, "Oven: 0.5 kWh" in first && "TV" !in first)
+        val summary = show(card("energy-devices-graph", ",max_devices:1.5,modes:['bar']"))
+        assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+    }
+
+    @Test
     fun hiddenDevicesStayHiddenTheNextTime() {
         withDevices()
         val c = show(card("energy-devices-detail-graph"))
@@ -596,6 +617,21 @@ class EnergyChartsTest {
     }
 
     // ------------------------------------------------------------------ the devices' bars and donut
+
+    @Test
+    fun aCorrectionCountsInUseButTakesNoSliceWhenCompoundDevicesAreHidden() {
+        sources = JSONArray().put(sources!!.getJSONObject(0))
+        devices = JSONArray(listOf("sensor.car", "sensor.oven").map { JSONObject().put("stat_consumption", it) })
+        growth = mapOf("sensor.in" to listOf(10.0), "sensor.car" to listOf(5.0), "sensor.oven" to listOf(-1.0))
+        val pie = show(card("energy-devices-graph", ",modes:['pie'],hide_compound_stats:true"))
+        val said = chart(pie).contentDescription.toString().replace('\u00A0', ' ').replace('\u202F', ' ')
+        assertTrue(said, "Untracked consumption 6 kWh" in said)
+        assertFalse(names(480f, "Car" to 5.0, "Oven" to -1.0).contains("Oven"))
+        val bars = show(card("energy-devices-graph", ",modes:['bar'],hide_compound_stats:true"))
+        assertTrue(chart(bars).builtScene!!.texts.any { it.text.startsWith("-") })
+        val normal = show(card("energy-devices-graph", ",modes:['bar']"))
+        assertFalse(chart(normal).builtScene!!.texts.any { it.text.startsWith("-") })
+    }
 
     @Test
     fun theDevicesChartRemembersItsShapeAndSaysADevicesShare() {
@@ -1143,6 +1179,20 @@ class EnergyChartsTest {
         val c = show(card("energy-solar-graph", ",collection_key:'energy_other'"))
         assertEquals(1, calls.count { it.getString("type") == "energy/solar_forecast" })
         assertTrue("${at(c, 1)}", "Forecast Roof: 2.5 kWh" in at(c, 1).orEmpty())
+    }
+
+    @Test
+    fun comparisonWithoutTheMeterShowsTheNoDataMessage() {
+        sources = JSONArray().put(sources!!.getJSONObject(0))
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        assertTrue(texts(show(card("energy-gas-graph"))).isEmpty())
+        collection.setCompare(CompareMode.PREVIOUS)
+        collection.refresh()
+        idle()
+        for (type in listOf("energy-gas-graph", "energy-water-graph", "energy-solar-graph")) {
+            val words = texts(show(card(type))).joinToString(" ").replace('\n', ' ')
+            assertTrue("$type $words", "There is no data to show" in words)
+        }
     }
 
     @Test
