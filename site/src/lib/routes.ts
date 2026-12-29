@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { frames } from "./frames";
+import { dashboards } from "./dashboards";
 import { absoluteUrl, type SitePath } from "./seo";
 import { panes } from "./site";
 import { shards } from "./shards";
@@ -34,6 +35,8 @@ const pages: RouteSource = () => [
   { path: "/shards" },
   { path: "/vitro" },
   { path: "/blueprints" },
+  { path: "/dashboards" },
+  ...dashboards.map(({ slug }) => ({ path: `/dashboards/${slug}` as const })),
   { path: "/developers" },
   { path: "/brand" },
   { path: "/trademarks" },

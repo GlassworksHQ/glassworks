@@ -1,3 +1,7 @@
+import Image from "next/image";
+import Link from "next/link";
+import { manage as m } from "@/components/Manage";
+import { dashboards } from "@/lib/dashboards";
 import { listedFrames } from "@/lib/frames";
 import { panesForDevice } from "@/lib/site";
 import { needsLine, panesIn, supportIn } from "@/lib/paneText";
@@ -6,6 +10,7 @@ import { textFor } from "@/i18n/text";
 import { pageMetadata } from "@/lib/seo";
 import { FeatureGuide } from "./FeatureGuide";
 import { FeatureHero } from "./FeatureHero";
+import s from "./panes.module.css";
 
 export function panesMetadata(lang: string) {
   const t = textFor(lang);
@@ -24,6 +29,17 @@ export function PanesPage({ lang }: { lang: string }) {
         features: Object.fromEntries(panesForDevice(f.id).map(p => [p.id, supportIn(lang, f, p.id)])),
       }))} />
       </ClientText>
+      <Link className={`${m.card} ${s.gallery}`} href="/dashboards">
+        <div>
+          <h2>{t("gallery.title")} <span aria-hidden="true">→</span></h2>
+          <p>{t("gallery.try")}</p>
+          <small>{t("gallery.caption")}</small>
+        </div>
+        {dashboards.slice(0, 2).map(d => (
+          <Image key={d.slug} src={`/dashboards/examples/${d.slug}/${d.cover}.jpg`}
+            width={300} height={200} sizes="(max-width: 560px) 45vw, 240px" alt="" />
+        ))}
+      </Link>
     </>
   );
 }

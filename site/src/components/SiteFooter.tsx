@@ -31,6 +31,7 @@ export function SiteFooter({ layout = "sidebar", lang = "en" }: { layout?: "side
           <Link href={linkIn(lang, "/panes")}>{t("nav.panes")}</Link>
           <Link href={linkIn(lang, "/shards")}>{t("nav.shards")}</Link>
           <Link href={linkIn(lang, "/vitro")}>{t("nav.vitro")}</Link>
+          <Link href="/dashboards">{t("gallery.title")}</Link>
           <Link href="/blueprints">{t("foot.blueprints")}</Link>
           <Link href="/developers">{t("nav.developers")}</Link>
           <Link href="/docs">{t("nav.docs")}</Link>
