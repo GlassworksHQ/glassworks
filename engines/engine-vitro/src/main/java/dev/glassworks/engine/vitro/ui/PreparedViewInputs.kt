@@ -30,7 +30,7 @@ internal fun VitroView.canPrepare(view: ViewConfig): Boolean {
     }
     fun simple(card: CardConfig) = card.simpleToPrepare() && !pinned(card)
     if (!view.badges.all(::simple)) return false
-    if (view.isSectionsLayout) return CardRouter.viewRoots(view).all { simple(it.card) }
+    if (view.type != "masonry") return CardRouter.viewRoots(view).all { simple(it.card) }
     fun allowed(card: CardConfig): Boolean =
         card.type != "iframe" && card.type != "custom:auto-entities" && !mayHideItself(card) &&
             !pinned(card) && card.childCards.all(::allowed)
@@ -40,7 +40,7 @@ internal fun VitroView.canPrepare(view: ViewConfig): Boolean {
 
 /** Only the cards built while idle should wait for states or wake the planner. */
 internal fun ViewConfig.idleInputs(): ViewConfig {
-    if (isSectionsLayout || cards.all(CardConfig::simpleToPrepare)) return this
+    if (type != "masonry" || cards.all(CardConfig::simpleToPrepare)) return this
     return copy(cards = cards.filter(CardConfig::simpleToPrepare))
 }
 
