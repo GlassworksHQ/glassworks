@@ -453,14 +453,25 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // hui-warning-element, which `_renderEntity` draws for an entity HA doesn't have, has no action handler:
             // nothing taps, holds or double taps while it shows, and the entity's actions act again once it is back.
             fun missing() = ctx.store[entry.entity] == null && ctx.store.isMissing(entry.entity)
+            val tap = glanceTapAction(entry, dialog)
+            val hold = entry.holdAction ?: ActionConfig("more-info")
+            val doubleTap = entry.doubleTapAction?.takeIf { it.action != "none" }
+            val hasTap = tap.action != "none"
+            val hasHold = hold.action != "none"
+            val actionable = hasTap || hasHold || doubleTap != null
+            // HA 2027.1 disables the button when tap_action is none unless another action was explicitly set.
+            val focusable = (!januaryImages || hasTap) && actionable || doubleTap != null || (entry.holdAction != null && hasHold)
             val target = FrameLayout(ctx.context).apply {
-                isClickable = true
-                isFocusable = true
-                applyHaRipple(this, 999f, true)
+                isClickable = hasTap || doubleTap != null
+                isLongClickable = hasHold
+                isFocusable = focusable
+                if (focusable) applyHaRipple(this, 999f, true)
                 addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                setGuardedClickListener { if (!missing()) ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
-                bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity) { !missing() }
-                bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity) { !missing() }
+                if (hasTap) setGuardedClickListener { if (!missing()) ctx.performAction(tap, entry.entity) }
+                if (actionable) {
+                    bindHoldAction(ctx, hold, entry.entity) { !missing() }
+                    bindDoubleTapAction(ctx, doubleTap, entry.entity) { !missing() }
+                }
             }
             val showsEntityState = cardShowState || entry.showsState
             val stateText = if (showsEntityState) {
@@ -503,6 +514,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     // wrapper beside it (parity case t-picture-glance-added-to-removed).
                     icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
                     target.isClickable = false
+                    target.isLongClickable = false
                     target.isFocusable = false
                     target.contentDescription = HaText.ui("ui.card.common.entity_not_found")
                     icon.setIcon("mdi:alert-outline", tint(s))
@@ -510,9 +522,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     return@observe
                 }
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
-                val enabled = !januaryImages || entry.tapAction?.action != "none"
-                target.isClickable = enabled
-                target.isFocusable = enabled
+                target.isClickable = hasTap || doubleTap != null
+                target.isLongClickable = hasHold
+                target.isFocusable = focusable
                 val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
                 target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's

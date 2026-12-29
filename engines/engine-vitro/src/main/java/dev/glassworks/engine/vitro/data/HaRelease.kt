@@ -79,6 +79,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
     LIGHT_GROUP_MEMBER_COLOR(2026, 11),
 
+    /** The `light-color-temp` tile slider desaturates and dims its track while the light is off; before, full strength. */
+    LIGHT_COLOR_TEMP_INACTIVE_DIM(2026, 11),
+
     /** The outlined button takes a dedicated outline variable. Before, its own host sets the Material outline. */
     OUTLINED_ICON_BUTTON_COLOR(2026, 11),
 

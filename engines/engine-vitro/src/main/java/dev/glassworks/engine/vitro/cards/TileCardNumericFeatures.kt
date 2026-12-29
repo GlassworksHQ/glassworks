@@ -194,29 +194,22 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     fun lowerMax(max: Double?, high: Double?) = if (pushRange()) max else listOfNotNull(max, high).minOrNull()
     fun upperMin(min: Double?, low: Double?) = if (pushRange()) min else listOfNotNull(min, low).maxOrNull()
 
-    fun press(handle: ClimateHandle?, sign: Int) {
+    fun setTarget(handle: ClimateHandle?, next: Double) {
         val st = ctx.store[entityId] ?: return
         if (st.state == "unavailable") return
-        val step = ClimateTargets.stepOf(st.attributes, unit)
-        val min = num(st, "min_temp")
-        val max = num(st, "max_temp")
         val t = targets
-        val (cur, lo, hi) = when (handle) {
-            null -> Triple(t.value, min, max)
-            ClimateHandle.LOW -> Triple(t.low, min, lowerMax(max, t.high))
-            ClimateHandle.HIGH -> Triple(t.high, upperMin(min, t.low), max)
-        }
-        val c = cur ?: return
-        var next = ClimateTargets.roundToStep(Math.round((c + sign * step) / step) * step, step)
-        lo?.let { next = maxOf(next, it) }
-        hi?.let { next = minOf(next, it) }
-        if (next == c) return
+        val cur = when (handle) {
+            null -> t.value
+            ClimateHandle.LOW -> t.low
+            ClimateHandle.HIGH -> t.high
+        } ?: return
+        if (next == cur) return
         schedule(handle, next)
     }
 
-    val single = ControlNumberButtons(ctx) { press(null, it) }
-    val low = ControlNumberButtons(ctx) { press(ClimateHandle.LOW, it) }
-    val high = ControlNumberButtons(ctx) { press(ClimateHandle.HIGH, it) }
+    val single = ControlNumberButtons(ctx) { setTarget(null, it) }
+    val low = ControlNumberButtons(ctx) { setTarget(ClimateHandle.LOW, it) }
+    val high = ControlNumberButtons(ctx) { setTarget(ClimateHandle.HIGH, it) }
     val rangeRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         addView(low, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
@@ -233,7 +226,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
         if (st != null && supported) {
             val t = targets
             val unavailable = st.state == "unavailable"
-            val digits = ClimateTargets.decimalsOf(ClimateTargets.stepOf(st.attributes, unit))
+            val step = ClimateTargets.stepOf(st.attributes, unit)
+            val digits = ClimateTargets.decimalsOf(step)
             val min = num(st, "min_temp")
             val max = num(st, "max_temp")
             val asSingle = supportsTarget(st) && t.value != null && !unavailable
@@ -241,7 +235,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             single.visibility = if (asRange) GONE else VISIBLE
             rangeRow.visibility = if (asRange) VISIBLE else GONE
             fun fill(g: ControlNumberButtons, v: Double?, attribute: String, lo: Double?, hi: Double?, disabled: Boolean) =
-                g.bind(HaDisplay.attributeName(st, attribute), v, v?.let { HaDisplay.formatFixed(it, digits) }, unit, lo, hi, disabled)
+                g.bind(HaDisplay.attributeName(st, attribute), v, v?.let { HaDisplay.formatFixed(it, digits) }, unit, lo, hi, disabled, step)
             when {
                 asSingle -> fill(single, t.value, "temperature", min, max, false)
                 asRange -> {
@@ -315,21 +309,16 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
     // `style: buttons`: `ha-control-number-buttons` with the entity's own limits, or none.
     var pending: Double? = null
     var show: (EntityState, Double?) -> Unit = { _, _ -> }
-    val buttons = ControlNumberButtons(ctx) { sign ->
+    val buttons = ControlNumberButtons(ctx) { next ->
         val st = ctx.store[entityId]
         if (st != null && st.state != "unavailable") {
-            // `_boundedValue`: a multiple of the step, not of the step from the minimum, and then inside the limits. No value counts as 0.
-            val step = stepOf(st)
-            var next = ClimateTargets.roundToStep(Math.round(((pending ?: st.state.toDoubleOrNull() ?: 0.0) + sign * step) / step) * step, step)
-            num(st, "min")?.let { next = maxOf(next, it) }
-            num(st, "max")?.let { next = minOf(next, it) }
             pending = next
             show(st, next)
             setValue(next)
         }
     }
     show = { st, v ->
-        buttons.bind(labelOf(st), v, v?.let { HaDisplay.formatValue(it) }, st.unit.orEmpty(), num(st, "min"), num(st, "max"), st.state == "unavailable")
+        buttons.bind(labelOf(st), v, v?.let { HaDisplay.formatValue(it) }, st.unit.orEmpty(), num(st, "min"), num(st, "max"), st.state == "unavailable", stepOf(st))
     }
     featureBinders += PendingFeature { s, colorsOnly ->
         val supported = s != null && (s.domain == "input_number" || s.domain == "number")
@@ -414,6 +403,7 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
                         },
                     )
                 }
+                select.contentDescription = HaDisplay.attributeName(s, "percentage")
                 select.bind(FanSpeeds.fromPercentage(pct, speeds, st), color, s.state == "unavailable")
             } else {
                 slider.setAccentColor(color)

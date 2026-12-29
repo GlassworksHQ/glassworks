@@ -262,16 +262,24 @@ internal class SizedPicture(
             }
         }
         val measured = at != null && key != null
+        if (measured && away() > 0 && pictures.deferOffscreen(this) { if (ask == asked) begin(ask) }) return
         var token = if (at != null && !measured) reserveFull(at) else 0
+        if (measured && away() == 0) pictures.starting(this)
         val choose: ((Int, Int) -> Boolean)? = if (at == null || !measured) null else { w, h ->
-            if (ask == asked && view.isAttachedToWindow) {
-                natural = w to h
-                token = reserveFull(at)
+            if (ask == asked) {
+                if (view.isAttachedToWindow) {
+                    natural = w to h
+                    token = reserveFull(at)
+                }
+                pictures.decided(this)
             }
             token != 0
         }
         ctx.loadImage(url, view, public = public, fullColor = token != 0, choose = choose, box = at, slot = sourceSlot, refused = { if (ask == asked && shown == 0) refused() }) {
-            if (ask == asked) releaseFull(token)
+            if (ask == asked) {
+                pictures.decided(this)
+                releaseFull(token)
+            }
             got(ask, it, token != 0, fullKey(at))
         }
     }
@@ -604,9 +612,9 @@ internal class SizedPicture(
     /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */
     private fun isCamera(url: String) = VitroCardContext.isLive(url) || "/api/camera_proxy" in url
 
-    /** Vertical distance of [top]..[bottom] outside [boundsTop]..[boundsBottom], 0 when overlapping. */
+    /** Vertical distance of [top]..[bottom] outside [boundsTop]..[boundsBottom], 0 when overlapping (including 0-height unloaded views inside the bounds). */
     private fun outside(top: Int, bottom: Int, boundsTop: Int, boundsBottom: Int): Int =
-        max(0, max(top - boundsBottom, boundsTop - bottom) + 1)
+        max(0, max(top - boundsBottom, boundsTop - max(bottom, top + 1)) + 1)
 
     /** Height of the page's scroller (outermost enclosing [ScrollView]), or the window when none encloses [view]. */
     private fun pageHeight(): Int {
