@@ -972,6 +972,8 @@ class ParityWrapTest {
         layout()
         assertFalse("the setup: Vitro draws none, as the panel", '…' in narrow.layout.text || narrow.layout.getEllipsisCount(0) > 0)
         for (at in 0..1) assertEquals("HA's first $at character(s) and a cut …", emptyList<String>(), cut(at))
+        // A cut that's no place in the text is a reference written wrong, also here.
+        for (wrong in listOf(-1, name.length + 1)) assertTrue("past its" in cut(wrong).single())
         // Where HA has room for more, Vitro's box is what's too narrow.
         assertTrue("no ellipsis in Vitro" in cut(2).single())
         assertTrue("no ellipsis in Vitro" in cut(7).single())
@@ -989,7 +991,8 @@ class ParityWrapTest {
 
     @Test
     fun anEllipsisNoPanelDrawsFails() {
-        // Vitro's "…" where Gecko drops it, also when it's cut where Chromium's is.
+        // Vitro's "…" where Gecko drops it, also when it's cut where Chromium's is: Chromium draws one no panel does, so
+        // the same cut on both sides doesn't make it right.
         for (shown in listOf("O…", "…")) {
             slot.removeAllViews()
             showing("Office Blind", 13, shown)

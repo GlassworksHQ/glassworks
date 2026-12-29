@@ -439,7 +439,7 @@ object ParityCompare {
             while (k < end && vt.offsets[k] < at) k++
             (k - idx).takeIf { it < needle.length || at == vt.text.length }
         }
-        if (ha != null && ha <= 1 && idx == 0 && layout.lineCount == 1 && PanelEllipsis.tooNarrow(vt, density)) {
+        if (ha != null && ha in 0..1 && idx == 0 && layout.lineCount == 1 && PanelEllipsis.tooNarrow(vt, density)) {
             return if (vitro == null) null else "“${needle.take(40)}”: line $shown has an ellipsis in Vitro, and no room for one on a panel"
         }
         if (vitro == ha || (vitro != null && ha != null && abs(vitro - ha) <= CUT_TOLERANCE)) return null
