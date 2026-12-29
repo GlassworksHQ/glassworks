@@ -92,6 +92,12 @@ describe('Apolosign Undo Done screen', () => {
     expect(note?.textContent).not.toContain('kept what it saved');
   });
 
+  it('keeps the Play check separate from a single unknown screensaver setting', async () => {
+    await renderUndoWithLeft([{ what: 'google-play', why: 'unknown' }, { what: 'screensaver', why: 'unknown' }]);
+    expect(document.body.textContent).toContain('couldn’t check whether the Google Play version is installed');
+    expect(document.body.textContent).toContain("the calendar's screensaver setting as it is");
+  });
+
   it('distinguishes unknown, unconfirmed, plural, and mixed cases honestly', async () => {
     await renderUndoWithLeft([{ what: 'screensaver-overlay', why: 'unconfirmed' }]);
     expect(document.querySelector('.note')?.textContent).toBe(

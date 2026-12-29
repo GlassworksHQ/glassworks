@@ -181,6 +181,16 @@ describe('apolosign-calendar installer', () => {
     expect(res.left).toBeUndefined();
   });
 
+  it('reports the remaining Play app alongside a screensaver setting', async () => {
+    const tablet = new FakeApolosign({ play: true });
+    tablet.screensaverOverlay = 'deny';
+    await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect((await undoApolosign(tablet)).left).toEqual([
+      { what: 'google-play', why: 'manual' },
+      { what: 'screensaver-overlay', why: 'unknown' },
+    ]);
+  });
+
   it('leaves overlay mode deny untouched on install and reports unknown on Undo', async () => {
     const tablet = new FakeApolosign();
     tablet.screensaverOverlay = 'deny';
