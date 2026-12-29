@@ -549,7 +549,15 @@ class LoadingOverlay(
         removeCallbacks(tick)
         removeCallbacks(settle)
         animate().alpha(0f).setDuration(300).withEndAction {
-            if (!isShowing) { visibility = View.GONE; stack.rising = false; state = null }
+            if (!isShowing) {
+                visibility = View.GONE
+                // The boot's handoff goes on while the screen fades, so nothing in it stops or jumps, and ends here: not
+                // behind the dashboard. At its end, not where it was: this screen may show again.
+                boot?.takeIf { it.isRunning }?.end()
+                boot = null
+                stack.rising = false
+                state = null
+            }
         }.start()
     }
 

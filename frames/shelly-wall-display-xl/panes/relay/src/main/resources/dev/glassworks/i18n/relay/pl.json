@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Krótkie naciśnięcie przełącza przekaźnik · dioda LED odzwierciedla jego stan",
   "relay.buttons.none": "Home Assistant dostaje każde naciśnięcie jako zdarzenie",
   "relay.detail": "Przekaźnik sieciowy, włącznik ścienny, przyciski i diody LED",
+  "relay.detail.no_buttons": "Przekaźnik sieciowy i przewodowy włącznik ścienny",
   "relay.button": "Przycisk {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Przekaźnik",
@@ -23,5 +24,6 @@
   "relay.link.detail": "Przełączenie przewodowego włącznika ściennego przełącza przekaźnik lokalnie, nawet bez Home Assistant",
   "relay.bezel": "Przyciski na ramce",
   "relay.title": "Przekaźnik",
-  "relay.off_note": "Moduł przekaźnika jest wyłączony. Przekaźnik pozostaje w obecnym stanie, a przekaźnik, włącznik ścienny, przyciski i diody LED są niedostępne w Home Assistant, dopóki go nie włączysz."
+  "relay.off_note": "Moduł przekaźnika jest wyłączony. Przekaźnik pozostaje w obecnym stanie, a przekaźnik, włącznik ścienny, przyciski i diody LED są niedostępne w Home Assistant, dopóki go nie włączysz.",
+  "relay.off_note.no_buttons": "Moduł przekaźnika jest wyłączony. Przekaźnik pozostaje w obecnym stanie. Dopóki nie włączysz modułu, przekaźnik i włącznik ścienny będą niedostępne w Home Assistant."
 }
