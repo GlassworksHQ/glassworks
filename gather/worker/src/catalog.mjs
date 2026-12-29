@@ -1,7 +1,8 @@
 // Local development uses the checkout. Hosted catalogs are read together at one immutable ref.
 import { frames as localFrames } from './local-catalog.mjs';
-import { scriptLinks } from '../../checks/frames.mjs';
+import { catalogScripts } from '../../checks/frames.mjs';
 import { kilnRoutes } from './kiln.mjs';
+import { frameAsset } from './github.mjs';
 
 const source = 'GlassworksHQ/glassworks';
 const stages = new Set(['stable', 'beta', 'alpha', 'development', 'planned']);
@@ -26,7 +27,7 @@ export function frame(data, id, kiln = null) {
     api: Number.isSafeInteger(api) ? api : null,
     model: data.model,
     image: data.render === 'render.webp' || data.image === true,
-    scripts: scriptLinks(id, data.name, data.gather),
+    scripts: catalogScripts(id, data.name, data.gather),
     kiln,
   };
 }
@@ -113,10 +114,7 @@ async function fetchCatalog(token) {
 export async function frameScreen(sha, id, ctx) {
   const data = await catalog(false, ctx);
   if (data.sha !== sha || !data.frames.some((f) => f.id === id && f.image)) return new Response(null, { status: 404 });
-  const response = await fetch(
-    'https://raw.githubusercontent.com/' + source + '/' + sha + '/frames/' + id + '/design/render.webp',
-    { redirect: 'manual', signal: AbortSignal.timeout(7000) },
-  );
+  const response = await frameAsset(sha, id, 'render.webp');
   if (!response.ok || !['image/webp', 'application/octet-stream'].includes(response.headers.get('Content-Type')))
     return new Response(null, { status: 404 });
   return new Response(response.body, {

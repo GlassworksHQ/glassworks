@@ -8,8 +8,8 @@ import './beta.css';
 
 export function betaInfo(build: string) {
   const match = /^([1-9]\d{0,8}):([a-f0-9]{40}):([a-z0-9][a-z0-9.-]{0,80})$/.exec(build);
-  if (!match) return;
-  return { pr: match[1]!, revision: match[2]!, frame: match[3]! };
+  const [, pr, revision, frame] = match ?? [];
+  if (pr && revision && frame) return { pr, revision, frame };
 }
 
 // Use Gather's existing allowlist. Keep changes of phase, not every progress tick.
@@ -64,7 +64,7 @@ export function BetaReport({ build }: { build: string }) {
       else { setReport(''); setRecording(true); setReview(false); }
     }}>{recording ? t('beta.stop') : t('beta.record')}</button>
     {review && <div>
-      <textarea aria-label={t('beta.report')} readOnly rows={7} value={text} onFocus={e => e.currentTarget.select()} />
+      <textarea aria-label={t('beta.report')} readOnly rows={7} value={text} onFocus={e => { e.currentTarget.select(); }} />
       <a className="btn ghost sm" download={'kiln-beta-' + info.pr + '.txt'}
         href={'data:text/plain;charset=utf-8,' + encodeURIComponent(text)}>{t('beta.report')}</a>
       <button className="btn ghost sm" onClick={() => { setReview(false); setReport(''); }}>{t('beta.discard')}</button>

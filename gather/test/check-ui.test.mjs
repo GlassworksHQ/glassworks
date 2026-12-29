@@ -1,3 +1,4 @@
+import { publishFrame } from '../frame-push.mjs';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -76,7 +77,7 @@ test('public /check works without a room, WebUSB or an account and copies only a
   el('skip').click();
   assert.equal(copied, undefined);
   const draft = el('reply').value;
-  for (const detail of ['Example Display 10', 'macOS', 'working appliance', 'USB-C', 'No device selected'])
+  for (const detail of ['Example Display 10', 'macOS', 'working appliance', 'USB-C', 'WebUSB unavailable'])
     assert.ok(draft.includes(detail));
   el('reply').value = draft.replace('macOS', 'Linux');
   await el('copy').onclick();
@@ -105,6 +106,9 @@ test('the versioned link reads only selected USB descriptors by default, even wi
   assert.match(el('commands').textContent, /adb shell wm size/);
   await el('pick-usb').onclick();
   assert.equal(picks, 1);
+  el('appeared').value = 'Yes';
+  el('skip').click();
+  assert.match(el('reply').value, /USB entry appeared on connection — Yes/);
   assert.match(el('reply').value, /1234:0012/);
   assert.match(el('reply').value, /Interface visible, skipped/);
   assert.doesNotMatch(el('reply').value, /private-detail/);
@@ -112,6 +116,13 @@ test('the versioned link reads only selected USB descriptors by default, even wi
   el('includeAndroid').checked = true;
   alternate.interfaceProtocol = 2;
   await el('pick-usb').onclick();
+  el('appeared').value = 'No';
+  el('skip').click();
+  assert.match(el('reply').value, /Selection unrelated/);
+  assert.doesNotMatch(el('reply').value, /1234:0012/);
+  el('backToChecks').click();
+  el('appeared').value = 'Yes';
+  el('skip').click();
   assert.match(el('reply').value, /No interface visible/);
   el('clear').click();
   assert.equal(el('includeAndroid').checked, false);
@@ -125,27 +136,43 @@ test('closing the chooser does not claim that the device lacks USB', async (t) =
   });
   await el('pick-usb').onclick();
   assert.equal(el('results').hidden, true);
-  assert.match(el('status').textContent, /No device selected/);
+  assert.ok(el('chooser'));
+  assert.equal(el('chooser').value, '');
+  el('chooser').value = 'My device didn’t appear';
+  el('charging').value = 'Yes';
+  el('cable').value = 'Yes';
   assert.doesNotMatch(el('status').textContent, /private-detail/);
   assert.equal(el('pick-usb').disabled, false);
   el('skip').click();
   assert.equal(el('results').hidden, false);
+  assert.match(el('reply').value, /Chooser closed without a selection/);
+  assert.match(el('reply').value, /USB list — My device didn’t appear/);
+  assert.match(el('reply').value, /Known data cable — Yes/);
+  assert.match(el('reply').value, /Charging — Yes/);
+  assert.doesNotMatch(el('reply').value, /power.only/i);
+  el('clear').click();
+  el('skip').click();
+  assert.match(el('reply').value, /USB — Not attempted/);
+  assert.doesNotMatch(el('reply').value, /Charging/);
 });
 
 test('the real MCP generates an offline plan that opens in the built client without pairing', async (t) => {
   const { spawn } = await import('node:child_process');
   const { createInterface } = await import('node:readline');
+  const { once } = await import('node:events');
   const { fileURLToPath } = await import('node:url');
   const child = spawn(process.execPath, [fileURLToPath(new URL('../agent.mjs', import.meta.url)), '--local'], {
     env: { ...process.env, GATHER_PORT: '19999', T3CODE_THREAD_ID: '' },
   });
   t.after(() => child.kill());
-  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const lines = createInterface({ input: child.stdout });
   async function rpc(method, args) {
+    const reply = once(lines, 'line', { signal: AbortSignal.timeout(5000) });
     child.stdin.write(
       JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { name: 'gather_script', arguments: args } }) + '\n',
     );
-    return JSON.parse((await lines.next()).value).result;
+    const [line] = await reply;
+    return JSON.parse(line).result;
   }
   const tools = (await rpc('tools/list')).tools;
   const tool = tools.find((item) => item.name === 'gather_script');
@@ -259,7 +286,9 @@ test('a Kiln beta must be a successful build of this frame and current PR head',
   const deployment = { task: 'kiln-beta', environment: 'kiln-beta-42-example-panel', creator, id: 1, sha };
   const status = { creator, state: 'success', environment_url: 'https://example-beta.vercel.app/example-panel' };
   const requests = [];
-  t.mock.method(globalThis, 'fetch', async (url) => {
+  t.mock.method(globalThis, 'fetch', async (request) => {
+    const url = String(request);
+    assert.equal(new URL(url).origin, 'https://api.github.com');
     requests.push(url);
     return Response.json(url.includes('/pulls/') ? pull : url.includes('/statuses') ? [status] : [deployment]);
   });
@@ -270,6 +299,12 @@ test('a Kiln beta must be a successful build of this frame and current PR head',
   status.environment_url = 'https://example-beta.vercel.app/other-panel';
   assert.equal((await kilnBeta(target)).ready, false);
   status.environment_url = 'https://example-beta.vercel.app/example-panel';
+  deployment.payload = { route: '/android' };
+  status.environment_url = 'https://example-beta.vercel.app/android';
+  assert.equal((await kilnBeta(target)).url, status.environment_url);
+  deployment.payload = { route: '//example.test' };
+  assert.equal((await kilnBeta(target)).ready, false);
+  deployment.payload = { route: '/android' };
   status.state = 'inactive';
   assert.equal((await kilnBeta(target)).ready, false);
   status.state = 'success';
@@ -280,7 +315,6 @@ test('a Kiln beta must be a successful build of this frame and current PR head',
 });
 
 test('MCP frame review links carry only the proposed public design and owner links stay separate', async () => {
-  const { publishFrame } = await import('../frame-push.mjs');
   const origin = 'https://gather.glassworks.dev';
   const data = {
     id: 'example-panel',
@@ -292,4 +326,26 @@ test('MCP frame review links carry only the proposed public design and owner lin
   assert.deepEqual(JSON.parse(decodeURIComponent(new URL(result.reviewUrl).hash.slice(1))), data);
   assert.ok(result.links[0].startsWith(origin + '/check#'));
   await assert.rejects(publishFrame(origin, { ...data, extra: 'forbidden' }, ''));
+});
+
+test('only the hosted publisher receives authorization, never loopback or another origin', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([url.href, !!options.headers.Authorization, options.redirect]);
+    return Response.json({ id: 'example' });
+  });
+  const data = { id: 'example', name: 'Example' };
+  for (const bad of [
+    'https://example.test',
+    'https://gather.glassworks.dev.example.test',
+    'http://127.0.0.1:8792@example.test',
+  ]) {
+    await assert.rejects(publishFrame(bad, data, 'test'), /origin/);
+  }
+  await publishFrame('http://127.0.0.1:8792', data, 'test');
+  await publishFrame('https://gather.glassworks.dev', data, 'test');
+  assert.deepEqual(calls, [
+    ['http://127.0.0.1:8792/workspace/frame', false, 'error'],
+    ['https://gather.glassworks.dev/workspace/frame', true, 'error'],
+  ]);
 });

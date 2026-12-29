@@ -4,7 +4,12 @@ export async function publishFrame(origin, args, token = process.env.GATHER_FRAM
   const frame = draft(args);
   const links = scriptLinks(frame.id, frame.name, frame.scripts).map((s) => origin + '/check#' + s.id);
   const body = JSON.stringify(frame);
-  const local = origin.startsWith('http://127.0.0.1:');
+  const local = /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
+  const endpoint = local
+    ? new URL('http://127.0.0.1/workspace/frame')
+    : new URL('https://gather.glassworks.dev/workspace/frame');
+  if (local) endpoint.port = new URL(origin).port;
+  if (endpoint.origin !== origin) throw Error('Invalid Gather origin');
   const headers = { 'Content-Type': 'application/json' };
   if (local) headers.Origin = origin;
   else if (token) headers.Authorization = 'Bearer ' + token;
@@ -16,7 +21,7 @@ export async function publishFrame(origin, args, token = process.env.GATHER_FRAM
       message:
         'A signed-in maintainer can review and save this frame in Gather. Do not send the review link to the device owner.',
     };
-  const response = await fetch(origin + '/workspace/frame', {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers,
     body,

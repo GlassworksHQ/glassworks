@@ -5,6 +5,7 @@ import { checks, commands, androidResults, layoutResults, report } from './recip
 import { readsOnly } from '../../tools/remote-bench/device-policy.mjs';
 import { Panel, AdbAuthTimeout } from '@glassworks/adb';
 import { FEL_FILTER, FelDevice } from '@glassworks/fel';
+import { catalogScripts, validateScripts } from './frames.mjs';
 import { newDevice, script, fromFragment } from './new-device.mjs';
 import { readLayout, android, inspectDevice, runPath, listen } from './read.mjs';
 
@@ -114,12 +115,12 @@ test('USB evidence survives missing authorization, busy devices and interrupted 
     const run = vi.fn().mockResolvedValueOnce({ code: 0, out: '11' }).mockRejectedValueOnce(Error('private-detail'));
     const rows = await android(newDevice, { run });
     expect(rows[0]).toEqual(['Android', '11']);
-    expect(rows.slice(1).every(([, v]) => v === 'Unknown')).toBe(true);
+    expect(rows.slice(1).every(([, v]) => v === 'Read unavailable')).toBe(true);
     const invalid = androidResults(
       newDevice,
       newDevice.commands.map(() => 'private-detail'),
     );
-    expect(invalid.every(([, v]) => v === 'Unknown')).toBe(true);
+    expect(invalid.every(([, v]) => v === 'Read, not recognized')).toBe(true);
   } finally {
     connect.mockRestore();
   }
@@ -214,5 +215,36 @@ test('FEL and RockUSB use only the selected protocol, with no reset on a read', 
     open.mockRestore();
     fromDevice.mockRestore();
     vi.unstubAllGlobals();
+  }
+});
+
+test('recognized versions and platforms stay distinct from absent or unknown values', () => {
+  const check = script({ steps: ['adb-version', 'adb-platform', 'adb-features'] });
+  for (const version of ['9', '10.1', '12.0.1']) {
+    const rows = androidResults(check, [version, '30', 'mt8168', 'arm64-v8a', 'feature:android.hardware.wifi']);
+    expect(rows[0][1]).toBe(version);
+    expect(rows[2][1]).toBe('mt8168');
+    expect(rows[4][1]).toBe('None of the checked features');
+  }
+  for (const name of ['kona', 'ums9230', 'sp9863a', 'ceres']) {
+    const rows = androidResults(check, ['10.1.1.1', undefined, name]);
+    expect(rows[0][1]).toBe('Read, not recognized');
+    expect(rows[1][1]).toBe('Read unavailable');
+    expect(rows[2][1]).toBe(name);
+  }
+});
+
+test('an unknown step cannot hide supported scripts in an older Worker', () => {
+  const scripts = [
+    { title: 'Unsupported', steps: ['future-step'] },
+    { title: 'Supported', steps: ['usb'] },
+  ];
+  expect(() => validateScripts(scripts)).toThrow();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    expect(catalogScripts('example', 'Example', scripts).map((item) => item.title)).toEqual(['Supported']);
+    expect(warn).toHaveBeenCalledOnce();
+  } finally {
+    warn.mockRestore();
   }
 });

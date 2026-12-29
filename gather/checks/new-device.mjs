@@ -14,10 +14,13 @@ const features = new Map([
 
 function hardware(value) {
   const found = new Set(value.split('\n').map((line) => line.trim()));
-  return [...features]
-    .filter(([name]) => found.has('feature:android.hardware.' + name))
-    .map(([, label]) => label)
-    .join(', ');
+  if (![...found].some((line) => line.startsWith('feature:'))) return false;
+  return (
+    [...features]
+      .filter(([name]) => found.has('feature:android.hardware.' + name))
+      .map(([, label]) => label)
+      .join(', ') || 'None of the checked features'
+  );
 }
 
 const abis = new Set(['arm64-v8a', 'armeabi-v7a', 'armeabi', 'x86_64', 'x86', 'riscv64']);
@@ -31,16 +34,25 @@ export const questions = {
   zigbee: ['Zigbee hardware', ['Built in', 'External USB adapter', 'None visible']],
   power: ['Normal power source', ['Appliance', 'Power adapter', 'USB', 'Battery', 'Other']],
 };
+function androidRelease(value) {
+  if (value.length > 8) return false;
+  const parts = value.split('.');
+  return parts.length <= 3 && parts.every((part) => /^\d{1,2}$/.test(part)) && value;
+}
+
 const fields = {
   'adb-version': [
-    ['Android', 'getprop ro.build.version.release', (s) => /^\d{1,2}(?:\.\d{1,2}){0,2}$/.test(s) && s],
+    ['Android', 'getprop ro.build.version.release', androidRelease],
     ['Android API', 'getprop ro.build.version.sdk', (s) => /^\d{1,3}$/.test(s) && s],
   ],
   'adb-platform': [
     [
       'Platform',
       'getprop ro.board.platform',
-      (s) => /^(?:(?:rk|mt|msm|sdm|sm|sun|exynos)\d{2,5}[a-z]{0,2}|qcom|amlogic|rockchip)$/i.test(s) && s,
+      (s) =>
+        /^(?:(?:rk|mt|msm|sdm|sm|sun|exynos|ums|sp)\d{2,5}[a-z]{0,2}|qcom|amlogic|rockchip|bengal|trinket|kona|ceres)$/i.test(
+          s,
+        ) && s,
     ],
     [
       'CPU architectures',
@@ -179,7 +191,10 @@ export function fromFragment(fragment) {
   }
 }
 export function deviceResults(check, outputs) {
-  return check.reads.map(([label, , parse], i) => [label, parse(outputs[i]?.trim() ?? '') || 'Unknown']);
+  return check.reads.map(([label, , parse], i) => {
+    const value = outputs[i];
+    return [label, value === undefined ? 'Read unavailable' : parse(value.trim()) || 'Read, not recognized'];
+  });
 }
 export function makeScript(origin, args) {
   const check = script(args);

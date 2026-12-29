@@ -1,4 +1,4 @@
-import { draft, scriptLinks, validateScripts, mergeScripts } from '../../checks/frames.mjs';
+import { draft, catalogScripts, validateScripts, mergeScripts } from '../../checks/frames.mjs';
 import { pullDesign } from './github.mjs';
 import { principal } from './auth.mjs';
 
@@ -23,7 +23,7 @@ export async function teamCatalog(data, env) {
     // A merged design takes over the same id. Never grant a draft an installer
     // or let its scripts replace the repository's reviewed ones.
     const scripts = new Map();
-    for (const item of [...scriptLinks(saved.id, frame.name, saved.scripts), ...(frame.scripts ?? [])])
+    for (const item of [...catalogScripts(saved.id, frame.name, saved.scripts), ...(frame.scripts ?? [])])
       scripts.set(item.title, item);
     frames.set(saved.id, { ...frame, pr: saved.pr, scripts: [...scripts.values()] });
   }
@@ -77,5 +77,5 @@ export async function saveFrame(req, env, isLocal) {
   }
   if (!(await store(env).putFrame(input)))
     return Response.json({ error: 'Frame or script limit reached.' }, { status: 409 });
-  return Response.json({ id: input.id, pr: input.pr });
+  return Response.json({ id: input.id, pr: input.pr, scripts: input.scripts ?? [] });
 }

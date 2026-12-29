@@ -117,3 +117,17 @@ export function scriptLinks(id, name, scripts) {
 export function mergeScripts(prior = [], additions = []) {
   return [...new Map([...prior, ...additions].map((s) => [s.title, s])).values()];
 }
+
+// The catalog can be newer than the running Worker. Reject a bad entry in
+// isolation on reads, while still validating every script on write and build.
+export function catalogScripts(id, name, scripts = []) {
+  if (!Array.isArray(scripts)) return [];
+  return scripts.slice(0, frameSchema.scripts.maxItems).flatMap((item) => {
+    try {
+      return scriptLinks(id, name, [item]);
+    } catch {
+      console.warn('Skipped an unsupported Gather script');
+      return [];
+    }
+  });
+}

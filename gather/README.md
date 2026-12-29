@@ -142,7 +142,7 @@ argument, link or repository file. The local demo publishes directly to its loca
 
 Ask `gather_beta` for the PR number and Kiln frame ID. Without a matching build it returns the reviewed inputs
 to use in [Kiln beta](../.github/workflows/kiln-beta.yml). Review the commit, then dispatch from **main** with
-the open same-repository PR number, its full head SHA and the installer route without the leading slash.
+the open same-repository PR number, its full head SHA and the frame ID. The workflow takes the installer route from the pinned design.
 The branch must contain the beta banner and report support. The workflow checks the public page before
 recording a successful GitHub deployment. Use **Copy Kiln beta link** beside the PR in Gather or call
 `gather_beta` again. A new commit needs a new build. Already distributed links still point at the old build.

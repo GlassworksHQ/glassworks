@@ -1886,7 +1886,10 @@ function betaButton(frame, pr) {
     async () => {
       lookup.disabled = true;
       try {
-        const result = await fetch('/kiln-beta?frame=' + encodeURIComponent(frame) + '&pr=' + pr);
+        const url = new URL('/kiln-beta', location.origin);
+        url.searchParams.set('frame', frame);
+        url.searchParams.set('pr', String(pr));
+        const result = await fetch(url, { mode: 'same-origin', redirect: 'error' });
         if (!result.ok) throw Error();
         const beta = await result.json();
         if (!beta.ready) {
@@ -2106,6 +2109,9 @@ function reviewFrame() {
     sheet(
       'Save frame to Gather?',
       [
+        ...(data.pr
+          ? [piece('p', 'Gather will also import scripts from this PR. You’ll see the saved scripts after import.')]
+          : []),
         piece('p', 'Team members will see this frame and its scripts. No files will be changed on GitHub.'),
         piece('pre', JSON.stringify(data, null, 2)),
         problem,
@@ -2128,6 +2134,20 @@ function reviewFrame() {
               selected = reply.id;
               view = 'overview';
               await load();
+              if (data.pr && reply.scripts?.length) {
+                sheet(
+                  'Saved scripts',
+                  [
+                    piece(
+                      'p',
+                      'These team scripts include any imported from the PR. A merged script with the same title takes priority.',
+                    ),
+                    piece('pre', JSON.stringify(reply.scripts, null, 2)),
+                  ],
+                  [['Done', undefined, 'primary']],
+                );
+                return false;
+              }
             } catch {
               problem.textContent = 'Could not confirm the save. Refresh the workspace to check.';
               return false;

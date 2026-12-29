@@ -514,7 +514,9 @@ test('a publisher can add PR scripts but cannot sign in, and research-only PRs n
     });
   assert.equal((await save('example-panel', randomUUID())).status, 403);
   assert.equal((await save('example-panel', publisher, { Origin: 'https://example.test' })).status, 403);
-  assert.equal((await save('example-panel', publisher)).status, 200);
+  const saved = await save('example-panel', publisher);
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).scripts, [{ title: 'Day 0', steps: ['port'] }]);
   assert.equal((await save('research-panel', publisher)).status, 200);
   assert.equal(
     (await worker.dispatchFetch(origin + '/workspace', { headers: { Authorization: 'Bearer ' + publisher } })).status,

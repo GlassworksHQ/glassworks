@@ -4,7 +4,7 @@ export const betaSchema = {
   frame: {
     type: 'string',
     pattern: '^[a-z0-9][a-z0-9.-]{0,80}$',
-    description: 'Kiln installer route, without a leading slash.',
+    description: 'Frame ID, as in frames/<id>/design/frame.json.',
   },
 };
 
@@ -18,10 +18,13 @@ export async function kilnBeta({ pr, frame }, token) {
   )
     throw Error('Invalid PR or frame.');
   const repo = 'GlassworksHQ/glassworks';
-  async function get(path) {
+  async function get(path, query = {}) {
     const headers = { 'User-Agent': 'Glassworks-Gather' };
     if (token) headers.Authorization = 'Bearer ' + token;
-    const r = await fetch('https://api.github.com/repos/' + repo + path, {
+    const url = new URL('https://api.github.com');
+    url.pathname = '/repos/' + repo + path;
+    url.search = new URLSearchParams(query).toString();
+    const r = await fetch(url, {
       headers,
       redirect: 'manual',
       signal: AbortSignal.timeout(6000),
@@ -46,7 +49,7 @@ export async function kilnBeta({ pr, frame }, token) {
     sha,
     workflow: 'https://github.com/' + repo + '/actions/workflows/kiln-beta.yml',
   };
-  const list = await get('/deployments?sha=' + sha + '&environment=' + environment + '&task=kiln-beta');
+  const list = await get('/deployments', { sha, environment, task: 'kiln-beta' });
   const deployment = list.find(
     (entry) =>
       entry.task === 'kiln-beta' &&
@@ -56,10 +59,11 @@ export async function kilnBeta({ pr, frame }, token) {
       Number.isSafeInteger(entry.id),
   );
   if (!deployment) return pending;
-  const [last] = await get('/deployments/' + deployment.id + '/statuses?per_page=1');
+  const [last] = await get('/deployments/' + deployment.id + '/statuses', { per_page: '1' });
   if (last?.state !== 'success' || last.creator?.login !== 'github-actions[bot]') return pending;
+  const route = deployment.payload?.route ?? '/' + frame;
+  if (typeof route !== 'string' || !/^\/[a-z0-9][a-z0-9.-]{0,80}$/.test(route)) return pending;
   const link = new URL(last.environment_url);
-  if (!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(link.origin) || link.href !== link.origin + '/' + frame)
-    return pending;
+  if (!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(link.origin) || link.href !== link.origin + route) return pending;
   return { ready: true, pr, frame, sha, url: link.href };
 }

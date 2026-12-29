@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       frame:
-        description: Kiln installer route without a leading slash
+        description: Frame ID (folder name under frames/)
         type: string
         required: true
 
@@ -62,7 +62,9 @@ jobs:
           set -euo pipefail
           : "${VERCEL_TOKEN:?}" "${VERCEL_ORG_ID:?}" "${PRODUCTION_PROJECT:?}"
           test "$(git -C source rev-parse HEAD)" = "$SHA"
-          jq -e --arg route "/$FRAME" '.kiln == $route' "source/frames/$FRAME/design/frame.json"
+          route=$(jq -er --arg frame "$FRAME" 'select(.id == $frame) | .kiln' "source/frames/$FRAME/design/frame.json")
+          [[ $route =~ ^/[a-z0-9][a-z0-9.-]{0,80}$ ]]
+          echo "route=$route" >> "$GITHUB_OUTPUT"
           cd "$RUNNER_TEMP"
           # Bootstrap only the dedicated, unlinked beta project. Never change
           # protection settings on an existing project or deploy to production.
@@ -87,24 +89,25 @@ jobs:
           curl -fsS "${auth[@]}" "$api/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID" | \
             jq -e '.rootDirectory == "kiln/apps/kiln" and (.link == null) and (.ssoProtection == null) and (.passwordProtection == null) and ((.env // []) | length == 0)'
           url=$(npx -y vercel@65.14.0 deploy "$GITHUB_WORKSPACE/source" --yes --archive=tgz \
-            --build-env "NEXT_PUBLIC_KILN_BETA=$PR:$SHA:$FRAME" --build-env NEXT_PUBLIC_KILN_PROXY=/__beta-refract \
+            --build-env "NEXT_PUBLIC_KILN_BETA=$PR:$SHA:${route#/}" --build-env NEXT_PUBLIC_KILN_PROXY=/__beta-refract \
             --token "$VERCEL_TOKEN")
           [[ $url =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
-          echo "url=$url/$FRAME" >> "$GITHUB_OUTPUT"
+          echo "url=$url$route" >> "$GITHUB_OUTPUT"
       - name: Verify the public installer and record it for Gather
         env:
           GH_TOKEN: ${{ github.token }}
           URL: ${{ steps.preview.outputs.url }}
+          ROUTE: ${{ steps.preview.outputs.route }}
         run: |
           set -euo pipefail
           code=$(curl -sS --max-time 45 -o page -D headers -w '%{http_code}' "$URL")
           test "$code" = 200
-          tr -d '\r' < headers | grep -Fix "x-kiln-beta: $PR:$SHA:$FRAME"
+          tr -d '\r' < headers | grep -Fix "x-kiln-beta: $PR:$SHA:${ROUTE#/}"
           grep -Fq "Kiln beta" page
           test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)" = "$SHA"
           env="kiln-beta-$PR-$FRAME"
-          id=$(jq -n --arg ref "$SHA" --arg env "$env" \
-            '{ref:$ref,environment:$env,task:"kiln-beta",auto_merge:false,required_contexts:[],transient_environment:true,production_environment:false}' |
+          id=$(jq -n --arg ref "$SHA" --arg env "$env" --arg route "$ROUTE" \
+            '{ref:$ref,environment:$env,task:"kiln-beta",payload:{route:$route},auto_merge:false,required_contexts:[],transient_environment:true,production_environment:false}' |
             gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=success -f environment_url="$URL" --silent
           printf '### [Test Kiln for %s](%s)\n\nPR #%s · %s\n' "$FRAME" "$URL" "$PR" "$SHA" >> "$GITHUB_STEP_SUMMARY"

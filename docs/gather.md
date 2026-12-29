@@ -57,7 +57,10 @@ the install.
 Open [Check a new device](https://gather.glassworks.dev/check) or follow a Gather script link from a maintainer.
 You don't need a room, an account or a scheduled call. Answer what you know about the model and ports. Choose the
 device to check USB, or skip that step. If Android debugging is already on, you can review the commands and opt in
-to extra details like the screen resolution. A missing USB connection is still useful information.
+to extra details like the screen resolution. Use a cable known to carry data. Choose only the entry that appears when you connect
+the screen. If the screen doesn't appear or you're unsure, cancel the picker. You can still report what you saw,
+whether the screen charged, and whether the cable has carried data before. An empty list alone can't establish
+that the port is power-only.
 
 Some scripts offer other connections or a separate **restart**. Skip anything you can't use. Never interrupt a
 working appliance. Only approve a restart if you know how to get back to normal operation. You’ll need to select
