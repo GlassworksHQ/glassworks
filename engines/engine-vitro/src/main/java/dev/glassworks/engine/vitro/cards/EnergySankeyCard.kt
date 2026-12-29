@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -73,7 +74,8 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     // Keep the ordinary ChartView (including its stretched text and accessibility) at 1x.
     // While zoomed, replay its shapes under the transform and draw the names at chart scale.
-    private val plot = object : FrameLayout(ctx.context) {
+    // A node can open More Info. Over the screensaver leave the whole gesture to the panel to wake it.
+    private val plot = object : FrameLayout(ctx.context), DragControl {
         override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
             val flow = drawn
             val scene = chart.builtScene

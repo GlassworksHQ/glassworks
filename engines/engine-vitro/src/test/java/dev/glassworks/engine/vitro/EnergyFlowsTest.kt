@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SaverTaps
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -416,6 +417,22 @@ class EnergyFlowsTest {
             assertFalse(button.isShown)
             assertTrue("gestures keep the original scene", chart.builtScene === scene)
         }
+    }
+
+    @Test
+    fun aDeviceNodeLeavesTheTapToTheScreensaverButOpensOnTheDashboard() {
+        val card = show(card("energy-sankey", ",layout:'horizontal'"))
+        val chart = chart(card)
+        val scene = requireNotNull(chart.builtScene)
+        val car = scene.texts.single { it.text == "Car" }
+        val node = scene.rects.single { it.rect.contains(car.x - 10, car.cy) }.rect
+        val x = node.centerX() * ctx.dp
+        val y = node.centerY() * ctx.dp
+        val origin = IntArray(2).also(card::getLocationInWindow)
+        val plot = IntArray(2).also(chart::getLocationInWindow)
+        assertFalse(SaverTaps.takes(card, x + plot[0] - origin[0], y + plot[1] - origin[1]))
+        tap(chart, SystemClock.uptimeMillis(), x, y)
+        assertEquals(listOf("sensor.car"), opened)
     }
 
     @Test
