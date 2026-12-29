@@ -914,7 +914,11 @@ public class ApiServer(
         @Volatile var authenticated = false
         /** Set when the key changed: only the disconnect handshake is processed from now on. */
         @Volatile private var retired = false
-        val canStreamVoice: Boolean get() = isOpen && !retired && trusted
+        /**
+         * Also without encryption while the device has no key yet, as voice always did. With a key, [run] lets nobody in
+         * who doesn't hold it, and a key change retires every connection from before.
+         */
+        val canStreamVoice: Boolean get() = isOpen && !retired
         /**
          * A DisconnectRequest is on its way ([askToDisconnect]). Never cleared: every path that sets it
          * ends in [close], and clearing it would bring back a request and a thread per call.

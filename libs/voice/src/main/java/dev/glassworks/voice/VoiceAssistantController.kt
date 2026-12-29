@@ -330,7 +330,7 @@ public class VoiceAssistantController(
                     keepForLater(pcm)
                     if (leaving != null) return@locked
                     sendKept()
-                    if (clock() - stateSince > maxStreamMs) endStream("max stream ${maxStreamMs} ms", this)
+                    if (checkSince == null && clock() - stateSince > maxStreamMs) endStream("max stream ${maxStreamMs} ms", this)
                 }
                 else -> Unit
             }
@@ -412,7 +412,8 @@ public class VoiceAssistantController(
                     setState(State.IDLE)
                     add { emit(VoiceEvent.Error("Home Assistant did not start the pipeline")) }
                 }
-                State.STREAMING -> if (!checkTimedOut() && age > maxStreamMs) endStream("max stream ${maxStreamMs} ms", this)
+                // A check has its own deadline; the command's time starts when it is accepted.
+                State.STREAMING -> if (!checkTimedOut() && checkSince == null && age > maxStreamMs) endStream("max stream ${maxStreamMs} ms", this)
                 State.AWAITING -> if (age > AWAIT_TIMEOUT_MS) {
                     setState(State.IDLE)
                     add { emit(VoiceEvent.Idle) }
@@ -463,6 +464,7 @@ public class VoiceAssistantController(
             val current = this@VoiceAssistantController.subscription
             if (subscribed) {
                 if (!subscription.active || subscription === current) return@locked
+                leftForGood(this) // back too late: the old run is over, this subscription starts afresh
                 val before = leaving?.first ?: current
                 this@VoiceAssistantController.subscription = subscription
                 if (before != null && !subscription.sameClient(before)) endRunOfLostClient(this)
@@ -481,18 +483,18 @@ public class VoiceAssistantController(
     }
 
     /** As the call without [subscription], for the one subscribed now. */
-    override fun onStartResponse(subscription: VoiceSubscription, port: Int, error: Boolean) {
-        if (subscription === this.subscription) onStartResponse(port, error)
-    }
+    override fun onStartResponse(subscription: VoiceSubscription, port: Int, error: Boolean): Unit = startResponse(subscription, port, error)
 
     /** As the call without [subscription], for the one subscribed now. */
-    override fun onEvent(subscription: VoiceSubscription, type: Int, data: Map<String, String>) {
-        if (subscription === this.subscription) onEvent(type, data)
-    }
+    override fun onEvent(subscription: VoiceSubscription, type: Int, data: Map<String, String>): Unit = event(subscription, type, data)
 
     /** Home Assistant answered a run request: stream the buffered audio, or end the run on [error]. */
-    override fun onStartResponse(port: Int, error: Boolean) {
+    override fun onStartResponse(port: Int, error: Boolean): Unit = startResponse(null, port, error)
+
+    /** [from]: who sent it, or null when the server doesn't say. Checked under the lock: a newer client can't take over in between. */
+    private fun startResponse(from: VoiceSubscription?, port: Int, error: Boolean) {
         locked {
+            if (from != null && from !== subscription) return@locked
             if (error && checkSince != null) endCheck("Home Assistant could not check the wake word", stop = false)
             if (state != State.STARTING) return@locked
             if (port != 0) VoiceLog.w("voice: HA offered UDP audio on port $port; streaming over the API instead")
@@ -508,8 +510,12 @@ public class VoiceAssistantController(
     }
 
     /** One event of the Assist run (STT, intent, TTS, run end, errors), as esphome handles it. */
-    override fun onEvent(type: Int, data: Map<String, String>) {
+    override fun onEvent(type: Int, data: Map<String, String>): Unit = event(null, type, data)
+
+    /** [from]: as in [startResponse]. */
+    private fun event(from: VoiceSubscription?, type: Int, data: Map<String, String>) {
         locked {
+            if (from != null && from !== subscription) return@locked
             if (checkSince != null && type != VoiceEventType.RUN_START) {
                 onCheckEvent(type, data, this)
                 return@locked
@@ -578,7 +584,7 @@ public class VoiceAssistantController(
     /** Before the verdict. STT_START and the rest say nothing about the wake word. */
     private fun onCheckEvent(type: Int, data: Map<String, String>, fx: MutableList<() -> Unit>) {
         when (type) {
-            VoiceEventType.WAKE_WORD_END -> {
+            VoiceEventType.WAKE_WORD_END -> if (!checkTimedOut()) {
                 VoiceLog.i("voice: wake word accepted")
                 checkSince = null
                 stateSince = clock() // the command starts here, and its time limit with it
