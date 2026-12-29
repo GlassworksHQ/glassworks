@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.animation.PathInterpolator
@@ -24,6 +25,22 @@ internal class MoreInfoScrim(vars: Map<String, String>, wide: Boolean) : ColorDr
         set(value) {
             field = value
             alpha = value
+        }
+
+    /** The sheet cancels the previous animator before starting a new motion. */
+    fun fadeTo(to: Int, onEnd: (() -> Unit)? = null): ValueAnimator =
+        ValueAnimator.ofInt(progress, to).apply {
+            duration = durationMs
+            interpolator = if (to == 0) exit else enter
+            addUpdateListener { progress = it.animatedValue as Int }
+            if (onEnd != null) {
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) onEnd() }
+                })
+            }
+            start()
         }
 }
 

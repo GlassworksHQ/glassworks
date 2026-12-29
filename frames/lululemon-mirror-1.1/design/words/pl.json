@@ -20,7 +20,7 @@
       "ins": "Mirrorem",
       "loc": "Mirrorze"
     },
-    "photoAlt": "lululemon Studio Mirror 1.1 z Glassworks na pionowym ekranie 1080×1920.",
+    "photoAlt": "Zbliżenie płytki lululemon Studio Mirror 1.1 ze złączem A53_UART 1,8 V obok M4_UART oraz opisanymi padami GND, RX, TX i nieużywanym kwadratowym padem 1,8 V.",
     "asks": {
       "fastboot": {
         "title": "Wybierz urządzenie USB Mirrora",

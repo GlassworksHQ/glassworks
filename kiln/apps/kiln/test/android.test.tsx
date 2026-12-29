@@ -12,6 +12,27 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 import { registry } from '../src/wizard/registry';
 import { android, ANDROID_BASE, ANDROID_DEMOS, AndroidActivity, type AndroidDemo, androidDemo, androidMode, AndroidSession, AndroidWizard, keptAndroid, SCREEN_LOCK_HELP, SCREEN_LOCK_LINE } from './android-frame';
 import { Screens } from '../src/device/UsbPage';
+import { UsbSession } from '../src/device/usbSession';
+import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
+
+it.each([android, apolosign])('$id Undo checks the frame before removing a shared home app', async (frame) => {
+  const tablet = new FakeAndroid({ installed: 700 });
+  const run = tablet.run.bind(tablet);
+  tablet.run = async (cmd) => cmd === 'getprop ro.glassworks.frame.id'
+    ? { code: 0, out: 'lululemon-mirror-1.1' } : run(cmd);
+  const s = new UsbSession({ frame, findUsb: async () => ({ vendorId: 0x18d1 }), connect: async () => tablet }, true);
+  s.setFlow('undo');
+  await s.find();
+  if (s.state.screen === 'brand') {
+    s.pickBrand('other');
+    s.chooseBrand();
+  } else s.toSteps();
+  expect(s.state.screen).toBe('debug');
+  await s.connect();
+  expect(tablet.installed).toBe(700);
+  expect(s.state.own?.frame).toBe('lululemon-mirror-1.1');
+  expect(tablet.cmds.some((c) => /uninstall|remove-active-admin|appops set/.test(c))).toBe(false);
+});
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });

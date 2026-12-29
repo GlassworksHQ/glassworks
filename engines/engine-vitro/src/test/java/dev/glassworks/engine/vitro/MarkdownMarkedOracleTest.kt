@@ -68,6 +68,20 @@ class MarkdownMarkedOracleTest {
 
     @Test fun taskListsEmitCheckboxesAsMarkedDoes() = check(oracle.getJSONArray("tasks"), 5)
 
+    @Test
+    fun orderedAndEmptyTasksMatchTheHomeAssistantWorker() {
+        // HA 20261125.5: marked emits start="3", then xss drops both ol.start and li.value.
+        val list = MdHtml.fromMarkdown("3. [x] Done\n4. Open").elementChildren().single()
+        assertEquals("ol", list.tag)
+        assertTrue("start" !in list.attrs)
+        val typed = MdHtml.fromMarkdown("""<ol start="98"><li value="123">Here</li></ol>""").elementChildren().single()
+        assertTrue("start" !in typed.attrs)
+        assertTrue("value" !in typed.elementChildren().single().attrs)
+        val empty = MdHtml.fromMarkdown("- [ ] ").elementChildren().single().elementChildren().single()
+        assertEquals("[ ]", empty.textContent().trim())
+        assertTrue(empty.elementChildren().isEmpty())
+    }
+
     private companion object {
         val BLOCKS = setOf("ha-markdown-element", "ul", "ol", "li", "blockquote")
     }
