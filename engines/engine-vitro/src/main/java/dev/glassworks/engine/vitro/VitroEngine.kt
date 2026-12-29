@@ -416,7 +416,10 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
-                if (fallbackInFront()) { handBack.connect(port); trip.connected(port); linkState.onEditConnected(trip) }
+                if (fallbackInFront()) {
+                    handBack.connect(port, currentUserId()?.takeIf { sameSignIn(pageSignIn) && PanelOrigin.same(signedInBase(), port.url) })
+                    trip.connected(port); linkState.onEditConnected(trip)
+                }
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -888,7 +891,7 @@ class VitroEngine(
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }, fallback.lockedDown) { visit ->
                 val again = visit.action != null && rereads()
                 if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
                 val v = visit.view.takeUnless { again }
@@ -904,7 +907,7 @@ class VitroEngine(
                 val target = visit.target(url)
                 if (visit.dialog != null) {
                     currentUrl?.let(::remember)
-                    handBack.openDialog(url, target)
+                    handBack.openDialog(url, target, visit.moreInfo, currentUserId())
                 }
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
@@ -1115,12 +1118,8 @@ class VitroEngine(
             wsClient.start(dashPath)
         }
 
-        /**
-         * Reload dashboard (the panel menu, Manage, Home Assistant's button). On a fallback page it's the way back to
-         * the native dashboard view the page last showed (else the one the panel is set to), in place of that page in
-         * the history: Back from there doesn't return to it. Only with no native dashboard at all does the fallback
-         * page reload itself.
-         */
+        // Reload replaces this visit with the last native dashboard or the configured one.
+        // Only a panel without a native dashboard reloads HA's page itself.
         override fun reload() {
             assist.close()
             // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
@@ -1128,6 +1127,7 @@ class VitroEngine(
             vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
+                handBack.cancelContinuation()
                 // The page itself too: Reload tries a dashboard whose config failed natively again.
                 val target = returnTarget(orThePage = true)
                 if (target == null) {
@@ -1171,18 +1171,15 @@ class VitroEngine(
             recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
-                // Home Assistant's page first (not while it loads: Back cancels), within its own history (the fallback starts over for each page Vitro
-                // sends it, so that history is this visit's alone). Then where the page came from: Vitro's history,
-                // or the native dashboard when there is none (the panel started on that page).
+                handBack.cancelContinuation()
+                // Back cancels a loading page. Once open, HA gets the first step within this visit's history.
                 if (activeFallback.canGoBack && curtain.step != HandoffCurtain.Step.OPENING) {
                     activeFallback.goBack()
                     // HA can have an empty history entry while importing More Info. Leave it in one press.
                     if (!handBack.opening) return
                 }
                 toolbarVisit?.let { load(it.url); return }
-                // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
-                // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
-                // Back would walk the panel through HA's pages, and land on one that strands it.
+                // Skip intermediate web pages and redirects that could strand the panel on the way back.
                 if (!backToNative()) (linkState.returnView ?: returnTarget())?.let { target ->
                     currentUrl = null // the page the panel started on isn't a step to come back to
                     load(target)
@@ -1656,6 +1653,7 @@ class VitroEngine(
                 // A view's `visible` follows the user: which tabs show.
                 post {
                     dropStaleHome()
+                    handBack.userChanged(currentUserId())
                     vitroView.userChanged()
                     if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                 }

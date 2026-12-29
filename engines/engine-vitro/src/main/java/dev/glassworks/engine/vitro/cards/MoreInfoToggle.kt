@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.jsTruthy
@@ -38,7 +39,7 @@ private class MoreInfoToggle(private val host: MoreInfoHost, private val entityI
         setLabel(HaText.ui("ui.components.siren.more_controls"))
         setOnGuardedClick {
             if (!host.isDismissed && advanced(ctx.store[entityId])) {
-                host.inFrontend(entityId, "info", "More Info: siren tones, volume and duration in Home Assistant")
+                host.inFrontend(entityId, MoreInfoKind.SIREN_CONTROLS.key, "More Info: siren tones, volume and duration in Home Assistant")
             }
         }
     }

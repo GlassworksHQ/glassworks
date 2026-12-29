@@ -1,0 +1,48 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.PagePort
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** HA's URL accepts tabs only. These requests belong to one native tap, never to a URL or its reload. */
+internal enum class MoreInfoKind(val key: String) {
+    BROWSE_MEDIA("browse_media"), SIREN_CONTROLS("siren_controls"), CLEAN_AREAS("clean_areas"), SEGMENT_MAPPING("segment_mapping"),
+}
+
+internal class MoreInfoTarget(view: String?, val parents: List<String> = emptyList()) {
+    val kind = MoreInfoKind.entries.firstOrNull { it.key == view }
+    val tab = view?.takeIf { kind == null && it != "info" }
+
+    fun urlTab(legacy: Boolean) = if (legacy && kind == MoreInfoKind.SEGMENT_MAPPING) "settings" else tab
+
+    fun continuation(owner: String?): MoreInfoContinuation? =
+        if (owner.isNullOrBlank() || (kind == null && parents.isEmpty())) null else MoreInfoContinuation(this, owner)
+}
+
+/** Only the first matching document may take the request. Stop its delayed dialog imports on navigation or sign-out. */
+internal class MoreInfoContinuation(private val target: MoreInfoTarget, val owner: String) {
+    private var sent = false
+    private var page: PagePort? = null
+
+    fun attach(port: PagePort, user: String?, entity: String?, message: JSONObject) {
+        if (sent || entity.isNullOrBlank()) return
+        sent = true
+        if (owner != user) return
+        val origin = PanelOrigin.of(port.url) ?: return
+        page = port
+        message.put("continuation", JSONObject().put("origin", origin).put("userId", owner)
+            .put("entityId", entity).put("kind", target.kind?.key).put("parents", JSONArray(target.parents)))
+    }
+
+    fun cancel(visit: Int) {
+        sent = true
+        val old = page ?: return
+        page = null
+        // The old document may already have disconnected.
+        runCatching { old.post(JSONObject().put("type", "cancelMoreInfo").put("visit", visit)) }
+    }
+}
