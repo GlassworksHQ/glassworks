@@ -1,6 +1,7 @@
 {
   "play.shards.description.gestures": "Aanraakgebaren die Home Assistant informeren, van weergave wisselen of Assist starten.",
   "play.shards.description.intercom": "Bel of videobel met andere panelen en kies of je bij oproepen van je SIP-deurbel een Home Assistant-knop wilt zien.",
+  "play.shards.description.mcp": "Lokale MCP-server voor diagnose en beheer van het paneel via de Manage API van Core, binnen de verleende rechten.",
   "play.shards.description.nowplaying": "Toont op volledig scherm wat een mediaspeler speelt, met albumhoes, bediening en songtekst.",
   "play.shards.description.photos": "Je foto's en Immich-video's als schermbeveiliging van het paneel, met een klok en een nachtmodus, of alleen een grote klok.",
   "play.shards.from": "Van Glassworks · ingebouwd in deze app",

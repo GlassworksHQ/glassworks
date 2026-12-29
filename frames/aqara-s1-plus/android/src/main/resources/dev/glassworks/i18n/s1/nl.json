@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "Het bereik van de sensor is niet gewijzigd: de app heeft toestemming nodig om beveiligde instellingen te schrijven (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "Het bereik van de sensor is niet gewijzigd: Android heeft de instelling niet opgeslagen. Probeer het opnieuw.",
   "s1.settings_app": "Aqara-instellingen",
+  "s1.settings_app.note": "Open daar de WLAN-pagina niet. Het paneel vergeet dan alle andere opgeslagen wifinetwerken. Door een typefout in het wachtwoord kan ook het laatste netwerk verloren gaan. Kies hier ‘Netwerk’.",
   "s1.boot.starting": "Opstarten",
   "s1.manage.thread_link": "Deel het Thread-netwerk van Home Assistant (start het eerst op het paneel)",
   "s1.manage.licence": "MIT, met de Glassworks-kern onder MPL-2.0",
