@@ -452,6 +452,8 @@ object MdCascade {
         """
         ha-markdown-element, div, p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, center, hr, address, article,
         aside, footer, header, nav, section, figure, figcaption, details, summary, dl, dt, dd, ha-alert, picture { display: block }
+        ul { list-style-type: disc }
+        ol { list-style-type: decimal }
         li { display: list-item }
         table { display: table; border-spacing: 2px; border-collapse: separate }
         thead, tbody, tfoot { display: table-row-group; vertical-align: middle }

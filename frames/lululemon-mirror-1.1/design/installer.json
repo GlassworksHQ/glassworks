@@ -24,7 +24,7 @@
     "short": "Mirror 1.1",
     "the": "the mirror",
     "app": "Glassworks",
-    "photoAlt": "lululemon Studio Mirror 1.1 showing Glassworks running on its 1080×1920 portrait screen.",
+    "photoAlt": "Close-up of the lululemon Studio Mirror 1.1 board showing the A53_UART 1.8 V header next to M4_UART, with GND, RX, TX, and the unused square 1.8 V pad labeled.",
     "asks": {
       "fastboot": {
         "title": "Pick the Mirror's USB device",
