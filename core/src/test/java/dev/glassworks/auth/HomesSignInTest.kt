@@ -898,6 +898,7 @@ class HomesSignInTest {
         }
         dev.glassworks.testing.FakeAndroidKeyStore.down = true // the homes' sign-ins can't be written now
         assertFalse(signOut())
+        assertEquals("", dev.glassworks.web.WebContexts.current(app, ""))
         dev.glassworks.testing.FakeAndroidKeyStore.down = false
         assertEquals("still there, to sign out of again", x.signIn("one"), prefs.auth)
 
@@ -2839,6 +2840,7 @@ class HomesSignInTest {
                 // Explicit clearSignIn during Keystore outage still saw had = true and notifies listeners.
                 val (cleared, _) = HaAuth.clearSignIn("outage-clear", target = cold)
                 assertFalse("sealed token cannot be deleted while Keystore is down", cleared)
+                assertEquals("", dev.glassworks.web.WebContexts.current(app, ""))
                 assertEquals("afterAuthChange still notifies because had = true", listOf(false), authEvents.toList())
             } finally {
                 dev.glassworks.testing.FakeAndroidKeyStore.down = false

@@ -29,6 +29,13 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
+import dev.glassworks.MainActivity
+import dev.glassworks.auth.HaAuth
+import dev.glassworks.engine.PageHost
+import dev.glassworks.web.WebContexts
+import org.mozilla.geckoview.GeckoView
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.glassworks
@@ -62,6 +69,40 @@ class GeckoBehaviourPinTest {
     private val dash = "$base/lovelace/0"
     private fun configured(p: KioskPrefs) { p.urlSetting = dash }
     private fun harness(start: Intent? = null, prefs: (KioskPrefs) -> Unit = ::configured) = GeckoPinHarness(start, prefs)
+
+    @Test fun loginBeforePostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = false)
+
+    @Test fun loginAfterPostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = true)
+
+    private fun loginAtSignOut(releaseFirst: Boolean) = harness().use { h ->
+        h.signIn("https://homeassistant.local") // moved, no revoke request
+        val host = MainActivity::class.java.getDeclaredField("pageHost").apply { isAccessible = true }.get(h.activity) as PageHost
+        val page = h.app.glassworks.engine.open(h.activity, host, 0)
+        try {
+            val view = page.view as GeckoView
+            val old = checkNotNull(view.session)
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+            // The auth worker committed. The paused main looper still has the release queued.
+            assertTrue(view.session === old)
+            if (releaseFirst) {
+                h.idle()
+                assertNull(view.session)
+            }
+            val url = "$base/auth/authorize?test=login"
+            page.load(url)
+            val login = checkNotNull(view.session)
+            assertTrue(login !== old)
+            assertEquals(WebContexts.current(h.app, ""), login.settings.contextId)
+            h.idle()
+            assertTrue("the release must leave this login attached", view.session === login)
+            val number = GeckoShadows.sessions.indexOf(login) + 1
+            assertEquals(listOf("s$number.load $url"), h.events.filter { it.endsWith(".load $url") })
+        } finally {
+            page.close()
+        }
+    }
 
     // ---- startup: the process-wide engine, the prefs it starts with, the first session
 
