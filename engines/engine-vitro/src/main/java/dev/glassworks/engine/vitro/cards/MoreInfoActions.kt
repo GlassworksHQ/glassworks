@@ -36,6 +36,9 @@ internal class MoreInfoActions(
 
     init {
         header.onSettings = { hand("settings", HaText.ui("ui.dialogs.more_info_control.settings")) }
+        header.onRelated = {
+            if (now()?.second?.settings == true) hand("related", HaText.ui("ui.dialogs.more_info_control.related"))
+        }
         header.onMenu = { anchor -> now()?.let { (about, rows) -> menu.show(anchor, rows.groups.map { g -> g.map { item(it, about) } }) } }
     }
 

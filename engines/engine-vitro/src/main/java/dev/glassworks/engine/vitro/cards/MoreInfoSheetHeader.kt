@@ -81,6 +81,7 @@ internal class MoreInfoSheetHeader(
     }
 
     var onSettings: () -> Unit = {}
+    var onRelated: () -> Unit = {}
     var onMenu: (anchor: View) -> Unit = {}
 
     /** An administrator's gear, beside History. */
@@ -102,6 +103,17 @@ internal class MoreInfoSheetHeader(
 
     /** What the entity has ([MoreInfoActions]): only the dialog's main view shows them (`isDefaultView`). */
     fun offer(settings: Boolean, menu: Boolean) {
+        if (settings != hasSettings) {
+            if (settings) {
+                breadcrumbView.setOnGuardedClick { onRelated() }
+                VitroAccess.role(breadcrumbView, A11yRole.BUTTON)
+            } else {
+                breadcrumbView.setOnClickListener(null)
+                breadcrumbView.isClickable = false
+                breadcrumbView.isFocusable = false
+                breadcrumbView.accessibilityDelegate = null
+            }
+        }
         hasSettings = settings
         hasMenu = menu
         placeActions()
