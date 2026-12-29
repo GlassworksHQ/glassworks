@@ -80,6 +80,19 @@ async function visit(browser, fake, entityId, { admin = true, mapped = false, ea
   return { page, dialog, send, back, calls, firstCall };
 }
 
+async function withFrontend(run) {
+  const { launch } = await import('../lib/browser.mjs');
+  const fake = await startFake(root, join(root, 'engines/engine-vitro/src/test/parity'), { cards: [], userId: 'owner' });
+  let browser;
+  try {
+    browser = await launch();
+    await run(browser, fake);
+  } finally {
+    fake.stop();
+    await browser?.close();
+  }
+}
+
 for (const release of ['2026.10', '2026.11', '2026.12']) {
   test('HA More Info continuation ' + release, { skip: process.env.GW_VITRO_MORE_INFO_E2E !== '1' }, async t => {
     // October predates the parity corpus. Use its verified wheel with the November fake as in ha-element-vars.mjs.
@@ -90,11 +103,10 @@ for (const release of ['2026.10', '2026.11', '2026.12']) {
         'print(hafrontend.root("20260930.5","9cc03b3d2a43e93c6e57cc20b322c98cce61be7a35d7c1df1021e279d22d1f9b"))',
       ], { cwd: root, encoding: 'utf8' }).trim();
     } else delete process.env.GW_PERF_FRONTEND;
-    const { launch } = await import('../lib/browser.mjs');
-    const browser = await launch();
-    t.after(() => browser.close());
-    const fake = await startFake(root, join(root, 'engines/engine-vitro/src/test/parity'), { cards: [], userId: 'owner' });
-    t.after(() => fake.stop());
+    await withFrontend((browser, fake) => scenarios(t, browser, fake));
+  });
+
+  async function scenarios(t, browser, fake) {
     const open = async (name, id, run, options) => t.test(name, { timeout: 20000 }, async sub => {
       const v = await visit(browser, fake, id, options);
       sub.after(() => v.page.close());
@@ -220,5 +232,5 @@ for (const release of ['2026.10', '2026.11', '2026.12']) {
       await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
       assert.equal(await control.evaluate(el => !!el.replayed), false);
     });
-  });
+  }
 }
