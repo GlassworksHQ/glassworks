@@ -41,7 +41,6 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
-import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -67,6 +66,7 @@ import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroPageCallbacks
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
@@ -739,10 +739,7 @@ class VitroEngine(
                 client = { clientFor(sessionSignIn) },
                 onServiceCall = { vitroView.session?.stateDraws?.acted() },
                 onServiceUnavailable = { domain, service ->
-                    if (!disposed && sameSignIn(sessionSignIn)) {
-                        val message = ServiceCallFailure.message(domain, service, null, null)
-                        vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
-                    }
+                    if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(HaToast.serviceUnavailable(domain, service))
                 },
             )
             return VitroSession(
@@ -1854,12 +1851,8 @@ class VitroEngine(
             }
 
             /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */
-            override fun onServiceCallFailed(message: String) {
-                post {
-                    if (!disposed) {
-                        vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
-                    }
-                }
+            override fun onServiceCallFailed(message: String) = post {
+                if (!disposed) vitroView.showToast(HaToast.serviceFailure(message))
             }
         }
     }
