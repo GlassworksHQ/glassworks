@@ -29,6 +29,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.frame.Input
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.shard.ButtonKind
+import dev.glassworks.shard.Claim
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
@@ -143,14 +144,14 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
 
     /** A host belongs to exactly one start. A late stop cannot close a newer instance's overlay. */
     internal inner class Host(
-        val id: String, val name: String, private val callMic: dev.glassworks.shard.Claim? = null,
+        val id: String, val name: String, private val callMic: Claim? = null,
         val dismissed: (() -> Unit) -> Unit,
     ) : OverlayHost {
         @Volatile private var stopped = false
 
         /** The claim belongs to this exact start. Recheck on main after a call-thread change, even if delivery raced. */
         fun microphoneChanged() {
-            if (callMic != null) main.post { active[id]?.takeIf { it.host === this }?.let { followCall() } }
+            if (callMic != null) main.post { if (active[id]?.host === this) followCall() }
         }
 
         fun followCall() {

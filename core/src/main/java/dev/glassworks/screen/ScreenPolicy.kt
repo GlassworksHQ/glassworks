@@ -462,7 +462,6 @@ class ScreenPolicy(
 
     /** Touch / page interaction / voice activity. */
     fun userActivity() {
-        intercom.touched()
         arrivedAt = 0L
         onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
@@ -474,7 +473,6 @@ class ScreenPolicy(
      * but the idle count isn't reset, because resetting it dismisses the screensaver ([onIdle]).
      */
     fun keepAwakeQuietly() {
-        intercom.touched()
         quietUntil = maxOf(quietUntil, SystemClock.elapsedRealtime() + QUIET_HOLD_MS)
         if (!keepOn) setKeepOn(true)
     }
@@ -936,8 +934,8 @@ class ScreenPolicy(
             if (!pm.isInteractive) return
             // A real system SCREEN_OFF followed by SCREEN_ON wakes even out of blackout; a stray
             // SCREEN_ON with no preceding SCREEN_OFF leaves an active blackout intact.
-            intercom.cancelOff()
             val wasSystemOff = systemScreenOff
+            if (wasSystemOff) intercom.cancelOff()
             systemScreenOff = false
             if (blackout && wasSystemOff) {
                 wake("screen on", dropsWaitingSleep = false)

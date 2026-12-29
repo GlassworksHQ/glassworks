@@ -98,12 +98,14 @@ class ScreenPolicyTest {
             assertFalse(screen.held)
             assertEquals(0.4f, screen.brightness, 0.001f)
             screen.sleep("home assistant")
-            screen.userActivity() // Mute or Hang up while the card is still up.
+            screen.intercom.touched() // Mute or Hang up while the card is still up.
             advance(6_000)
             assertTrue(screen.screenOn)
             assertFalse(screen.offByRequest)
             assertFalse(changes.contains(false))
             screen.intercom.show(false)
+            screen.userActivity() // A page or voice event after the call isn't a touch.
+            power(true) // A late screen-on broadcast without an intervening screen-off.
             advance(2_000)
             assertTrue(screen.blackout)
             assertTrue(screen.offByRequest)
@@ -115,14 +117,13 @@ class ScreenPolicyTest {
         val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
         try {
-            for (cancel in listOf("wake", "touch", "on", "quiet touch")) {
+            for (cancel in listOf("wake", "touch", "on")) {
                 screen.intercom.show(true)
                 screen.sleep("intent")
                 if (cancel == "wake") screen.wake("home assistant")
                 screen.intercom.show(false)
                 when (cancel) {
-                    "touch" -> screen.userActivity()
-                    "quiet touch" -> screen.keepAwakeQuietly()
+                    "touch" -> screen.intercom.touched()
                     "on" -> screen.wake("intent")
                 }
                 advance(3_000)
