@@ -53,7 +53,8 @@ internal fun cardHeader(
     val chevron = MdiIconView(ctx.context).apply {
         // `ha-icon-next` points to the inline end: a left chevron in a right-to-left page (#3104).
         // All three cards give it the text's color, whatever the title's is.
-        setIcon(dev.glassworks.engine.vitro.ui.nextChevron(this), ctx.theme.primaryTextColor)
+        setIcon(dev.glassworks.engine.vitro.ui.nextChevron(this), ctx.primaryInk)
+        ctx.onColors(this) { tintColor = ctx.primaryInk }
         // HA's aria-label and tooltip for the link.
         contentDescription = linkLabel
         isClickable = true

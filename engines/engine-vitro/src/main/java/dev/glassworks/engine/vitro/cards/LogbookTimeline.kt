@@ -217,7 +217,11 @@ internal class LogbookTimeline(
         override fun getItemViewType(position: Int) = if (position < entries.size) 0 else 1
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val e = entries.getOrNull(position) ?: return (convertView as? TextView ?: moreView()).apply { setGuardedClickListener { more?.invoke() } }
+            val e = entries.getOrNull(position) ?: return (convertView as? TextView ?: moreView()).apply {
+                // A recycled link may have been off screen when the parent answered.
+                setTextColor(ctx.liveColor("primary-color"))
+                setGuardedClickListener { more?.invoke() }
+            }
             val tz = HaLocale.timeZone()
             val first = position == 0 || !LogbookCardView.sameDay(e, entries[position - 1], tz)
             val last = position == entries.lastIndex || !LogbookCardView.sameDay(e, entries[position + 1], tz)
@@ -236,7 +240,8 @@ internal class LogbookTimeline(
     }
 
     /** Home Assistant's own "Show more", in its links' color, on a line a finger can hit. */
-    private fun moreView(): TextView = extLabel(ctx, ctx.pageCssPx(PageSize.M), ctx.theme.primaryColor, Inter.MEDIUM).apply {
+    private fun moreView(): TextView = extLabel(ctx, ctx.pageCssPx(PageSize.M), ctx.liveColor("primary-color"), Inter.MEDIUM).apply {
+        ctx.onColors(this) { setTextColor(ctx.liveColor("primary-color")) }
         VitroAccess.role(this, A11yRole.BUTTON)
         text = HaText.ui("ui.dialogs.more_info_control.show_more")
         gravity = Gravity.CENTER
