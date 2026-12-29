@@ -14,22 +14,20 @@ import org.json.JSONObject
 internal class EnergyResources(prefs: EnergyPrefs) {
     private val unknown = !prefs.byResource
     private val heat = prefs.sources.any { it.type == "heat" }
-    // Until January's cost calculation is in place, HA owns any table or graph that would show money.
-    private val costTypes = buildSet {
-        for (cost in prefs.fixedCosts) add(cost.sourceType)
+    // The January gas and water graphs can show costs in their titles. Keep those graphs on HA for now.
+    private val pricedMeters = buildSet {
+        for (cost in prefs.fixedCosts) if (cost.resource == "gas" || cost.resource == "water") add(cost.resource)
         for (source in prefs.sources) {
-            val type = source.type ?: continue
-            if (source.hasPrice("stat_cost", "entity_energy_price", "number_energy_price") ||
-                source.hasPrice("stat_compensation", "entity_energy_price_export", "number_energy_price_export")
+            val type = source.type
+            if (type != "gas" && type != "water") continue
+            if (!source.stat("stat_cost").isNullOrEmpty() || !source.stat("entity_energy_price").isNullOrEmpty() ||
+                source.raw.opt("number_energy_price") is Number
             ) add(type)
         }
     }
 
-    private fun EnergyPrefs.Source.hasPrice(cost: String, entity: String, number: String) =
-        !stat(cost).isNullOrEmpty() || !stat(entity).isNullOrEmpty() || raw.opt(number) is Number
-
     // January also adds two device graphs on each utility tab.
-    private val needsPanel = unknown || heat || costTypes.isNotEmpty() ||
+    private val needsPanel = unknown || heat || pricedMeters.isNotEmpty() ||
         prefs.resourceDevices.orEmpty().any { it.resource != "electricity" }
 
     fun affects(card: CardConfig): Boolean {
@@ -39,14 +37,12 @@ internal class EnergyResources(prefs: EnergyPrefs) {
         if (unknown) return type.startsWith("energy-") || type in otherCards
         if (type == "energy-sources-table") {
             val types = card.raw.optJSONArray("types")
-            fun shows(kind: String) = types == null || (0 until types.length()).any { types.opt(it) == kind }
-            return heat && shows("heat") || costTypes.any(::shows)
+            return heat && (types == null || (0 until types.length()).any { types.opt(it) == "heat" })
         }
         if (!truthy(card.raw.opt("title"))) return false
         return when (type) {
-            "energy-usage-graph" -> "grid" in costTypes
-            "energy-gas-graph" -> "gas" in costTypes
-            "energy-water-graph" -> "water" in costTypes
+            "energy-gas-graph" -> "gas" in pricedMeters
+            "energy-water-graph" -> "water" in pricedMeters
             else -> false
         }
     }

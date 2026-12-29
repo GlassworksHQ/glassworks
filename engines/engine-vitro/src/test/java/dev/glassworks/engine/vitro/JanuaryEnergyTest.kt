@@ -96,9 +96,9 @@ class JanuaryEnergyTest {
         assertNull(dashboard(answer))
     }
 
-    @Test fun aMissingResourceOrCostGivesTheEntirePanelToHomeAssistant() {
+    @Test fun missingResourcesAndDeviceGraphsGiveTheEntirePanelToHomeAssistant() {
         assertNull(dashboard(januaryWithHeat()))
-        assertNull(dashboard(januaryEnergy().apply {
+        assertNotNull(dashboard(januaryEnergy().apply {
             getJSONArray("fixed_costs").put(JSONObject("""{"id":"daily","resource":"electricity","type":"grid","name":"Daily","number_amount":1,"entity_amount":null,"period":"day"}"""))
         }))
         for (resource in listOf("heat", "water", "gas", "future")) {
@@ -123,25 +123,26 @@ class JanuaryEnergyTest {
         assertNull(reason("""{"type":"home-summary","summary":"energy"}""", mixed))
         assertNull(reason("""{"type":"energy-distribution"}""", mixed))
         mixed.getJSONArray("fixed_costs").put(JSONObject("""{"id":"yearly","resource":"electricity","type":"grid","name":"Annual","period":"year","number_amount":9,"entity_amount":null}"""))
-        assertNotNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", mixed))
+        assertNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", mixed))
         assertNull(reason("""{"type":"energy-usage-graph"}""", mixed))
         assertNull(reason("""{"type":"energy-sources-table","types":["water"]}""", mixed))
         val priced = januaryEnergy()
         for (key in listOf("sources", "energy_sources")) priced.getJSONArray(key).getJSONObject(2).put("stat_cost", "sensor.water_cost")
         assertNull(dashboard(priced))
+        assertNull(reason("""{"type":"energy-sources-table"}""", priced))
         assertNotNull(reason("""{"type":"energy-water-graph","title":"Water"}""", priced))
         assertNull(reason("""{"type":"energy-gas-graph","title":"Gas"}""", priced))
     }
 
-    @Test fun januaryPricesAndExportCreditsKeepMoneyOnHaWithoutTakingUsageWithThem() {
+    @Test fun gridPricesAndExportCreditsKeepThePanelTableAndGraphNative() {
         for ((field, price) in listOf("number_energy_price" to 0, "entity_energy_price_export" to "sensor.credit")) {
             val prefs = januaryEnergy()
             for (key in listOf("sources", "energy_sources")) {
                 prefs.getJSONArray(key).getJSONObject(0).put("stat_energy_to", "sensor.export").put(field, price)
             }
-            assertNull(dashboard(prefs))
-            assertNotNull(reason("""{"type":"energy-sources-table"}""", prefs))
-            assertNotNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", prefs))
+            assertNotNull(dashboard(prefs))
+            assertNull(reason("""{"type":"energy-sources-table"}""", prefs))
+            assertNull(reason("""{"type":"energy-usage-graph","title":"Use"}""", prefs))
             assertNull(reason("""{"type":"energy-usage-graph"}""", prefs))
             assertNull(reason("""{"type":"energy-sources-table","types":["water"]}""", prefs))
             assertNull(reason("""{"type":"home-summary","summary":"energy"}""", prefs))
