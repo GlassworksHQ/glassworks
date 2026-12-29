@@ -9,8 +9,9 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import org.json.JSONArray
 
-/** An entities card with this many rows or more takes long to make (its spec's `heavy`). */
+/** Large cards always start a slice. Smaller ones can share it while enough of the budget remains. */
 private const val HEAVY_ENTITY_ROWS = 10
+private const val MEDIUM_ENTITY_ROWS = 6
 
 internal object EntitiesCardSpec : CardSpec(
     type = "entities",
@@ -24,7 +25,10 @@ internal object EntitiesCardSpec : CardSpec(
     // hui-entities-card's getGridOptions: 12 columns, at least 3, and rows for its content.
     gridMinimums = { HaGridSize(3, null) },
     fullHeight = true,
-    heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
+    heavy = { twoThirdsSpent ->
+        val limit = if (twoThirdsSpent) MEDIUM_ENTITY_ROWS else HEAVY_ENTITY_ROWS
+        (raw.optJSONArray("entities")?.length() ?: 0) >= limit
+    },
     optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },
     configError = configError@{
         val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"

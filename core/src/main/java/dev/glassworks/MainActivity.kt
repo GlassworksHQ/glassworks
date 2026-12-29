@@ -441,7 +441,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // connecting screen. The S1's sensor wakes it as before. Setup, which covers the connecting screen, only until
         // Home Assistant has added the panel: a set-up panel that lost Wi-Fi sleeps on its idle timeout (#484).
         // On "Not allowed" the screen may sleep as well (#4789).
-        val notReady = !presenceSensor && if (setupOverlay.isShowing) setupOverlay.needsHomeAssistant else loadingOverlay.isShowing && !deniedShown
+        val notReady = !presenceSensor && when {
+            setupOverlay.isShowing -> setupOverlay.needsHomeAssistant
+            !loadingOverlay.isShowing || deniedShown -> false
+            // The PIN hides the Wi-Fi step. After the same grace, follow its Home Assistant requirement (#484).
+            offlineSince != 0L && SystemClock.elapsedRealtime() - offlineSince >= dev.glassworks.setup.SetupRules().offlineGraceMs && wifiSetupLocked() ->
+                prefs.haBase == null || !(prefs.haSeen || SetupSignals.haSubscribed || prefs.apiEncryption || prefs.haSetupSkipped)
+            else -> true
+        }
         glassworks.screen.stayOn(NOT_READY, notReady)
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
         // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
@@ -857,6 +864,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * started with (#198), so a new origin restarts the app; otherwise the page loads it now.
      */
     private fun onTestDashboard() {
+        if (glassworks.screen.testDashboard != null) ImprovController.testDashboardStarted()
         if (page == null || isFinishing || isDestroyed) return
         if (runtime.engine.lockedDown && !engineHasAddress) {
             restartProcess()
@@ -1689,7 +1697,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (setupPreview) return // the preview never changes state
         if (a != WifiStep.Action.NOT_NOW && a != WifiStep.Action.STOP && wifiSetupLocked()) return showSettings()
         when (a) {
-            WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen")
+            WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen", byUser = true)
             WifiStep.Action.NOT_NOW -> ImprovController.refuse("dismissed on panel")
             WifiStep.Action.STOP -> ImprovController.refuse("stopped on panel")
             WifiStep.Action.START, WifiStep.Action.RETRY -> ImprovController.startFromSetup()

@@ -348,6 +348,10 @@ internal object HaStateColor {
         "idle" to "off", "off" to "off", "preheating" to "heat",
     )
 
+    /** A present but unmapped action suppresses both RGB and the entity mode. The caller owns the fallback. */
+    fun hvacColor(ctx: VitroCardContext, s: EntityState, action: String): Int? =
+        HVAC_ACTION_TO_MODE[action]?.let { of(ctx, s, it, inactiveDefault = false) }
+
     /**
      * The color HA draws a state icon in when it follows the state: `<state-badge>` with `color: "state"` (the glance
      * card's default) and the button card's `_computeColor` (no `color` set). Both set `--state-inactive-color` to the
@@ -364,8 +368,7 @@ internal object HaStateColor {
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.takeIf { it.size >= 3 }?.map { (it as? Number)?.toInt() }
             ?.takeIf { c -> c.all { it != null } }?.let { Color.rgb(it[0]!!.coerceIn(0, 255), it[1]!!.coerceIn(0, 255), it[2]!!.coerceIn(0, 255)) }
         val hvac = (s.attributes["hvac_action"] as? String)?.takeIf { it.isNotEmpty() }
-        fun hvacColor(): Int = HVAC_ACTION_TO_MODE[hvac]?.let { of(ctx, s, it, inactiveDefault = false) } ?: iconColor
-        if (hvac != null && (hvacOverRgb || rgb == null)) return hvacColor()
+        if (hvac != null && (hvacOverRgb || rgb == null)) return hvacColor(ctx, s, hvac) ?: iconColor
         if (rgb != null) return rgb
         return of(ctx, s, inactiveDefault = false) ?: iconColor
     }

@@ -33,9 +33,10 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
         post { onQuiet?.invoke() }
     }
 
-    /** The panel's screensaver covers the page, or the black it sleeps under. */
+    /** A cover ends Talk. Only playback can resume when the controls return. */
     fun setCovered(covered: Boolean) {
         this.covered = covered
+        if (covered) hide()
         post { onQuiet?.invoke() }
     }
 
@@ -64,7 +65,7 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
 
     fun open(origin: String, render: (State, Float) -> Unit): CameraTalk {
         current?.close()
-        fun allowed() = active && resumed && screenOn && host.trusts(origin) && !host.assistMicMuted
+        fun allowed() = !quiet && resumed && host.trusts(origin) && !host.assistMicMuted
         return CameraTalk(
             permission = { answer ->
                 if (!allowed()) answer(false)
@@ -104,6 +105,7 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
         talk.close()
         if (current === talk) {
             current = null
+            onQuiet = null
             afterResume = null
         }
     }
