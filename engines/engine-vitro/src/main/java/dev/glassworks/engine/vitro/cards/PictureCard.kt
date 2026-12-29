@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
@@ -253,7 +254,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
         if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
         footer = captions.attach(this, ::buildGlanceIcons)
-        val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
+        // generate-lovelace-config.ts reads document.body, even in a view with a theme of its own.
+        val initials = if (config.type == "picture-entity" && config.entity?.startsWith("person.") == true) {
+            // The parser leaves keys Home Assistant never reads out of `raw`.
+            OriginalStatesStrategy.pageInitials(config.source) { name ->
+                (ctx.scope.build.pageTheme?.invoke() ?: ctx.theme).cssVar(name.removePrefix("--")).orEmpty()
+            }
+        } else null
+        val staticImage = initials ?: MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null && stateImages == null) {
             val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
             if (mediaImageEntity != null) {

@@ -19,8 +19,13 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.GeneratedDashboards
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -82,6 +87,39 @@ class PictureSourceTest {
     }
 
     private fun reason(json: String) = WebFallback.cardReason(LovelaceParser.parseCard(JSONObject(json)))
+
+    @Test @Config(qualifiers = "night")
+    fun originalOverviewInitialsTakeThePageColorsEvenWithAutoAndADifferentViewTheme() {
+        val states = JSONArray()
+        for (id in listOf("person.sky", "person.river")) {
+            put(id, "home")
+            states.put(JSONObject().put("entity_id", id).put("attributes", JSONObject().put("friendly_name", "Sky")))
+        }
+        val inputs = GeneratedDashboards.inputsOf(states, null, null, null, null, ui = { _, _ -> "" })
+        val raw = OriginalStatesStrategy.generateView(JSONObject(), inputs).getJSONArray("cards")
+        val grid = (0 until raw.length()).map { raw.getJSONObject(it) }.single { it.optString("type") == "grid" }
+        // Through the parser as on a panel: the grid, then its cards.
+        val config = LovelaceParser.parseCard(JSONObject(grid.toString())).childCards.first()
+        val page = VitroView(activity, store, Color.BLACK)
+        page.useTestSession()
+        page.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Sky":{"modes":{
+            "dark":{"sky":"#123456","light-primary-color":"var(--sky)","text-light-primary-color":"#00ff00"},
+            "light":{"light-primary-color":"#abcdef","text-light-primary-color":"var(--missing)","primary-text-color":"#ff0000"}
+        }},"Plain":{"card-background-color":"#445566"}}}""")))
+        fun check(dark: Boolean?, background: Int, stroke: Int, theme: String = "Sky") {
+            page.setUserTheme(theme, dark)
+            val ctx = page.cardContext(testTheme(), 0)!!
+            val picture = PictureCardView(ctx, config)
+            activity.setContentView(picture)
+            assertEquals(background, awaitColor(picture))
+            val bitmap = (image(picture).drawable as BitmapDrawable).bitmap
+            assertTrue("initials stroke", (0 until bitmap.height).any { y -> (0 until bitmap.width).any { x -> bitmap.getPixel(x, y) == stroke } })
+        }
+        check(null, Color.rgb(18, 52, 86), Color.GREEN)
+        check(false, Color.rgb(171, 205, 239), Color.RED)
+        // A theme that sets neither keeps Home Assistant's own on the page, #b3e5fc and #212121.
+        for (dark in listOf(null, false)) check(dark, Color.rgb(179, 229, 252), Color.rgb(33, 33, 33), "Plain")
+    }
 
     // ---- the camera (#3636)
 

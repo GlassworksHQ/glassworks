@@ -711,8 +711,8 @@ internal class GeneratedDashboards(
             ui: (String, Map<String, String>) -> String = { key, args -> HaText.ui(key, *args.toList().toTypedArray()) },
             // HA's generator calls `stringCompare(a, b)` with no language: the browser's default, the panel's own.
             compare: Comparator<String> = HaStringCompare(),
-            /** HA's default theme's (light and dark agree): a theme's own colors for these aren't followed. */
-            cssVar: (String) -> String = { name -> HaRootVars.of(false)[name.removePrefix("--")].orEmpty() },
+            /** A captured page's values. On the panel the page may still be waiting for its theme. */
+            cssVar: ((String) -> String)? = null,
             titlesInHass: Boolean = true,
         ): OriginalStatesStrategy.Inputs {
             fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k, "").ifEmpty { null }
@@ -760,7 +760,8 @@ internal class GeneratedDashboards(
                 recoveryMode = recoveryMode,
                 isAdmin = isAdmin,
                 energyPrefs = energyPrefs,
-                cssVar = cssVar,
+                cssVar = cssVar ?: { name -> HaRootVars.of(false)[name.removePrefix("--")].orEmpty() },
+                themeInitialsOnPage = cssVar == null,
                 titlesInHass = titlesInHass,
             )
         }
