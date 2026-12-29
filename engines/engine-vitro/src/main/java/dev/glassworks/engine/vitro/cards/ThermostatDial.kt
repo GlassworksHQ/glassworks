@@ -1037,7 +1037,9 @@ internal class ThermostatDialView(
      * If HA no longer reports a range (the mode changed), drop the edit.
      */
     private fun commitRange(handle: ClimateHandle, proposed: Double, always: Boolean = true) {
-        if (pushRange && handle.crosses(proposed, peerBeforeMove)) {
+        // HA pushes against the target it has now, which another panel may have moved since the gesture began.
+        val peer = if (handle == ClimateHandle.LOW) steps.high ?: boundHigh else steps.low ?: boundLow
+        if (pushRange && peer != null && handle.crosses(proposed, peer)) {
             steps.clear()
             return commitEnds(proposed, proposed, always)
         }
