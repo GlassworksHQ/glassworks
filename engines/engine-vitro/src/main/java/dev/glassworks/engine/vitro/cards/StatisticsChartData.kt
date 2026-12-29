@@ -101,7 +101,7 @@ object GraphWork {
  */
 object StatisticsChartData {
     /** What the card read on the main thread: the answer, and the names, states and units of its statistics. */
-    class Input(
+    data class Input(
         val ids: List<String>,
         val result: JSONObject,
         val statTypes: List<String>,

@@ -117,6 +117,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         legend.expanded = config.raw.optBoolean("expand_legend", false)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val sensors = ids.filterNot { ':' in it }.toSet()
+        if (sensors.isNotEmpty()) observeAny(sensors::contains, ::updateReadings)
     }
 
     /** Asks Home Assistant while the card shows, and a little longer: what goes on by itself asks this whether to, not `isShown`. */
@@ -260,6 +263,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** The last statistics drawn, sampled again for a new width. */
     private var lastInput: StatisticsChartData.Input? = null
+    private var lastMetadata: Map<String, JSONObject> = emptyMap()
     private var prepareGeneration = 0
     private var preparedWidth = Float.NaN
 
@@ -304,17 +308,32 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             ?: id
     }
 
+    private fun readings() = ids.associateWith { id -> ctx.store[id]?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } }
+
+    /** HA redraws on selected state changes between recorder answers. Keep the unit and period
+     * of the answer on display even when another period is on its way. */
+    private fun updateReadings() {
+        val input = lastInput ?: return
+        val names = ids.associateWith { seriesName(it, lastMetadata[it]) }
+        val units = ids.associateWith { displayUnit(it, lastMetadata[it]) }
+        if (names == input.names && units == input.statUnits && statTypes.all { it == "sum" || it == "change" }) return
+        lastInput = input.copy(names = names, current = readings(), statUnits = units, nowMs = ctx.now())
+        preparedWidth = Float.NaN
+        prepare()
+    }
+
     /** What the chart needs from the card and the entities now, read on the main thread for [prepare]. */
     private fun render(result: JSONObject, metadata: Map<String, JSONObject>, cardUnit: String?) {
         val bars = config.raw.truthyText("chart_type") == "bar"
         val unit = cardUnit ?: ids.mapNotNull { displayUnit(it, metadata[it]) }.distinct().singleOrNull()
+        lastMetadata = metadata
         lastInput = StatisticsChartData.Input(
             ids = ids,
             result = result,
             statTypes = statTypes,
             hideLegend = hideLegend,
             names = ids.associateWith { id -> seriesName(id, metadata[id]) },
-            current = ids.associateWith { id -> ctx.store[id]?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } },
+            current = readings(),
             statUnits = ids.associateWith { id -> displayUnit(id, metadata[id]) },
             unit = unit,
             colors = ids.indices.map { HaGraphColors.byIndex(ctx.theme, it) },
@@ -358,7 +377,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun showLegend() {
         legend.hidden = hidden.ids
-        legend.setItems(legendItems)
+        if (!legend.update(legendItems)) legend.setItems(legendItems)
     }
 
     /** The circle changes at once, the chart as soon as it's prepared without the entry, or with it. */
