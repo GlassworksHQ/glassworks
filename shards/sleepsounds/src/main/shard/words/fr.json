@@ -1,0 +1,5 @@
+{
+  "sleep.status.playing": "Lecture : {sound}",
+  "sleep.status.waiting": "En attente du haut-parleur",
+  "sleep.status.failed": "Le panneau n’a pas pu lire le son"
+}
