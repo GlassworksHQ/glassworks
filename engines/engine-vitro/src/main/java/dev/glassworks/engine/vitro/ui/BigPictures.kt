@@ -275,11 +275,21 @@ internal class BigPictures(private val limit: Long) {
 
     /** Whether any visible (`away == 0`) initial load is still waiting to decide its full-color reservation. */
     fun hasVisibleDeciding(): Boolean {
+        val had = deciding.isNotEmpty()
         val now = SystemClock.uptimeMillis()
         deciding.entries.removeAll { (it, until) ->
             !it.view.isAttachedToWindow || !it.view.isShown || it.away() > 0 || now >= until
         }
-        if (deciding.isEmpty()) main.removeCallbacks(decideCap)
+        if (deciding.isEmpty()) {
+            main.removeCallbacks(decideCap)
+            if (had) {
+                if (deferred.isNotEmpty()) {
+                    main.removeCallbacks(flushDeferred)
+                    main.post(flushDeferred)
+                }
+                listen()
+            }
+        }
         return deciding.isNotEmpty()
     }
 
@@ -302,11 +312,17 @@ internal class BigPictures(private val limit: Long) {
             } else {
                 scheduleDecideCap()
             }
+            listen()
         }
     }
 
     private fun onDecideCap() {
-        if (!hasVisibleDeciding()) resumeDeferred() else scheduleDecideCap()
+        if (!hasVisibleDeciding()) {
+            main.removeCallbacks(flushDeferred)
+            resumeDeferred()
+        } else {
+            scheduleDecideCap()
+        }
     }
 
     private fun scheduleDecideCap() {
@@ -338,6 +354,7 @@ internal class BigPictures(private val limit: Long) {
                 ready += run
             }
         }
+        listen()
         for (run in ready) run()
     }
 

@@ -45,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.findVitroView
 import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -459,15 +460,21 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val hasTap = tap.action != "none"
             val hasHold = hold.action != "none"
             val actionable = hasTap || hasHold || doubleTap != null
-            // HA 2027.1 disables the button when tap_action is none unless another action was explicitly set.
-            val focusable = (!januaryImages || hasTap) && actionable || doubleTap != null || (entry.holdAction != null && hasHold)
             val target = FrameLayout(ctx.context).apply {
                 isClickable = hasTap || doubleTap != null
                 isLongClickable = hasHold
-                isFocusable = focusable
-                if (focusable) applyHaRipple(this, 999f, true)
+                isFocusable = actionable
+                if (actionable) applyHaRipple(this, 999f, true)
                 addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                if (hasTap) setGuardedClickListener { if (!missing()) ctx.performAction(tap, entry.entity) }
+                if (hasTap) {
+                    setGuardedClickListener { if (!missing()) ctx.performAction(tap, entry.entity) }
+                } else if (doubleTap != null) {
+                    setGuardedClickListener {
+                        if (!missing() && ActionGestures.find(this)?.fromTouch != true) {
+                            ctx.performAction(doubleTap, entry.entity)
+                        }
+                    }
+                }
                 if (actionable) {
                     bindHoldAction(ctx, hold, entry.entity) { !missing() }
                     bindDoubleTapAction(ctx, doubleTap, entry.entity) { !missing() }
@@ -524,7 +531,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
                 target.isClickable = hasTap || doubleTap != null
                 target.isLongClickable = hasHold
-                target.isFocusable = focusable
+                target.isFocusable = actionable
                 val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
                 target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's

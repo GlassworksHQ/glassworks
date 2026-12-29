@@ -11,8 +11,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import android.view.FocusFinder
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -36,6 +38,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -77,6 +80,8 @@ class BatchDAccessAndFeaturesTest {
         store: EntityStore,
         calls: MutableList<Call> = ArrayList(),
         version: String? = null,
+        moreInfos: MutableList<String> = ArrayList(),
+        deferAnswers: Boolean = false,
     ): VitroCardContext {
         val cfg = JSONObject("""{"unit_system":{"temperature":"°C"}}""").apply {
             if (version != null) put("version", version)
@@ -89,8 +94,12 @@ class BatchDAccessAndFeaturesTest {
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { domain, service, data, _ -> calls += Call(domain, service, data?.let { JSONObject(it.toString()) }) },
+            callServiceThen = { domain, service, data, _, done ->
+                calls += Call(domain, service, data?.let { JSONObject(it.toString()) })
+                if (!deferAnswers) done(true)
+            },
             navigate = {},
-            openMoreInfo = {},
+            openMoreInfo = { moreInfos += it },
             fetchHistory = { _, _, done -> done(emptyMap()) },
             subscribeTemplate = { _, _ -> {} },
             haConfig = { cfg },
@@ -178,14 +187,6 @@ class BatchDAccessAndFeaturesTest {
 
     @Test
     fun pictureGlanceInertIconsStayOutOfKeyboardFocus() {
-        val store = EntityStore().apply {
-            putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
-            putLocal(EntityState("light.wall", "off", mapOf("friendly_name" to "Wall")))
-            putLocal(EntityState("light.dbl", "off", mapOf("friendly_name" to "Double")))
-            putLocal(EntityState("light.hold", "off", mapOf("friendly_name" to "Hold")))
-            putLocal(EntityState("light.tapnone", "off", mapOf("friendly_name" to "TapNone")))
-            putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
-        }
         val json = """{
             "type": "picture-glance",
             "image": "/local/room.png",
@@ -198,45 +199,140 @@ class BatchDAccessAndFeaturesTest {
                 {"entity": "light.lamp"}
             ]
         }"""
-        val card = PictureCardView(ctx(store, version = "2027.1.0"), LovelaceParser.parseCard(JSONObject(json))!!)
-        mount(card)
 
-        fun iconNamed(prefix: String) = all(card).single { it.contentDescription?.toString()?.startsWith(prefix) == true }
-        val inert = iconNamed("Desk : ")
-        val inertDoubleNone = iconNamed("Wall : ")
-        val doubleOnly = iconNamed("Double : ")
-        val explicitHold = iconNamed("Hold : ")
-        val tapNoneOnly = iconNamed("TapNone : ")
-        val active = iconNamed("Lamp : ")
+        for (version in listOf("2026.12.0", "2027.1.0")) {
+            val store = EntityStore().apply {
+                putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
+                putLocal(EntityState("light.wall", "off", mapOf("friendly_name" to "Wall")))
+                putLocal(EntityState("light.dbl", "off", mapOf("friendly_name" to "Double")))
+                putLocal(EntityState("light.hold", "off", mapOf("friendly_name" to "Hold")))
+                putLocal(EntityState("light.tapnone", "off", mapOf("friendly_name" to "TapNone")))
+                putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+            }
+            val moreInfos = ArrayList<String>()
+            val card = PictureCardView(ctx(store, version = version, moreInfos = moreInfos), LovelaceParser.parseCard(JSONObject(json))!!)
+            VitroAccess.install(card)
+            mount(card)
+            VitroAccess.applyDefaults(card)
 
-        for (view in listOf(inert, inertDoubleNone)) {
-            assertFalse("inert icon is not clickable", view.isClickable)
-            assertFalse("inert icon is not long-clickable", view.isLongClickable)
-            assertFalse("inert icon is not focusable", view.isFocusable)
-            assertFalse("inert icon is not an a11y control", VitroAccess.isControl(view))
+            fun iconNamed(prefix: String) = all(card).single { it.contentDescription?.toString()?.startsWith(prefix) == true }
+            val inert = iconNamed("Desk : ")
+            val inertDoubleNone = iconNamed("Wall : ")
+            val doubleOnly = iconNamed("Double : ")
+            val explicitHold = iconNamed("Hold : ")
+            val tapNoneOnly = iconNamed("TapNone : ")
+            val active = iconNamed("Lamp : ")
+
+            for (view in listOf(inert, inertDoubleNone)) {
+                assertFalse("$version: inert icon is not clickable", view.isClickable)
+                assertFalse("$version: inert icon is not long-clickable", view.isLongClickable)
+                assertFalse("$version: inert icon is not focusable", view.isFocusable)
+                assertFalse("$version: inert icon is not an a11y control", VitroAccess.isControl(view))
+            }
+            assertTrue("$version: double-tap-only icon stays clickable and focusable", doubleOnly.isClickable && !doubleOnly.isLongClickable && doubleOnly.isFocusable)
+            assertTrue("$version: explicit hold icon stays long-clickable and focusable", !explicitHold.isClickable && explicitHold.isLongClickable && explicitHold.isFocusable)
+            assertTrue("$version: tap_action: none with default hold stays long-clickable and focusable", !tapNoneOnly.isClickable && tapNoneOnly.isLongClickable && tapNoneOnly.isFocusable)
+            assertTrue("$version: active icon stays clickable and focusable", active.isClickable && active.isFocusable)
+
+            // Double-tap-only icon: single finger tap does nothing; double finger tap, TalkBack ACTION_CLICK, and D-pad Center fire double_tap_action.
+            fun fingerTap(v: View) {
+                val t = SystemClock.uptimeMillis()
+                val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+                val up = MotionEvent.obtain(t, t + 10, MotionEvent.ACTION_UP, 10f, 10f, 0)
+                v.dispatchTouchEvent(down)
+                v.dispatchTouchEvent(up)
+                down.recycle()
+                up.recycle()
+            }
+            fingerTap(doubleOnly)
+            shadowOf(Looper.getMainLooper()).idleFor(ActionGestures.DOUBLE_TAP_MS + 50L, TimeUnit.MILLISECONDS)
+            assertEquals("$version: single finger tap on double-tap-only icon does nothing", emptyList<String>(), moreInfos)
+
+            fingerTap(doubleOnly)
+            fingerTap(doubleOnly)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("$version: double finger tap runs double_tap_action", listOf("light.dbl"), moreInfos)
+
+            moreInfos.clear()
+            assertTrue(doubleOnly.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("$version: TalkBack ACTION_CLICK runs double_tap_action", listOf("light.dbl"), moreInfos)
+
+            moreInfos.clear()
+            doubleOnly.requestFocus()
+            doubleOnly.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            doubleOnly.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("$version: D-pad Center runs double_tap_action", listOf("light.dbl"), moreInfos)
+
+            // Subsequent state update + applyDefaults must not re-enable focus/click on inert icons.
+            store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+            store.putLocal(EntityState("light.wall", "on", mapOf("friendly_name" to "Wall")))
+            shadowOf(Looper.getMainLooper()).idle()
+            VitroAccess.applyDefaults(card)
+            assertFalse("$version: still not clickable after update", inert.isClickable)
+            assertFalse("$version: still not focusable after update", inert.isFocusable)
+            assertFalse("$version: double_tap_action: none still not clickable after update", inertDoubleNone.isClickable)
+            assertFalse("$version: double_tap_action: none still not focusable after update", inertDoubleNone.isFocusable)
         }
-        assertTrue("double-tap-only icon stays clickable and focusable", doubleOnly.isClickable && doubleOnly.isFocusable)
-        assertTrue("explicit hold icon stays long-clickable and focusable on 2027.1", !explicitHold.isClickable && explicitHold.isLongClickable && explicitHold.isFocusable)
-        assertFalse("2027.1 tap_action: none without explicit hold stays unclickable", tapNoneOnly.isClickable)
-        assertFalse("2027.1 tap_action: none without explicit hold stays unfocusable", tapNoneOnly.isFocusable)
-        assertTrue("active icon stays clickable and focusable", active.isClickable && active.isFocusable)
+    }
 
-        // Subsequent state update must not re-enable focus/click on inert icons.
-        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        store.putLocal(EntityState("light.wall", "on", mapOf("friendly_name" to "Wall")))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse("still not clickable after update", inert.isClickable)
-        assertFalse("still not focusable after update", inert.isFocusable)
-        assertFalse("double_tap_action: none still not clickable after update", inertDoubleNone.isClickable)
-        assertFalse("double_tap_action: none still not focusable after update", inertDoubleNone.isFocusable)
+    @Test
+    fun rapidDoubleStepperPressAdvancesTwiceBeforeStateReturns() {
+        // 1. Target humidity (style: buttons): two rapid presses before any state returns send 51 then 52.
+        val humStore = EntityStore().apply {
+            putLocal(EntityState("humidifier.bath", "on", mapOf("friendly_name" to "Bath", "humidity" to 50, "min_humidity" to 20, "max_humidity" to 80, "target_humidity_step" to 1)))
+        }
+        val humCalls = ArrayList<Call>()
+        val humTile = TileCardView(
+            ctx(humStore, humCalls, deferAnswers = true),
+            LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"humidifier.bath","features":[{"type":"target-humidity","style":"buttons"}]}"""))!!,
+        )
+        mount(humTile)
+        val humPlus = all(humTile).filterIsInstance<ControlNumberButtons>().single { it.isShown }.getChildAt(2)
+        humPlus.performClick()
+        humPlus.performClick()
+        assertEquals(
+            "two rapid humidity presses advance one step each before any state returns",
+            listOf(51, 52),
+            humCalls.map { it.data?.getInt("humidity") },
+        )
 
-        // On 2026.12, default hold_action: more-info keeps tap_action: none focusable while explicit none stays inert.
-        val card202612 = PictureCardView(ctx(store, version = "2026.12.0"), LovelaceParser.parseCard(JSONObject(json))!!)
-        mount(card202612)
-        val decTapNone = all(card202612).single { it.contentDescription?.toString()?.startsWith("TapNone : ") == true }
-        val decInert = all(card202612).single { it.contentDescription?.toString()?.startsWith("Desk : ") == true }
-        assertTrue("2026.12 tap_action: none keeps default hold focusable", !decTapNone.isClickable && decTapNone.isLongClickable && decTapNone.isFocusable)
-        assertFalse("2026.12 explicit none stays inert", decInert.isClickable || decInert.isLongClickable || decInert.isFocusable)
+        // 2. Numeric input (style: buttons): two rapid presses before any state returns send 41 then 42.
+        val numStore = EntityStore().apply {
+            putLocal(EntityState("input_number.level", "40", mapOf("friendly_name" to "Level", "min" to 0, "max" to 100, "step" to 1)))
+        }
+        val numCalls = ArrayList<Call>()
+        val numTile = TileCardView(
+            ctx(numStore, numCalls, deferAnswers = true),
+            LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"input_number.level","features":[{"type":"numeric-input","style":"buttons"}]}"""))!!,
+        )
+        mount(numTile)
+        val numPlus = all(numTile).filterIsInstance<ControlNumberButtons>().single { it.isShown }.getChildAt(2)
+        numPlus.performClick()
+        numPlus.performClick()
+        assertEquals(
+            "two rapid numeric-input presses advance one step each before any state returns",
+            listOf(41L, 42L),
+            numCalls.map { it.data?.getLong("value") },
+        )
+
+        // 3. Media player volume buttons: two rapid presses before any state returns send 0.45 then 0.50.
+        val volStore = EntityStore().apply {
+            putLocal(EntityState("media_player.speaker", "playing", mapOf("friendly_name" to "Speaker", "supported_features" to 4, "volume_level" to 0.4)))
+        }
+        val volCalls = ArrayList<Call>()
+        val volTile = TileCardView(
+            ctx(volStore, volCalls, deferAnswers = true),
+            LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"media_player.speaker","features":[{"type":"media-player-volume-buttons","step":5}]}"""))!!,
+        )
+        mount(volTile)
+        val volPlus = all(volTile).filterIsInstance<ControlNumberButtons>().single { it.isShown }.getChildAt(2)
+        volPlus.performClick()
+        volPlus.performClick()
+        assertEquals(2, volCalls.size)
+        assertEquals(0.45, volCalls[0].data!!.getDouble("volume_level"), 1e-6)
+        assertEquals(0.50, volCalls[1].data!!.getDouble("volume_level"), 1e-6)
     }
 
     // ---- p2 #7: steppers spinbutton role & keyboard shortcuts ----
