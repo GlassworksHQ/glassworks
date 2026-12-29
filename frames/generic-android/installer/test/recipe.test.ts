@@ -469,27 +469,49 @@ describe('undo', () => {
     expect(p.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
-  it('refuses to uninstall when the saved Fire Launcher guard check fails or is unexpected', async () => {
+  it('refuses to uninstall when the saved Fire Launcher guard check fails on a Fire or unconfirmed device, or returns an unexpected value', async () => {
     const keyCmd = 'settings get secure glassworks_prev_firelauncher_state';
-    const failExit = new FakeAndroid({ installed: 700 });
-    const runExit = failExit.run.bind(failExit);
-    failExit.run = async (cmd) => cmd === keyCmd ? { code: 255, out: 'SecurityException: denied\n' } : runExit(cmd);
-    await expect(undoGeneric(failExit, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
-    expect(failExit.installed).toBe(700);
 
-    const failThrow = new FakeAndroid({ installed: 700 });
-    const runThrow = failThrow.run.bind(failThrow);
-    failThrow.run = async (cmd) => {
-      if (cmd === keyCmd) throw new Error('disconnected');
-      return runThrow(cmd);
+    // Amazon Fire device where settings read exits nonzero -> fails closed.
+    const fireFailExit = new FakeAndroid({ installed: 700, manufacturer: 'Amazon', model: 'KFTUWI' });
+    const runFireExit = fireFailExit.run.bind(fireFailExit);
+    fireFailExit.run = async (cmd) => cmd === keyCmd ? { code: 255, out: 'SecurityException: denied\n' } : runFireExit(cmd);
+    await expect(undoGeneric(fireFailExit, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
+    expect(fireFailExit.installed).toBe(700);
+
+    // Non-Amazon manufacturer with com.amazon.firelauncher installed where settings read fails -> fails closed.
+    const firePkgPresent = new FakeAndroid({ installed: 700, manufacturer: 'Electron' });
+    const runFirePkg = firePkgPresent.run.bind(firePkgPresent);
+    firePkgPresent.run = async (cmd) => {
+      if (cmd === keyCmd) return { code: 255, out: 'SecurityException: denied\n' };
+      if (cmd === 'pm list packages com.amazon.firelauncher') return { code: 0, out: 'package:com.amazon.firelauncher\n' };
+      return runFirePkg(cmd);
     };
-    await expect(undoGeneric(failThrow, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
-    expect(failThrow.installed).toBe(700);
+    await expect(undoGeneric(firePkgPresent, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
+    expect(firePkgPresent.installed).toBe(700);
 
+    // Disconnected device (both settings and getprop throw) -> fails closed.
+    const disconnected = new FakeAndroid({ installed: 700 });
+    const runDisc = disconnected.run.bind(disconnected);
+    disconnected.run = async (cmd) => {
+      if (cmd === keyCmd || cmd === 'getprop ro.product.manufacturer') throw new Error('disconnected');
+      return runDisc(cmd);
+    };
+    await expect(undoGeneric(disconnected, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
+    expect(disconnected.installed).toBe(700);
+
+    // Unexpected non-null value -> always fails closed regardless of manufacturer.
     const badVal = new FakeAndroid({ installed: 700 });
     const runBad = badVal.run.bind(badVal);
     badVal.run = async (cmd) => cmd === keyCmd ? { code: 0, out: '\n' } : runBad(cmd);
     await expect(undoGeneric(badVal, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
     expect(badVal.installed).toBe(700);
+
+    // Confirmed non-Amazon device without com.amazon.firelauncher when settings is restricted -> still allowed.
+    const nonFireRestricted = new FakeAndroid({ installed: 700, manufacturer: 'Electron' });
+    const runNonFire = nonFireRestricted.run.bind(nonFireRestricted);
+    nonFireRestricted.run = async (cmd) => cmd === keyCmd ? { code: 255, out: 'SecurityException: denied\n' } : runNonFire(cmd);
+    expect((await undoGeneric(nonFireRestricted, { sleep: noSleep })).removed).toEqual([GENERIC]);
+    expect(nonFireRestricted.installed).toBeUndefined();
   });
 });
