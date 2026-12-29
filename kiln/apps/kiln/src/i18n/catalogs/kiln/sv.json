@@ -1389,6 +1389,7 @@
   "wizard.firing.undo.restoreNeutral": "Återställ din säkerhetskopia och kontrollera varje del",
   "undo.backup.browserMany": "Säkerhetskopior sparade i den här webbläsaren",
   "undo.backup.pickHint": "Kiln valde den senaste. Om du har fler än en panel, välj den från dagen då du senast installerade Glassworks på den här panelen.",
+  "undo.backup.pickHintOther": "Om du har fler än en panel, välj den från dagen då du senast installerade Glassworks på den här panelen.",
   "undo.backup.pickLabel": "Sparad säkerhetskopia att återställa",
   "undo.backup.firmware": "Programvara {version}",
   "undo.backup.damaged": "Skadad",

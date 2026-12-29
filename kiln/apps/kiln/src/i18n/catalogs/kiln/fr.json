@@ -1389,6 +1389,7 @@
   "wizard.firing.undo.restoreNeutral": "Restaurer ta sauvegarde et vérifier chaque partie",
   "undo.backup.browserMany": "Sauvegardes enregistrées dans ce navigateur",
   "undo.backup.pickHint": "Kiln a choisi la plus récente. Si tu as plusieurs panneaux, choisis celle du jour où tu as installé Glassworks pour la dernière fois sur ce panneau.",
+  "undo.backup.pickHintOther": "Si tu as plusieurs panneaux, choisis celle du jour où tu as installé Glassworks pour la dernière fois sur ce panneau.",
   "undo.backup.pickLabel": "Sauvegarde enregistrée à restaurer",
   "undo.backup.firmware": "Micrologiciel {version}",
   "undo.backup.damaged": "Endommagée",

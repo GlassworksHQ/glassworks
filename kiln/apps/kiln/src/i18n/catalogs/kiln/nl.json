@@ -1389,6 +1389,7 @@
   "wizard.firing.undo.restoreNeutral": "Je back-up terugzetten en elk deel controleren",
   "undo.backup.browserMany": "Opgeslagen back-ups in deze browser",
   "undo.backup.pickHint": "Kiln koos de nieuwste. Als je meer dan één paneel hebt, kies dan die van de dag waarop je Glassworks het laatst op dit paneel hebt geïnstalleerd.",
+  "undo.backup.pickHintOther": "Als je meer dan één paneel hebt, kies dan die van de dag waarop je Glassworks het laatst op dit paneel hebt geïnstalleerd.",
   "undo.backup.pickLabel": "Opgeslagen back-up om terug te zetten",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Beschadigd",

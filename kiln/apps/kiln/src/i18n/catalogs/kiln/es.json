@@ -1389,6 +1389,7 @@
   "wizard.firing.undo.restoreNeutral": "Restaurar tu copia de seguridad y comprobar cada parte",
   "undo.backup.browserMany": "Copias de seguridad guardadas en este navegador",
   "undo.backup.pickHint": "Kiln eligió la más reciente. Si tienes más de un panel, elige la del día en que instalaste Glassworks por última vez en este panel.",
+  "undo.backup.pickHintOther": "Si tienes más de un panel, elige la del día en que instalaste Glassworks por última vez en este panel.",
   "undo.backup.pickLabel": "Copia de seguridad guardada para restaurar",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Dañada",

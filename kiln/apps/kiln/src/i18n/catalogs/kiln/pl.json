@@ -1389,6 +1389,7 @@
   "wizard.firing.undo.restoreNeutral": "Przywróć swoją kopię zapasową i sprawdź każdą część",
   "undo.backup.browserMany": "Kopie zapisane w tej przeglądarce",
   "undo.backup.pickHint": "Kiln wybrał najnowszą. Jeśli masz więcej niż jeden panel, wybierz tę z dnia, w którym ostatnio instalowałeś Glassworks na tym panelu.",
+  "undo.backup.pickHintOther": "Jeśli masz więcej niż jeden panel, wybierz tę z dnia, w którym ostatnio instalowałeś Glassworks na tym panelu.",
   "undo.backup.pickLabel": "Zapisana kopia do przywrócenia",
   "undo.backup.firmware": "Oprogramowanie {version}",
   "undo.backup.damaged": "Uszkodzona",

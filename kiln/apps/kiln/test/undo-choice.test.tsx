@@ -440,4 +440,111 @@ describe('Undo backup choice (#5146)', () => {
     expect(s.store.state.screen).toBe('connect');
     s.close();
   });
+
+  it('Round 2 Point 2: does not say "Kiln picked the newest one." when checking, on damaged fallback, or after manual pick', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-r2-point2-db');
+    const older = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x61, '4.5.80');
+    const newest = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x62, '4.6.20');
+
+    // Case A: newest is damaged -> fallback to older -> must NOT say "Kiln picked the newest one."
+    const raw = idb.fake.rawStore('s1-r2-point2-db', 'files');
+    const bootFile = raw.get(`${newest.meta.id}/boot`) as BackupFile;
+    const tampered = new Uint8Array(bootFile.data); tampered[128]! ^= 0xff;
+    raw.set(`${newest.meta.id}/boot`, { ...bootFile, data: tampered });
+
+    const { s: s1 } = makeSession(store);
+    render(<Wizard session={s1} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s1.openUndo());
+    expect(screen.getByText('The newest saved backup is damaged, so Kiln selected the previous one.')).toBeTruthy();
+    expect(screen.queryByText(/Kiln picked the newest one\./)).toBeNull();
+    expect(screen.getByText('If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    s1.close();
+    cleanup();
+
+    // Case B: both healthy -> shows "Kiln picked the newest one." when done, drops it while checking and after manual pick
+    const store2 = new BackupStore('s1-r2-point2b-db');
+    const a = await saveBackup(store2, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x63, '4.5.80');
+    const b = await saveBackup(store2, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x64, '4.6.20');
+    let releaseRead!: () => void;
+    const origFiles = store2.files.bind(store2);
+    const { s: s2 } = makeSession(store2);
+    render(<Wizard session={s2} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s2.openUndo());
+    expect(screen.getByText('Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+
+    // While checking another row -> drops "Kiln picked the newest one."
+    vi.spyOn(store2, 'files').mockImplementationOnce(async (meta) => {
+      await new Promise<void>((r) => { releaseRead = r; });
+      return origFiles(meta);
+    });
+    let pickA!: Promise<void>;
+    await act(async () => { pickA = s2.undoSelectBrowser(a.meta.id); await Promise.resolve(); });
+    expect(screen.queryByText(/Kiln picked the newest one\./)).toBeNull();
+    releaseRead();
+    await act(() => pickA);
+    expect(screen.queryByText(/Kiln picked the newest one\./)).toBeNull();
+
+    // Even picking the newest row manually does not restore "Kiln picked the newest one."
+    await act(() => s2.undoSelectBrowser(b.meta.id));
+    expect(screen.queryByText(/Kiln picked the newest one\./)).toBeNull();
+    expect(screen.getByText('If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    s2.close();
+  });
+
+  it('Round 2 Point 3: keeps rows enabled with aria-busy while checking, and pick B -> C (damaged) falls back to last good A', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-r2-point3-db');
+    const c = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x71, '4.4.0');
+    const b = await saveBackup(store, 's1-backup-20261125-090000', '2026-11-25T09:00:00Z', 0x72, '4.5.0');
+    const a = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x73, '4.6.20');
+
+    // Corrupt C in storage
+    const raw = idb.fake.rawStore('s1-r2-point3-db', 'files');
+    const bootC = raw.get(`${c.meta.id}/boot`) as BackupFile;
+    const badC = new Uint8Array(bootC.data); badC[200]! ^= 0xff;
+    raw.set(`${c.meta.id}/boot`, { ...bootC, data: badC });
+
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    expect(s.store.state.undo.selectedId).toBe(a.meta.id);
+
+    // Gate B's read so it stays in-flight
+    let releaseB!: () => void;
+    const origFiles = store.files.bind(store);
+    vi.spyOn(store, 'files').mockImplementation(async (meta) => {
+      if (meta.id === b.meta.id) {
+        await new Promise<void>((r) => { releaseB = r; });
+      }
+      return origFiles(meta);
+    });
+
+    // Pick B: rows MUST stay enabled (focus not lost), B is selected with aria-busy="true", only Continue is disabled
+    const picker = screen.getByRole('radiogroup', { name: 'Saved backup to restore' });
+    const radios = () => Array.from(picker.querySelectorAll('[role="radio"]')) as HTMLButtonElement[];
+    let pickB!: Promise<void>;
+    await act(async () => {
+      pickB = s.undoSelectBrowser(b.meta.id);
+      await Promise.resolve();
+    });
+    expect(radios()[0]!.disabled).toBe(false);
+    expect(radios()[1]!.disabled).toBe(false);
+    expect(radios()[2]!.disabled).toBe(false);
+    expect(radios()[1]!.getAttribute('aria-checked')).toBe('true');
+    expect(radios()[1]!.getAttribute('aria-busy')).toBe('true');
+    expect((screen.getByRole('button', { name: /^Continue$/ }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Before B finishes, pick C (damaged): must mark C damaged and fall back to A (the last good backup), NOT to nothing!
+    await act(() => s.undoSelectBrowser(c.meta.id));
+    releaseB();
+    await act(() => pickB);
+
+    expect(s.store.state.undo.selectedId).toBe(a.meta.id);
+    expect(s.store.state.undo.ready).toBe(true);
+    expect(activeBootTag(s)).toBe(0x73);
+    expect(s.store.state.undo.browserBackups?.find((o) => o.id === c.meta.id)?.problem).toBe('damaged');
+    expect(s.store.state.undo.note?.usable).toBe(true);
+    s.close();
+  });
 });

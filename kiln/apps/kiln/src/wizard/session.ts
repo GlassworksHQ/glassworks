@@ -56,6 +56,8 @@ export class Session extends StandardSession {
   private result?: { meta: BackupMeta; files: BackupFile[] };
   /** Confirmed backup snapshot taken when leaving Backup; restore() writes only this, never whatever undoFiles is by then. */
   private confirmedUndo?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
+  /** Last verified backup on Undo (metadata-only for browser backups), kept until a newer backup passes verification. */
+  private lastGoodUndo?: ReturnType<Session['snapshotActiveBackup']>;
   private undoFiles?: Map<string, Uint8Array>;
   /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
@@ -81,6 +83,7 @@ export class Session extends StandardSession {
       },
       onBackupVerified: (meta) => {
         if (this.closed || meta.checkpoint) return;
+        // safe in this browser from here on: the tab's record, so any later Done offers it
         const { serial: _, ...backup } = meta;
         this.rawDump = undefined;
         this.savedThisRun = backup;
@@ -175,6 +178,10 @@ export class Session extends StandardSession {
     this.loader = fel;
     this.began = true;
     this.savedThisRun = undefined;
+    if (flowKind === 'install') {
+      this.confirmedUndo = undefined;
+      this.lastGoodUndo = undefined;
+    }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
@@ -263,6 +270,10 @@ export class Session extends StandardSession {
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     const doneKind = this.s.undo.skipped && !this.s.undo.appsBack ? 'factory' : depth;
+    this.confirmedUndo = undefined;
+    this.undoBackup = undefined;
+    this.undoFiles = undefined;
+    this.lastGoodUndo = undefined;
     this.dispatch({
       type: 'done', done: {
         title: t('undo.restored.title'),
@@ -436,7 +447,7 @@ export class Session extends StandardSession {
 
   private panelStepStarted(): boolean {
     const u = this.s.undo;
-    return Boolean(u.appsBack || u.tried || this.s.changed === 'apps');
+    return Boolean(u.appsBack || u.giveBackStarted || this.s.changed === 'apps');
   }
 
   private snapshotActiveBackup(): {
@@ -476,11 +487,13 @@ export class Session extends StandardSession {
       if (mine !== this.choice) return;
       this.undoBackup = undefined;
       this.undoFiles = prev.undoFiles;
+      this.lastGoodUndo = prev;
       this.dispatch({
         type: 'undo',
         patch: {
           source: 'file',
           file: prev.file,
+          autoPicked: false,
           ready: true,
           checking: false,
           checkingId: undefined,
@@ -497,6 +510,7 @@ export class Session extends StandardSession {
         if (res.kind === 'ok') {
           this.undoBackup = { meta: res.meta, files: res.files };
           this.undoFiles = res.fileMap;
+          this.lastGoodUndo = prev;
           this.dispatch({
             type: 'undo',
             patch: {
@@ -505,6 +519,7 @@ export class Session extends StandardSession {
               selectedDate: prev.selectedDate,
               selectedFirmware: prev.selectedFirmware,
               inBrowser: prev.inBrowser,
+              autoPicked: false,
               ready: true,
               checking: false,
               checkingId: undefined,
@@ -518,16 +533,27 @@ export class Session extends StandardSession {
     if (mine !== this.choice) return;
     this.undoBackup = undefined;
     this.undoFiles = undefined;
-    this.dispatch({ type: 'undo', patch: { ready: false, checking: false, checkingId: undefined, ...extra } });
+    this.lastGoodUndo = undefined;
+    this.dispatch({ type: 'undo', patch: { autoPicked: false, ready: false, checking: false, checkingId: undefined, ...extra } });
   }
 
   async openUndo(): Promise<void> {
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
+    const u = this.s.undo;
     const stepStarted = this.panelStepStarted();
-    const prevSelectedId = this.s.undo.selectedId;
-    const prevFile = stepStarted && this.s.undo.source === 'file' && this.s.undo.ready && this.undoFiles
-      ? { file: this.s.undo.file, files: this.undoFiles }
+    // Keep only what really changed on the panel: appsBack, inRecovery, and tried when give-back had really started.
+    // A cancelled device list or an earlier "skip" doesn't count and is cleared.
+    const keptPanel = {
+      appsBack: u.appsBack,
+      inRecovery: u.appsBack ? u.inRecovery : undefined,
+      tried: Boolean(u.appsBack || u.giveBackStarted),
+      giveBackStarted: u.giveBackStarted,
+      skipped: false,
+    };
+    const prevSelectedId = u.selectedId;
+    const prevFile = stepStarted && u.source === 'file' && u.ready && this.undoFiles
+      ? { file: u.file, files: this.undoFiles }
       : undefined;
 
     this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
@@ -535,7 +561,8 @@ export class Session extends StandardSession {
     if (prevFile) {
       this.undoFiles = prevFile.files;
       this.undoBackup = undefined;
-      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, checkingId: undefined, note: undefined } });
+      this.lastGoodUndo = { source: 'file', file: prevFile.file, inBrowser: u.inBrowser, undoFiles: prevFile.files };
+      this.dispatch({ type: 'undo', patch: { ...keptPanel, ready: true, checking: false, checkingId: undefined, note: undefined } });
       // Still discover browser backups in the background so "Use browser backup" stays available.
       try {
         const candidates = await this.listOriginalCandidates();
@@ -551,14 +578,15 @@ export class Session extends StandardSession {
 
     this.undoFiles = undefined;
     this.undoBackup = undefined;
+    this.lastGoodUndo = undefined;
     this.browserGroups = [];
-    // Never clear appsBack / inRecovery / tried / skipped: what happened to the panel stays with the panel.
     this.dispatch({
       type: 'undo',
       patch: {
+        ...keptPanel,
         source: undefined, inBrowser: undefined, hasBrowserBackups: undefined, selectedId: undefined,
         selectedDate: undefined, selectedFirmware: undefined, browserBackups: undefined,
-        checkingId: undefined, fallbackNote: undefined, file: undefined,
+        checkingId: undefined, autoPicked: undefined, fallbackNote: undefined, file: undefined,
         ready: false, checking: true, note: undefined,
       },
     });
@@ -607,18 +635,27 @@ export class Session extends StandardSession {
       const res = await this.readGroup(group, mine, checkNow);
       if (res.kind === 'stale' || mine !== this.choice) return;
       if (res.kind === 'ok') {
+        const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
         this.undoBackup = { meta: res.meta, files: res.files };
         this.undoFiles = res.fileMap;
+        this.lastGoodUndo = {
+          source: 'browser',
+          selectedId: group.primary.id,
+          selectedDate: group.primary.created,
+          selectedFirmware: group.primary.firmware,
+          inBrowser: label,
+        };
         this.dispatch({
           type: 'undo',
           patch: {
             source: 'browser',
             hasBrowserBackups: true,
-            inBrowser: t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length }),
+            inBrowser: label,
             selectedId: group.primary.id,
             selectedDate: group.primary.created,
             selectedFirmware: group.primary.firmware,
             browserBackups: [{ id: group.primary.id, created: group.primary.created, firmware: group.primary.firmware, fileCount: group.primary.files.length }],
+            autoPicked: true,
             fallbackNote: undefined,
             ready: true,
             checking: false,
@@ -700,8 +737,16 @@ export class Session extends StandardSession {
       const res = await this.readGroup(group, mine, true);
       if (res.kind === 'stale' || mine !== this.choice) return;
       if (res.kind === 'ok') {
+        const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
         this.undoBackup = { meta: res.meta, files: res.files };
         this.undoFiles = res.fileMap;
+        this.lastGoodUndo = {
+          source: 'browser',
+          selectedId: group.primary.id,
+          selectedDate: group.primary.created,
+          selectedFirmware: group.primary.firmware,
+          inBrowser: label,
+        };
         const fallbackNote = skippedProblem === 'damaged'
           ? t('undo.backup.skippedDamaged')
           : skippedProblem === 'unreadable'
@@ -714,11 +759,12 @@ export class Session extends StandardSession {
           patch: {
             source: 'browser',
             hasBrowserBackups: true,
-            inBrowser: t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length }),
+            inBrowser: label,
             selectedId: group.primary.id,
             selectedDate: group.primary.created,
             selectedFirmware: group.primary.firmware,
             browserBackups: [...options],
+            autoPicked: true,
             fallbackNote,
             ready: true,
             checking: false,
@@ -776,10 +822,12 @@ export class Session extends StandardSession {
     const targetOpt = curOptions.find((o) => o.id === id);
     // Permanently damaged or refused rows can't be picked; unreadable rows stay clickable to retry.
     if (targetOpt?.problem === 'damaged' || targetOpt?.problem === 'refused') return;
+    if (this.s.undo.checkingId === id) return;
     if (this.s.undo.source === 'browser' && this.s.undo.selectedId === id && this.s.undo.ready && this.undoFiles) return;
 
-    const prev = this.snapshotActiveBackup();
+    const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
     const mine = ++this.choice;
+    this.confirmedUndo = undefined;
     // Drop the previous browser backup's bytes before reading the new one so peak memory stays <= 1 backup.
     this.undoBackup = undefined;
     this.undoFiles = undefined;
@@ -788,6 +836,7 @@ export class Session extends StandardSession {
       patch: {
         ready: false,
         checkingId: id,
+        autoPicked: false,
         note: undefined,
       },
     });
@@ -798,17 +847,26 @@ export class Session extends StandardSession {
 
     if (res.kind === 'ok') {
       const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: undefined } : o));
+      const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
       this.undoBackup = { meta: res.meta, files: res.files };
       this.undoFiles = res.fileMap;
+      this.lastGoodUndo = {
+        source: 'browser',
+        selectedId: group.primary.id,
+        selectedDate: group.primary.created,
+        selectedFirmware: group.primary.firmware,
+        inBrowser: label,
+      };
       this.dispatch({
         type: 'undo',
         patch: {
           source: 'browser',
-          inBrowser: t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length }),
+          inBrowser: label,
           selectedId: group.primary.id,
           selectedDate: group.primary.created,
           selectedFirmware: group.primary.firmware,
           browserBackups: nextOptions,
+          autoPicked: false,
           fallbackNote: undefined,
           ready: true,
           checking: false,
@@ -868,8 +926,9 @@ export class Session extends StandardSession {
   async undoFromFile(f: File): Promise<void> {
     if (this.givingBack) return;
     const stepStarted = this.panelStepStarted();
-    const prev = stepStarted ? this.snapshotActiveBackup() : undefined;
+    const prev = stepStarted ? (this.snapshotActiveBackup() ?? this.lastGoodUndo) : undefined;
     const mine = ++this.choice;
+    this.confirmedUndo = undefined;
     this.undoFiles = undefined;
     this.undoBackup = undefined;
     this.dispatch({
@@ -879,6 +938,7 @@ export class Session extends StandardSession {
         ready: false,
         checking: true,
         checkingId: undefined,
+        autoPicked: false,
         fallbackNote: undefined,
         note: undefined,
         file: t('undo.file.checking', { name: f.name }),
@@ -889,8 +949,10 @@ export class Session extends StandardSession {
       const b = await (plan.readUndoBackup ? plan.readUndoBackup(f) : readBackupZip(f, plan.idPrefix));
       if (plan.readUndoBackup || stepStarted) await checkRestorable(plan, b.files);
       if (mine !== this.choice) return;
+      const verified = t('undo.file.verified', { id: b.id, count: b.files.size });
       this.undoBackup = undefined;
       this.undoFiles = b.files;
+      this.lastGoodUndo = { source: 'file', file: verified, inBrowser: this.s.undo.inBrowser, undoFiles: b.files };
       this.dispatch({
         type: 'undo',
         patch: {
@@ -898,7 +960,8 @@ export class Session extends StandardSession {
           ready: true,
           checking: false,
           checkingId: undefined,
-          file: t('undo.file.verified', { id: b.id, count: b.files.size }),
+          autoPicked: false,
+          file: verified,
           note: undefined,
         },
       });
@@ -923,9 +986,10 @@ export class Session extends StandardSession {
 
   async undoFromBrowser(): Promise<void> {
     if (this.givingBack) return;
-    const prev = this.snapshotActiveBackup();
+    const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
     const prevId = this.s.undo.selectedId;
     const mine = ++this.choice;
+    this.confirmedUndo = undefined;
     // Immediately mark not-ready until the browser read finishes so Continue can never race a pending read.
     this.undoFiles = undefined;
     this.undoBackup = undefined;
@@ -1026,7 +1090,11 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.notReady.title'), sub: t('undo.notReady.body') } } });
       return Promise.resolve();
     }
+    // Let go of the set-up's adb connection first (a give-back right after the install, in the same tab): the browser
+    // would hand the new connect the interface this page still holds, and the old connection would read the new one's
+    // handshake. Its release is quick; the person is still choosing in the list meanwhile.
     this.dropPanel();
+    // the list waits on the person; after it, a handshake that doesn't end is a connect error, not a spinner forever
     const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
     // Leaving/committing invalidates any pending backup read and locks in the confirmed files.
     ++this.choice;
@@ -1079,8 +1147,10 @@ export class Session extends StandardSession {
       if (!(await this.checkUndoBackup(files))) return;
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
+      this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
       if (r.app === 'running') {
+        // Still on: the give-back started on this panel, but isn't done. "factory" can go on.
         if (depth === 'factory') {
           const sub = wipes ? t('undo.stillOn.wipes', { note: r.note }) : r.note;
           this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub } } });
@@ -1090,12 +1160,14 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'err', title: words.stillOn, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, skipped: false, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, note: { kind: 'ok', title: words.back, sub: r.note } } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
+      // the reason is ours when nothing was picked, else the engine's (which stays English)
       const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
       if (depth === 'factory') {
+        // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
         if (!started && !(await this.checkUndoBackup(files))) return;
         const sub = wipes ? t('undo.unreachable.wipes', { reason: sent, app: this.d.frame.app }, ['reason']) : t('undo.unreachable.keep', { reason: sent }, ['reason']);
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
@@ -1103,6 +1175,7 @@ export class Session extends StandardSession {
       }
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }, ['reason']) : t('undo.connectFailed.body', { reason: sent }, ['reason']) } } });
     } finally {
+      // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     }
   }

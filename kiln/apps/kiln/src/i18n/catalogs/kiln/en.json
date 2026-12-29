@@ -1403,6 +1403,7 @@
   "wizard.firing.undo.restoreNeutral": "Restore your backup and check every part",
   "undo.backup.browserMany": "Saved backups in this browser",
   "undo.backup.pickHint": "Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.",
+  "undo.backup.pickHintOther": "If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.",
   "undo.backup.pickLabel": "Saved backup to restore",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Damaged",

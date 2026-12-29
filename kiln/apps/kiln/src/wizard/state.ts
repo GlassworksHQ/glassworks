@@ -125,6 +125,8 @@ export interface UndoState {
   browserBackups?: UndoBackupOption[];
   /** Browser backup currently being read and verified on pick (shows "Checking…" on that row). */
   checkingId?: string;
+  /** True only when Kiln automatically picked the active browser backup (cleared on manual pick). */
+  autoPicked?: boolean;
   /** One-sentence note when the newest saved backup was damaged, unreadable, or unusable so an older one was selected. */
   fallbackNote?: string;
   file?: string;
@@ -139,9 +141,12 @@ export interface UndoState {
   inRecovery?: boolean;
   /**
    * The give-back was tried on this panel, whatever came of it (no device picked, adb gone, the app still on).
-   * Belongs to the panel and stays across backup picks. Enough for "factory", whose reset removes what it couldn't.
+   * Enough for "factory", whose reset removes what it couldn't. Opening Undo again only keeps `tried` when
+   * `giveBackStarted` or `appsBack` is true (never a cancelled device list or an earlier skip).
    */
   tried?: boolean;
+  /** True only once give-back actually started touching the panel (never on a cancelled device list or skip). */
+  giveBackStarted?: boolean;
   /** Remove Glassworks was skipped on purpose (factory/no-wipe only), as opposed to tried and stopped short. */
   skipped?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
@@ -320,7 +325,15 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'fail':
       return { ...s, screen: 'error', ask: undefined, failure: a.failure };
     case 'done':
-      return { ...s, screen: 'done', ask: undefined, done: a.done, changed: undefined };
+      return {
+        ...s,
+        screen: 'done',
+        ask: undefined,
+        done: a.done,
+        changed: undefined,
+        // A finished restore belongs to that panel; clear give-back state so a second Undo for another panel starts fresh.
+        ...(s.flow === 'undo' ? { undo: { ready: false, appsBack: false, tried: false } } : {}),
+      };
     case 'busy':
       return { ...s, busy: a.busy };
     case 'backup':

@@ -130,7 +130,7 @@ describe('Undo, as it came from Aqara', () => {
     expect(session.store.state.screen).toBe('undo-remove');
   });
 
-  it('another backup after going on without Android keeps tried, checks the new backup, and keeps the previous valid one if it fails', async () => {
+  it('another backup after going on without Android resets tried, and checks that one', async () => {
     const { session } = await setup(undefined, async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
     await session.undoContinue();
     await session.undoRemove();
@@ -138,8 +138,9 @@ describe('Undo, as it came from Aqara', () => {
     await session.openUndo();
     const bad = backupZip({ id: 's1-backup-other', created: '', bootWasPatched: false, files: [] }, [await backupFile('boot', demoBootImage())]);
     await session.undoFromFile(new File([await bad.arrayBuffer()], 'other.zip'));
-    // tried belongs to the panel and stays; bad backup is rejected and previous valid browser backup stays selected
-    expect(session.store.state.undo).toMatchObject({ tried: true, appsBack: false, source: 'browser', ready: true, note: { kind: 'err', title: 'This backup can\'t undo the install', usable: true } });
+    expect(session.store.state.undo).toMatchObject({ tried: false, appsBack: false });
+    await session.undoContinue();
+    expect(session.store.state.undo.note?.title).toBe('This backup can\'t undo the install');
     expect(session.store.state.screen).toBe('undo');
   });
 });

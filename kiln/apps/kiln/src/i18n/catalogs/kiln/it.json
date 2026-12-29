@@ -1389,6 +1389,7 @@
   "wizard.firing.undo.restoreNeutral": "Ripristina il tuo backup e controlla ogni parte",
   "undo.backup.browserMany": "Backup salvati in questo browser",
   "undo.backup.pickHint": "Kiln ha scelto il più recente. Se hai più di un pannello, scegli quello del giorno in cui hai installato Glassworks l'ultima volta su questo pannello.",
+  "undo.backup.pickHintOther": "Se hai più di un pannello, scegli quello del giorno in cui hai installato Glassworks l'ultima volta su questo pannello.",
   "undo.backup.pickLabel": "Backup salvato da ripristinare",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Danneggiato",

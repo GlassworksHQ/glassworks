@@ -865,6 +865,9 @@ export function Undo({ s, session, frame }: P) {
   const browserBackups = u.browserBackups ?? [];
   const showPicker = (u.source === 'browser' && browserBackups.length > 1)
     || (!u.source && browserBackups.length > 0 && (browserBackups.length > 1 || browserBackups.some((o) => o.problem)));
+  const pickedNewest = Boolean(
+    u.autoPicked && !checkingBrowser && u.source === 'browser' && u.selectedId === browserBackups[0]?.id && !u.fallbackNote,
+  );
   const hasBrowser = Boolean(u.hasBrowserBackups || u.inBrowser);
   const selectedDate = u.selectedId ? formatBackupDate({ id: u.selectedId, created: u.selectedDate ?? '' }, lang) : undefined;
   const fileBtnLabel = u.source === 'file'
@@ -920,7 +923,9 @@ export function Undo({ s, session, frame }: P) {
                 <i className={`${x.dot} ${checkingBrowser ? `${x.dotWarn} ${x.dotPulse}` : (uTruth.refused || !u.source ? x.dotBad : '')}`} aria-hidden="true" />
                 <b>{browserBackups.length > 1 ? t('undo.backup.browserMany') : t('undo.backup.browser')}</b>
               </span>
-              {(u.source === 'browser' || checkingBrowser) && <span className="small">{t('undo.backup.pickHint')}</span>}
+              {(u.source === 'browser' || checkingBrowser) && (
+                <span className="small">{pickedNewest ? t('undo.backup.pickHint') : t('undo.backup.pickHintOther')}</span>
+              )}
             </div>
             {chooseFileBtn}
           </div>
@@ -929,7 +934,7 @@ export function Undo({ s, session, frame }: P) {
           )}
           <RadioGroup.Root
             className="list"
-            value={u.selectedId ?? ''}
+            value={u.checkingId ?? u.selectedId ?? ''}
             onValueChange={(id) => { void session.undoSelectBrowser(id); }}
             aria-label={t('undo.backup.pickLabel')}
           >
@@ -938,12 +943,13 @@ export function Undo({ s, session, frame }: P) {
               const metaLine = tx(t('undo.file.inBrowser', { id: opt.id, count: opt.fileCount }));
               const isCheckingRow = u.checkingId === opt.id;
               const permanentlyDisabled = opt.problem === 'damaged' || opt.problem === 'refused';
-              const disabled = permanentlyDisabled || busy || Boolean(u.checkingId);
+              const disabled = permanentlyDisabled || busy;
               return (
                 <RadioGroup.Item
                   key={opt.id}
                   value={opt.id}
                   disabled={disabled}
+                  aria-busy={isCheckingRow || undefined}
                   className={`opt ${permanentlyDisabled ? x.undoBackupDisabled : ''}`}
                 >
                   <span className="rd" />

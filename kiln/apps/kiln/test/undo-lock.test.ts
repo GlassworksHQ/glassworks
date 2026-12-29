@@ -158,4 +158,49 @@ describe('giving the apps back', () => {
     expect(s.store.state.undo.note?.title).toBe('This backup can\'t undo the install');
     expect(s.store.state.changed).toBeUndefined();
   });
+
+  it('Round 2 Point 1: cancelled device list or earlier skip does not carry over when Undo opens again', async () => {
+    const parts = { boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) };
+    const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
+    const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+    const s = new Session({
+      recipe: s1Plus, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: { save: async () => {}, original: async () => meta, files: async () => files },
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb: () => Promise.reject(new DOMException('No device selected.', 'NotFoundError')),
+      },
+    }, initial('undo'));
+    await s.openUndo();
+    await new Promise((r) => setTimeout(r));
+    s.store.dispatch({ type: 'undo', patch: { depth: 'factory' } });
+    await s.undoContinue();
+    expect(s.store.state.screen).toBe('undo-remove');
+
+    // User cancels the ADB device list -> tried is set for this attempt only (nothing changed on the panel)
+    await s.undoRemove();
+    expect(s.store.state.undo.tried).toBe(true);
+    expect(s.store.state.changed).toBeUndefined();
+
+    // Open Undo again -> Remove Glassworks MUST be offered again!
+    await s.openUndo();
+    expect(s.store.state.undo.tried).toBe(false);
+    await s.undoContinue();
+    expect(s.store.state.screen).toBe('undo-remove');
+
+    // Similarly, an earlier Skip does not carry over when Undo opens again
+    await s.undoSkipRemove();
+    expect(s.store.state.screen).toBe('connect');
+    expect(s.store.state.undo.skipped).toBe(true);
+    await s.openUndo();
+    expect(s.store.state.undo.skipped).toBe(false);
+    expect(s.store.state.undo.tried).toBe(false);
+    await s.undoContinue();
+    expect(s.store.state.screen).toBe('undo-remove');
+    s.close();
+  });
 });

@@ -957,7 +957,8 @@
 @media (max-width: 860px) {
   .undoBackupCard,
   .undoBackupHeader {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .undoActs {

@@ -210,6 +210,42 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     session.close();
   });
 
+  it('Round 2 Point 1: finished Undo clears panel state so a second Undo for panel B stops at Remove Glassworks', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('gen2-r2-point1-db');
+    const panel = await fakeGen2({ layout: SIM_LAYOUT });
+    const stockBoot = new Uint8Array(panel.part('boot'));
+    const stockUbootA = new Uint8Array(panel.copyA());
+    await saveGen2Backup(store, 'sonoff-gen2-backup-20261220-164500', '2026-12-20T16:45:00Z', {
+      boot: stockBoot,
+      uboot_a: stockUbootA,
+    });
+
+    const { session } = makeGen2Harness(panel, store, {
+      giveBack: async () => ({ app: 'removed', note: 'Glassworks is removed.', inRecovery: true }),
+    });
+    // Undo panel A all the way to Done
+    await session.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoRemove();
+    expect(session.store.state.undo).toMatchObject({ appsBack: true, inRecovery: true, tried: true });
+    expect(session.store.state.screen).toBe('connect');
+    await session.connectFel();
+    expect(session.store.state.screen).toBe('done');
+    // Finished restore cleared all panel give-back state
+    expect(session.store.state.undo).toMatchObject({ appsBack: false, tried: false });
+    expect(session.store.state.undo.inRecovery).toBeFalsy();
+    expect(session.store.state.undo.skipped).toBeFalsy();
+
+    // Second Undo in the same tab (for panel B) must stop at Remove Glassworks, NOT jump to Recovery!
+    await session.openUndo();
+    await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo-remove');
+    session.close();
+  });
+
   it('Point 13: confirmedUndo snapshot ensures a pending read cannot swap what restore() writes', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('gen2-point13-db');
@@ -241,20 +277,25 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     await session.undoSkipRemove();
     expect(session.store.state.screen).toBe('connect');
 
-    // Even if a late browser read for B completes while on Connect, restore() STILL writes A!
+    // Even if undoFiles were replaced in memory after confirming A, restore() writes ONLY confirmedUndo (A)!
+    (session as unknown as { undoFiles: Map<string, Uint8Array> }).undoFiles = new Map([['boot', stockBootB], ['uboot_a', stockUbootA]]);
+    await session.connectFel();
+    expect(session.store.state.screen).toBe('done');
+    expect(panel.part('boot')[48]).toBe(stockBootA[48]);
+
+    // And while a pending pick is in flight on Backup, confirmedUndo is cleared and undoContinue() refuses to advance
+    await session.openUndo();
     vi.spyOn(store, 'files').mockImplementationOnce(async (meta) => {
       await new Promise<void>((r) => { releasePickB = r; });
       return origFiles(meta);
     });
-    const latePick = session.undoSelectBrowser(b.meta.id);
+    const pendingPick = session.undoSelectBrowser(a.meta.id);
     await vi.waitFor(() => expect(releasePickB).toBeDefined());
-    // Start connectFel (invalidates pending read AND restores confirmedUndo = A)
-    const restoring = session.connectFel();
+    await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo');
     releasePickB();
-    await latePick;
-    await restoring;
-    expect(session.store.state.screen).toBe('done');
-    expect(panel.part('boot')[48]).toBe(stockBootA[48]);
+    await pendingPick;
+    expect(session.store.state.undo.selectedId).toBe(a.meta.id);
     session.close();
   });
 
