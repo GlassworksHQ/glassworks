@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
@@ -38,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
@@ -45,6 +47,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.findVitroView
 import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
+import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -253,7 +256,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
         if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
         footer = captions.attach(this, ::buildGlanceIcons)
-        val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
+        // generate-lovelace-config.ts reads document.body, even in a view with a theme of its own.
+        val initials = if (config.type == "picture-entity" && config.entity?.startsWith("person.") == true) {
+            // The parser leaves keys Home Assistant never reads out of `raw`.
+            OriginalStatesStrategy.pageInitials(config.source) { name ->
+                (ctx.scope.build.pageTheme?.invoke() ?: ctx.theme).cssVar(name.removePrefix("--")).orEmpty()
+            }
+        } else null
+        val staticImage = initials ?: MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null && stateImages == null) {
             val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
             if (mediaImageEntity != null) {
@@ -459,15 +469,21 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val hasTap = tap.action != "none"
             val hasHold = hold.action != "none"
             val actionable = hasTap || hasHold || doubleTap != null
-            // HA 2027.1 disables the button when tap_action is none unless another action was explicitly set.
-            val focusable = (!januaryImages || hasTap) && actionable || doubleTap != null || (entry.holdAction != null && hasHold)
             val target = FrameLayout(ctx.context).apply {
                 isClickable = hasTap || doubleTap != null
                 isLongClickable = hasHold
-                isFocusable = focusable
-                if (focusable) applyHaRipple(this, 999f, true)
+                isFocusable = actionable
+                if (actionable) applyHaRipple(this, 999f, true)
                 addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                if (hasTap) setGuardedClickListener { if (!missing()) ctx.performAction(tap, entry.entity) }
+                if (hasTap) {
+                    setGuardedClickListener { if (!missing()) ctx.performAction(tap, entry.entity) }
+                } else if (doubleTap != null) {
+                    setGuardedClickListener {
+                        if (!missing() && ActionGestures.find(this)?.fromTouch != true) {
+                            ctx.performAction(doubleTap, entry.entity)
+                        }
+                    }
+                }
                 if (actionable) {
                     bindHoldAction(ctx, hold, entry.entity) { !missing() }
                     bindDoubleTapAction(ctx, doubleTap, entry.entity) { !missing() }
@@ -524,7 +540,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
                 target.isClickable = hasTap || doubleTap != null
                 target.isLongClickable = hasHold
-                target.isFocusable = focusable
+                target.isFocusable = actionable
                 val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
                 target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
@@ -606,6 +622,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
+    private val media = feed?.let { DashboardCover.Media(::followShown) }
+    private val windowAwake get() = windowVisible && media?.asleep != true
+
     override fun setCoveredBySheet(covered: Boolean) {
         feed?.setCovered(covered)
     }
@@ -637,7 +656,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // attached to a hidden window starts nothing, and one attached to a visible window starts now.
         windowVisible = windowVisibility == VISIBLE
         if (feed != null) {
-            feed.setCovered(findVitroView()?.isCoveredByOverlay(this) == true)
+            val owner = findVitroView()
+            media?.attach(owner)
+            feed.setCovered(owner?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
         }
@@ -645,6 +666,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     override fun onDetachedFromWindow() {
+        media?.detach()
         if (feed != null) {
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
@@ -664,7 +686,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val f = feed ?: return
         guarded("camera") {
             CameraRest.followView(
-                this, f, stream, cameraUnavailable, windowVisible, visibleRect, scrolled,
+                this, f, stream, cameraUnavailable, windowAwake, visibleRect, scrolled,
                 earlyStarted, clearEarly = { earlyStarted = false }, markEarly = { earlyStarted = true },
             )
         }
@@ -685,7 +707,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun followShown() {
         val f = feed ?: return
-        guarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowVisible) { followOnScreen(scrolled = false) } }
+        guarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }
 
     /**

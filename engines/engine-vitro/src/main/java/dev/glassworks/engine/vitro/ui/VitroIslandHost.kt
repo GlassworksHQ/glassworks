@@ -154,7 +154,7 @@ internal fun VitroView.svgNeedsFrontend(url: String, reason: String) = islands.s
 
 /** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
 internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
-    !(v.type == "panel" && v.cards.isNotEmpty()) && !v.isSectionsLayout &&
+    v.type != "panel" && !v.isSectionsLayout &&
         v.type != "sidebar" && v.layoutCardType == null
 
 /** True when [card], or a card inside it, has the config [raw]. */
@@ -330,7 +330,7 @@ internal fun VitroView.updateCardsHidden() {
  * shows, while the dashboard is on screen: a hidden card opens no stream, as in HA.
  */
 internal fun VitroView.startCamerasEarly(card: View) {
-    if (!dashboardShown || !activityShown || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
+    if (!dashboardShown || !activityShown || cover.mediaAsleep || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
     forEachCard(card) { c -> if (c is PictureCardView && visibleWithin(c, card)) c.startEarly() }
 }
 

@@ -526,8 +526,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleStateContent.why` | Bubble formats templates, nested attributes and forecasts itself |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
-| `defs.bubbleInlineSlider.why` | Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card. |
-| `defs.bubbleInlineSlider.keys.always_visible.why` | Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card. |
+| `defs.bubbleInlineSlider.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
+| `defs.bubbleInlineSlider.keys.always_visible.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
 | `defs.bubbleInlineSlider.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleInlineSlider.keys.min_value.why` | Vitro reads a slider's numbers as numbers |
 | `defs.bubbleInlineSlider.keys.max_value.why` | Vitro reads a slider's numbers as numbers |
@@ -535,6 +535,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubButton.why` | Vitro draws plain sub-buttons, supported menus and always-visible sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button's menu of a list this kind of entity doesn't have |
 | `defs.bubbleShortStack.gap` | a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both |
+| `defs.bubbleOpenSlider.keys.width.why` | Vitro reads a sub-button's width as a number |
+| `defs.bubbleOpenSlider.keys.min_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleOpenSlider.keys.max_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleOpenSlider.keys.hue_force_saturation_value.why` | Vitro reads a slider's numbers as numbers |
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |
 | `defs.bubbleIconPx.why` | Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger |

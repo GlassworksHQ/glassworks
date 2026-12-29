@@ -120,6 +120,12 @@ class Home(unittest.TestCase):
         self.case({"energy_prefs": {"energy_sources": []}})
         self.assertEqual(H.panels()["energy"]["url_path"], "energy")
 
+    def test_todo_panel_is_listed_only_when_the_fixture_requests_it(self):
+        self.assertNotIn("todo", H.panels())
+        self.case({"panels": ["todo"]})
+        self.assertEqual("todo", H.panels()["todo"]["component_name"])
+        self.assertFalse(H.panels()["todo"]["require_admin"])
+
     def test_logbook_panel_streams_the_whole_home_or_only_the_picked_entities(self):
         self.assertEqual(H.panels()["logbook"]["component_name"], "logbook")
         self.case({"logbook": [{"entity_id": "light.a", "when": "-30m"}, {"entity_id": "light.b", "when": "-1h"}]})

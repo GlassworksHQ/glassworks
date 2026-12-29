@@ -10,15 +10,24 @@ import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import java.util.IdentityHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 
+/** GeckoView keeps optional ligatures off in the chart canvas too. Keep kerning and the normal shaping cache. */
+internal fun Paint.chartFont(text: String, bold: Boolean) {
+    cssTypeface = VitroFonts.system(if (bold) 700 else 400)
+    val features = if (optionalLigaturesMatter(text, typeface)) NO_OPTIONAL_LIGATURES else null
+    if (fontFeatureSettings != features) fontFeatureSettings = features
+}
+
 internal fun Paint.setLabel(t: ChartScene.Text) {
-    cssTypeface = VitroFonts.system(if (t.bold) 700 else 400)
+    chartFont(t.text, t.bold)
     textSize = t.size
     color = t.color
     textAlign = t.align

@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -59,6 +60,12 @@ internal class BubbleSubButtonLayer(
 ) : ViewGroup(ctx.context), FollowsViewport {
     class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
 
+    var row: View? = null
+    val sliderTop get() = top
+    val rowHeight = grid.rowHeight
+    val large = grid.kind != null || bubbleIsLarge(ctx, card, top != null)
+    var openSlider: BubbleSubSlider? = null
+
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
         BubbleSubButtonView(ctx, card, b, colors, look, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid.kind == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
@@ -70,7 +77,8 @@ internal class BubbleSubButtonLayer(
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
 
     /** The card's own state color, which one of theirs steps away from. */
-    private var cardColor: Int? = null
+    var cardColor: Int? = null
+        private set
 
     /** Renders the sub-buttons. */
     fun render(cardColor: Int?) {
@@ -184,13 +192,15 @@ internal class BubbleSubButtonView(
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
-        if (hidesWithCard || button.inlineSlider) cardEntity?.let(::add)
+        if (hidesWithCard || button.slider) cardEntity?.let(::add)
         conditions.referencedEntities(this)
     }
 
     // An inline slider replaces its host in the DOM. It owns every press, even when it only displays a value.
     private val inlineSub = button.inlineSlider
-    val holds = inlineSub || BubbleMenu.isMenu(raw, entity) || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
+    private val opensSlider = button.slider && !inlineSub
+    private val openSlider get() = (parent as? BubbleSubButtonLayer)?.openSlider?.takeIf { it.belongsTo(this) }
+    val holds = button.slider || BubbleMenu.isMenu(raw, entity) || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
     private val subBorder = if (inlineSub) null else look.border(selectors)
     private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
@@ -265,11 +275,29 @@ internal class BubbleSubButtonView(
         }
     }
 
+    private fun openSubSlider() {
+        val id = entity ?: return
+        val layer = parent as? BubbleSubButtonLayer ?: return
+        layer.openSlider?.let { it.dismiss(); return }
+        if (!isAttachedToWindow || !OpenWindows.canOpen(context, this)) return
+        val radius = colors.overlayRadius(layer.large, layer.rowHeight) * ctx.dp
+        val slider = BubbleSliderFrame(ctx, raw,
+            BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C"),
+            colors, radius, id, { raw.text("name") ?: ctx.store[id]?.friendlyName ?: id },
+            role = BubbleSliderFrame.Role.OVERLAY, look = look, host = blockingHost)
+        slider.render(ctx.store[id], layer.cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
+        BubbleSubSlider(ctx, this, layer, colors, slider, radius).show()
+    }
+
     private fun bindActions() {
         val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
         val hold = wire.action(raw.optJSONObject("hold_action"), "none", entity)
         val double = wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }
         val label = { raw.text("name")?.let(ButtonCardCompat::decodeName) ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
+        if (opensSlider) {
+            wire.menu(this, hold, double, entity, radius * ctx.dp, label, ::openSubSlider)
+            return
+        }
         val acts = if (menu == null) wire.act(this, tap, hold, double, entity, radius * ctx.dp, label) else true.also { wire.menu(this, hold, double, entity, radius * ctx.dp, label, menu::open) }
         // One without any action keeps the card's from running at the end of the card, and lets it through along the bottom.
         if (!acts) {
@@ -299,6 +327,7 @@ internal class BubbleSubButtonView(
             check()
             return
         }
+        if (opensSlider) openSlider?.slider?.render(s, cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
         val subLook = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
         // `.bubble-sub-button.is-select.background-on` has 3 classes (`components/sub-button/styles.css:371`), so an
         // active menu's background needs `!important`; all other sub-button background and text rules are 1 class.
@@ -310,7 +339,13 @@ internal class BubbleSubButtonView(
         if (background !== wanted) background = wanted
         line.setTextColor(textColor)
         picture(s?.takeIf { showsIcon }?.let(::pictureOf))
-        val name = if (!showsIcon) "" else raw.text("icon") ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
+        val sliderIcon = if (opensSlider) when (raw.text("light_slider_type")) {
+            "hue" -> "mdi:palette"
+            "saturation" -> "mdi:contrast-circle"
+            "white_temp" -> "mdi:thermometer"
+            else -> null
+        } else null
+        val name = if (!showsIcon) "" else raw.text("icon") ?: sliderIcon ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
         if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, textColor); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
         arrow?.setIcon("mdi:chevron-down", textColor)
         menu?.refresh()
@@ -340,6 +375,7 @@ internal class BubbleSubButtonView(
         }
         if (!shows) {
             menu?.close()
+            if (opensSlider) openSlider?.dismiss()
             slider?.deactivate()
         }
         val now = if (shows) VISIBLE else GONE

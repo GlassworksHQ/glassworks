@@ -284,12 +284,22 @@
     let watching = false;
     let stop;
     let visit;
-    port.onDisconnect.addListener(() => stop?.());
+    // A late native message must not replace an edit made before the port connected.
+    let untouched = true;
+    const touched = () => { untouched = false; };
+    const inputs = params.get("more-info-entity-id").startsWith("script.") ? ["pointerdown", "keydown", "input"] : [];
+    for (const name of inputs) window.addEventListener(name, touched, { capture: true, once: true });
+    const stopWatchingInput = () => {
+      for (const name of inputs) window.removeEventListener(name, touched, true);
+    };
+    port.onDisconnect.addListener(() => { stopWatchingInput(); stop?.(); });
     portListeners.push((m) => {
       if (m?.type === "cancelMoreInfo" && visit === m.visit) stop?.();
       if (watching || visit !== undefined || m?.type !== "watchMoreInfo") return;
       watching = true;
       visit = m.visit;
+      stopWatchingInput();
+      if (!untouched && m.continuation) delete m.continuation.scriptFields;
       if (Number.isInteger(visit) && m.continuation?.entityId === params.get("more-info-entity-id")) {
         stop = continueMoreInfo(m.continuation);
       }
@@ -560,7 +570,9 @@
           detail.action = "fire-dom-event";
           detail.home_panel = event;
           hui.dispatchEvent(new CustomEvent("ll-custom", { detail }));
-          return true;
+          // HA fires show-dialog before the dispatch returns. Without one, its panel doesn't know the device yet (from
+          // 2027.1 it has a registry of its own) and did nothing: ask again, or the page would never go back.
+          return dialogs.size > 0;
         }
         if (m.key === "ui.sidebar.sidebar_toggle") {
           const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");

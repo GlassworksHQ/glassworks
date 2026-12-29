@@ -13,6 +13,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -186,8 +187,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             ctx.callService("light", "turn_on", data, null)
         }
         favorites.onHold = {
-            // Editing the favorites is HA's: an admin's hold opens HA's dialog, where it's a hold away, as for a cover's.
-            if (ctx.haUser().optBoolean("is_admin", false)) host.inFrontend(entityId, "info", EDITS_FAVORITES) else null
+            if (ctx.haUser().optBoolean("is_admin", false)) host.inFrontend(entityId, MoreInfoKind.EDIT_COLORS.key, EDITS_FAVORITES) else null
         }
         effect.onPick = pick@{ v ->
             val s = ctx.store[entityId] ?: return@pick

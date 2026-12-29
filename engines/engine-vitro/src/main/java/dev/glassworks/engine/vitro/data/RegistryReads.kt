@@ -18,10 +18,10 @@ internal class RegistryReads(
     private val displayCount: DisplayCount,
     private val settleDisplay: (Int) -> Unit,
     private val onDisplay: (kind: HassRegistries.Kind, gen: Int, result: JSONObject) -> Unit,
-    private val onFeed: (kind: HassRegistries.Kind, gen: Int, epoch: Int, result: JSONObject) -> Unit,
+    private val onFeed: (kind: HassRegistries.Kind, gen: Int, epoch: Int, revision: Long, result: JSONObject) -> Unit,
 ) {
     /** The two startup consumers can arrive in either order. Share only an outstanding read, never its data. */
-    private class RegistryRead(val gen: Int, var epoch: Int, var display: Boolean)
+    private class RegistryRead(val gen: Int, var epoch: Int, var display: Boolean, val revision: Long)
     private var initialEntities: RegistryRead? = null
     private var lastEntityRefresh = -1
     private var followedGen = -1
@@ -55,7 +55,7 @@ internal class RegistryReads(
      */
     fun fetch(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean, initial: Boolean = false) {
         if (display && !displayCount.count(gen)) return
-        val read = RegistryRead(gen, epoch, display)
+        val read = RegistryRead(gen, epoch, display, bursts.revision(kind))
         val share = initial && kind == HassRegistries.Kind.ENTITIES && followEntities(gen)
         if (share) {
             val waiting = initialEntities
@@ -90,7 +90,7 @@ internal class RegistryReads(
                     settleDisplay(gen)
                 }
             }
-            if (read.epoch >= 0) onFeed(kind, gen, read.epoch, res)
+            if (read.epoch >= 0) onFeed(kind, gen, read.epoch, read.revision, res)
         }
         // Not sent (the connection is going): nothing will settle it.
         if (sent <= 0) {

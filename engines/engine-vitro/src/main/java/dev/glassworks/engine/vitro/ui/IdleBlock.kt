@@ -299,8 +299,8 @@ internal class IdleBlock(
         fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
         val only = view.cards.firstOrNull()
         return when {
-            view.type == "panel" && only != null -> FrameLayout(context).apply {
-                if (!pinIfFixed(only, ctx)) addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            view.type == "panel" -> FrameLayout(context).apply {
+                if (only != null && !pinIfFixed(only, ctx)) addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
             view.isSectionsLayout -> buildSectionsLayout(view, ctx, block.widthDp)
             view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, block.widthDp)

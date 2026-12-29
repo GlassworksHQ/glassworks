@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
+import dev.glassworks.engine.vitro.panels.showTodoPanel
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -673,6 +674,7 @@ class DeviceParityRun {
                         return@onMain true
                     }
                     val widthCss = activity.root.width / density
+                    if (panelRoot == "todo") return@onMain vv.showTodoPanel(panel, {}, {})
                     val baseQ = HistoryQuery.of(panel, panelNow)
                     val q = if (recorder != null) {
                         val items = JSONObject()

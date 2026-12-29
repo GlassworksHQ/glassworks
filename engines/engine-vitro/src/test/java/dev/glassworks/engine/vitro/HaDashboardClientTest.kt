@@ -3267,6 +3267,92 @@ class HaDashboardClientTest {
         assertTrue(listener.failedConfigs.none { it.first == "light" })
     }
 
+    private fun completePanelRegistries() {
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}]}""")
+        server.deviceRegistry = JSONArray()
+        server.floorRegistry = JSONArray()
+    }
+
+    @Test
+    fun generatedSwitchKeepsTheOnlyRegistryFeed() = countPanelReads(false)
+
+    @Test
+    fun generatedSwitchUsesTheSharedRegistryFeed() = countPanelReads(true)
+
+    private fun countPanelReads(anotherWatcher: Boolean) {
+        server.otherPanels = mapOf("light" to "light", "maintenance" to "maintenance")
+        completePanelRegistries()
+        val c = connected(dashboardPath = "light")
+        val release = if (anotherWatcher) c.watchRegistries {} else null
+        val commands = dev.glassworks.engine.vitro.data.HassRegistries.Kind.values().map { it.command }
+        fun counts() = commands.map { server.commands(it).size }
+        val before = counts()
+        val states = server.commands("get_states").size
+        server.initialEntities = JSONObject("""{"sensor.remote":{"s":"75","a":{"device_class":"battery"}}}""")
+        c.fetchDashboard("maintenance")
+        awaitCondition("Maintenance with fresh states") {
+            listener.configs.any { (path, config) ->
+                path == "maintenance" && config.views.single().sections.flatMap { it.cards }.any { it.entity == "sensor.remote" }
+            }
+        }
+        release?.invoke()
+        assertEquals(states + 1, server.commands("get_states").size)
+        assertEquals(commands.toString(), listOf(0, 0, 0, 0), counts().zip(before) { now, old -> now - old })
+    }
+
+    @Test
+    fun generatedSwitchChecksTheAreaAgainIfEditedWhileStatesArePending() {
+        server.otherPanels = mapOf("light" to "light", "maintenance" to "maintenance")
+        completePanelRegistries()
+        val c = connected(dashboardPath = "maintenance")
+        val before = server.commands("get_states").size
+        server.holdStates = true
+        c.fetchDashboard("light")
+        awaitCondition("states pending") { server.commands("get_states").size > before }
+        val areas = "config/area_registry/list"
+        val floors = "config/floor_registry/list"
+        val reads = server.commands(areas).size
+        val floorReads = server.commands(floors).size
+        server.holdTypes += areas
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Studio"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("area refresh outstanding") { server.commands(areas).size > reads }
+        server.releaseStates()
+        awaitCondition("both lists requested again") { server.commands(floors).size > floorReads }
+        assertTrue(listener.configs.none { it.first == "light" })
+        server.release(areas)
+        awaitCondition("Lights ready") { listener.configs.any { it.first == "light" } }
+        val first = listener.configs.first { it.first == "light" }.second
+        assertTrue(first.views.single().sections.flatMap { it.cards }.any { it.raw.optString("heading") == "Studio" })
+    }
+
+    @Test
+    fun generatedSwitchDoesNotReuseFloorsAfterARefusedRefresh() {
+        server.otherPanels = mapOf("light" to "light")
+        completePanelRegistries()
+        connected(dashboardPath = "light")
+        val floors = "config/floor_registry/list"
+        val before = server.commands(floors).size
+        server.floorRegistry = null
+        server.floorRegistryError = "unauthorized"
+        server.pushEvent(server.eventSubscriptionId("floor_registry_updated")!!, JSONObject().put("event_type", "floor_registry_updated"))
+        awaitCondition("the refusal reaches the panel") { listener.failedConfigs.contains("light" to "unauthorized") }
+        assertEquals("feed refresh and direct read", before + 2, server.commands(floors).size)
+    }
+
+    @Test
+    fun generatedSwitchDoesNotReuseTheLastConnectionsAreas() {
+        server.otherPanels = mapOf("light" to "light")
+        completePanelRegistries()
+        connected(dashboardPath = "light")
+        val before = listener.configs.size
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"New room"}]""")
+        server.dropConnection()
+        awaitConnection(2, "the panel has the new area") { listener.configs.size > before }
+        val first = listener.configs[before].second
+        assertTrue(first.views.single().sections.flatMap { it.cards }.any { it.raw.optString("heading") == "New room" })
+    }
+
     @Test
     fun haLightsPanelIsGeneratedAgainWhenARegistryOrHaPanelsChange() {
         // `ha-panel-light` generates its view again when the registries or `hass.panels` change (#1893).
@@ -3365,6 +3451,7 @@ class HaDashboardClientTest {
     fun haLightsPanelHaStopsListingWhileItsReadsArePendingIsHaFrontendsToAnswer() {
         // CodeRabbit on #1900: the panels are checked again as the reads end, not only as they start.
         server.otherPanels = mapOf("light" to "light")
+        completePanelRegistries()
         server.holdStates = true
         val c = connected()
         c.fetchDashboard("light")
@@ -3728,6 +3815,52 @@ class HaDashboardClientTest {
             assertEquals(reads, server.commands("energy/get_prefs").size)
         }
         assertTrue(follows("climate").isEmpty() && follows("maintenance").isEmpty())
+    }
+
+    /** Home Assistant's config answers while the page's first reads are out: the page needs its energy settings all the same. */
+    @Test
+    fun aConfigThatComesDuringMaintenancesFirstReadStillLeavesOutHomeBatteries() {
+        hiddenHome("2027.1.0")
+        server.energyPrefs = JSONObject("""{"sources":[{"type":"storage","resource":"electricity","stat_soc":"sensor.keypad"}],"devices":[],"fixed_costs":[]}""")
+        server.systemData["maintenance"] = JSONObject()
+        server.holdTypes += setOf("get_config", "get_states")
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("maintenance")
+        awaitCondition("Maintenance reading") { server.commands("get_states").isNotEmpty() && server.commands("get_config").isNotEmpty() }
+        assertTrue("not known to have energy yet", server.commands("energy/get_prefs").isEmpty())
+        server.release("get_config")
+        c.roundTrip()
+        val before = server.commands("config/floor_registry/list").size
+        server.release("get_states")
+        awaitCondition("Maintenance") { listener.configs.any { it.first == "maintenance" } }
+        assertEquals(listOf("sensor.remote"), shownOn("maintenance").first)
+        c.roundTrip()
+        assertEquals("one page, and only the missing read went out", listOf(1, 1, 1, before),
+            listOf(listener.configs.size, server.commands("energy/get_prefs").size, server.commands("get_states").size, server.commands("config/floor_registry/list").size))
+    }
+
+    /** After the first read, a config that changes during another one starts the next. */
+    @Test
+    fun aConfigThatChangesDuringMaintenancesLaterReadIsReadAgain() {
+        hiddenHome("2027.1.0")
+        server.haConfig.put("components", JSONArray())
+        server.energyPrefs = JSONObject("""{"sources":[{"type":"storage","resource":"electricity","stat_soc":"sensor.keypad"}],"devices":[],"fixed_costs":[]}""")
+        server.systemData["maintenance"] = JSONObject()
+        val c = connected(dashboardPath = "maintenance")
+        assertEquals(listOf("sensor.keypad", "sensor.remote"), shownOn("maintenance").first)
+        fun configUpdated() = server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        server.holdTypes += "get_states"
+        server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
+        configUpdated()
+        awaitCondition("reading again") { server.commands("get_states").size == 2 }
+        server.haConfig = JSONObject(server.haConfig.toString()).put("components", JSONArray().put("energy"))
+        val asked = server.commands("get_config").size
+        configUpdated()
+        awaitCondition("the config with energy") { server.commands("get_config").size > asked }
+        c.roundTrip()
+        server.release("get_states")
+        awaitCondition("without the home battery") { shownOn("maintenance").first == listOf("sensor.remote") }
     }
 
     private fun gridEnergy() {
@@ -4305,6 +4438,46 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
+    }
+
+    /** Home asks for what depends on the config only once its first reads are in, by the config it then has. */
+    @Test
+    fun aConfigThatComesDuringHomesFirstReadIsInThatHome() {
+        homeWithEnergy()
+        server.haConfig.put("version", "2026.12.2")
+        server.holdTypes += setOf("get_config", "frontend/get_system_data")
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("Home reading") { server.commands("frontend/get_system_data").size >= 2 && server.commands("get_config").isNotEmpty() }
+        assertTrue(server.commands("energy/get_prefs").isEmpty() && server.commands("usage_prediction/common_control").isEmpty())
+        server.release("get_config")
+        c.roundTrip()
+        server.release("frontend/get_system_data")
+        awaitCondition("Home with the grid") { listener.configs.lastOrNull()?.second?.source?.contains("/energy?") == true }
+        c.roundTrip()
+        assertEquals(listOf(1, 1, 1, 2), listOf("energy/get_prefs", "usage_prediction/common_control", "get_states", "frontend/get_system_data").map { server.commands(it).size })
+    }
+
+    /** Later than that, while the overview is being made: Home is made again with the new config. */
+    @Test
+    fun aConfigThatComesWhileHomesOverviewIsMadeStartsAnother() {
+        homeWithEnergy()
+        val whole = server.haConfig
+        server.haConfig = JSONObject(whole.toString()).put("components", JSONArray().put("usage_prediction"))
+        server.holdTypes += "usage_prediction/common_control"
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("the overview being made") { server.commands("usage_prediction/common_control").isNotEmpty() }
+        server.haConfig = whole
+        val asked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("the config with energy") { server.commands("get_config").size > asked }
+        c.roundTrip()
+        assertTrue(server.commands("energy/get_prefs").isEmpty())
+        server.release("usage_prediction/common_control")
+        awaitCondition("Home with the grid") { listener.configs.lastOrNull()?.second?.source?.contains("/energy?") == true }
     }
 
     private fun homeWithEnergy() {

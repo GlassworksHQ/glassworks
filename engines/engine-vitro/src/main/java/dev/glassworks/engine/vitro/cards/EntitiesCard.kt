@@ -65,6 +65,18 @@ class EntitiesCardView(
         if (col.visibility == GONE || headerFooter?.none != true) return 0
         return CssMinContent.naturalWidthPx(col) + paddingLeft + paddingRight
     }
+
+    // The sidebar asks for max-content before dividing its space. Entity rows take all
+    // the width offered, so limit that first pass to their natural single-line width.
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val preferred = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) maxContentWidthPx() else 0
+        val widthSpec = if (preferred > 0) {
+            val width = resolveSize(maxOf(preferred, suggestedMinimumWidth), widthMeasureSpec)
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+        } else widthMeasureSpec
+        super.measureCard(widthSpec, heightMeasureSpec)
+    }
+
     /** The header's height and the title's place in it, by the title's size now. */
     private var fitTitle: () -> Unit = {}
     override fun onTitleFont() = fitTitle()
