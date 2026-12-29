@@ -18,6 +18,12 @@ const vacuum = 'vacuum.hall';
 const siren = 'siren.door';
 const scene = 'scene.evening';
 const member = 'input_text.greeting';
+const editors = [
+  ['light.desk', 'edit_colors', 'on', { supported_color_modes: ['hs'], color_mode: 'hs', hs_color: [60, 50], brightness: 200 }],
+  ['cover.shade', 'edit_positions', 'open', { supported_features: 15, current_position: 50 }],
+  ['valve.water', 'edit_positions', 'open', { supported_features: 7, current_position: 50 }],
+  ['timer.pasta', 'edit_presets', 'idle', { duration: '0:05:00', remaining: '0:05:00' }],
+];
 const track = { title: 'Sample track', media_content_id: 'example', media_content_type: 'music', media_class: 'track', can_play: true, can_expand: false };
 
 async function visit(browser, fake, entityId, { admin = true, mapped = false, early = false } = {}) {
@@ -28,9 +34,12 @@ async function visit(browser, fake, entityId, { admin = true, mapped = false, ea
     [siren]: { state: 'off', attributes: { supported_features: 19 } },
     [vacuum]: { state: 'idle', attributes: { supported_features: 16384 } },
   };
+  const editor = editors.find(([id]) => id === entityId);
+  if (editor) states[entityId] = { state: editor[2], attributes: editor[3] };
+  const entities = editor ? [{ ei: entityId, pl: 'example', op: {} }] : [];
   const op = { vacuum: { area_mapping: mapped ? { hall: ['1'] } : {} } };
   await fake.post('/vitro-parity/case', { id: 'probe', fixture: {
-    states, admin, areas: [{ area_id: 'hall', name: 'Hall' }], entities: [{ ei: vacuum, pl: 'example', op }],
+    states, admin, areas: [{ area_id: 'hall', name: 'Hall' }], entities: [{ ei: vacuum, pl: 'example', op }, ...entities],
   } });
   const page = await browser.newPage();
   page.setDefaultTimeout(8000);
@@ -100,6 +109,59 @@ for (const release of ['2026.10', '2026.11', '2026.12']) {
       sub.after(() => v.page.close());
       await run(v);
     });
+    const editItem = 'ha-dropdown-item[value="toggle_edit"]';
+    const done = 'ha-more-info-favorites ha-outlined-icon-button.button';
+    for (const [id, kind] of editors) {
+      await open('Admin edit opens without applying a favorite on ' + id, id, async ({ send, dialog, calls }) => {
+        await dialog.locator(editItem).waitFor({ state: 'attached' });
+        await dialog.evaluate(el => el.addEventListener('toggle-edit-mode', ev => { el.editRequest = ev.detail; }));
+        await send(kind);
+        await dialog.locator(done).last().waitFor();
+        assert.equal(await dialog.evaluate(el => el.editRequest), true);
+        assert.deepEqual(calls, []);
+      });
+    }
+    await open('An editor already opened by the user stays open', 'light.desk', async ({ send, dialog, calls }) => {
+      await dialog.locator(editItem).waitFor({ state: 'attached' });
+      await dialog.evaluate(el => el._toggleInfoEditMode());
+      await dialog.locator(done).last().waitFor();
+      await dialog.evaluate(el => {
+        el.addEventListener('toggle-edit-mode', () => { el.toggledAgain = true; });
+        el._toggleInfoEditMode = () => { el.toggledAgain = true; };
+      });
+      await send('edit_colors');
+      assert.equal(await dialog.evaluate(el => el._infoEditMode && !el.toggledAgain), true);
+      assert.deepEqual(calls, []);
+    });
+    await open('A user entering edit mode while the registry loads keeps it on', 'light.desk', async ({ send, dialog, page, calls }) => {
+      await dialog.locator(editItem).waitFor({ state: 'attached' });
+      await dialog.evaluate(el => {
+        el.saved = el._entry;
+        el._entry = undefined;
+        el.addEventListener('toggle-edit-mode', () => { el.requested = true; });
+      });
+      await send('edit_colors');
+      await dialog.evaluate(el => el._toggleInfoEditMode());
+      await page.waitForFunction(() => document.querySelector('home-assistant').shadowRoot.querySelector('ha-more-info-dialog')._infoEditMode);
+      await dialog.evaluate(el => { el._entry = el.saved; });
+      await dialog.locator(done).last().waitFor();
+      assert.equal(await dialog.evaluate(el => el._infoEditMode && !el.requested), true);
+      assert.deepEqual(calls, []);
+    });
+    for (const reason of ['member', 'missing opener', 'wrong editor', 'missing menu action', 'missing registry entry']) {
+      await open('No edit for ' + reason, 'light.desk', async ({ send, dialog, calls }) => {
+        await dialog.locator('more-info-light').waitFor();
+        if (reason !== 'member') await dialog.locator(editItem).waitFor({ state: 'attached' });
+        if (reason === 'missing registry entry') await dialog.evaluate(el => { el._entry = null; });
+        if (reason === 'missing opener') await dialog.evaluate(el => { el._handleToggleInfoEditModeEvent = undefined; });
+        if (reason === 'missing menu action') await dialog.locator(editItem).evaluate(el => el.remove());
+        await dialog.evaluate(el => el.addEventListener('toggle-edit-mode', () => { el.requested = true; }));
+        await send(reason === 'wrong editor' ? 'edit_presets' : 'edit_colors');
+        assert.equal(await dialog.evaluate(el => !!el.requested), false);
+        assert.equal(await dialog.evaluate(el => el._infoEditMode), false);
+        assert.deepEqual(calls, []);
+      }, { admin: reason !== 'member' });
+    }
     await open('Browse plays only the selection on the original player', player, async ({ page, send, calls }) => {
       await send('browse_media');
       const picker = page.locator('dialog-media-player-browse');

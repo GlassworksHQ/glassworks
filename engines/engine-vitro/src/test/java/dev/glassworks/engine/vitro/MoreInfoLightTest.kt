@@ -635,7 +635,7 @@ class MoreInfoLightTest {
         assertTrue(hold("unavailable").isEmpty())
         assertTrue(services.isEmpty())
         admin = true
-        assertEquals(listOf("$ID info favorites (edit mode)"), hold())
+        assertEquals(listOf("$ID edit_colors favorites (edit mode)"), hold())
         assertTrue(services.isEmpty())
         assertTrue(hold("unavailable").isEmpty())
         assertTrue(services.isEmpty())

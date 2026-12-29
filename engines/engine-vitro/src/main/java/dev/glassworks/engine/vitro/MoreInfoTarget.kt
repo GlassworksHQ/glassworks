@@ -12,6 +12,16 @@ import org.json.JSONObject
 /** HA's URL accepts tabs only. These requests belong to one native tap, never to a URL or its reload. */
 internal enum class MoreInfoKind(val key: String) {
     BROWSE_MEDIA("browse_media"), SIREN_CONTROLS("siren_controls"), SEGMENT_MAPPING("segment_mapping"),
+    EDIT_COLORS("edit_colors"), EDIT_POSITIONS("edit_positions"), EDIT_PRESETS("edit_presets");
+
+    companion object {
+        fun editor(domain: String): MoreInfoKind? = when (domain) {
+            "light" -> EDIT_COLORS
+            "cover", "valve" -> EDIT_POSITIONS
+            "timer" -> EDIT_PRESETS
+            else -> null
+        }
+    }
 }
 
 internal class MoreInfoTarget(view: String?, val parents: List<String> = emptyList()) {

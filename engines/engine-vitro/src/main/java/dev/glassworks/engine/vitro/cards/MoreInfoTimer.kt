@@ -25,6 +25,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -50,7 +51,7 @@ internal object MoreInfoTimerPresenter : MoreInfoPresenter {
         MoreInfoRoute.entityGap(state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
-        val view = MoreInfoTimerView(host.ctx, entityId) { host.inFrontend(entityId, "info", "a timer's presets (edit mode)") }
+        val view = MoreInfoTimerView(host.ctx, entityId) { host.inFrontend(entityId, MoreInfoKind.EDIT_PRESETS.key, "a timer's presets (edit mode)") }
         MoreInfoFlex.mount(host, view)
         return object : MoreInfoBinding {
             override fun bind(state: EntityState?) = view.update(state)

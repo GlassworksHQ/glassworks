@@ -310,7 +310,7 @@ class MoreInfoTimerTest {
         sheet(timer("idle"), ctx(entry, admin = true)).let { s ->
             all(s).filterIsInstance<TextView>().single { it.text.toString() == "1:00" }.performLongClick()
         }
-        assertEquals(1, frontend.size)
+        assertEquals(listOf("$ID edit_presets a timer's presets (edit mode)"), frontend)
         assertTrue(calls.isEmpty())
     }
 

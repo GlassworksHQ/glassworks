@@ -5,10 +5,14 @@ function continueMoreInfo(request) {
   "use strict";
   const { origin, userId, entityId, parents, kind } = request;
   const valid = id => typeof id === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id);
-  const domain = kind === "browse_media" ? "media_player" : kind === "siren_controls" ? "siren" :
-    kind === "segment_mapping" ? "vacuum" : null;
-  if (window !== window.top || location.origin !== origin || !userId || !valid(entityId) ||
-      !Array.isArray(parents) || (kind != null && (!domain || entityId.split(".")[0] !== domain))) return;
+  const domain = valid(entityId) && entityId.split(".")[0];
+  const edit = (kind === "edit_colors" && domain === "light") ||
+    (kind === "edit_positions" && (domain === "cover" || domain === "valve")) ||
+    (kind === "edit_presets" && domain === "timer");
+  const allowed = edit || (kind === "browse_media" && domain === "media_player") ||
+    (kind === "siren_controls" && domain === "siren") || (kind === "segment_mapping" && domain === "vacuum");
+  if (window !== window.top || location.origin !== origin || !userId || !domain ||
+      !Array.isArray(parents) || (kind != null && !allowed)) return;
 
   const path = location.pathname;
   const deadline = performance.now() + 30000;
@@ -54,11 +58,21 @@ function continueMoreInfo(request) {
       }
     }
     if (!kind || dialog._currView !== "info") return true;
-    if (kind === "segment_mapping" && !hass.user.is_admin) return true;
+    if ((edit || kind === "segment_mapping") && !hass.user.is_admin) return true;
     if (mapping ? dialog._childView?.viewTag !== "ha-more-info-view-vacuum-clean-areas" : dialog._childView) return true;
     if (expired) return fallback(dialog);
     if (mapping) return openMapping(el, dialog);
     const info = el.shadowRoot?.querySelector("ha-more-info-info");
+    if (edit) {
+      // HA renders this action only for an administrator with a supported registry entry.
+      if (dialog._infoEditMode !== false || typeof dialog._handleToggleInfoEditModeEvent !== "function") return true;
+      if (dialog._entry === null) return true;
+      if (info?.wrappedJSObject?.entityId !== entityId || dialog._entry?.entity_id !== entityId ||
+          !el.shadowRoot.querySelector('ha-dropdown-item[value="toggle_edit"]')) return false;
+      // Favorites send an explicit true. The menu's deferred toggle could turn editing back off.
+      info.dispatchEvent(new CustomEvent("toggle-edit-mode", { bubbles: true, composed: true, detail: true }));
+      return true;
+    }
     const content = info?.shadowRoot?.querySelector("more-info-content");
     const control = content?.shadowRoot?.querySelector("more-info-" + domain);
     const action = control?.wrappedJSObject;
