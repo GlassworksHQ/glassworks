@@ -211,7 +211,7 @@ Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, u
 ## Undo
 
 > [!WARNING]
-> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. [Known issue #5189](https://github.com/GlassworksHQ/glassworks/issues/5189)
+> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. We’re working on a fix. Ask for help on [Discord](https://discord.gg/hHpf77fBMj) before you continue.
 
 Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. Follow **Backup → Remove Glassworks → Recovery → Restore → Done**.
 

@@ -72,7 +72,7 @@ Keep the backup or restore point made before Glassworks was installed on this de
 To return an Aqara S1 Plus to Aqara’s stock software, open [Kiln’s Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge. Use this panel’s original backup for its current stock firmware. Kiln also keeps a copy in the browser unless you clear site data.
 
 > [!WARNING]
-> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. [Known issue #5189](https://github.com/GlassworksHQ/glassworks/issues/5189)
+> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. We’re working on a fix. Ask for help on [Discord](https://discord.gg/hHpf77fBMj) before you continue.
 
 Choose a restore option.
 
