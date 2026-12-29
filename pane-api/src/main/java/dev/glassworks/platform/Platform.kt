@@ -882,9 +882,13 @@ enum class HotspotKind {
 /** The queries for the Android this app runs on. */
 object Platform : PlatformApi(Build.VERSION.SDK_INT) {
     /** Build the requested weight when supported. Older Android keeps the file's default face. */
-    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? {
+    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? =
+        typefaceWithVariations(file, weight, italic, "'wght' $weight")
+
+    /** Build a variable face with explicit [variationSettings] when supported (API 26+). */
+    fun typefaceWithVariations(file: File, weight: Int, italic: Boolean, variationSettings: String): Typeface? {
         if (Build.VERSION.SDK_INT < 26) return null
-        return Typeface.Builder(file).setFontVariationSettings("'wght' $weight").setWeight(weight)
+        return Typeface.Builder(file).setFontVariationSettings(variationSettings).setWeight(weight)
             .setItalic(italic).build()
     }
 
