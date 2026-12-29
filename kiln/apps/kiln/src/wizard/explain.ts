@@ -153,12 +153,13 @@ export function explain(
     : t('explain.said.nothing');
   // a refused backup or boot comparison stop: the way on is another backup (or bound override), not this one blindly.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
+  const ruleFix = rule?.fix ?? '';
   const fix = bootCheckStop?.interrupted
     ? t('explain.bootInterrupted.fix')
     : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed
-      ? rule!.fix
+      ? ruleFix
       : before && named('NotFoundError')(e) && at === pickAt
-        ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])
+        ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
         : changed
           ? t('explain.fix.undo')
           : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));

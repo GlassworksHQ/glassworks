@@ -30,7 +30,7 @@ async function setup() {
 
 it.each([nspanel.backup, dahua.recipe.backup])('Dahua Undo checks $idPrefix before Remove, even for a renamed ZIP with a restorable v0 boot', async (plan) => {
   expect(LAYOUT.parts.boot.sectors).toBe(VTH_LAYOUT.parts.boot!.sectors);
-  const bootLen = SIM_LAYOUT.parts.boot!.sectors * 512;
+  const bootLen = (SIM_LAYOUT.parts.boot?.sectors ?? 0) * 512;
   const stockV0 = arm64V0Boot(Math.min(bootLen, 0x60000));
   const patchedV0 = (await patchBootImage({ boot: stockV0, headerVersion: 0, magisk: ARM64_MAGISK, overlay: [] })).image;
   const panel = await fakeVth({ boot: patchedV0 });

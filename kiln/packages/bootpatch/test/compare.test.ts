@@ -52,9 +52,10 @@ function rsce(files: { name: string; data: Uint8Array }[]): Uint8Array {
     const h = sha1(f.data);
     out.set(h, e + 224);
     v.setUint32(e + 256, h.length, true);
-    v.setUint32(e + 260, offs[i]! / B, true);
+    const off = offs.at(i) ?? 0;
+    v.setUint32(e + 260, off / B, true);
     v.setUint32(e + 264, f.data.length, true);
-    out.set(f.data, offs[i]!);
+    out.set(f.data, off);
   });
   return out;
 }
@@ -228,7 +229,7 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
   it('detects a different kernel and treats a half-written kernel (intact header) as a kernel mismatch (point 21)', () => {
     const backup = baseBoot();
     const installed = backup.slice();
-    installed[2048 + 100]! ^= 0xff; // inside kernel block
+    installed[2048 + 100] = (installed.at(2048 + 100) ?? 0) ^ 0xff; // inside kernel block
     const res = compareBootImages(installed, backup);
     expect(res).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
     if (res.status === 'mismatch') expect(res.summary).toContain('kernel');

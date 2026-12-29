@@ -90,10 +90,9 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
     blocks.push(img.subarray(end, end + size));
     end = alignUp(end + size, pageSize);
   }
-  const kernel = blocks[0]!;
-  const second = blocks[2]!;
-  const recoveryDtbo = version >= 1 ? blocks[3]! : new Uint8Array(0);
-  const dtb = version === 2 ? blocks[4]! : new Uint8Array(0);
+  const [kernel = new Uint8Array(0), , second = new Uint8Array(0), dtboBlock = new Uint8Array(0), dtbBlock = new Uint8Array(0)] = blocks;
+  const recoveryDtbo = version >= 1 ? dtboBlock : new Uint8Array(0);
+  const dtb = version === 2 ? dtbBlock : new Uint8Array(0);
 
   let rsceKeep: { path: string; data: Uint8Array }[] | undefined;
   let rsceLogoNames: string[] | undefined;
@@ -121,9 +120,9 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
 function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {
   if (a.rsceKeep && b.rsceKeep) {
     if (a.rsceKeep.length !== b.rsceKeep.length) return false;
-    for (let i = 0; i < a.rsceKeep.length; i++) {
-      if (a.rsceKeep[i]!.path !== b.rsceKeep[i]!.path) return false;
-      if (!sameBytes(a.rsceKeep[i]!.data, b.rsceKeep[i]!.data)) return false;
+    for (const [i, aEntry] of a.rsceKeep.entries()) {
+      const bEntry = b.rsceKeep.at(i);
+      if (!bEntry || aEntry.path !== bEntry.path || !sameBytes(aEntry.data, bEntry.data)) return false;
     }
     const la = a.rsceLogoNames ?? [];
     const lb = b.rsceLogoNames ?? [];
@@ -154,7 +153,8 @@ function describeDiffs(diffs: BootDiff[], installedOs: number, backupOs: number)
       case 'resources': labels.push({ text: 'hardware resources', plural: true }); break;
     }
   }
-  const first = labels[0]!;
+  const first = labels.at(0);
+  if (!first) return '';
   const prefix = first.plural ? 'different' : 'a different';
   if (labels.length === 1) return `${prefix} ${first.text}`;
   const texts = labels.map((l) => l.text);

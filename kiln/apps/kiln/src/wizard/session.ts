@@ -804,10 +804,6 @@ export class Session extends StandardSession {
     await this.loadBrowserBackups(groups, mine, stepStarted && !u.autoPicked ? prevSelectedId : undefined);
   }
 
-  /**
-   * Shows the deduplicated list from metadata right away, then reads and checks newest-first ONE AT A TIME,
-   * stopping as soon as one backup is usable so at most one backup's bytes ever live in memory.
-   */
   private readGroupPart(
     groups: { primary: BackupMeta; members: BackupMeta[] }[],
     mine?: number,
@@ -830,6 +826,10 @@ export class Session extends StandardSession {
     };
   }
 
+  /**
+   * Shows the deduplicated list from metadata right away, then reads and checks newest-first ONE AT A TIME,
+   * stopping as soon as one backup is usable so at most one backup's bytes ever live in memory.
+   */
   private async loadBrowserBackups(
     groups: { primary: BackupMeta; members: BackupMeta[] }[],
     mine: number,
@@ -1435,8 +1435,8 @@ export class Session extends StandardSession {
       if (backupFw && !ignoreFirmwareMismatch) {
         // Point 24: read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
         const panelVersions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
-        if (panelVersions.length > 0 && !panelVersions.includes(backupFw)) {
-          const panelFw = panelVersions[0]!;
+        const panelFw = panelVersions.at(0);
+        if (panelFw && !panelVersions.includes(backupFw)) {
           const badIds = new Set(
             (this.s.undo.browserBackups ?? [])
               .filter((o) => o.problem === 'damaged' || o.problem === 'refused')
@@ -1445,7 +1445,7 @@ export class Session extends StandardSession {
           const matchIdx = this.browserGroups.findIndex(
             (g) => !badIds.has(g.primary.id) && g.primary.firmware && panelVersions.includes(g.primary.firmware),
           );
-          let matching = matchIdx >= 0 ? this.browserGroups[matchIdx]!.primary : undefined;
+          let matching = matchIdx >= 0 ? this.browserGroups.at(matchIdx)?.primary : undefined;
           if (matching && this.d.recipe.backup.preferEarlier && this.d.backups.file) {
             const older = this.browserGroups
               .slice(matchIdx + 1)
@@ -1457,7 +1457,8 @@ export class Session extends StandardSession {
                 older,
                 readPart: this.readGroupPart(this.browserGroups),
               });
-              if (preferred[0]) matching = preferred[0];
+              const earlierMatch = preferred.at(0);
+              if (earlierMatch) matching = earlierMatch;
             }
           }
           this.dispatch({

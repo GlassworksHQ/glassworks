@@ -72,7 +72,7 @@ describe('Point 22 (real Gen 2 recipe with loader write and put-back)', () => {
 
     // Build a stock backup with a DIFFERENT kernel byte so Copy B passes but compareBoot stops!
     const otherKernelBoot = new Uint8Array(stockBoot);
-    otherKernelBoot[2048 + 64]! ^= 0xff;
+    otherKernelBoot[2048 + 64] = (otherKernelBoot.at(2048 + 64) ?? 0) ^ 0xff;
     const files = await Promise.all([
       backupFile('boot', otherKernelBoot),
       backupFile('uboot_a', stockUbootA),
@@ -95,7 +95,9 @@ describe('Point 22 (real Gen 2 recipe with loader write and put-back)', () => {
       branding: false,
       log: () => {},
     });
-    await new RockUsbDevice(panel.device).writeLba(SIM_LAYOUT.parts.boot!.startLba, patchedBoot);
+    const bootPart = SIM_LAYOUT.parts.boot;
+    if (!bootPart) throw new Error('missing boot part');
+    await new RockUsbDevice(panel.device).writeLba(bootPart.startLba, patchedBoot);
 
     const frame = {
       ...gen2Frame,
@@ -209,7 +211,9 @@ describe('Round 3 Point 4 (real S1 recipe: "Use matching backup" prefers clean o
       matchingId: clean46.id,
     });
 
-    await session.undoUseMatchingBackup(session.store.state.undo.firmwareMismatch!.matchingId!);
+    const matchingId = session.store.state.undo.firmwareMismatch?.matchingId;
+    expect(matchingId).toBe(clean46.id);
+    if (matchingId) await session.undoUseMatchingBackup(matchingId);
     expect(session.store.state.undo.selectedId).toBe(clean46.id);
     expect(session.store.state.undo.firmwareMismatch).toBeUndefined();
     session.close();

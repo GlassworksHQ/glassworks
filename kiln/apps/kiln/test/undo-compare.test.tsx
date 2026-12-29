@@ -155,6 +155,7 @@ describe('ADB firmware check in Remove Glassworks (points 9, 24, and file backup
       ['boot', makeBoot(0x22)], // different kernel in recovery!
       ['vbmeta', new Uint8Array(4096)],
       ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
       ['super', 0x60000000],
     ]);
     const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
@@ -288,6 +289,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
         ['boot', panelBoot],
         ['vbmeta', new Uint8Array(4096)],
         ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
         ['super', 0x60000000],
       ]);
       return uboot;
@@ -378,6 +380,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
       ['boot', new Uint8Array(64 << 10)], // all zeros -> unreadable header
       ['vbmeta', new Uint8Array(4096)],
       ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
       ['super', 0x60000000],
     ]);
     const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
@@ -433,6 +436,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
       ['boot', makeBoot(0x22)], // matches `right` (0x22), mismatches newest (0x11)
       ['vbmeta', new Uint8Array(4096)],
       ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
       ['super', 0x60000000],
     ]);
     const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
@@ -605,7 +609,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     await act(() => s.undoContinue());
     const raw = idb.fake.rawStore('adb-r2-point6-db', 'files');
     const bootM = raw.get(`${matchingBackup.meta.id}/boot`) as BackupFile;
-    const tampered = new Uint8Array(bootM.data); tampered[200]! ^= 0xff;
+    const tampered = new Uint8Array(bootM.data); tampered[200] = (tampered.at(200) ?? 0) ^ 0xff;
     raw.set(`${matchingBackup.meta.id}/boot`, { ...bootM, data: tampered });
 
     await act(() => s.undoRemove());
@@ -627,6 +631,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
       ['boot', makeBoot(0x22)],
       ['vbmeta', new Uint8Array(4096)],
       ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
       ['super', 0x60000000],
     ]);
     const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
@@ -675,6 +680,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
       ['boot', stockBoot.slice()],
       ['vbmeta', new Uint8Array(4096)],
       ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
       ['super', 0x60000000],
     ]);
     // First attempt: simulate USB cable slipping mid-boot-write (leaves halfWrittenBoot on panel)

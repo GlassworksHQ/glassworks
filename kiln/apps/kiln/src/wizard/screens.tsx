@@ -1210,25 +1210,28 @@ export function UndoRemove({ s, session, frame }: P) {
       <div className={x.undoActs}>
         {u.firmwareMismatch ? (
           <>
-            {u.firmwareMismatch.matchingId ? (
-              <>
-                <button
-                  type="button"
-                  className="btn ember"
-                  disabled={busy}
-                  onClick={() => { void session.undoUseMatchingBackup(u.firmwareMismatch!.matchingId!); }}
-                >
-                  {u.checkingId ? t('undo.backup.checkingRow') : t('undo.fwMismatch.useMatching')}
-                </button>
-                <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.openUndo(); }}>
+            {(() => {
+              const matchingId = u.firmwareMismatch.matchingId;
+              return matchingId ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn ember"
+                    disabled={busy}
+                    onClick={() => { void session.undoUseMatchingBackup(matchingId); }}
+                  >
+                    {u.checkingId ? t('undo.backup.checkingRow') : t('undo.fwMismatch.useMatching')}
+                  </button>
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.openUndo(); }}>
+                    {t('failure.chooseAnotherBackup')}
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.openUndo(); }}>
                   {t('failure.chooseAnotherBackup')}
                 </button>
-              </>
-            ) : (
-              <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.openUndo(); }}>
-                {t('failure.chooseAnotherBackup')}
-              </button>
-            )}
+              );
+            })()}
           </>
         ) : canGoOn ? (
           <>

@@ -144,7 +144,9 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     const parsed = await readBackupZip(zip, 'panel-backup');
     expect(parsed.firmware).toBe('NSPanel120P_3.7.0');
     // Older ZIP without firmware leaves parsed.firmware undefined
-    const oldZip = backupZip(all[1]!, await store.files(all[1]!));
+    const older = all.at(1);
+    if (!older) throw new Error('missing older backup');
+    const oldZip = backupZip(older, await store.files(older));
     expect((await readBackupZip(oldZip, 'panel-backup')).firmware).toBeUndefined();
   });
 

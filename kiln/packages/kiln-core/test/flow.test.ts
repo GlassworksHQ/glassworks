@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
+  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, PendingReset, checkRestorable, restoreFromBackup, wipeMessage,
   type BackupMeta, type BackupPlan, type FlowUi, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -299,7 +299,7 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     const logs: string[] = [];
     const checks: [number, number][] = [];
     const p: BackupPlan = { ...plan, compareBoot: () => ({ status: 'match', stockAlready: false }) };
-    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, {
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, {
       onCheckProgress: (done, total) => checks.push([done, total]),
     });
     expect(u.flashed).toEqual(['boot', 'vbmeta']);
@@ -420,5 +420,35 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
       bootOverride: { kind: 'unreadable', backupId: 'b-1', installedSha256: err.installedSha256 },
     });
     expect(u.flashed).toEqual(['boot', 'vbmeta']);
+  });
+
+  it('pending reset check runs before boot comparison and wins even when boot mismatches or override is confirmed', async () => {
+    const u = new FakeUboot([['boot', 0x4000], ['vbmeta', 0x4000], ['misc', 0x4000]]);
+    u.data('misc').set(wipeMessage(), 0);
+    let compared = false;
+    let loaderRestored = false;
+    const p: BackupPlan = {
+      ...plan,
+      compareBoot: () => {
+        compared = true;
+        return { status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' };
+      },
+    };
+    const err = await restoreFromBackup(
+      p,
+      new Fastboot(u),
+      backupFiles(),
+      () => {},
+      undefined,
+      async () => { loaderRestored = true; },
+      undefined,
+      'misc',
+      { backupId: 'b-1', bootOverride: { kind: 'mismatch', backupId: 'b-1', installedSha256: '00'.repeat(32) } },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PendingReset);
+    expect(compared).toBe(false);
+    expect(loaderRestored).toBe(false);
+    expect(u.flashed).toEqual([]);
+    expect(u.rebooted).toBe(false);
   });
 });
