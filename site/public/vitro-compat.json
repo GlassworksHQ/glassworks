@@ -54,6 +54,8 @@
     "energy-gas-graph",
     "energy-water-graph",
     "energy-devices-detail-graph",
+    "energy-heat-graph",
+    "energy-resource-graph",
     "energy-devices-graph",
     "power-sources-graph",
     "energy-sources-table",
@@ -405,6 +407,8 @@
       "energy-solar-graph",
       "energy-gas-graph",
       "energy-water-graph",
+      "energy-heat-graph",
+      "energy-resource-graph",
       "energy-devices-detail-graph",
       "energy-devices-graph",
       "power-sources-graph",
@@ -10625,6 +10629,13 @@
       },
       "energy-gas-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -10637,6 +10648,13 @@
       },
       "energy-water-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -10646,6 +10664,47 @@
           "title": "text",
           "collection_key": "@energyKey"
         }
+      },
+      "energy-heat-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-resource-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        },
+        "required": [
+          "resource"
+        ]
       },
       "energy-devices-detail-graph": {
         "keys": {

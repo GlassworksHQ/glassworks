@@ -18,8 +18,8 @@ class EnergySourcesTable(
     types: Set<String>?,
     private val totalsOnly: Boolean,
     combine: Boolean,
-    /** The unit a gas meter is in and the decimals it's shown with, by its statistic. */
-    private val gas: (String) -> Pair<String?, Int?>,
+    /** The unit a meter is in and the decimals it's shown with, by its statistic. */
+    private val shown: (String) -> Pair<String?, Int?>,
 ) {
     /** A row: a source's, or a [total]. Null energies and costs are cells with nothing in them. */
     class Row(
@@ -105,6 +105,9 @@ class EnergySourcesTable(
         var energy = 0.0
         var compared = 0.0
         var cost: Pair<Double, Double>? = null
+        // Water follows its meters' decimals since 2027.1, as gas already did.
+        val precise = type == "gas" || type == "water" && data.prefs.byResource
+        fun decimals(id: String?) = id?.takeIf { precise }?.let(shown)?.let { (u, p) -> p.takeIf { u == unit } }
         for ((i, s) in all.withIndex()) {
             val id = s.stat("stat_energy_from")
             val costId = if (type == "solar") null else costOf(s.id("stat_cost"), id)
@@ -114,11 +117,10 @@ class EnergySourcesTable(
             compared += v.compared
             if (costId != null) cost = (cost?.first ?: 0.0) + v.cost to (cost?.second ?: 0.0) + v.comparedCost
             if (totalsOnly || few(type)) continue
-            val precision = if (type == "gas" && id != null) gas(id).let { (u, p) -> p.takeIf { u == unit } } else null
-            add(row(color, i, id, s.name(), v.energy, v.compared, unit, precision, if (costId == null) null else v.cost to v.comparedCost))
+            add(row(color, i, id, s.name(), v.energy, v.compared, unit, decimals(id), if (costId == null) null else v.cost to v.comparedCost))
         }
         if (type != "solar") cost = fixedRows(type, color, cost)
-        val precision = if (type != "gas") null else all.mapNotNull { s -> s.stat("stat_energy_from")?.let(gas)?.let { (u, p) -> p.takeIf { u == unit } } }.maxOrNull()
+        val precision = all.mapNotNull { decimals(it.stat("stat_energy_from")) }.maxOrNull()
         val alone = totalsOnly || few(type)
         add(Row(if (alone) EnergyColor(color, 0) else null, word("${type}_total"), energy, compared, unit, precision, cost?.first, cost?.second, total = !alone))
         return cost

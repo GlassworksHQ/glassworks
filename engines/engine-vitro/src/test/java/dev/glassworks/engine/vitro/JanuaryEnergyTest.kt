@@ -128,9 +128,9 @@ class JanuaryEnergyTest {
         assertNull(reason("""{"type":"energy-sources-table","types":["water"]}""", mixed))
         val priced = januaryEnergy()
         for (key in listOf("sources", "energy_sources")) priced.getJSONArray(key).getJSONObject(2).put("stat_cost", "sensor.water_cost")
-        assertNull(dashboard(priced))
+        assertNotNull(dashboard(priced))
         assertNull(reason("""{"type":"energy-sources-table"}""", priced))
-        assertNotNull(reason("""{"type":"energy-water-graph","title":"Water"}""", priced))
+        assertNull(reason("""{"type":"energy-water-graph","title":"Water"}""", priced))
         assertNull(reason("""{"type":"energy-gas-graph","title":"Gas"}""", priced))
     }
 
@@ -153,7 +153,6 @@ class JanuaryEnergyTest {
         for (card in listOf(
             """{"type":"energy-devices-graph","resource":"water"}""",
             """{"type":"energy-devices-detail-graph","resource":"heat"}""",
-            """{"type":"energy-water-graph","resource":"gas"}""",
             """{"type":"gas-flow-sankey","show_untracked":false}""",
         )) {
             assertNotNull(card, reason(card))
