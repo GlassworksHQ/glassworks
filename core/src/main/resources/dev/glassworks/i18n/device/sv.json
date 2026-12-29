@@ -7,7 +7,7 @@
   "device.home.no": "Nej: Glassworks är inte standardappen för startskärmen. Sök efter ”Startskärm” i Androids inställningar för att ändra det",
   "device.screen_off": "Stäng av skärmen",
   "device.screen_off.yes": "Ja: Glassworks har behörighet som enhetsadministratör och kan därför stänga av skärmen vid inaktivitet. Stäng av det i Androids inställningar (”Enhetsadministratör”) innan du avinstallerar.",
-  "device.screen_off.yes_owner": "Ja: Glassworks är enhetsägare och kan därför stänga av skärmen vid inaktivitet. Ångra enhetsägaren i Kiln innan du avinstallerar.",
+  "device.screen_off.yes_owner": "Ja, Glassworks är enhetsägare och kan därför stänga av skärmen vid inaktivitet. Ta bort appens roll som enhetsägare i Kiln innan du avinstallerar den.",
   "device.screen_off.backlight": "Ja: vid inaktivitet stänger Glassworks av bakgrundsbelysningen och lämnar skärmen svart. Allt som väcker skärmen tänder den igen.",
   "device.screen_off.no": "Nej: Glassworks kan inte stänga av skärmen automatiskt. Aktivera det i konfigurationens steg Den här enheten, eller sök efter ”Enhetsadministratör” i Androids inställningar",
   "device.owner": "Enhetsägare",

@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Spegne lo schermo quando nessuno lo usa.",
   "onboarding.device.screen.off": "Spegne lo schermo quando nessuno lo usa.",
   "onboarding.device.screen.no_settings": "Android non ha aperto quella pagina. Cerca “Amministratore dispositivo” nelle impostazioni di Android.",
-  "onboarding.device.admin_explanation": "Glassworks spegne lo schermo quando il pannello è inattivo o quando lo richiede Home Assistant. Se hai impostato un blocco schermo, Android blocca anche il dispositivo. Disattiva questa funzione prima di disinstallare Glassworks.",
+  "onboarding.device.admin_explanation": "Glassworks spegne lo schermo quando il pannello è inattivo o quando lo richiede Home Assistant. Se hai impostato un blocco schermo, Android blocca anche il dispositivo. Prima di disinstallare Glassworks, revoca all’app i privilegi di amministratore del dispositivo.",
   "onboarding.done.title": "Sei pronto",
   "onboarding.done.opening": "Apro la tua dashboard.",
   "onboarding.loading.connecting": "Connessione a Home Assistant",

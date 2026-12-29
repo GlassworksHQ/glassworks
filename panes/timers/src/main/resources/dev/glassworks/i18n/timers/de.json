@@ -1,7 +1,7 @@
 {
-  "timers.length.second": "{n}-Sekunden",
-  "timers.length.minute": "{n}-Minuten",
-  "timers.length.hour": "{n}-Stunden",
+  "timers.length.second": "{n, plural, one {#-Sekunde} other {#-Sekunden}}",
+  "timers.length.minute": "{n, plural, one {#-Minute} other {#-Minuten}}",
+  "timers.length.hour": "{n, plural, one {#-Stunde} other {#-Stunden}}",
   "timers.list.last": "{rest} und {last}",
   "timers.done.title": "{count, plural, one {Timer abgelaufen} other {# Timer abgelaufen}}",
   "timers.done.count": "{count, plural, one {# Timer} other {# Timer}}",

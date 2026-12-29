@@ -71,7 +71,7 @@
   "auth.thread.joining": "Dołączanie do {network}",
   "auth.thread.joining.yours": "Dołączanie do twojej sieci Thread",
   "auth.thread.joining.body": "Panel ma ustawienia sieci i dołącza jako router. Możesz zamknąć tę stronę.",
-  "auth.thread.not_revoked": "Panel nie mógł usunąć tego logowania: usuń je w swoim profilu Home Assistant → Bezpieczeństwo → Tokeny odświeżania.",
+  "auth.thread.not_revoked": "Panel nie mógł usunąć tego logowania: usuń je w swoim profilu Home Assistant → Bezpieczeństwo → Tokeny.",
   "auth.thread.failed": "Nie udało się dołączyć",
   "auth.thread.admin_needed": "Potrzebny jest administrator",
   "auth.thread.admin_needed.body": "Tylko administratorzy Home Assistant mogą odczytać ustawienia sieci Thread. Zeskanuj kod ponownie i zaloguj się jako administrator.",

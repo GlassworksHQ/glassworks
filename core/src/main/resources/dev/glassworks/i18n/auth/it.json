@@ -71,7 +71,7 @@
   "auth.thread.joining": "Connessione a {network} in corso",
   "auth.thread.joining.yours": "Connessione alla tua rete Thread in corso",
   "auth.thread.joining.body": "Il pannello ha ricevuto le impostazioni di rete e si sta connettendo come router. Puoi chiudere questa pagina.",
-  "auth.thread.not_revoked": "Il pannello non ha potuto eliminare questo accesso: rimuovilo dal tuo profilo Home Assistant → Sicurezza → Token di aggiornamento.",
+  "auth.thread.not_revoked": "Il pannello non ha potuto eliminare questo accesso: rimuovilo dal tuo profilo Home Assistant → Sicurezza → Aggiorna i token.",
   "auth.thread.failed": "Connessione non riuscita",
   "auth.thread.admin_needed": "È necessario un amministratore",
   "auth.thread.admin_needed.body": "Solo gli amministratori di Home Assistant possono leggere le impostazioni della rete Thread. Scansiona nuovamente il codice e accedi come amministratore.",

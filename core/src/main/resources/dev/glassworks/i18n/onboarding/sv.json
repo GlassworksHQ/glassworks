@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Släcker skärmen när ingen använder den.",
   "onboarding.device.screen.off": "Släcker skärmen när ingen använder den.",
   "onboarding.device.screen.no_settings": "Android öppnade inte sidan. Sök efter ”Enhetsadministratör” i Androids inställningar.",
-  "onboarding.device.admin_explanation": "Glassworks stänger av skärmen när panelen är inaktiv eller när Home Assistant stänger av den. Om du har ett skärmlås låser Android även enheten. Stäng av det här innan du avinstallerar Glassworks.",
+  "onboarding.device.admin_explanation": "Glassworks stänger av skärmen när panelen är inaktiv eller när Home Assistant stänger av den. Om du har ett skärmlås låser Android även enheten. Innan du avinstallerar Glassworks måste du inaktivera appen som enhetsadministratör.",
   "onboarding.done.title": "Allt är klart",
   "onboarding.done.opening": "Öppnar din instrumentpanel.",
   "onboarding.loading.connecting": "Ansluter till Home Assistant",

@@ -71,7 +71,7 @@
   "auth.thread.joining": "Conectando a {network}",
   "auth.thread.joining.yours": "Conectando a tu red Thread",
   "auth.thread.joining.body": "El panel ya tiene la configuración de la red y se está conectando como router. Puedes cerrar esta página.",
-  "auth.thread.not_revoked": "El panel no pudo eliminar esta sesión: elimínala en tu perfil de Home Assistant → Seguridad → Tokens de actualización.",
+  "auth.thread.not_revoked": "El panel no pudo eliminar esta sesión: elimínala en tu perfil de Home Assistant → Seguridad → Actualizar tokens.",
   "auth.thread.failed": "No se pudo conectar a la red",
   "auth.thread.admin_needed": "Se necesita un administrador",
   "auth.thread.admin_needed.body": "Solo los administradores de Home Assistant pueden consultar la configuración de la red Thread. Vuelve a escanear el código e inicia sesión como administrador.",

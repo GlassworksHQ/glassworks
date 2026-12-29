@@ -14,7 +14,7 @@
   "bluetooth-proxy.enable": "Włącz Bluetooth, aby nasłuchiwać",
   "bluetooth-proxy.enableDetail": "Proxy używa Bluetooth samego panelu. Włączenie go niczego nie paruje.",
   "bluetooth-proxy.footnote": "Home Assistant sam znajduje proxy, w sekcji Bluetooth. Adresy trafiają tylko do Home Assistant; panel ich nie przechowuje ani nie zapisuje w logach.",
-  "bluetooth-proxy.fromDevices": "Z {count} urządzeń",
+  "bluetooth-proxy.fromDevices": "{count, plural, one {Z # urządzenia} few {Z # urządzeń} many {Z # urządzeń} other {Z # urządzenia}}",
   "bluetooth-proxy.inUse": "Teraz w użyciu",
   "bluetooth-proxy.key": "Czekam na klucz panelu",
   "bluetooth-proxy.keyDetail": "Czekam na Home Assistant: potrzebuje klucza szyfrowania tego panelu. Home Assistant 2026.11 i nowszy ustawia go przy dodawaniu panelu.",

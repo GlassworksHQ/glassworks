@@ -18,7 +18,7 @@
   "camera.problem.noCamera": "den här enheten har ingen kamera",
   "camera.problem.none": "ingen kamera: {reason}",
   "camera.problem.open": "kunde inte öppna kameran: {reason}",
-  "camera.problem.refused": "kameran nekade sessionen ({count} utgångar)",
+  "camera.problem.refused": "kameran nekade sessionen ({count, plural, one {# utgång} other {# utgångar}})",
   "camera.problem.session": "kamerasessionen misslyckades: {reason}",
   "camera.problem.silence": "inga bildrutor på {seconds} s",
   "camera.problem.stopped": "kameran stoppades: {reason}",

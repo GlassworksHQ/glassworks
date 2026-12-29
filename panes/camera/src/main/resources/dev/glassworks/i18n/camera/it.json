@@ -18,7 +18,7 @@
   "camera.problem.noCamera": "questo dispositivo non ha una fotocamera",
   "camera.problem.none": "nessuna fotocamera: {reason}",
   "camera.problem.open": "impossibile aprire la fotocamera: {reason}",
-  "camera.problem.refused": "la fotocamera ha rifiutato la sessione ({count} uscite)",
+  "camera.problem.refused": "la fotocamera ha rifiutato la sessione ({count, plural, one {# uscita} other {# uscite}})",
   "camera.problem.session": "sessione della fotocamera non riuscita: {reason}",
   "camera.problem.silence": "nessun fotogramma da {seconds} s",
   "camera.problem.stopped": "la fotocamera si è arrestata: {reason}",
