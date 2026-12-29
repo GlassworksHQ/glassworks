@@ -288,10 +288,10 @@ class OwnHomeAssistantTest {
         up -= HOME
         val flaky = object : HttpPoster by http {
             private var first = true
-            override fun get(url: String, maxBytes: Int): Pair<Int, String> {
-                if (first) { first = false; return -1 to "" }
+            override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
+                if (first) { first = false; throw IOException() }
                 up += HOME
-                return http.get(url, maxBytes)
+                return http.getOrThrow(url, maxBytes)
             }
         }
         val d2 = HaDiscovery(app, flaky, againMs = 0) { url, _ -> used += url }

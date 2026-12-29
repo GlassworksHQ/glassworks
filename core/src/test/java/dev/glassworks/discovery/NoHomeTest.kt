@@ -27,6 +27,7 @@ import java.security.KeyStore
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateFactory
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import java.time.Instant
@@ -175,6 +176,17 @@ class NoHomeTest {
             SSLPeerUnverifiedException("the certificate doesn't match $NAME") to NoHome.ANOTHER_NAME,
             IOException("too_late") to NoHome.SILENT,
         )) assertEquals("$e", is_, NoHome.of(e))
+    }
+
+    /** Android tells of the last chain it tried, which may be another than the one with the wrong date: the certificate itself still says it. */
+    @Test fun theDatesCountAlsoWhereAndroidOnlyMissesTheRoot() {
+        fun missing(from: Long, to: Long): IOException {
+            val path = CertificateFactory.getInstance("X.509").generateCertPath(listOf(certificate(NAME, keys(), "Made-up Authority", ca, from, to), authority))
+            return SSLHandshakeException("no").apply { initCause(CertificateException(CertPathValidatorException("Trust anchor for certification path not found.", null, path, -1))) }
+        }
+        assertEquals(NoHome.EXPIRED, NoHome.of(missing(-9, -1)))
+        assertEquals(NoHome.NOT_YET, NoHome.of(missing(1, 9)))
+        assertEquals(NoHome.UNTRUSTED, NoHome.of(missing(-1, 9)))
     }
 
     @Test fun anErrorThatIsItsOwnCauseEnds() {

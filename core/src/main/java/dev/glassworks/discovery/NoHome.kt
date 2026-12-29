@@ -17,6 +17,7 @@ import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
+import java.security.cert.X509Certificate
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 
@@ -66,7 +67,7 @@ enum class NoHome {
     companion object {
         /** What kept a request from its answer. Android and the JVM wrap the reason, so all that [e] carries counts. */
         fun of(e: IOException): NoHome {
-            val all = everything(e)
+            val all = everything(e).let { it + it.mapNotNull(::outOfDate) }
             fun any(such: (Throwable) -> Boolean) = all.any(such)
             return when {
                 any { it is CertificateNotYetValidException } -> NOT_YET
@@ -79,6 +80,15 @@ enum class NoHome {
                 any { it is UnknownHostException } -> NAME
                 else -> SILENT
             }
+        }
+
+        /**
+         * What's wrong with the dates of the server's certificate that [e] is about. Android tries several chains and tells of
+         * the last: where the server sent its root too, that one only says nobody knows it, even when the date was the trouble.
+         */
+        private fun outOfDate(e: Throwable): CertificateException? {
+            val its = (e as? CertPathValidatorException)?.certPath?.certificates?.firstOrNull() as? X509Certificate ?: return null
+            return try { its.checkValidity(); null } catch (x: CertificateException) { x }
         }
 
         /** Android throws a [ConnectException] for a host that's out of reach as well: only its message tells them apart. */
