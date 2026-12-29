@@ -52,7 +52,7 @@ abstract class EngineHarness {
     protected lateinit var subject: Subject
     protected val engine get() = subject.engine
     protected val host = RecordingHost()
-    private lateinit var scenario: ActivityScenario<HostActivity>
+    protected lateinit var scenario: ActivityScenario<HostActivity>
 
     @Before fun setUp() {
         ha = server()

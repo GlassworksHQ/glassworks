@@ -75,12 +75,12 @@ object Subjects {
     /** GeckoView alone: what the apps run with Vitro off. */
     fun gecko(ha: FakeHomeAssistant) = Subject(gecko { settings(dashboard(ha)) }, geckoCapabilities, fallback = null)
 
-    fun storage(ha: FakeHomeAssistant, origin: String): Subject {
+    fun storage(ha: FakeHomeAssistant, origin: String, localOrigin: String = ha.origin): Subject {
         val engine = gecko(space = { context ->
             val prefs = dev.glassworks.KioskPrefs(context)
             val name = prefs.homes?.pageSpace ?: prefs.homeSpace
             GeckoEngine.Space(name.ifEmpty { null }, prefs.homesFile.spacesGone, prefs.homesFile::spacesCleared)
-        }) { settings("$origin/lovelace/home", localOrigin = ha.origin) }
+        }) { settings("$origin/lovelace/home", localOrigin = localOrigin) }
         return Subject(engine, geckoCapabilities, fallback = null)
     }
 

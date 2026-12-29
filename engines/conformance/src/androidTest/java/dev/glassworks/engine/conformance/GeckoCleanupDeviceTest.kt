@@ -10,7 +10,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.IframeCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.web.WebContexts
+import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +129,54 @@ class GeckoCleanupDeviceTest : EngineHarness() {
         verifyBoth(kept = false)
         onMain { assertTrue(HaAuth.openHome(first)) }
         verifyBoth()
+    }
+
+    @Test fun aParkedIslandPaintsAgainWithNewStorageAfterSignIn() {
+        signIn()
+        val server = VitroIslandServer(haBase = { origin }, accessToken = { null })
+        subject = Subjects.storage(ha, origin, server.ensureStarted())
+        val config = CardConfig("iframe", JSONObject().put("type", "iframe").put("url", "$origin/test-card"))
+        val pages = mutableListOf<Page>()
+        lateinit var card: IframeCardView
+        fun build(parked: WebIslandCardView.Island? = null) {
+            scenario.onActivity { activity ->
+                val ctx = VitroCardContext(
+                    context = activity, haBase = origin, store = EntityStore(),
+                    theme = ThemeResolver.resolve(ThemeCatalog(), false), resources = emptyList(),
+                    accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                    fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = server,
+                    openIslandPage = { engine.open(activity, host, 0).also { pages += it } },
+                )
+                card = IframeCardView(ctx, config, fillViewport = true, adopted = parked)
+                activity.show(card)
+            }
+        }
+        try {
+            build()
+            await("first frame loaded", FIRST_LOAD_MS) { "/test-card" in ha.pages && host.count(RecordingHost.PAINT) > 0 }
+            lateinit var parked: WebIslandCardView.Island
+            onMain { parked = checkNotNull(card.handOff()) }
+            signOut()
+            onMain { assertTrue("retired while parked", (pages.single().view as GeckoView).session == null) }
+            signIn()
+            val before = host.count(RecordingHost.PAINT)
+            build(parked)
+            assertEquals("discard the retired page", 2, pages.size)
+            onMain {
+                val session = checkNotNull((pages.last().view as GeckoView).session)
+                assertEquals(WebContexts.current(context, ""), session.settings.contextId)
+            }
+            await("fresh island painted", FIRST_LOAD_MS) {
+                ha.pages.count { it == "/test-card" } >= 2 && host.count(RecordingHost.PAINT) > before
+            }
+            await("the frame draws the test page") {
+                val bitmap = checkNotNull(capture(pages.last()))
+                try { colors(bitmap) > 1 } finally { bitmap.recycle() }
+            }
+        } finally {
+            onMain { pages.forEach { it.close() } }
+            server.stop()
+        }
     }
 
     @Test fun removingAnInactiveHomeDoesNotCloseAnOpenSession() {
