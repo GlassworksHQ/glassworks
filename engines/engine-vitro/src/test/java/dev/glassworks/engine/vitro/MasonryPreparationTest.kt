@@ -316,9 +316,9 @@ class MasonryPreparationTest {
         assertTrue(visible.isNotEmpty())
         for (card in visible) assertEquals("first screen " + card.key, bounds[card.key], card.bounds())
         assertTrue(run.frames.isNotEmpty())
-        root.scrollTo(0, Int.MAX_VALUE)
+        root.scrollTo(0, root.getChildAt(0).height)
         run.draw()
-        assertTrue(root.scrollY > 0)
+        assertTrue(root.scrollY in 1..root.getChildAt(0).height)
         while (run.frames.isNotEmpty()) {
             run.frames.removeFirst().run()
             run.layout()
