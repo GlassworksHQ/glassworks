@@ -25,7 +25,9 @@ To contribute, open a pull request for `/dashboards`. Include creator credit, a 
 redistribution terms for the dashboard and artwork, and screenshots with fictional data. Identify the
 renderer, version, screen size and emulator or hardware used. Document prerequisites, entity IDs,
 optional controls, setup and removal. Add the entry to `src/lib/dashboards.ts`, its previews and
-instructions to the detail page, and a test for the complete export in `dashboardEntities.test.ts`.
+instructions to the detail page, and a prompt that links to the original files. Try the prompt with
+a fictional home and check that the result preserves the layout and uses only confirmed entity IDs.
+Cover the prompt and original YAML download in `dashboards.test.tsx`.
 
 Rooms and Lake House come from [glassworks-theme](https://github.com/GlassworksHQ/glassworks-theme).
 To refresh the snapshots from a clean checkout of that repository, run this from `site/` in a POSIX

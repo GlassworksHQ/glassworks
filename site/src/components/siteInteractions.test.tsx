@@ -4,7 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientText } from "../i18n/ClientText";
 import { LibraryBrowser } from "../app/(site)/developers/LibraryBrowser";
-import { EntityMatcher } from "../app/(site)/dashboards/[slug]/EntityMatcher";
 import { ComparisonFilm } from "./vitro/ComparisonFilm";
 import { VitroDemo } from "./home/VitroDemo";
 import { DocsLandingTabs } from "./docs/DocsLandingTabs";
@@ -138,32 +137,6 @@ describe("documentation navigation", () => {
     click(button("All docs"));
     expect(host.querySelector("[hidden]")).toBeNull();
   });
-});
-
-it("leaves ambiguous dashboard matches for review and clears old choices when the list changes", () => {
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  render(<EntityMatcher slug="rooms" yaml={"entity: light.kitchen\nentity: sensor.time"} />);
-  const input = element<HTMLTextAreaElement>("textarea");
-  const paste = (text: string) => act(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  paste('light.kitchen_left Küche "Links"\nlight.kitchen_right\nsensor.time');
-  const choice = element<HTMLSelectElement>("select");
-  expect(choice.value).toBe("");
-  expect(host.textContent).toContain("Several matches");
-  expect(host.textContent).toContain("1 of 2");
-  act(() => {
-    choice.value = "light.kitchen_left";
-    choice.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  expect(host.textContent).toContain("0 of 2");
-  paste("sensor.time");
-  expect(choice.disabled).toBe(true);
-  expect(choice.value).toBe("");
-  expect(host.textContent).toContain("1 of 2");
-  expect(fetch).not.toHaveBeenCalled();
 });
 
 describe("dashboard prompt controls", () => {

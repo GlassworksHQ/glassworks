@@ -8,7 +8,7 @@ import s from "./gallery.module.css";
 
 export const metadata = pageMetadata({
   title: "Home Assistant dashboard gallery",
-  description: "Preview dashboards for phones, tablets and wall panels. Match your own entities in your browser and download editable Home Assistant YAML.",
+  description: "Preview dashboards for phones, tablets and wall panels. Download Home Assistant YAML or copy a prompt to adapt a design with your AI assistant.",
   path: "/dashboards",
 });
 
@@ -18,7 +18,7 @@ export default function Gallery() {
       <PageHead
         crumbs={<Link href="/blueprints#recipes">Dashboard starter prompts</Link>}
         title="Home Assistant dashboard gallery"
-        lede="Pick a design for your screen. Match your entities here and keep editing the YAML in Home Assistant. You don’t need Glassworks or a sign-in to try it."
+        lede="Pick a design for your screen. Copy a prompt for your AI assistant or download the YAML and edit it yourself in Home Assistant."
       />
       <div className={m.cols2}>
         {dashboards.map(d => (

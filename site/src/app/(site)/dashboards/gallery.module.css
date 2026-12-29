@@ -74,61 +74,26 @@ ol.body {
   color: var(--ink-sky);
 }
 
-.body button,
-.body summary {
-  cursor: pointer;
-  justify-self: start;
-}
-
-.body summary {
-  padding: 10px 0;
-  font-weight: 500;
-}
-
-.body textarea,
-.match select {
-  width: 100%;
-  min-width: 0;
-  padding: 10px 12px;
-  border-radius: var(--r-pane);
-  border: 1px solid var(--edge);
-  background: var(--bg);
-  font: 16px/1.5 var(--f-mono);
-  color: var(--fg);
-}
-
-.body textarea {
-  resize: vertical;
-}
-
-.match {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+.setup > div:first-child,
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
-  gap: 8px 16px;
-  padding: 10px 0;
-  border-top: 1px solid var(--edge);
 }
 
-.match small {
+.files {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+
+.privacy {
+  font-size: 14px;
   color: var(--muted);
 }
 
-.match select {
-  text-overflow: ellipsis;
-}
-
-.longId {
-  grid-column: 1 / -1;
-  text-align: right;
-}
-
-@media (max-width: 900px) {
-  .match {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .match select {
-    grid-column: 1 / -1;
-  }
+.body summary {
+  cursor: pointer;
+  font-weight: 500;
+  padding-block: 4px;
 }
