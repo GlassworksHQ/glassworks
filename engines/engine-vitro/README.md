@@ -413,6 +413,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
+| `SLIDER_UNKNOWN_VALUE` | 2026.12 | The brightness slider announces an unknown level when the light supplies none | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
 | `GAUGE_SEGMENT_THEME_COLOR` | 2026.12 | A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS | `cards/GaugeCard.kt` |
 | `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
