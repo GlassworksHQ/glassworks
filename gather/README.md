@@ -86,8 +86,10 @@ workspace. The owner and maintainers, including coding agents authorized by main
 private report. Room credentials, observers and public issue forms have no access.
 
 1. In Kiln the owner chooses **Review for Gather** and can add a note or contact. The server checks the
-   structured fields and rebuilds the summary from the same catalog as the preview. It never accepts a
-   technical log. No file is sent with the report.
+   structured fields and rebuilds the summary from the same catalog as the preview. **Review log excerpt**
+   filters up to 12 recent lines locally. The owner can remove individual lines, then explicitly include
+   the remaining text. This defaults to off. The Worker rechecks the approved excerpt and shows it only
+   inside the private report, including to authorized agents. No file is sent with the report.
 2. Open the report and reply, or ask one question. A temporary copy can answer a boot layout
    question locally while the tab remains open. A verified original from this attempt can also be compared
    with a reference, identified by its boot checksum, or requested as a file. The owner can decline.

@@ -142,6 +142,10 @@ receipt id appears in a bookmark. Clearing site storage removes local access. A 
 checked in the original tab only. A verified original can be reopened from its exact browser backup
 after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
 
+On a stopped install, **Review log excerpt** offers up to 12 filtered technical log lines. Remove any
+personal details before checking **Include these lines with this private report**. The excerpt is off
+by default, expires with the report and never goes into the public issue form or install statistics.
+
 **Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
 picker or installer to stop sharing in this browser, including any result still pending. Clearing Kiln site
 data restores the default. Each eligible attempt sends at most one result.

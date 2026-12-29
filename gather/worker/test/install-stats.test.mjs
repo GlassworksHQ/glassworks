@@ -96,6 +96,7 @@ test('only recognized build labels, a generic Android major and a coarse interva
 test('refuses identifiers, logs, invalid dimensions, credentials and unrelated origins', async () => {
   for (const extra of [
     { log: 'free text' },
+    { excerpt: { reviewed: true, text: 'Read interrupted' } },
     { reportId: 'example' },
     { time: 12 },
     { ip: '192.0.2.1' },

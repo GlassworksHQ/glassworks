@@ -12,6 +12,7 @@ export interface ReportFacts extends Diagnosis {
   screen?: StartupScreen;
   note?: string;
   contact?: string;
+  excerpt?: import('../../../tools/remote-bench/log-excerpt.mjs').ReviewedLog;
 }
 export interface FollowUp {
   id: string;
@@ -36,6 +37,7 @@ export interface Receipt {
   body: string;
   note?: string;
   contact?: string;
+  excerpt?: string;
   created: number;
   expires: number;
   opened?: number;

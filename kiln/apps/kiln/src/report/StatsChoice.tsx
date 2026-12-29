@@ -28,7 +28,14 @@ function StatsDetails() {
               <span>{t('stats.example')}</span>
               <div role="group" aria-label={t('stats.example')}>
                 {tabs.map((tab) => (
-                  <button type="button" key={tab} aria-pressed={sample === tab} onClick={() => setSample(tab)}>
+                  <button
+                    type="button"
+                    key={tab}
+                    aria-pressed={sample === tab}
+                    onClick={() => {
+                      setSample(tab);
+                    }}
+                  >
                     {t(`stats.${tab}`)}
                   </button>
                 ))}

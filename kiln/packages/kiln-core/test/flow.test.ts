@@ -46,6 +46,21 @@ function run(r: Recipe<'blob', undefined, undefined>, uboot = new FakeUboot(), f
 }
 
 describe('InstallFlow keeps its rules whatever the recipe does', () => {
+  it.each(['flash', 'verify'] as const)('reports a stop at the start of %s, before any read-back progress', async (phase) => {
+    class Interrupted extends FakeUboot {
+      override async out(data: Uint8Array) {
+        const writing = data.length < 64 && new TextDecoder().decode(data) === 'flash:boot';
+        if (phase === 'flash' ? writing : this.flashed.length > 0) throw new Error('transfer interrupted');
+        await super.out(data);
+      }
+    }
+    const t = run(recipe(), new Interrupted());
+    await expect(t.install()).rejects.toThrow('transfer interrupted');
+    expect(t.stops).toEqual([{ check: phase }]);
+    expect(t.uboot.flashed).toEqual(phase === 'verify' ? ['boot'] : []);
+    expect(t.uboot.rebooted).toBe(false);
+  });
+
   it('writes the recipe\'s steps, then boot, once and last', async () => {
     const vbmeta = new Uint8Array(0x10000).fill(3);
     const t = run(recipe({ writesBeforeBoot: async () => [{ part: 'vbmeta', data: vbmeta, what: 'vbmeta' }] }));
