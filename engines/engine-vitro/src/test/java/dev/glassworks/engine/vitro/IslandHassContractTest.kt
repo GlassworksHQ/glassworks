@@ -74,7 +74,7 @@ class IslandHassContractTest {
     fun durationGateMatchesAtLoadAndWhenConfigArrivesLater() {
         for ((version, split) in listOf("2026.10.4" to false, "2026.11.3" to false, "2026.12.2" to false, "2027.1.0b1" to true)) {
             val config = JSONObject().put("version", version)
-            assertTrue("let splitDuration = $split;" in bridgeModule(page(config)))
+            assertTrue("let splitDuration = \"$split\" === \"true\";" in bridgeModule(page(config)))
             val update = dev.glassworks.engine.vitro.cards.WebIslandPage.configMessage(config)
             assertTrue(update.getBoolean("splitDuration") == split)
         }

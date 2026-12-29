@@ -72,7 +72,7 @@ function vitroLeaksIsland(raw) {
   return false;
 }
 const rawStates = {};
-let splitDuration = __VITRO_FILL_splitDuration__;
+let splitDuration = "__VITRO_FILL_splitDuration__" === "true";
 let haConfig = __VITRO_FILL_haCfgJson__;
 const haUser = __VITRO_FILL_haUserJson__;
 const haLocale = __VITRO_FILL_haLocaleJson__;
@@ -502,7 +502,7 @@ function vitroStateParts(stateObj, state) {
     // through to the number with its unit (format-duration.js).
     if (attributes.device_class === 'duration' && attributes.unit_of_measurement && VITRO_DURATION_UNITS.includes(attributes.unit_of_measurement)) {
       try {
-        return [{ type: 'value', value: vitroFormatDuration(haLocale, str, attributes.unit_of_measurement,
+        return [{ type: 'value', value: globalThis.vitroFormatDuration(haLocale, str, attributes.unit_of_measurement,
           entry ? entry.display_precision : undefined, undefined, splitDuration) }];
       } catch (e) {}
     }
