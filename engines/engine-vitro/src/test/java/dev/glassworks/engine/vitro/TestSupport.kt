@@ -776,6 +776,9 @@ class FakeHaServer {
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
             "energy/get_prefs" -> energyPrefs?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "energy/info" -> ok(sock, id, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", org.json.JSONArray()))
+            "recorder/get_statistics_metadata" -> ok(sock, id, org.json.JSONArray())
+            "recorder/statistics_during_period" -> ok(sock, id, JSONObject())
             "frontend/get_system_data" -> {
                 val key = m.optString("key")
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")

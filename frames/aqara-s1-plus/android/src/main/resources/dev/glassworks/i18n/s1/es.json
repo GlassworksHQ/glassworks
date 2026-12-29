@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "El alcance del sensor no ha cambiado: la aplicación necesita permiso para modificar ajustes seguros (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "El alcance del sensor no ha cambiado: Android no guardó el ajuste. Inténtalo de nuevo.",
   "s1.settings_app": "Ajustes de Aqara",
+  "s1.settings_app.note": "No abras la página WLAN de los ajustes de Aqara. El panel olvidará las demás redes Wi-Fi guardadas y, si te equivocas al escribir la contraseña, podría quedarse sin ninguna. Usa «Red» en estos ajustes.",
   "s1.boot.starting": "Arrancando",
   "s1.manage.thread_link": "Compartir la red Thread de Home Assistant (inicia el proceso en el panel)",
   "s1.manage.licence": "MIT, con el núcleo de Glassworks bajo MPL-2.0",

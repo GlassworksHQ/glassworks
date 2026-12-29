@@ -358,8 +358,9 @@ internal sealed class CompiledInclude {
         val options: JSONObject?,
         val sort: JSONObject?,
     ) : CompiledInclude() {
-        /** It takes only some of its matches (`sort`'s `first` or `count`), which it picks before `exclude` runs (main.ts `update_entities`). */
-        val counts: Boolean = sort != null && AutoEntitiesFilter.takesSome(sort)
+        val replacement = AutoEntitiesFilter.replacement(options)
+        // An excluded source can still fill a local page or produce a different, included entity.
+        val deferExclusion = replacement != null || sort != null && AutoEntitiesFilter.takesSome(sort)
     }
 }
 
@@ -382,13 +383,13 @@ internal class CompiledAutoEntities(raw: JSONObject) {
     val showEmpty: Boolean = raw.optBoolean("show_empty", true)
     val generatedParam: String? = AutoEntitiesConfig.generatedParam(raw)
     val hasAnySort: Boolean
-    private val anyCounts: Boolean
+    private val anyDeferredExclusion: Boolean
     val hasDynamicRule: Boolean
     val usesDisplay: Boolean
 
     private class CachedEntity(
         val state: EntityState,
-        /** The rules it matches; for an [excluded] one only those that [CompiledInclude.Rule.counts], whose result it still sways. */
+        /** The rules it matches; for an [excluded] one only those that delay exclusion. */
         val includeMask: Long,
         val includeBits: BooleanArray?,
         val excluded: Boolean,
@@ -446,7 +447,6 @@ internal class CompiledAutoEntities(raw: JSONObject) {
             }
         }
         staticEntries = statics
-        staticEntityIds = staticIds
 
         val filter = raw.optJSONObject("filter")
         val incList = ArrayList<CompiledInclude>()
@@ -460,11 +460,14 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                     val opts = rule.optJSONObject("options")?.takeIf { it.length() > 0 }
                     val compiled = CompiledRule.compile(rule)
                     val entry = CompiledInclude.Rule(incRules.size, compiled, opts, rule.optJSONObject("sort"))
+                    // Exclusion and global ordering also depend on changes to the fixed target.
+                    entry.replacement?.takeIf { it.isEntity }?.let { staticIds += it.entityId }
                     incList += entry
                     incRules += entry
                 }
             }
         }
+        staticEntityIds = staticIds
         includes = incList
         ruleIncludes = incRules
 
@@ -478,7 +481,7 @@ internal class CompiledAutoEntities(raw: JSONObject) {
         excludes = excList
 
         hasAnySort = globalSort != null || incRules.any { it.sort != null }
-        anyCounts = incRules.any { it.counts }
+        anyDeferredExclusion = incRules.any { it.deferExclusion }
         hasDynamicRule = incRules.any { !it.rule.isPurePerState } || excList.any { !it.isPurePerState }
         usesDisplay = incRules.any { it.rule.dependsOnDisplay } || excList.any { it.dependsOnDisplay }
     }
@@ -578,10 +581,10 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                     }
                 }
             }
-            if (!excluded || anyCounts) {
+            if (!excluded || anyDeferredExclusion) {
                 for (rIdx in 0 until ruleIncludes.size) {
                     val inc = ruleIncludes[rIdx]
-                    if (excluded && !inc.counts) continue
+                    if (excluded && !inc.deferExclusion) continue
                     val matched = if (inc.rule.isPurePerState) {
                         cached.matchesRule(rIdx)
                     } else {
@@ -624,7 +627,12 @@ internal class CompiledAutoEntities(raw: JSONObject) {
                     if (inc.sort != null && list.isNotEmpty()) {
                         list = AutoEntitiesFilter.sort(list, inc.sort, store::get)
                     }
-                    out += if (inc.counts) list.filterNot { isExcluded(it.entityId) } else list
+                    val replacement = inc.replacement
+                    if (replacement != null) {
+                        if (!replacement.isEntity || !isExcluded(replacement.entityId)) repeat(list.size) { out += replacement }
+                    } else if (inc.deferExclusion) {
+                        list.filterNotTo(out) { isExcluded(it.entityId) }
+                    } else out += list
                 }
             }
         }
@@ -666,10 +674,10 @@ internal class CompiledAutoEntities(raw: JSONObject) {
         }
         var mask = 0L
         var bits: BooleanArray? = if (ruleIncludes.size > 64) BooleanArray(ruleIncludes.size) else null
-        if (!excluded || anyCounts) {
+        if (!excluded || anyDeferredExclusion) {
             for (i in 0 until ruleIncludes.size) {
                 val inc = ruleIncludes[i]
-                if ((!excluded || inc.counts) && inc.rule.isPurePerState && inc.rule.matches(s, lookup, now, fmt)) {
+                if ((!excluded || inc.deferExclusion) && inc.rule.isPurePerState && inc.rule.matches(s, lookup, now, fmt)) {
                     if (i < 64) mask = mask or (1L shl i) else bits!![i] = true
                 }
             }

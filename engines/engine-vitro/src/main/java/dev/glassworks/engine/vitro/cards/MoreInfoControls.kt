@@ -323,11 +323,11 @@ internal class DialogShadow(
 /**
  * The weight of More Info's breadcrumb (the area and device over the entity's name) for [user] (`auth/current_user`):
  * HA's dialog makes an admin's a `<button>` that opens the device, whose UA font resets the weight to 400, and anyone
- * else's a `<p>`, which inherits the header title's 500 (`.header-title`, ha-dialog-header.ts; ha-more-info-dialog.ts).
+ * else's a `<p>`, which inherits the header title's medium weight (`.header-title`, ha-dialog-header.ts; ha-more-info-dialog.ts).
  * Device parity run: the update cases' user isn't an admin, and HA's "Hallway Display" read 19.7 % heavier.
  */
-internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
-    if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
+internal fun moreInfoBreadcrumbWeight(user: JSONObject?, titleWeight: Int = Inter.MEDIUM): Int =
+    if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else titleWeight
 
 /**
  * HA's big vertical slider (light brightness, fan speed, cover position): a 36 dp rounded pill whose

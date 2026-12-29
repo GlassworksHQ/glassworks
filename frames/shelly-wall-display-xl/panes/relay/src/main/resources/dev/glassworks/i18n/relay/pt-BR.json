@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Um toque curto liga ou desliga o relé · o LED acompanha o relé",
   "relay.buttons.none": "O Home Assistant recebe cada toque como um evento",
   "relay.detail": "Relé de alimentação, interruptor de parede, botões e LEDs",
+  "relay.detail.no_buttons": "Relé de alimentação e interruptor de parede com fio",
   "relay.button": "Botão {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relé",
@@ -23,5 +24,6 @@
   "relay.link.detail": "Acionar o interruptor de parede com fio liga ou desliga o relé localmente, mesmo sem o Home Assistant",
   "relay.bezel": "Botões da moldura",
   "relay.title": "Relé",
-  "relay.off_note": "O módulo de relé está desativado. O relé mantém seu estado atual. Ele, o interruptor de parede, os botões e os LEDs ficam indisponíveis no Home Assistant até você reativar o módulo."
+  "relay.off_note": "O módulo de relé está desativado. O relé mantém seu estado atual. Ele, o interruptor de parede, os botões e os LEDs ficam indisponíveis no Home Assistant até você reativar o módulo.",
+  "relay.off_note.no_buttons": "O módulo de relé está desativado. O relé mantém seu estado atual. O relé e o interruptor de parede ficam indisponíveis no Home Assistant até você reativar o módulo."
 }

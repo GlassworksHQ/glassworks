@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "Sensorns räckvidd ändrades inte: appen behöver behörighet att skriva säkra inställningar (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "Sensorns räckvidd ändrades inte: Android sparade inte inställningen. Försök igen.",
   "s1.settings_app": "Aqara-inställningar",
+  "s1.settings_app.note": "Öppna inte WLAN-sidan där. Då glömmer panelen sina andra sparade wifi-nätverk, och om du skriver fel lösenord kan panelen bli helt utan sparade nätverk. Använd Nätverk här i stället.",
   "s1.boot.starting": "Startar",
   "s1.manage.thread_link": "Dela Home Assistants Thread-nätverk (starta det på panelen först)",
   "s1.manage.licence": "MIT, med Glassworks-kärnan under MPL-2.0",
