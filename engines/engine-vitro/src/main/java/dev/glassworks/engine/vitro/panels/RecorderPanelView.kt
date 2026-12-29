@@ -28,6 +28,8 @@ import dev.glassworks.engine.vitro.ui.EndRoom
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.mirrorChildren
@@ -339,6 +341,7 @@ internal abstract class RecorderPanelView(
                 setTargets(added(type, id))
             }, onClose = ::closePicker)
             picker = view
+            (host as? VitroView)?.blockDashboardFocus(true)
             host.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
     }
@@ -347,6 +350,7 @@ internal abstract class RecorderPanelView(
         val p = picker ?: return
         picker = null
         val host = p.parent as? android.view.ViewGroup ?: return
+        if (host is VitroView) host.blockDashboardFocus(host.moreInfoOpen || host.sidebar.open || host.header.menu.open)
         // While the panel detaches its parent may be detaching every child: removing one then breaks that walk, so
         // the picker goes once it's done.
         if (!detaching) host.removeView(p)
