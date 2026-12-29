@@ -76,7 +76,7 @@ For full step-by-step instructions and command-line undo commands, see [Undo in 
 
 ### Rockchip panels (Shelly Wall Display, SONOFF NSPanel Pro, Dahua VTH5341G-W)
 
-Open your panel's **Undo** page in [Kiln](https://kiln.glassworks.dev) with the backup `.zip` from your **first** install. If Kiln cannot run or you need to restore partitions directly with `rkdeveloptool`, see [Restore a Rockchip panel by hand](restore-rockusb.md).
+Open your panel's **Undo** page in [Kiln](https://kiln.glassworks.dev) with the backup `.zip` made before Glassworks was installed on your panel's current firmware. If Kiln cannot run or you need to restore partitions directly with `rkdeveloptool`, see [Restore a Rockchip panel by hand](restore-rockusb.md).
 
 ### Generic Android tablets and phones
 
