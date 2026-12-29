@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -121,12 +122,12 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private var widthClass = WidthClass.REGULAR
     private val narrow get() = widthClass != WidthClass.REGULAR
 
-    private val headerIcon = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.theme.primaryTextColor }
-    private val condition = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val temp = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+    private val headerIcon = WeatherIconView(ctx.context).apply { followColors(ctx) }
+    private val condition = cssText(ctx, 24f, ctx.cardInk).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val temp = cssText(ctx, 24f, ctx.cardInk).apply {
         layoutParams = ViewGroup.LayoutParams(WRAP_CONTENT, (24f * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt())
     }
-    private val tempUnit = cssText(ctx, 24f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
+    private val tempUnit = cssText(ctx, 24f, ctx.cardInk).apply { maxLines = 1 }
 
     /** `.temp`: the number, then its `margin-right`, where `.temp span` (the unit) sits absolutely, 1 px down. */
     private val tempBox = TempWithUnit(ctx.context, temp, tempUnit).apply { marginEnd = ctx.px(24f) }
@@ -150,7 +151,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val nameState = PageLinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val name = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val name = cssText(ctx, 14f, ctx.secondaryInk).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val nameLine: View
 
     /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
@@ -161,7 +162,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val metricRow: View
-    private val metric = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { gravity = Gravity.END; maxLines = 1 }
+    private val metric = cssText(ctx, 14f, ctx.secondaryInk).apply { gravity = Gravity.END; maxLines = 1 }
     private val metricIcon = MdiIconView(ctx.context)
     private val lines = WeatherCardLines(ctx, this, headerIcon, condition, name, temp, tempUnit, metric)
 
@@ -175,7 +176,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * HA's `ha-card.unavailable`: "Entity is currently unavailable: <name> (<entity>)" in 16 px, centered in a
      * 100 px card (`height: 100px; padding: 10px 20px`), whatever its grid slot's height ([UnavailableSurface]).
      */
-    private val unavailableText = graphLabel(ctx, largeCss, ctx.theme.primaryTextColor).apply {
+    private val unavailableText = graphLabel(ctx, largeCss, ctx.cardInk).apply {
         gravity = Gravity.CENTER
         visibility = GONE
         setPadding(ctx.px(20f), ctx.px(10f), ctx.px(20f), ctx.px(10f))
@@ -226,6 +227,17 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * ctx.theme.drawnBorderPx(ctx.dp), Gravity.TOP))
 
+        ctx.onColors(this) {
+            val ink = ctx.cardInk
+            val secondary = ctx.secondaryInk
+            condition.setTextColor(ink)
+            temp.setTextColor(ink)
+            tempUnit.setTextColor(ink)
+            unavailableText.setTextColor(ink)
+            name.setTextColor(secondary)
+            metric.setTextColor(secondary)
+            metricIcon.tintColor = secondary
+        }
         updateMetric = { showMetric(currentState, metric, metricIcon, metricRow) }
 
         val eid = config.entity
@@ -355,7 +367,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         metric.text = info.text
         icon.visibility = if (info.icon != null) VISIBLE else GONE
-        info.icon?.let { icon.setIcon(it, ctx.theme.secondaryTextColor) }
+        info.icon?.let { icon.setIcon(it, ctx.secondaryInk) }
         row.visibility = if (info.text.isEmpty() || widthClass >= WidthClass.VERY_NARROW) GONE else VISIBLE
     }
 
@@ -663,6 +675,17 @@ class WeatherIconView(context: Context) : View(context) {
     private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glyphPath = Path()
     private val glyphMatrix = Matrix()
+
+    /** Weather SVGs use the card's --weather-icon-*-color variables. A fallback glyph inherits its text color. */
+    internal fun followColors(ctx: VitroCardContext) {
+        themeVars = ctx.scope.colors?.current() ?: ctx.styleVars()
+        fallbackColor = ctx.cardInk
+        ctx.onColors(this) {
+            themeVars = ctx.scope.colors?.current() ?: ctx.styleVars()
+            fallbackColor = ctx.cardInk
+            invalidate()
+        }
+    }
 
     fun setCondition(value: String, nightTime: Boolean = false) {
         if (value == condition && nightTime == night) return

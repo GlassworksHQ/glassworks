@@ -66,6 +66,25 @@ class ReturnAudioTest {
         return talks.single()
     }
 
+    @Test fun talkDuringFactorySetupUsesOnlyTheNewSendRecvSession() {
+        stream.preparing = true
+        stream.start()
+        channel.answerConfig()
+        clock.runAll()
+        stream.setMicrophoneEnabled(true)
+        channel.answerConfig()
+        clock.runAll()
+        assertTrue(talks.isEmpty())
+        stream.preparing = false
+        val peer = talks.single()
+        assertTrue(receive.made.isEmpty())
+        answer(peer)
+        assertEquals(MicrophoneState.ON, states.last())
+        stream.setMicrophoneEnabled(false)
+        assertFalse(peer.recording)
+        assertFalse(peer.closed)
+    }
+
     @Test fun talkWhileWaitingForTheFirstFrameSupersedesThePlaybackOffer() {
         stream.start()
         channel.answerConfig()

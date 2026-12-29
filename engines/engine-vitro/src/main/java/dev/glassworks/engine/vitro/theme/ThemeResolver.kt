@@ -247,6 +247,13 @@ data class ResolvedTheme(
     val cardShadowCss: String? = null,
     val cardBorderRadiusCss: String? = null,
 ) {
+    // Only legacy callers use M as a multiplier. A scale supplied directly on the theme
+    // (without an M override) still applies to the whole page.
+    internal val vitroFontScale = if ("ha-font-size-m" in vars) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
+    internal val haFontScale = vars["ha-font-size-scale"]?.trim()?.let { value ->
+        CssNumber.read(value.lowercase())?.toFloat()
+    }?.takeIf { it.isFinite() && it > 0f } ?: 1f
+
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
         object : LinkedHashMap<Map<String, String>, ResolvedTheme>(8, 0.75f, true) {
@@ -778,14 +785,16 @@ object ThemeResolver {
 
     internal fun hasStandaloneFixed(spec: String): Boolean = CssBackground.hasStandaloneFixed(spec)
 
+    internal fun explicitFontScale(vars: Map<String, String>): Float? =
+        vars["vitro-font-scale"]?.trim()?.removeSuffix("x")?.toFloatOrNull()
+            ?.takeIf { it.isFinite() && it > 0f }?.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+
     /**
-     * Reads the theme's text scale: `--vitro-font-scale` (a plain multiplier such as `1.25`), else HA's
+     * Reads the theme's legacy text scale: `--vitro-font-scale` (a plain multiplier such as `1.25`), else HA's
      * `--ha-font-size-m` (px or rem) divided by HA's default of 14 px. Clamped to 0.7..2.2; 1 when neither is set.
      */
     fun parseFontScale(vars: Map<String, String>): Float {
-        vars["vitro-font-scale"]?.trim()?.removeSuffix("x")?.toFloatOrNull()
-            ?.takeIf { it.isFinite() && it > 0f }
-            ?.let { return it.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE) }
+        explicitFontScale(vars)?.let { return it }
         val px = parseDimensionDp(vars["ha-font-size-m"], -1f)
         if (!px.isFinite() || px <= 0f) return 1f
         return (px / HA_DEFAULT_FONT_SIZE_PX).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)

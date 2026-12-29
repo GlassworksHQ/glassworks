@@ -29,7 +29,8 @@ class OfferTest {
     private fun sdp(factory: PeerConnectionFactory, audio: Boolean, dataChannel: String?, talk: Boolean = false): String {
         lateinit var view: VideoTextureView
         instrumentation.runOnMainSync { view = VideoTextureView(instrumentation.targetContext, VideoScaling.FIT) }
-        val peer = LibWebRtcPeer(factory, WebRtcClientConfig(dataChannel = dataChannel), audio, view, Unheard, sendAudio = talk)
+        val scheduler = HaWebRtcPlayer.HandlerScheduler(android.os.Handler(android.os.Looper.getMainLooper()))
+        val peer = LibWebRtcPeer(factory, WebRtcClientConfig(dataChannel = dataChannel), audio, view, Unheard, scheduler, sendAudio = talk)
         try {
             val answers = ArrayBlockingQueue<Result<String>>(1)
             peer.createOffer({ answers.offer(Result.success(it)) }, { answers.offer(Result.failure(IllegalStateException(it))) })

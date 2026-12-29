@@ -132,7 +132,7 @@
   },
   "install": {
     "compatibility": "Tested on stock SONOFF 4.7.0 (ns_relay_4.7.0, Android 11). No eWeLink account or Developer Mode setup required.",
-    "how": "Remove the 4 corner screws and back plate, loosen the 4 top board screws, unclip the two side clips to tilt the board up slightly for the internal USB-C port (keep mains disconnected), hold the internal UBOOT button while plugging in USB-C, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to eWeLink anytime."
+    "how": "Remove the 4 corner screws and back plate, loosen the 4 top board screws, and unclip the two side clips to tilt the board up slightly for the internal USB-C port (keep mains disconnected). Hold the internal UBOOT button while plugging in USB-C. Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {
     "difficulty": {
@@ -141,7 +141,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores your stock SONOFF software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original SONOFF software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",

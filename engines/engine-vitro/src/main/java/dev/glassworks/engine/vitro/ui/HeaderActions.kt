@@ -125,9 +125,8 @@ internal fun VitroView.headerButton(
 
 // typography.globals.ts:11-33. The scale is in the default size, so an explicit size replaces it.
 internal fun ResolvedTheme.headerSize(title: Boolean): Float {
-    val scale = vars["ha-font-size-scale"]?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 1f
     val size = vars[if (title) "ha-font-size-xl" else "ha-font-size-m"]
     // ThemeResolver has already substituted var() in the theme's CSS expressions.
     return size?.let { MdCascade.length(it, 16f, 16f) }?.takeIf { it.isFinite() && it >= 0f }
-        ?: (if (title) 20f else 14f) * scale
+        ?: (if (title) 20f else 14f) * haFontScale
 }

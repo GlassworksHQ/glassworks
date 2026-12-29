@@ -23,7 +23,7 @@ internal const val BUBBLE_AFTER_KEY_MS = 500L
  * cuts it. Where the text is wider than the room left of the slider, it moves in from the screen's edge, over the slider.
  */
 internal class SliderBubble(ctx: VitroCardContext, slider: View, private val horizontal: Boolean = false) :
-    SliderTip(ctx, slider, if (horizontal) TILE_SIZE else SIZE, FADE_MS) {
+    SliderTip(ctx, slider, if (horizontal) PageSize.M else PageSize.XL, FADE_MS) {
     /**
      * Where `.tooltip` puts `--value` on the slider: a bar that fills from its start or its end, with or without a
      * handle, or a cursor.
@@ -84,9 +84,7 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View, private val hor
     }
 
     private companion object {
-        /** Tiles use `--ha-font-size-m`, More Info overrides it with `--ha-font-size-xl`. */
-        const val TILE_SIZE = 14f
-        const val SIZE = 20f
+        /** `--ha-border-radius-lg`, CSS px. */
         const val RADIUS = 12f
 
         /** What stays free at the screen's edge, for the shadow, and how far the shadow reaches. */

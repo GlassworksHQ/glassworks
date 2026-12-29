@@ -497,7 +497,7 @@ internal class ConfirmView(
         val header = FrameLayout(ctx.context).apply {
             dialogHeader(ctx, ctx.span(0f, 24f))
             addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
-                topMargin = ctx.dialogTitleInset()
+                topMargin = ctx.dialogTitleInset(titleView)
             })
         }
         headerChromeView = header

@@ -99,10 +99,14 @@ class DialogDensityTest {
             activityDetails(scale)
             speakers(scale)
         }
+        // A 62.4 px title line grows the header beyond its 48 px content minimum.
+        activityDetails(1f, titlePx = 52)
     }
 
-    private fun activityDetails(scale: Float) {
-        val ctx = testContext(activity, theme = testTheme().copy(fontScale = scale))
+    private fun activityDetails(scale: Float, titlePx: Int? = null) {
+        val base = testTheme().copy(fontScale = scale)
+        val theme = if (titlePx == null) base else base.copy(vars = base.vars + ("ha-font-size-xl" to "${titlePx}px"))
+        val ctx = testContext(activity, theme = theme)
         val entry = LogbookEntry("light.ceiling", null, null, "on", 1_794_499_680.5)
         val view = LogbookDetailView(ctx, entry, { HaLogbook.Users.NONE }, {}, {}, {}, { null })
         try {
@@ -126,7 +130,8 @@ class DialogDensityTest {
             val dateLines = labels.single { it.text.toString() == date }.lineCount
             val firstList = 24f + twoLines + maxOf(40f, 16f + 22.4f * scale) +
                 16f + (22.4f * dateLines + 19.2f) * scale
-            val start = 68f + firstList + 16f + 22.4f * scale + 4f + 8f
+            val header = if (titlePx == null) 68f else 20f + titlePx * 1.2f
+            val start = header + firstList + 16f + 22.4f * scale + 4f + 8f
             val borders = 5 * frame
             val panelHeight = (start - 8f + 3 * (16f + twoLines) + 24f) * dp + 6 * frame
             val panelTop = (view.height - panelHeight) / 2

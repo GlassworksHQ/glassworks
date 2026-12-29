@@ -47,18 +47,18 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
     /** `--ha-font-size-l`, the name's and the unit's. */
     private val largeCss = ctx.pageSize(PageSize.L)
-    private val nameView = extLabel(ctx, largeCss, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
+    private val nameView = extLabel(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     private val iconView = MdiIconView(ctx.context)
     private val valueView: TextView = LinkCutText(ctx.context).apply {
-        labelStyle(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR)
+        labelStyle(ctx, 28f, ctx.cardInk, Inter.REGULAR)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val unitView = extLabel(ctx, largeCss, ctx.theme.secondaryTextColor, cut = true).apply {
+    private val unitView = extLabel(ctx, largeCss, ctx.secondaryInk, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -66,6 +66,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private val valueLeftToRight = config.type == "sensor"
 
     init {
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.secondaryInk)
+            unitView.setTextColor(ctx.secondaryInk)
+            valueView.setTextColor(ctx.cardInk)
+            renderColors(config.entity?.let { ctx.store[it] })
+        }
         // In a right-to-left page HA's browser cuts a line at its left edge: a number loses its first digits.
         (nameView as? GeckoCutText)?.pageParagraph = true
         if (!valueLeftToRight) for (t in listOf(valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
@@ -280,13 +286,16 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             if (!s.isActive) return null
             return HaStateColor.cssColor(ctx, cfg)
         }
+        val action = s.attributes["hvac_action"] as? String
+        if (!action.isNullOrEmpty()) return HaStateColor.hvacColor(ctx, s, action)
         if (s.state == "unavailable") return unavailableIconColor()
         // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
         if (!HaTimelineChart.isStateColored(s)) return null
         // The reported color comes before the domain's (`rgb_color`, as a light reports it).
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
         if (rgb != null && rgb.size >= 3) return android.graphics.Color.rgb(rgb[0], rgb[1], rgb[2])
-        return iconColorFor(ctx, s)
+        if (!s.isActive) return ctx.iconInk
+        return HaStateColor.of(ctx, s) ?: iconColorFor(ctx, s)
     }
 
     private fun unavailableIconColor(): Int =
@@ -295,21 +304,25 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     private fun render(s: EntityState?) {
         // The same text isn't set again: setText lays the text out again, and asks for a layout, even then.
         nameView.setTextIfChanged(config.name(s) ?: s?.displayName ?: config.entity.orEmpty())
+        val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
+        placeUnit(s != null && unitComesFirst(config.raw, s))
+        valueView.setTextIfChanged(value)
+        renderColors(s)
+        unitView.setTextIfChanged(unit)
+        val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
+        if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
+    }
+
+    private fun renderColors(s: EntityState?) {
         val color = if (colored(s)) stateColor(s) else null
         // HA's `filter: stateColorBrightness`: a colored light's icon dims with its brightness.
         // iconColorCSS: `ha-state-icon[data-state="unavailable"]` takes `--state-unavailable-color`, under the card's
         // `--state-icon-color`, whether or not the card colors the icon by state.
         val unavailable = s?.state == "unavailable"
         val iconColor = color?.let { stateColorBrightness(s, it) }
-            ?: if (unavailable) unavailableIconColor() else ctx.theme.stateIconColor
+            ?: if (unavailable) unavailableIconColor() else ctx.iconInk
         iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
-        val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
-        placeUnit(s != null && unitComesFirst(config.raw, s))
-        valueView.setTextIfChanged(value)
-        config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
-        unitView.setTextIfChanged(unit)
-        val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
-        if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
+        config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.cardInk) }
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
         graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
