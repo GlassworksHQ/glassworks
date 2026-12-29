@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
 import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
+import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -326,5 +327,19 @@ class CustomCardValuesTest {
         val card = TileCardView(ctx, native("""{"type":"custom:mushroom-template-card","primary":"{{ 1 + }}"}"""))
         show(activity, card)
         assertFalse("{{ 1 + }}" in texts(card))
+    }
+
+    @Test fun emptyAndCurrentSelectOptionsSendNothing() {
+        val id = "select.desk_mode"
+        store.putLocal(EntityState(id, "Day", mapOf("options" to listOf("Day", "", "Night"))))
+        val card = MushroomSelectCardView(controls(), native("""{"type":"custom:mushroom-select-card","entity":"$id"}"""))
+        show(activity, card)
+        val options = card.options()
+        assertEquals(listOf("Day", "", "Night"), options)
+        card.choose(options[1])
+        card.choose(options[0])
+        assertTrue(calls.isEmpty())
+        card.choose(options[2])
+        assertCall("select.select_option", id, "option" to "Night")
     }
 }
