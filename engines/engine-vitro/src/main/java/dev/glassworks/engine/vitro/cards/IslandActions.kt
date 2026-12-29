@@ -13,6 +13,7 @@ import org.json.JSONObject
 
 /** A kept document can outlive its dashboard view, including a detach and reattach in one layout. */
 internal class IslandActions(private val ctx: VitroCardContext, private val senders: Set<(JSONObject) -> Unit>) {
+    val codes = IslandCodes(ctx, senders)
     @Volatile private var visit: Any? = Any()
     var attached = true
         set(value) { field = value; visibility() }
@@ -24,6 +25,7 @@ internal class IslandActions(private val ctx: VitroCardContext, private val send
             if (visit == null) visit = Any()
         } else if (visit != null) {
             visit = null
+            codes.cancel()
             senders.forEach { it(JSONObject().put("type", "discardActions")) }
         }
     }
@@ -38,7 +40,11 @@ internal class IslandActions(private val ctx: VitroCardContext, private val send
     }
 
     fun receive(msg: JSONObject, send: (JSONObject) -> Unit) {
-        val here = visit ?: return
+        val here = visit
+        if (msg.opt("type") == "code" || msg.opt("type") == "cancelCode") {
+            return codes.receive(msg, send) { here != null && visit === here }
+        }
+        if (here == null) return
         ctx.main.post {
             if (visit !== here) return@post
             ctx.guarded {
@@ -68,6 +74,13 @@ private fun handleIslandAction(
     ctx: VitroCardContext, raw: JSONObject, msg: JSONObject, send: (JSONObject) -> Unit, current: () -> Boolean,
 ) {
     val entity = (msg.opt("entity") as? String)?.takeIf { it.isNotEmpty() }
+    val success = (msg.opt("success") as? String)?.takeIf { it.isNotEmpty() }
+    fun call(domain: String, service: String, data: JSONObject?, target: JSONObject?) {
+        if (success == null) ctx.callService(domain, service, data, target)
+        else ctx.callServiceThen(domain, service, data, target) { ok ->
+            if (ok && current()) ctx.showToast(HaToast(success))
+        }
+    }
     when (raw.opt("action")) {
         "toggle" -> {
             if (entity == null || !CardRouter.isEntityId(entity)) return
@@ -77,7 +90,7 @@ private fun handleIslandAction(
                 val state = ctx.store[entity] ?: return@confirm
                 val service = ToggleCommands.toggleAction(state.domain, state.state in ToggleCommands.STATES_OFF)
                 val domain = if (state.domain == "group") "homeassistant" else state.domain
-                ctx.callService(domain, service, JSONObject().put("entity_id", entity), null)
+                call(domain, service, JSONObject().put("entity_id", entity), null)
             }
         }
         "fire-dom-event" -> {
@@ -88,8 +101,22 @@ private fun handleIslandAction(
                 send(decision(id, ok && current()))
             }
         }
-        "more-info", "navigate", "url", "assist", "call-service", "perform-action" ->
-            ctx.performAction(ActionConfig.parse(raw), entity)
+        "more-info", "navigate", "url", "assist", "call-service", "perform-action" -> {
+            val action = ActionConfig.parse(raw)
+            if (success == null || ctx.scope.lookOnly) return ctx.performAction(action, entity)
+            confirm(ctx, action) { ok ->
+                if (!ok || !current()) return@confirm
+                if (action.action == "call-service" || action.action == "perform-action") {
+                    val service = action.service ?: return@confirm
+                    val domain = service.substringBefore('.', "")
+                    val name = service.substringAfter('.', "")
+                    if (domain.isNotEmpty() && name.isNotEmpty()) call(domain, name, action.serviceData, action.target)
+                } else {
+                    ctx.performAction(action.copy(confirmation = null), entity)
+                    ctx.showToast(HaToast(success))
+                }
+            }
+        }
     }
 }
 

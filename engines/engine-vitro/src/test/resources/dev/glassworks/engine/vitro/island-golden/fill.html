@@ -1810,6 +1810,8 @@ function vitroCreateCardElement(c, kind) {
   return el;
 }
 window.loadCardHelpers = () => Promise.resolve({
+  showEnterCodeDialog: (node, params) => window.__vitroCode?.(node, params, 'pin') ?? Promise.resolve(null),
+  showPromptDialog: (node, params) => window.__vitroCode?.(node, params, 'password') ?? Promise.resolve(null),
   createCardElement: (c) => vitroCreateCardElement(c, 'card'),
   createHuiElement: (c) => vitroCreateCardElement(c, 'element'),
   importMoreInfoControl: () => Promise.resolve(),
@@ -3059,6 +3061,7 @@ const hassBase = {
   hassUrl: (path) => path ? new URL(path, location.origin).href : location.origin,
   // HA's own call_service over the bridge: the promise settles with Home Assistant's answer.
   callService(domain, service, data, target, notifyOnError, returnResponse) {
+    if (data?.code instanceof AlarmRequest) return data.code.call(domain, service, data.entity_id);
     const msg = { type: 'call_service', domain, service, service_data: data || {} };
     if (target) msg.target = target;
     if (returnResponse) msg.return_response = true;
@@ -3194,7 +3197,7 @@ function connectBridge() {
         }
         // A user not known (yet) for this sign-in: the anonymous panel, never the previous account.
         const user = (m.user && typeof m.user === 'object') ? m.user : ANON_USER;
-        if (user.id !== hassBase.user.id) pendingDomActions.clear();
+        if (user.id !== hassBase.user.id) discardActions();
         if (JSON.stringify(user) !== JSON.stringify(hassBase.user)) {
           hassBase.user = user;
           changed = true;
@@ -3208,7 +3211,7 @@ function connectBridge() {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
         const epoch = typeof m.epoch === 'number' ? m.epoch : connEpoch;
-        if (!up || epoch !== connEpoch) pendingDomActions.clear();
+        if (!up || epoch !== connEpoch) discardActions();
         if (replayOnConn) {
           replayOnConn = false;
           // HA's connection changed while this page had no bridge: as HA's client, a subscription that started and
@@ -3404,8 +3407,10 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'codeResult') {
+        if (pendingCode && pendingCode.id === m.id) settleCode(m.result);
       } else if (m.type === 'discardActions') {
-        pendingDomActions.clear();
+        discardActions();
       } else if (m.type === 'domConfirmation') {
         const pending = pendingDomActions.get(m.id);
         if (!pending) continue;
@@ -3422,7 +3427,7 @@ function connectBridge() {
     }
   };
   sock.onclose = () => {
-    pendingDomActions.clear();
+    discardActions();
     // A call that went out on this socket gets no answer now: reject it (never resend, HA may have run it).
     for (const [id, entry] of wsPending) {
       if (entry.sent) { wsPending.delete(id); entry.reject(new Error('Connection lost')); }
@@ -3730,6 +3735,90 @@ function cleanAction(action) {
   return action;
 }
 
+// Neither a challenge nor an answer can wait for a replacement socket. Only the current
+// document owns the callback. Clear it before calling card code, which can ask again.
+let pendingCode, approvedPress, codeVisit = {};
+function settleCode(result) {
+  const pending = pendingCode;
+  pendingCode = undefined;
+  if (!pending) return;
+  if (result === 'cancelled') {
+    try { sendIfOpen({ type: 'cancelCode', id: pending.id }); } catch {}
+  }
+  pending.done(result);
+}
+function discardActions() {
+  pendingDomActions.clear();
+  codeVisit = {};
+  settleCode('cancelled');
+}
+function requestCode(request, done) {
+  settleCode('cancelled');
+  const id = wsId++;
+  pendingCode = { id, done };
+  try {
+    if (haConnected && Number.isSafeInteger(connEpoch) &&
+        sendIfOpen({ type: 'code', ...request, epoch: connEpoch, id })) return;
+  } catch {}
+  settleCode('cancelled');
+}
+
+// Mushroom awaits the helper and passes its result straight to callService. Bind that
+// one call to the card instead of ever putting a person's alarm code on this socket.
+class AlarmRequest {
+  constructor(node) {
+    this.node = node;
+    this.entity = node._config?.entity;
+    this.visit = codeVisit;
+  }
+  toJSON() { throw new Error('Invalid alarm request'); }
+  async call(domain, service, entity) {
+    if (this.visit !== codeVisit || !this.node.isConnected || domain !== 'alarm_control_panel' ||
+        !entity || entity !== this.entity || entity !== this.node._config?.entity) throw new Error('Invalid alarm request');
+    this.visit = null;
+    const result = await new Promise(done => requestCode({ kind: 'alarm', entity, service }, done));
+    if (result !== 'accepted') throw new Error('Alarm action cancelled');
+  }
+}
+
+// button-card 7.1.1 keeps its evaluated action here until its synchronous callback.
+// It compares the original type strictly, emits its own failure and deletes protect
+// before firing hass-action. Hold success for the panel that actually runs the action.
+window.__vitroCode = async (node, params, kind) => {
+  let config;
+  function cancel() {
+    try { if (node._protectedAction === config) params.cancel?.(); } catch {}
+    return null;
+  }
+  try {
+    if (node.localName === 'mushroom-alarm-control-panel-card' && kind === 'pin' && !params.submit) {
+      return node.isConnected && haConnected ? new AlarmRequest(node) : null;
+    }
+    config = node._protectedAction;
+    if (node.localName !== 'button-card' || !node.isConnected || !config) return cancel();
+    const answer = kind === 'pin' ? params.submit : params.confirm;
+    const protect = config.tap_action.protect;
+    const value = protect[kind];
+    if (typeof answer !== 'function' || !(typeof value === 'string' && value.length || Number.isFinite(value))) return cancel();
+    return new Promise(resolve => {
+      requestCode({ kind, expected: String(value) }, result => {
+        try {
+          if (!node.isConnected || node._protectedAction !== config || config.tap_action.protect !== protect ||
+              protect[kind] !== value) return resolve(cancel());
+          if (result === 'mismatch') answer(null);
+          else if (result === 'approved') {
+            const success = protect.success_message;
+            delete protect.success_message;
+            approvedPress = { config, node, success };
+            try { answer(value); } finally { approvedPress = undefined; }
+          } else cancel();
+        } catch { cancel(); }
+        resolve(null);
+      });
+    });
+  } catch { return cancel(); }
+};
+
 function keepAction(id, node, run) {
   pendingDomActions.set(id, { node, run });
   if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
@@ -3748,6 +3837,20 @@ function runAction(config, gesture, node) {
   if (!config || !['tap', 'hold', 'double_tap'].includes(gesture)) return;
   let action = config[gesture + '_action'] || (gesture === 'tap' ? { action: 'more-info' } : null);
   if (!action) return;
+  let approved;
+  if (node?.localName === 'button-card') {
+    try {
+      if (approvedPress?.config === config && approvedPress.node === node) {
+        approved = approvedPress;
+        approvedPress = undefined;
+      } else {
+        // button-card normalizes an unprotected action to protect: {}. A declared
+        // but empty PIN or password skips its helper and must not reach the panel.
+        const p = action.protect;
+        if (node._config?.protect != null || p != null && (typeof p !== 'object' || Object.keys(p).length)) return;
+      }
+    } catch { return; }
+  }
   if (action.action === 'fire-dom-event') {
     if (!node) return;
     if (!action.confirmation) return fireCustomAction(node, action);
@@ -3757,6 +3860,11 @@ function runAction(config, gesture, node) {
     if (sendIfOpen({ type: 'action', id, action: ask })) {
       keepAction(id, node, () => fireCustomAction(node, action));
     }
+    return;
+  }
+  if (approved) {
+    action = cleanAction(action);
+    if (action && haConnected) sendIfOpen({ type: 'action', action, entity: config.entity || '', success: approved.success });
     return;
   }
   if (action.action === 'toggle') {
@@ -3801,7 +3909,7 @@ function runAction(config, gesture, node) {
 
 function wireEvents() {
   // HA's fireEvent bubbles and is composed, so window hears what any card or nested card sends.
-  window.addEventListener('pagehide', () => pendingDomActions.clear());
+  window.addEventListener('pagehide', () => discardActions());
   // Mushroom menu-chip and back-chip use HA's drawer event and the dashboard window's history.
   window.addEventListener('hass-toggle-menu', () => { sendIfOpen({ type: 'pageControl', control: 'menu' }); });
   if (window.history) window.history.back = () => { sendIfOpen({ type: 'pageControl', control: 'back' }); };

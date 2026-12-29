@@ -1217,7 +1217,7 @@ test('protected button drops late decisions after detach, disconnect, cancellati
   const page = await protectedPage();
   for (const change of [
     () => page.ws().push({ type: 'discardActions' }),
-    () => page.ws().push({ type: 'auth', user: { id: 'new' } }),
+    () => page.ws().push({ type: 'auth', token: '', user: { id: 'new' } }),
     () => page.ws().push({ type: 'conn', connected: true, epoch: 2 }),
     () => page.ws().push({ type: 'conn', connected: false, epoch: 2 }),
   ]) {
