@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -467,6 +469,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         view.bindHoldAction(ctx, hold, entityFor(hold)) { !missing() }
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
+        if (el.type == "state-icon" && el.entity != null && (tap.action != "none" || hold.action != "none")) {
+            VitroAccess.role(view, A11yRole.BUTTON, actionLabel = { longClick ->
+                ctx.store[el.entity]?.let { PictureTooltip.actionLabel(el.raw, it.displayName, longClick) }
+            })
+        }
     }
 
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
