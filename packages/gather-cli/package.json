@@ -1,0 +1,33 @@
+{
+  "name": "@glassworks/gather",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run Gather hardware bring-up scripts, direct local bench workflows, verified backups, and research drafts from a terminal.",
+  "keywords": ["glassworks", "gather", "home-assistant", "bringup", "cli"],
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.15.0" },
+  "sideEffects": false,
+  "bin": { "gather": "./src/cli.ts" },
+  "exports": { ".": "./src/index.ts" },
+  "bundle": {
+    "gather/cli.mjs": "gather/cli.mjs",
+    "gather/cli": "gather/cli",
+    "gather/checks/android-details.mjs": "gather/checks/android-details.mjs",
+    "gather/checks/bringup.mjs": "gather/checks/bringup.mjs",
+    "gather/checks/evidence.mjs": "gather/checks/evidence.mjs",
+    "gather/checks/frames.mjs": "gather/checks/frames.mjs",
+    "gather/checks/new-device.mjs": "gather/checks/new-device.mjs",
+    "gather/checks/recipes.mjs": "gather/checks/recipes.mjs",
+    "gather/worker/public/install-stats.mjs": "gather/worker/public/install-stats.mjs",
+    "gather/worker/public/kiln-report.mjs": "gather/worker/public/kiln-report.mjs",
+    "gather/worker/public/steps.mjs": "gather/worker/public/steps.mjs",
+    "kiln/apps/kiln/src/report/progress-rules.mjs": "kiln/apps/kiln/src/report/progress-rules.mjs",
+    "tools/remote-bench/policy.mjs": "tools/remote-bench/policy.mjs",
+    "tools/remote-bench/device-policy.mjs": "tools/remote-bench/device-policy.mjs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}

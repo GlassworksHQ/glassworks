@@ -35,12 +35,117 @@ function commands({ check, source, rows }) {
   return result;
 }
 
+function isBench(data) {
+  return Boolean(
+    data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      data.version === 'gather-bench-v1' &&
+      typeof data.device === 'string' &&
+      Array.isArray(data.backups) &&
+      Array.isArray(data.entries),
+  );
+}
+
+function parseInput(text) {
+  const parsed = JSON.parse(text);
+  if (isBench(parsed)) return { kind: 'bench', session: parsed };
+  return { kind: 'evidence', attempt: readEvidence(text) };
+}
+
+function renderEvidenceAttempt(index, attempt, { state, missing, attention, outcome, handback }) {
+  const { check, date, source, rows } = attempt;
+  const lines = [
+    index + '. **' + source + ' · ' + check.id + '** (' + date + ')',
+    '',
+    '   ~~~text',
+    '   ' + JSON.stringify(scriptFile(check)),
+  ];
+  const reads = commands(attempt);
+  if (reads.length) lines.push('   Planned reads (a connection can end early)', ...reads.map((cmd) => '   $ ' + cmd));
+  for (const row of rows) {
+    const [key, value] = row;
+    if (key === 'Note') continue; // free text stays with the reviewer
+    const level = confidence(source, row);
+    state.add(level);
+    if (level === 'untested') missing.add(key);
+    if (needsReview(row)) attention.add(key);
+    if (handback.has(key)) outcome.set(key, plain(value));
+    lines.push('   ' + level + ' | ' + key + ' — ' + plain(value));
+  }
+  lines.push('   ~~~', '');
+  return lines;
+}
+
+function renderBenchEntry(index, entry, { state, missing, attention, outcome }) {
+  const date = String(entry.at ?? '').slice(0, 10) || 'unknown-date';
+  const level = ['verified', 'read', 'untested'].includes(entry.confidence) ? entry.confidence : 'untested';
+  state.add(level);
+  if (entry.status !== 'ok') attention.add(plain(entry.title || entry.kind));
+  if (level === 'untested') missing.add(plain(entry.title || entry.kind));
+
+  const lines = [
+    index +
+      '. **Bench · ' +
+      plain(entry.title || entry.kind) +
+      '** (' +
+      date +
+      ', ' +
+      plain(entry.impact || 'read-only') +
+      ', ' +
+      level +
+      ')',
+    '',
+    '   ~~~text',
+  ];
+  if (entry.transport) lines.push('   transport: ' + plain(entry.transport));
+  if (entry.kind === 'backup') {
+    const summary = entry.status === 'ok'
+      ? 'Verified read-twice (' + entry.size + ' bytes, id ' + plain(entry.backupId) + ')'
+      : 'Failed — ' + plain(entry.error || 'mismatch');
+    lines.push('   target: ' + plain(entry.target), '   backup: ' + summary);
+    outcome.set('Stock backup (' + plain(entry.target) + ')', summary);
+  } else if (entry.kind === 'write' || entry.kind === 'restore') {
+    const label = entry.kind === 'restore' ? 'Undo restore' : 'Storage write';
+    lines.push(
+      '   target: ' + plain(entry.target) + ' (backup ' + plain(entry.backupId) + ', ' + entry.size + ' bytes)',
+      '   write: ' + (entry.writeOk ? 'completed' : 'failed'),
+      '   read-back: ' + (entry.readBackMatched ? 'matched' : 'failed'),
+    );
+    if (entry.error) lines.push('   error (' + plain(entry.failurePhase || 'unknown') + '): ' + plain(entry.error));
+    outcome.set(
+      label + ' (' + plain(entry.target) + ')',
+      entry.readBackMatched ? 'Write completed and read-back matched' : 'Write ' + (entry.writeOk ? 'completed' : 'failed') + ', read-back did not match',
+    );
+  } else if (entry.kind === 'ram-boot') {
+    lines.push('   ram-boot: ' + plain(entry.status) + ' (' + entry.size + ' bytes)');
+    if (entry.output) lines.push('   output: ' + plain(entry.output).replace(/\r?\n/g, ' | '));
+  } else if (entry.kind === 'pull') {
+    lines.push(
+      '   pull: ' + plain(entry.target) + ' — ' + (entry.status === 'ok' ? entry.size + ' bytes' : plain(entry.error || 'failed')),
+    );
+  } else if (Array.isArray(entry.results)) {
+    for (const r of entry.results) {
+      lines.push('   $ ' + plain(r.command));
+      const preview = plain(r.output || (r.ok ? 'ok' : 'failed'))
+        .split(/\r?\n/)
+        .slice(0, 12)
+        .map((line) => '   ' + (r.ok ? 'ok' : 'failed') + ' | ' + line);
+      lines.push(...preview);
+    }
+  }
+  lines.push('   ~~~', '');
+  return lines;
+}
+
 export function research(texts) {
-  const attempts = texts.map(readEvidence);
-  const names = new Set(attempts.map((a) => a.check.name));
-  if (!attempts.length || names.size !== 1) throw Error();
-  if (clean(attempts[0].check.name) !== attempts[0].check.name) throw Error();
-  const device = plain(attempts[0].check.name);
+  const inputs = texts.map(parseInput);
+  if (!inputs.length) throw Error();
+  const names = new Set(inputs.map((item) => (item.kind === 'bench' ? item.session.device : item.attempt.check.name)));
+  if (names.size !== 1) throw Error();
+  const rawName = [...names][0];
+  if (clean(rawName) !== rawName) throw Error();
+  const device = plain(rawName);
   const state = new Set();
   const missing = new Set();
   const attention = new Set();
@@ -57,30 +162,36 @@ export function research(texts) {
     'Final device state',
   ]);
   const lines = [];
-  for (const [index, attempt] of attempts.entries()) {
-    const { check, date, source, rows } = attempt;
-    lines.push(
-      index + 1 + '. **' + source + ' · ' + check.id + '** (' + date + ')',
-      '',
-      '   ~~~text',
-      '   ' + JSON.stringify(scriptFile(check)),
-    );
-    const reads = commands(attempt);
-    if (reads.length) lines.push('   Planned reads (a connection can end early)', ...reads.map((cmd) => '   $ ' + cmd));
-    for (const row of rows) {
-      const [key, value] = row;
-      if (key === 'Note') continue; // free text stays with the reviewer
-      const level = confidence(source, row);
-      state.add(level);
-      if (level === 'untested') missing.add(key);
-      if (needsReview(row)) attention.add(key);
-      if (handback.has(key)) outcome.set(key, plain(value));
-      lines.push('   ' + level + ' | ' + key + ' — ' + plain(value));
+  let count = 0;
+  let lastDate = '';
+  let hasBench = false;
+
+  for (const item of inputs) {
+    if (item.kind === 'evidence') {
+      count += 1;
+      lastDate = item.attempt.date;
+      lines.push(...renderEvidenceAttempt(count, item.attempt, { state, missing, attention, outcome, handback }));
+    } else {
+      hasBench = true;
+      lastDate = String(item.session.updated || item.session.created || '').slice(0, 10) || lastDate;
+      for (const entry of item.session.entries) {
+        count += 1;
+        if (entry.kind === 'check' && entry.evidence) {
+          const attempt = readEvidence(JSON.stringify(entry.evidence));
+          lines.push(...renderEvidenceAttempt(count, attempt, { state, missing, attention, outcome, handback }));
+        } else {
+          lines.push(...renderBenchEntry(count, entry, { state, missing, attention, outcome }));
+        }
+      }
     }
-    lines.push('   ~~~', '');
   }
+
   const level = state.has('verified') ? 'verified' : state.has('read') ? 'read' : 'untested';
-  const date = attempts.at(-1).date;
+  const date = lastDate || new Date().toISOString().slice(0, 10);
+  const reproduceText = hasBench
+    ? 'Review each step with `node gather/cli.mjs plan` or `node gather/cli.mjs steps`. Every storage write requires a verified read-twice backup in the same session and immediate read-back verification. Keep backups and local bench sessions outside Git.'
+    : 'Save the JSON line from each pass as a separate script. Review it with `node gather/cli.mjs plan script.json`. Use only an already available connection. Device reads leave storage alone. Record any separately approved Kiln changes and how they were undone.';
+
   return [
     '---',
     'topic: hardware',
@@ -114,7 +225,7 @@ export function research(texts) {
     '',
     '## How to reproduce',
     '',
-    'Save the JSON line from each pass as a separate script. Review it with \x60node gather/cli.mjs plan script.json\x60. Use only an already available connection. Device reads leave storage alone. Record any separately approved Kiln changes and how they were undone.',
+    reproduceText,
     '',
     '## Recovery and handback',
     '',

@@ -64,13 +64,19 @@ public model name throughout. Leave identifiers, addresses, dumps and private li
 | Did the panel work? | `installed`, `peripherals` | Startup, launcher, services and observed physical behavior |
 | Did Undo and handback work? | `undo`, `handback` | Stock state, settings, removed test apps, original radio mode and owner confirmation |
 
-On the bench, preview a pass before you run it. The CLI works from the checkout without a room or
-network service. These commands illustrate a short window on an already authorized USB connection.
+On the bench, preview a pass before you run it. The CLI works from the checkout (or via
+`@glassworks/gather`) without a room or network service. For a panel in your own hand, initialize a
+local bench session outside Git (`dumps/`) so checks, mode switches, read-twice backups, RAM trials,
+read-back-verified flashes, APK installs and verified Undo all record into one `session.json` that
+`research` can turn into a redacted hardware note draft:
 
 ```sh
-node gather/cli.mjs plan --frame dahua-vth5341g "Short Android connection"
-node gather/cli.mjs run quick --frame dahua-vth5341g --via adb --wait 10 --json --out quick.json
-node gather/cli.mjs research quick.json --out draft.md
+node gather/cli.mjs bench init --session dumps/panel-bench --device "Example Panel"
+node gather/cli.mjs run quick --frame dahua-vth5341g --via adb --wait 10 --session dumps/panel-bench
+node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --name boot
+node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --image dumps/boot-patched.img --confirm
+node gather/cli.mjs bench restore --session dumps/panel-bench --backup boot-01 --confirm
+node gather/cli.mjs research dumps/panel-bench/session.json --out draft.md
 ```
 
 Read partial results even when the CLI exits with code 2. A missed window remains untested. Ask

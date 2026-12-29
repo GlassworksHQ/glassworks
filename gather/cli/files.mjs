@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { script, label, fromFragment, profiles } from '../checks/new-device.mjs';
 import { readScript } from '../checks/evidence.mjs';
 import { checks } from '../checks/recipes.mjs';
@@ -69,8 +70,10 @@ export async function loadCheck(input, { device, frame, steps, 'mode-switch': mo
   if (input && steps) throw Error();
   if (frame) {
     if (device || !frameIdPattern.test(frame)) throw Error();
-    const path = new URL('../../frames/' + frame + '/design/frame.json', import.meta.url);
-    const data = JSON.parse(await readText(path, 256 * 1024));
+    const cwdPath = join(process.cwd(), 'frames', frame, 'design', 'frame.json');
+    const pkgPath = new URL('../../frames/' + frame + '/design/frame.json', import.meta.url);
+    const raw = await readText(cwdPath, 256 * 1024).catch(() => readText(pkgPath, 256 * 1024));
+    const data = JSON.parse(raw);
     if (data.id !== frame || typeof data.name !== 'string') throw Error();
     const saved = scriptLinks(frame, data.name, data.gather);
     const choice = input ? saved.find((item) => item.title === input) : steps || modeSwitch ? undefined : saved[0];

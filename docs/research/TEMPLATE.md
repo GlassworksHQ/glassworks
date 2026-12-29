@@ -24,8 +24,8 @@ Walk through the investigation and thought process:
 
 ## What we tried
 
-Start with `node gather/cli.mjs research first.json next.json --out draft.md` when you have reviewed
-[Gather evidence](../../gather/README.md#local-bring-up-runner). Verify the origin of each result.
+Start with `node gather/cli.mjs research first.json next.json --out draft.md` (or pass a local bench
+`session.json`) when you have reviewed [Gather evidence](../../gather/README.md#local-bring-up-runner). Verify the origin of each result.
 Record the script or frame title and revision, selected transport, observed mode, redacted result and
 confidence for each attempt, including failures, skipped checks and interrupted transfers.
 

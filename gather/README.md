@@ -216,13 +216,47 @@ printf '%s\n' '["1","11","30","px30","arm64-v8a"]' | node gather/cli.mjs run qui
 ```
 
 Plain `run` emits Gather Markdown. `--json` emits a `gather-evidence-v1` envelope with a pinned script,
-date, source and filtered rows. Exit 0 means the selected reads returned usable observations. Exit 2
-keeps the report after an incomplete read or mismatch. Exit 1 signals invalid input or a file problem.
-`--out` creates a new private file and refuses to overwrite an existing one. Keep local evidence outside Git.
+date, source and filtered rows. Pass `--session DIR` to also record the pass inside a local bench
+session. Exit 0 means the selected reads returned usable observations. Exit 2 keeps the report after
+an incomplete read or mismatch. Exit 1 signals invalid input or a file problem. `--out` creates a new
+private file and refuses to overwrite an existing one. Keep local evidence and bench sessions outside Git.
 
-The browser offers separate confirmation for optional mode switches. In the CLI, record another
-pass after an authorized change. Use Kiln for installation or Undo, or a Gather room for a supervised
-step. A reviewed report, an MCP grant and a successful comparison grant no authority to write.
+The CLI is also packaged in [packages/gather-cli](../packages/gather-cli) as `@glassworks/gather`
+(`npx @glassworks/gather ...`) using the repository’s standard npm release workflow.
+
+### Direct local bench (panel in your hand)
+
+When you have the panel on your own desk and want the entire bring-up workflow to stay in Gather’s
+format and safety model without opening a Gather room or signing in, initialize a private local bench
+session outside Git (for example under `dumps/`):
+
+```sh
+node gather/cli.mjs steps
+node gather/cli.mjs bench init --session dumps/panel-bench --device "Example Panel"
+node gather/cli.mjs run quick --device "Example Panel" --via adb --wait 10 --session dumps/panel-bench
+node gather/cli.mjs bench step adb-glassworks --session dumps/panel-bench
+node gather/cli.mjs bench step adb-screenshot --session dumps/panel-bench
+node gather/cli.mjs bench pull --session dumps/panel-bench --path /system/build.prop --out dumps/build.prop
+node gather/cli.mjs bench step adb-loader --session dumps/panel-bench --confirm
+node gather/cli.mjs bench step rockusb-gpt --session dumps/panel-bench
+node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --name boot
+node gather/cli.mjs bench ram-boot --session dumps/panel-bench --transport fastboot --image dumps/ram-boot.img --confirm
+node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --image dumps/boot-patched.img --confirm
+node gather/cli.mjs bench install --session dumps/panel-bench --apk app-debug.apk --disable-pkg com.vendor.launcher --confirm
+node gather/cli.mjs bench restore --session dumps/panel-bench --backup boot-01 --confirm
+node gather/cli.mjs research dumps/panel-bench/session.json --out draft.md
+```
+
+- **Device policy enforced locally:** `bench step` uses [steps.mjs](worker/public/steps.mjs) and
+  [device-policy.mjs](../tools/remote-bench/device-policy.mjs). Prohibited commands (eFuses, OTP, RPMB,
+  `partconf`, `saveenv`, etc.) are always refused. Non-read-only steps require `--confirm`.
+- **Backup before write + read-back verification:** `bench backup` runs two independent reads, rejects
+  empty or all-`0x00`/`0xFF` filler reads and SHA-256 mismatches, and saves verified stock copies read-only
+  (`0400`). `bench flash` refuses unless a matching read-twice backup is intact on disk and verifies every
+  write with an immediate SHA-256 read-back (`writeOk` and `readBackMatched` are recorded separately).
+- **Undo and research drafts:** `bench restore` verifies the saved stock backup hash, writes it back, and
+  checks read-back. `research` accepts any mix of `gather-evidence-v1` files and `gather-bench-v1`
+  `session.json` files without leaking local file paths or device serials.
 
 ## Publish a frame
 
