@@ -115,6 +115,14 @@ class EnergyBadgesTest {
         assertEquals("no sensor", listOf("Water flow rate", "0"), texts(badge("""{"type": "water-total"}""")))
     }
 
+    @Test fun thePowerBadgeAddsGridSolarAndBatteryInThatOrderBeforeRounding() {
+        sources = JSONArray().put(source("grid", "sensor.grid")).put(source("battery", "sensor.battery")).put(source("solar", "sensor.sun"))
+        put("sensor.grid", "1000.3", "W")
+        put("sensor.battery", "32.1", "W")
+        put("sensor.sun", "22.6", "W")
+        assertEquals(listOf("Power usage", "1.06 kW"), texts(badge("""{"type": "power-total"}""")))
+    }
+
     @Test fun anExternalStatisticDoesNotDelayTheFirstNumber() {
         sources = JSONArray().put(source("grid", "source:meter")).put(source("solar", "sensor.sun"))
         put("sensor.sun", "1.25", "kW")

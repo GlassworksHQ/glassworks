@@ -93,6 +93,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
     private val message = NoData(ctx, words)
+    private val messageSpill = CardSpill(message)
     private val choices = if (kind == Kind.DEVICES) EnergyChoices(ctx) else null
 
     /** The series hidden by the legend, by HA's ids. */
@@ -129,6 +130,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (message.visibility == View.VISIBLE && words.measuredHeight > message.measuredHeight) messageSpill.spill() else messageSpill.unspill()
     }
 
     override fun stop() {
