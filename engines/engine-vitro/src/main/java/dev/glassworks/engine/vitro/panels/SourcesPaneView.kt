@@ -269,10 +269,11 @@ internal class SourcesPaneView(
         rowControls.clear()
         shown = query.entityIds.associateWith(::rowKey)
         val ids = query.entityIds
+        val bars = 2 * RecorderPanelView.HEADER
+        val pickerTop = bars + 16f
+        val gap = ctx.recorderPx(pickerTop) - ctx.recorderPx(bars)
         if (ids.isEmpty()) {
             // `.description`: 92 px at least, 16 px from the sides and the header, 24 px inside, centered.
-            val bars = 2 * RecorderPanelView.HEADER
-            val top = ctx.recorderPx(bars + 16f)
             val box = FrameLayout(ctx.context).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * ctx.dp
@@ -280,7 +281,7 @@ internal class SourcesPaneView(
                     setColor(theme.color("ha-color-fill-neutral-quiet-resting"))
                 }
                 setPadding(ctx.recorderPx(24f), 0, ctx.recorderPx(24f), 0)
-                minimumHeight = ctx.recorderPx(bars + 16f + 92f) - top
+                minimumHeight = ctx.recorderPx(pickerTop + 92f) - ctx.recorderPx(pickerTop)
             }
             val text = recorderText(ctx, bodySize, theme.secondaryTextColor).apply {
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
@@ -293,15 +294,15 @@ internal class SourcesPaneView(
             lineBox(ctx, text, bodySize, 1.6f, gecko = true, origin = Math.round(line) - line)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                setMargins(ctx.recorderPx(16f), top - ctx.recorderPx(bars), ctx.recorderPx(16f), 0)
+                setMargins(ctx.recorderPx(16f), gap, ctx.recorderPx(16f), 0)
             })
         }
         // `ha-target-picker`: 16 px inside, none over it under the description.
         val picker = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
-            setPadding(ctx.recorderPx(16f), if (ids.isEmpty()) 0 else ctx.recorderPx(16f), ctx.recorderPx(16f), ctx.recorderPx(16f))
+            setPadding(ctx.recorderPx(16f), if (ids.isEmpty()) 0 else gap, ctx.recorderPx(16f), ctx.recorderPx(16f))
         }
-        if (ids.isNotEmpty()) picker.addView(groups(ids), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (ids.isNotEmpty()) picker.addView(groups(ids, pickerTop), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.add-target-wrapper`: 12 px over `ha-generic-picker`'s add button (`size="s"`, `appearance="filled"`).
         val add = HaButton(ctx, accent = false, small = true, filled = true, labelSize = bodySize).apply {
             setLabel(HaText.ui("ui.components.target-picker.add_target"))
@@ -341,8 +342,10 @@ internal class SourcesPaneView(
     }
 
     /** `.item-groups`: a 1 px divider-colored border, `--ha-border-radius-lg` (12 px), around the Entities group. */
-    private fun groups(ids: List<String>): View {
+    private fun groups(ids: List<String>, topCss: Float): View {
         val box = FractionalColumn(ctx.context).apply {
+            originOffset = { topCss * 60 / GeckoSnap.perPx(ctx.dp) - ctx.recorderPx(topCss) }
+            settleOrigin()
             background = GradientDrawable().apply {
                 cornerRadius = 12f * ctx.dp
                 setStroke(hairline(), theme.dividerColor)
@@ -355,7 +358,7 @@ internal class SourcesPaneView(
         val summary = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(8f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
+            setPadding(ctx.recorderPx(8f), ctx.recorderPx(4f), ctx.recorderPx(8f), ctx.recorderPx(4f))
             // Clip the band inside the rounded border. The outer outline alone clips the stroke too late.
             val r = 12f * ctx.dp - hairline()
             val bottom = if (entitiesOpen) 0f else r
@@ -367,7 +370,7 @@ internal class SourcesPaneView(
         }
         val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.secondaryTextColor) }
         chevron.rotation = if (entitiesOpen) 180f else 0f
-        summary.addView(chevron, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
+        summary.addView(chevron, LayoutParams(ctx.recorderPx(24f), ctx.recorderPx(24f)).apply { marginEnd = ctx.recorderPx(8f) })
         val heading = recorderText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
             text = HaText.ui("ui.components.target-picker.type.entities") +
                 if (entitiesOpen) "" else " (${ids.size})"
@@ -380,6 +383,10 @@ internal class SourcesPaneView(
             build()
         }
         box.addView(summary, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        box.exactHeight(summary) {
+            val label = heading.lineCount * GeckoSnap.lineAu(heading.paint, ctx.dp)
+            (8 * 60 + maxOf(24 * 60, label)).toFloat() / GeckoSnap.perPx(ctx.dp)
+        }
         if (entitiesOpen) for (id in ids) box.addView(entityRow(id), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return box
     }
@@ -412,34 +419,37 @@ internal class SourcesPaneView(
                 texts.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
-        val row = (if (support == null) MirrorLinearLayout(ctx.context) else TwoLineSourceRow(name, support)).apply {
+        val row = SourceRow(name, support).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val inset = if (support == null) 0 else ctx.px(12f)
-            setPadding(ctx.px(16f), inset, ctx.px(16f), inset)
-            minimumHeight = ctx.px(ROW)
+            setPadding(ctx.recorderPx(16f), inset, ctx.recorderPx(16f), inset)
+            minimumHeight = ctx.recorderPx(ROW)
             if (notFound) setBackgroundColor(theme.color("ha-color-fill-warning-quiet-resting"))
         }
         val iconColor = theme.color("ha-color-on-neutral-normal")
         row.addView(MdiIconView(ctx.context).apply { setIcon(if (external && !notFound) "mdi:chart-line" else MdiIcons.resolveIconName(null, iconState(id)), iconColor) },
-            LayoutParams(ctx.px(24f), ctx.px(24f)))
-        row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(16f) })
+            LayoutParams(ctx.recorderPx(24f), ctx.recorderPx(24f)))
+        row.addView(texts, LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            // The name begins 72px from the pane edge, plus the group's border.
+            marginStart = ctx.recorderPx(72f) - 2 * ctx.recorderPx(16f) - ctx.recorderPx(24f)
+        })
         // HA's label: `ui.common.remove` alone.
         row.addView(control(iconButton("mdi:close", theme.primaryTextColor, HaText.ui("ui.common.remove"), 32f) { onRemove(id) }),
-            LayoutParams(ctx.px(32f), ctx.px(32f)))
+            LayoutParams(ctx.recorderPx(32f), ctx.recorderPx(32f)))
         return row
     }
 
     /**
-     * Both labels inherit 1.6 line height. With 12 px above and below, the row is 65.6 CSS px. At hdpi
+     * One line gets at least 56px. Two inherit 1.6 line height with 12 px above and below, 65.6 CSS px. At hdpi
      * the two lines take 62.4 device px together, where rounding each one separately gives 34 + 29.
      */
-    private inner class TwoLineSourceRow(private val name: TextView, private val support: TextView) :
+    private inner class SourceRow(private val name: TextView, private val support: TextView?) :
         MirrorLinearLayout(ctx.context), FractionalHeight {
         private val dp = ctx.dp
         private val first = GeckoSnap.lineAu(name.paint, dp)
-        private val second = GeckoSnap.lineAu(support.paint, dp)
-        private val heightAu = maxOf(Math.round(ROW * 60), 24 * 60 + first + second)
+        private val second = support?.let { GeckoSnap.lineAu(it.paint, dp) } ?: 0
+        private val heightAu = maxOf(Math.round(ROW * 60), first + second + if (support == null) 0 else 24 * 60)
 
         override fun fractionalHeight() = heightAu.toFloat() / GeckoSnap.perPx(dp)
 
@@ -451,7 +461,7 @@ internal class SourcesPaneView(
                 label.baselineAt(GeckoSnap.snap(y + GeckoSnap.baselineInLine(label.paint, line, dp), dp) - labels.top)
             }
             place(name, start, first)
-            place(support, start + first, second)
+            if (support != null) place(support, start + first, second)
             for (i in 0 until childCount) {
                 val child = getChildAt(i)
                 if (child !== labels) child.offsetTopAndBottom(GeckoSnap.centeredTop(origin, heightAu, child.height, dp) - child.top)
