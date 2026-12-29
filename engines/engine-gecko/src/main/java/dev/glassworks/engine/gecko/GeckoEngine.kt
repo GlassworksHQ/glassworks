@@ -272,9 +272,13 @@ class GeckoEngine(
         /** Runs once, when Gecko says that a page has loaded or failed: it has done by then what it was asked before. */
         private var onceLoaded: (() -> Unit)? = null
 
-        fun start() {
-            val space = space(activity.applicationContext)
-            browserId = WebContexts.current(activity.applicationContext, space?.name.orEmpty())
+        private fun currentId(space: Space?) = WebContexts.current(activity.applicationContext, space?.name.orEmpty())
+
+        override val canReuseDocument: Boolean
+            get() = session != null && browserId == currentId(space(activity.applicationContext))
+
+        fun start(owner: Space? = space(activity.applicationContext)) {
+            browserId = currentId(owner)
             val s = GeckoSession(
                 GeckoSessionSettings.Builder()
                     .usePrivateMode(false)
@@ -290,10 +294,10 @@ class GeckoEngine(
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
             s.open(runtime(activity))
-            if (space != null && space.gone.isNotEmpty()) runCatching {
-                space.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
+            if (owner != null && owner.gone.isNotEmpty()) runCatching {
+                owner.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
                 // It says nothing when that's done, and while it starts it only takes note. Once a page has loaded it got to it.
-                onceLoaded = { space.cleared(space.gone) }
+                onceLoaded = { owner.cleared(owner.gone) }
             }
             forgetUntrustedGrants(runtime(activity), host)
             val answer = helper(activity)
@@ -351,7 +355,10 @@ class GeckoEngine(
 
         override fun load(url: String) {
             if (closed) return
-            if (session == null) start()
+            // The sign-out edit can already be visible while the old session's release is still queued.
+            val now = space(activity.applicationContext)
+            if (session != null && browserId != currentId(now)) release()
+            if (session == null) start(now)
             val g = guard ?: return ask(url)
             // The app's own load is a page like any other: off the dashboard's origin, it's refused (and noted). With
             // nothing on screen yet, the note has no page to show in, so the guard's words go over the page instead.
@@ -362,7 +369,13 @@ class GeckoEngine(
                 }
                 return
             }
-            g.whenReady({ if (!closed) { showStuck(null); ask(url) } }, { if (!closed) showStuck(it) })
+            val source = session
+            g.whenReady({
+                if (!closed && source === session) {
+                    showStuck(null)
+                    ask(url)
+                }
+            }, { if (!closed && source === session) showStuck(it) })
         }
 
         private fun ask(url: String) {

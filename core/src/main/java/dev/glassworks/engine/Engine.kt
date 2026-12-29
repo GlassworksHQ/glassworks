@@ -118,6 +118,9 @@ data class EngineSettings(
 interface Page {
     val view: View
 
+    /** A parked page can show its document again without loading only while its session still belongs here. */
+    val canReuseDocument: Boolean get() = true
+
     fun load(url: String)
 
     /**
