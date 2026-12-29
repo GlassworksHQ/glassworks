@@ -71,11 +71,33 @@ describe('frame designs', () => {
     if (f.kiln) expect(f.kiln).toBe(JSON.parse(readFileSync(join(frames, id, 'design', 'installer.json'), 'utf8')).route);
     if (f.kiln) expect(f.install.href, 'install.href on a frame Kiln installs').toBeUndefined();
     const sides = (s?: { dark: string; light: string }) => (s ? [s.dark, s.light] : []);
-    const partColours = (f.model.parts ?? []).flatMap((p) =>
-      p.kind === 'tube' || p.kind === 'button' ? [p.color, ...(p.dark ? [p.dark.color] : [])] : [...sides(p.sides), ...(p.dark ? sides(p.dark.sides) : [])]);
+    const partColours = (f.model.parts ?? []).flatMap((p) => {
+      if (p.kind === 'tube') return [p.color, ...(p.dark ? [p.dark.color] : [])];
+      if (p.kind === 'button') return [p.color, p.ring, p.dark?.color, p.dark?.ring].filter((c): c is string => Boolean(c));
+      if (p.kind === 'lens') return [p.color, p.ring, p.dark?.color, p.dark?.ring].filter((c): c is string => Boolean(c));
+      if (p.kind === 'pedestal') {
+        return [
+          ...sides(p.sides),
+          ...(p.dark ? sides(p.dark.sides) : []),
+          ...sides(p.foot?.sides),
+          ...sides(p.foot?.dark?.sides),
+        ];
+      }
+      if (p.kind === 'pod') {
+        return [
+          ...sides(p.sides),
+          ...(p.dark ? sides(p.dark.sides) : []),
+          ...(p.caps ?? []).flatMap((c) => [c.color, ...(c.dark ? [c.dark.color] : [])]),
+        ];
+      }
+      return [...sides(p.sides), ...(p.dark ? sides(p.dark.sides) : [])];
+    });
+    const { mat } = f.model;
+    const matColours = [mat?.color, mat?.dark?.color, mat?.groove?.color, mat?.groove?.dark?.color].filter((c): c is string => Boolean(c));
+    if (mat) expect(mat.rim + Math.max(mat.groove?.width ?? 0, mat.lip ?? 0), 'the mat\'s moulding, groove and lip fit in the bezel').toBeLessThan(f.model.bezel);
     const night = f.model.dark;
     const darkColours = [...(night?.face ? [night.face] : []), ...sides(night?.sides)];
-    expect([...sides(f.model.sides), ...(f.model.face ? [f.model.face] : []), ...partColours, ...darkColours].filter((c) => !COLOUR.test(c)), 'colours').toEqual([]);
+    expect([...sides(f.model.sides), ...(f.model.face ? [f.model.face] : []), ...matColours, ...partColours, ...darkColours].filter((c) => !COLOUR.test(c)), 'colours').toEqual([]);
     // a dark look names only colours it changes (frames/README.md, `dark`)
     if (night) expect(Object.keys(night).filter((k) => k !== 'face' && k !== 'sides'), 'model.dark: only face and sides').toEqual([]);
     for (const aspect of [2, 0.8]) {

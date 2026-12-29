@@ -21,7 +21,11 @@
     },
     "bezel": 3.5,
     "screen": {
-      "radius": 0
+      "radius": 0,
+      "width": 156.8,
+      "height": 78.4,
+      "left": 7.6,
+      "top": 3.8
     },
     "sides": {
       "dark": "#8f949d",

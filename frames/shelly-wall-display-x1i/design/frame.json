@@ -19,28 +19,45 @@
       "width": 86.5,
       "height": 86.5,
       "depth": 11,
-      "radius": 2
+      "radius": 4.5
     },
     "bezel": 7.5,
     "screen": {
       "width": 71.5,
       "height": 71.5,
       "left": 7.5,
-      "top": 7.5,
+      "top": 6.3,
       "radius": 1
     },
     "sides": {
-      "dark": "#424a53",
-      "light": "#868f9a"
+      "dark": "#a3a5a9",
+      "light": "#e6e7e9"
     },
     "finish": "glass",
     "mount": "wall",
     "dark": {
+      "face": "#07080b",
       "sides": {
         "dark": "#17191d",
         "light": "#3d424a"
       }
-    }
+    },
+    "face": "#f6f7f8",
+    "parts": [
+      {
+        "kind": "lens",
+        "x": 11.2,
+        "y": 2.9,
+        "radius": 1.25,
+        "width": 5.6,
+        "color": "#101114",
+        "ring": "#c9cbce",
+        "dark": {
+          "color": "#0c0d10",
+          "ring": "#14161a"
+        }
+      }
+    ]
   },
   "render": "render.webp",
   "recovery": "recovery.json",

@@ -20,7 +20,7 @@
       "width": 260,
       "height": 170,
       "depth": 15,
-      "radius": 4
+      "radius": 1.5
     },
     "bezel": 18,
     "screen": {
@@ -41,7 +41,17 @@
         "dark": "#14161a",
         "light": "#363b43"
       }
-    }
+    },
+    "parts": [
+      {
+        "kind": "lens",
+        "x": 247,
+        "y": 8.5,
+        "radius": 0.9,
+        "color": "#000000",
+        "ring": "#3a3f47"
+      }
+    ]
   },
   "render": "render.webp",
   "recovery": "recovery.json",
