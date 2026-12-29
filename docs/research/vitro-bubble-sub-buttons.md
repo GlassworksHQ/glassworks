@@ -5,7 +5,7 @@ evidence: verified
 
 # Bubble Card's sub-buttons drawn natively: where do they stand, and what color are they?
 
-**Status (2026-12-22): working in tests and on the parity emulator, not yet on a panel.** Vitro draws Bubble Card 3.4.3's plain sub-buttons, and the ones that open a menu, on buttons, separators and pop-up headers (#3544). A card with one that is a slider still goes to a web card. The menus (2026-12-23) are checked in tests only so far.
+**Status (2026-12-28).** Vitro draws Bubble Card 3.4.3’s plain sub-buttons, always-visible sliders and supported menus on buttons, separators, standalone rows and pop-up headers. We used synthetic entities in tests and on the parity emulator. We have not tried this on a physical panel.
 
 Device: none (host measurements in Chromium and Firefox, and the parity emulator's GeckoView 159, all at 1.5x). Tools: Bubble Card 3.4.3, frontend 20261125.5, `tools/vitro-parity`.
 
@@ -68,7 +68,11 @@ Bubble lays them out with nested flexboxes, and most of the rules are in `compon
 - A row picked with a keyboard shows a focus ring, which Bubble hides.
 - The menu opens and closes at once, without Home Assistant's fade.
 
-**What still goes to a web card:** a slider (the rest of #3544), a menu of an alarm's modes (it can need a code), a menu with its icon over or under its text (Bubble squeezes the arrow there), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template.
+**Alarm modes.** An `alarm_control_panel` sub-button with `select_attribute: alarm_modes` lists the modes its features allow, plus Disarmed. The menu follows `components/dropdown/alarm.js`, `create.js` and `keypad.js`. Arming asks for a code when the panel requires one. Disarming asks whenever the panel has a code format. Text codes open More Info. For numeric codes, Home Assistant can supply its own saved default. If it has none or the lookup takes longer than 1.5 seconds, the menu shows a keypad. A late answer cannot submit the code.
+
+The keypad keeps up to 16 digits for this opening. Only the count is announced. Losing the connection, dismissing the menu or losing the panel clears the entry. A state change cancels an arming choice. Disarm stays available through the change from pending to triggered so someone can finish typing. A refused call needs a new entry. If the outcome is unknown, the menu closes without retrying.
+
+**What still goes to a web card:** a slider (the rest of #3544), a menu with its icon over or under its text (Bubble squeezes the arrow there), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template.
 
 **Not the same on purpose:** Bubble fades color changes over half a second. Vitro changes them at once, as it does on the card itself.
 

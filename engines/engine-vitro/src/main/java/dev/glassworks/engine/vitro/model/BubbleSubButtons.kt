@@ -62,7 +62,10 @@ internal class BubbleSubButtons(
             val card = raw.text("entity")
             val menus = of(raw)?.all.orEmpty().filter { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: card) }
             val gap = when {
-                menus.any { BubbleMenu.of(it.raw, it.raw.text("entity") ?: card) == null } -> "bubbleSubMenu"
+                menus.any {
+                    val entity = it.raw.text("entity") ?: card
+                    !BubbleMenu.isAlarm(it.raw, entity) && BubbleMenu.of(it.raw, entity) == null
+                } -> "bubbleSubMenu"
                 menus.any(::isStacked) -> "bubbleMenuStack"
                 else -> return null
             }

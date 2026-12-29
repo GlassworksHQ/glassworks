@@ -210,7 +210,9 @@ internal class BubbleSubButtonView(
     private val framedBg = subBorder?.over(fill, ctx.dp, corners)
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
-    private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
+    private val menu: BubbleSubMenu? = if (entity != null && BubbleMenu.isAlarm(raw, entity)) {
+        BubbleAlarmMenu(ctx, entity, this, colors, ::opened)
+    } else BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
     private val arrow = if (menu != null && raw.opt("show_arrow") !in NO_ARROW) MdiIconView(ctx.context) else null
     private var openBorder: GradientDrawable? = null
 
