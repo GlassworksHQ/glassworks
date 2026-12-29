@@ -12,16 +12,32 @@ beforeEach(() => {
   send.mockClear();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
+  shareInstalls(true);
   localStorage.clear();
   vi.unstubAllGlobals();
 });
 describe('optional install counts', () => {
-  it('is off initially, ignores simulated attempts and never starts after an opt-in halfway through', async () => {
+  it('defaults to on without writing an identifier or sending on page load', async () => {
+    expect(sharesInstalls()).toBe(true);
+    expect(localStorage.length).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    const attempt = new InstallMeasurement();
+    attempt.begin('aqara-s1-plus');
+    expect(attempt.active).toBe(true);
+    attempt.success();
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledOnce();
+    expect(localStorage.length).toBe(0);
+  });
+  it('remembers an explicit opt-out, skips simulations and never starts halfway through', async () => {
+    expect(shareInstalls(false)).toBe(true);
+    expect(localStorage.getItem('kiln:share-install-counts:v1')).toBe('no');
     expect(sharesInstalls()).toBe(false);
     const attempt = new InstallMeasurement();
     attempt.begin('aqara-s1-plus');
     const run = vi.fn();
-    await attempt.readAndroid({ run });
+    await attempt.readBuild({ run });
     expect(run).not.toHaveBeenCalled();
     shareInstalls(true);
     attempt.success();
@@ -33,12 +49,43 @@ describe('optional install counts', () => {
     await Promise.resolve();
     expect(send).not.toHaveBeenCalled();
   });
-  it('sends one anonymous success and only the observed Android major version', async () => {
+  it('honors an opt-out from a second tab before a version read or queued delivery', async () => {
+    const attempt = new InstallMeasurement();
+    const run = vi.fn();
+    attempt.begin('aqara-s1-plus');
+    localStorage.setItem('kiln:share-install-counts:v1', 'no');
+    await attempt.readBuild({ run });
+    expect(run).not.toHaveBeenCalled();
+    shareInstalls(true);
+    attempt.begin('aqara-s1-plus');
+    attempt.fail('flash');
+    shareInstalls(false);
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('fails closed if browser storage is blocked, malformed or cannot save an opt-out', () => {
+    const key = 'kiln:share-install-counts:v1';
+    localStorage.setItem(key, 'invalid');
+    expect(sharesInstalls()).toBe(false);
+    localStorage.setItem(key, 'yes');
+    const blocked = () => {
+      throw new Error('Storage disabled');
+    };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(blocked);
+    expect(sharesInstalls()).toBe(false);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(blocked);
+    expect(shareInstalls(false)).toBe(false);
+    expect(sharesInstalls()).toBe(false);
+    expect(shareInstalls(true)).toBe(true);
+    expect(sharesInstalls()).toBe(true);
+  });
+  it('sends a single anonymous success using the recognized firmware from the current attempt', async () => {
     shareInstalls(true);
     const attempt = new InstallMeasurement();
     attempt.begin('sonoff-nspanel-pro-gen2');
-    const run = vi.fn().mockResolvedValue({ code: 0, out: '11.0.2\n' });
-    await attempt.readAndroid({ run });
+    const run = vi.fn().mockResolvedValue({ code: 0, out: 'ns_relay_4.10.0\n' });
+    await attempt.readBuild({ run });
+    expect(run.mock.calls[0]?.[0]).toBe('getprop ro.build.display.id');
     attempt.success();
     attempt.success();
     attempt.fail('flash');
@@ -51,8 +98,31 @@ describe('optional install counts', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       result: 'success',
       frame: 'sonoff-nspanel-pro-gen2',
-      android: 11,
+      firmware: '4.10.0',
       duration: 0,
+    });
+  });
+  it('uses the Android major for Generic Android and never reuses a previous version', async () => {
+    const attempt = new InstallMeasurement();
+    attempt.begin('generic-android');
+    attempt.usbDevice({ release: '13.0.2', fingerprint: 'private' });
+    attempt.success();
+    attempt.begin('sonoff-nspanel-pro-gen2');
+    attempt.firmware('ns_relay_4.10.0');
+    attempt.fail('app', 'apkInstall');
+    attempt.begin('sonoff-nspanel-pro-gen2');
+    attempt.firmware('unexpected build or personal text');
+    attempt.fail('backup', 'bootInspect');
+    await Promise.resolve();
+    const results = send.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
+    expect(results[0]).toEqual({ result: 'success', frame: 'generic-android', duration: 0, android: 13 });
+    expect(results[1]).toMatchObject({ result: 'failure', firmware: '4.10.0' });
+    expect(results[2]).toEqual({
+      result: 'failure',
+      frame: 'sonoff-nspanel-pro-gen2',
+      phase: 'backup',
+      reason: 'bootInspect',
+      last: 'none',
     });
   });
   it('reports the check and milestone without raw errors, user fields, technical log or timing', async () => {

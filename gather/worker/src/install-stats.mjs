@@ -23,8 +23,9 @@ export class InstallCounts extends DurableObject {
 
   async count(input) {
     if (!validOutcome(input, reportFiles)) return false;
-    const { frame, result, phase, reason, last, android, duration } = input;
-    const bucket = result === 'success' ? { frame, result, android, duration } : { frame, result, phase, reason, last };
+    const { frame, result, phase, reason, last, firmware, android, duration } = input;
+    const version = { frame, result, firmware, android };
+    const bucket = result === 'success' ? { ...version, duration } : { ...version, phase, reason, last };
     const now = startOfWeek();
     this.sql.exec(
       'INSERT INTO totals VALUES (?, ?, 1) ON CONFLICT(week, bucket) DO UPDATE SET n = n + 1',

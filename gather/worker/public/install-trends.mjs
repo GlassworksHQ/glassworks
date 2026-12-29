@@ -1,5 +1,5 @@
 import { part } from './uplight.mjs';
-import { times, phases, lastSteps, errors } from './install-stats.mjs';
+import { times, phases, lastSteps, errors, versionLabel } from './install-stats.mjs';
 
 function trend({ weeks, from }) {
   const box = part('div', '', 'trend');
@@ -32,7 +32,7 @@ export function installs(view, data) {
   const title = part('h1', 'Shared installs');
   const intro = part(
     'p',
-    'Results from people who opted in to Kiln statistics. Counts cover four calendar weeks and may differ from overall reliability.',
+    'Counts cover four calendar weeks. Owners can turn sharing off in Kiln. Retries and missing results can affect the totals.',
   );
   const note = part(
     'small',
@@ -51,11 +51,15 @@ export function installs(view, data) {
   select.setAttribute('aria-label', 'Filter by frame');
   select.append(new Option('All frames', ''));
   for (const frame of [...new Set(rows.map((r) => r.frame))].sort()) select.append(new Option(frame, frame));
-  line.append(part('h2', 'By frame'), select);
+  const builds = part('select');
+  builds.setAttribute('aria-label', 'Filter by firmware or Android version');
+  line.append(part('h2', 'By frame'), select, builds);
   const items = part('div', '', 'results');
   function filter() {
     items.replaceChildren();
-    const filtered = rows.filter((r) => !select.value || r.frame === select.value);
+    const filtered = rows.filter(
+      (r) => (!select.value || r.frame === select.value) && (!builds.value || versionLabel(r) === builds.value),
+    );
     for (const [outcome, label] of [
       ['failure', 'Stopped'],
       ['success', 'Completed'],
@@ -67,18 +71,26 @@ export function installs(view, data) {
       if (!data.length) column.append(part('p', 'No groups to show yet.'));
       for (const row of data) {
         const card = part('div', '', 'entry');
-        const text =
-          outcome === 'failure'
-            ? phases[row.phase] + ' · ' + errors[row.reason]
-            : (row.android ? 'Android ' + row.android : 'Android version unknown') + ' · ' + times[row.duration];
-        card.append(part('b', row.frame), part('strong', row.count.toLocaleString()), part('span', text));
+        const text = outcome === 'failure' ? phases[row.phase] + ' · ' + errors[row.reason] : times[row.duration];
+        card.append(
+          part('b', row.frame),
+          part('strong', row.count.toLocaleString()),
+          part('span', versionLabel(row) + ' · ' + text),
+        );
         if (outcome === 'failure') card.append(part('small', 'Last milestone · ' + lastSteps[row.last]));
         column.append(card);
       }
       items.append(column);
     }
   }
-  select.onchange = filter;
-  filter();
+  builds.onchange = filter;
+  select.onchange = () => {
+    const versions = rows.filter((r) => r.frame === select.value).map(versionLabel);
+    builds.replaceChildren(new Option('All versions', ''));
+    for (const value of [...new Set(versions)].sort()) builds.add(new Option(value, value));
+    builds.hidden = !select.value;
+    filter();
+  };
+  select.onchange();
   view.replaceChildren(title, intro, key, trend(data), note, line, items);
 }

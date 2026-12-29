@@ -61,8 +61,7 @@ export function reopenOriginal(ref: BootRef): BootEvidence {
     ref,
     async () => {
       const { KILN } = await import('@glassworks/frames/kiln');
-      if (!Object.hasOwn(KILN, ref.frame)) return;
-      const load = KILN[ref.frame];
+      const load = Object.entries(KILN).find(([id]) => id === ref.frame)?.[1];
       if (!load) return;
       const entry = await load();
       if (entry.kind !== 'wizard' || !entry.frame.recipe.backup.restore.includes('boot')) return;
