@@ -92,6 +92,7 @@ The humidifier and water heater follow fresh readings immediately after a call i
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| Browse media on the Media Control card | Opens a picker dialog for the player | Opens Home Assistant's media page with that player selected. Back from the library root returns to the dashboard. | Home Assistant handles browsing and playing the selection on the right player | #5131, `backFromBrowseMediaReturnsToTheDashboardViewThatOpenedIt` |
 | A standalone Bubble Card with bottom buttons and `card_layout: normal` in a sections view | Bubble Card 3.4.3 drops the explicit layout, so the default height changes from 50 to 56 px on the next update | Uses the settled height from the first paint | The controls and the cards below them stay in place | #4975, `standaloneUsesTheSettledHeightWhenBubbleDropsNormalLayoutInSections` |
 | The palette sub-button on a Bubble Card slider | Gecko reports no fill color on the first render, so Bubble Card adjusts the contrast on the first state update | Uses the settled color immediately | The button keeps its color through the first update | #4590, `bubble-card-sliders-light` |
 | The add field on a narrow to-do card | At 150 px wide, the field overflows and the + falls outside the card at both the default 14 px and 20 px text sizes (seen in GeckoView) | Keeps the + inside the card and clips the hint when space runs out | People can still tap + to add a task | #4804, `LogbookTodoFontTokensTest.narrowTodoKeepsTheAddButtonInsideTheCard` |
