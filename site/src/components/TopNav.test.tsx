@@ -49,7 +49,7 @@ function show(path: string, { lang = "en", fresh = false } = {}) {
   pathname.mockReturnValue(path);
   act(() => root.render(
     <>
-      <ClientText lang={lang} ns="nav gallery"><TopNav hasFreshPost={fresh} /></ClientText>
+      <ClientText lang={lang} ns="nav"><TopNav hasFreshPost={fresh} /></ClientText>
       <SiteFooter layout="quiet" lang={lang} />
     </>,
   ));

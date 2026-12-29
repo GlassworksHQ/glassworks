@@ -14,15 +14,15 @@ import s from "./TopNav.module.css";
 
 /** The bar's two menus: a page's name and a line on what it is, as the names alone mean little on a first visit. */
 const MENUS = [
-  { id: "nav-devices", label: "nav.frames", items: [
-    { href: "/frames", label: "nav.frames.all", sub: "nav.frames.sub" },
-    { href: "/buying-guide", label: "nav.guide", sub: "nav.guide.sub" },
+  { id: "nav-devices", label: "frames", items: [
+    { href: "/frames", label: "frames.all", sub: "frames" },
+    { href: "/buying-guide", label: "guide", sub: "guide" },
   ] },
-  { id: "nav-features", label: "nav.panes", items: [
-    { href: "/panes", label: "nav.panes.all", sub: "nav.panes.sub" },
-    { href: "/dashboards", label: "gallery.title", sub: "nav.gallery.sub" },
-    { href: "/vitro", label: "nav.vitro", sub: "nav.vitro.sub" },
-    { href: "/shards", label: "nav.shards", sub: "nav.shards.sub" },
+  { id: "nav-features", label: "panes", items: [
+    { href: "/panes", label: "panes.all", sub: "panes" },
+    { href: "/dashboards", label: "gallery", sub: "gallery" },
+    { href: "/vitro", label: "vitro", sub: "vitro" },
+    { href: "/shards", label: "shards", sub: "shards" },
   ] },
 ] as const;
 
@@ -82,11 +82,11 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
 
         <nav className={s.nav} aria-label={t("nav.primary")}>
           {MENUS.map(({ id, label, items }) => (
-            <Menu key={id} id={id} label={t(label)} active={items.some(({ href }) => isActive(href))} path={path}>
+            <Menu key={id} id={id} label={t(`nav.${label}`)} active={items.some(({ href }) => isActive(href))} path={path}>
               {items.map((item) => (
                 <Link key={item.href} href={at(item.href)} className={s.item} aria-current={current(item.href)} onClick={() => { closePopover(id); }}>
-                  <b>{t(item.label)}</b>
-                  <span>{t(item.sub)}</span>
+                  <b>{t(`nav.${item.label}`)}</b>
+                  <span>{t(`nav.${item.sub}.sub`)}</span>
                 </Link>
               ))}
             </Menu>
@@ -137,10 +137,10 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
           <nav className={s.drawerNav} aria-label={t("nav.mobile")}>
             {MENUS.map(({ id, label, items }) => (
               <div key={id} role="group" aria-labelledby={`${id}-title`} className={s.drawerGroup}>
-                <p id={`${id}-title`}>{t(label)}</p>
+                <p id={`${id}-title`}>{t(`nav.${label}`)}</p>
                 {items.map((item) => (
                   <Link key={item.href} href={at(item.href)} className={s.drawerLink} aria-current={current(item.href)} onClick={close}>
-                    {t(item.label)}
+                    {t(`nav.${item.label}`)}
                   </Link>
                 ))}
               </div>
