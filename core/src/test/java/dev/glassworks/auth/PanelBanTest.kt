@@ -261,6 +261,7 @@ class PanelBanTest {
         exhaustSchedule()
         tokenAnswer = 400 to """{"error":"invalid_grant"}"""
         checkPanel(manifest)
+        ask() // Drain the retry. A request queued before revocation sees sign_in_changed.
         assertTrue((ask() as HaAuth.Access.Failed).signedOut)
         assertEquals(5, posts)
         assertFalse(HaAuth.signedIn)
