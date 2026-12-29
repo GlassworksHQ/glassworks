@@ -626,9 +626,9 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
             column.addView(slot, cardMarginParams(ctx))
             deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp) }, { v ->
                 val at = column.indexOfChild(slot)
+                if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx))
-                if (slot is MasonryGap) slot.restore(column, at + 1)
             }, firstScreen = onFirst)
         }
     }

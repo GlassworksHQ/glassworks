@@ -257,15 +257,19 @@ class CameraOffScreenAndOverlayTest {
             return child
         }
         assertTrue(slot().parent is MasonryGap)
-        showWindow(vv)
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        assertEquals(0, detaches)
         assertTrue(made.isEmpty())
         while (frames.isNotEmpty()) frames.removeFirst().run()
-        showWindow(vv)
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
         val column = slot().parent as CardColumn
         assertEquals(18, column.childCount)
         assertEquals(17, column.indexOfChild(slot()))
         assertTrue(slot().top >= column.getChildAt(16).bottom)
+        assertTrue(slot().height > 0 && slot().top > scroll.height)
+        assertTrue(made.isEmpty())
         scroll.scrollTo(0, Int.MAX_VALUE)
+        assertTrue(scroll.scrollY > 0)
         scrolled()
         ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
         assertEquals(listOf("camera.bottom"), made.map { it.entityId })

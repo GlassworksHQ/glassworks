@@ -376,8 +376,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
                 owner.keptViews.drop(prepared)
                 return scheduleLater(NEXT_VIEW_DELAY_MS)
             }
-            val pending = owner.viewCache.unfinished[prepared] ?: return
             if (!memory.measure(prepared, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
+            val pending = owner.viewCache.unfinished[prepared] ?: return
             if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
             owner.scheduler.startOffscreenSliced(prepared, cfg.views[prepared], pending, firstSliceFrom = null, deferFirstSlice = false)
             return

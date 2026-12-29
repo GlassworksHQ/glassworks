@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.view.View
 import android.widget.LinearLayout
 
 /** Keep the original column order while the idle scheduler consumes only simple steps. */
@@ -47,34 +48,18 @@ internal class PreparedMasonry(
     }
 
     fun hidePastGaps() {
-        for (column in columns) {
-            var gap: MasonryGap? = null
-            var index = 0
-            while (index < column.childCount) {
-                val child = column.getChildAt(index)
-                if (gap != null && child !is MasonryGap) {
-                    column.removeViewAt(index)
-                    gap.addView(child)
-                } else {
-                    if (child is MasonryGap) gap = child
-                    index++
-                }
-            }
-        }
+        columns.forEach(CardColumn::hidePastGaps)
     }
 }
 
 /**
- * A GONE slot takes no space, just like a cold build. Keep the cards after it hidden until
- * their real top is known. Each gap owns only the run before the next gap in its column.
+ * A GONE slot takes no space. Move cards between parents in the same window without ending
+ * their subscriptions or closing a camera. The column takes them back before removing the slot.
  */
 internal class MasonryGap(context: Context) : LinearLayout(context) {
-    fun restore(column: CardColumn, start: Int) {
-        var at = start
-        while (childCount > 0) {
-            val child = getChildAt(0)
-            removeViewAt(0)
-            column.addView(child, at++)
-        }
+    fun hold(child: View) {
+        attachViewToParent(child, -1, child.layoutParams)
     }
+
+    fun takeFirst(): View = getChildAt(0).also { detachViewFromParent(0) }
 }

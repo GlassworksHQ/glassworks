@@ -364,6 +364,36 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         else if (ExactOrigin.relayoutY(child) && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
     }
 
+    // Each gap holds the run before the next one. The cards keep their column parameters
+    // and culling state. Both parents stay in the same window throughout the move.
+    fun hidePastGaps() {
+        var gap: MasonryGap? = null
+        var index = 0
+        while (index < childCount) {
+            val child = getChildAt(index)
+            if (gap != null && child !is MasonryGap) {
+                detachViewFromParent(index)
+                gap.hold(child)
+            } else {
+                if (child is MasonryGap) gap = child
+                index++
+            }
+        }
+        if (gap != null) {
+            cull?.onLayout()
+            requestLayout()
+            invalidate()
+        }
+    }
+
+    fun restoreAfter(gap: MasonryGap, start: Int) {
+        var at = start
+        while (gap.childCount > 0) {
+            val child = gap.takeFirst()
+            attachViewToParent(child, at++, child.layoutParams)
+        }
+    }
+
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         cull?.onLayout()
