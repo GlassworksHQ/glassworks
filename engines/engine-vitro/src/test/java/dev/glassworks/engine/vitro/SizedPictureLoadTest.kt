@@ -590,7 +590,7 @@ class SizedPictureLoadTest {
         files["/same.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
         val store = EntityStore()
         val session = testSession(store, haBase = "http://localhost:${server.address.port}")
-        val limit = 1_300_000L // One full-color copy or two dithered ones, including the graphics copies.
+        val limit = 1_850_000L // Room for one full-color and one dithered copy, including graphics memory.
         val budget = BigPictures(limit)
         session.big = budget
         val ctx = testContext(a.get(), store, session = session)
@@ -601,7 +601,8 @@ class SizedPictureLoadTest {
             SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, jpegHeight = 0) }.load("/same.jpg") { seen[i] = it }
             awaitCondition("photo $i", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { seen[i] != null }
         }
-        assertTrue("page holds ${budget.used} bytes", budget.used <= limit)
+        assertEquals(listOf(496, 499), seen.map { it?.width })
+        assertTrue("page holds ${budget.used} bytes", budget.used in 1..limit)
         assertTrue(seen.filterNotNull().count { it.config == Bitmap.Config.ARGB_8888 } < 2)
     }
 

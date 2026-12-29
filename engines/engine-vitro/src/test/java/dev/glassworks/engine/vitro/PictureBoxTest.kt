@@ -99,6 +99,8 @@ class PictureBoxTest {
                 bitmap.recycle()
             }
         }
+        val rotated = photo(1080, 1920, exif = 6)
+        assertEquals(496 to 279, size(ImageBody.decodeBytes(rotated, box = whole(496, 0).copy(jpegHeight = 0))))
         val cropped = cover(496, 124)
         assertEquals(512 to 288, size(ImageBody.decodeBytes(bytes, box = cropped)))
         val fit = whole(496, 0).copy(jpegHeight = 0)
