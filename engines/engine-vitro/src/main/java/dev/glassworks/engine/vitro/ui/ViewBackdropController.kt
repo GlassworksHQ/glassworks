@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
+import dev.glassworks.platform.Platform
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -242,7 +243,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                 val scrollTarget = if (bg.fixed) null else scrollTargetOf(viewRoot)
                 if (scrollTarget == null) {
                     clearScrollTarget()
-                    setFixedPicture(CssBackgroundDrawable(css, dp))
+                    setFixedPicture(CssBackgroundDrawable(css, dp, emptyMap(), ditherPage = ditherPage(theme, css)))
                     glass.follow(theme, bg to dp, page) { CssBackgroundDrawable(css, dp) }
                 } else {
                     val d = CssBackgroundDrawable(css, dp, emptyMap(), 0)
@@ -326,6 +327,9 @@ internal class ViewBackdropController(private val host: VitroView) {
         loadImage(ctx, style, target, key, eid, entityUrl, gen, { lastPaintedRequest }, { lastPaintedRequest = it }, onDecoded)
     }
 
+    private fun ditherPage(theme: ResolvedTheme, css: CssBackground): Boolean =
+        css.allFixed && Platform.needsPageGradientDither(host.context) && CardGlass.valueOf(theme) == null
+
     private fun applyLayers(theme: ResolvedTheme, bg: ThemeBackground.Layers, viewRoot: View?, page: Int, dp: Float, gen: Int) {
         activeImageDrawableForTests = null
         val scrollTarget = scrollTargetOf(viewRoot)
@@ -337,13 +341,13 @@ internal class ViewBackdropController(private val host: VitroView) {
             when {
                 scrollTarget == null -> {
                     clearScrollTarget()
-                    setFixedPicture(CssBackgroundDrawable(bg.css, dp, snap, bg.fallbackColor))
+                    setFixedPicture(CssBackgroundDrawable(bg.css, dp, snap, bg.fallbackColor, ditherPage = ditherPage(theme, bg.css)))
                     glass.follow(theme, glassKey, page) { CssBackgroundDrawable(bg.css, dp, snap, bg.fallbackColor) }
                 }
                 scrollBg == null -> {
                     clearScrollTarget()
                     val target = fixedBg ?: bg.css
-                    setFixedPicture(CssBackgroundDrawable(target, dp, snap, bg.fallbackColor))
+                    setFixedPicture(CssBackgroundDrawable(target, dp, snap, bg.fallbackColor, ditherPage = ditherPage(theme, target)))
                     glass.follow(theme, glassKey, page) { CssBackgroundDrawable(target, dp, snap, bg.fallbackColor) }
                 }
                 fixedBg == null -> {

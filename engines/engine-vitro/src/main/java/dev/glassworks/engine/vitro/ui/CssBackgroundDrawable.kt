@@ -43,14 +43,19 @@ class CssBackgroundDrawable(
         scale: Float,
         images: Map<String, MediaSourceResolver.DecodedBitmap>,
         fallbackColor: Int = 0,
+        ditherPage: Boolean = false,
     ) : this(bg, scale, 0f) {
         this.images = images
         this.fallbackColor = fallbackColor
+        if (ditherPage && PageDither.accepts(bg)) pageGradient = true
     }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var shaders: List<Fill> = emptyList()
     private val rect = RectF()
+    private var pageGradient = false
+    private var smooth = false
+    private var dithered: Paint? = null
     internal var surfaceCorners: SurfaceCorners? = null
 
     /** [setAlpha]'s value, applied over each fill's own alpha when drawing (the fills set the paint's color). */
@@ -61,6 +66,8 @@ class CssBackgroundDrawable(
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         rect.set(bounds)
+        dithered = null
+        smooth = pageGradient
         if (w <= 0f || h <= 0f) { shaders = emptyList(); return }
         shaders = bg.layers.asReversed().mapNotNull { layer ->
             when (layer) {
@@ -77,6 +84,9 @@ class CssBackgroundDrawable(
             }
             f.matrix?.postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
             f.only?.offset(bounds.left.toFloat(), bounds.top.toFloat())
+        }
+        if (smooth && shaders.size == bg.layers.size) {
+            dithered = PageDither.paint(bg, bounds, shaders.mapNotNull { it.shader })
         }
     }
 
@@ -127,6 +137,8 @@ class CssBackgroundDrawable(
     /** [layer] over a box of [w] by [h] px. */
     private fun shader(layer: CssBackground.Layer, w: Float, h: Float): Shader? {
         val g = bg.geometry(layer, w, h, scale) ?: return null
+        // CSS can collapse decreasing or mixed px/% stops into a hard edge at this size.
+        if (smooth && (1 until g.positions.size).any { g.positions[it] <= g.positions[it - 1] }) smooth = false
         if (layer is CssBackground.Linear) return LinearGradient(g.x0, g.y0, g.x1, g.y1, g.colors, g.positions, Shader.TileMode.CLAMP)
         // An ellipse is a circle of radius rx squeezed to ry.
         return RadialGradient(0f, 0f, g.rx, g.colors, g.positions, Shader.TileMode.CLAMP).apply {
@@ -196,6 +208,11 @@ class CssBackgroundDrawable(
     }
 
     override fun draw(canvas: Canvas) {
+        val page = dithered
+        if (page != null && canvas.isHardwareAccelerated && drawableAlpha == 255 && paint.colorFilter == null) {
+            canvas.drawRect(rect, page)
+            return
+        }
         if (fallbackColor ushr 24 != 0) {
             paint.shader = null
             paint.color = fallbackColor

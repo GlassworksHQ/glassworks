@@ -737,7 +737,14 @@ open class PlatformApi(
         }
     }
 
+    /** Android 10 and 11 compile out Skia's GPU dither stage. Only compensate on SDR screens. */
+    fun needsPageGradientDither(context: Context): Boolean =
+        apiLevel in 29..30 && !Api26.wideColor(context)
+
     private object Api26 {
+        fun wideColor(context: Context): Boolean =
+            Build.VERSION.SDK_INT >= 26 && context.resources.configuration.isScreenWideColorGamut
+
         /** Returns true/false on a clean answer, or null when a lookup or IPC throws/times out (never cached). */
         fun probeAutofillSupport(context: Context): Boolean? {
             if (Build.VERSION.SDK_INT < 26) return true
