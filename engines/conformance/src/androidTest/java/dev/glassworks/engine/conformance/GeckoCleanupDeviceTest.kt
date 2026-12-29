@@ -159,7 +159,8 @@ class GeckoCleanupDeviceTest : EngineHarness() {
             }
         }
         fun awaitPattern(before: Int) {
-            await("island painted", FIRST_LOAD_MS) { host.count(RecordingHost.PAINT) > before }
+            // The wrapper has no painted content of its own. Check the pixels inside the frame.
+            await("island document loaded", FIRST_LOAD_MS) { host.count(RecordingHost.STOP, "true") > before }
             await("the frame draws both bands") {
                 val bitmap = checkNotNull(capture(pages.last()))
                 try {
@@ -178,7 +179,7 @@ class GeckoCleanupDeviceTest : EngineHarness() {
             signOut()
             onMain { assertTrue("retired while parked", (pages.single().view as GeckoView).session == null) }
             signIn()
-            val before = host.count(RecordingHost.PAINT)
+            val before = host.count(RecordingHost.STOP, "true")
             build(parked)
             assertEquals("discard the retired page", 2, pages.size)
             onMain {
