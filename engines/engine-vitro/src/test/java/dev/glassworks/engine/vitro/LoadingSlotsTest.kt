@@ -317,6 +317,65 @@ class LoadingSlotsTest {
         assertTrue(card.loadingSlot == null)
     }
 
+    @Test fun aReadCanFinishInTheViewCache() {
+        put(level, "22")
+        start(view = """{"path":"living","cards":$tiles},{"path":"other","cards":[{"type":"tile","entity":"sensor.level"}]}""")
+        val firstTree = requireNotNull(page.viewCache[0])
+        val card = tile(room)
+        val done = card.beginInitialRead(card.config)
+        put(room, "on")
+        draw()
+        assertTrue(card.loadingSlot != null)
+        page.navigateToView("other")
+        draw()
+        assertSame(firstTree, page.viewCache[0])
+        done()
+        page.navigateToView("living")
+        draw()
+        assertSame(firstTree, page.viewCache[0])
+        assertSame(card, tile(room))
+        assertTrue(card.loadingSlot == null)
+        assertTrue(pixels(card).size > 1)
+        assertTrue(connection == null)
+    }
+
+    private fun checkStopped(stop: () -> Unit) {
+        put(room, "off")
+        put(level, "20")
+        start()
+        val original = tile(room)
+        val card = TileCardView(original.surfaceContext, original.config)
+        card.isFocusable = true
+        val accessibility = card.importantForAccessibility
+        val descendants = card.descendantFocusability
+        val done = card.beginInitialRead(card.config)
+        root.addView(card)
+        draw()
+        val timer = requireNotNull(card.loadingSlot?.read?.limit)
+        val handler = card.surfaceContext.main
+        assertTrue(handler.hasCallbacks(timer))
+        assertFalse(card.isFocusable)
+        assertTrue(connection != null)
+        stop()
+        assertTrue(card.isAttachedToWindow)
+        assertFalse(handler.hasCallbacks(timer))
+        assertTrue(connection == null)
+        assertTrue(card.loadingSlot == null)
+        assertTrue(card.isFocusable)
+        assertEquals(descendants, card.descendantFocusability)
+        assertEquals(accessibility, card.importantForAccessibility)
+        done()
+        assertTrue(card.loadingSlot == null)
+    }
+
+    @Test fun stoppingTheViewWaitRestoresTheCardEvenBeforeDetach() {
+        checkStopped { page.scheduler.forgetWaits() }
+    }
+
+    @Test fun swappingSessionsReleasesTheOldReadImmediately() {
+        checkStopped { page.useTestSession(haConfig = { JSONObject().put("version", "2027.1.0") }) }
+    }
+
     @Test fun olderReleasesKeepTheOriginalWait() {
         put(level, "12")
         start("2026.12.0")

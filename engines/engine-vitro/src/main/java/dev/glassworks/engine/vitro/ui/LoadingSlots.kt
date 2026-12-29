@@ -111,6 +111,8 @@ internal class FirstStates(
 ) {
     private val deadline = SystemClock.uptimeMillis() + 500L
     private val attached = LinkedHashSet<LoadingSlot>()
+    // A read can start in a constructor, before the view is attached.
+    val reads = mutableSetOf<LoadingSlot>()
     private var announced = false
     var stopped = false
         private set
@@ -122,8 +124,7 @@ internal class FirstStates(
     }
 
     fun add(slot: LoadingSlot) {
-        if (stopped) return
-        attached.add(slot)
+        if (stopped || !attached.add(slot)) return
         if (elapsed) slot.reveal()
         else if (attached.size == 1) page.mainHandler.postAtTime(reveal, deadline)
     }
@@ -142,7 +143,7 @@ internal class FirstStates(
     fun stop() {
         stopped = true
         page.mainHandler.removeCallbacks(reveal)
-        attached.toList().forEach { it.cancelRead() }
+        reads.toList().forEach { it.cancelRead() }
         attached.clear()
     }
 }
@@ -154,7 +155,8 @@ internal class LoadingSlot(
     private val config: CardConfig,
     private val id: String?,
 ) : View.OnAttachStateChangeListener {
-    private var read: InitialRead? = null
+    var read: InitialRead? = null
+        private set
     private var stateReady = id == null
     private val accessibility = card.importantForAccessibility
     private val focusable = card.isFocusable
@@ -183,7 +185,8 @@ internal class LoadingSlot(
     }
 
     fun beginRead(): () -> Unit {
-        val current = read ?: InitialRead(ctx.session, ::finish).also { read = it }
+        if (wait.stopped) return {}
+        val current = read ?: InitialRead(ctx.session, ::finish).also { read = it; wait.reads.add(this) }
         return current.begin()
     }
 
@@ -199,6 +202,7 @@ internal class LoadingSlot(
     private fun finish(force: Boolean = true) {
         if (card.loadingSlot !== this || !force && !stateReady) return
         read?.close()
+        wait.reads.remove(this)
         wait.remove(this)
         card.removeOnAttachStateChangeListener(this)
         card.loadingSlot = null

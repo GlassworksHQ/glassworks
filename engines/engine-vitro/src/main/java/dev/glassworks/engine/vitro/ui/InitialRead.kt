@@ -21,7 +21,7 @@ internal fun CardSurface.beginInitialRead(config: CardConfig): () -> Unit {
 internal class InitialRead(private val session: VitroSession, private val finish: (force: Boolean) -> Unit) {
     private var latest: Any? = null
     val pending get() = latest != null
-    private val limit = Runnable { finish(true) }
+    val limit = Runnable { finish(true) }
     private val unsubscribe = session.watchConnection { connected -> if (!connected) session.main.post(limit) }
 
     init {
