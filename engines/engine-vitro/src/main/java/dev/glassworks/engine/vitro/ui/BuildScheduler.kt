@@ -587,6 +587,7 @@ internal class BuildScheduler(private val view: VitroView) {
             // The card somebody types in comes without a frame between, or the keyboard would close.
             var typing = b.foreground && view.typedFields.awaits(b.steps.map { it.card })
             while (building === b && b.steps.isNotEmpty()) {
+                if (b.needsOffscreenLayout(made.size)) break
                 val counted = !typing && (made.isNotEmpty() || from != began)
                 if (made.lastOrNull()?.first?.joinsNext != true) {
                     if (counted && sliceClock() - from > budgetMs) break
@@ -725,7 +726,7 @@ internal class BuildScheduler(private val view: VitroView) {
             b.schedule()
             return true
         }
-        if (b.steps.isNotEmpty() && b.unfinished.placedSinceLayout >= PRELAYOUT_EVERY_CARDS) {
+        if (b.steps.isNotEmpty() && b.needsOffscreenLayout(0)) {
             chunksRun++
             b.unfinished.placedSinceLayout = 0
             val t0 = if (timing != null) System.nanoTime() else 0L
@@ -755,8 +756,6 @@ internal class BuildScheduler(private val view: VitroView) {
         /** Budget for an off-screen idle-prepare slice: small enough to leave room for an incoming scroll frame. */
         const val OFFSCREEN_SLICE_BUDGET_MS = 6L
 
-        /** Cards placed off-screen before scheduling a dedicated incremental [IdleViewPreparer.onPreparedSlice] frame. */
-        const val PRELAYOUT_EVERY_CARDS = 4
         /**
          * How long a masonry build goes on past its first screen before that screen is drawn ([SlicedBuild]): HA's
          * `_createColumns` waits for the next render once more than 16 ms went by since its slice began

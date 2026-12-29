@@ -399,14 +399,13 @@ class IdleViewPreparerTest {
         assertEquals(1, hi.maxViews)
         assertEquals(90L shl 20, hi.maxBytes)
 
-        // A 1 GB panel has a 32 MiB limit.
-
+        snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
         val lo = vv.idlePreparer.currentBudget()
         assertEquals(1, lo.maxViews)
         assertEquals(32L shl 20, lo.maxBytes)
 
         // The 2 GB class includes the S1 Plus.
-
+        snap = IdleViewPreparer.MemorySnapshot(800L shl 20, 128L shl 20, 2_048L shl 20, lowMemory = false)
         val mid = vv.idlePreparer.currentBudget()
         assertEquals(1, mid.maxViews)
         assertEquals(64L shl 20, mid.maxBytes)
@@ -1928,13 +1927,15 @@ class IdleViewPreparerTest {
         })
         var made = 0
         vv.testCards = { config, _ ->
-            if (config.type == "button") made++
+            if (config.type == "button" && !config.raw.has("tap_action")) made++
             null
         }
         val heavy = masonryView("heavy", "Heavy", List(80) { JSONObject().put("type", "button").put("name", "Button $it") })
         val small = masonryView("small", "Small", listOf(navButton("Open heavy", "/lovelace/heavy")))
-        val home = masonryView("home", "Home", listOf(if (first) navButton("Open heavy", "/lovelace/heavy") else navButton("Open small", "/lovelace/small"), if (first) navButton("Open small", "/lovelace/small") else navButton("Open heavy", "/lovelace/heavy")))
-        vv.setDashboard(dashboard(if (first) listOf(home, heavy, small) else listOf(home, small, heavy)), null)
+        val targets = if (first) listOf(heavy, small) else listOf(small, heavy)
+        val links = targets.map { navButton(it.getString("title"), "/lovelace/" + it.getString("path")) }
+        val home = masonryView("home", "Home", links)
+        vv.setDashboard(dashboard(listOf(home) + targets), null)
         val index = if (first) 1 else 2
         idleMs(10_000)
         if (!first) {

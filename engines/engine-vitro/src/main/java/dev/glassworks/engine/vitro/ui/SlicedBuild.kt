@@ -62,6 +62,9 @@ internal class SlicedBuild(
     val unfinished: UnfinishedBuild,
     val foreground: Boolean = true,
 ) {
+    // Even a fast slice must yield for layout and a memory check before building the next group.
+    fun needsOffscreenLayout(made: Int): Boolean = !foreground && unfinished.placedSinceLayout + made >= 4
+
     val steps: ArrayDeque<CardStep> get() = unfinished.steps
     val layers: CardLayerBudget get() = unfinished.layers
     var slices: Int
