@@ -228,7 +228,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(adv.tips.some(([title]) => title.includes('Serial port busy'))).toBe(true);
   });
 
-  it('BackupRefused after loader write on Undo never sends back to the refused backup or a locked choice; on install advises Try again', () => {
+  it('BackupRefused after loader write on Undo always offers Choose another backup first and Restore by hand second; on install advises Try again', () => {
     const undoUnlocked = run(
       initial('undo'),
       { type: 'start', flow: 'undo', now: 0 },
@@ -241,17 +241,18 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(advUnlocked.fix).toContain('first install');
     expect(advUnlocked.fix).not.toContain('use Undo with your saved backup');
 
-    const undoLocked = run(
+    const undoAppsBack = run(
       initial('undo'),
-      { type: 'undo', patch: { locked: true, ready: true } },
+      { type: 'undo', patch: { appsBack: true, ready: true } },
       { type: 'start', flow: 'undo', now: 0 },
       { type: 'fail', failure: explain(new BackupRefused('missing boot'), 3, 'maybe', false, undefined, 2) },
     );
-    const advLocked = failureAdvice(undoLocked, 'win', xlFrame, t, tx, true);
-    expect(advLocked.primaryAction).toBe('by-hand');
-    expect(advLocked.secondaryRetry).toBe(false);
-    expect(advLocked.secondaryUndo).toBe(false);
-    expect(advLocked.fix).toContain('restore your panel by hand');
+    const advAppsBack = failureAdvice(undoAppsBack, 'win', xlFrame, t, tx, true);
+    expect(advAppsBack.primaryAction).toBe('choose-backup');
+    expect(advAppsBack.secondaryByHand).toBe(true);
+    expect(advAppsBack.secondaryRetry).toBe(false);
+    expect(advAppsBack.secondaryUndo).toBe(false);
+    expect(advAppsBack.fix).toContain('restore your panel by hand');
 
     const installCheckpoint = run(
       initial('install'),
@@ -266,10 +267,10 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
 
   it('a loader copy that fails its check is never blamed on the backup to restore, on Undo either, even with the apps given back', () => {
     for (const reason of LOADER_COPY_REASONS) {
-      for (const locked of [false, true]) {
+      for (const appsBack of [false, true]) {
         const s = run(
           initial('undo'),
-          { type: 'undo', patch: { locked, ready: true } },
+          { type: 'undo', patch: { appsBack, ready: true } },
           { type: 'start', flow: 'undo', now: 0 },
           { type: 'fail', failure: explain(new BackupRefused(reason), 3, 'none', false, undefined, 2) },
         );
@@ -296,17 +297,18 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[3], CHOSEN_LOADER_REFUSED].sort());
   });
 
-  it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried', () => {
-    for (const locked of [false, true]) {
+  it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried, and offers Choose another backup first', () => {
+    for (const appsBack of [false, true]) {
       const s = run(
         initial('undo'),
-        { type: 'undo', patch: { locked, ready: true } },
+        { type: 'undo', patch: { appsBack, ready: true } },
         { type: 'start', flow: 'undo', now: 0 },
         { type: 'fail', failure: explain(new BackupRefused(CHOSEN_LOADER_REFUSED), 3, 'none', false, undefined, 2) },
       );
       const adv = failureAdvice(s, 'win', xlFrame, t, tx, true);
       expect(adv.title).toBe("This backup can't undo the install");
-      expect(adv.primaryAction).toBe(locked ? 'by-hand' : 'choose-backup');
+      expect(adv.primaryAction).toBe('choose-backup');
+      expect(adv.secondaryByHand).toBe(true);
       expect(adv.secondaryRetry).toBe(false);
     }
   });
@@ -443,7 +445,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
 
           for (const backupKind of BACKUPS) {
             const undoVariants = (fc.id === 'backupRefused' || fc.id === 'chosenLoader' || fc.id === 'loaderCopy') && flow === 'undo' ? [false, true] : [false];
-            for (const locked of undoVariants) {
+            for (const appsBack of undoVariants) {
               const state: WizardState = {
                 ...initial(flow),
                 screen: 'error',
@@ -457,7 +459,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                 undo: {
                   ...initial(flow).undo,
                   ready: flow === 'undo' && (backupKind === 'full-this-run' || backupKind === 'full-earlier'),
-                  locked,
+                  appsBack,
                 },
                 failure,
               };
@@ -472,18 +474,17 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                 for (const os of OSS) {
                   const enFirst = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
                   const enSecond = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
-                  const ctx = `${fc.id}|${flow}|w=${written}|e=${earlier ?? 'none'}|b=${backupKind}|lock=${locked}|${fr.label}|${os}`;
+                  const ctx = `${fc.id}|${flow}|w=${written}|e=${earlier ?? 'none'}|b=${backupKind}|appsBack=${appsBack}|${fr.label}|${os}`;
 
                   // Idempotency in English
                   if (enFirst.fix !== enSecond.fix || enFirst.announceBody !== enSecond.announceBody || enFirst.primaryAction !== enSecond.primaryAction) {
                     violations.push(`[en-idempotency] ${ctx}`);
                   }
 
-                  // Rule: refused backup or reset never leads back to the same choice
+                  // Rule: refused backup or reset never leads back to the same choice; on Undo always offers choose-backup first + by-hand second
                   if (fc.id === 'backupRefused' || fc.id === 'chosenLoader') {
                     if (flow === 'undo') {
-                      const want = locked ? 'by-hand' : 'choose-backup';
-                      if (enFirst.primaryAction !== want || enFirst.secondaryRetry || enFirst.secondaryUndo) {
+                      if (enFirst.primaryAction !== 'choose-backup' || !enFirst.secondaryByHand || enFirst.secondaryRetry || enFirst.secondaryUndo) {
                         violations.push(`[backupRefused-undo-loop] ${ctx}: action=${enFirst.primaryAction}`);
                       }
                     } else if (enFirst.primaryAction !== 'retry') {
@@ -683,20 +684,27 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(tRefused.stageAside).toBe('none');
     expect(tRefused.primaryAction).toBe('choose-file');
 
-    // 5. Refused backup locked -> primaryAction is by-hand, panelAlreadyChanged is true, eyebrow is 'changed' when appsBack is false
-    const lockedRefused = run(refused, { type: 'undo', patch: { locked: true, appsBack: false } });
-    const tLockedRef = undoTruth(lockedRefused, frame);
-    expect(tLockedRef.panelAlreadyChanged).toBe(true);
-    expect(tLockedRef.primaryAction).toBe('by-hand');
-    expect(tLockedRef.appsBack).toBe(false);
-    expect(tLockedRef.eyebrow).toBe('changed');
+    // 5. Refused backup after apps changed -> primaryAction is still choose-file (backup selectable), panelAlreadyChanged is true, eyebrow is 'changed' when appsBack is false
+    const appsChangedRefused = run(refused, { type: 'changed', by: 'apps' }, { type: 'undo', patch: { appsBack: false } });
+    const tChangedRef = undoTruth(appsChangedRefused, frame);
+    expect(tChangedRef.panelAlreadyChanged).toBe(true);
+    expect(tChangedRef.primaryAction).toBe('choose-file');
+    expect(tChangedRef.appsBack).toBe(false);
+    expect(tChangedRef.eyebrow).toBe('changed');
 
-    // 5b. Locked with appsBack true -> eyebrow is 'apps-done'
-    const lockedAppsDone = run(ready, { type: 'undo', patch: { locked: true, appsBack: true } });
-    const tLockedDone = undoTruth(lockedAppsDone, frame);
-    expect(tLockedDone.panelAlreadyChanged).toBe(true);
-    expect(tLockedDone.appsBack).toBe(true);
-    expect(tLockedDone.eyebrow).toBe('apps-done');
+    // 5b. With appsBack true -> eyebrow is 'apps-done'
+    const appsDone = run(ready, { type: 'changed', by: 'apps' }, { type: 'undo', patch: { appsBack: true } });
+    const tAppsDone = undoTruth(appsDone, frame);
+    expect(tAppsDone.panelAlreadyChanged).toBe(true);
+    expect(tAppsDone.appsBack).toBe(true);
+    expect(tAppsDone.eyebrow).toBe('apps-done');
+
+    // 5e. Checking saved backups -> stageAside is 'none' (never "No copy yet"), primaryAction is 'wait'
+    const checkingState = run(noBackup, { type: 'undo', patch: { checking: true, ready: false } });
+    const tChecking = undoTruth(checkingState, frame);
+    expect(tChecking.stageAside).toBe('none');
+    expect(tChecking.primaryAction).toBe('wait');
+    expect(tChecking.usable).toBe(false);
 
     // 5c. Bad file + unreadable browser backup -> fileButtonInNote stays false (card already renders the one file button)
     const badFileAndUnreadable = run(noBackup, {

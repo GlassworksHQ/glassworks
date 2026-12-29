@@ -837,16 +837,35 @@
   color: var(--problem-ink);
 }
 
-.undoBackupId {
-  font-family: var(--f-mono);
+.undoBackupBadgeWarn {
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  color: var(--fg);
+}
+
+.undoBackupId {
+  font-size: 13.5px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
-.undoBackupDisabled {
-  opacity: 0.65;
+.undoBackupSection :global(.opt .t small) {
+  color: var(--muted);
+}
+
+:global(.opt).undoBackupDisabled,
+:global(.opt).undoBackupDisabled[data-disabled] {
+  opacity: 1;
   cursor: not-allowed;
+}
+
+:global(.opt).undoBackupDisabled :global(.rd) {
+  opacity: 0.45;
 }
 
 .undoBackupBtns {
@@ -859,6 +878,9 @@
 
 .undoNoteAct {
   margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .undoActs {

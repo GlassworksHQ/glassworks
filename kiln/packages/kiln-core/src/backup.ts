@@ -45,35 +45,74 @@ export function backupId(prefix: string, d = new Date()): string {
 }
 
 /**
- * Date a backup was taken: from `meta.created` when it parses as a real date, else from the
+ * Date a backup was taken: from `meta.created` when it parses as a real calendar date, else from the
  * `-YYYYMMDD-HHMMSS` suffix of `meta.id` (local time, as `backupId` builds it). Undefined if neither parses.
  */
 export function parseBackupDate(meta: Pick<BackupMeta, 'id' | 'created'>): Date | undefined {
   if (meta.created) {
-    const t = Date.parse(meta.created);
-    if (!Number.isNaN(t)) return new Date(t);
+    const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(meta.created.trim());
+    if (iso) {
+      const y = Number(iso[1]), mo = Number(iso[2]), day = Number(iso[3]);
+      const h = iso[4] ? Number(iso[4]) : 0, mi = iso[5] ? Number(iso[5]) : 0, s = iso[6] ? Number(iso[6]) : 0;
+      const validParts = mo >= 1 && mo <= 12 && day >= 1 && day <= 31 && h <= 23 && mi <= 59 && s <= 59;
+      if (validParts) {
+        const check = new Date(Date.UTC(y, mo - 1, day));
+        if (check.getUTCFullYear() === y && check.getUTCMonth() === mo - 1 && check.getUTCDate() === day) {
+          const t = Date.parse(meta.created);
+          if (!Number.isNaN(t)) return new Date(t);
+        }
+      }
+    } else {
+      const t = Date.parse(meta.created);
+      if (!Number.isNaN(t)) return new Date(t);
+    }
   }
   const m = /-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(meta.id);
   if (!m) return undefined;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
-  return Number.isNaN(d.getTime()) ? undefined : d;
+  const y = Number(m[1]), mo = Number(m[2]), day = Number(m[3]);
+  const h = Number(m[4]), mi = Number(m[5]), s = Number(m[6]);
+  if (mo < 1 || mo > 12 || day < 1 || day > 31 || h > 23 || mi > 59 || s > 59) return undefined;
+  const d = new Date(y, mo - 1, day, h, mi, s);
+  if (Number.isNaN(d.getTime())) return undefined;
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== day || d.getHours() !== h || d.getMinutes() !== mi || d.getSeconds() !== s) {
+    return undefined;
+  }
+  return d;
 }
 
-/** Compare two backups newest-first by `created` (falling back to parsed id date, then id string). */
+/** Compare two backups newest-first by parsed date; records with unreadable/unknown dates always sort last. */
 export function compareBackupsNewestFirst(a: Pick<BackupMeta, 'id' | 'created'>, b: Pick<BackupMeta, 'id' | 'created'>): number {
   const ta = parseBackupDate(a)?.getTime();
   const tb = parseBackupDate(b)?.getTime();
-  if (ta !== undefined && tb !== undefined && ta !== tb) return tb - ta;
+  if (ta !== undefined && tb !== undefined) {
+    if (ta !== tb) return tb - ta;
+  } else if (ta !== undefined) {
+    return -1;
+  } else if (tb !== undefined) {
+    return 1;
+  }
   if (a.created !== b.created) return a.created > b.created ? -1 : 1;
   return a.id > b.id ? -1 : a.id < b.id ? 1 : 0;
 }
 
 /**
- * Fingerprint of a backup's stored image set, so two records with the exact same images collapse to one.
- * Returns undefined if the record has no files or any file lacks a real checksum (so incomplete records never merge).
+ * Fingerprint of a backup's stored images, so records that would restore the exact same software collapse to one.
+ * When `restoreParts` (`plan.restore`) is passed, only those parts are fingerprinted so volatile parts like `env` or
+ * `misc` never split identical backups into separate rows. Returns undefined if any required part is missing or lacks a checksum.
  */
-export function backupContentKey(meta: Pick<BackupMeta, 'files'>): string | undefined {
+export function backupContentKey(meta: Pick<BackupMeta, 'files'>, restoreParts?: readonly string[]): string | undefined {
   if (!meta.files.length) return undefined;
+  if (restoreParts?.length) {
+    const byPart = new Map(meta.files.map((f) => [f.part, f]));
+    const wanted = [...new Set(restoreParts)].sort();
+    const pieces: string[] = [];
+    for (const part of wanted) {
+      const f = byPart.get(part);
+      if (!f || !f.sha256) return undefined;
+      pieces.push(`${f.part}:${f.size}:${f.sha256}`);
+    }
+    return pieces.join('|');
+  }
   if (meta.files.some((f) => !f.part || !f.sha256)) return undefined;
   return [...meta.files]
     .sort((a, b) => (a.part < b.part ? -1 : a.part > b.part ? 1 : 0))
@@ -112,20 +151,33 @@ export async function verifyStoredFile(
   return bytes === file.data ? file : { ...file, data: bytes };
 }
 
+function propSignal(perPropMs: number, outer?: AbortSignal): AbortSignal {
+  const own = AbortSignal.timeout(perPropMs);
+  if (!outer) return own;
+  const any = (AbortSignal as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
+  if (typeof any === 'function') return any([outer, own]);
+  return outer.aborted ? outer : own;
+}
+
 /**
  * Reads a human-recognizable firmware version over adb using the frame's preferred properties, falling back to
- * `ro.build.display.id`. Never reads device-unique properties (serial, MAC, etc.). Returns undefined if unreadable.
+ * `ro.build.display.id`. Never reads device-unique properties (serial, MAC, etc.). Only accepts commands that exit
+ * with code 0, and gives each property its own short timeout so one slow property never cancels the rest.
  */
 export async function readFirmwareVersion(
   panel: Pick<PanelShell, 'run'>,
   props: readonly string[] = [],
-  signal?: AbortSignal,
+  o?: AbortSignal | { signal?: AbortSignal; perPropMs?: number },
 ): Promise<string | undefined> {
+  const outer = o instanceof AbortSignal ? o : o?.signal;
+  const perPropMs = o instanceof AbortSignal ? 2_000 : (o?.perPropMs ?? 2_000);
   const candidates = [...new Set([...props, 'ro.build.display.id'])];
   for (const prop of candidates) {
+    if (outer?.aborted) break;
     if (!/^[A-Za-z0-9._-]+$/.test(prop)) continue;
     try {
-      const r = await panel.run(`getprop ${prop}`, signal);
+      const r = await panel.run(`getprop ${prop}`, propSignal(perPropMs, outer));
+      if (r.code !== 0) continue;
       const val = r.out.replace(/\r/g, '').split('\n')[0]?.trim() ?? '';
       if (val && val.toLowerCase() !== 'unknown') return val;
     } catch {
@@ -277,21 +329,27 @@ export class BackupStore {
     try {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(['meta', 'files'], 'readwrite', { durability: 'strict' });
-        const metaStore = tx.objectStore('meta');
-        const fileStore = tx.objectStore('files');
         let firstErr: unknown;
         const watch = (req: IDBRequest) => {
           req.onerror = () => { firstErr ??= req.error; };
         };
-        if (o?.replace) {
-          watch(metaStore.put(meta));
-          for (const f of files) watch(fileStore.put(f, `${meta.id}/${f.part}`));
-        } else {
-          watch(metaStore.add(meta));
-          for (const f of files) watch(fileStore.add(f, `${meta.id}/${f.part}`));
-        }
         tx.oncomplete = () => resolve();
         tx.onerror = tx.onabort = () => reject(firstErr ?? tx.error ?? new Error('could not save the backup in this browser (out of space?)'));
+        try {
+          const metaStore = tx.objectStore('meta');
+          const fileStore = tx.objectStore('files');
+          if (o?.replace) {
+            watch(metaStore.put(meta));
+            for (const f of files) watch(fileStore.put(f, `${meta.id}/${f.part}`));
+          } else {
+            watch(metaStore.add(meta));
+            for (const f of files) watch(fileStore.add(f, `${meta.id}/${f.part}`));
+          }
+        } catch (err) {
+          firstErr ??= err;
+          try { tx.abort(); } catch { /* transaction may already be aborting or inactive */ }
+          reject(err);
+        }
       });
     } finally { db.close(); }
   }

@@ -54,11 +54,16 @@ export class Session extends StandardSession {
   private flow?: InstallFlow<string, unknown, AppResult, LoaderDevice>;
   private loader?: LoaderDevice;
   private result?: { meta: BackupMeta; files: BackupFile[] };
+  /** Confirmed backup snapshot taken when leaving Backup; restore() writes only this, never whatever undoFiles is by then. */
+  private confirmedUndo?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
   private undoFiles?: Map<string, Uint8Array>;
-  /** The backup in this browser, when Undo uses it: Undo offers it as a download. */
+  /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
-  /** Loaded valid browser backups keyed by id, for instant switching in Undo without re-reading IndexedDB. */
-  private undoBrowserMap = new Map<string, { meta: BackupMeta; files: BackupFile[] }>();
+  /**
+   * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
+   * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
+   */
+  private browserGroups: { primary: BackupMeta; members: BackupMeta[] }[] = [];
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
@@ -70,17 +75,16 @@ export class Session extends StandardSession {
       hasAsset: (n) => this.d.hasAsset(n),
       fetchAhead: this.d.fetchAhead,
       backups: {
-        // safe in this browser from here on: the tab's record, so any later Done offers it
-        save: async (meta, files) => {
-          await this.d.backups.save(meta, files);
-          if (meta.checkpoint) return;
-          const { serial: _, ...backup } = meta;
-          this.rawDump = undefined;
-          this.savedThisRun = backup;
-          this.dispatch({ type: 'backup', backup });
-        },
+        save: (meta, files) => this.d.backups.save(meta, files),
         files: (meta) => this.d.backups.files(meta),
         original: () => this.d.backups.original(),
+      },
+      onBackupVerified: (meta) => {
+        if (this.closed || meta.checkpoint) return;
+        const { serial: _, ...backup } = meta;
+        this.rawDump = undefined;
+        this.savedThisRun = backup;
+        this.dispatch({ type: 'backup', backup });
       },
       onUnparsedBackup: (id, files) => {
         if (!this.closed) this.rawDump = { id, files };
@@ -98,6 +102,7 @@ export class Session extends StandardSession {
   connectFel(): Promise<void> {
     // Even a cancelled picker belongs to a new attempt.
     this.rawDump = undefined;
+    if (this.s.flow === 'undo') ++this.choice;
     const picked = this.d.requestFel();
     return this.afterFel(picked);
   }
@@ -200,15 +205,28 @@ export class Session extends StandardSession {
   }
 
   /**
-   * Reads the maker's firmware version over adb and attaches it to the backup record just saved.
-   * Best effort: a failure here never fails the install or alters backup image bytes.
+   * Reads the maker's firmware version over adb and schedules saving it to the backup record just stored.
+   * Skips recording when more than one already-permitted adb device is plugged in (never tags with another panel's
+   * version). Fires off the IndexedDB write without holding up setup so another tab holding storage never stalls settings.
    */
   private async recordFirmware(panel: PanelShell, meta: BackupMeta): Promise<void> {
     if (!this.d.backups.setFirmware) return;
     try {
-      const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, AbortSignal.timeout(5_000));
+      if (this.d.devices.knownAdbCount) {
+        const count = await this.d.devices.knownAdbCount().catch(() => 1);
+        if (count > 1) return;
+      }
+      const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
       if (!fw || this.closed) return;
-      await this.d.backups.setFirmware(meta.id, fw);
+      void this.saveFirmwareMeta(meta, fw);
+    } catch {
+      /* never fail the install if firmware version cannot be read */
+    }
+  }
+
+  private async saveFirmwareMeta(meta: BackupMeta, fw: string): Promise<void> {
+    try {
+      await this.d.backups.setFirmware!(meta.id, fw);
       if (this.closed) return;
       const updated: BackupMeta = { ...meta, firmware: fw };
       if (this.result?.meta.id === meta.id) this.result = { ...this.result, meta: updated };
@@ -218,12 +236,14 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'backup', backup: saved });
       }
     } catch {
-      /* never fail the install if firmware version cannot be read or saved */
+      /* never fail the install if firmware metadata cannot be saved */
     }
   }
 
   private async restore(fb: InstallerLink) {
-    const files = this.undoFiles!;
+    const confirmed = this.confirmedUndo;
+    if (!confirmed) throw new BackupRefused('missing confirmed backup');
+    const files = confirmed.files;
     const depth = undoDepth(this.s.undo, this.d.frame);
     // factory: the device's own factory reset at its next start, when the frame says where to ask for it
     const wipe = depth === 'factory' ? this.d.frame.wayBack?.wipe?.part : undefined;
@@ -360,230 +380,476 @@ export class Session extends StandardSession {
     return orig ? [orig] : [];
   }
 
-  async openUndo(): Promise<void> {
-    if (this.s.undo.locked) {
-      // the apps were given back against the backup in use: keep it, and keep its label
-      this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-      this.dispatch({ type: 'undo', patch: { checking: false, note: undefined } });
-      return;
+  private groupBrowserBackups(candidates: BackupMeta[]): { primary: BackupMeta; members: BackupMeta[] }[] {
+    const groups: { primary: BackupMeta; members: BackupMeta[] }[] = [];
+    const byKey = new Map<string, { primary: BackupMeta; members: BackupMeta[] }>();
+    const restoreParts = this.d.recipe.backup.restore;
+    for (const meta of candidates) {
+      const key = backupContentKey(meta, restoreParts);
+      if (key && byKey.has(key)) {
+        byKey.get(key)!.members.push(meta);
+        continue;
+      }
+      const g = { primary: meta, members: [meta] };
+      groups.push(g);
+      if (key) byKey.set(key, g);
     }
-    const mine = ++this.choice;
-    this.undoFiles = undefined;
-    this.undoBackup = undefined;
-    this.undoBrowserMap.clear();
-    this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-    this.dispatch({
-      type: 'undo',
-      patch: {
-        source: undefined, inBrowser: undefined, selectedId: undefined, selectedDate: undefined,
-        selectedFirmware: undefined, browserBackups: undefined, fallbackNote: undefined,
-        file: undefined, ready: false, checking: false, appsBack: false, inRecovery: false,
-        tried: false, skipped: false, note: undefined,
-      },
-    });
-    let candidates: BackupMeta[];
-    try { candidates = await this.listOriginalCandidates(); } catch { return; /* no IndexedDB */ }
-    if (!candidates.length || mine !== this.choice) return;
-    await this.loadBrowserBackups(candidates, mine);
+    return groups;
   }
 
-  /**
-   * Loads and verifies candidate browser backups newest-first, deduplicating records with identical images
-   * (keeping the newest date), selecting the newest valid one, and recording a one-sentence note if a newer
-   * saved backup was damaged or unusable.
-   */
-  private async loadBrowserBackups(candidates: BackupMeta[], mine: number, preferredId?: string) {
-    // Single candidate: preserve fast path and exact legacy behavior for storage-unreadable errors and single-backup checks.
-    if (candidates.length === 1) {
-      const orig = candidates[0]!;
-      this.dispatch({ type: 'undo', patch: { inBrowser: t('undo.file.inBrowser', { id: orig.id, count: orig.files.length }) } });
-      await this.useSingleBrowserBackup(orig, mine);
-      return;
-    }
-
-    const validMap = new Map<string, { meta: BackupMeta; files: BackupFile[] }>();
-    const options: UndoBackupOption[] = [];
-    const seenValidKeys = new Set<string>();
-    const seenProblemKeys = new Set<string>();
-    let skippedProblem: 'damaged' | 'refused' | undefined;
-    let firstValid: { meta: BackupMeta; files: BackupFile[] } | undefined;
-    let storageFailed = false;
-
-    for (const meta of candidates) {
-      if (mine !== this.choice) return;
-      const key = backupContentKey(meta);
-      if (key && seenValidKeys.has(key)) continue;
-
+  private async readGroup(
+    group: { primary: BackupMeta; members: BackupMeta[] },
+    mine: number,
+    checkRestorableToo: boolean,
+  ): Promise<
+    | { kind: 'stale' }
+    | { kind: 'ok'; meta: BackupMeta; files: BackupFile[]; fileMap: Map<string, Uint8Array> }
+    | { kind: 'err'; problem: 'damaged' | 'unreadable' | 'refused'; reason: string }
+  > {
+    let lastReason = '';
+    for (const member of group.members) {
+      if (mine !== this.choice) return { kind: 'stale' };
       let files: BackupFile[];
       try {
-        files = await this.d.backups.files(meta);
+        files = await this.d.backups.files(member);
       } catch (e) {
-        if (mine !== this.choice) return;
-        if (!(e instanceof BackupIntegrityError)) {
-          storageFailed = true;
-        }
-        if (!firstValid && !skippedProblem) skippedProblem = 'damaged';
-        if (!key || !seenProblemKeys.has(key)) {
-          if (key) seenProblemKeys.add(key);
-          options.push({ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length, problem: 'damaged' });
-        }
-        continue;
+        if (mine !== this.choice) return { kind: 'stale' };
+        lastReason = e instanceof Error ? e.message : String(e);
+        if (e instanceof BackupIntegrityError) continue; // try an older duplicate in the same group
+        return { kind: 'err', problem: 'unreadable', reason: lastReason };
       }
-
+      if (mine !== this.choice) return { kind: 'stale' };
       const fileMap = new Map(files.map((f) => [f.part, f.data]));
-      try {
-        await checkRestorable(this.d.recipe.backup, fileMap);
-      } catch {
-        if (mine !== this.choice) return;
-        if (!firstValid && !skippedProblem) skippedProblem = 'refused';
-        if (!key || !seenProblemKeys.has(key)) {
-          if (key) seenProblemKeys.add(key);
-          options.push({ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length, problem: 'refused' });
+      if (checkRestorableToo) {
+        try {
+          await checkRestorable(this.d.recipe.backup, fileMap);
+        } catch (e) {
+          if (mine !== this.choice) return { kind: 'stale' };
+          return { kind: 'err', problem: 'refused', reason: e instanceof Error ? e.message : String(e) };
         }
-        continue;
       }
-
-      if (mine !== this.choice) return;
-      if (key) seenValidKeys.add(key);
-      validMap.set(meta.id, { meta, files });
-      if (!firstValid) firstValid = { meta, files };
-      options.push({ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length });
+      if (mine !== this.choice) return { kind: 'stale' };
+      return { kind: 'ok', meta: member, files, fileMap };
     }
-
-    if (mine !== this.choice) return;
-
-    // If an older duplicate of a damaged record turned out valid, drop the shadowed damaged duplicate with the same content key.
-    const cleaned = options.filter((o) => {
-      if (!o.problem) return true;
-      const meta = candidates.find((c) => c.id === o.id);
-      const key = meta ? backupContentKey(meta) : undefined;
-      return !key || !seenValidKeys.has(key);
-    });
-
-    this.undoBrowserMap = validMap;
-    const chosen = (preferredId ? validMap.get(preferredId) : undefined) ?? firstValid;
-    if (!chosen) {
-      const u = this.s.undo;
-      const title = storageFailed ? t('undo.browserBackup.title') : t('undo.backup.allDamaged.title');
-      const allRefused = cleaned.length > 0 && cleaned.every((o) => o.problem === 'refused');
-      const sub = storageFailed
-        ? t('undo.browserBackup.chooseFile')
-        : allRefused ? t('undo.backup.allRefused.body') : t('undo.backup.allDamaged.body');
-      const pick = { kind: 'err' as const, title, sub };
-      if (u.source && u.ready && this.undoFiles) {
-        this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true } } });
-      } else {
-        this.dispatch({
-          type: 'undo',
-          patch: u.source
-            ? { browserBackups: cleaned, note: pick }
-            : { browserBackups: cleaned, note: pick, file: t('undo.browserBackup.file') },
-        });
-      }
-      return;
-    }
-
-    const fallbackNote = skippedProblem === 'damaged'
-      ? t('undo.backup.skippedDamaged')
-      : skippedProblem === 'refused'
-        ? t('undo.backup.skippedUnusable')
-        : undefined;
-    this.undoBackup = chosen;
-    this.undoFiles = new Map(chosen.files.map((f) => [f.part, f.data]));
-    this.dispatch({
-      type: 'undo',
-      patch: {
-        source: 'browser',
-        inBrowser: t('undo.file.inBrowser', { id: chosen.meta.id, count: chosen.meta.files.length }),
-        selectedId: chosen.meta.id,
-        selectedDate: chosen.meta.created,
-        selectedFirmware: chosen.meta.firmware,
-        browserBackups: cleaned,
-        fallbackNote,
-        ready: true,
-        appsBack: false,
-        inRecovery: false,
-        tried: false,
-        skipped: false,
-        note: undefined,
-      },
-    });
+    return { kind: 'err', problem: 'damaged', reason: lastReason };
   }
 
-  /** `mine`: the choice this load is for. A file picked while it reads is newer, so this load then lands nowhere. */
-  private async useSingleBrowserBackup(meta: BackupMeta, mine: number) {
-    let files: BackupFile[];
-    try {
-      files = await this.d.backups.files(meta);
-    } catch (e) {
+  private panelStepStarted(): boolean {
+    const u = this.s.undo;
+    return Boolean(u.appsBack || u.tried || this.s.changed === 'apps');
+  }
+
+  private snapshotActiveBackup(): {
+    source: 'browser' | 'file';
+    selectedId?: string;
+    selectedDate?: string;
+    selectedFirmware?: string;
+    inBrowser?: string;
+    file?: string;
+    undoFiles?: Map<string, Uint8Array>;
+  } | undefined {
+    const u = this.s.undo;
+    if (!u.ready || !u.source || !this.undoFiles) return undefined;
+    if (u.source === 'browser') {
+      return {
+        source: 'browser',
+        selectedId: u.selectedId,
+        selectedDate: u.selectedDate,
+        selectedFirmware: u.selectedFirmware,
+        inBrowser: u.inBrowser,
+      };
+    }
+    return {
+      source: 'file',
+      file: u.file,
+      inBrowser: u.inBrowser,
+      undoFiles: this.undoFiles,
+    };
+  }
+
+  private async restorePreviousBackup(
+    prev: NonNullable<ReturnType<Session['snapshotActiveBackup']>>,
+    mine: number,
+    extra: Partial<WizardState['undo']>,
+  ): Promise<void> {
+    if (prev.source === 'file' && prev.undoFiles) {
       if (mine !== this.choice) return;
-      const damaged = e instanceof BackupIntegrityError;
-      const title = damaged ? t('undo.backup.allDamaged.title') : t('undo.browserBackup.title');
-      const sub = damaged ? t('undo.backup.allDamaged.body') : t('undo.browserBackup.chooseFile');
-      const pick = { kind: 'err' as const, title, sub };
-      const damagedOption: UndoBackupOption[] | undefined = damaged
-        ? [{ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length, problem: 'damaged' }]
-        : undefined;
-      // a file loaded and ready stays usable; a file that failed keeps its own label; with none, the label must not
-      // say this browser has no backup
-      const u = this.s.undo;
+      this.undoBackup = undefined;
+      this.undoFiles = prev.undoFiles;
       this.dispatch({
         type: 'undo',
-        patch: u.source && u.ready && this.undoFiles
-          ? { note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true } }
-          : u.source
-            ? { ...(damagedOption ? { browserBackups: damagedOption } : {}), note: pick }
-            : { ...(damagedOption ? { browserBackups: damagedOption } : {}), note: pick, file: t('undo.browserBackup.file') },
+        patch: {
+          source: 'file',
+          file: prev.file,
+          ready: true,
+          checking: false,
+          checkingId: undefined,
+          ...extra,
+        },
       });
       return;
     }
+    if (prev.source === 'browser' && prev.selectedId) {
+      const group = this.browserGroups.find((g) => g.primary.id === prev.selectedId);
+      if (group) {
+        const res = await this.readGroup(group, mine, false);
+        if (mine !== this.choice || res.kind === 'stale') return;
+        if (res.kind === 'ok') {
+          this.undoBackup = { meta: res.meta, files: res.files };
+          this.undoFiles = res.fileMap;
+          this.dispatch({
+            type: 'undo',
+            patch: {
+              source: 'browser',
+              selectedId: prev.selectedId,
+              selectedDate: prev.selectedDate,
+              selectedFirmware: prev.selectedFirmware,
+              inBrowser: prev.inBrowser,
+              ready: true,
+              checking: false,
+              checkingId: undefined,
+              ...extra,
+            },
+          });
+          return;
+        }
+      }
+    }
     if (mine !== this.choice) return;
-    this.undoBrowserMap = new Map([[meta.id, { meta, files }]]);
-    this.undoBackup = { meta, files };
-    this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
-    // another backup: a give-back tried against the one before doesn't count for this one (unlocked, nothing changed)
+    this.undoBackup = undefined;
+    this.undoFiles = undefined;
+    this.dispatch({ type: 'undo', patch: { ready: false, checking: false, checkingId: undefined, ...extra } });
+  }
+
+  async openUndo(): Promise<void> {
+    const mine = ++this.choice;
+    this.confirmedUndo = undefined;
+    const stepStarted = this.panelStepStarted();
+    const prevSelectedId = this.s.undo.selectedId;
+    const prevFile = stepStarted && this.s.undo.source === 'file' && this.s.undo.ready && this.undoFiles
+      ? { file: this.s.undo.file, files: this.undoFiles }
+      : undefined;
+
+    this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
+
+    if (prevFile) {
+      this.undoFiles = prevFile.files;
+      this.undoBackup = undefined;
+      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, checkingId: undefined, note: undefined } });
+      // Still discover browser backups in the background so "Use browser backup" stays available.
+      try {
+        const candidates = await this.listOriginalCandidates();
+        if (candidates.length) {
+          const groups = this.groupBrowserBackups(candidates);
+          this.browserGroups = groups;
+          const first = groups[0]!.primary;
+          this.dispatch({ type: 'undo', patch: { hasBrowserBackups: true, inBrowser: t('undo.file.inBrowser', { id: first.id, count: first.files.length }) } });
+        }
+      } catch { /* no IndexedDB */ }
+      return;
+    }
+
+    this.undoFiles = undefined;
+    this.undoBackup = undefined;
+    this.browserGroups = [];
+    // Never clear appsBack / inRecovery / tried / skipped: what happened to the panel stays with the panel.
     this.dispatch({
       type: 'undo',
       patch: {
-        source: 'browser',
-        inBrowser: t('undo.file.inBrowser', { id: meta.id, count: meta.files.length }),
-        selectedId: meta.id,
-        selectedDate: meta.created,
-        selectedFirmware: meta.firmware,
-        browserBackups: [{ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length }],
-        fallbackNote: undefined,
-        ready: true,
-        appsBack: false,
-        inRecovery: false,
-        tried: false,
-        skipped: false,
+        source: undefined, inBrowser: undefined, hasBrowserBackups: undefined, selectedId: undefined,
+        selectedDate: undefined, selectedFirmware: undefined, browserBackups: undefined,
+        checkingId: undefined, fallbackNote: undefined, file: undefined,
+        ready: false, checking: true, note: undefined,
+      },
+    });
+    let candidates: BackupMeta[];
+    try {
+      candidates = await this.listOriginalCandidates();
+    } catch {
+      if (mine === this.choice) this.dispatch({ type: 'undo', patch: { checking: false } });
+      return;
+    }
+    if (!candidates.length) {
+      if (mine === this.choice) this.dispatch({ type: 'undo', patch: { checking: false, hasBrowserBackups: false } });
+      return;
+    }
+    const groups = this.groupBrowserBackups(candidates);
+    this.browserGroups = groups;
+    const first = groups[0]!.primary;
+    const firstLabel = t('undo.file.inBrowser', { id: first.id, count: first.files.length });
+    if (mine !== this.choice) {
+      // A file was picked while we were listing browser backups: keep the way back to the browser's backups.
+      this.dispatch({ type: 'undo', patch: { hasBrowserBackups: true, inBrowser: firstLabel } });
+      return;
+    }
+    await this.loadBrowserBackups(groups, mine, stepStarted ? prevSelectedId : undefined);
+  }
+
+  /**
+   * Shows the deduplicated list from metadata right away, then reads and checks newest-first ONE AT A TIME,
+   * stopping as soon as one backup is usable so at most one backup's bytes ever live in memory.
+   */
+  private async loadBrowserBackups(
+    groups: { primary: BackupMeta; members: BackupMeta[] }[],
+    mine: number,
+    preferredId?: string,
+    prev?: ReturnType<Session['snapshotActiveBackup']>,
+  ) {
+    const first = groups[0]!.primary;
+    const firstLabel = t('undo.file.inBrowser', { id: first.id, count: first.files.length });
+
+    // Single distinct backup: keep only its bytes; checkRestorable runs here if give-back already started or
+    // the group has multiple copies to fall back between, otherwise Continue checks it as before.
+    if (groups.length === 1) {
+      const group = groups[0]!;
+      this.dispatch({ type: 'undo', patch: { hasBrowserBackups: true, inBrowser: firstLabel, checking: true, ready: false } });
+      const checkNow = Boolean(prev) || group.members.length > 1;
+      const res = await this.readGroup(group, mine, checkNow);
+      if (res.kind === 'stale' || mine !== this.choice) return;
+      if (res.kind === 'ok') {
+        this.undoBackup = { meta: res.meta, files: res.files };
+        this.undoFiles = res.fileMap;
+        this.dispatch({
+          type: 'undo',
+          patch: {
+            source: 'browser',
+            hasBrowserBackups: true,
+            inBrowser: t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length }),
+            selectedId: group.primary.id,
+            selectedDate: group.primary.created,
+            selectedFirmware: group.primary.firmware,
+            browserBackups: [{ id: group.primary.id, created: group.primary.created, firmware: group.primary.firmware, fileCount: group.primary.files.length }],
+            fallbackNote: undefined,
+            ready: true,
+            checking: false,
+            checkingId: undefined,
+            note: undefined,
+          },
+        });
+        return;
+      }
+      if (prev) {
+        const title = res.problem === 'damaged'
+          ? t('undo.backup.allDamaged.title')
+          : res.problem === 'refused'
+            ? t('explain.backupRefused.title')
+            : t('undo.browserBackup.title');
+        await this.restorePreviousBackup(prev, mine, {
+          note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true },
+        });
+        return;
+      }
+      const problemOption: UndoBackupOption[] | undefined = res.problem === 'unreadable'
+        ? undefined
+        : [{ id: group.primary.id, created: group.primary.created, firmware: group.primary.firmware, fileCount: group.primary.files.length, problem: res.problem }];
+      const title = res.problem === 'damaged'
+        ? t('undo.backup.allDamaged.title')
+        : res.problem === 'refused'
+          ? t('explain.backupRefused.title')
+          : t('undo.browserBackup.title');
+      const sub = res.problem === 'damaged'
+        ? t('undo.backup.allDamaged.body')
+        : res.problem === 'refused'
+          ? t('undo.backup.allRefused.body')
+          : t('undo.browserBackup.chooseFile');
+      this.dispatch({
+        type: 'undo',
+        patch: {
+          ...(problemOption ? { browserBackups: problemOption } : {}),
+          ...(this.s.undo.source ? {} : { file: t('undo.browserBackup.file') }),
+          hasBrowserBackups: true,
+          ready: false,
+          checking: false,
+          checkingId: undefined,
+          note: { kind: 'err', title, sub },
+        },
+      });
+      return;
+    }
+
+    const options: UndoBackupOption[] = groups.map((g) => ({
+      id: g.primary.id,
+      created: g.primary.created,
+      firmware: g.primary.firmware,
+      fileCount: g.primary.files.length,
+    }));
+    const prefIdx = preferredId ? groups.findIndex((g) => g.primary.id === preferredId) : -1;
+    const order = prefIdx >= 0
+      ? [prefIdx, ...groups.map((_, i) => i).filter((i) => i !== prefIdx)]
+      : groups.map((_, i) => i);
+
+    let skippedProblem: 'damaged' | 'unreadable' | 'refused' | undefined;
+    // Show the list right away from metadata while checking the first candidate.
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        hasBrowserBackups: true,
+        inBrowser: firstLabel,
+        browserBackups: [...options],
+        checking: true,
+        checkingId: groups[order[0]!]!.primary.id,
+        ready: false,
         note: undefined,
+      },
+    });
+
+    for (const idx of order) {
+      if (mine !== this.choice) return;
+      const group = groups[idx]!;
+      this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: [...options] } });
+      const res = await this.readGroup(group, mine, true);
+      if (res.kind === 'stale' || mine !== this.choice) return;
+      if (res.kind === 'ok') {
+        this.undoBackup = { meta: res.meta, files: res.files };
+        this.undoFiles = res.fileMap;
+        const fallbackNote = skippedProblem === 'damaged'
+          ? t('undo.backup.skippedDamaged')
+          : skippedProblem === 'unreadable'
+            ? t('undo.backup.skippedUnreadable')
+            : skippedProblem === 'refused'
+              ? t('undo.backup.skippedUnusable')
+              : undefined;
+        this.dispatch({
+          type: 'undo',
+          patch: {
+            source: 'browser',
+            hasBrowserBackups: true,
+            inBrowser: t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length }),
+            selectedId: group.primary.id,
+            selectedDate: group.primary.created,
+            selectedFirmware: group.primary.firmware,
+            browserBackups: [...options],
+            fallbackNote,
+            ready: true,
+            checking: false,
+            checkingId: undefined,
+            note: undefined,
+          },
+        });
+        return;
+      }
+      options[idx] = { ...options[idx]!, problem: res.problem };
+      if (!skippedProblem) skippedProblem = res.problem;
+    }
+
+    if (mine !== this.choice) return;
+    const anyUnreadable = options.some((o) => o.problem === 'unreadable');
+    const allRefused = options.every((o) => o.problem === 'refused');
+    const title = anyUnreadable ? t('undo.browserBackup.title') : t('undo.backup.allDamaged.title');
+    const sub = anyUnreadable
+      ? t('undo.browserBackup.chooseFile')
+      : allRefused
+        ? t('undo.backup.allRefused.body')
+        : t('undo.backup.allDamaged.body');
+    if (prev) {
+      await this.restorePreviousBackup(prev, mine, {
+        browserBackups: [...options],
+        note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true },
+      });
+      return;
+    }
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        browserBackups: [...options],
+        hasBrowserBackups: true,
+        ready: false,
+        checking: false,
+        checkingId: undefined,
+        note: { kind: 'err', title, sub },
+        ...(this.s.undo.source ? {} : { file: t('undo.browserBackup.file') }),
       },
     });
   }
 
-  /** Selects one of the verified browser backups by id (no-op if locked, busy giving back, or damaged/unknown). */
+  /**
+   * Lazily reads and checks the picked browser backup (keeping at most one backup in memory).
+   * If it turns out damaged, unreadable, or refused, marks that row and keeps the previously selected backup.
+   */
   async undoSelectBrowser(id: string): Promise<void> {
-    if (this.s.undo.locked || this.givingBack) return;
-    const entry = this.undoBrowserMap.get(id);
-    if (!entry) return;
-    ++this.choice;
-    this.undoBackup = entry;
-    this.undoFiles = new Map(entry.files.map((f) => [f.part, f.data]));
+    if (this.givingBack) return;
+    const idx = this.browserGroups.findIndex((g) => g.primary.id === id);
+    if (idx < 0) return;
+    const curOptions: UndoBackupOption[] = this.s.undo.browserBackups ?? this.browserGroups.map((g) => ({
+      id: g.primary.id, created: g.primary.created, firmware: g.primary.firmware, fileCount: g.primary.files.length,
+    }));
+    const targetOpt = curOptions.find((o) => o.id === id);
+    // Permanently damaged or refused rows can't be picked; unreadable rows stay clickable to retry.
+    if (targetOpt?.problem === 'damaged' || targetOpt?.problem === 'refused') return;
+    if (this.s.undo.source === 'browser' && this.s.undo.selectedId === id && this.s.undo.ready && this.undoFiles) return;
+
+    const prev = this.snapshotActiveBackup();
+    const mine = ++this.choice;
+    // Drop the previous browser backup's bytes before reading the new one so peak memory stays <= 1 backup.
+    this.undoBackup = undefined;
+    this.undoFiles = undefined;
     this.dispatch({
       type: 'undo',
       patch: {
-        source: 'browser',
-        inBrowser: t('undo.file.inBrowser', { id: entry.meta.id, count: entry.meta.files.length }),
-        selectedId: entry.meta.id,
-        selectedDate: entry.meta.created,
-        selectedFirmware: entry.meta.firmware,
-        ready: true,
-        appsBack: false,
-        inRecovery: false,
-        tried: false,
-        skipped: false,
+        ready: false,
+        checkingId: id,
         note: undefined,
+      },
+    });
+
+    const group = this.browserGroups[idx]!;
+    const res = await this.readGroup(group, mine, true);
+    if (res.kind === 'stale' || mine !== this.choice) return;
+
+    if (res.kind === 'ok') {
+      const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: undefined } : o));
+      this.undoBackup = { meta: res.meta, files: res.files };
+      this.undoFiles = res.fileMap;
+      this.dispatch({
+        type: 'undo',
+        patch: {
+          source: 'browser',
+          inBrowser: t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length }),
+          selectedId: group.primary.id,
+          selectedDate: group.primary.created,
+          selectedFirmware: group.primary.firmware,
+          browserBackups: nextOptions,
+          fallbackNote: undefined,
+          ready: true,
+          checking: false,
+          checkingId: undefined,
+          note: undefined,
+        },
+      });
+      return;
+    }
+
+    const nextOptions = curOptions.map((o) => (o.id === id ? { ...o, problem: res.problem } : o));
+    const reasonText = res.reason ? `${res.reason.charAt(0).toUpperCase()}${res.reason.slice(1).replace(/\.$/, '')}` : '';
+    const sub = res.problem === 'damaged'
+      ? t('undo.backup.pickDamagedKept')
+      : res.problem === 'unreadable'
+        ? t('undo.backup.pickUnreadableKept')
+        : t('undo.backup.pickRefusedKept', { reason: reasonText });
+    const title = res.problem === 'damaged'
+      ? t('undo.backup.keptPrevious.title')
+      : res.problem === 'unreadable'
+        ? t('undo.browserBackup.title')
+        : t('explain.backupRefused.title');
+    if (prev) {
+      await this.restorePreviousBackup(prev, mine, {
+        browserBackups: nextOptions,
+        note: { kind: 'err', title, sub, usable: true },
+      });
+      return;
+    }
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        browserBackups: nextOptions,
+        ready: false,
+        checking: false,
+        checkingId: undefined,
+        note: {
+          kind: 'err',
+          title,
+          sub: res.problem === 'unreadable' ? t('undo.browserBackup.chooseFile') : t('undo.backup.allDamaged.body'),
+        },
       },
     });
   }
@@ -600,31 +866,96 @@ export class Session extends StandardSession {
   private givingBack = false;
 
   async undoFromFile(f: File): Promise<void> {
-    // locked: the apps were given back against the backup in use; givingBack: they are being, against it
-    if (this.s.undo.locked || this.givingBack) return;
+    if (this.givingBack) return;
+    const stepStarted = this.panelStepStarted();
+    const prev = stepStarted ? this.snapshotActiveBackup() : undefined;
     const mine = ++this.choice;
     this.undoFiles = undefined;
-    this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined, file: t('undo.file.checking', { name: f.name }) } });
+    this.undoBackup = undefined;
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        source: 'file',
+        ready: false,
+        checking: true,
+        checkingId: undefined,
+        fallbackNote: undefined,
+        note: undefined,
+        file: t('undo.file.checking', { name: f.name }),
+      },
+    });
     try {
       const plan = this.d.recipe.backup;
       const b = await (plan.readUndoBackup ? plan.readUndoBackup(f) : readBackupZip(f, plan.idPrefix));
-      if (plan.readUndoBackup) await checkRestorable(plan, b.files);
+      if (plan.readUndoBackup || stepStarted) await checkRestorable(plan, b.files);
       if (mine !== this.choice) return;
       this.undoBackup = undefined;
       this.undoFiles = b.files;
-      this.dispatch({ type: 'undo', patch: { ready: true, checking: false, file: t('undo.file.verified', { id: b.id, count: b.files.size }) } });
+      this.dispatch({
+        type: 'undo',
+        patch: {
+          source: 'file',
+          ready: true,
+          checking: false,
+          checkingId: undefined,
+          file: t('undo.file.verified', { id: b.id, count: b.files.size }),
+          note: undefined,
+        },
+      });
     } catch (e) {
       if (mine !== this.choice) return;
-      this.dispatch({ type: 'undo', patch: { ready: false, checking: false, file: (e as Error).message } });
+      const msg = (e as Error).message;
+      if (prev) {
+        const reason = msg ? `${msg.charAt(0).toUpperCase()}${msg.slice(1).replace(/\.$/, '')}` : '';
+        await this.restorePreviousBackup(prev, mine, {
+          note: {
+            kind: 'err',
+            title: e instanceof BackupRefused ? t('explain.backupRefused.title') : t('undo.backup.badFile'),
+            sub: t('undo.backup.pickRefusedKept', { reason }),
+            usable: true,
+          },
+        });
+        return;
+      }
+      this.dispatch({ type: 'undo', patch: { ready: false, checking: false, checkingId: undefined, file: msg } });
     }
   }
 
   async undoFromBrowser(): Promise<void> {
-    if (this.s.undo.locked || this.givingBack) return;
-    const mine = ++this.choice;
+    if (this.givingBack) return;
+    const prev = this.snapshotActiveBackup();
     const prevId = this.s.undo.selectedId;
-    const candidates = await this.listOriginalCandidates().catch(() => []);
-    if (candidates.length && mine === this.choice) await this.loadBrowserBackups(candidates, mine, prevId);
+    const mine = ++this.choice;
+    // Immediately mark not-ready until the browser read finishes so Continue can never race a pending read.
+    this.undoFiles = undefined;
+    this.undoBackup = undefined;
+    this.dispatch({ type: 'undo', patch: { ready: false, checking: true, checkingId: undefined, note: undefined } });
+    let candidates: BackupMeta[];
+    try {
+      candidates = await this.listOriginalCandidates();
+    } catch {
+      if (mine !== this.choice) return;
+      if (prev) {
+        await this.restorePreviousBackup(prev, mine, {
+          note: { kind: 'err', title: t('undo.browserBackup.title'), sub: t('undo.browserBackup.keepChosen'), usable: true },
+        });
+      } else {
+        this.dispatch({ type: 'undo', patch: { checking: false, ready: false } });
+      }
+      return;
+    }
+    if (mine !== this.choice) return;
+    if (!candidates.length) {
+      if (prev) {
+        await this.restorePreviousBackup(prev, mine, { hasBrowserBackups: false });
+      } else {
+        this.dispatch({ type: 'undo', patch: { checking: false, ready: false, hasBrowserBackups: false } });
+      }
+      return;
+    }
+    const groups = this.groupBrowserBackups(candidates);
+    this.browserGroups = groups;
+    await this.loadBrowserBackups(groups, mine, prevId, prev);
   }
 
   /**
@@ -653,9 +984,15 @@ export class Session extends StandardSession {
    */
   undoContinue(): Promise<void> {
     const u = this.s.undo;
-    if (!this.undoFiles) return Promise.resolve();
-    if (this.s.screen === 'undo') return this.advanceFromBackup();
+    if (this.s.screen === 'undo') {
+      if (!u.ready || u.checking || u.checkingId || !this.undoFiles) return Promise.resolve();
+      return this.advanceFromBackup();
+    }
+    const files = this.confirmedUndo?.files ?? this.undoFiles;
+    if (!files) return Promise.resolve();
     if (undoGivenBack(u, this.d.frame)) {
+      ++this.choice;
+      this.confirmedUndo ??= { id: u.selectedId ?? this.undoBackup?.meta.id, firmware: u.selectedFirmware, files };
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return Promise.resolve();
     }
@@ -663,10 +1000,15 @@ export class Session extends StandardSession {
   }
 
   private async advanceFromBackup(): Promise<void> {
+    const u = this.s.undo;
     const files = this.undoFiles;
-    if (!files) return;
-    const mine = this.choice;
+    if (!files || !u.ready || u.checking || u.checkingId) return;
+    // Invalidate any pending background read when leaving Backup.
+    const mine = ++this.choice;
+    const id = u.source === 'browser' ? (u.selectedId ?? this.undoBackup?.meta.id) : undefined;
+    const firmware = u.source === 'browser' ? u.selectedFirmware : undefined;
     if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
+    this.confirmedUndo = { id, firmware, files };
     this.dispatch({ type: 'undo', patch: { note: undefined } });
     this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove', flow: 'undo' });
   }
@@ -677,36 +1019,40 @@ export class Session extends StandardSession {
    */
   undoRemove(): Promise<void> {
     const u = this.s.undo;
-    if (!this.undoFiles) return Promise.resolve();
+    const files = this.confirmedUndo?.files ?? this.undoFiles;
+    if (!files) return Promise.resolve();
     const key = this.key;
     if (!key) {
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.notReady.title'), sub: t('undo.notReady.body') } } });
       return Promise.resolve();
     }
-    // Let go of the set-up's adb connection first (a give-back right after the install, in the same tab): the browser
-    // would hand the new connect the interface this page still holds, and the old connection would read the new one's
-    // handshake. Its release is quick; the person is still choosing in the list meanwhile.
     this.dropPanel();
-    // the list waits on the person; after it, a handshake that doesn't end is a connect error, not a spinner forever
     const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
-    // the give-back takes the choice: a backup read still pending can no longer land
+    // Leaving/committing invalidates any pending backup read and locks in the confirmed files.
     ++this.choice;
+    this.confirmedUndo ??= { id: u.source === 'browser' ? (u.selectedId ?? this.undoBackup?.meta.id) : undefined, firmware: u.selectedFirmware, files };
     this.givingBack = true;
-    return this.giveBack(picked, this.undoFiles, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
+    return this.giveBack(picked, files, undoDepth(u, this.d.frame)).finally(() => { this.givingBack = false; });
   }
 
   /** Skip removing Glassworks over USB (e.g. panel won't start Android) and go straight to recovery. */
   async undoSkipRemove(): Promise<void> {
-    if (!this.undoFiles || !undoCanSkipRemove(this.s.undo, this.d.frame)) return;
-    if (!(await this.checkUndoBackup(this.undoFiles))) return;
+    const files = this.confirmedUndo?.files ?? this.undoFiles;
+    if (!files || !undoCanSkipRemove(this.s.undo, this.d.frame)) return;
+    const mine = ++this.choice;
+    if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
+    this.confirmedUndo ??= { id: this.s.undo.selectedId ?? this.undoBackup?.meta.id, firmware: this.s.undo.selectedFirmware, files };
     this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
   /** Keep settings, when Glassworks stayed active: switch to factory reset (on frames that wipe) and move straight to recovery mode. */
   async undoSwitchToFactory(): Promise<void> {
-    if (!this.undoFiles || !undoCanFactoryReset(this.d.frame)) return;
-    if (!(await this.checkUndoBackup(this.undoFiles))) return;
+    const files = this.confirmedUndo?.files ?? this.undoFiles;
+    if (!files || !undoCanFactoryReset(this.d.frame)) return;
+    const mine = ++this.choice;
+    if (!(await this.checkUndoBackup(files)) || mine !== this.choice) return;
+    this.confirmedUndo ??= { id: this.s.undo.selectedId ?? this.undoBackup?.meta.id, firmware: this.s.undo.selectedFirmware, files };
     this.dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: false, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
@@ -734,33 +1080,29 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
-      // Still on: the apps are back against this backup (locked), but the give-back isn't done. "factory" can go on.
       if (r.app === 'running') {
         if (depth === 'factory') {
           const sub = wipes ? t('undo.stillOn.wipes', { note: r.note }) : r.note;
-          this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub } } });
+          this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub } } });
           return;
         }
         const sub = undoCanFactoryReset(this.d.frame) ? t('undo.stillOn.tryOrFactory', { note: r.note }) : t('undo.stillOn.tryAgain', { note: r.note });
-        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, locked: true, note: { kind: 'err', title: words.stillOn, sub } } });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'err', title: words.stillOn, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, skipped: false, locked: true, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, skipped: false, note: { kind: 'ok', title: words.back, sub: r.note } } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
       const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
       if (depth === 'factory') {
-        // the restore needs no Android: allow going on without the clean-up, for a backup it can restore
         if (!started && !(await this.checkUndoBackup(files))) return;
-        // the reason is ours when nothing was picked, else the engine's (which stays English)
         const sub = wipes ? t('undo.unreachable.wipes', { reason: sent, app: this.d.frame.app }, ['reason']) : t('undo.unreachable.keep', { reason: sent }, ['reason']);
-        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, ...(started ? { locked: true } : {}), note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
         return;
       }
       this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }, ['reason']) : t('undo.connectFailed.body', { reason: sent }, ['reason']) } } });
     } finally {
-      // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
     }
   }

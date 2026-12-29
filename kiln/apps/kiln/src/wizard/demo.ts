@@ -21,7 +21,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -459,13 +459,18 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'undo-none':
       await session.openUndo();
       return;
+    case 'undo-checking':
+      dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
+      dispatch({ type: 'undo', patch: { ready: false, checking: true } });
+      return;
     case 'undo-changed':
       dispatch({ type: 'changed', by: 'written' });
       await session.openUndo();
       return;
-    case 'undo-locked': // Backup after Remove Glassworks stopped partway: locked, appsBack false
+    case 'undo-locked': // Backup after Remove Glassworks stopped partway: apps changed, appsBack false, backup still selectable
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, appsBack: false } });
+      dispatch({ type: 'changed', by: 'apps' });
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, appsBack: false } });
       return;
     case 'undo-refused': // what Backup shows for a backup undo can't restore: one with only boot
       await session.openUndo();
@@ -488,13 +493,15 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'undo-apps-back': // step 3 (Recovery) right after Glassworks is removed
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
+      dispatch({ type: 'changed', by: 'apps' });
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
     case 'undo-still-on': { // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
       await session.openUndo();
       const or = undoCanFactoryReset(frame) ? ', or switch to a factory reset' : '';
-      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
+      dispatch({ type: 'changed', by: 'apps' });
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     }

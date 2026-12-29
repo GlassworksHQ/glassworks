@@ -143,21 +143,116 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect(text).toContain('"firmware": "NSPanel120P_3.7.0"');
   });
 
-  it('reads firmware version using frame props with ro.build.display.id fallback', async () => {
-    const panel = (props: Record<string, string>) => ({
-      run: async (cmd: string) => ({ out: `${props[cmd.replace(/^getprop /, '')] ?? ''}\n`, code: 0 }),
+  it('reads firmware version using frame props with ro.build.display.id fallback, ignores non-zero exit codes, and bounds each property separately', async () => {
+    const panel = (props: Record<string, { out: string; code?: number }>) => ({
+      run: async (cmd: string) => {
+        const entry = props[cmd.replace(/^getprop /, '')];
+        return { out: `${entry?.out ?? ''}\n`, code: entry?.code ?? 0 };
+      },
     });
-    expect(await readFirmwareVersion(panel({ 'ro.product.version': 'NSPanel120P_3.7.0', 'ro.build.display.id': 'OPM8' }), ['ro.product.version'])).toBe('NSPanel120P_3.7.0');
-    expect(await readFirmwareVersion(panel({ 'ro.build.display.id': '4.7.0' }), ['ro.product.version'])).toBe('4.7.0');
+    expect(await readFirmwareVersion(panel({
+      'ro.product.version': { out: 'NSPanel120P_3.7.0' },
+      'ro.build.display.id': { out: 'OPM8' },
+    }), ['ro.product.version'])).toBe('NSPanel120P_3.7.0');
+    expect(await readFirmwareVersion(panel({
+      'ro.build.display.id': { out: '4.7.0' },
+    }), ['ro.product.version'])).toBe('4.7.0');
     expect(await readFirmwareVersion(panel({}), ['ro.product.version'])).toBeUndefined();
+
+    // Point 18: non-zero exit code is ignored even if stdout has text
+    expect(await readFirmwareVersion(panel({
+      'ro.product.version': { out: 'error: permission denied', code: 1 },
+      'ro.build.display.id': { out: '4.7.0', code: 0 },
+    }), ['ro.product.version'])).toBe('4.7.0');
+
+    // Point 18: one slow property hitting its per-property timeout never cancels the remaining properties
+    const slowFirst = {
+      run: (cmd: string, signal?: AbortSignal) => new Promise<{ out: string; code: number }>((resolve, reject) => {
+        if (cmd === 'getprop ro.slow.prop') {
+          signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          return;
+        }
+        resolve({ out: 'vCally.8f774e3\n', code: 0 });
+      }),
+    };
+    expect(await readFirmwareVersion(slowFirst, ['ro.slow.prop', 'ro.build.version.incremental'], { perPropMs: 30 })).toBe('vCally.8f774e3');
   });
 
-  it('computes content keys for identical backups and parses backup dates from created or id', async () => {
-    const a = await makeRecord('panel-backup-20261112-090000', '2026-11-12T09:00:00Z', { boot: new Uint8Array([1, 2]), vbmeta: new Uint8Array([3]) });
-    const b = await makeRecord('panel-backup-20261220-164500', '2026-12-20T16:45:00Z', { vbmeta: new Uint8Array([3]), boot: new Uint8Array([1, 2]) });
-    const c = await makeRecord('panel-backup-20261221-164500', '2026-12-21T16:45:00Z', { boot: new Uint8Array([9, 9]), vbmeta: new Uint8Array([3]) });
-    expect(backupContentKey(a.meta)).toBe(backupContentKey(b.meta));
-    expect(backupContentKey(a.meta)).not.toBe(backupContentKey(c.meta));
+  it('computes content keys for identical backups, groups by restore parts only when given, and rejects impossible dates / sorts unknown dates last', async () => {
+    const a = await makeRecord('panel-backup-20261112-090000', '2026-11-12T09:00:00Z', { boot: new Uint8Array([1, 2]), vbmeta: new Uint8Array([3]), env: new Uint8Array([10]) });
+    const b = await makeRecord('panel-backup-20261220-164500', '2026-12-20T16:45:00Z', { vbmeta: new Uint8Array([3]), boot: new Uint8Array([1, 2]), env: new Uint8Array([99]) });
+    const c = await makeRecord('panel-backup-20261221-164500', '2026-12-21T16:45:00Z', { boot: new Uint8Array([9, 9]), vbmeta: new Uint8Array([3]), env: new Uint8Array([99]) });
+    // Full-file fingerprint sees env difference; restore-parts fingerprint collapses a and b (point 5)
+    expect(backupContentKey(a.meta)).not.toBe(backupContentKey(b.meta));
+    expect(backupContentKey(a.meta, ['boot', 'vbmeta'])).toBe(backupContentKey(b.meta, ['boot', 'vbmeta']));
+    expect(backupContentKey(a.meta, ['boot', 'vbmeta'])).not.toBe(backupContentKey(c.meta, ['boot', 'vbmeta']));
+    expect(backupContentKey(a.meta, ['boot', 'vbmeta', 'missing'])).toBeUndefined();
+
+    // Point 17: impossible dates rejected, unknown dates always sort last behind any real date
     expect(parseBackupDate({ id: 'panel-backup-20261112-090000', created: '' })?.getFullYear()).toBe(2026);
+    expect(parseBackupDate({ id: 'panel-backup-20261301-090000', created: '' })).toBeUndefined(); // month 13
+    expect(parseBackupDate({ id: 'panel-backup-20260230-090000', created: '' })).toBeUndefined(); // Feb 30
+    expect(parseBackupDate({ id: 'panel-backup-20261112-250000', created: '' })).toBeUndefined(); // hour 25
+    expect(parseBackupDate({ id: 'panel-backup-nodate', created: 'not-a-date' })).toBeUndefined();
+    expect(parseBackupDate({ id: 'panel-backup-nodate', created: '2026-02-30T10:00:00Z' })).toBeUndefined();
+
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('date-order-db');
+    const validOld = await makeRecord('panel-backup-20250101-080000', '2025-01-01T08:00:00Z', { boot: new Uint8Array([1]) });
+    const badMonth = await makeRecord('panel-backup-20261301-090000', '', { boot: new Uint8Array([2]) });
+    const unknownZ = await makeRecord('zzz-panel-backup-nodate', 'not-a-date', { boot: new Uint8Array([3]) });
+    await store.save(unknownZ.meta, unknownZ.files);
+    await store.save(badMonth.meta, badMonth.files);
+    await store.save(validOld.meta, validOld.files);
+    expect((await store.originals())[0]!.id).toBe(validOld.meta.id);
+    expect((await store.original())?.id).toBe(validOld.meta.id);
+  });
+
+  it('aborts the whole save transaction on a synchronous throw (DataCloneError) and on QuotaExceededError without committing half a backup', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('fault-db');
+    const rec = await makeRecord('panel-backup-20261220-100000', '2026-12-20T10:00:00Z', {
+      boot: new Uint8Array([1, 2, 3]),
+      vbmeta: new Uint8Array([4, 5, 6]),
+    });
+
+    // Point 16: synchronous throw on the second file's add() must abort the whole tx so neither meta nor boot commits
+    idb.fake.faults.onSyncWrite = (storeName, _op, key) => {
+      if (storeName === 'files' && key.endsWith('/vbmeta')) {
+        throw new DOMException('Data cannot be cloned', 'DataCloneError');
+      }
+    };
+    await expect(store.save(rec.meta, rec.files)).rejects.toThrow(/Data cannot be cloned/);
+    expect(idb.fake.rawStore('fault-db', 'meta').size).toBe(0);
+    expect(idb.fake.rawStore('fault-db', 'files').size).toBe(0);
+
+    // QuotaExceededError on async write aborts atomically too
+    idb.fake.faults = {
+      onWriteError: (storeName, _op, key) =>
+        storeName === 'files' && key.endsWith('/vbmeta') ? new DOMException('Quota exceeded', 'QuotaExceededError') : undefined,
+    };
+    await expect(store.save(rec.meta, rec.files)).rejects.toThrow(/Quota exceeded/);
+    expect(idb.fake.rawStore('fault-db', 'meta').size).toBe(0);
+    expect(idb.fake.rawStore('fault-db', 'files').size).toBe(0);
+
+    // Clear faults: save succeeds and read error surfaces cleanly
+    idb.fake.faults = {};
+    await store.save(rec.meta, rec.files);
+    idb.fake.faults = { onReadError: () => new DOMException('IO error', 'UnknownError') };
+    await expect(store.files(rec.meta)).rejects.toThrow(/IO error/);
+  });
+
+  it('serializes concurrent readwrite transactions on overlapping stores so two tabs racing the same id never overwrite', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const tab1 = new BackupStore('race-db');
+    const tab2 = new BackupStore('race-db');
+    const r1 = await makeRecord('panel-backup-20261220-100000', '2026-12-20T10:00:00Z', { boot: new Uint8Array([0x11]) });
+    const r2 = await makeRecord('panel-backup-20261220-100000', '2026-12-20T10:00:00Z', { boot: new Uint8Array([0x22]) });
+
+    const settled = await Promise.allSettled([tab1.save(r1.meta, r1.files), tab2.save(r2.meta, r2.files)]);
+    expect(settled.filter((s) => s.status === 'fulfilled')).toHaveLength(1);
+    const rejected = settled.find((s) => s.status === 'rejected') as PromiseRejectedResult;
+    expect(isBackupIdTaken(rejected.reason)).toBe(true);
+    expect((await tab1.files(r1.meta))[0]!.data).toEqual(new Uint8Array([0x11]));
   });
 });

@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-// Choosing among saved browser backups on Undo (#5146): newest-first default, deduplication of identical images,
-// damaged-record fallback and refusal, firmware metadata display & capture, and locking during give-back.
+// Choosing among saved browser backups on Undo (#5146 + fix round 1):
+// - single backup in memory & lazy verification on click (point 1)
+// - immediate checking state, never flashing "no backup" while loading (point 2)
+// - file picked while loading still keeps "Use browser backup" (point 3)
+// - storage read errors are "Couldn't read" (retryable), never "Damaged" (point 4)
+// - identical restore parts collapse into one row even when env/misc differ (point 5)
+// - updated pickHint wording & clearing fallbackNote on manual pick (point 6)
+// - pending pick invalidated on leaving Backup & restore writes confirmed files only (point 13)
+// - no lock after give-back; appsBack stays with the panel while another backup is selectable (point 14)
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -9,7 +16,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import {
-  BackupIntegrityError, BackupStore, backupFile, type BackupFile, type BackupMeta,
+  BackupIntegrityError, BackupStore, backupFile, backupZip, type BackupFile, type BackupMeta,
 } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { frame as s1PlusUi } from './s1-frame';
@@ -34,17 +41,23 @@ afterEach(() => {
 
 function makeBoot(tag: number): Uint8Array {
   const b = demoBootImage(64 << 10);
-  // Put a distinct byte inside the kernel/unused area (actually inside the header name field at offset 48)
-  // so isMagiskPatched stays false while SHA-256 differs per firmware/panel.
   b[48] = tag;
   return b;
 }
 
-async function saveBackup(store: BackupStore, id: string, created: string, tag: number, firmware?: string) {
+async function saveBackup(
+  store: BackupStore,
+  id: string,
+  created: string,
+  tag: number,
+  firmware?: string,
+  extraParts: Record<string, Uint8Array> = {},
+) {
   const parts: Record<string, Uint8Array> = {
     boot: makeBoot(tag),
     vbmeta: new Uint8Array(4096).fill(tag),
     bootloader: new Uint8Array(4096).fill(tag),
+    ...extraParts,
   };
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
   const meta: BackupMeta = {
@@ -55,9 +68,9 @@ async function saveBackup(store: BackupStore, id: string, created: string, tag: 
   return { meta, files };
 }
 
-function makeSession(store: BackupStore, giveBack?: () => Promise<{ app: 'removed'; note: string }>) {
+function makeSession(store: Pick<BackupStore, 'save' | 'original' | 'files' | 'list' | 'originals'>, giveBack?: () => Promise<{ app: 'removed'; note: string }>) {
   const panel = { run: vi.fn(async () => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
-  // Use a lightweight isPatched in jsdom (real bootpatch WASM is tested under node in kiln-core & frame suites).
+  // Lightweight isPatched in jsdom (real bootpatch WASM is tested under node in undo-part1-real.test.ts).
   const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async (b: Uint8Array) => b[0] === 0xee } };
   const frame = giveBack ? { ...s1PlusUi, recipe, giveBack } : { ...s1PlusUi, recipe };
   const s = new Session({
@@ -75,37 +88,275 @@ function makeSession(store: BackupStore, giveBack?: () => Promise<{ app: 'remove
 const activeBootTag = (s: Session) => (s as unknown as { undoFiles?: Map<string, Uint8Array> }).undoFiles?.get('boot')?.[48];
 
 describe('Undo backup choice (#5146)', () => {
-  it('install A -> Undo -> stock update -> install B: Undo defaults to B and lets the user pick A', async () => {
+  it('install A -> Undo -> stock update -> install B: reads only newest upfront, lazily reads A on click, and uses updated pickHint (points 1 & 6)', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('s1-update-db');
     const a = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x41, '4.5.80');
+    const mid = await saveBackup(store, 's1-backup-20261128-113000', '2026-11-28T11:30:00Z', 0x43, '4.6.00');
     const b = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x42, '4.6.20');
+
+    const filesSpy = vi.spyOn(store, 'files');
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+
+    // Point 1: only the newest backup was read (1 call, NOT 3!)
+    expect(filesSpy).toHaveBeenCalledTimes(1);
+    expect(filesSpy).toHaveBeenCalledWith(expect.objectContaining({ id: b.meta.id }));
+    expect(s.store.state.undo.selectedId).toBe(b.meta.id);
+    expect(activeBootTag(s)).toBe(0x42);
+    // Point 6: new pickHint wording
+    expect(screen.getByText('Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    expect(screen.getByText('Firmware 4.6.20')).toBeTruthy();
+    expect(screen.getByText('Firmware 4.5.80')).toBeTruthy();
+    expect(screen.getByText('Firmware 4.6.00')).toBeTruthy();
+
+    // Switch to backup A in the radio list -> reads A lazily
+    const picker = screen.getByRole('radiogroup', { name: 'Saved backup to restore' });
+    const radios = picker.querySelectorAll('[role="radio"]');
+    expect(radios).toHaveLength(3);
+    expect(radios[0]!.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(radios[2]!);
+    await vi.waitFor(() => expect(s.store.state.undo.selectedId).toBe(a.meta.id));
+    expect(filesSpy).toHaveBeenCalledTimes(2);
+    expect(filesSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: a.meta.id }));
+    expect(activeBootTag(s)).toBe(0x41);
+    expect(mid.meta.id).toBeTruthy();
+    s.close();
+  });
+
+  it('shows checking on a lazily picked row, and if it turns out damaged marks it and restores the previous selection with a note (point 1)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-lazy-damaged-db');
+    const older = await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x71, '4.5.80');
+    const newest = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x72, '4.6.20');
+
+    // Tamper with the OLDER backup (not read during openUndo because newest succeeded!)
+    const raw = idb.fake.rawStore('s1-lazy-damaged-db', 'files');
+    const oldBoot = raw.get(`${older.meta.id}/boot`) as BackupFile;
+    const tampered = new Uint8Array(oldBoot.data); tampered[100]! ^= 0xff;
+    raw.set(`${older.meta.id}/boot`, { ...oldBoot, data: tampered });
+
+    let releaseOldRead!: () => void;
+    const origFiles = store.files.bind(store);
+    vi.spyOn(store, 'files').mockImplementation(async (meta) => {
+      if (meta.id === older.meta.id) {
+        await new Promise<void>((r) => { releaseOldRead = r; });
+      }
+      return origFiles(meta);
+    });
+
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    expect(s.store.state.undo.selectedId).toBe(newest.meta.id);
+
+    // Click older -> shows "Checking…" on it and disables Continue while checking
+    const pick = s.undoSelectBrowser(older.meta.id);
+    await vi.waitFor(() => expect(releaseOldRead).toBeDefined());
+    expect(s.store.state.undo.checkingId).toBe(older.meta.id);
+    expect(s.store.state.undo.ready).toBe(false);
+    expect(screen.getByText('Checking…')).toBeTruthy();
+
+    // Release read -> fails integrity -> older marked Damaged, newest restored as selected with a note!
+    await act(async () => { releaseOldRead(); await pick; });
+    expect(s.store.state.undo.selectedId).toBe(newest.meta.id);
+    expect(s.store.state.undo.ready).toBe(true);
+    expect(activeBootTag(s)).toBe(0x72);
+    expect(screen.getByText('Damaged')).toBeTruthy();
+    expect(screen.getByText(/That saved copy is damaged and can't be used, so Kiln kept your previous backup\./)).toBeTruthy();
+    s.close();
+  });
+
+  it('a later pick wins over a pending lazy read (point 1)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-race-pick-db');
+    const a = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x41, '4.5.80');
+    const b = await saveBackup(store, 's1-backup-20261120-090000', '2026-11-20T09:00:00Z', 0x42, '4.6.00');
+    await saveBackup(store, 's1-backup-20261220-090000', '2026-12-20T09:00:00Z', 0x43, '4.6.20');
+
+    let releaseA!: () => void;
+    const origFiles = store.files.bind(store);
+    vi.spyOn(store, 'files').mockImplementation(async (meta) => {
+      if (meta.id === a.meta.id) await new Promise<void>((r) => { releaseA = r; });
+      return origFiles(meta);
+    });
+
+    const { s } = makeSession(store);
+    await s.openUndo();
+    const pickA = s.undoSelectBrowser(a.meta.id);
+    await vi.waitFor(() => expect(releaseA).toBeDefined());
+    // User changes mind and picks B while A is still reading
+    await s.undoSelectBrowser(b.meta.id);
+    releaseA();
+    await pickA;
+    expect(s.store.state.undo.selectedId).toBe(b.meta.id);
+    expect(activeBootTag(s)).toBe(0x42);
+    s.close();
+  });
+
+  it('shows checking immediately while browser backups load (single or multiple), never flashing "No backup saved in this browser" (point 2)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-loading-db');
+    await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x55);
+
+    let releaseList!: () => void;
+    const origOriginals = store.originals.bind(store);
+    vi.spyOn(store, 'originals').mockImplementationOnce(async () => {
+      await new Promise<void>((r) => { releaseList = r; });
+      return origOriginals();
+    });
+
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    const opening = s.openUndo();
+    await vi.waitFor(() => expect(releaseList).toBeDefined());
+
+    expect(s.store.state.undo.checking).toBe(true);
+    expect(screen.getByText('Checking saved backups')).toBeTruthy();
+    expect(screen.queryByText('No backup saved in this browser')).toBeNull();
+    // Choose file must NOT be ember while looking
+    expect(screen.getByRole('button', { name: 'Choose file' }).className).not.toContain('ember');
+
+    await act(async () => { releaseList(); await opening; });
+    expect(s.store.state.undo.ready).toBe(true);
+    expect(screen.getByText('Backup saved in this browser')).toBeTruthy();
+    s.close();
+  });
+
+  it('a file picked while browser backups are still listing wins AND keeps "Use browser backup" available (point 3)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-file-during-load-db');
+    const saved = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x55);
+
+    let releaseList!: () => void;
+    const origOriginals = store.originals.bind(store);
+    vi.spyOn(store, 'originals').mockImplementationOnce(async () => {
+      await new Promise<void>((r) => { releaseList = r; });
+      return origOriginals();
+    });
+
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    const opening = s.openUndo();
+    await vi.waitFor(() => expect(releaseList).toBeDefined());
+
+    // Pick a file BEFORE listOriginalCandidates resolves
+    const zip = backupZip({ ...saved.meta, id: 's1-backup-20261221-100000' }, saved.files);
+    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result as ArrayBuffer);
+      fr.onerror = () => reject(fr.error);
+      fr.readAsArrayBuffer(zip);
+    });
+    const file = Object.assign(new File([bytes], 'picked.zip'), { arrayBuffer: async () => bytes });
+    await act(async () => { await s.undoFromFile(file); });
+    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true });
+
+    // Now browser list resolves -> file stays chosen, AND "Use browser backup" appears!
+    await act(async () => { releaseList(); await opening; });
+    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, hasBrowserBackups: true });
+    expect(screen.getByRole('button', { name: 'Use browser backup' })).toBeTruthy();
+
+    // Clicking "Use browser backup" switches cleanly back to the browser backup
+    fireEvent.click(screen.getByRole('button', { name: 'Use browser backup' }));
+    await vi.waitFor(() => expect(s.store.state.undo).toMatchObject({ source: 'browser', ready: true, selectedId: saved.meta.id }));
+    s.close();
+  });
+
+  it('a non-integrity read error is shown as "Couldn\'t read" (not "Damaged") and stays clickable to retry (point 4)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-unreadable-retry-db');
+    const older = await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x71, '4.5.80');
+    const newest = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x72, '4.6.20');
+
+    let failOnce = true;
+    const origFiles = store.files.bind(store);
+    vi.spyOn(store, 'files').mockImplementation(async (meta) => {
+      if (meta.id === newest.meta.id && failOnce) {
+        failOnce = false;
+        throw new DOMException('Transient IO error', 'UnknownError');
+      }
+      return origFiles(meta);
+    });
 
     const { s } = makeSession(store);
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => s.openUndo());
 
-    expect(s.store.state.undo.selectedId).toBe(b.meta.id);
-    expect(activeBootTag(s)).toBe(0x42);
-    expect(screen.getByText('Pick the one from the day you installed Glassworks on this panel.')).toBeTruthy();
-    expect(screen.getByText('Firmware 4.6.20')).toBeTruthy();
-    expect(screen.getByText('Firmware 4.5.80')).toBeTruthy();
+    // Newest threw UnknownError -> fell back to older, marked newest "Couldn't read" (NOT "Damaged")
+    expect(s.store.state.undo.selectedId).toBe(older.meta.id);
+    expect(s.store.state.undo.browserBackups?.[0]?.problem).toBe('unreadable');
+    expect(screen.getByText("Couldn't read")).toBeTruthy();
+    expect(screen.queryByText('Damaged')).toBeNull();
 
-    // Switch to backup A in the radio list
+    // The unreadable row is NOT disabled, and clicking it retries and succeeds!
     const picker = screen.getByRole('radiogroup', { name: 'Saved backup to restore' });
-    const radios = picker.querySelectorAll('[role="radio"]');
-    expect(radios).toHaveLength(2);
-    expect(radios[0]!.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(radios[1]!);
-    await vi.waitFor(() => expect(s.store.state.undo.selectedId).toBe(a.meta.id));
-    expect(activeBootTag(s)).toBe(0x41);
+    const firstRadio = picker.querySelectorAll('[role="radio"]')[0]!;
+    expect(firstRadio.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(firstRadio);
+    await vi.waitFor(() => expect(s.store.state.undo.selectedId).toBe(newest.meta.id));
+    expect(s.store.state.undo.ready).toBe(true);
+    expect(s.store.state.undo.fallbackNote).toBeUndefined();
+    expect(s.store.state.undo.browserBackups?.[0]?.problem).toBeUndefined();
+    s.close();
+  });
+
+  it('collapses backups whose restore parts match even when env/misc differ, showing the newest date and deleting nothing (point 5)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-restore-group-db');
+    await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x61, '4.5.80', {
+      env: new Uint8Array([1, 2, 3]),
+      misc: new Uint8Array([10, 20]),
+    });
+    const newer = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x61, '4.5.80', {
+      env: new Uint8Array([9, 8, 7]),
+      misc: new Uint8Array([99, 88]),
+    });
+
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+
+    expect(s.store.state.undo.browserBackups).toHaveLength(1);
+    expect(s.store.state.undo.selectedId).toBe(newer.meta.id);
+    expect(screen.queryByRole('radiogroup', { name: 'Saved backup to restore' })).toBeNull();
+    // Nothing was deleted from IndexedDB
+    expect((await store.originals())).toHaveLength(2);
+    s.close();
+  });
+
+  it('drops the fallbackNote sentence once the user manually picks another backup (point 6)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-fallback-clear-db');
+    const oldest = await saveBackup(store, 's1-backup-20261101-090000', '2026-11-01T09:00:00Z', 0x70, '4.5.00');
+    const middle = await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x71, '4.5.80');
+    const newest = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x72, '4.6.20');
+
+    const raw = idb.fake.rawStore('s1-fallback-clear-db', 'files');
+    const bootFile = raw.get(`${newest.meta.id}/boot`) as BackupFile;
+    const tampered = new Uint8Array(bootFile.data); tampered[100]! ^= 0xff;
+    raw.set(`${newest.meta.id}/boot`, { ...bootFile, data: tampered });
+
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+
+    expect(s.store.state.undo.selectedId).toBe(middle.meta.id);
+    expect(screen.getByText('The newest saved backup is damaged, so Kiln selected the previous one.')).toBeTruthy();
+
+    // Pick oldest -> fallbackNote disappears!
+    await act(() => s.undoSelectBrowser(oldest.meta.id));
+    expect(s.store.state.undo.selectedId).toBe(oldest.meta.id);
+    expect(s.store.state.undo.fallbackNote).toBeUndefined();
+    expect(screen.queryByText('The newest saved backup is damaged, so Kiln selected the previous one.')).toBeNull();
     s.close();
   });
 
   it('two panels of one model in one browser: shows both backups cleanly, including records without firmware', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('s1-two-panels-db');
-    await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x51); // no firmware
+    await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x51);
     await saveBackup(store, 's1-backup-20261215-143000', '2026-12-15T14:30:00Z', 0x52, '4.5.80');
 
     const { s } = makeSession(store);
@@ -136,56 +387,6 @@ describe('Undo backup choice (#5146)', () => {
     s.close();
   });
 
-  it('collapses identical records (same images) to one entry with the newest date', async () => {
-    const idb = installFakeIdb(); restoreIdb = idb.restore;
-    const store = new BackupStore('s1-identical-db');
-    await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x61, '4.5.80');
-    const newer = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x61, '4.5.80');
-
-    const { s } = makeSession(store);
-    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
-
-    expect(s.store.state.undo.browserBackups).toHaveLength(1);
-    expect(s.store.state.undo.selectedId).toBe(newer.meta.id);
-    expect(screen.queryByRole('radiogroup', { name: 'Saved backup to restore' })).toBeNull();
-    expect(screen.getByText(/s1-backup-20261220-164500/)).toBeTruthy();
-    s.close();
-  });
-
-  it('skips a damaged newest record, selects the previous valid one, says so in one sentence, and disables the damaged row', async () => {
-    const idb = installFakeIdb(); restoreIdb = idb.restore;
-    const store = new BackupStore('s1-damaged-newest-db');
-    const older = await saveBackup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', 0x71, '4.5.80');
-    const newest = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x72, '4.6.20');
-
-    // Corrupt newest backup's boot blob directly in storage
-    const raw = idb.fake.rawStore('s1-damaged-newest-db', 'files');
-    const bootFile = raw.get(`${newest.meta.id}/boot`) as BackupFile;
-    const tampered = new Uint8Array(bootFile.data); tampered[100]! ^= 0xff;
-    raw.set(`${newest.meta.id}/boot`, { ...bootFile, data: tampered });
-
-    const { s } = makeSession(store);
-    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
-
-    expect(s.store.state.undo.selectedId).toBe(older.meta.id);
-    expect(s.store.state.undo.ready).toBe(true);
-    expect(activeBootTag(s)).toBe(0x71);
-    expect(screen.getByText('The newest saved backup is damaged, so Kiln selected the previous one.')).toBeTruthy();
-    expect(screen.getByText('Damaged')).toBeTruthy();
-
-    const picker = screen.getByRole('radiogroup', { name: 'Saved backup to restore' });
-    const radios = picker.querySelectorAll('[role="radio"]');
-    expect(radios[0]!.hasAttribute('disabled') || radios[0]!.getAttribute('aria-disabled') === 'true').toBe(true);
-    expect(radios[1]!.getAttribute('aria-checked')).toBe('true');
-
-    // Trying to select the damaged record does nothing
-    await act(() => s.undoSelectBrowser(newest.meta.id));
-    expect(s.store.state.undo.selectedId).toBe(older.meta.id);
-    s.close();
-  });
-
   it('never marks a single damaged backup as ready and still offers Choose file', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('s1-only-damaged-db');
@@ -207,9 +408,9 @@ describe('Undo backup choice (#5146)', () => {
     s.close();
   });
 
-  it('locks the chosen backup once give-back has started and ignores later selection attempts', async () => {
+  it('after give-back, returning to Backup keeps appsBack true and lets the user pick another valid backup, going straight to Recovery (point 14)', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
-    const store = new BackupStore('s1-lock-db');
+    const store = new BackupStore('s1-switch-after-apps-db');
     const a = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x91, '4.5.80');
     const b = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x92, '4.6.20');
 
@@ -218,40 +419,25 @@ describe('Undo backup choice (#5146)', () => {
     await act(() => s.openUndo());
     await new Promise((r) => setTimeout(r)); // adb key ready
 
-    // Choose backup A before give-back
-    await act(() => s.undoSelectBrowser(a.meta.id));
-    expect(s.store.state.undo.selectedId).toBe(a.meta.id);
-    expect(activeBootTag(s)).toBe(0x91);
-
+    // Advance with B and run give-back
     await act(() => s.undoContinue());
     await act(() => s.undoRemove());
-    expect(s.store.state.undo.locked).toBe(true);
+    expect(s.store.state.undo.appsBack).toBe(true);
+    expect(s.store.state.screen).toBe('connect');
 
-    // Return to Backup screen: locked to A, picker gone, undoSelectBrowser(B) ignored
+    // Return to Backup screen: picker is STILL shown, appsBack stays true, user can switch to A!
     await act(() => s.openUndo());
-    expect(screen.queryByRole('radiogroup', { name: 'Saved backup to restore' })).toBeNull();
-    expect(screen.getByText('Backup for this restore')).toBeTruthy();
-    await act(() => s.undoSelectBrowser(b.meta.id));
+    expect(s.store.state.undo.appsBack).toBe(true);
+    expect(s.store.state.undo.selectedId).toBe(b.meta.id);
+    expect(screen.getByRole('radiogroup', { name: 'Saved backup to restore' })).toBeTruthy();
+    await act(() => s.undoSelectBrowser(a.meta.id));
     expect(s.store.state.undo.selectedId).toBe(a.meta.id);
+    expect(s.store.state.undo.appsBack).toBe(true);
     expect(activeBootTag(s)).toBe(0x91);
-    s.close();
-  });
 
-  it('records firmware version into the saved backup after adb connects without failing if getprop or storage fails', async () => {
-    const idb = installFakeIdb(); restoreIdb = idb.restore;
-    const store = new BackupStore('s1-fw-capture-db');
-    const rec = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x44);
-
-    const { s } = makeSession(store);
-    const panel = { run: vi.fn(async (cmd: string) => ({ out: cmd === 'getprop ro.build.display.id' ? 'QP1A.191105.004\n' : '', code: 0 })), push: vi.fn(async () => {}) };
-    await (s as unknown as { recordFirmware(p: typeof panel, m: BackupMeta): Promise<void> }).recordFirmware(panel, rec.meta);
-    expect((await store.original())?.firmware).toBe('QP1A.191105.004');
-    // Image bytes remain completely intact
-    expect((await store.files((await store.original())!)).find((f) => f.part === 'boot')!.data[48]).toBe(0x44);
-
-    // A failing setFirmware or getprop never throws
-    const brokenPanel = { run: vi.fn(async () => { throw new Error('adb disconnected'); }), push: vi.fn(async () => {}) };
-    await expect((s as unknown as { recordFirmware(p: typeof brokenPanel, m: BackupMeta): Promise<void> }).recordFirmware(brokenPanel, rec.meta)).resolves.toBeUndefined();
+    // Continue goes straight to Recovery without needing Remove Glassworks again
+    await act(() => s.undoContinue());
+    expect(s.store.state.screen).toBe('connect');
     s.close();
   });
 });

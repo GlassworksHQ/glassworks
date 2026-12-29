@@ -1,6 +1,8 @@
 // Faithful minimal IndexedDB fake for BackupStore tests.
-// Supports shared named databases across multiple store instances, single-transaction staging with
-// full rollback when add() hits an existing key (ConstraintError), and direct raw tampering to test integrity checks.
+// - Shares named databases across multiple store instances.
+// - Serializes readwrite transactions on overlapping stores (one after the other, as in a real browser).
+// - Stages writes per transaction with atomic commit/rollback on ConstraintError, QuotaExceededError, or explicit tx.abort().
+// - Supports fault injection: synchronous throw on add/put (e.g. DataCloneError), quota errors, and read errors.
 
 interface StoreData {
   keyPath?: string;
@@ -9,6 +11,17 @@ interface StoreData {
 
 interface DbData {
   stores: Map<string, StoreData>;
+  /** Tail promise per store for serializing readwrite transactions on overlapping stores. */
+  writeTail: Map<string, Promise<void>>;
+}
+
+export interface FakeIdbFaults {
+  /** Called synchronously inside add()/put(); throw (e.g. DataCloneError) to simulate a sync throw before queuing. */
+  onSyncWrite?: (store: string, op: 'add' | 'put', key: string, val: unknown) => void;
+  /** Called asynchronously inside add()/put(); return a DOMException (e.g. QuotaExceededError) to abort the tx. */
+  onWriteError?: (store: string, op: 'add' | 'put', key: string, val: unknown) => DOMException | undefined;
+  /** Called asynchronously inside get()/getAll(); return a DOMException (e.g. UnknownError) to fail the read. */
+  onReadError?: (store: string, op: 'get' | 'getAll', key?: string) => DOMException | undefined;
 }
 
 function clone<T>(v: T): T {
@@ -24,6 +37,7 @@ function clone<T>(v: T): T {
 
 export class FakeIndexedDB {
   readonly dbs = new Map<string, DbData>();
+  faults: FakeIdbFaults = {};
 
   open(name: string, _version?: number): IDBOpenDBRequest {
     const req = {
@@ -37,10 +51,12 @@ export class FakeIndexedDB {
       let data = this.dbs.get(name);
       const isNew = !data;
       if (!data) {
-        data = { stores: new Map() };
+        data = { stores: new Map(), writeTail: new Map() };
         this.dbs.set(name, data);
       }
       const dbData = data;
+      const faults = () => this.faults;
+
       const db = {
         createObjectStore(storeName: string, opts?: { keyPath?: string }) {
           dbData.stores.set(storeName, { keyPath: opts?.keyPath, rows: new Map() });
@@ -48,31 +64,86 @@ export class FakeIndexedDB {
         },
         transaction(storeNames: string | string[], mode: IDBTransactionMode = 'readonly') {
           const names = Array.isArray(storeNames) ? storeNames : [storeNames];
-          // Stage writes in a per-tx clone of the participating stores so an abort rolls back everything atomically.
-          const staged = new Map<string, Map<string, unknown>>();
           for (const n of names) {
-            const st = dbData.stores.get(n);
-            if (!st) throw new DOMException(`Store ${n} not found`, 'NotFoundError');
-            staged.set(n, new Map(st.rows));
+            if (!dbData.stores.has(n)) throw new DOMException(`Store ${n} not found`, 'NotFoundError');
           }
+
+          // Serialize overlapping readwrite transactions so tx2 waits for tx1 to commit/abort before snapshotting.
+          let releaseLock!: () => void;
+          let waitForTurn: Promise<void> = Promise.resolve();
+          if (mode === 'readwrite') {
+            const deps = names.map((n) => dbData.writeTail.get(n)).filter((p): p is Promise<void> => Boolean(p));
+            waitForTurn = deps.length ? Promise.all(deps).then(() => {}) : Promise.resolve();
+            const next = new Promise<void>((r) => { releaseLock = r; });
+            for (const n of names) dbData.writeTail.set(n, next);
+          }
+
+          let staged: Map<string, Map<string, unknown>> | undefined;
+          const ensureStaged = () => {
+            if (!staged) {
+              staged = new Map();
+              for (const n of names) staged.set(n, new Map(dbData.stores.get(n)!.rows));
+            }
+            return staged;
+          };
+
           let aborted = false;
           let txError: DOMException | null = null;
+          let finished = false;
+          let releaseCalled = false;
+          const release = () => {
+            if (mode === 'readwrite' && !releaseCalled) {
+              releaseCalled = true;
+              releaseLock();
+            }
+          };
+
+          const ops: (() => void)[] = [];
+          let opsChain: Promise<void> = waitForTurn;
           let pending = 0;
-          let finishing = false;
+
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            queueMicrotask(() => {
+              if (aborted) {
+                tx.error = txError;
+                release();
+                tx.onabort?.();
+              } else {
+                if (mode === 'readwrite' && staged) {
+                  for (const [n, map] of staged) dbData.stores.get(n)!.rows = map;
+                }
+                release();
+                tx.oncomplete?.();
+              }
+            });
+          };
+
+          const maybeFinish = () => {
+            if (finished || pending > 0) return;
+            finish();
+          };
 
           const tx = {
             error: null as DOMException | null,
             oncomplete: null as (() => void) | null,
             onerror: null as (() => void) | null,
             onabort: null as (() => void) | null,
+            abort() {
+              if (finished) return;
+              aborted = true;
+              txError ??= new DOMException('Transaction aborted', 'AbortError');
+              tx.error = txError;
+              finish();
+            },
             objectStore(storeName: string) {
               const meta = dbData.stores.get(storeName)!;
-              const map = staged.get(storeName)!;
               const resolveKey = (val: unknown, key?: IDBValidKey) => {
                 if (meta.keyPath) return String((val as Record<string, unknown>)[meta.keyPath]);
                 return String(key);
               };
-              const runOp = <T>(op: () => T) => {
+              const enqueueOp = <T>(op: (map: Map<string, unknown>) => T) => {
                 const r = {
                   result: undefined as unknown as T,
                   error: null as DOMException | null,
@@ -80,14 +151,15 @@ export class FakeIndexedDB {
                   onerror: null as (() => void) | null,
                 };
                 pending++;
-                queueMicrotask(() => {
-                  if (aborted) {
+                const run = () => {
+                  if (aborted || finished) {
                     pending--;
                     maybeFinish();
                     return;
                   }
+                  const map = ensureStaged().get(storeName)!;
                   try {
-                    r.result = op();
+                    r.result = op(map);
                     r.onsuccess?.();
                   } catch (e) {
                     const err = e instanceof DOMException ? e : new DOMException(String(e), 'AbortError');
@@ -100,57 +172,59 @@ export class FakeIndexedDB {
                     pending--;
                     maybeFinish();
                   }
-                });
+                };
+                ops.push(run);
+                opsChain = opsChain.then(() => new Promise<void>((res) => queueMicrotask(() => { run(); res(); })));
                 return r as unknown as IDBRequest<T>;
               };
               return {
                 add(val: unknown, key?: IDBValidKey) {
                   if (mode !== 'readwrite') throw new DOMException('readonly', 'ReadOnlyError');
-                  return runOp(() => {
-                    const k = resolveKey(val, key);
+                  const k = resolveKey(val, key);
+                  faults().onSyncWrite?.(storeName, 'add', k, val);
+                  const snapshot = clone(val);
+                  return enqueueOp((map) => {
+                    const injected = faults().onWriteError?.(storeName, 'add', k, snapshot);
+                    if (injected) throw injected;
                     if (map.has(k)) throw new DOMException(`Key ${k} already exists`, 'ConstraintError');
-                    map.set(k, clone(val));
+                    map.set(k, snapshot);
                     return k;
                   });
                 },
                 put(val: unknown, key?: IDBValidKey) {
                   if (mode !== 'readwrite') throw new DOMException('readonly', 'ReadOnlyError');
-                  return runOp(() => {
-                    const k = resolveKey(val, key);
-                    map.set(k, clone(val));
+                  const k = resolveKey(val, key);
+                  faults().onSyncWrite?.(storeName, 'put', k, val);
+                  const snapshot = clone(val);
+                  return enqueueOp((map) => {
+                    const injected = faults().onWriteError?.(storeName, 'put', k, snapshot);
+                    if (injected) throw injected;
+                    map.set(k, snapshot);
                     return k;
                   });
                 },
                 get(key: IDBValidKey) {
-                  return runOp(() => {
-                    const v = map.get(String(key));
+                  const k = String(key);
+                  return enqueueOp((map) => {
+                    const injected = faults().onReadError?.(storeName, 'get', k);
+                    if (injected) throw injected;
+                    const v = map.get(k);
                     return v === undefined ? undefined : clone(v);
                   });
                 },
                 getAll() {
-                  return runOp(() => [...map.values()].map((v) => clone(v)));
+                  return enqueueOp((map) => {
+                    const injected = faults().onReadError?.(storeName, 'getAll');
+                    if (injected) throw injected;
+                    return [...map.values()].map((v) => clone(v));
+                  });
                 },
               };
             },
           };
 
-          const maybeFinish = () => {
-            if (finishing || pending > 0) return;
-            finishing = true;
-            queueMicrotask(() => {
-              if (aborted) {
-                tx.error = txError;
-                tx.onabort?.();
-              } else {
-                if (mode === 'readwrite') {
-                  for (const [n, map] of staged) dbData.stores.get(n)!.rows = map;
-                }
-                tx.oncomplete?.();
-              }
-            });
-          };
           // Handle empty transactions cleanly too.
-          queueMicrotask(() => { if (pending === 0) maybeFinish(); });
+          void waitForTurn.then(() => queueMicrotask(() => { if (pending === 0 && !finished) finish(); }));
           return tx as unknown as IDBTransaction;
         },
         close() {},

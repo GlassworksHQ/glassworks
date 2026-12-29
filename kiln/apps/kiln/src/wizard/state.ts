@@ -100,46 +100,50 @@ export interface UndoBackupOption {
   created: string;
   firmware?: string;
   fileCount: number;
-  /** Present when this saved backup failed integrity or restorable checks and cannot be picked. */
-  problem?: 'damaged' | 'refused';
+  /**
+   * Present when this saved backup failed a check:
+   * - `damaged`: checksum or size mismatch (disabled)
+   * - `refused`: failed restorable checks (disabled)
+   * - `unreadable`: browser storage read error (stays clickable to retry)
+   */
+  problem?: 'damaged' | 'refused' | 'unreadable';
 }
 
 export interface UndoState {
   /** where the backup comes from; undefined until one is chosen and checked */
   source?: 'browser' | 'file';
   inBrowser?: string;
+  /** True when this browser holds at least one candidate backup record (stays true if a file is picked while loading). */
+  hasBrowserBackups?: boolean;
   /** Currently selected browser backup id when `source === 'browser'`. */
   selectedId?: string;
   /** Date of the selected browser backup (ISO string or empty). */
   selectedDate?: string;
   /** Recorded firmware version of the selected browser backup, if known. */
   selectedFirmware?: string;
-  /** Deduplicated browser backups (newest first); shown as a picker when 2+ or when damaged. */
+  /** Deduplicated browser backups (newest first); shown as a picker when 2+ or when damaged/unreadable. */
   browserBackups?: UndoBackupOption[];
-  /** One-sentence note when the newest saved backup was damaged or unusable so an older one was selected. */
+  /** Browser backup currently being read and verified on pick (shows "Checking…" on that row). */
+  checkingId?: string;
+  /** One-sentence note when the newest saved backup was damaged, unreadable, or unusable so an older one was selected. */
   fallbackNote?: string;
   file?: string;
   ready: boolean;
-  /** a backup file is being checked */
+  /** browser backups or a picked backup file are being checked */
   checking?: boolean;
   /** The depth picked on Undo; unset, the frame's first (`undoDepth`). */
   depth?: UndoDepth;
-  /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
+  /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
   inRecovery?: boolean;
   /**
-   * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
-   * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
+   * The give-back was tried on this panel, whatever came of it (no device picked, adb gone, the app still on).
+   * Belongs to the panel and stays across backup picks. Enough for "factory", whose reset removes what it couldn't.
    */
   tried?: boolean;
-  /** Remove Glassworks was skipped on purpose (factory only), as opposed to tried and stopped short. */
+  /** Remove Glassworks was skipped on purpose (factory/no-wipe only), as opposed to tried and stopped short. */
   skipped?: boolean;
-  /**
-   * The apps were given back against this backup, so it is the one to restore: no other may be
-   * picked in this session. Unlike `appsBack`, a depth change or a new Undo keeps it.
-   */
-  locked?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
@@ -261,7 +265,7 @@ export function initial(flow: Flow = 'install'): WizardState {
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
-    undo: { ready: false, appsBack: false },
+    undo: { ready: false, appsBack: false, tried: false },
   };
 }
 
@@ -277,8 +281,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, changedAtStart: s.changed,
         log: [], parts: [], failure: undefined, backupSavedThisRun: false,
-        // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
-        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
+        // an install changes what undo would give back: a give-back before it no longer counts
+        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
       };
     case 'progress': {

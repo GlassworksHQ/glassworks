@@ -253,10 +253,11 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
     expect(byId.get(r2.meta.id)).toBe(0x22);
   });
 
-  it('stops before writing and puts the loader back when post-save read-back fails', async () => {
+  it('stops before writing, puts the loader back, and never fires onBackupVerified when post-save read-back fails', async () => {
     const uboot = new FakeUboot();
     const logs: string[] = [];
     let loaderRestored = false;
+    let verifiedCount = 0;
     const flow = new InstallFlow(recipe({
       restoreLoader: async () => { loaderRestored = true; },
     }), {
@@ -266,6 +267,7 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
         original: async () => undefined,
         files: async (meta) => { throw new BackupIntegrityError(`backup ${meta.id}'s boot does not match its checksum (damaged)`); },
       },
+      onBackupVerified: () => { verifiedCount++; },
       key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
       devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
     }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
@@ -273,6 +275,7 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
     await expect(flow.install(new Fastboot(uboot))).rejects.toBeInstanceOf(BackupIntegrityError);
     expect(uboot.flashed).toEqual([]);
     expect(loaderRestored).toBe(true);
+    expect(verifiedCount).toBe(0);
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
   });
 });

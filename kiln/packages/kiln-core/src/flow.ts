@@ -43,6 +43,8 @@ export interface Devices {
   knownFastboot(): Promise<InstallerLink | undefined>;
   requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
+  /** How many already-permitted adb devices are connected right now; omitted means one. */
+  knownAdbCount?(): Promise<number>;
   /** The browser's list, then this browser's key. With `authMs`, it gives up when the device hasn't let the key in by then. */
   requestAdb(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell>;
 }
@@ -69,6 +71,11 @@ export interface FlowDeps<A extends string> {
    * Never stored as a restorable Undo backup; lets the UI offer a raw diagnostic download (#2442).
    */
   onUnparsedBackup?: (id: string, files: BackupFile[]) => void;
+  /**
+   * Called once the backup has been stored in browser storage AND verified by reading back
+   * (before any main write begins). Never called when save or read-back fails.
+   */
+  onBackupVerified?: (meta: BackupMeta, files: BackupFile[]) => void;
 }
 
 const MiB = 1024 * 1024;
@@ -265,6 +272,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       } else {
         this.log(`backup ${meta.id} stored in this browser`);
       }
+      this.d.onBackupVerified?.(meta, files);
       if (bootWasPatched) {
         const orig = await this.d.backups.original();
         this.log(orig
