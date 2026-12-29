@@ -94,10 +94,30 @@ export interface Failure {
   connectHelp?: boolean;
 }
 
+export interface UndoBackupOption {
+  id: string;
+  /** ISO timestamp (or empty when unavailable). */
+  created: string;
+  firmware?: string;
+  fileCount: number;
+  /** Present when this saved backup failed integrity or restorable checks and cannot be picked. */
+  problem?: 'damaged' | 'refused';
+}
+
 export interface UndoState {
   /** where the backup comes from; undefined until one is chosen and checked */
   source?: 'browser' | 'file';
   inBrowser?: string;
+  /** Currently selected browser backup id when `source === 'browser'`. */
+  selectedId?: string;
+  /** Date of the selected browser backup (ISO string or empty). */
+  selectedDate?: string;
+  /** Recorded firmware version of the selected browser backup, if known. */
+  selectedFirmware?: string;
+  /** Deduplicated browser backups (newest first); shown as a picker when 2+ or when damaged. */
+  browserBackups?: UndoBackupOption[];
+  /** One-sentence note when the newest saved backup was damaged or unusable so an older one was selected. */
+  fallbackNote?: string;
   file?: string;
   ready: boolean;
   /** a backup file is being checked */

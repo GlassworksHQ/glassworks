@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln odczytał każdą część i potwierdził, że zgadza się z Twoją kopią zapasową. Możesz odłączyć kabel, gdy panel zakończy uruchamianie.",
   "undo.done.installAgain": "Zainstaluj Glassworks ponownie",
   "wizard.log.undo.restoringNeutral": "Przywracanie kopii zapasowej",
-  "wizard.firing.undo.restoreNeutral": "Przywróć swoją kopię zapasową i sprawdź każdą część"
+  "wizard.firing.undo.restoreNeutral": "Przywróć swoją kopię zapasową i sprawdź każdą część",
+  "undo.backup.browserMany": "Kopie zapisane w tej przeglądarce",
+  "undo.backup.pickHint": "Wybierz kopię z dnia instalacji Glassworks na tym panelu.",
+  "undo.backup.pickLabel": "Zapisana kopia do przywrócenia",
+  "undo.backup.firmware": "Oprogramowanie {version}",
+  "undo.backup.damaged": "Uszkodzona",
+  "undo.backup.damagedDetail": "Ta zapisana kopia jest uszkodzona i nie można jej użyć.",
+  "undo.backup.unusable": "Nie można użyć",
+  "undo.backup.skippedDamaged": "Najnowsza zapisana kopia jest uszkodzona, więc Kiln wybrał poprzednią.",
+  "undo.backup.skippedUnusable": "Najnowsza zapisana kopia nie może cofnąć tej instalacji, więc Kiln wybrał poprzednią.",
+  "undo.backup.allDamaged.title": "Nie udało się sprawdzić zapisanych kopii",
+  "undo.backup.allDamaged.body": "Kopie zapisane w tej przeglądarce są uszkodzone i nie można ich użyć. Zamiast tego wybierz plik ZIP z kopią z tego komputera.",
+  "undo.backup.allRefused.body": "Żadna z kopii zapisanych w tej przeglądarce nie może cofnąć tej instalacji. Zamiast tego wybierz plik ZIP z kopią z tego komputera."
 }

@@ -1403,5 +1403,17 @@
   "undo.done.verifiedBody": "Kiln read back every part and confirmed it matches your backup. You can unplug the cable once your panel finishes starting.",
   "undo.done.installAgain": "Install Glassworks again",
   "wizard.log.undo.restoringNeutral": "Restoring your backup",
-  "wizard.firing.undo.restoreNeutral": "Restore your backup and check every part"
+  "wizard.firing.undo.restoreNeutral": "Restore your backup and check every part",
+  "undo.backup.browserMany": "Saved backups in this browser",
+  "undo.backup.pickHint": "Pick the one from the day you installed Glassworks on this panel.",
+  "undo.backup.pickLabel": "Saved backup to restore",
+  "undo.backup.firmware": "Firmware {version}",
+  "undo.backup.damaged": "Damaged",
+  "undo.backup.damagedDetail": "This saved copy is damaged and can't be used.",
+  "undo.backup.unusable": "Can't be used",
+  "undo.backup.skippedDamaged": "The newest saved backup is damaged, so Kiln selected the previous one.",
+  "undo.backup.skippedUnusable": "The newest saved backup can't be used for Undo, so Kiln selected the previous one.",
+  "undo.backup.allDamaged.title": "Saved backups couldn't be verified",
+  "undo.backup.allDamaged.body": "The backups saved in this browser are damaged and can't be used. Choose a backup ZIP from this computer instead.",
+  "undo.backup.allRefused.body": "None of the backups saved in this browser can undo this install. Choose a backup ZIP from this computer instead."
 }

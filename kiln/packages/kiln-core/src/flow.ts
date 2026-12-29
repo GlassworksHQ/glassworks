@@ -4,7 +4,7 @@
 // UI for a click unless permission was given before.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import type { FelDevice } from '@glassworks/fel';
-import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
+import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { restartAfterVerification } from './rockusb';
 import { WipeFailed, checkWipe, queueWipe } from './wipe';
@@ -235,17 +235,41 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         this.d.onUnparsedBackup?.(backupId(`${this.recipe.backup.idPrefix}-diagnostic`), files);
         throw err;
       }
-      const meta: BackupMeta = {
-        id: backupId(this.recipe.backup.idPrefix), created: new Date().toISOString(), bootWasPatched,
-        files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
-      };
-      await this.d.backups.save(meta, files);
-      this.log(`backup ${meta.id} stored in this browser`);
+      let at = Date.now();
+      let meta!: BackupMeta;
+      const fileEntries = files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 }));
+      for (let attempt = 0; ; attempt++) {
+        const when = new Date(at);
+        meta = {
+          id: backupId(this.recipe.backup.idPrefix, when), created: when.toISOString(), bootWasPatched,
+          files: fileEntries,
+        };
+        try {
+          await this.d.backups.save(meta, files);
+          break;
+        } catch (err) {
+          if (isBackupIdTaken(err) && attempt < 60) { at += 1000; continue; }
+          throw err;
+        }
+      }
+      if (this.d.backups.files) {
+        const readBack = await this.d.backups.files(meta);
+        if (readBack.length !== files.length) {
+          throw new Error('the backup saved in this browser did not read back completely. Nothing was written.');
+        }
+        const byPart = new Map(readBack.map((f) => [f.part, f]));
+        for (const want of meta.files) {
+          await verifyStoredFile(want, byPart.get(want.part), meta.id);
+        }
+        this.log(`backup ${meta.id} stored and verified in this browser`);
+      } else {
+        this.log(`backup ${meta.id} stored in this browser`);
+      }
       if (bootWasPatched) {
         const orig = await this.d.backups.original();
         this.log(orig
-          ? `NOTE: boot was already patched; your original software is backup ${orig.id}`
-          : 'NOTE: boot was already patched, so this backup is not the original software. Keep the one from your first install.');
+          ? `NOTE: boot was already patched; your latest stock backup is ${orig.id}`
+          : 'NOTE: boot was already patched, so this backup is not stock software. Keep the backup from before Glassworks was installed.');
       }
 
       // 5: patch

@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "O Kiln leu cada parte de volta e confirmou que bate com seu backup. Você pode soltar o cabo quando o painel terminar de ligar.",
   "undo.done.installAgain": "Instalar o Glassworks novamente",
   "wizard.log.undo.restoringNeutral": "Restaurando seu backup",
-  "wizard.firing.undo.restoreNeutral": "Restaurar seu backup e conferir cada parte"
+  "wizard.firing.undo.restoreNeutral": "Restaurar seu backup e conferir cada parte",
+  "undo.backup.browserMany": "Backups salvos nesse navegador",
+  "undo.backup.pickHint": "Escolha o do dia em que você instalou o Glassworks nesse painel.",
+  "undo.backup.pickLabel": "Backup salvo para restaurar",
+  "undo.backup.firmware": "Firmware {version}",
+  "undo.backup.damaged": "Danificado",
+  "undo.backup.damagedDetail": "Essa cópia salva está danificada e não pode ser usada.",
+  "undo.backup.unusable": "Não pode ser usado",
+  "undo.backup.skippedDamaged": "O backup salvo mais recente está danificado, então o Kiln escolheu o anterior.",
+  "undo.backup.skippedUnusable": "O backup salvo mais recente não pode desfazer essa instalação, então o Kiln escolheu o anterior.",
+  "undo.backup.allDamaged.title": "Não foi possível verificar os backups salvos",
+  "undo.backup.allDamaged.body": "Os backups salvos nesse navegador estão danificados e não podem ser usados. Escolha um arquivo ZIP de backup desse computador.",
+  "undo.backup.allRefused.body": "Nenhum dos backups salvos nesse navegador pode desfazer essa instalação. Escolha um arquivo ZIP de backup desse computador."
 }

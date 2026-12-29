@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln heeft elk deel teruggelezen en bevestigd dat het klopt met je back-up. Je kunt de kabel loshalen zodra je paneel klaar is met opstarten.",
   "undo.done.installAgain": "Glassworks opnieuw installeren",
   "wizard.log.undo.restoringNeutral": "Je back-up wordt teruggezet",
-  "wizard.firing.undo.restoreNeutral": "Je back-up terugzetten en elk deel controleren"
+  "wizard.firing.undo.restoreNeutral": "Je back-up terugzetten en elk deel controleren",
+  "undo.backup.browserMany": "Opgeslagen back-ups in deze browser",
+  "undo.backup.pickHint": "Kies de back-up van de dag waarop je Glassworks op dit paneel hebt geïnstalleerd.",
+  "undo.backup.pickLabel": "Opgeslagen back-up om terug te zetten",
+  "undo.backup.firmware": "Firmware {version}",
+  "undo.backup.damaged": "Beschadigd",
+  "undo.backup.damagedDetail": "Deze opgeslagen kopie is beschadigd en kan niet worden gebruikt.",
+  "undo.backup.unusable": "Niet bruikbaar",
+  "undo.backup.skippedDamaged": "De nieuwste opgeslagen back-up is beschadigd, dus Kiln heeft de vorige gekozen.",
+  "undo.backup.skippedUnusable": "De nieuwste opgeslagen back-up kan deze installatie niet ongedaan maken, dus Kiln heeft de vorige gekozen.",
+  "undo.backup.allDamaged.title": "Opgeslagen back-ups konden niet worden gecontroleerd",
+  "undo.backup.allDamaged.body": "De back-ups in deze browser zijn beschadigd en kunnen niet worden gebruikt. Kies in plaats daarvan een back-up-ZIP van deze computer.",
+  "undo.backup.allRefused.body": "Geen van de back-ups in deze browser kan deze installatie ongedaan maken. Kies in plaats daarvan een back-up-ZIP van deze computer."
 }

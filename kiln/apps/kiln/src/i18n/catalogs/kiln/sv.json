@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln läste tillbaka varje del och bekräftade att den stämmer med din säkerhetskopia. Du kan dra ur kabeln när din panel har startat klart.",
   "undo.done.installAgain": "Installera Glassworks igen",
   "wizard.log.undo.restoringNeutral": "Återställer din säkerhetskopia",
-  "wizard.firing.undo.restoreNeutral": "Återställ din säkerhetskopia och kontrollera varje del"
+  "wizard.firing.undo.restoreNeutral": "Återställ din säkerhetskopia och kontrollera varje del",
+  "undo.backup.browserMany": "Säkerhetskopior sparade i den här webbläsaren",
+  "undo.backup.pickHint": "Välj den från dagen då du installerade Glassworks på den här panelen.",
+  "undo.backup.pickLabel": "Sparad säkerhetskopia att återställa",
+  "undo.backup.firmware": "Programvara {version}",
+  "undo.backup.damaged": "Skadad",
+  "undo.backup.damagedDetail": "Den här sparade kopian är skadad och kan inte användas.",
+  "undo.backup.unusable": "Kan inte användas",
+  "undo.backup.skippedDamaged": "Den senaste sparade säkerhetskopian är skadad, så Kiln valde den föregående.",
+  "undo.backup.skippedUnusable": "Den senaste sparade säkerhetskopian kan inte användas för att ångra, så Kiln valde den föregående.",
+  "undo.backup.allDamaged.title": "Det gick inte att kontrollera de sparade säkerhetskopiorna",
+  "undo.backup.allDamaged.body": "Säkerhetskopiorna som sparats i den här webbläsaren är skadade och kan inte användas. Välj en säkerhetskopia som ZIP-fil från den här datorn i stället.",
+  "undo.backup.allRefused.body": "Ingen av säkerhetskopiorna som sparats i den här webbläsaren kan ångra den här installationen. Välj en säkerhetskopia som ZIP-fil från den här datorn i stället."
 }

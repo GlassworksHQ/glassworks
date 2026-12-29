@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln volvió a leer cada parte y confirmó que coincide con tu copia de seguridad. Puedes desconectar el cable cuando tu panel termine de arrancar.",
   "undo.done.installAgain": "Instalar Glassworks de nuevo",
   "wizard.log.undo.restoringNeutral": "Restaurando tu copia de seguridad",
-  "wizard.firing.undo.restoreNeutral": "Restaurar tu copia de seguridad y comprobar cada parte"
+  "wizard.firing.undo.restoreNeutral": "Restaurar tu copia de seguridad y comprobar cada parte",
+  "undo.backup.browserMany": "Copias de seguridad guardadas en este navegador",
+  "undo.backup.pickHint": "Elige la del día en que instalaste Glassworks en este panel.",
+  "undo.backup.pickLabel": "Copia de seguridad guardada para restaurar",
+  "undo.backup.firmware": "Firmware {version}",
+  "undo.backup.damaged": "Dañada",
+  "undo.backup.damagedDetail": "Esta copia guardada está dañada y no se puede usar.",
+  "undo.backup.unusable": "No se puede usar",
+  "undo.backup.skippedDamaged": "La copia guardada más reciente está dañada, así que Kiln seleccionó la anterior.",
+  "undo.backup.skippedUnusable": "La copia guardada más reciente no sirve para deshacer la instalación, así que Kiln seleccionó la anterior.",
+  "undo.backup.allDamaged.title": "No se pudieron comprobar las copias guardadas",
+  "undo.backup.allDamaged.body": "Las copias guardadas en este navegador están dañadas y no se pueden usar. Elige un archivo ZIP de copia de seguridad en este ordenador.",
+  "undo.backup.allRefused.body": "Ninguna de las copias guardadas en este navegador puede deshacer esta instalación. Elige un archivo ZIP de copia de seguridad en este ordenador."
 }

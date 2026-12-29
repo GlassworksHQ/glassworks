@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln hat jeden Teil wieder ausgelesen und bestätigt, dass er zu deinem Backup passt. Du kannst das Kabel abziehen, sobald dein Panel fertig gestartet ist.",
   "undo.done.installAgain": "Glassworks erneut installieren",
   "wizard.log.undo.restoringNeutral": "Backup wird wiederhergestellt",
-  "wizard.firing.undo.restoreNeutral": "Dein Backup wiederherstellen und jeden Teil prüfen"
+  "wizard.firing.undo.restoreNeutral": "Dein Backup wiederherstellen und jeden Teil prüfen",
+  "undo.backup.browserMany": "In diesem Browser gespeicherte Backups",
+  "undo.backup.pickHint": "Wähle das Backup von dem Tag, an dem du Glassworks auf diesem Panel installiert hast.",
+  "undo.backup.pickLabel": "Gespeichertes Backup zum Wiederherstellen",
+  "undo.backup.firmware": "Firmware {version}",
+  "undo.backup.damaged": "Beschädigt",
+  "undo.backup.damagedDetail": "Diese gespeicherte Kopie ist beschädigt und kann nicht verwendet werden.",
+  "undo.backup.unusable": "Nicht verwendbar",
+  "undo.backup.skippedDamaged": "Das neueste gespeicherte Backup ist beschädigt, daher hat Kiln das vorherige ausgewählt.",
+  "undo.backup.skippedUnusable": "Das neueste gespeicherte Backup kann nicht zum Rückgängigmachen verwendet werden, daher hat Kiln das vorherige ausgewählt.",
+  "undo.backup.allDamaged.title": "Gespeicherte Backups konnten nicht geprüft werden",
+  "undo.backup.allDamaged.body": "Die in diesem Browser gespeicherten Backups sind beschädigt und können nicht verwendet werden. Wähle stattdessen eine Backup-ZIP-Datei von diesem Computer.",
+  "undo.backup.allRefused.body": "Keines der in diesem Browser gespeicherten Backups kann diese Installation rückgängig machen. Wähle stattdessen eine Backup-ZIP-Datei von diesem Computer."
 }

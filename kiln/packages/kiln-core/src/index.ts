@@ -2,7 +2,9 @@ export { Assets, STALL_MS, type AssetEntry, type Manifest } from './assets';
 export { webUsbDevices } from './devices';
 export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBody, retryAfterMs, type ResumeOptions } from './download';
 export {
-  BackupStore, backupFile, backupId, backupZip, namedBackupZip, readBackupZip, readNamedBackupZip, sha256sums, toHex, type BackupFile, type BackupMeta, type NamedPart,
+  BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
+  isBackupIdTaken, namedBackupZip, parseBackupDate, readBackupZip, readFirmwareVersion, readNamedBackupZip,
+  sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
   BackupRefused, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,

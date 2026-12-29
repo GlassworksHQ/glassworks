@@ -255,9 +255,11 @@ export function undoTruth(
   const appsBack = Boolean(u.appsBack);
   const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || appsBack);
   const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
+  const hasDamagedList = Boolean(!u.source && u.browserBackups?.length);
   const hasBackupCard = Boolean(
     (u.source === 'browser' && u.inBrowser)
     || (u.source === 'file' && u.ready && u.file)
+    || hasDamagedList
     || u.checking
     || badFile
     || !u.note,

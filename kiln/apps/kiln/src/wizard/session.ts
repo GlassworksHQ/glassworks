@@ -4,14 +4,15 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupRefused, InstallFlow, backupZip, checkRestorable, namedBackupZip, readBackupZip, restoreFromBackup,
+  BackupIntegrityError, BackupRefused, InstallFlow, backupContentKey, backupZip, checkRestorable,
+  compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
-import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoGivenBack, type Flow, type WizardState } from './state';
+import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -25,7 +26,14 @@ export interface SessionDeps {
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
   fetchAhead?: () => Promise<unknown>;
-  backups: Pick<BackupStore, 'save' | 'original' | 'files'>;
+  backups: {
+    save: BackupStore['save'];
+    original: BackupStore['original'];
+    files: BackupStore['files'];
+    list?: BackupStore['list'];
+    originals?: BackupStore['originals'];
+    setFirmware?: BackupStore['setFirmware'];
+  };
   loadKey(): Promise<AdbKey>;
   sleep?: (ms: number) => Promise<void>;
   /** Opens a tab; must run inside the click (popup blockers). */
@@ -49,6 +57,8 @@ export class Session extends StandardSession {
   private undoFiles?: Map<string, Uint8Array>;
   /** The backup in this browser, when Undo uses it: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
+  /** Loaded valid browser backups keyed by id, for instant switching in Undo without re-reading IndexedDB. */
+  private undoBrowserMap = new Map<string, { meta: BackupMeta; files: BackupFile[] }>();
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
@@ -180,9 +190,35 @@ export class Session extends StandardSession {
     this.setupPhase(firstStart(this.d.frame));
     try {
       this.panel = await this.flow!.connectAdb();
+      if (this.result && !this.result.meta.checkpoint) {
+        await this.recordFirmware(this.panel, this.result.meta);
+      }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
       this.fail(3, e, true);
+    }
+  }
+
+  /**
+   * Reads the maker's firmware version over adb and attaches it to the backup record just saved.
+   * Best effort: a failure here never fails the install or alters backup image bytes.
+   */
+  private async recordFirmware(panel: PanelShell, meta: BackupMeta): Promise<void> {
+    if (!this.d.backups.setFirmware) return;
+    try {
+      const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, AbortSignal.timeout(5_000));
+      if (!fw || this.closed) return;
+      await this.d.backups.setFirmware(meta.id, fw);
+      if (this.closed) return;
+      const updated: BackupMeta = { ...meta, firmware: fw };
+      if (this.result?.meta.id === meta.id) this.result = { ...this.result, meta: updated };
+      if (this.savedThisRun?.id === meta.id) {
+        const { serial: _, ...saved } = updated;
+        this.savedThisRun = saved;
+        this.dispatch({ type: 'backup', backup: saved });
+      }
+    } catch {
+      /* never fail the install if firmware version cannot be read or saved */
     }
   }
 
@@ -313,6 +349,17 @@ export class Session extends StandardSession {
 
   // ---- undo -----------------------------------------------------------------------------------
 
+  private async listOriginalCandidates(): Promise<BackupMeta[]> {
+    if (this.d.backups.originals) return this.d.backups.originals();
+    if (this.d.backups.list) {
+      return (await this.d.backups.list())
+        .filter((m) => !m.checkpoint && !m.bootWasPatched)
+        .sort(compareBackupsNewestFirst);
+    }
+    const orig = await this.d.backups.original();
+    return orig ? [orig] : [];
+  }
+
   async openUndo(): Promise<void> {
     if (this.s.undo.locked) {
       // the apps were given back against the backup in use: keep it, and keep its label
@@ -323,37 +370,222 @@ export class Session extends StandardSession {
     const mine = ++this.choice;
     this.undoFiles = undefined;
     this.undoBackup = undefined;
+    this.undoBrowserMap.clear();
     this.dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
-    this.dispatch({ type: 'undo', patch: { source: undefined, inBrowser: undefined, file: undefined, ready: false, checking: false, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined } });
-    let orig: BackupMeta | undefined;
-    try { orig = await this.d.backups.original(); } catch { /* no IndexedDB */ }
-    if (!orig || mine !== this.choice) return;
-    this.dispatch({ type: 'undo', patch: { inBrowser: t('undo.file.inBrowser', { id: orig.id, count: orig.files.length }) } });
-    await this.useBrowserBackup(orig, mine);
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        source: undefined, inBrowser: undefined, selectedId: undefined, selectedDate: undefined,
+        selectedFirmware: undefined, browserBackups: undefined, fallbackNote: undefined,
+        file: undefined, ready: false, checking: false, appsBack: false, inRecovery: false,
+        tried: false, skipped: false, note: undefined,
+      },
+    });
+    let candidates: BackupMeta[];
+    try { candidates = await this.listOriginalCandidates(); } catch { return; /* no IndexedDB */ }
+    if (!candidates.length || mine !== this.choice) return;
+    await this.loadBrowserBackups(candidates, mine);
+  }
+
+  /**
+   * Loads and verifies candidate browser backups newest-first, deduplicating records with identical images
+   * (keeping the newest date), selecting the newest valid one, and recording a one-sentence note if a newer
+   * saved backup was damaged or unusable.
+   */
+  private async loadBrowserBackups(candidates: BackupMeta[], mine: number, preferredId?: string) {
+    // Single candidate: preserve fast path and exact legacy behavior for storage-unreadable errors and single-backup checks.
+    if (candidates.length === 1) {
+      const orig = candidates[0]!;
+      this.dispatch({ type: 'undo', patch: { inBrowser: t('undo.file.inBrowser', { id: orig.id, count: orig.files.length }) } });
+      await this.useSingleBrowserBackup(orig, mine);
+      return;
+    }
+
+    const validMap = new Map<string, { meta: BackupMeta; files: BackupFile[] }>();
+    const options: UndoBackupOption[] = [];
+    const seenValidKeys = new Set<string>();
+    const seenProblemKeys = new Set<string>();
+    let skippedProblem: 'damaged' | 'refused' | undefined;
+    let firstValid: { meta: BackupMeta; files: BackupFile[] } | undefined;
+    let storageFailed = false;
+
+    for (const meta of candidates) {
+      if (mine !== this.choice) return;
+      const key = backupContentKey(meta);
+      if (key && seenValidKeys.has(key)) continue;
+
+      let files: BackupFile[];
+      try {
+        files = await this.d.backups.files(meta);
+      } catch (e) {
+        if (mine !== this.choice) return;
+        if (!(e instanceof BackupIntegrityError)) {
+          storageFailed = true;
+        }
+        if (!firstValid && !skippedProblem) skippedProblem = 'damaged';
+        if (!key || !seenProblemKeys.has(key)) {
+          if (key) seenProblemKeys.add(key);
+          options.push({ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length, problem: 'damaged' });
+        }
+        continue;
+      }
+
+      const fileMap = new Map(files.map((f) => [f.part, f.data]));
+      try {
+        await checkRestorable(this.d.recipe.backup, fileMap);
+      } catch {
+        if (mine !== this.choice) return;
+        if (!firstValid && !skippedProblem) skippedProblem = 'refused';
+        if (!key || !seenProblemKeys.has(key)) {
+          if (key) seenProblemKeys.add(key);
+          options.push({ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length, problem: 'refused' });
+        }
+        continue;
+      }
+
+      if (mine !== this.choice) return;
+      if (key) seenValidKeys.add(key);
+      validMap.set(meta.id, { meta, files });
+      if (!firstValid) firstValid = { meta, files };
+      options.push({ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length });
+    }
+
+    if (mine !== this.choice) return;
+
+    // If an older duplicate of a damaged record turned out valid, drop the shadowed damaged duplicate with the same content key.
+    const cleaned = options.filter((o) => {
+      if (!o.problem) return true;
+      const meta = candidates.find((c) => c.id === o.id);
+      const key = meta ? backupContentKey(meta) : undefined;
+      return !key || !seenValidKeys.has(key);
+    });
+
+    this.undoBrowserMap = validMap;
+    const chosen = (preferredId ? validMap.get(preferredId) : undefined) ?? firstValid;
+    if (!chosen) {
+      const u = this.s.undo;
+      const title = storageFailed ? t('undo.browserBackup.title') : t('undo.backup.allDamaged.title');
+      const allRefused = cleaned.length > 0 && cleaned.every((o) => o.problem === 'refused');
+      const sub = storageFailed
+        ? t('undo.browserBackup.chooseFile')
+        : allRefused ? t('undo.backup.allRefused.body') : t('undo.backup.allDamaged.body');
+      const pick = { kind: 'err' as const, title, sub };
+      if (u.source && u.ready && this.undoFiles) {
+        this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true } } });
+      } else {
+        this.dispatch({
+          type: 'undo',
+          patch: u.source
+            ? { browserBackups: cleaned, note: pick }
+            : { browserBackups: cleaned, note: pick, file: t('undo.browserBackup.file') },
+        });
+      }
+      return;
+    }
+
+    const fallbackNote = skippedProblem === 'damaged'
+      ? t('undo.backup.skippedDamaged')
+      : skippedProblem === 'refused'
+        ? t('undo.backup.skippedUnusable')
+        : undefined;
+    this.undoBackup = chosen;
+    this.undoFiles = new Map(chosen.files.map((f) => [f.part, f.data]));
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        source: 'browser',
+        inBrowser: t('undo.file.inBrowser', { id: chosen.meta.id, count: chosen.meta.files.length }),
+        selectedId: chosen.meta.id,
+        selectedDate: chosen.meta.created,
+        selectedFirmware: chosen.meta.firmware,
+        browserBackups: cleaned,
+        fallbackNote,
+        ready: true,
+        appsBack: false,
+        inRecovery: false,
+        tried: false,
+        skipped: false,
+        note: undefined,
+      },
+    });
   }
 
   /** `mine`: the choice this load is for. A file picked while it reads is newer, so this load then lands nowhere. */
-  private async useBrowserBackup(meta: BackupMeta, mine: number) {
+  private async useSingleBrowserBackup(meta: BackupMeta, mine: number) {
     let files: BackupFile[];
     try {
       files = await this.d.backups.files(meta);
     } catch (e) {
       if (mine !== this.choice) return;
-      const title = t('undo.browserBackup.title');
-      const pick = { kind: 'err' as const, title, sub: t('undo.browserBackup.chooseFile') };
+      const damaged = e instanceof BackupIntegrityError;
+      const title = damaged ? t('undo.backup.allDamaged.title') : t('undo.browserBackup.title');
+      const sub = damaged ? t('undo.backup.allDamaged.body') : t('undo.browserBackup.chooseFile');
+      const pick = { kind: 'err' as const, title, sub };
+      const damagedOption: UndoBackupOption[] | undefined = damaged
+        ? [{ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length, problem: 'damaged' }]
+        : undefined;
       // a file loaded and ready stays usable; a file that failed keeps its own label; with none, the label must not
       // say this browser has no backup
       const u = this.s.undo;
-      this.dispatch({ type: 'undo', patch: u.source && u.ready && this.undoFiles
-        ? { note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true } }
-        : u.source ? { note: pick } : { note: pick, file: t('undo.browserBackup.file') } });
+      this.dispatch({
+        type: 'undo',
+        patch: u.source && u.ready && this.undoFiles
+          ? { note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true } }
+          : u.source
+            ? { ...(damagedOption ? { browserBackups: damagedOption } : {}), note: pick }
+            : { ...(damagedOption ? { browserBackups: damagedOption } : {}), note: pick, file: t('undo.browserBackup.file') },
+      });
       return;
     }
     if (mine !== this.choice) return;
+    this.undoBrowserMap = new Map([[meta.id, { meta, files }]]);
     this.undoBackup = { meta, files };
     this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
     // another backup: a give-back tried against the one before doesn't count for this one (unlocked, nothing changed)
-    this.dispatch({ type: 'undo', patch: { source: 'browser', ready: true, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined } });
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        source: 'browser',
+        inBrowser: t('undo.file.inBrowser', { id: meta.id, count: meta.files.length }),
+        selectedId: meta.id,
+        selectedDate: meta.created,
+        selectedFirmware: meta.firmware,
+        browserBackups: [{ id: meta.id, created: meta.created, firmware: meta.firmware, fileCount: meta.files.length }],
+        fallbackNote: undefined,
+        ready: true,
+        appsBack: false,
+        inRecovery: false,
+        tried: false,
+        skipped: false,
+        note: undefined,
+      },
+    });
+  }
+
+  /** Selects one of the verified browser backups by id (no-op if locked, busy giving back, or damaged/unknown). */
+  async undoSelectBrowser(id: string): Promise<void> {
+    if (this.s.undo.locked || this.givingBack) return;
+    const entry = this.undoBrowserMap.get(id);
+    if (!entry) return;
+    ++this.choice;
+    this.undoBackup = entry;
+    this.undoFiles = new Map(entry.files.map((f) => [f.part, f.data]));
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        source: 'browser',
+        inBrowser: t('undo.file.inBrowser', { id: entry.meta.id, count: entry.meta.files.length }),
+        selectedId: entry.meta.id,
+        selectedDate: entry.meta.created,
+        selectedFirmware: entry.meta.firmware,
+        ready: true,
+        appsBack: false,
+        inRecovery: false,
+        tried: false,
+        skipped: false,
+        note: undefined,
+      },
+    });
   }
 
   /** "Download backup" on Undo: the browser's backup as the same zip Done offers. */
@@ -390,8 +622,9 @@ export class Session extends StandardSession {
   async undoFromBrowser(): Promise<void> {
     if (this.s.undo.locked || this.givingBack) return;
     const mine = ++this.choice;
-    const orig = await this.d.backups.original().catch(() => undefined);
-    if (orig && mine === this.choice) await this.useBrowserBackup(orig, mine);
+    const prevId = this.s.undo.selectedId;
+    const candidates = await this.listOriginalCandidates().catch(() => []);
+    if (candidates.length && mine === this.choice) await this.loadBrowserBackups(candidates, mine, prevId);
   }
 
   /**

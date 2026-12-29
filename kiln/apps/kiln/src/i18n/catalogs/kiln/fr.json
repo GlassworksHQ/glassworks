@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln a relu chaque partie et confirmé qu’elle correspond à ta sauvegarde. Tu peux débrancher le câble dès que ton panneau a fini de démarrer.",
   "undo.done.installAgain": "Réinstaller Glassworks",
   "wizard.log.undo.restoringNeutral": "Restauration de ta sauvegarde",
-  "wizard.firing.undo.restoreNeutral": "Restaurer ta sauvegarde et vérifier chaque partie"
+  "wizard.firing.undo.restoreNeutral": "Restaurer ta sauvegarde et vérifier chaque partie",
+  "undo.backup.browserMany": "Sauvegardes enregistrées dans ce navigateur",
+  "undo.backup.pickHint": "Choisis celle du jour où tu as installé Glassworks sur ce panneau.",
+  "undo.backup.pickLabel": "Sauvegarde enregistrée à restaurer",
+  "undo.backup.firmware": "Micrologiciel {version}",
+  "undo.backup.damaged": "Endommagée",
+  "undo.backup.damagedDetail": "Cette copie enregistrée est endommagée et ne peut pas être utilisée.",
+  "undo.backup.unusable": "Inutilisable",
+  "undo.backup.skippedDamaged": "La sauvegarde la plus récente est endommagée, donc Kiln a sélectionné la précédente.",
+  "undo.backup.skippedUnusable": "La sauvegarde la plus récente ne peut pas annuler l’installation, donc Kiln a sélectionné la précédente.",
+  "undo.backup.allDamaged.title": "Impossible de vérifier les sauvegardes enregistrées",
+  "undo.backup.allDamaged.body": "Les sauvegardes enregistrées dans ce navigateur sont endommagées et inutilisables. Choisis plutôt un fichier ZIP de sauvegarde sur cet ordinateur.",
+  "undo.backup.allRefused.body": "Aucune des sauvegardes enregistrées dans ce navigateur ne peut annuler cette installation. Choisis plutôt un fichier ZIP de sauvegarde sur cet ordinateur."
 }

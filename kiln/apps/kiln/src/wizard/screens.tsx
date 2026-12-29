@@ -6,7 +6,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { paneById } from '@glassworks/frame-card';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { fmtSize } from '@glassworks/kiln-core';
+import { fmtSize, parseBackupDate } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -24,7 +24,7 @@ import x from './screens.module.css';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
-import { useText } from '../i18n/I18n';
+import { useLanguage, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
@@ -833,6 +833,17 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
   );
 }
 
+/** Formats a saved backup's date and time in the page's language, or undefined if none can be parsed. */
+function formatBackupDate(meta: { id: string; created: string }, lang: string): string | undefined {
+  const d = parseBackupDate(meta);
+  if (!d) return undefined;
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
 /**
  * 8a · Undo step 1 (Backup): choose how to restore and confirm which backup to use. Nothing touches the panel yet;
  * Continue checks the backup and moves to Remove Glassworks (or straight to Recovery if that step is already done).
@@ -840,6 +851,7 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
 export function Undo({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
+  const { lang } = useLanguage();
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
   const [cliOpen, setCliOpen] = useState(false);
@@ -849,6 +861,9 @@ export function Undo({ s, session, frame }: P) {
   const uTruth = undoTruth(s, frame);
   const busy = !!s.busy;
   const fileDisabled = u.checking || busy;
+  const browserBackups = u.browserBackups ?? [];
+  const showPicker = !u.locked && ((u.source === 'browser' && browserBackups.length > 1) || (!u.source && browserBackups.length > 0));
+  const selectedDate = u.selectedId ? formatBackupDate({ id: u.selectedId, created: u.selectedDate ?? '' }, lang) : undefined;
   const fileBtnLabel = u.source === 'file'
     ? t('undo.backup.another')
     : u.source === 'browser' && uTruth.usable
@@ -894,13 +909,74 @@ export function Undo({ s, session, frame }: P) {
         </RadioGroup.Root>
       )}
 
-      {u.source === 'browser' && u.inBrowser ? (
+      {showPicker ? (
+        <div className={x.undoBackupSection}>
+          <div className={x.undoBackupHeader}>
+            <div className={x.undoBackupInfo}>
+              <span className={x.undoBackupHead}>
+                <i className={`${x.dot} ${uTruth.refused || !u.source ? x.dotBad : ''}`} aria-hidden="true" />
+                <b>{browserBackups.length > 1 ? t('undo.backup.browserMany') : t('undo.backup.browser')}</b>
+              </span>
+              {u.source === 'browser' && <span className="small">{t('undo.backup.pickHint')}</span>}
+            </div>
+            {chooseFileBtn}
+          </div>
+          {u.fallbackNote && (
+            <Note tone="info">{tx(u.fallbackNote)}</Note>
+          )}
+          <RadioGroup.Root
+            className="list"
+            value={u.selectedId ?? ''}
+            onValueChange={(id) => { void session.undoSelectBrowser(id); }}
+            aria-label={t('undo.backup.pickLabel')}
+          >
+            {browserBackups.map((opt) => {
+              const dateLabel = formatBackupDate(opt, lang);
+              const metaLine = tx(t('undo.file.inBrowser', { id: opt.id, count: opt.fileCount }));
+              const disabled = Boolean(opt.problem) || busy;
+              return (
+                <RadioGroup.Item
+                  key={opt.id}
+                  value={opt.id}
+                  disabled={disabled}
+                  className={`opt ${opt.problem ? x.undoBackupDisabled : ''}`}
+                >
+                  <span className="rd" />
+                  <span className="t">
+                    <span className={x.undoBackupOptHead}>
+                      <span>{dateLabel ?? opt.id}</span>
+                      {opt.problem && (
+                        <span className={x.undoBackupBadge}>
+                          {opt.problem === 'damaged' ? t('undo.backup.damaged') : t('undo.backup.unusable')}
+                        </span>
+                      )}
+                    </span>
+                    {opt.problem === 'damaged' ? (
+                      <small>{t('undo.backup.damagedDetail')}</small>
+                    ) : opt.firmware ? (
+                      <small>{t('undo.backup.firmware', { version: opt.firmware })}</small>
+                    ) : null}
+                    <small className={x.undoBackupId}>{metaLine}</small>
+                  </span>
+                </RadioGroup.Item>
+              );
+            })}
+          </RadioGroup.Root>
+        </div>
+      ) : u.source === 'browser' && u.inBrowser ? (
         <div className={x.undoBackupCard}>
           <div className={x.undoBackupInfo}>
             <span className={x.undoBackupHead}>
               <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
               <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</b>
             </span>
+            {(selectedDate || u.selectedFirmware) && (
+              <span className={x.undoBackupMeta}>
+                {selectedDate}
+                {selectedDate && u.selectedFirmware ? ' · ' : ''}
+                {u.selectedFirmware ? t('undo.backup.firmware', { version: u.selectedFirmware }) : ''}
+              </span>
+            )}
             <span className="small">{tx(u.inBrowser)}</span>
           </div>
           {chooseFileBtn}

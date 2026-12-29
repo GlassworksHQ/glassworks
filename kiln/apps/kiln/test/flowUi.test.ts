@@ -144,13 +144,18 @@ describe('flowUi', () => {
 /** A Session on the real S1 recipe and InstallFlow, with simulated USB devices. `backup`: the one this browser holds. */
 function session(uboot: FakeUboot, backup?: { meta: BackupMeta; files: BackupFile[] }) {
   const saved: BackupMeta[] = [];
+  const stored = new Map<string, BackupFile[]>(backup ? [[backup.meta.id, backup.files]] : []);
   const s = new Session({
     recipe: s1Plus,
     frame: s1PlusUi,
     requestFel: async () => new FelDevice(new FakeBrom()),
     asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(200_000).fill(7)),
     hasAsset: async () => true,
-    backups: { save: async (m) => { saved.push(m); }, original: async () => backup?.meta, files: async () => backup?.files ?? [] },
+    backups: {
+      save: async (m, f) => { saved.push(m); stored.set(m.id, f); },
+      original: async () => backup?.meta,
+      files: async (m) => stored.get(m.id) ?? backup?.files ?? [],
+    },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     // a macrotask, so the engine's device polling can't starve the test's own timers
     sleep: () => new Promise((r) => setTimeout(r, 0)),

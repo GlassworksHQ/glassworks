@@ -1389,5 +1389,17 @@
   "undo.done.verifiedBody": "Kiln ha riletto ogni parte e confermato che corrisponde al tuo backup. Puoi scollegare il cavo quando il pannello finisce di avviarsi.",
   "undo.done.installAgain": "Installa di nuovo Glassworks",
   "wizard.log.undo.restoringNeutral": "Ripristino del tuo backup",
-  "wizard.firing.undo.restoreNeutral": "Ripristina il tuo backup e controlla ogni parte"
+  "wizard.firing.undo.restoreNeutral": "Ripristina il tuo backup e controlla ogni parte",
+  "undo.backup.browserMany": "Backup salvati in questo browser",
+  "undo.backup.pickHint": "Scegli quello del giorno in cui hai installato Glassworks su questo pannello.",
+  "undo.backup.pickLabel": "Backup salvato da ripristinare",
+  "undo.backup.firmware": "Firmware {version}",
+  "undo.backup.damaged": "Danneggiato",
+  "undo.backup.damagedDetail": "Questa copia salvata è danneggiata e non può essere usata.",
+  "undo.backup.unusable": "Non utilizzabile",
+  "undo.backup.skippedDamaged": "Il backup salvato più recente è danneggiato, quindi Kiln ha selezionato quello precedente.",
+  "undo.backup.skippedUnusable": "Il backup salvato più recente non può annullare questa installazione, quindi Kiln ha selezionato quello precedente.",
+  "undo.backup.allDamaged.title": "Impossibile verificare i backup salvati",
+  "undo.backup.allDamaged.body": "I backup salvati in questo browser sono danneggiati e non possono essere usati. Scegli invece un file ZIP di backup da questo computer.",
+  "undo.backup.allRefused.body": "Nessuno dei backup salvati in questo browser può annullare questa installazione. Scegli invece un file ZIP di backup da questo computer."
 }
