@@ -25,14 +25,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -59,8 +62,9 @@ internal class SidebarRows(
 ) {
     private val context = owner.context
     private val compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR)
-    private fun length(name: String, fallback: Float, basis: Float = Float.NaN) =
-        CssLength.parse(theme.vars[name])?.toDp(basis)?.takeIf { it.isFinite() && it >= 0f } ?: fallback
+    private val em = CssLength.HA_ROOT_FONT_PX * theme.fontScale
+    private fun length(name: String, fallback: Float) =
+        theme.vars[name]?.let { CssRadiusReader.length(it, em) }?.takeIf { it.isFinite() && it >= 0f } ?: fallback
     private val avatarSize = if (compactAvatar) length("ha-space-8", 32f) else 40f
     private val avatarInset = if (compactAvatar) length("ha-space-2", 8f) else length("ha-space-1", 4f)
     private fun labelStart(hasUser: Boolean) = ROW_INSET + if (hasUser) avatarInset + avatarSize + 16f else 52f
@@ -463,15 +467,26 @@ internal class SidebarRows(
 
     private fun avatar(user: JSONObject, center: Int): View {
         val pic = avatarPicture
+        val key = if (compactAvatar) "ha-picture-border-radius" else "ha-border-radius-circle"
+        val corners = theme.vars[key]?.let { CssCorners.parse(it, em) }
+            ?: CssCorners.of(if (compactAvatar) 12f else avatarSize / 2)
+        val size = avatarSize * owner.dp
+        val radii = corners.radii(size, size, owner.dp)
+        val uniform = radii.all { it == radii[0] }
         val shape = GradientDrawable().apply {
-            val radius = if (compactAvatar) length("ha-picture-border-radius", 12f, avatarSize)
-                else length("ha-border-radius-circle", avatarSize / 2, avatarSize)
-            cornerRadius = radius.coerceAtMost(avatarSize / 2) * owner.dp
+            if (uniform) cornerRadius = radii[0] else setCornerRadii(radii)
             setColor(theme.color("light-primary-color"))
         }
-        if (pic != null) return ImageView(context).apply {
+        // Older Android outlines can clip only uniform corners.
+        if (pic != null) return object : ImageView(context) {
+            private val clip = if (uniform) null else RoundClip(this)
+            override fun onDraw(canvas: Canvas) {
+                clip?.clip(canvas, corners, owner.dp)
+                super.onDraw(canvas)
+            }
+        }.apply {
             background = shape
-            clipToOutline = true
+            clipToOutline = uniform
             scaleType = ImageView.ScaleType.CENTER_CROP
             owner.cardContext(theme, -1)?.let { ctx -> SmallPicture(ctx, this) { width to height }.load(pic) { it?.let(::setImageBitmap) } }
         }

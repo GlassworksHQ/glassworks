@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.ui
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.widget.ImageView
 import android.view.View
@@ -134,6 +137,43 @@ class SidebarBaselineTest {
                 (picture.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
             assertEquals(case, (if (month == 10) 10 else 7) * dp,
                 (picture.background as GradientDrawable).cornerRadius.toDouble(), 0.001)
+        }
+    }
+
+    @Test fun calculatedProfileSpacingSizesAndPlacesTheAvatar() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val owner = VitroView(activity, EntityStore(), 0)
+        owner.setThemes(ThemeCatalog(haVersion = "2026.12.1"))
+        val theme = owner.headerTheme()
+        val custom = theme.copy(vars = theme.vars + mapOf(
+            "ha-space-8" to "calc(5px * 8)", "ha-space-2" to "calc(2px * 5)",
+        ))
+        val dock = SidebarRows(owner, custom, false, true, "profile")
+            .build(emptyList(), JSONObject().put("name", "Sam"), 0, 0)
+        dock.place((256 * owner.dp).roundToInt(), (640 * owner.dp).roundToInt())
+        val avatar = labels(dock).single { it.text.toString() == "S" }
+        assertEquals((40 * owner.dp).roundToInt(), avatar.width)
+        assertEquals((10 * owner.dp).roundToInt(), (avatar.layoutParams as ViewGroup.MarginLayoutParams).marginStart)
+    }
+
+    @Test fun alternatingProfileCornersClipThePictureAndInitials() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val owner = VitroView(activity, EntityStore(), 0)
+        owner.setThemes(ThemeCatalog(haVersion = "2026.12.1"))
+        val theme = owner.headerTheme()
+        val custom = theme.copy(vars = theme.vars + ("ha-picture-border-radius" to "8px 0"))
+        for (photo in listOf(null, "/local/avatar.png")) {
+            val dock = SidebarRows(owner, custom, false, true, "profile", avatarPicture = photo)
+                .build(emptyList(), JSONObject().put("name", "Sam"), 0, 0)
+            dock.place((256 * owner.dp).roundToInt(), (640 * owner.dp).roundToInt())
+            val avatar = dock.findViewWithTag<ViewGroup>("profile").getChildAt(0)
+            if (avatar is ImageView) avatar.setImageDrawable(android.graphics.drawable.ColorDrawable(Color.RED))
+            val image = Bitmap.createBitmap(avatar.width, avatar.height, Bitmap.Config.ARGB_8888)
+            avatar.draw(Canvas(image))
+            val last = image.width - 1
+            fun alpha(x: Int, y: Int) = Color.alpha(image.getPixel(x, y))
+            assertEquals(listOf(0, 255, 0, 255), listOf(alpha(0, 0), alpha(last, 0), alpha(last, last), alpha(0, last)))
+            image.recycle()
         }
     }
 

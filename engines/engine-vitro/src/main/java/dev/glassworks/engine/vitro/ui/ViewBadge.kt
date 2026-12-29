@@ -75,13 +75,14 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     private val dp = ctx.dp
     val icon = MdiIconView(context)
     private val pillSize = ctx.cssVarSize("ha-badge-size") ?: 36f
+    protected val pillSizePx = ctx.px(pillSize)
     private val iconPx = ctx.px(ctx.cssVarSize("ha-badge-icon-size") ?: 18f)
     private val stateSize = ctx.cssVarFontSize("ha-badge-font-size") ?: ctx.pageSize(PageSize.S)
     val corners = (theme.evenCorners("ha-badge-border-radius") ?: pillSize / 2) * dp
     /** Its border, an ha-card's, px. */
     private val border = theme.drawnBorderPx(dp)
     /** What's left over when its icon is centered in whole px: at 1.5, 18 of its 36 px leave 27 of 54. */
-    private val half = (ctx.px(pillSize) - iconPx).coerceAtLeast(0) % 2
+    private val half = (pillSizePx - iconPx).coerceAtLeast(0) % 2
 
     // The badge sets no `direction`: its text takes the page's.
     private fun line(size: Float, color: Int) = cssText(ctx, size, color, ctx.pageWeight(PageWeight.MEDIUM)).apply {
@@ -124,8 +125,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
             if (border > 0) setStroke(border, theme.cardBorderColor)
         }
         background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, corners), pill))
-        minimumHeight = ctx.px(pillSize)
-        minimumWidth = ctx.px(pillSize)
+        minimumHeight = pillSizePx
+        minimumWidth = pillSizePx
         // GeckoView centers it on the px after a half, and the row on the one before.
         addView(icon, LayoutParams(iconPx, iconPx).apply { topMargin = half })
         addView(texts, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))

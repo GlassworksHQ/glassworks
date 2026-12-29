@@ -231,6 +231,57 @@ class BadgesTest {
         }
     }
 
+    @Test fun aZeroMinimumButtonStillPlacesItsContentsAsOneBox() {
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + ("ha-heading-badge-size" to "0px"))
+        val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
+        val card = HeadingCardView(c, CardConfig("heading", JSONObject("""
+            {"heading":"Hall","badges":[{"type":"button","icon":"mdi:lightbulb","text":"All"}]}
+        """)))
+        card.measure(View.MeasureSpec.makeMeasureSpec(c.px(300f), View.MeasureSpec.EXACTLY), 0)
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val label = all(card).filterIsInstance<TextView>().single { it.text.toString() == "All" }
+        assertEquals(0f, label.translationX, 0f)
+        assertEquals(0f, all(card).filterIsInstance<MdiIconView>().single().translationX, 0f)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aScrollingHeadingKeepsTheTallButtonLabelAboveAndBelowItsPill() {
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + mapOf(
+            "ha-heading-badge-size" to "18px", "ha-font-size-s" to "36px",
+        ))
+        val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
+        fun ink(extra: String) {
+            val card = HeadingCardView(c, CardConfig("heading", JSONObject("""
+                {"badges":[{"type":"button","text":"Ag"}, {"type":"button","text":"Very long label"}$extra]}
+            """)))
+            card.measure(View.MeasureSpec.makeMeasureSpec(c.px(140f), View.MeasureSpec.EXACTLY), 0)
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            val label = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Ag" }
+            val pill = label.parent as View
+            val top = generateSequence(pill) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.top }
+            val pad = c.px(30f)
+            fun rows(draw: (Canvas) -> Unit): IntRange {
+                val image = Bitmap.createBitmap(card.width, card.height + 2 * pad, Bitmap.Config.ARGB_8888)
+                draw(Canvas(image).apply { translate(0f, pad.toFloat()) })
+                // Ignore the translucent pill and stop before the next badge.
+                val painted = (0 until image.height).filter { y ->
+                    (0 until pill.width).any { x -> Color.alpha(image.getPixel(x, y)) > 100 }
+                }
+                image.recycle()
+                return painted.first()..painted.last()
+            }
+            val drawn = rows { card.draw(it) }
+            val expected = rows {
+                it.translate(0f, top + (pill.height - label.layout.height) / 2f)
+                label.layout.draw(it)
+            }
+            assertEquals("rows $drawn vs $expected", expected.first.toDouble(), drawn.first.toDouble(), 1.0)
+            assertEquals("rows $drawn vs $expected", expected.last.toDouble(), drawn.last.toDouble(), 1.0)
+        }
+        ink("")
+        ink(""", {"entity":"sensor.small"}""")
+    }
+
     @Test fun missingHeadingBadgeReservesItsErrorLineUntilTheEntityReturns() {
         store.markSnapshot(emptySet())
         val theme = ctx.theme.copy(vars = ctx.theme.vars + ("ha-heading-badge-line-height" to "38px"))

@@ -54,7 +54,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
     private var rowCss = 0f
     private var minCss = 24f
-    private var rowView: HeadingRow? = null
+    private var rowView: View? = null
 
     /** ha-heading-badge's text, and an icon with no color of its own: `var(--ha-heading-badge-text-color, var(--secondary-text-color))`, as this card has them (#4408). */
     private var badgeColor: Int
@@ -284,7 +284,6 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (fontSize > 0f) setCssLetterSpacing(ctx.spacingEm(0.1f, fontSize))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
         }
-        rowView?.badgeTextHeight = state.lineHeight
         // A flex row: from the right in a right-to-left page (#3027).
         val item = object : MirrorLinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -392,13 +391,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             setColor(fill(color))
         }
         // A flex row: from the right in a right-to-left page (#3027).
-        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
+        val item = HeadingButtonBadge(ctx).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
             minimumWidth = size
             layoutParams = LayoutParams(WRAP_CONTENT, size)
             if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             clipChildren = false
+            clipToPadding = false
             background = surface
         }
         val glyph = iconName?.let { MdiIconView(ctx.context).apply { setIcon(it, ink) } }

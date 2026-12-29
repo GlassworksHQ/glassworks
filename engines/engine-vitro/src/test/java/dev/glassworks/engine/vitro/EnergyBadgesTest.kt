@@ -84,6 +84,21 @@ class EnergyBadgesTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ') }
 
+    @Test fun energyBadgesRestoreTheThemedPillAfterLoading() {
+        home()
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + mapOf("ha-badge-size" to "52px", "ha-badge-icon-size" to "28px"))
+        val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
+        val badge = page().buildBadge(CardConfig("power-total", JSONObject()), c)!!
+        badge.measure(0, 0)
+        assertEquals(0, badge.measuredHeight)
+        assertEquals(0, badge.minimumWidth)
+        show(badge)
+        badge.measure(0, 0)
+        assertEquals(c.px(52f), badge.measuredHeight)
+        assertEquals(c.px(52f), badge.minimumWidth)
+        assertEquals("1 kW", texts(badge).last())
+    }
+
     @Test fun aBadgeSaysWhatTheHomeUsesNowAndFollowsItsSensors() {
         home()
         val power = badge("""{"type": "power-total"}""")

@@ -25,6 +25,14 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import kotlin.math.roundToInt
 
+/** The pill has a fixed height, but its centered label can be taller than the pill. */
+internal class HeadingButtonBadge(ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(measuredWidth, resolveSize(measuredHeight, heightMeasureSpec))
+    }
+}
+
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
  * items centered. [content] is `.content` (the icon, the title, the chevron); the badges sit in `.badges`, which
@@ -69,8 +77,8 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         clipChildren = false
     }
 
-    // All entity badges use the same font. Its ink can extend beyond the CSS line.
-    var badgeTextHeight = 0
+    // Both button labels and entity states can extend beyond the CSS line.
+    private var badgeTextHeight = 0
 
     /** `.badges`: its row laid out whole from the start, cut at its own bounds. */
     private val badges = object : ViewGroup(ctx.context) {
@@ -168,6 +176,10 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
     /** One badge, [gap] after the one before it (`.badges-row { gap: 8px }`). */
     fun addBadge(v: View) {
         if (!hasBadges) addView(badges)
+        if (v is ViewGroup) for (i in 0 until v.childCount) {
+            val text = v.getChildAt(i) as? TextView ?: continue
+            badgeTextHeight = maxOf(badgeTextHeight, text.lineHeight)
+        }
         // A badge of a set height (the button badge's 26 px pill) keeps it.
         val lp = LinearLayout.LayoutParams(WRAP_CONTENT, v.layoutParams?.height ?: WRAP_CONTENT)
         if (hasBadges) lp.marginStart = gap
@@ -261,7 +273,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             v is TextView -> exactWidth(v)
             // A button badge is one box, its text centered in it.
             v !is ViewGroup -> v.measuredWidth.toFloat()
-            v.background != null && v.minimumWidth > 0 -> v.measuredWidth - slack(v)
+            v is HeadingButtonBadge -> v.measuredWidth - slack(v)
             else -> shown(v).let { all -> all.sumOf { widthOf(it).toDouble() }.toFloat() + space * (all.size - 1).coerceAtLeast(0) }
         }
         val badgeViews = shown(badgesRow)
@@ -275,7 +287,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         }
         for (badge in badgeViews) {
             val x = badges.left + badgesRow.left + badge.left
-            val pill = badge !is ViewGroup || badge.background != null && badge.minimumWidth > 0
+            val pill = badge !is ViewGroup || badge is HeadingButtonBadge
             if (pill) settle(badge, x) else {
                 val start = at
                 for (v in shown(badge as ViewGroup)) {
