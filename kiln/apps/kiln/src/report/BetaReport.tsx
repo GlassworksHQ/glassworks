@@ -14,7 +14,7 @@ export function betaInfo(build: string) {
 
 // Use Gather's existing allowlist. Keep changes of phase, not every progress tick.
 // No browser storage, device queries, network requests or raw installer logs.
-export function recordBeta(frame: string, changed: (report: string) => void) {
+export function recordBeta(frame: string, demo: string, changed: (report: string) => void) {
   const started = Date.now();
   const events: string[] = [];
   const seen = new Set<string>();
@@ -23,7 +23,7 @@ export function recordBeta(frame: string, changed: (report: string) => void) {
     const current = shareable(frame);
     if (!current || location.pathname.split('/')[1] !== frame) return;
     const { state, phase, step, at, total, lines } = current;
-    const label = [progress()?.snapshot.demo ? 'Demo' : '', at ? at + '/' + total : '', step, phase, state].filter(Boolean).join(' · ');
+    const label = [progress()?.snapshot.demo ? demo : '', at ? at + '/' + total : '', step, phase, state].filter(Boolean).join(' · ');
     const elapsed = Math.floor((Date.now() - started) / 1000) + 's  ';
     const additions: string[] = [];
     if (previous !== label) additions.push(label);
@@ -49,11 +49,12 @@ export function BetaReport({ build }: { build: string }) {
   const [report, setReport] = useState('');
   const [review, setReview] = useState(false);
   const frame = info?.frame;
+  const [demo] = useState(() => t('beta.demo'));
   useEffect(() => {
-    if (recording && frame) return recordBeta(frame, setReport);
-  }, [recording, frame]);
+    if (recording && frame) return recordBeta(frame, demo, setReport);
+  }, [recording, frame, demo]);
   if (!info) return null;
-  const heading = 'Kiln beta · PR #' + info.pr + ' · ' + info.revision.slice(0, 10);
+  const heading = t('beta.heading', { pr: info.pr, revision: info.revision.slice(0, 10) });
   const text = heading + '\n' + info.frame + '\n' + info.revision + '\n\n' + report;
   return <aside className="kiln-beta" aria-label={heading}>
     <strong>{heading}</strong>
@@ -61,7 +62,7 @@ export function BetaReport({ build }: { build: string }) {
     <button className="btn strong sm" onClick={() => {
       if (recording) { setRecording(false); setReview(true); }
       else { setReport(''); setRecording(true); setReview(false); }
-    }}>{t(recording ? 'beta.stop' : 'beta.record')}</button>
+    }}>{recording ? t('beta.stop') : t('beta.record')}</button>
     {review && <div>
       <textarea aria-label={t('beta.report')} readOnly rows={7} value={text} onFocus={e => e.currentTarget.select()} />
       <a className="btn ghost sm" download={'kiln-beta-' + info.pr + '.txt'}

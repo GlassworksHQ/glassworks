@@ -1,4 +1,6 @@
 {
+  "beta.heading": "Kiln beta · PR #{pr} · {revision}",
+  "beta.demo": "Demonstração",
   "beta.notice": "Versão de teste. Tempos e etapas verificadas ficam no dispositivo. Nada é enviado.",
   "beta.record": "Registrar teste",
   "beta.stop": "Parar e revisar",

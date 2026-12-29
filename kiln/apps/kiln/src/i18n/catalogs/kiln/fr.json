@@ -1,4 +1,6 @@
 {
+  "beta.heading": "Kiln beta · PR #{pr} · {revision}",
+  "beta.demo": "Démo",
   "beta.notice": "Version de test. Durées et étapes vérifiées restent en local. Rien n’est envoyé.",
   "beta.record": "Enregistrer le test",
   "beta.stop": "Arrêter et vérifier",

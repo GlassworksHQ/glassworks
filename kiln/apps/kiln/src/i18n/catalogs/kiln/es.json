@@ -1,4 +1,6 @@
 {
+  "beta.heading": "Kiln beta · PR #{pr} · {revision}",
+  "beta.demo": "Demo",
   "beta.notice": "Versión de prueba. Registra tiempos y pasos verificados localmente. No se envía nada.",
   "beta.record": "Registrar prueba",
   "beta.stop": "Detener y revisar",

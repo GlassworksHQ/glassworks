@@ -1,4 +1,6 @@
 {
+  "beta.heading": "Kiln beta · PR #{pr} · {revision}",
+  "beta.demo": "Demo",
   "beta.notice": "Test build. Record step times and verified milestones locally. Nothing is sent.",
   "beta.record": "Record test",
   "beta.stop": "Stop and review",
