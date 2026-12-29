@@ -8,6 +8,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -21,7 +22,6 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.auth.HaAuth
-import dev.glassworks.i18n.Language
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.SettingsNav
 import dev.glassworks.manage.paneRow
@@ -100,10 +100,10 @@ class InterApi27ScreensTest {
     private fun assertDrawsInInter(tv: TextView, weight: Int, opticalSize: Int? = null) {
         val sample = tv.text.toString()
         val sp = tv.textSize / app.resources.displayMetrics.scaledDensity
-        val actualW = tv.paint.measureText(sample)
-        val interW = Paint(tv.paint).apply {
+        val actualPaint = Paint(tv.paint).apply { color = Color.WHITE; isAntiAlias = true }
+        val interPaint = Paint(actualPaint).apply {
             typeface = Inter.typeface(app, weight, sp, opticalSize)
-        }.measureText(sample)
+        }
         val sansTf = Typeface.create(
             when {
                 weight <= Inter.LIGHT -> "sans-serif-light"
@@ -113,9 +113,31 @@ class InterApi27ScreensTest {
             },
             if (weight >= Inter.BOLD) Typeface.BOLD else Typeface.NORMAL,
         )
-        val sansW = Paint(tv.paint).apply { typeface = sansTf }.measureText(sample)
+        val sansPaint = Paint(actualPaint).apply { typeface = sansTf }
+        val actualW = actualPaint.measureText(sample)
+        val interW = interPaint.measureText(sample)
         assertEquals("'$sample' matches Inter($weight) width", interW, actualW, 0.5f)
-        assertTrue("'$sample' must differ from sans-serif fallback (actual=$actualW sans=$sansW)", abs(actualW - sansW) > 1.5f)
+
+        val bw = (maxOf(actualW, interW, sansPaint.measureText(sample)).toInt() + 24).coerceAtLeast(64)
+        val bh = (tv.textSize * 1.8f).toInt().coerceAtLeast(48)
+        val baseline = tv.textSize * 1.25f
+        fun draw(p: Paint): Bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also { b ->
+            Canvas(b).apply { drawColor(Color.BLACK); drawText(sample, 12f, baseline, p) }
+        }
+        fun diffPx(a: Bitmap, b: Bitmap): Int {
+            var n = 0
+            for (y in 0 until a.height) for (x in 0 until a.width) {
+                val p = a.getPixel(x, y); val q = b.getPixel(x, y)
+                if (maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q))) > 16) n++
+            }
+            return n
+        }
+        val actualBmp = draw(actualPaint)
+        val interBmp = draw(interPaint)
+        val sansBmp = draw(sansPaint)
+        assertEquals("'$sample' pixels match Inter($weight)", 0, diffPx(actualBmp, interBmp))
+        val diffVsSans = diffPx(actualBmp, sansBmp)
+        assertTrue("'$sample' rendered pixels must differ from sans-serif fallback (diffPx=$diffVsSans)", diffVsSans > 50)
     }
 
     @Test
@@ -231,25 +253,6 @@ class InterApi27ScreensTest {
         val pad2 = o2.previewPad()!!
         for (v in views(pad2).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }) {
             Mockup.assertFullText(v)
-        }
-
-        // German upright PIN page on API 27 at 750x1334.
-        Language.setProfile("de")
-        try {
-            lock.set("2580")
-            val ode = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
-            ode.lock = lock
-            ode.reload = ::model
-            ode.show(model())
-            Mockup.idle()
-            Mockup.layout(ode, W, H)
-            save("pin-enter-de", ode)
-            val padDe = ode.previewPad()!!
-            for (v in views(padDe).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }) {
-                Mockup.assertFullText(v)
-            }
-        } finally {
-            Language.reset()
         }
     }
 

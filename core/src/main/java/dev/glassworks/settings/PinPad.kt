@@ -334,7 +334,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         dots.visibility = VISIBLE
         // On a small square there's no room for the words above the keys.
         wide = w >= h * 1.2f || small && w >= h * 0.9f
-        line.breakStrategy = if (!wide && !small) android.text.Layout.BREAK_STRATEGY_BALANCED else defaultLineBreak
+        line.breakStrategy = if (!wide) android.text.Layout.BREAK_STRATEGY_BALANCED else defaultLineBreak
         val tight = small || least < px(600f)
         margin = if (wide) maxOf(px(if (small) 14f else 48f), (w - px(SPAN_DP)) / 2) else px(if (small) 14f else 20f)
         gapX = px(if (small) 8f else if (wide || !tight) 14f else 22f)
@@ -372,12 +372,10 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         }
         if (!wide) {
             keySize = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
-            if (!small) {
-                // Give upright layouts up to 22 dp between the hint line and dots from spare room only, never from the keys.
-                val tall = 4 * keySize + 3 * gapY
-                val spare = (h - headTop() - headHeight() - px(10f) - tall - foot).coerceAtLeast(0)
-                dotsGap = baseDotsGap + minOf((px(22f) - baseDotsGap).coerceAtLeast(0), spare)
-            }
+            // Give upright layouts (including phones) up to 22 dp between the hint line and dots from spare room only, never from the keys.
+            val tall = 4 * keySize + 3 * gapY
+            val spare = (h - headTop() - headHeight() - px(10f) - tall - foot).coerceAtLeast(0)
+            dotsGap = baseDotsGap + minOf((px(22f) - baseDotsGap).coerceAtLeast(0), spare)
         }
         val k = MeasureSpec.makeMeasureSpec(keySize, MeasureSpec.EXACTLY)
         keys.forEach { it.measure(k, k) }
