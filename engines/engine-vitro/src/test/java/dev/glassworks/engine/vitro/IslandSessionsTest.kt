@@ -278,6 +278,22 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
+    @Test fun aReloadDiscardsAnIslandWhoseBrowserContextHasJustRetired() {
+        val p = page()
+        p.load("$base/wall-test/wall")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val old = islandPages().single()
+        old.canReuseDocument = false // still open until the queued release runs
+
+        p.reload()
+        awaitMain("reloaded") { readyCount() >= 2 }
+        idle()
+
+        assertTrue(old.closed)
+        assertTrue(openIslandPages().single().loads.isNotEmpty())
+        assertOnePagePerIsland(p)
+    }
+
     @Test fun aThemeTheDashboardDoesNotUseBuildsNothing() {
         val p = page()
         p.load("$base/wall-test/wall")
