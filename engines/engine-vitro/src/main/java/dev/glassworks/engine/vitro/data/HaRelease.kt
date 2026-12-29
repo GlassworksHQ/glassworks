@@ -233,4 +233,13 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A dim RGB light takes the wheel's full color with the brightness percentage, without another channel adjustment. */
     LIGHT_RGB_WHEEL(2027, 1),
+
+    /** Weather skips the default line when today’s high is already in the first daily slot. Unavailable cards fill the slot. */
+    WEATHER_FORECAST_HEADER(2027, 1),
+
+    /** An area image without a usable action falls back to the card action. */
+    AREA_IMAGE_ACTION(2027, 1),
+
+    /** An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. */
+    PICTURE_IMAGE_FALLBACK(2027, 1),
 }

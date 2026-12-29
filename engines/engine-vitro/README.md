@@ -427,6 +427,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
 | `CONDITION_ERROR_SIBLINGS` | 2026.12 | A visibility condition that Home Assistant answers with an error (its entity is gone) leaves the card to the other branch of an `or`; before, it hid the card | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
+| `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
@@ -435,7 +436,9 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CONDITION_NONE_AND_BLANKS` | 2027.1 | A `not` group passes only when every child is false. Blank numeric readings no longer count as zero | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CORE_TOGGLE` | 2027.1 | A toggle uses the built-in domain's toggle service where Core registers one. Before the version is known the tap keeps its earlier command | `cards/ToggleCommands.kt`, `ui/VitroCardContext.kt` |
 | `LIGHT_RGB_WHEEL` | 2027.1 | On dim RGB lights the color wheel sends the full color with a brightness percentage. Earlier versions also scale the individual channels. | `cards/MoreInfoLight.kt` |
-| `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
+| `WEATHER_FORECAST_HEADER` | 2027.1 | Weather measures the unit inline and skips the default line when the first daily slot shows today’s temperature. Unavailable cards fill the slot. | `cards/WeatherCard.kt` |
+| `AREA_IMAGE_ACTION` | 2027.1 | An area image without a usable action falls back to the card action. | `cards/AreaCard.kt` |
+| `PICTURE_IMAGE_FALLBACK` | 2027.1 | An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. | `cards/PictureCard.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
