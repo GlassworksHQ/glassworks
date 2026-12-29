@@ -14,6 +14,7 @@ in `kiln/`. It's the reference for building Kiln's UI, and for the per-frame rec
 
 | File | What |
 |---|---|
+| [handoff.html](handoff.html) · [design notes](handoff.md) | Private support after an install stops. Try sending an error, checksums or a boot image to Gather. Standalone mockup, no uploads. |
 | [sketch.html](sketch.html) | The Kiln screens: panel, connect, your turn, install, Wi-Fi, Home Assistant, done, undo, error |
 | [navigation.md](navigation.md) | Moving through Kiln: the rail as the map, one Back in every foot, locks behind a write, Start over as a dialog, the resume screen, and the phone's step bar. Draft, built on a branch |
 | [system.md](system.md) | Kiln's screens, round two: what people hit on a real install, the principles, and the component kit every screen is built from (progress, waits, instructions, the browser's list, notes, errors, the restore point's copy). Draft, built on a branch |

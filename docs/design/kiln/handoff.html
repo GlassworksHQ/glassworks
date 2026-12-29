@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Kiln · Send a private report to Gather (prototype)</title>
+<style>
+/* Colors are the Glassworks brand tokens (kiln/packages/brand) and Gather's Uplight teal. */
+:root{
+  --sky:#38bdf8;--violet:#a78bfa;--green:#34d399;--amber:#fbbf24;--rose:#fb7185;
+  --ember-a:#fdba74;--ember-b:#f43f5e;--night:#0a0b0f;--g1:#5eead4;--g2:#0ea5e9;
+  --ember-gradient:linear-gradient(110deg,var(--ember-a),var(--ember-b));
+  --on-ember:color-mix(in srgb,var(--ember-b) 12%,var(--night));
+  --ease:cubic-bezier(.16,1,.3,1);
+  --f:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --m:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+[data-theme=dark]{--bg:#0a0b0f;--bg-2:#111319;--glass:rgba(255,255,255,.045);--edge:rgba(255,255,255,.1);--fg:#f4f4f5;--muted:#a9a9b2;--link:#7dd3fc;--ok-ink:#34d399;--turn-ink:#fbbf24;--bad-ink:#fda4b2;--plate:rgba(150,170,205,.10);--plate-edge:rgba(215,228,250,.55);--side:rgba(150,170,205,.24);--glow:.75;color-scheme:dark}
+[data-theme=light]{--bg:#eceef2;--bg-2:#f7f8fa;--glass:rgba(255,255,255,.7);--edge:rgba(16,20,32,.13);--fg:#0c0e13;--muted:#4f525c;--link:#0369a1;--ok-ink:#047857;--turn-ink:#92400e;--bad-ink:#a3233c;--plate:rgba(255,255,255,.62);--plate-edge:rgba(35,45,66,.5);--side:rgba(35,45,66,.16);--glow:.22;color-scheme:light}
+:root{--track:color-mix(in srgb,var(--fg) 15%,transparent);--well:color-mix(in srgb,var(--fg) 4%,transparent)}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 var(--f);-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd,pre,figure{margin:0}ul,ol{padding:0;list-style:none}
+button,textarea,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2.5px solid var(--sky);outline-offset:3px}
+h2:focus{outline:none}
+b{font-weight:550}
+svg{display:block}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* prototype strip: not part of either product */
+.proto{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px clamp(16px,3vw,36px);background:var(--bg-2);border-bottom:1px solid var(--edge);font-size:13px;color:var(--muted)}
+.proto p{margin-right:auto}
+.seg{display:inline-flex;border:1px solid var(--edge);border-radius:99px;padding:3px;gap:2px}
+.seg button{border:0;background:none;border-radius:99px;padding:5px 13px;min-height:32px;font-weight:500;color:var(--muted);position:relative;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--track);color:var(--fg)}
+.seg .new::after{content:"";position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%;background:var(--green)}
+.proto select,.plain{border:1px solid var(--edge);border-radius:99px;background:var(--bg-2);padding:6px 12px;min-height:38px;max-width:100%}
+.proto label{display:inline-flex;align-items:center;gap:8px}
+
+.page{max-width:1240px;margin:0 auto;padding:0 clamp(18px,3.2vw,36px) 40px}
+.top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;min-height:68px}
+.brand{display:flex;align-items:center;gap:10px;font-size:16px;letter-spacing:-.01em;color:var(--muted);white-space:nowrap}
+.brand b{color:var(--fg);font-weight:500}.brand svg{width:28px;height:28px;color:var(--fg)}
+.rail{display:flex;gap:9px;align-items:center;font-size:14px;color:var(--muted)}
+.rail li{display:flex;align-items:center;gap:9px}
+.rail li+li::before{content:"";width:20px;height:1px;background:var(--track)}
+.rail .now{color:var(--fg);font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none;display:inline-block}
+.dot.bad{background:var(--rose)}.dot.turn{background:var(--amber)}.dot.off{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.top-end{justify-self:end;font-size:14px;color:var(--muted);display:flex;align-items:center;gap:8px}
+
+.layout{display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:0 clamp(28px,5vw,72px);align-items:start}
+.col{display:grid;gap:18px;padding-top:26px;min-width:0}
+.col>*{min-width:0}
+.enter{animation:enter .5s var(--ease) both}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}}
+.eyebrow{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--muted);margin-bottom:-6px}
+h2{font-weight:380;font-size:clamp(28px,3vw,36px);letter-spacing:-.035em;line-height:1.12;text-wrap:balance}
+h3{font-size:16px;font-weight:550;letter-spacing:-.01em}
+.lede{color:var(--muted);font-size:16px;max-width:56ch}
+.small{font-size:13.5px;color:var(--muted)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:99px;padding:10px 22px;font-weight:500;border:1px solid transparent;background:none;transition:opacity .2s,background .2s,border-color .2s}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.ember{background:var(--ember-gradient) border-box;color:var(--on-ember)}
+.btn.ghost{border-color:var(--edge);background:var(--glass)}
+.btn.ghost:hover:not(:disabled){border-color:color-mix(in srgb,var(--fg) 32%,transparent)}
+.btn.strong{background:var(--fg);color:var(--bg)}
+.btn.strong:hover{background:color-mix(in srgb,var(--fg) 86%,var(--bg))}
+.btn.sm{min-height:40px;padding:7px 16px;font-size:14px}
+.link{border:0;background:none;padding:6px 0;min-height:36px;color:var(--link);text-align:left;font-size:14px}
+.link:hover{text-decoration:underline;text-underline-offset:3px}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:6px}
+.foot .push{margin-left:auto}
+
+.note{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:13px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--well);font-size:14px;color:var(--muted)}
+.note b{display:block;color:var(--fg);font-size:14.5px}
+.note .i{margin-top:2px;color:var(--fg)}
+.note.ok{border-color:color-mix(in srgb,var(--green) 40%,transparent);background:color-mix(in srgb,var(--green) 6%,transparent)}.note.ok .i{color:var(--ok-ink)}
+.note.turn{border-color:color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 6%,transparent)}.note.turn .i{color:var(--turn-ink)}
+.note .btn{margin-top:10px}
+
+details summary{cursor:pointer;color:var(--link);font-size:14px;min-height:36px;display:flex;align-items:center;gap:7px;list-style:none;width:fit-content}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);transition:transform .2s;margin:0 2px}
+details[open]>summary::before{transform:rotate(45deg)}
+pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--well);border:1px solid var(--edge);border-radius:12px;padding:13px 14px;max-height:270px;overflow:auto;color:var(--fg)}
+
+/* the picks: one row per plate */
+.picks{border-top:1px solid var(--edge)}
+.pick{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 13px;padding:15px 0 9px;border-bottom:1px solid var(--edge)}
+.pick input[type=checkbox]{appearance:none;width:22px;height:22px;margin:1px 0 0;border-radius:7px;border:1.5px solid color-mix(in srgb,var(--fg) 45%,transparent);background:var(--glass);display:grid;place-items:center;cursor:pointer;position:relative}
+.pick input[type=checkbox]::before{content:"";position:absolute;inset:-12px}
+.pick input:checked{background:var(--fg);border-color:var(--fg)}
+.pick input:checked::after{content:"";width:6px;height:11px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.pick input:disabled{opacity:.55;cursor:default}
+.pick input[aria-expanded=true]:not(:checked){border-color:var(--amber);border-style:dashed}
+.pick label{font-weight:550;font-size:16px;cursor:pointer}
+.pick .size{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:1px}
+.pick .desc,.pick details,.consent{grid-column:2/-1}
+.pick .desc{font-size:14px;color:var(--muted)}
+.consent{margin:12px 0 8px;padding:15px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 6%,transparent);display:grid;gap:9px;font-size:14px;color:var(--muted)}
+.consent b{color:var(--fg);font-size:15px}
+.consent div{display:flex;flex-wrap:wrap;gap:8px;margin-top:3px}
+
+.facts{display:grid;gap:9px;font-size:14px;color:var(--muted)}
+.facts li{display:grid;grid-template-columns:18px 1fr;gap:12px}
+.facts .i{margin-top:2px;color:var(--fg)}.facts b{color:var(--fg)}
+.leaving{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--edge);border-radius:14px;font-size:14px;background:var(--glass)}
+.leaving>div{padding:13px 16px;min-width:0}.leaving>div+div{border-left:1px dashed color-mix(in srgb,var(--fg) 34%,transparent);color:var(--muted)}
+.leaving b{display:block;margin-bottom:3px}
+.field{display:grid;gap:6px;font-size:14px}.field+.field{margin-top:12px}
+.field input,.field textarea{width:100%;border:1px solid color-mix(in srgb,var(--fg) 24%,transparent);background:var(--glass);border-radius:12px;padding:10px 12px;font-size:16px;resize:vertical}
+
+/* progress is ink, never ember */
+.bar{height:6px;border-radius:9px;background:var(--track);overflow:hidden}.bar i{display:block;height:100%;width:0;border-radius:9px;background:var(--fg);transition:width .15s linear}
+.barhead{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.steps li{display:grid;grid-template-columns:26px 1fr auto;gap:12px;align-items:center;padding:9px 0;color:var(--muted);font-size:15px;position:relative}
+.steps li+li::before{content:"";position:absolute;left:12px;top:-9px;height:18px;width:1.5px;background:var(--track)}
+.steps .mark{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--track);display:grid;place-items:center;font-size:12.5px;background:var(--bg);position:relative}
+.steps .done .mark{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.steps .now{color:var(--fg);font-weight:500}.steps .now .mark{border-top-color:var(--fg);animation:spin 1s linear infinite}
+.steps .now.held .mark{animation:none;border-color:var(--amber);color:var(--turn-ink)}
+.steps .mark .i{width:14px;height:14px;stroke-width:2.6}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+.timeline{display:grid;gap:0}
+.timeline li{display:grid;grid-template-columns:9px 1fr auto;gap:13px;padding:9px 0;font-size:14.5px;align-items:baseline}
+.timeline .dot{width:9px;height:9px;transform:translateY(-1px)}
+.timeline time{font-size:13px;color:var(--muted)}
+.timeline .todo{color:var(--muted)}
+.reply{border-left:2px solid var(--g2);padding:2px 0 2px 16px;display:grid;gap:5px}
+.reply p{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* the parcel: three plates, one per thing you can send */
+.stage{position:sticky;top:12px;padding-top:26px;min-width:0}
+.stage svg{width:100%;height:auto;overflow:visible}
+.ends{transition:opacity .4s;position:absolute;inset:26px 0 0;pointer-events:none;font-size:13.5px;line-height:1.35;color:var(--muted)}
+.ends span{position:absolute}.ends b{display:block;color:var(--fg)}
+.ends .from{left:0;bottom:-16px}.ends .to{right:0;top:0;text-align:right;transition:opacity .4s}
+.pl-g{transition:transform .8s var(--ease)}
+.pl-g .edge{fill:var(--side)}.pl-g .glass{fill:var(--plate);stroke:var(--plate-edge);stroke-width:1.4;transition:stroke .4s,opacity .4s}
+.pl-g .halo,.pl-g .hot,.pl-g .cool,.pl-g .shine{opacity:0;transition:opacity .7s var(--ease)}
+.pl-g .glyph{stroke:var(--plate-edge);fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;transition:stroke .5s,opacity .5s;opacity:.7}
+.pl-g.off .glass{stroke-dasharray:6 7;opacity:.75}.pl-g.off .edge{opacity:.25}
+.pl-g.on .hot,.pl-g.got .cool{opacity:.88}.pl-g.on .shine,.pl-g.got .shine{opacity:1}
+.pl-g.on .halo,.pl-g.got .halo{opacity:var(--glow)}
+.pl-g.on .glyph{stroke:#3c0c17;opacity:.88}.pl-g.got .glyph{stroke:#042f3b;opacity:.88}
+.sheen{opacity:.16;transition:opacity .6s}.on .sheen,.got .sheen{opacity:.85}.pl-g.on .halo{fill:var(--ember-b)}.pl-g.got .halo{fill:var(--g1)}
+.pl-g.err .glyph{stroke:var(--rose);opacity:1}.pl-g.err .glass{stroke:var(--rose)}
+.pl-g.sending .hot{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+.beam{transition:opacity .8s;opacity:.2}.beam.ready{opacity:.65}.beam.live,.beam.done{opacity:1}
+.beam .haze{opacity:var(--glow)}
+.signal{stroke-dasharray:46 1300;stroke-dashoffset:46;opacity:0}
+.live .signal{opacity:1;animation:signal 1.7s linear infinite}
+@keyframes signal{to{stroke-dashoffset:-900}}
+.plate-label{font:500 14px var(--f);fill:var(--fg);text-anchor:end;transition:opacity .4s}
+.plate-label tspan+tspan{fill:var(--muted);font-weight:400}
+.nolabels .plate-label{opacity:0}
+
+/* Gather: teal light, ink action */
+.g-head{display:grid;gap:8px;padding:28px 0 22px;max-width:760px}
+.inbox{border-top:1px solid var(--edge)}
+.inbox button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--edge);padding:18px 4px;display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:18px;align-items:center}
+.inbox button:hover{background:var(--well)}
+.inbox .t{font-size:17px;font-weight:550;display:block}
+.mini{width:72px;height:auto;overflow:visible}
+.g-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,350px);gap:0 clamp(28px,5vw,64px);align-items:start}
+.g-main{display:grid;gap:30px;min-width:0}.g-side{display:grid;gap:24px;min-width:0}
+.g-main section{display:grid;gap:11px;min-width:0}
+.sec-h{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between}
+.missing{border:1.5px dashed color-mix(in srgb,var(--fg) 26%,transparent);border-radius:14px;padding:13px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px}
+.quote{font-size:18px;line-height:1.45;letter-spacing:-.01em;text-wrap:pretty}
+.map{display:grid;grid-template-columns:5fr 2.2fr 2.2fr 2.4fr;gap:3px}
+.map div{min-width:0}.map span{padding-right:8px}.map i{display:block;height:46px;border-radius:5px;background:var(--track)}
+.map div:first-child i{border-radius:12px 5px 5px 12px}.map div:last-child i{border-radius:5px 12px 12px 5px;background:none;border:1.5px dashed var(--track)}
+.map .hit i{background:linear-gradient(120deg,var(--g1),var(--g2))}
+.map b,.map span{display:block;font-size:13px;line-height:1.35;overflow-wrap:break-word}.map b{margin-top:8px}.map span{color:var(--muted)}
+.sums{font:12.5px/1.5 var(--m);width:100%;border-collapse:collapse}.sums td,.sums th{padding:7px 12px 7px 0;border-bottom:1px solid var(--edge);text-align:left;font-weight:400}.sums th{color:var(--fg)}.sums td{color:var(--muted)}
+.crumb{margin:18px 0 -14px}
+.empty{padding:36px 0 10px;border-top:1px solid var(--edge);display:grid;gap:6px;max-width:560px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);border-radius:99px;padding:10px 18px;font-size:14px;z-index:9;max-width:calc(100% - 32px);text-align:center}
+
+@media(max-width:1120px){.top{grid-template-columns:1fr auto}.rail{display:none}}
+@media(max-width:899px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .stage{grid-row:1;position:relative;top:auto;width:min(100%,480px);margin:0 auto;padding-top:6px}.ends{inset:6px 0 0}
+  .plate-label{display:none}
+  .col{padding-top:32px;max-width:620px;width:100%;margin:0 auto}
+  .g-grid{grid-template-columns:minmax(0,1fr);gap:30px}
+}
+@media(max-width:560px){
+  .proto p{width:100%}.proto .jump{flex:1}.proto select{flex:1;min-width:0}
+  .stage{width:88%}h2{font-size:27px}
+  .foot .btn{flex:1 1 auto}.foot .ember,.foot .strong{flex:1 1 100%;order:-1}.foot .push{margin-left:0}
+  .leaving{grid-template-columns:1fr}.leaving>div+div{border-left:0;border-top:1px dashed color-mix(in srgb,var(--fg) 34%,transparent)}
+  .inbox button{grid-template-columns:52px minmax(0,1fr)}.inbox .mini{width:52px}.inbox .when{grid-column:2}
+  .map{grid-template-columns:1fr}.map div{display:grid;grid-template-columns:44px 1fr;gap:0 12px}.map i,.map div:first-child i,.map div:last-child i{grid-row:1/3;height:46px;border-radius:7px}.map b{margin-top:2px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="ember" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fdba74"/><stop offset="1" stop-color="#f43f5e"/></linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5eead4"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient>
+    <linearGradient id="hot" x1="0" y1=".2" x2="1" y2=".8"><stop stop-color="#ffd9a8"/><stop offset=".4" stop-color="#fb9a6c"/><stop offset="1" stop-color="#f43f5e"/></linearGradient>
+    <linearGradient id="cool" x1="0" y1=".2" x2="1" y2=".8"><stop stop-color="#a5f7e6"/><stop offset=".42" stop-color="#37cfd3"/><stop offset="1" stop-color="#0ea5e9"/></linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="640" y2="0"><stop stop-color="#f43f5e" stop-opacity="0"/><stop offset=".18" stop-color="#f87171"/><stop offset=".45" stop-color="#fdba74"/><stop offset=".62" stop-color="#5eead4"/><stop offset=".86" stop-color="#0ea5e9"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/></linearGradient>
+    <linearGradient id="sheen" x1=".05" y1="0" x2=".95" y2="1"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".3" stop-color="#fff" stop-opacity=".06"/><stop offset=".47" stop-color="#fff" stop-opacity=".3"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="haze" filterUnits="userSpaceOnUse" x="-40" y="-40" width="720" height="500"><feGaussianBlur stdDeviation="13"/></filter>
+    <path id="pl" d="M-149-7L-18-72Q0-80 18-72L149-7Q165 1 149 9L18 74Q0 82-18 74L-149 9Q-165 1-149-7Z"/>
+    <path id="side" d="M-157 1V10Q-157 15-149 19L-18 84Q0 92 18 84L149 19Q157 15 157 10V1L0 78Z"/>
+    <path id="mk" d="M106.7 45Q113 50 106.7 55L68.6 77Q60 81 51.3 77L13.2 55Q6 50 13.2 45L51.3 23Q60 19 68.6 23Z"/>
+    <symbol id="kiln" viewBox="0 0 120 120"><use href="#mk" y="24" fill="url(#ember)"/><use href="#mk" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width="8"/></symbol>
+    <symbol id="gather" viewBox="0 0 120 120"><use href="#mk" y="29" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="5"/><use href="#mk" y="10" fill="url(#teal)"/><use href="#mk" y="-9" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width="5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M3 3l18 18M10 5.3A10 10 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.6M6.5 6.8C3.7 8.7 2 12 2 12s4 7 10 7c1.5 0 2.9-.4 4.2-1M9.9 9.9a3 3 0 0 0 4.2 4.200"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.500"/></symbol>
+    <symbol id="i-ask" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v3.5M12 13.5v.01"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2m6 6V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/></symbol>
+  </defs>
+</svg>
+
+<aside class="proto" aria-label="Prototype controls">
+  <p><b>Prototype.</b> Sample data only. Nothing leaves this page.</p>
+  <div class="seg" role="group" aria-label="View as"><button data-view="owner">Owner in Kiln</button><button data-view="team">Maintainer in Gather</button></div>
+  <label class="jump"><span>Go to</span><select id="jump">
+    <option value="">Pick a moment</option>
+    <option value="stopped">Kiln stops</option><option value="review">Choose what to send</option><option value="consent">Adding boot.img</option>
+    <option value="unavailable">Backup unavailable</option>
+    <option value="sending">Sending</option><option value="dropped">Connection drops</option><option value="sent">Receipt</option>
+    <option value="asked">Maintainer asks for more</option><option value="replied">Reply arrives</option><option value="expired">After 24 hours</option>
+    <option value="inbox">Gather inbox</option><option value="case">Gather, evidence open</option>
+  </select></label>
+  <button class="plain" id="theme" type="button"></button>
+</aside>
+<div id="app"></div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<div id="toast" class="toast" aria-hidden="true" hidden></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (q, el = document) => el.querySelector(q);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ico = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const MB = 1024 * 1024, DAY = 864e5;
+const KEYS = ['error', 'sums', 'boot'];
+const NAME = {error: 'Error report', sums: 'Checksums', boot: 'boot.img'};
+const the = {error: 'the error report', sums: 'the checksums', boot: 'boot.img'};
+const RAW = 'This boot image is unsupported: it has data after its last block that a repack would drop.';
+const PANEL = 'Panel     SONOFF NSPanel Pro (Gen 2)\nFirmware  ns_relay_4.10.0 (Android 11)';
+// Placeholders, not real checksums.
+const SUMS = [['boot.img','a1'],['gpt.img','b2'],['misc.img','c3'],['recovery.img','d4'],['uboot.img','e5'],['uboot_a.img','f6']].map(([n, p]) => [n, p.repeat(32)]);
+const ERROR_TEXT = `${PANEL}
+Stopped   Before writing boot
+
+Error
+${RAW}
+
+Installer milestones
++0:00  partition layout OK
++0:01  installer started
++0:28  backup read: gpt, uboot, uboot_a, boot, recovery, misc
++0:28  boot read twice, checksums match
++0:29  install stopped before writing boot
++0:30  original loader restored and verified
++0:30  restarting into the panel's original software`;
+const SUMS_TEXT = `${PANEL}
+
+SHA-256 (sample values)
+${SUMS.map(([n, s]) => `${n}\n${s}`).join('\n')}`;
+const BOOT_TEXT = `${PANEL}
+File      boot.img
+Size      40 MiB (41,943,040 bytes)
+SHA-256   ${SUMS[0][1]} (sample value)`;
+const TEXT = {error: ERROR_TEXT, sums: SUMS_TEXT, boot: BOOT_TEXT};
+const REPLY = "Thanks, this is enough to work with. The update to 4.10.0 left pieces of an older, longer boot image behind, and Kiln stopped because it didn't recognize them.\n\nYour panel is fine to use as it is. Please don't try the install again until we tell you a fix is ready.";
+
+const REPLY_SHORT = "Thanks, we've got your report and we're looking into it.\n\nYour panel is fine to use as it is. Please don't try the install again until we tell you a fix is ready.";
+const fresh = () => ({
+  view: 'owner', screen: 'stopped', team: 'inbox', available: true,
+  pick: {error: true, sums: false, boot: false}, consent: false, open: {}, note: '', contact: '',
+  got: {}, arrived: 0, opened: 0, asks: {}, reply: '', draft: null, sentNote: '', sentContact: '',
+  up: 0, queue: [], dropAt: 0, confirm: false, seen: true, teamSeen: true, gone: ''
+});
+let S = fresh(), timer = 0, toastTimer = 0;
+
+const size = b => b >= MB ? `${Math.round(b / MB)} MiB` : `${Math.max(1, Math.ceil(b / 1024))} KB`;
+const bytes = k => k === 'boot' ? 40 * MB : new Blob([TEXT[k]]).size;
+const changedFields = () => [
+  [S.note.trim(), S.sentNote, 'note'],
+  [S.contact.trim(), S.sentContact, 'contact details'],
+].filter(([value, prior]) => value !== prior);
+function contents() {
+  const keys = picked();
+  if (!keys.length) return 'Nothing yet';
+  const edits = changedFields().map(([value, , name]) => value ? 'your ' + name : 'removal of your ' + name);
+  return cap(list([...keys.map(k => the[k]), ...edits])) + ', with your panel’s model and firmware';
+}
+function sendLabel() {
+  const keys = picked();
+  if (!keys.length) return 'Send privately';
+  const extra = changedFields().map(([value]) => value);
+  return 'Send privately · ' + size(keys.reduce((n, k) => n + bytes(k), new Blob(extra).size));
+}
+const draft = () => S.draft ?? (S.got.boot ? REPLY : REPLY_SHORT);
+const picked = () => KEYS.filter(k => S.pick[k] && !S.got[k] && (S.available || k === 'error'));
+const has = () => KEYS.filter(k => S.got[k]);
+const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
+const cap = s => s.startsWith('boot.img') ? s : s[0].toUpperCase() + s.slice(1);
+const clock = t => new Date(t).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
+const until = () => {
+  const end = S.arrived + DAY;
+  return new Date(end).toLocaleDateString('en-US', {month:'short',day:'numeric'}) + ' at ' + clock(end);
+};
+
+/* ---------- the parcel ---------- */
+const GLYPH = {
+  error: '<circle r="50"/><path d="M0-24V6M0 23v.5"/>',
+  sums: '<path d="M-58-44h26M-12-44h58M-58-15h58M20-15h38M-58 15h14M-24 15h70M-58 44h44M8 44h50"/>',
+  boot: '<rect x="-34" y="-34" width="68" height="68" rx="8"/><path d="M-18-34v-22M0-34v-22M18-34v-22M-18 34v22M0 34v22M18 34v22M-34-18h-22M-34 0h-22M-34 18h-22M34-18h22M34 0h22M34 18h22"/>'
+};
+const plate = (k, y) => `<g class="pl-g" data-plate="${k}" style="transform:translate(350px,${y}px)">
+  <use href="#pl" class="halo" filter="url(#soft)"/><use href="#side" class="edge"/><use href="#pl" class="glass"/>
+  <use href="#pl" class="hot" fill="url(#hot)"/><use href="#pl" class="cool" fill="url(#cool)"/>
+  <use href="#pl" class="sheen" fill="url(#sheen)"/><use href="#pl" class="shine" transform="scale(.965 .95)" fill="none" stroke="#fff" stroke-opacity=".5"/>
+  <path class="shine" d="M-153 5L-18 73Q0 81 18 73L153 5" fill="none" stroke="#fff" stroke-width="2"/>
+  <g class="glyph" transform="matrix(.79 .39 -.79 .39 0 1) rotate(-45)">${GLYPH[k]}</g></g>`;
+const stack = () => plate('boot', 292) + plate('sums', 214) + plate('error', 136);
+const RAY = 'M-10 392C190 392 170 232 350 214S520 100 660 82';
+const stageHTML = () => `<div class="stage" aria-hidden="true"><svg viewBox="0 0 640 410">
+  <g class="beam" fill="none" stroke="url(#beam)"><path class="haze" d="${RAY}" stroke-width="26" filter="url(#haze)"/><path d="${RAY}" stroke-width="2.4"/><path d="${RAY}" stroke-width="1" transform="translate(0 9)" opacity=".5"/><path d="${RAY}" stroke-width="1" transform="translate(0 -9)" opacity=".5"/><path class="signal" d="${RAY}" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>
+  ${stack()}
+  ${[['error', 128], ['sums', 206], ['boot', 284]].map(([k, y]) => `<text class="plate-label" data-label="${k}" y="${y}"></text>`).join('')}
+  </svg><div class="ends"><span class="from"><b>This computer</b></span><span class="to"><b>Gather</b>private inbox</span></div></div>`;
+const mini = () => `<svg class="mini" viewBox="180 40 340 350" aria-hidden="true">${stack()}</svg>`;
+function paintPlates(root, cls) { KEYS.forEach(k => { const p = $(`[data-plate=${k}]`, root); if (p) p.setAttribute('class', `pl-g ${cls(k)}`); }); }
+function paintStage() {
+  const st = $('.stage'); if (!st) return;
+  const s = S.screen, sending = s === 'sending', cur = S.queue[progress().i];
+  paintPlates(st, k => s === 'stopped' ? (k === 'error' ? 'err' : 'off') : s === 'gone' ? 'off' : S.got[k] ? 'got' : (sending || s === 'dropped') && S.queue.includes(k)
+    ? (S.queue.indexOf(k) < progress().i ? 'got' : 'on' + (sending && k === cur ? ' sending' : '')) : s === 'review' && S.pick[k] ? 'on' : 'off');
+  $('.beam', st).setAttribute('class', `beam ${sending ? 'live' : s === 'sent' ? 'done' : s === 'review' && picked().length ? 'ready' : ''}`);
+  $('.ends', st).style.opacity = s === 'stopped' || s === 'gone' ? 0 : 1;
+  st.classList.toggle('nolabels', s === 'stopped' || s === 'gone');
+  KEYS.forEach(k => {
+    const word = S.got[k] ? 'arrived' : sending || s === 'dropped' ? (!S.queue.includes(k) ? 'stays here' : S.queue.indexOf(k) < progress().i ? 'sent' : S.queue[progress().i] === k ? (sending ? 'sending' : 'paused') : 'next') : S.pick[k] && s === 'review' ? 'will be sent' : 'stays here';
+    $(`[data-label=${k}]`, st).innerHTML = `<tspan x="172">${{error: 'Error', sums: 'Checksums', boot: 'boot.img'}[k]}</tspan><tspan x="172" dy="19">${word}</tspan>`;
+  });
+}
+
+/* ---------- owner, in Kiln ---------- */
+const backup = () => S.available ? '<button class="btn ghost" data-do="backup">Download backup</button>' : '';
+const screens = {
+  stopped: () => `
+    <p class="eyebrow"><i class="dot bad"></i>Install stopped</p>
+    <h2 tabindex="-1">Kiln can't install on this firmware yet</h2>
+    <div class="note ok">${ico('shield')}<div><b>Your panel still has its original software.</b>Kiln finished your backup and stopped before writing to the boot partition. Then it put the original loader back.</div></div>
+    <p class="lede">Firmware 4.10.0 has extra data in its boot image that Kiln doesn't recognize. Trying again will stop at the same place.</p>
+    <p class="lede">You can send the error to the Glassworks team without starting a live session. You choose what to include.</p>
+    <div class="foot">${backup()}<button class="btn ember push" data-do="review">Choose what to send</button></div>
+    <details data-open="raw" ${S.open.raw ? 'open' : ''}><summary>Error details</summary><pre tabindex="0">${esc(ERROR_TEXT)}</pre></details>`,
+
+  review: () => {
+    const more = has().length > 0;
+    const row = (k, title, desc) => {
+      const sent = S.got[k], id = `pick-${k}`;
+      if (!S.available && k !== 'error') return `<li class="pick"><input type="checkbox" disabled id="${id}"><label for="${id}">${title}</label><p class="desc">The verified backup for this run isn't available in this tab.</p></li>`;
+      return `<li class="pick"><input type="checkbox" id="${id}" data-pick="${k}" ${sent || S.pick[k] ? 'checked' : ''} ${sent ? 'disabled' : ''} aria-describedby="${id}-d" ${k === 'boot' ? `aria-expanded="${S.consent}"` : ''}>
+        <label for="${id}">${title}</label><span class="size">${sent ? 'Already sent' : size(bytes(k))}</span><p class="desc" id="${id}-d">${desc}</p>
+        ${k === 'boot' && S.consent ? `<div class="consent" role="group" aria-labelledby="cons-t"><b id="cons-t">Send your panel's whole boot image?</b>
+          <p>It may contain details that are unique to your panel. Kiln can't remove them, because the maintainers need the file exactly as it is.</p>
+          <p>Your other backup files stay on this computer. Deleting the report later can’t remove a copy someone has downloaded.</p>
+          <div><button class="btn strong sm" data-do="consent">Include boot.img</button><button class="btn ghost sm" data-do="noconsent">Leave it out</button></div></div>` : ''}
+        <details data-open="${k}" ${S.open[k] ? 'open' : ''}><summary>${k === 'boot' ? 'See what goes with the file' : 'Read exactly what is sent'}<span class="sr">: ${title}</span></summary><pre tabindex="0">${esc(TEXT[k])}</pre>${k === 'error' ? '<p class="small" style="margin:8px 0">Kiln leaves out serial numbers, network details and file paths.</p>' : ''}</details></li>`;
+    };
+    const p = picked(), stay = KEYS.filter(k => !S.pick[k] && !S.got[k]);
+    return `
+    <h2 tabindex="-1">${more ? 'Choose what to add' : 'Choose what to send'}</h2>
+    <p class="lede">${S.available ? 'Review each item before sharing it with Glassworks maintainers.' : 'You can still send the error. No need to connect your panel again.'}</p>
+    <ul class="picks">
+      ${row('error', 'Error report', 'What stopped and which steps completed.')}
+      ${row('sums', 'Checksums', 'Compare saved files without sending their contents.')}
+      ${row('boot', 'Boot image', 'The software that starts your panel, copied exactly. Only needed if the error isn’t enough.')}
+    </ul>
+    <details data-open="note" ${S.open.note ? 'open' : ''}><summary>${more ? 'Change your note' : 'Add a note or contact'} (optional)</summary>
+      <div class="field"><label for="note">Note</label><textarea id="note" rows="3" maxlength="600" data-in="note" placeholder="For example, when you updated the panel">${esc(S.note)}</textarea></div>
+      <div class="field"><label for="contact">How to reach you while this report is open</label><input id="contact" maxlength="120" data-in="contact" autocomplete="off" placeholder="Use fictional details in this demo" value="${esc(S.contact)}"></div></details>
+    <ul class="facts">
+      <li>${ico('lock')}<span><b>You and Glassworks maintainers can open it.</b> Maintainers sign in to Gather first.</span></li>
+      <li>${ico('clock')}<span><b>${more ? `Deleted ${until()}.` : 'Deleted 24 hours after it arrives.'}</b> ${more ? 'Adding a file doesn’t extend the time.' : 'You can delete it sooner.'}</span></li>
+      <li>${ico('eye')}<span><b>It isn’t made public.</b> No GitHub issue or live session starts, and Gather AI doesn’t get it.</span></li>
+    </ul>
+    <div class="leaving"><div><b>Leaves this computer</b><span id="contents">${contents()}</span></div>
+      <div><b>Not shared</b>${S.available ? cap(list([...stay.map(k => the[k]), 'your other backup files'])) : 'No backup files are available to attach.'}</div></div>
+    <div class="foot"><button class="btn ghost" data-do="back">Back</button><button class="btn ember push" data-do="send" ${S.consent ? 'disabled' : p.length ? '' : 'disabled aria-describedby="why"'}>${sendLabel()}</button></div>
+    ${p.length ? '' : '<p class="small" id="why">Check at least one item to send it.</p>'}`;
+  },
+
+  sending: () => `<h2 tabindex="-1">Sending to the maintainers</h2>
+    <p class="lede">Keep this tab open until you see a receipt. ${S.queue.includes('boot') ? 'Kiln is sending a copy of the saved image.' : 'No backup files are being uploaded.'}</p>
+    ${bar(false)}<div class="foot"><button class="btn ghost" data-do="cancel">Stop sending</button></div>`,
+
+  dropped: () => `<p class="eyebrow"><i class="dot turn"></i>Sending paused</p><h2 tabindex="-1">The internet connection dropped</h2>
+    <div class="note">${ico('shield')}<div><b>Nothing changed on your panel.</b>Maintainers can't open an unfinished delivery.</div></div>
+    ${bar(true)}<p class="lede">Check this computer's connection, then resume from where it stopped.</p>
+    <div class="foot"><button class="btn ghost" data-do="cancel">Stop sending</button><button class="btn ember push" data-do="resume">Resume</button></div>`,
+
+  sent: () => {
+    const asks = KEYS.filter(k => S.asks[k] && !S.got[k]);
+    return `<p class="eyebrow"><i class="dot ${asks.length ? 'turn' : ''}"></i>${S.reply ? 'Reply received' : asks.length ? 'Your turn' : 'Delivered'}</p>
+    <h2 tabindex="-1">${S.reply ? 'The maintainers replied' : asks.length ? 'The maintainers asked for more' : 'The maintainers have it'}</h2>
+    ${S.reply ? `<div class="reply"><p>${esc(S.reply)}</p><span class="small">Glassworks maintainers, ${clock(S.replied)}</span></div>` : ''}
+    ${asks.length ? `<div class="note turn">${ico('ask')}<div><b>Can you send ${list(asks.map(k => the[k]))}?</b>${asks.includes('boot') ? 'The extra data is inside that file, so the error alone can’t show what it is.' : asks.includes('sums') ? 'They show whether your files match ones we already know.' : 'It shows where Kiln stopped.'} Nothing is sent unless you choose it.<br><button class="btn ember sm" data-do="answer">Review the request</button></div></div>` : ''}
+    ${!S.reply && !asks.length ? `<p class="lede">You can close this tab. Replies show up here${S.sentContact ? ', and they have your contact' : ', so save the private link to come back'}.</p>` : ''}
+    <ul class="timeline">
+      ${[...new Set(Object.values(S.got))].map(when => `<li><i class="dot"></i><span>${cap(list(has().filter(k => S.got[k] === when).map(k => the[k])))} arrived intact</span><time>${clock(when)}</time></li>`).join('')}
+      <li class="${S.opened ? '' : 'todo'}"><i class="dot ${S.opened ? '' : 'off'}"></i><span>${S.opened ? 'Opened by a maintainer' : 'Not opened yet'}</span>${S.opened ? `<time>${clock(S.opened)}</time>` : ''}</li>
+      <li class="todo"><i class="dot off"></i><span>Files and replies are deleted</span><time>${cap(until())}</time></li>
+    </ul>
+    <div class="note">${ico('lock')}<div><b>Keep your backup too.</b>${S.available ? 'This report expires. Keep your own copy of the original software.' : 'This report contains no backup. Keep any copy you saved separately.'}</div></div>
+    ${S.confirm ? `<div class="note turn">${ico('ask')}<div><b>Delete this delivery now?</b>Maintainers lose access to the files${S.opened ? ' in Gather. Any copies already downloaded will remain' : ''}. You won’t get a reply here.<br><button class="btn strong sm" data-do="delete">Delete it</button> <button class="btn ghost sm" data-do="keep">Keep it</button></div></div>`
+      : `<div class="foot"><button class="btn ghost" data-do="link">Copy private link</button>${backup()}<button class="link push" data-do="askdelete">Delete now</button></div>`}
+    <button class="link" data-do="add" ${!S.available || has().length === 3 ? 'hidden' : ''}>Add something else</button>`;
+  },
+
+  gone: () => `<p class="eyebrow"><i class="dot"></i>Deleted</p><h2 tabindex="-1">${S.gone === 'owner' ? 'Your delivery is deleted' : 'Your delivery was deleted after 24 hours'}</h2>
+    <p class="lede">The report, files and replies are gone from Gather. Deleting the report leaves your local copies alone.</p>
+    <div class="foot">${backup()}<button class="btn ghost" data-do="restart">Back to Kiln</button></div>`
+};
+
+function progress() {
+  let left = S.up, i = 0;
+  while (i < S.queue.length && left >= bytes(S.queue[i])) left -= bytes(S.queue[i++]);
+  return {i, part: i < S.queue.length ? left / bytes(S.queue[i]) : 0};
+}
+const frac = () => { // small files still get visible time
+  const {i, part} = progress(), w = S.queue.map(k => k === 'boot' ? 8 : 1), all = w.reduce((a, b) => a + b, 1);
+  return (w.slice(0, i).reduce((a, b) => a + b, 0) + (w[i] ?? 0) * part) / all;
+};
+const bar = held => `<div class="barhead"><span data-stepno></span><span data-pct></span></div><div class="bar" role="progressbar" aria-label="Sending" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <ol class="steps" data-held="${held}">${[...S.queue.map(k => `Send ${the[k]}`), 'Check that everything arrived intact'].map((t, i) => `<li><span class="mark">${i + 1}</span><span>${t}</span><span class="small"></span></li>`).join('')}</ol>`;
+let lastStep = -1;
+function paintProgress() {
+  const {i, part} = progress(), rows = document.querySelectorAll('.steps li'), held = $('.steps')?.dataset.held === 'true';
+  if (!rows.length) return;
+  const pct = Math.round(frac() * 100);
+  $('.bar i').style.width = pct + '%'; $('.bar').setAttribute('aria-valuenow', pct);
+  $('[data-stepno]').textContent = `Step ${Math.min(i + 1, rows.length)} of ${rows.length}`; $('[data-pct]').textContent = pct + '%';
+  rows.forEach((r, n) => {
+    r.className = n < i ? 'done' : n === i ? 'now' + (held ? ' held' : '') : '';
+    const m = n < i ? ico('check') : n === i ? (held ? '!' : '') : n + 1;
+    if (r.dataset.m !== `${n < i}${n === i}`) { r.dataset.m = `${n < i}${n === i}`; r.children[0].innerHTML = m; }
+    r.children[2].textContent = n < i ? 'Done' : n === i ? (held ? 'Paused' : S.queue[n] === 'boot' ? `${Math.floor(part * 40)} of 40 MiB` : 'Now') : '';
+  });
+  if (i !== lastStep) { lastStep = i; paintStage(); if (!held) say(`Step ${i + 1} of ${rows.length}: ${rows[i]?.children[1].textContent}`); }
+}
+
+const ownerShell = () => `<div class="page"><header class="top"><div class="brand"><svg aria-hidden="true"><use href="#kiln"/></svg><span>Glassworks <b>Kiln</b></span></div>
+  <ol class="rail" aria-label="Install steps"><li><i class="dot"></i>Panel</li><li><i class="dot"></i>Connect</li><li class="now" aria-current="step"><i class="dot bad"></i>Install</li><li>Set up</li><li>Done</li></ol>
+  <div class="top-end">NSPanel Pro (Gen 2)</div></header>
+  <main class="layout"><div class="col"></div>${stageHTML()}</main></div>`;
+
+/* ---------- maintainer, in Gather ---------- */
+const teamShell = () => `<div class="page"><header class="top"><div class="brand"><svg aria-hidden="true"><use href="#gather"/></svg><span>Glassworks <b>Gather</b></span></div><div class="top-end" style="grid-column:-2"><i class="dot"></i><span>Maintainer</span></div></header><main id="team"></main></div>`;
+const missing = k => !S.available && k !== 'error' ? '<p class="small">The owner’s verified backup is unavailable.</p>' : `<div class="missing"><span>${S.asks[k] ? 'Asked. The owner decides in Kiln.' : 'The owner didn’t send this.'}</span>${S.asks[k] ? '' : `<button class="btn ghost sm" data-ask="${k}">Ask for ${the[k]}</button>`}</div>`;
+const teamViews = {
+  inbox: () => has().length ? `<div class="g-head"><h2 tabindex="-1">Private inbox</h2><p class="lede">Deliveries from Kiln. Each one is deleted after 24 hours.</p></div>
+    <div class="inbox"><button data-do="open">${mini()}<span><span class="t">${S.got.error ? 'Kiln stopped before writing boot' : 'Files from Kiln'}</span><span class="small">SONOFF NSPanel Pro (Gen 2), firmware 4.10.0<br>${cap(list(has().map(k => the[k])))}</span></span><span class="small when">${S.opened ? 'Opened' : 'New'}<br>Arrived ${clock(S.arrived)}</span></button></div>`
+    : `<div class="g-head"><h2 tabindex="-1">Private inbox</h2><p class="lede">Deliveries from Kiln. Each one is deleted after 24 hours.</p></div><div class="empty"><h3>Nothing waiting</h3><p class="small">${S.gone ? `The last delivery was deleted ${S.gone === 'owner' ? 'by its owner' : 'when its 24 hours ended'}.` : 'Deliveries appear here once an owner sends one from Kiln.'}</p></div>`,
+  case: () => `<button class="link crumb" data-do="inbox">Back to private inbox</button>
+    <div class="g-head"><h2 tabindex="-1">SONOFF NSPanel Pro (Gen 2)</h2><p class="lede">Firmware 4.10.0, sent from Kiln at ${clock(S.arrived)}</p></div>
+    <div class="g-grid"><div class="g-main">
+      <section><div class="sec-h"><h3>Error report</h3></div>${S.got.error ? `<p class="quote">${esc(RAW)}</p><p class="small">Stopped after the backup and before writing boot. The original loader was restored.</p><details data-open="t-error" ${S.open['t-error'] ? 'open' : ''}><summary>Full report</summary><pre tabindex="0">${esc(ERROR_TEXT)}</pre></details>` : missing('error')}</section>
+      <section><div class="sec-h"><h3>Boot image</h3>${S.got.boot ? '<button class="btn ghost sm" data-do="dl">Download boot.img</button>' : ''}</div>${S.got.boot ? `<p>The maintainer found leftover data from an older image.</p>
+        <div class="map"><div><i></i><b>Boot image</b><span>Ends at 0x02001800</span></div><div class="hit"><i></i><b>Leftover tail</b><span>120 KiB of an older image</span></div><div class="hit"><i></i><b>Device tree copy</b><span>Starts at 0x0201F800</span></div><div><i></i><b>Zeros</b><span>To the end, 40 MiB</span></div></div>
+        <p class="small">Not to scale. ${S.got.sums ? 'The file matches the boot.img checksum in this delivery.' : 'The file arrived intact.'}</p>` : missing('boot')}</section>
+      <section><div class="sec-h"><h3>Checksums</h3></div>${S.got.sums ? `<table class="sums"><caption class="sr">SHA-256 of each backup file, sample values</caption>${SUMS.map(([n, s]) => `<tr><th scope="row">${n}</th><td title="${s}">${s.slice(0, 12)}…${s.slice(-6)}</td></tr>`).join('')}</table><p class="small">SHA-256, sample values.</p>` : missing('sums')}</section>
+    </div><aside class="g-side">
+      ${S.sentNote ? `<section><h3>Owner’s note</h3><p style="overflow-wrap:anywhere;white-space:pre-wrap">${esc(S.sentNote)}</p></section>` : ''}
+      ${S.sentContact ? `<section><h3>Contact</h3><p style="overflow-wrap:anywhere">${esc(S.sentContact)}</p></section>` : ''}
+      <section>${S.reply ? `<h3>Your reply</h3><div class="reply" style="margin-top:9px"><p>${esc(S.reply)}</p></div>` : `<div class="field"><label for="draft"><b>Reply to the owner</b></label><textarea id="draft" rows="10" data-in="draft">${esc(draft())}</textarea></div><button class="btn strong" style="margin-top:12px" data-do="reply">Send reply</button>`}</section>
+      <ul class="facts"><li>${ico('clock')}<span>Deleted ${until()}.</span></li><li>${ico('lock')}<span>The owner sees when you open this.</span></li><li>${ico('eye')}<span>Gather AI doesn’t have it. Keep it out of public issues.</span></li></ul>
+    </aside></div>`
+};
+
+/* ---------- render ---------- */
+let shell = '';
+function render(focus) {
+  clearTimeout(toastTimer);
+  $('#toast').hidden = true;
+  const app = $('#app'), keep = !focus && document.activeElement?.id;
+  if (shell !== S.view) { shell = S.view; app.innerHTML = S.view === 'owner' ? ownerShell() : teamShell(); }
+  if (S.view === 'owner') {
+    const col = $('.col'); col.innerHTML = screens[S.screen]();
+    if (focus) { col.classList.remove('enter'); void col.offsetWidth; col.classList.add('enter'); }
+    lastStep = -1; paintStage(); paintProgress(); S.seen = true;
+  } else {
+    if (!has().length) S.team = 'inbox';
+    $('#team').innerHTML = teamViews[S.team](); S.teamSeen = true;
+    if ($('.mini')) paintPlates($('.mini'), k => S.got[k] ? 'got' : 'off');
+  }
+  document.querySelectorAll('[data-view]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.view === S.view); b.classList.toggle('new', b.dataset.view !== S.view && !(b.dataset.view === 'owner' ? S.seen : S.teamSeen)); });
+  if (focus === true) { const h = $('#app h2'); h?.focus({preventScroll: true}); if (h && h.getBoundingClientRect().top < 0) h.scrollIntoView({block: 'start'}); }
+  else if (typeof focus === 'string') $(focus)?.focus();
+  else if (keep) document.getElementById(keep)?.focus({preventScroll: true});
+}
+const say = t => { $('#live').textContent = t; };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; say(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200); }
+
+function stop() { clearInterval(timer); timer = 0; }
+function start() {
+  stop(); S.screen = 'sending'; if (S.view === 'owner') render(true);
+  let tail = 0;
+  timer = setInterval(() => {
+    const {i} = progress();
+    if (i >= S.queue.length) { if (++tail > 9) finish(); return; }
+    const k = S.queue[i], floor = S.queue.slice(0, i).reduce((n, q) => n + bytes(q), 0);
+    S.up = Math.min(S.up + bytes(k) / (k === 'boot' ? 62 : 8), floor + bytes(k));
+    if (S.dropAt && k === 'boot' && (S.up - floor) / bytes(k) > S.dropAt) { S.dropAt = 0; stop(); S.screen = 'dropped'; if (S.view === 'owner') render(true); else S.seen = false; return; }
+    if (S.view === 'owner') paintProgress();
+  }, 100);
+}
+function deliver(keys) {
+  const now = Date.now();
+  keys.forEach(k => { S.got[k] = now; delete S.asks[k]; });
+  if (!S.arrived) S.arrived = now;
+  if (keys.includes('boot')) S.consent = false;
+  S.sentNote = S.note.trim(); S.sentContact = S.contact.trim(); S.gone = ''; S.teamSeen = false; S.screen = 'sent';
+}
+function finish() { stop(); deliver(S.queue); if (S.view === 'owner') render(true); else render(); say('Everything arrived intact.'); }
+function queue() { S.queue = picked(); S.up = 0; }
+function wipe(who) { stop(); const {view, available} = S; S = fresh(); S.view = view; S.available = available; S.screen = 'gone'; S.gone = who; }
+
+const acts = {
+  review() { S.screen = 'review'; render(true); },
+  back() { S.pick.boot = false; S.consent = false; S.screen = has().length ? 'sent' : 'stopped'; render(true); },
+  consent() { S.pick.boot = true; S.consent = false; render('#pick-boot'); say('Boot image included. Review and send when ready.'); },
+  noconsent() { S.pick.boot = false; S.consent = false; render('#pick-boot'); },
+  send() { if (S.consent || !picked().length) return; S.consent = false; queue(); start(); },
+  resume() { start(); },
+  cancel() { stop(); S.up = 0; S.pick.boot = false; S.screen = 'review'; render(true); toast('Stopped. The unfinished delivery was discarded.'); },
+  add() { S.screen = 'review'; render(true); },
+  answer() { S.screen = 'review'; KEYS.forEach(k => { if (S.asks[k] && !S.got[k]) k === 'boot' ? S.consent = true : S.pick[k] = true; }); render(true); },
+  askdelete() { S.confirm = true; render('[data-do=keep]'); }, keep() { S.confirm = false; render('[data-do=askdelete]'); },
+  delete() { wipe('owner'); render(true); },
+  restart() { const v = S.view; S = fresh(); S.view = v; render(true); },
+  backup() { toast('Prototype: your backup ZIP would download here.'); },
+  link() { toast('Prototype: the private link would be copied.'); },
+  dl() { toast('Prototype: boot.img would download here.'); },
+  open() { S.opened ||= Date.now(); S.seen = false; S.team = 'case'; render(true); },
+  inbox() { S.team = 'inbox'; render(true); },
+  reply() { if (!draft().trim()) return $('#draft').focus(); S.reply = draft().trim(); S.replied = Date.now(); S.seen = false; render('[data-do=inbox]'); toast('Reply sent. Switch to the owner to see it.'); }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'theme') return theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  if (b.dataset.view) { if (S.view !== b.dataset.view) { S.view = b.dataset.view; render(); } return; }
+  if (KEYS.includes(b.dataset.ask)) { S.asks[b.dataset.ask] = true; S.reply = ''; S.seen = false; render('[data-do=inbox]'); toast('Request sent. Switch to the owner to answer it.'); return; }
+  const action = b.dataset.do;
+  if (Object.hasOwn(acts, action)) {
+    const run = acts[action];
+    run();
+  }
+});
+document.addEventListener('change', e => {
+  const k = e.target.dataset?.pick;
+  if (k === 'boot') { if (S.pick.boot) S.pick.boot = false; else S.consent = !S.consent; render(S.consent ? '[data-do=noconsent]' : undefined); }
+  else if (KEYS.includes(k)) { S.pick[k] = e.target.checked; render(); }
+  if (e.target.id === 'jump' && e.target.value) { jump(e.target.value); e.target.value = ''; }
+});
+document.addEventListener('input', event => {
+  const field = event.target.dataset?.in;
+  if (field === 'draft') {
+    S.draft = event.target.value;
+  } else if (field === 'note' || field === 'contact') {
+    S[field] = event.target.value;
+    $('#contents').textContent = contents();
+    $('[data-do=send]').textContent = sendLabel();
+  }
+});
+document.addEventListener('toggle', e => { const k = e.target.dataset?.open; if (k && ['raw', 'note', 't-error', ...KEYS].includes(k)) S.open[k] = e.target.open; }, true);
+
+function theme(t) { document.documentElement.dataset.theme = t; $('#theme').textContent = t === 'dark' ? 'Light theme' : 'Dark theme'; }
+function jump(to) {
+  stop(); S = fresh();
+  const all = () => { S.pick = {error: true, sums: true, boot: true}; };
+  if (to === 'unavailable') { S.available = false; S.screen = 'review'; }
+  if (to === 'review' || to === 'consent') { S.screen = 'review'; S.consent = to === 'consent'; }
+  if (to === 'sending' || to === 'dropped') { all(); queue(); if (to === 'dropped') { S.dropAt = .36; S.up = bytes('error') + bytes('sums') + 9 * MB; } start(); return; }
+  if (['sent', 'inbox'].includes(to)) { all(); deliver(KEYS); }
+  if (to === 'case') { all(); deliver(KEYS); S.opened = Date.now(); S.team = 'case'; }
+  if (to === 'asked') { deliver(['error']); S.opened = Date.now(); S.asks.boot = true; }
+  if (to === 'replied') { all(); deliver(KEYS); S.opened = Date.now(); S.reply = REPLY; S.replied = Date.now(); }
+  if (to === 'expired') wipe('time');
+  if (to === 'inbox' || to === 'case') S.view = 'team';
+  render(true);
+}
+// The clock starts on the first receipt. Additional files and replies never reset it.
+setInterval(() => {
+  if (S.arrived && Date.now() >= S.arrived + DAY) {
+    wipe('time');
+    render(true);
+  }
+}, 1000);
+
+let dark = true; try { dark = !matchMedia('(prefers-color-scheme: light)').matches; } catch {}
+theme(dark ? 'dark' : 'light');
+render();
+})();
+</script>
+</body>
+</html>
