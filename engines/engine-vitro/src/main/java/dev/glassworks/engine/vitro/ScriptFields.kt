@@ -7,12 +7,14 @@ package dev.glassworks.engine.vitro
 import android.os.Handler
 import android.util.JsonWriter
 import dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.OutputStreamWriter
+import java.lang.ref.WeakReference
 
 /** One tile press, including the registry and service reads before More Info opens. */
 internal class ScriptForms(private val main: Handler, private val currentUser: () -> String? = { null }) {
@@ -20,6 +22,9 @@ internal class ScriptForms(private val main: Handler, private val currentUser: (
     private var pending: ScriptFields? = null
     private var generation = 0
     private var owner: String? = null
+
+    /** The view beside the page whose card asked; null: one of the page's. */
+    private var asker: WeakReference<VitroView>? = null
 
     /** [covered]: Home Assistant's page is in front. [ordinary] opens its own dialog there, without the values. */
     fun bind(view: VitroView, signedIn: () -> Boolean, covered: () -> Boolean, ordinary: (String) -> Unit) {
@@ -42,16 +47,24 @@ internal class ScriptForms(private val main: Handler, private val currentUser: (
         if (user == null || (owner != null && owner != user)) cancel() else owner = user
     }
 
+    /** [view] closes its More Info, shows another dashboard or goes. The page ends any request; a view beside it only its own. */
+    fun leave(view: VitroView) {
+        val beside = OpenWindows.beside(view.context)
+        if (beside == null || beside === asker?.get()) cancel()
+    }
+
     fun cancel() {
         generation++
         owner = null
+        asker = null
         pending?.clear()
         pending = null
     }
 
-    fun begin(id: String, data: Any?): Int {
+    fun begin(id: String, data: Any?, beside: VitroView? = null): Int {
         cancel()
         owner = currentUser()
+        asker = beside?.let(::WeakReference)
         pending = ScriptFields.capture(id, data)?.also { main.postDelayed(it::clear, 30_000L) }
         return generation
     }

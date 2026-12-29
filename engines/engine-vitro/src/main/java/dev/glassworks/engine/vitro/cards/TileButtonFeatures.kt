@@ -11,6 +11,7 @@ import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardScope
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -50,7 +51,7 @@ internal fun TileCardView.buildButtonFeature(cfg: JSONObject, entityId: String):
         ctx.scope.taps?.waits()
         val home = HaConfirmDialog.home
         val forms = ctx.session.scriptForms
-        val request = forms.begin(entityId, data)
+        val request = forms.begin(entityId, data, OpenWindows.beside(ctx.context))
         // By its registry name, which a renamed script keeps, and as Home Assistant has it now: a script reloaded since the
         // last press may need a field more. One that HA doesn't list runs, as there; without an answer it doesn't.
         ScriptServices.service(ctx, entityId, fresh = true) { _, service, read ->
