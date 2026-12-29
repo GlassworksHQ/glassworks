@@ -78,6 +78,17 @@ class RelativeNavigationTest {
         assertEquals(listOf("/dashboard-wall/living?old=1#popup"), paths)
     }
 
+    @Test fun urlActionsResolveSiblingsAndQueriesAgainstTheCurrentPage() {
+        val paths = mutableListOf<String>()
+        val ctx = testContext(RuntimeEnvironment.getApplication(), session = testSession(
+            pageUrl = { "https://homeassistant.local/dashboard-wall/living?old=1" }, navigate = { paths += it },
+        ))
+        for (path in listOf("kitchen", "?new=1", "#detail", "../config", "https://example.com/other")) {
+            ctx.performAction(ActionConfig("url", urlPath = path), null)
+        }
+        assertEquals(listOf("/dashboard-wall/kitchen", "/dashboard-wall/living?new=1", "/dashboard-wall/living?old=1#detail", "/config", "https://example.com/other"), paths)
+    }
+
     @Test fun navigateUsesTheViewOnScreenAtTapTimeForBothHistoryOperations() {
         val paths = mutableListOf<String>()
         var page = "https://homeassistant.local/dashboard-wall/living?old=1#old"

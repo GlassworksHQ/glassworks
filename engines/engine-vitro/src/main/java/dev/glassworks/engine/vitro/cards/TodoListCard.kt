@@ -61,7 +61,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val titleView = cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
         tag = CARD_TITLE
-        if (!modern) textSize = ctx.titleSize()
+        if (!modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.titleSize())
     }
     private val activeMenu = HaDropdownPopup()
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items")) { anchor ->

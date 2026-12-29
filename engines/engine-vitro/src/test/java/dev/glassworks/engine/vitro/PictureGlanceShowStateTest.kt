@@ -76,6 +76,21 @@ class PictureGlanceShowStateTest {
         .map { it.text.toString() }
 
     @Test
+    fun theIconSpeaksTheConfiguredNameAndCurrentStateEvenWithNoVisibleStateLine() {
+        val store = EntityStore()
+        fun update(state: String) = store.putLocal(EntityState("light.desk", state, mapOf("friendly_name" to "Desk")))
+        update("off")
+        val json = """{"type":"picture-glance","image":"/local/a.png","entities":[{"entity":"light.desk","name":"Lamp"}]}"""
+        val card = PictureCardView(makeCtx(store), LovelaceParser.parseCard(JSONObject(json)))
+        layout(card)
+        val button = allViews(card).single { it.isClickable && it.contentDescription == "Lamp : Off" }
+        update("on")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("Lamp : On", button.contentDescription)
+        assertFalse("On" in visibleTexts(card))
+    }
+
+    @Test
     fun aBarTallerThanItsCardKeepsItsStateLine() {
         val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk"))) }
         val json = """{"type": "picture-glance", "title": "A", "image": "/local/a.png", "aspect_ratio": "3:1", "show_state": true, "entities": ["light.desk"]}"""

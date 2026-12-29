@@ -144,12 +144,13 @@ class MushroomTemplateBadgeTest {
             assertEquals("240 dpi large theme text circle", 11, badgeTop(largeCard))
             assertEquals("240 dpi large theme text baseline", 28, badgeBaseline(largeCard))
 
-            // Under Android system fontScale = 2, the 22.4 sp digit must not be clipped by a 16 dp TextView.
+            // The root stays 14 CSS px even when the panel doubles Android text.
             val cfg = android.content.res.Configuration(activity.resources.configuration).apply { fontScale = 2f }
             val scaledContext = activity.createConfigurationContext(cfg)
             val scaleCtx = testContext(scaledContext, theme = ThemeResolver.resolve(ThemeCatalog(), dark = true))
             val scaleCard = buildNaturalCard(scaleCtx, """{"badge_text":"2"}""")
             val label = badgeLabel(scaleCard)
+            assertEquals(11.2f * scaleCtx.dp, label.textSize, 0.01f)
             assertTrue("fontScale=2 digit fits inside TextView (${label.height} >= ${label.layout.height})", label.height >= label.layout.height)
         }
     }

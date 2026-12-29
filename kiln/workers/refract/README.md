@@ -89,12 +89,13 @@ the allowlist. [`releases.json`](releases.json) admits them by **release line** 
 }
 ```
 
-`GET /glassworks/<tag>/<name>` is served when a line's `tag` pattern matches the tag and the name is
+`GET /glassworks/<tag>/<name>` is served when a line's `tag` pattern matches the tag (or the same tag with a `-beta.N`
+pre-release suffix, `N >= 1` with no leading zeros) and the name is
 one of that line's assets with `{version}` replaced by the tag's version, or such an APK's `.sha256`.
 So `https://refract.glassworks.dev/glassworks/v0.4.4/s1-kiosk-0.4.4.apk` is the S1 app 0.4.4, and
 `…/glassworks/generic-android-v0.2.0/glassworks-generic-android-arm64-v8a-0.2.0.apk.sha256` its
 published hash. Anything else is a 404, and GitHub isn't asked: another repository, another line's
-file, a tag no line has, a pre-release tag, a release's other files (the frame bundle), any `/`, `%`
+file, a tag no line has, any other pre-release tag (`-rc`, `-alpha`, `-beta` without a number), a release's other files (the frame bundle), any `/`, `%`
 or leading dot in a tag or name. The GitHub URL is always
 `https://github.com/GlassworksHQ/glassworks/releases/download/<tag>/<name>`.
 

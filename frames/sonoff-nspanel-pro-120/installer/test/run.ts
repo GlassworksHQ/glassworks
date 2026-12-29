@@ -107,11 +107,15 @@ export function world(x: FakeNspanel, o: { failWriteAt?: number; assets?: Partia
         else { r.beforeSave = r.usb.length; r.saved.push({ meta, files }); }
       },
       files: async (meta: BackupMeta) => {
-        if (r.checkpoint?.meta.id !== meta.id) throw new Error('missing checkpoint');
-        r.checkpoint.verifiedAt = r.usb.length;
-        return r.checkpoint.files;
+        if (r.checkpoint?.meta.id === meta.id) {
+          r.checkpoint.verifiedAt = r.usb.length;
+          return r.checkpoint.files;
+        }
+        const hit = r.saved.find((s) => s.meta.id === meta.id);
+        if (!hit) throw new Error('missing backup');
+        return hit.files;
       },
-      original: async () => r.saved.find((s) => !s.meta.bootWasPatched)?.meta,
+      original: async () => [...r.saved].reverse().find((s) => !s.meta.bootWasPatched)?.meta,
     },
     key: { publicKey: 'QAAAAtest kiln@test' } as AdbKey,
     devices: {

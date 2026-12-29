@@ -109,6 +109,20 @@ object HaFrontend {
         }
     }
 
+    /** Drop the page and its bound module callback, keeping the installed words for a restart on the same HA. */
+    internal fun release(requester: Any) {
+        synchronized(lock) {
+            if (owner === requester) clearOwner()
+        }
+    }
+
+    private fun clearOwner() {
+        owner = null
+        extraModulesListener = null
+        wanted = null
+        latest = null
+    }
+
     /**
      * One language's strings as read, with the frontend's metadata, before they are installed. [source] names what they
      * were read from (the frontend build and the language file's hash): the same source holds the same strings.
@@ -224,10 +238,7 @@ object HaFrontend {
     fun reset() {
         synchronized(lock) {
             installed = null
-            wanted = null
-            latest = null
-            owner = null
-            extraModulesListener = null
+            clearOwner()
             applied = null
             partial = null
             knownLanguages = null

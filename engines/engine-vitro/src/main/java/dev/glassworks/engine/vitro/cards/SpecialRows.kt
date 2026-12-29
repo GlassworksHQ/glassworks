@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -99,7 +100,7 @@ internal object SpecialRows {
     ): TextView =
         view.apply {
             val sp = ctx.scaledSp(cssPx)
-            textSize = sp
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
@@ -680,12 +681,13 @@ internal object SpecialRows {
         }
         chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)
+        val overrideIcon = (conf.opt("icon") as? String)?.ifEmpty { null }
+        val overrideImage = (conf.opt("image") as? String)?.ifEmpty { null }
         val nameSpec = conf.opt("name")
         val showName = conf.opt("show_name")
         fun drawIcon(s: EntityState?) {
             // state-badge with neither a state nor an override icon or image: `.missing`, `mdi:alert` in #fce588.
-            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && conf.optString("icon", "").isEmpty() &&
-                conf.optString("image", "").isEmpty()) {
+            if (showIcon && s == null && entity != null && ctx.store.isMissing(entity) && overrideIcon == null && overrideImage == null) {
                 icon.setIcon("mdi:alert", MISSING_BADGE)
                 return
             }
@@ -694,7 +696,7 @@ internal object SpecialRows {
                 // under the brightness filter (a dimmed light's icon is darker); where the state gives no color
                 // (`--state-inactive-color: initial`), the `--secondary-text-color` hui-buttons-base sets on the badge.
                 val color = stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true, iconColor = ctx.secondaryInk))
-                icon.setIcon(MdiIcons.resolveIconName(conf.optString("icon", "").ifEmpty { null }, s), color)
+                icon.setIcon(MdiIcons.resolveIconName(overrideIcon, s), color)
             }
         }
         fun render(s: EntityState?) {
@@ -707,6 +709,16 @@ internal object SpecialRows {
             // 8 + 18 + 8 + 16 px wide, parity cases s-row-buttons-*, #1051).
             label.text = text
             chip.contentDescription = text.ifEmpty { s?.displayName ?: entity }
+            if (showIcon && entity != null) {
+                // state-badge.ts needs a state even for an explicit image. An empty image suppresses the portrait.
+                val picture = when {
+                    s == null -> null
+                    conf.has("image") -> overrideImage
+                    overrideIcon != null -> null
+                    else -> StateBadgeImage.badgePictureUrl(s)
+                }
+                chip.setPicture(picture, entity)
+            }
             drawIcon(s)
         }
         ctx.onColors(chip) {

@@ -1,0 +1,11 @@
+{
+  "device": {
+    "short": "Kalender",
+    "the": "der Kalender",
+    "theForms": {
+      "acc": "den Kalender",
+      "dat": "dem Kalender",
+      "gen": "des Kalenders"
+    }
+  }
+}

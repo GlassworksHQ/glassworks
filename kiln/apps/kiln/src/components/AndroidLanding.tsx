@@ -256,6 +256,10 @@ export function AndroidLanding({
               )}
             </div>
 
+            {!got && file && release?.state === 'out' && release.beta && (
+              <p className={s.note}>{t('release.beta')}</p>
+            )}
+
             <p className={s.note}>
               {got && file ? (
                 t('landing.android.notifications')

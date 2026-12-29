@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -324,7 +325,7 @@ internal class CalendarMorePopover(
     private fun textLabel(sp: Float, color: Int, weight: Int, clip: Boolean = false): TextView =
         (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else TextView(ctx.context)).apply {
             val scaled = ctx.scaledSp(sp)
-            textSize = scaled
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
             includeFontPadding = false
