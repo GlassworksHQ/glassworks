@@ -12,7 +12,7 @@ export async function SiteShell({ lang, children }: { lang: string; children: Re
   return (
     <div className={s.shell} lang={lang}>
       <PageLang lang={lang} />
-      <ClientText lang={lang} ns="nav">
+      <ClientText lang={lang} ns="nav gallery">
         <TopNav hasFreshPost={fresh} />
       </ClientText>
       <main id="content" className={s.main}>
