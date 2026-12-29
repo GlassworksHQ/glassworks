@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.cards.MoreInfoRows.Row
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.HaToast
@@ -80,6 +82,7 @@ internal class MoreInfoActions(
             favorites = entry != null && s != null && MoreInfoRows.hasFavorites(s),
             device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
             edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
+            snapshot = id.startsWith("camera.") && HaRelease.has(HaChange.MORE_INFO_CAMERA_SNAPSHOT, ctx.haConfig()),
         )
         // Without a way to Home Assistant's pages none of the rows that need one is there.
         val reach = sidebarInView && inFrontend() != null
