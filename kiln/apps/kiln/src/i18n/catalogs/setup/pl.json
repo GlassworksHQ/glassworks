@@ -97,7 +97,7 @@
   "radioPlan.threadRouter.dataset.title": "Przekaż mu zestaw danych swojej sieci Thread",
   "radioPlan.threadRouter.dataset.body": "W ESPHome otwórz urządzenie panelu → Konfiguracja i wklej zestaw danych w pole Thread dataset. Spacje i podziały wierszy w kopii nie przeszkadzają. Zestaw danych zawiera klucz sieci: wklej go tylko tam. Nie zostanie już nigdy pokazany.",
   "radioPlan.threadRouter.dataset.how.title": "Skąd skopiować zestaw danych",
-  "radioPlan.threadRouter.dataset.how.body": "Na stronie Thread w Home Assistant, w sekcji Preferowana sieć, otwórz ⓘ Informacje o sieci i skopiuj Active dataset TLVs. Home Assistant pokazuje go administratorom, dla sieci z zarządzanego przez siebie OpenThread Border Router.",
+  "radioPlan.threadRouter.dataset.how.body": "Na stronie Thread w Home Assistant, w sekcji Moja sieć, otwórz ⓘ Informacje o sieci i skopiuj Active dataset TLVs. Home Assistant pokazuje te dane administratorom, jeśli sieć pochodzi z routera brzegowego OpenThread zarządzanego przez Home Assistant.",
   "radioPlan.threadRouter.dataset.how.link": "Otwórz stronę Thread",
   "radioPlan.addPanel.title": "Najpierw dodaj panel do Home Assistant",
   "radioPlan.addPanel.body": "Tylko Home Assistant może połączyć się z radiem, a panel poznaje jego adres, gdy Home Assistant go doda. Jeśli panel nie został jeszcze dodany, otwórz w Home Assistant Ustawienia → Urządzenia oraz usługi i dodaj go w sekcji Wykryte (ESPHome). Dzięki temu radio pozostaje prywatne w twojej sieci, dopóki Home Assistant się nie połączy.",
