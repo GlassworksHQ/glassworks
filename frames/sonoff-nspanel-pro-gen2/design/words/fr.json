@@ -8,7 +8,7 @@
     "app": "Glassworks",
     "undo": {
       "giveBack": {
-        "lede": "Laisse ton panneau allumé et branché pour que Kiln puisse restaurer la radio Zigbee et redonner l’écran d’accueil à eWeLink. Si tu passes cette étape, Kiln restaure uniquement le logiciel de démarrage. Glassworks reste installé et la radio reste en l’état.",
+        "lede": "Laisse ton panneau allumé et branché pour que Kiln puisse restaurer la radio Zigbee et redonner l’écran d’accueil à eWeLink. Si tu passes cette étape, Kiln restaure uniquement le logiciel de démarrage. Kiln ne touche plus à Glassworks ni à la radio. Une tentative précédente a peut-être déjà supprimé l’appli ou restauré la radio.",
         "back": "Glassworks a été désinstallé ou désactivé",
         "stillOn": "Glassworks est toujours actif"
       }

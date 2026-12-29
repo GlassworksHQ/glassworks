@@ -10,7 +10,7 @@
     "app": "Glassworks",
     "undo": {
       "giveBack": {
-        "lede": "Mantenha o painel ligado e conectado para que o Kiln possa restaurar o rádio Zigbee e devolver a tela inicial ao eWeLink. Se você pular esta etapa, o Kiln só restaura o software de inicialização. O Glassworks continua instalado e o rádio fica como está.",
+        "lede": "Mantenha o painel ligado e conectado para que o Kiln possa restaurar o rádio Zigbee e devolver a tela inicial ao eWeLink. Se você pular esta etapa, o Kiln só restaura o software de inicialização. O Kiln não faz mais alterações no Glassworks nem no rádio. Uma tentativa anterior pode já ter removido o app ou restaurado o rádio.",
         "back": "O Glassworks foi desinstalado ou desativado",
         "stillOn": "O Glassworks ainda está ativo"
       }

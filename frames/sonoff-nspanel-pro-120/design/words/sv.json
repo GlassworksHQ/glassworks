@@ -69,7 +69,7 @@
         "restored": "Din panel startar om med SONOFFs ursprungliga programvara och eWeLink som hemskärm. Dina data och inställningar har behållits."
       },
       "giveBack": {
-        "lede": "Låt panelen vara på och inkopplad så att Kiln kan återställa Zigbee-radion och ge tillbaka startskärmen till eWeLink. Om du hoppar över det här steget återställer Kiln bara startprogramvaran. Glassworks finns kvar och radion förblir oförändrad.",
+        "lede": "Låt panelen vara på och inkopplad så att Kiln kan återställa Zigbee-radion och ge tillbaka startskärmen till eWeLink. Om du hoppar över det här steget återställer Kiln bara startprogramvaran. Kiln gör inga fler ändringar i Glassworks eller radion. Ett tidigare försök kan redan ha tagit bort appen eller återställt radion.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och eWeLink är tillbaka",
         "stillOn": "eWeLink är tillbaka, men Glassworks är fortfarande aktivt"

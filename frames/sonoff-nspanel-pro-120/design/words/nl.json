@@ -69,7 +69,7 @@
         "restored": "Je paneel start opnieuw op met de originele software van SONOFF en eWeLink als startscherm. Je gegevens en instellingen zijn bewaard."
       },
       "giveBack": {
-        "lede": "Laat je paneel aan en aangesloten zodat Kiln de Zigbee-radio kan herstellen en het startscherm kan teruggeven aan eWeLink. Sla je deze stap over, dan herstelt Kiln alleen de opstartsoftware. Glassworks blijft geïnstalleerd en de radio blijft zoals hij is.",
+        "lede": "Laat je paneel aan en aangesloten zodat Kiln de Zigbee-radio kan herstellen en het startscherm kan teruggeven aan eWeLink. Sla je deze stap over, dan herstelt Kiln alleen de opstartsoftware. Kiln verandert verder niets aan Glassworks of de radio. Bij een eerdere poging is de app misschien al verwijderd of de radio al hersteld.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en eWeLink is weer actief",
         "stillOn": "eWeLink is weer actief, maar Glassworks is nog actief"

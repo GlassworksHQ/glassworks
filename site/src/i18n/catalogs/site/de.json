@@ -145,7 +145,7 @@
   "home.kiln.1.title": "Gerät auswählen",
   "home.kiln.1.detail": "Kiln zeigt dir, wie du Glassworks auf deinem Modell installierst und wie du wieder zurückkommst. Schau vorher nach, was sich wiederherstellen lässt.",
   "home.kiln.2.title": "Backup speichern",
-  "home.kiln.2.detail": "Bewahre eine Kopie deines ersten Backups oder Wiederherstellungspunkts auf. Beim ursprünglichen Mirror löscht die Installation auf dem System von lululemon die App-Daten, bevor Kiln die Systemdateien sichert.",
+  "home.kiln.2.detail": "Bewahre dein erstes Backup oder deinen ersten Wiederherstellungspunkt auf, falls dein Gerät das unterstützt. Für normale Android-Smartphones und -Tablets gibt es kein Backup. Beim ursprünglichen Mirror löscht die Installation auf dem System von lululemon die App-Daten, bevor Kiln die Systemdateien sichert.",
   "home.kiln.3.title": "Mit Home Assistant verbinden",
   "home.kiln.3.detail": "Kiln prüft den Download und installiert Glassworks. Folge den Anweisungen, um das WLAN zu verbinden und dein Dashboard zu öffnen.",
   "vitro.metric.grade": "Clarity-Note",

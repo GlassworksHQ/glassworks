@@ -145,7 +145,7 @@
   "home.kiln.1.title": "Choose your device",
   "home.kiln.1.detail": "Kiln shows the installation and recovery options for your model. Check what you can restore before you start.",
   "home.kiln.2.title": "Save your backup",
-  "home.kiln.2.detail": "Keep a copy of your first backup or restore point. On the original Mirror, installing on lululemon’s system erases app data before Kiln saves the system files.",
+  "home.kiln.2.detail": "If Kiln offers a backup or restore point for your device, keep the first one. There’s no backup for ordinary Android phones or tablets. On the original Mirror, installing on lululemon’s system erases app data before Kiln saves the system files.",
   "home.kiln.3.title": "Connect to Home Assistant",
   "home.kiln.3.detail": "Kiln checks the download and installs Glassworks. Follow the prompts to connect to Wi-Fi and open your dashboard.",
   "vitro.metric.grade": "Clarity grade",

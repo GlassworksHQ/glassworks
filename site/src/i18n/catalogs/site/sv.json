@@ -145,7 +145,7 @@
   "home.kiln.1.title": "Välj din enhet",
   "home.kiln.1.detail": "Kiln visar hur du kan installera och återställa just din modell. Kolla vad som går att återställa innan du börjar.",
   "home.kiln.2.title": "Spara din säkerhetskopia",
-  "home.kiln.2.detail": "Spara en kopia av din första säkerhetskopia eller återställningspunkt. På den ursprungliga Mirror raderar installationen på lululemons system appdata innan Kiln sparar systemfilerna.",
+  "home.kiln.2.detail": "Om Kiln erbjuder en säkerhetskopia eller återställningspunkt för din enhet sparar du den första. Kiln säkerhetskopierar inte vanliga Android-telefoner och surfplattor. På den ursprungliga Mirror raderar installationen på lululemons system appdata innan Kiln sparar systemfilerna.",
   "home.kiln.3.title": "Anslut till Home Assistant",
   "home.kiln.3.detail": "Kiln kontrollerar nedladdningen och installerar Glassworks. Följ sedan stegen för att ansluta till wifi och öppna din instrumentpanel.",
   "vitro.metric.grade": "Clarity-betyg",
