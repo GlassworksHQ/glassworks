@@ -644,16 +644,13 @@ class HandoffTripTest {
             frontend.onLocationChange(url)
         }
         doc.says("frontendIdle")
-        if (reconnect) {
-            // Gas is still HA's to draw. The retry must return to exactly the same page.
-            awaitCondition("gas handed back", tick = { after(50) }) { fp.loads.size == 2 }
-            assertEquals(listOf(url, url), fp.loads.toList())
+        vitroHasIt(panel)
+        if (panel == "energy") {
+            assertEquals(if (reconnect) "gas" else "electricity", native.dashboard?.views?.singleOrNull()?.path)
             assertTrue(server.commands("energy/get_prefs").isNotEmpty())
-        } else {
-            vitroHasIt(panel)
-            if (panel == "energy") assertEquals("electricity", native.dashboard?.views?.singleOrNull()?.path)
-            assertEquals(url, host.locations.last())
+            assertEquals(listOf(url), fp.loads.toList())
         }
+        assertEquals(url, host.locations.last())
     }
 
     @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
