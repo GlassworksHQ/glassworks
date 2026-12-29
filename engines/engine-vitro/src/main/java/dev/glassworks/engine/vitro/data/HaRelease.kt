@@ -270,4 +270,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. */
     PICTURE_IMAGE_FALLBACK(2027, 1),
+
+    /** A climate target that moves past the other end of its range pushes that end along. */
+    CLIMATE_RANGE_PUSH(2027, 1),
 }

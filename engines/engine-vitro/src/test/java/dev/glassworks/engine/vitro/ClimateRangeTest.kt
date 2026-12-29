@@ -56,9 +56,11 @@ class ClimateRangeTest {
     }
 
     private val calls = ArrayList<Call>()
+    private var release = "2026.12.0"
 
     private fun context(store: EntityStore = EntityStore()) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
+        haConfig = { JSONObject().put("version", release) },
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += Call(domain, service, data ?: JSONObject()) },
@@ -202,6 +204,62 @@ class ClimateRangeTest {
         val e = MotionEvent.obtain(t, t, action, x, y, 0)
         dial.dispatchTouchEvent(e)
         e.recycle()
+    }
+
+    private fun ThermostatDialView.shownRange(): Pair<Float, Float> {
+        val provider = accessibilityNodeProvider!!
+        fun end(node: Int) = provider.createAccessibilityNodeInfo(node)!!.rangeInfo.current
+        return end(1) to end(2)
+    }
+
+    @Test fun januaryDragPushesTheOtherEndAndRestoresItOnTheWayBack() {
+        release = "2027.1.0b1"
+        val (dial, commits) = rangeDial()
+        touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+        touch(dial, MotionEvent.ACTION_MOVE, 26.3)
+        assertEquals(26.5f to 26.5f, dial.shownRange())
+        touch(dial, MotionEvent.ACTION_MOVE, 22.0)
+        assertEquals(22f to 24f, dial.shownRange())
+        assertTrue(commits.isEmpty())
+        touch(dial, MotionEvent.ACTION_UP, 22.0)
+        assertEquals(22.0 to 24.0, commits.single())
+        touch(dial, MotionEvent.ACTION_DOWN, 24.0)
+        touch(dial, MotionEvent.ACTION_MOVE, 17.0)
+        assertEquals(17f to 17f, dial.shownRange())
+        touch(dial, MotionEvent.ACTION_CANCEL, 17.0)
+        assertEquals(20f to 24f, dial.shownRange())
+        assertEquals(1, commits.size)
+    }
+
+    @Test fun januaryThermostatCommitsBothEndsWhenAKeyPushesToTheLimit() {
+        release = "2027.1.0"
+        val st = store(heatCool())
+        val view = ThermostatCardView(context(st), card("""{"type":"thermostat","entity":"climate.hall"}"""))
+        ShadowLooper.idleMainLooper()
+        val dial = view.dial()
+        dial.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MOVE_END))
+        assertEquals(30f to 30f, dial.shownRange())
+        assertTrue(calls.isEmpty())
+        dial.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MOVE_END))
+        assertRange(calls.single(), 30.0, 30.0)
+        assertEquals(30.0, st["climate.hall"]!!.attributes["target_temp_high"])
+    }
+
+    @Test fun januaryMoreInfoStepsDownThroughEqualTargetsDespiteALateUpdate() {
+        release = "2027.1.0.dev0"
+        val st = store(heatCool("target_temp_low" to 24.0))
+        val sheet = MoreInfoSheet(context(st)) {}
+        sheet.show("climate.hall")
+        ShadowLooper.idleMainLooper()
+        val dial = sheet.dial()
+        dial.select(ClimateHandle.HIGH)
+        val high = dial.accessibilityNodeProvider!!.createAccessibilityNodeInfo(2)!!
+        assertTrue(high.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD))
+        sheet.byDescription("Decrease upper target temperature").performClick()
+        assertEquals(23.5f to 23.5f, dial.shownRange())
+        st.putLocal(heatCool("target_temp_low" to 23.0))
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertRange(calls.single(), 23.5, 23.5)
     }
 
     @Test

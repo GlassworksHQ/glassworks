@@ -44,6 +44,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     var waiting = false
     var detached = false
     val edited = mutableSetOf<ClimateHandle>()
+    val pushRange = HaRelease.has(HaChange.CLIMATE_RANGE_PUSH, ctx.haConfig())
     var show: () -> Unit = {}
 
     fun data() = JSONObject().put("entity_id", entityId)
@@ -103,12 +104,17 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
 
     fun schedule(handle: ClimateHandle?, next: Double) {
         val t = targets
-        targets = when (handle) {
-            null -> t.copy(value = next)
-            ClimateHandle.LOW -> t.copy(low = next)
-            ClimateHandle.HIGH -> t.copy(high = next)
+        if (handle == null) {
+            targets = t.copy(value = next)
+            edited.clear()
+        } else {
+            val other = (if (handle == ClimateHandle.LOW) t.high else t.low) ?: return
+            val (lo, hi) = handle.move(next, other, pushRange)
+            targets = t.copy(low = lo, high = hi)
+            edited += handle
+            if (lo != t.low) edited += ClimateHandle.LOW
+            if (hi != t.high) edited += ClimateHandle.HIGH
         }
-        if (handle == null) edited.clear() else edited += handle
         waiting = true
         show()
         ctx.main.removeCallbacks(send)
@@ -116,13 +122,6 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     }
 
     if (isSlider) {
-        // Sliders span the full [min, max] range, so keep low and high from crossing.
-        fun pick(handle: ClimateHandle?, value: Double) = schedule(handle, when (handle) {
-            ClimateHandle.LOW -> minOf(value, targets.high ?: value)
-            ClimateHandle.HIGH -> maxOf(value, targets.low ?: value)
-            null -> value
-        })
-
         fun sliderFor(handle: ClimateHandle?): HaHorizontalSliderView =
             HaHorizontalSliderView(ctx, ctx.theme.activeColor("climate"), haGeometry = true) { frac ->
                 val st = ctx.store[entityId] ?: return@HaHorizontalSliderView
@@ -130,7 +129,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
                 val min = num(st, "min_temp") ?: 0.0
                 val max = num(st, "max_temp") ?: 100.0
                 val step = ClimateTargets.stepOf(st.attributes, unit)
-                pick(handle, steppedSliderValue(frac, min, max, step))
+                schedule(handle, steppedSliderValue(frac, min, max, step))
             }.apply { keepBar = true }
 
         val single = sliderFor(null)
@@ -157,7 +156,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             s.inactiveColor = bgColor
             s.isEnabled = !disabled
             s.contentDescription = HaDisplay.attributeName(st, attribute)
-            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, unit), unit, v) { pick(handle, it) }
+            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, unit), unit, v) { schedule(handle, it) }
             val frac = if (v != null && max > min) ((v.coerceIn(min, max) - min) / (max - min)).toFloat() else 0f
             s.setValue(frac, active = v != null && !disabled)
         }
@@ -191,6 +190,9 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     }
 
     // `style: buttons` (default): one or two `ha-control-number-buttons`.
+    fun lowerMax(max: Double?, high: Double?) = if (pushRange) max else listOfNotNull(max, high).minOrNull()
+    fun upperMin(min: Double?, low: Double?) = if (pushRange) min else listOfNotNull(min, low).maxOrNull()
+
     fun press(handle: ClimateHandle?, sign: Int) {
         val st = ctx.store[entityId] ?: return
         if (st.state == "unavailable") return
@@ -200,8 +202,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
         val t = targets
         val (cur, lo, hi) = when (handle) {
             null -> Triple(t.value, min, max)
-            ClimateHandle.LOW -> Triple(t.low, min, listOfNotNull(max, t.high).minOrNull())
-            ClimateHandle.HIGH -> Triple(t.high, listOfNotNull(min, t.low).maxOrNull(), max)
+            ClimateHandle.LOW -> Triple(t.low, min, lowerMax(max, t.high))
+            ClimateHandle.HIGH -> Triple(t.high, upperMin(min, t.low), max)
         }
         val c = cur ?: return
         var next = ClimateTargets.roundToStep(Math.round((c + sign * step) / step) * step, step)
@@ -242,8 +244,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             when {
                 asSingle -> fill(single, t.value, "temperature", min, max, false)
                 asRange -> {
-                    fill(low, t.low, "target_temp_low", min, listOfNotNull(max, t.high).minOrNull(), false)
-                    fill(high, t.high, "target_temp_high", listOfNotNull(min, t.low).maxOrNull(), max, false)
+                    fill(low, t.low, "target_temp_low", min, lowerMax(max, t.high), false)
+                    fill(high, t.high, "target_temp_high", upperMin(min, t.low), max, false)
                 }
                 else -> fill(single, null, "temperature", null, null, unavailable)
             }
