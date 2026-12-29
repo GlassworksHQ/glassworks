@@ -197,7 +197,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val axis = input.axis(fine = kind == Kind.POWER)
         tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, gasOptions(d)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
-        if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx.watchEntity) }
+        if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx::watchEntity) }
         showChips(g, d)
         showChart()
         sayNoData(g, d)

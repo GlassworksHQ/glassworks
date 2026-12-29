@@ -76,7 +76,7 @@ internal class LogbookPanelView(
 
     override fun load() {
         // The dashboard may not have them, and the sources say their names and icons, also with nothing to list.
-        query.entityIds.filterNot(HaHistory::isExternal).forEach(ctx.watchEntity)
+        query.entityIds.filterNot(HaHistory::isExternal).forEach(ctx::watchEntity)
         val ids = sourceIds
         if (ids.isEmpty() && (query.targetCount > 0 || query.filters.filtersEntities)) return showEmpty(hasTargets = true)
         val gen = generation
