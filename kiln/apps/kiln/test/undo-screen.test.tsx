@@ -188,15 +188,16 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): offers a rescue skip in plain words that explains app data is left intact', async () => {
+  it('Step 2 (Remove Glassworks): Skip explains what recovery leaves alone and what a previous attempt may have removed', async () => {
     const s = await undoXl('undo-remove');
     expect(screen.getByText(/skip this step and restore the system software anyway/i)).toBeTruthy();
-    expect(screen.getByText(/Your app data stays untouched/i)).toBeTruthy();
+    expect(screen.getByText(/The restore won’t touch app data or remove Glassworks/i)).toBeTruthy();
     fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
     expect(screen.getByText(/without touching app data/i)).toBeTruthy();
+    expect(screen.getByText(/An earlier attempt may already have removed Glassworks from the panel/i)).toBeTruthy();
     s.close();
   });
 
