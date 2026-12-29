@@ -383,6 +383,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 |---|---|---|---|
 | `TILE_VERTICAL_ZERO_SIDE_PADDING` | 2026.6 | A vertical compact area card drops its 10 px side padding to 0 (`10px 0`) until 2026.8 restores 8 px | `cards/AreaCard.kt` |
 | `TILE_FIXED_INFO_HEIGHT` | 2026.8 | A vertical tile, compact area card, or Mushroom card drawn as one, sitting straight in a sections grid keeps a fixed-height info block so sibling tiles line up, and vertical compact area cards use 8 px side padding (`10px var(--ha-space-2)`) | `cards/TileCard.kt`, `cards/AreaCard.kt`, `cards/MushroomTileLayout.kt` |
+| `COMBO_BOX_HEADLINE_COLOR` | 2026.11 | A select field reads `--ha-combo-box-item-headline-color`. Earlier releases use the Material list item’s primary text color | `cards/HaInputField.kt` |
 | `OUTLINED_ICON_BUTTON_COLOR` | 2026.11 | Thermostat and humidifier steppers take `--ha-outlined-icon-button-outline-color` when no active range end sets the outline | `cards/ThermostatCard.kt` |
 | `MORE_INFO_DIAL_SYNC` | 2026.11 | Humidifier and water heater dials in More Info name the slider and keep a pending target while Home Assistant answers. Earlier releases follow incoming readings immediately. | `cards/MoreInfoDialColumn.kt` |
 | `LIGHT_GROUP_MEMBER_COLOR` | 2026.11 | A light group's members have a color slider while the group's More Info is in color mode; before, no control | `cards/MoreInfoMembers.kt` |
