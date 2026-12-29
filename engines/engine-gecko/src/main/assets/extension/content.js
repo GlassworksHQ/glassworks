@@ -326,6 +326,12 @@
     });
   }
 
+  // From 2027.1 Security, Lights, Climate and Maintenance (ha-home-summary-panel-base.ts) have an editor on the page itself:
+  // the header's pencil gives way to a button, "Done", for as long as it's on. Before that the slot only ever has a pencil.
+  const summaryEditing = (panel) => !!sr(panel)?.querySelector('ha-button[slot="actionItems"]');
+  /** What was changed there and isn't at Home Assistant yet: a page that goes takes it along. */
+  const summarySaving = (panel) => panel?.wrappedJSObject?._pendingSaves > 0;
+
   // Someone edited the dashboard on this page, and Vitro can draw it now: the app asks when HA's page can go. The address
   // doesn't say by itself that something is open. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
   // strategy dashboard's YAML editor (ha-panel-lovelace.ts) is never in it. So look at the page, and answer once, when
@@ -413,6 +419,7 @@
       const panel = panelShown();
       const shown = sr(panel);
       if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
+      if (summaryEditing(panel) || summarySaving(panel)) return true;
       const root = sr(shown.querySelector("hui-root"));
       // ha-panel-energy renders a plain alert instead of hui-root if loading preferences fails.
       if (!root && panel.localName === "ha-panel-energy") {
@@ -463,8 +470,9 @@
         const panel = sr(main)?.querySelector("ha-panel-lovelace, ha-panel-home, ha-panel-energy");
         return sr(panel)?.querySelector("hui-root");
       };
+      let stays = () => false; // Security's own editor ([watchSecurity])
       const close = () => {
-        if (finished || dialogs.size || sr(root())?.querySelector(".edit-mode")) return;
+        if (finished || dialogs.size || stays() || sr(root())?.querySelector(".edit-mode")) return;
         finished = true;
         port?.postMessage({ type: "headerClosed" });
       };
@@ -478,6 +486,32 @@
         if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
       }, true);
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+
+      // Security from 2027.1: its editor opens dialogs of its own, so the page goes back only once "Done" has ended it and
+      // every change is saved. Before 2027.1 none of this happens, and the editor is a dialog like any other.
+      function watchSecurity(panel) {
+        let used = false;
+        let failed = false;
+        // The page ends its editor itself when it can't read the settings again, a moment before the button goes.
+        const editing = () => summaryEditing(panel) && panel.wrappedJSObject?._editMode !== false;
+        const update = () => {
+          if (editing()) { used = true; failed = false; }
+          return used;
+        };
+        stays = () => update() && (editing() || summarySaving(panel) || failed || panel.isConnected === false);
+        const ended = () => {
+          if (finished || !update() || editing()) return;
+          if (summarySaving(panel)) setTimeout(ended, 50);
+          else afterClose();
+        };
+        window.addEventListener("hass-notification", (e) => {
+          // Only what couldn't be read or saved stays until it's dismissed. After "Done", going back would hide it.
+          if (!update() || editing()) return;
+          if (e.composedPath()[0]?.localName === "ha-panel-security" && e.wrappedJSObject?.detail?.duration === 0) failed = true;
+        }, true);
+        new MutationObserver(ended).observe(sr(panel), { childList: true, subtree: true });
+        update(); // it may be on already
+      }
 
       function invoke() {
         if (m.key === "ui.notification_drawer.title") {
@@ -502,8 +536,11 @@
           // the panel has read its settings, and never when it couldn't.
           const panel = sr(mainElement())?.querySelector("ha-panel-security");
           const pencil = sr(panel)?.querySelector('ha-icon-button[slot="actionItems"]');
+          // Whoever was quicker and pressed the pencil on the page is in the editor already: never press "Done" for them.
+          if (!pencil && !summaryEditing(panel)) return false;
+          watchSecurity(panel);
           pencil?.click();
-          return !!pencil;
+          return true;
         }
         const hui = root();
         const bar = sr(hui);

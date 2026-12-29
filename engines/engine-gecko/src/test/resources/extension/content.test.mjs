@@ -167,6 +167,8 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     domContentLoaded() { document.readyState = "interactive"; (domListeners.DOMContentLoaded || []).forEach((f) => f()); },
     /** HA's frontend removes its launch screen. */
     removeLaunchScreen() { launch = null; observer?.cb([]); },
+    /** Something the script watches changed on the page. */
+    mutated() { observer?.cb([]); },
     /** Home Assistant works on: frames are drawn, and nothing else gets a turn, neither timers nor posted messages. */
     thread(full) { busy = full; },
     /** The panel says its first render is done. */
@@ -1312,6 +1314,136 @@ test("Security's pencil is pressed once HA has read the settings, and the page g
   const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
   p.frame(); p.frame();
   assert.equal(closes(), 0, "the editor is open");
+  p.emit("dialog-closed", { dialog: "dialog-edit-security" });
+  p.frame(); p.frame();
+  assert.equal(closes(), 1);
+});
+
+/** HA 2027.1's Security page (ha-home-summary-panel-base.ts): the pencil turns on an editor that "Done" ends, both in the header's slot. */
+function securityFrom2027(options = {}) {
+  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security", ...options });
+  delete p.panelHolds["hui-root"];
+  const PENCIL = 'ha-icon-button[slot="actionItems"]', DONE = 'ha-button[slot="actionItems"]';
+  const clicks = { pencil: 0, done: 0 };
+  const panel = p.lovelace.wrappedJSObject = { _editMode: false, _pendingSaves: 0 };
+  const render = () => {
+    delete p.panelHolds[PENCIL]; delete p.panelHolds[DONE];
+    if (panel._editMode) p.panelHolds[DONE] = { click: () => { clicks.done++; } };
+    else p.panelHolds[PENCIL] = { click: () => { clicks.pencil++; panel._editMode = true; render(); p.mutated(); } };
+  };
+  render();
+  const frames = () => { for (let i = 0; i < 4; i++) p.frame(); };
+  return {
+    p, panel, clicks, render, frames,
+    closes: () => p.posted.filter((m) => m.type === "headerClosed").length,
+    dialog(open) {
+      if (open) p.emit("show-dialog", { dialogTag: "dialog-edit-security" });
+      else p.emit("dialog-closed", { dialog: "dialog-edit-security" });
+      frames();
+    },
+    edit(on) { panel._editMode = on; render(); p.mutated(); frames(); },
+    toast(duration = 0) { p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-security"); },
+  };
+}
+
+test("from 2027.1 Security's editor stays through its own dialogs and goes back when Done ends it", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.p.advance(6_000); s.frames();
+  assert.deepEqual(s.clicks, { pencil: 1, done: 0 }, "one press, and never Done");
+  for (let i = 0; i < 2; i++) { // Favorites, then alerts
+    s.dialog(true); s.dialog(false);
+    assert.equal(s.closes(), 0, "still editing");
+  }
+  s.p.send({ type: "whenIdle" });
+  s.p.advance(2_000);
+  assert.equal(s.p.posted.filter((m) => m.type === "frontendIdle").length, 0, "a reconnect doesn't take the editor away");
+  s.edit(false);
+  s.p.mutated(); s.frames();
+  assert.equal(s.closes(), 1);
+  assert.deepEqual(s.clicks, { pencil: 1, done: 0 });
+});
+
+test("Done waits for the last change to be saved before the page goes", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.panel._pendingSaves = 2;
+  s.edit(false);
+  s.p.advance(500); s.frames();
+  assert.equal(s.closes(), 0, "two changes on their way");
+  s.panel._pendingSaves = 0;
+  s.p.advance(100); s.frames();
+  assert.equal(s.closes(), 1);
+});
+
+test("a change that fails to save after Done keeps HA's page, which says so, until it's edited again", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.panel._pendingSaves = 1;
+  s.edit(false);
+  s.panel._pendingSaves = 0;
+  s.toast();
+  s.p.advance(5_000); s.frames();
+  assert.equal(s.closes(), 0, "the message would go with the page");
+  s.edit(true);
+  s.edit(false);
+  assert.equal(s.closes(), 1, "a second try that works goes back");
+});
+
+test("a save that fails inside the editor changes nothing: its dialog stays, and Done still goes back", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.dialog(true);
+  s.toast(); s.frames();
+  assert.equal(s.closes(), 0);
+  s.dialog(false); // given up
+  assert.equal(s.closes(), 0, "still editing");
+  s.edit(false);
+  assert.equal(s.closes(), 1);
+});
+
+test("settings HA can't read again end its editor, and the page stays with the message", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.panel._editMode = false; // the button is drawn away a moment later
+  s.toast();
+  s.p.mutated(); s.frames();
+  s.edit(false);
+  s.p.advance(1_000); s.frames();
+  assert.equal(s.closes(), 0);
+});
+
+test("an editor somebody opened on the page before the app asked is left as it is, Done unpressed", () => {
+  const s = securityFrom2027();
+  s.panel._editMode = true; s.render();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.p.advance(6_000); s.frames();
+  assert.deepEqual(s.clicks, { pencil: 0, done: 0 });
+  assert.equal(s.closes(), 0);
+  s.edit(false);
+  assert.equal(s.closes(), 1);
+});
+
+test("leaving Security while its editor is on is no way back", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.p.lovelace.isConnected = false;
+  s.edit(false);
+  s.dialog(true); s.dialog(false);
+  s.p.advance(1_000); s.frames();
+  assert.equal(s.closes(), 0);
+});
+
+test("before 2027.1 a failed save keeps Security's dialog open, and closing that goes back", () => {
+  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security" });
+  delete p.panelHolds["hui-root"];
+  p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => p.emit("show-dialog", { dialogTag: "dialog-edit-security" }) };
+  p.send({ type: "headerAction", key: "ui.common.edit" });
+  p.emit("hass-notification", { message: "Failed", duration: 0, dismissable: true }, "ha-panel-security");
+  p.mutated();
+  p.frame(); p.frame();
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+  assert.equal(closes(), 0);
   p.emit("dialog-closed", { dialog: "dialog-edit-security" });
   p.frame(); p.frame();
   assert.equal(closes(), 1);
