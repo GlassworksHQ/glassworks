@@ -48,8 +48,8 @@ python3 tools/check-status.py                        # status labels agree with 
 - Every PR body has a `Changelog:` line. If people running a panel will notice the change, give the section
   (Added, Changed or Fixed), the target (`root`, `generic-android`, or both), a **bold one-line summary** and a
   sentence on what they see, e.g. `Changelog: Fixed (root): **Clock keeps its font.** The time no longer jumps.`
-  Otherwise write `Changelog: none`. Don't edit `CHANGELOG.md` yourself; the maintainers copy merged entries
-  under **[Unreleased]** once a day.
+  Otherwise write `Changelog: none`. Don't edit `CHANGELOG.md` yourself; the maintainers write each
+  release's highlights from these lines.
 - Changes to the boot patch, root helper or radio need testing on a real panel before merge.
 - **UI changes need screenshots** in the PR: before and after for a changed screen, after for a new
   one. Without a panel, use the app's mockup tests or the installer's `?demo=` states.
