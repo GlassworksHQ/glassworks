@@ -142,8 +142,9 @@ requires another tap to talk. Call `close()` when done.
 
 `player.muted = true` silences the camera at once, without a new connection, and holds for the connections after it.
 While no player is heard, no audio output is open. After the camera confirms sound and the player asks
-to hear it, a background check gives Android 500 ms to report its media output rate. If it fails or
-times out, video continues silently. Mute and unmute to retry. `hasSound`, and `onSound` when it changes, say whether the camera
+to hear it, a background check asks Android for its media output rate. Video continues while it waits.
+A late reply can start sound only if the player is still active and unmuted. If the check fails,
+mute and unmute to retry. `hasSound`, and `onSound` when it changes, say whether the camera
 sends any, for a mute button that's only there when it does.
 
 Like HA frontend 20261125.1's [microphone toggle](https://github.com/home-assistant/frontend/blob/20261125.1/src/components/ha-web-rtc-player.ts#L133-L199),

@@ -47,7 +47,6 @@ class SharedPreparationTest {
         speaker.request(false)
         assertTrue(work.isEmpty())
         speaker.request(true)
-        clock.advance(499)
         work.removeFirst().run()
         assertEquals(listOf(false), heard)
         clock.runAll()
@@ -57,43 +56,54 @@ class SharedPreparationTest {
         assertEquals(listOf(false, true, false), heard)
     }
 
-    @Test fun aLateSpeakerCannotStartButANewUnmuteCanRetry() {
+    @Test fun aLateReplyPlaysOnceIfStillUnmuted() {
+        speaker.request(true)
+        clock.advance(600)
+        assertTrue(heard.isEmpty())
+        work.removeFirst().run()
+        clock.now += 600
+        clock.runAll()
+        assertEquals(listOf(true), heard)
+    }
+
+    @Test fun manyRequestsShareOneStuckLookupAndOnlyTheLastRequestPlays() {
         repeat(10) {
             speaker.request(true)
-            clock.advance(500)
-            assertEquals(0, clock.pendingTimers())
+            clock.advance(1_000)
         }
         assertEquals(1, work.size)
-        work.removeFirst().run()
-        clock.runAll()
-        assertTrue(heard.isEmpty())
-        speaker.request(true)
         work.removeFirst().run()
         clock.runAll()
         assertEquals(listOf(true), heard)
     }
 
-    @Test fun mutingOrClosingBetweenTheProbeAndItsCallbackNeverEnablesTheSpeaker() {
+    @Test fun aLateReplyAfterMuteOrHideCannotStartSound() {
+        // The peer requests silence both when muted and when it stops receiving.
+        speaker.request(true)
+        clock.advance(600)
+        speaker.request(false)
+        work.removeFirst().run()
+        clock.runAll()
         speaker.request(true)
         work.removeFirst().run()
         speaker.request(false)
         clock.runAll()
+        assertEquals(listOf(false, false), heard)
+    }
+
+    @Test fun closingWhileTheReplyIsQueuedCannotStartSound() {
         speaker.request(true)
+        clock.advance(600)
         work.removeFirst().run()
         speaker.cancel()
         clock.runAll()
-        assertEquals(listOf(false), heard)
-        assertEquals(0, clock.pendingTimers())
+        assertTrue(heard.isEmpty())
     }
 
-    @Test fun aFailedCheckAndAReplyQueuedPastTheDeadlineStaySilent() {
+    @Test fun aFailedCheckStaysSilent() {
         val broken = Speaker(clock, { heard += it }, shared) { error("no service") }
         broken.request(true)
         work.removeFirst().run()
-        clock.runAll()
-        speaker.request(true)
-        work.removeFirst().run()
-        clock.now += 500
         clock.runAll()
         assertTrue(heard.isEmpty())
         assertEquals(0, clock.pendingTimers())

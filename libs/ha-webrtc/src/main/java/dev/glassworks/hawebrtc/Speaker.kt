@@ -4,7 +4,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 
 /** Check the media output off the player and native signaling threads, only when sound is requested.
- * Android can block indefinitely. A late reply must never unmute a hidden or closed camera. */
+ * Android can block indefinitely. Honor a late reply only while the same request is still active. */
 internal class Speaker(
     private val scheduler: StreamScheduler,
     private val play: (Boolean) -> Unit,
@@ -12,20 +12,17 @@ internal class Speaker(
     private val available: () -> Boolean = { AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC) > 0 },
 ) {
     private var request: StreamScheduler.Cancellable? = null
-    private var deadline: StreamScheduler.Cancellable? = null
     private var generation = 0
 
     fun request(enabled: Boolean) {
         cancel()
         if (!enabled) return play(false)
         val run = generation
-        val until = scheduler.nowMs() + TIMEOUT_MS
-        deadline = scheduler.postDelayed(TIMEOUT_MS) { cancel() }
         request = checks.start(available) { result ->
             scheduler.post {
                 if (generation != run) return@post
                 cancel()
-                if (scheduler.nowMs() < until && result.getOrDefault(false)) play(true)
+                if (result.getOrDefault(false)) play(true)
             }
         }
     }
@@ -34,13 +31,9 @@ internal class Speaker(
         generation++
         request?.cancel()
         request = null
-        deadline?.cancel()
-        deadline = null
     }
 
     private companion object {
-        // A single output-rate lookup gets the same allowance as a cold factory. Video never waits.
-        const val TIMEOUT_MS = 500L
         val shared = SharedPreparation<Boolean>(SharedPreparation.worker("ha-webrtc-speaker"))
     }
 }
