@@ -440,6 +440,7 @@ class PocketSetupActivity : Activity() {
     private fun checkAddress(text: String) {
         val form = lost ?: return
         typed = text
+        TypedAddress.serverHint(text)?.let { return form.says(it) }
         val candidates = TypedAddress.candidates(text)
         if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong", "example" to example))
         form.checking(true)

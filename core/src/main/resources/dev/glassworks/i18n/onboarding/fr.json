@@ -225,6 +225,7 @@
   "onboarding.loading.other": "Une autre instance de Home Assistant est disponible sur ton réseau. Tu peux la choisir dans les paramètres de ce panneau.",
   "onboarding.offline.no_bluetooth": "{why}. Essaie plutôt avec Kiln sur un ordinateur. Si rien d’autre ne marche, {settings} dans le menu du panneau a aussi une page Wi-Fi, mais l’ouvrir fait oublier au panneau ses réseaux enregistrés.",
   "onboarding.wifi.reason.kept_password": "Une autre appli a enregistré ce réseau : le panneau ne peut pas changer son mot de passe, et celui qu'il a ne marche pas. Choisis un autre réseau.",
+  "onboarding.serverAddress": "Saisis seulement {address}. Choisis ton tableau de bord après la connexion. Les serveurs qui exigent un chemin ne sont pas pris en charge.",
   "onboarding.connecting": "Connexion à {home}",
   "onboarding.find.still.title": "La recherche continue",
   "onboarding.find.still.body": "Home Assistant met parfois un instant à répondre.",
