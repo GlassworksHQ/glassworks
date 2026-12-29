@@ -108,6 +108,9 @@ each one there?
   error. Hostname verification is Android's `HostnameVerifier`, unchanged (step 4). It is a plain `X509TrustManager`
   (step 5). Android 7.0's Network Security Config accepts the plain overload because neither app sets a
   per-domain config.
+- **Update, 2026-12-29: all of GitHub is on Let's Encrypt now** (verified, `openssl s_client` as in step 1). `github.com`
+  and `api.github.com` left Sectigo: they serve `YE2` → `Root YE` → `ISRG Root X2` → `ISRG Root X1`. So on Android 6 and
+  7.0 the update check needs the bundled root as well, and has it. The tables above are from November.
 - **Websockets need it separately** (2026-12-29). `HttpsURLConnection.setDefaultSSLSocketFactory` and
   `SSLSocketFactory.getDefault()` are two fields in Android 6.0.1 and 7.0 (read: libcore `android-6.0.1_r81` and
   `android-7.0.0_r1`), and `WsClient` used the second. So signing in worked, and everything over Home Assistant's
