@@ -215,4 +215,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A timer tile can show the fraction of its duration remaining. */
     TILE_TIMER_PROGRESS(2027, 1),
+
+    /** A tile can set the hour and minute of a time or date and time entity. */
+    TILE_TIME_SET(2027, 1),
 }
