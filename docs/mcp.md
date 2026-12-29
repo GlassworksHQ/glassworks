@@ -50,9 +50,11 @@ The app stays connected for as long as you use it. If it's unused for 90 days, i
 Home Assistant's [Model Context Protocol Client](https://www.home-assistant.io/integrations/mcp) integration can give Assist this panel's tools:
 
 1. Open **MCP Server** on Manage and find **Add to Home Assistant**. It shows the address, client ID and client secret.
-2. Click **Open Home Assistant** and enter the address, then the client ID and secret when it asks.
-3. On the panel's page, pick what Home Assistant may do and click **Connect**.
-4. In your conversation agent's settings, select the panel under **AI tools**.
+2. Click **Open Home Assistant** and enter the address, then the client ID and secret when it asks. **Name** can be anything.
+3. Home Assistant asks for the address once more. Enter it again and choose **Use existing credentials**.
+4. On the panel's page, pick what Home Assistant may do and click **Connect**.
+5. Click **Link account**. If My Home Assistant asks for your Home Assistant's address first, enter it and click **Save**.
+6. In your conversation agent's settings, select the panel under **AI tools**.
 
 Home Assistant doesn't discover MCP servers on the network yet, so the address has to be typed in.
 

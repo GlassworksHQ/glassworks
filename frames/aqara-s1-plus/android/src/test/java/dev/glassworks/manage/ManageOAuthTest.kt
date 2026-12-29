@@ -183,8 +183,8 @@ class ManageOAuthTest {
         assertEquals(400, swap(id, code(), redirect = "http://127.0.0.1:41001/callback").status)
         assertEquals("another app", 400, swap(register(name = "Other").json().getString("client_id"), code()).status)
         val late = code()
-        f.monoMs += 61_000
-        assertEquals("a minute at most", 400, swap(id, late).status)
+        f.monoMs += 10 * 60_000 + 1
+        assertEquals("ten minutes at most", 400, swap(id, late).status)
         val c = code()
         val access = swap(id, c).json().getString("access_token")
         assertEquals(200, self(access).status)
@@ -363,6 +363,7 @@ class ManageOAuthTest {
         val back = connect(b, ask(ManageOAuth.HOME_ASSISTANT, redirect = my))
         assertTrue(back.startsWith(my))
         val code = query(back)["code"]!!
+        f.monoMs += 9 * 60_000 // My Home Assistant asks for Home Assistant's address, then whether to link the account
         assertEquals("without the secret", 401, swap(ManageOAuth.HOME_ASSISTANT, code, redirect = my).status)
         assertEquals(200, swap(ManageOAuth.HOME_ASSISTANT, code, redirect = my, more = mapOf("client_secret" to secret)).status)
         assertEquals("its own callback, without My Home Assistant", 303, b.get(ask(ManageOAuth.HOME_ASSISTANT, redirect = "http://192.0.2.10:8123/auth/external/callback")).status)

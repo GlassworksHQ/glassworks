@@ -285,7 +285,12 @@ class ManageOAuth(
 
         private const val WINDOW_MS = 60_000L
         private const val ASK_MS = 10 * 60_000L
-        private const val CODE_MS = 60_000L
+
+        /**
+         * How long an app has to trade its code in: the longest RFC 6749 (4.1.2) advises. Home Assistant's comes back through
+         * My Home Assistant, which first asks for Home Assistant's address and then whether to link the account.
+         */
+        private const val CODE_MS = 10 * 60_000L
         private const val MAX_WAITING = 64
         private const val MAX_REDIRECTS = 8
         private const val MAX_REDIRECT_CHARS = 400
