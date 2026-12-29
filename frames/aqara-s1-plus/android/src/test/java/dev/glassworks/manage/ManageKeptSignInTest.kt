@@ -506,6 +506,16 @@ class ManageKeptSignInTest {
         assertFalse(f.server.keepsHaSignIn(sessionId()))
     }
 
+    @Test fun oneRefusedWhenAnActionAsksIsDroppedToo() {
+        val (g, b) = restarted(signedIn())
+        g.refreshAnswer = HaGateway.Tokens.Failed("invalid_grant", refused = true)
+        assertEquals(403, b.post(reboot, mapOf("csrf" to b.csrf())).status)
+        assertEquals(null, g.sessions.list(g.haBase).single().sealed)
+        assertTrue("All panels asks for Continue", b.get(ManagePages.PANELS).text().contains("data-ha-signin=\"\""))
+        b.post(reboot, mapOf("csrf" to b.csrf()))
+        assertEquals("not asked with again", listOf("REFRESH"), g.refreshed)
+    }
+
     @Test fun signingInFromAllPanelsIsKeptAcrossARestartToo() {
         val b = signedIn()
         b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf()))

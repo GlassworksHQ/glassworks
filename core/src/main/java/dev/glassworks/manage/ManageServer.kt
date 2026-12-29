@@ -279,6 +279,11 @@ class ManageServer(
     /** Guards moving a grant between [kept] and [unrevoked]. */
     private val grants = Any()
 
+    /** Home Assistant refused [k] (revoked there, or run out): [session] keeps it no longer, nor for after a restart. */
+    private fun dropRefused(session: String, k: HaSignIn.Kept) {
+        synchronized(grants) { if (kept.remove(session, k)) sessions.dropSealed(session) }
+    }
+
     /** When each [unrevoked] entry was queued: the sweep tries the longest-waiting first, a few per pass. */
     private val retryOrder = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val queued = java.util.concurrent.atomic.AtomicLong()
@@ -655,7 +660,8 @@ class ManageServer(
             kept.putIfAbsent(s.id, HaSignIn.Kept(ha, clientId, refresh))?.let { other ->
                 return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
             }
-            req.cookies[SESSION]?.let { cookie -> kept[s.id]?.let { sessions.seal(cookie, it) } }
+            // Under the lock: one that All panels' Sign out ended meanwhile isn't saved again.
+            req.cookies[SESSION]?.let { cookie -> synchronized(grants) { kept[s.id]?.let { sessions.seal(cookie, it) } } }
             if (stopping) drain()
             event("${user.name}'s Home Assistant sign-in from All panels is kept for this browser (${s.browser})")
             return json(200, JSONObject().put("ok", true))
@@ -737,7 +743,10 @@ class ManageServer(
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) again() else unsure(s, now, check)
+                is HaGateway.Tokens.Failed -> {
+                    if (t.refused) dropRefused(s.id, k)
+                    return if (t.refused || t.denied) again() else unsure(s, now, check)
+                }
             }
             signIn.gateway.whoIs(k.haBase, access)
         } finally {
@@ -826,7 +835,7 @@ class ManageServer(
             // HA refused it (revoked there, or run out): drop it, and All panels asks for a sign-in. Anything else (no
             // answer, a 5xx from HA or a proxy) is an outage: keep it, and All panels says so (CodeRabbit on #534).
             is HaGateway.Tokens.Failed -> if (t.refused) {
-                synchronized(grants) { sessions.dropSealed(s.id); kept.remove(s.id) }
+                dropRefused(s.id, k)
                 json(404, JSONObject().put("problem", manageText("manage.auth.rejected")))
             } else json(503, JSONObject().put("problem",
                 if (t.unreachable) manageText("manage.panels.haUnavailable") else manageText("manage.auth.refresh")))
