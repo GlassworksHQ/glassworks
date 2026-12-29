@@ -1607,13 +1607,15 @@ class IdleViewPreparerTest {
                 while (posted.isNotEmpty()) posted.removeAt(0).run()
             }
         }
+        // Older Robolectric loopers can leave work counted after they stop. Only this fixture's jobs can finish here.
+        val previousJobs = WebFonts.pending.getAndSet(0)
         try {
             WebFonts.reset()
             WebFonts.fetcher = WebFonts.Fetcher { url, max, _ ->
                 served[url]?.takeIf { it.size <= max }?.let { WebFonts.Fetched(it, url) }
             }
             WebFonts.executor = Executor { queued += it }
-            WebFonts.checkExecutor = Executor { }
+            WebFonts.checkExecutor = Executor { queued += it }
             WebFonts.postToMain = { posted += it }
 
             val store = EntityStore()
@@ -1664,6 +1666,7 @@ class IdleViewPreparerTest {
             WebFonts.executor = realExecutor
             WebFonts.checkExecutor = realCheckExecutor
             WebFonts.postToMain = realPost
+            WebFonts.pending.addAndGet(previousJobs)
             VitroFonts.family = VitroFonts.HA_DEFAULT
             File(HaPageData.cacheDir(activity), "vitro-fonts").deleteRecursively()
         }
