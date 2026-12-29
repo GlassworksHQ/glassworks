@@ -1145,6 +1145,52 @@ test('a button-card with a label template uses the domain toggle handler even wi
   assert.deepEqual(page.sent('callWs'), []);
 });
 
+test('Mushroom Menu and Back use panel controls and never queue a navigation on reconnect', async () => {
+  const page = await openPage({ card: plainCard });
+  const menu = () => page.listeners['hass-toggle-menu'].forEach((fn) => fn({}));
+  menu();
+  page.sandbox.history.back();
+  page.ws().readyState = 3;
+  menu();
+  page.sandbox.history.back();
+  assert.deepEqual(page.sent('pageControl'), [
+    { type: 'pageControl', control: 'menu' }, { type: 'pageControl', control: 'back' },
+  ]);
+  assert.deepEqual(page.sent('navigate'), []);
+});
+
+test('button-card toast reaches the panel only after confirmation and keeps the callback local', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  node.addEventListener('ll-custom', (ev) => ev.detail.buttonCardCustomAction.callback());
+  const detail = { message: 'Light on', duration: 5000, dismissable: true };
+  const callback = () => page.listeners['hass-notification']?.forEach((fn) => fn({ detail }));
+  const action = { action: 'fire-dom-event', confirmation: true, buttonCardCustomAction: { type: 'toast', callback } };
+  hassAction(page, { tap_action: action }, 'tap', node);
+  const [{ id }] = page.sent('action');
+  assert.deepEqual(page.sent('toast'), []);
+  page.ws().push({ type: 'domConfirmation', id, ok: true });
+  page.ws().push({ type: 'domConfirmation', id, ok: true });
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', ...detail }]);
+});
+
+test('custom confirmations die when a kept island leaves the panel or page', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  let fired = 0;
+  node.addEventListener('ll-custom', () => fired++);
+  for (const leave of [
+    () => page.ws().push({ type: 'discardActions' }),
+    () => page.listeners.pagehide.forEach((fn) => fn({ persisted: true })),
+  ]) {
+    hassAction(page, { tap_action: { action: 'fire-dom-event', confirmation: true } }, 'tap', node);
+    const { id } = page.sent('action').at(-1);
+    leave();
+    page.ws().push({ type: 'domConfirmation', id, ok: true });
+    assert.equal(fired, 0);
+  }
+});
+
 for (const type of ['javascript', 'multi-actions']) {
   test(`button-card ${type} reaches the original node as ll-custom with the callback intact`, async () => {
     const page = await openPage({ card: plainCard });

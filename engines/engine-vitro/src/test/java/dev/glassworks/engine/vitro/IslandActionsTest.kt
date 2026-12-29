@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardScope
+import dev.glassworks.engine.vitro.ui.HaToast
+import dev.glassworks.engine.vitro.ui.PageControls
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -59,11 +61,12 @@ class IslandActionsTest {
     private val calls = mutableListOf<String>()
     private val replies = mutableListOf<JSONObject>()
     private var lookOnly = false
+    private val toasts = mutableListOf<HaToast>()
     private val island by lazy {
         val ctx = VitroCardContext(
             context = Robolectric.buildActivity(Activity::class.java).setup().get(),
             haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
-            resources = emptyList(), accessToken = { null }, knownUserId = { "wall" },
+            showToast = { toasts += it }, resources = emptyList(), accessToken = { null }, knownUserId = { "wall" },
             callService = { domain, service, data, target ->
                 assertNull(target)
                 assertEquals(1, data?.length())
@@ -72,6 +75,7 @@ class IslandActionsTest {
             pageUrl = { "${FakeHaServer.BASE}/home" }, navigate = { calls += it }, openMoreInfo = { calls += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
+        ctx.session.page = PageControls(back = { calls += "back" }, toggleMenu = { calls += "menu" })
         val cardContext = if (lookOnly) VitroCardContext(ctx.session, ctx.scope.copy(beside = CardScope.Beside(null, null))) else ctx
         WebIslandCardView(cardContext, LovelaceParser.parseCard(JSONObject("""{"type":"custom:acme-island-card"}""")))
     }
@@ -162,6 +166,37 @@ class IslandActionsTest {
         assertTrue(calls.toString(), calls.isEmpty())
         assertNull(HaConfirmDialog.lastView)
         assertTrue(replies.isEmpty())
+    }
+
+    @Test fun islandControlsUseTheHostPageAndToast() {
+        fun control(value: String) = island.handleIslandMessage(JSONObject().put("type", "pageControl").put("control", value)) {}
+        control("menu")
+        control("back")
+        control("other")
+        island.handleIslandMessage(JSONObject("""{"type":"toast","message":"Light on","duration":5000,"dismissable":true}""")) {}
+        idle()
+        assertEquals(listOf("menu", "back"), calls)
+        assertEquals("Light on", toasts.single().message)
+        assertEquals(5000L, toasts.single().durationMs)
+        assertTrue(toasts.single().dismissable)
+        control("back")
+        island.setShown(false)
+        island.setShown(true)
+        idle()
+        assertEquals(listOf("menu", "back"), calls)
+    }
+
+    @Test fun aKeptIslandCannotAnswerAfterLeavingAndReturning() {
+        send("""{"action":"fire-dom-event","confirmation":true}""", id = 1)
+        island.setShown(false)
+        island.setShown(true)
+        HaConfirmDialog.lastView!!.confirmButton.performClick()
+        idle()
+        assertTrue(replies.none { it.optBoolean("ok") })
+        send("""{"action":"fire-dom-event","confirmation":true}""", id = 2)
+        HaConfirmDialog.lastView!!.confirmButton.performClick()
+        idle()
+        assertEquals(listOf(2), replies.filter { it.optBoolean("ok") }.map { it.getInt("id") })
     }
 
     @Test fun customEventsGetJustTheDecisionForTheirOwnRequest() {
