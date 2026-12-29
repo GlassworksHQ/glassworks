@@ -19,7 +19,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
@@ -28,7 +27,6 @@ import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
-import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -80,6 +78,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     private val code get() = textCode.editableText
     private var format: String? = null
+    private var disarming = false
     private var socket: Any? = null
     private var epoch = 0L
 
@@ -164,7 +163,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         defaultCode?.let { d -> renewing { d.follow() } }
         // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
         if (eid != null) observe(eid) { s ->
-            if (showEntityNotFound(eid, s)) clearCode() else render(s)
+            if (showEntityNotFound(eid, s)) interruptEntry() else render(s)
         } else render(null)
     }
 
@@ -494,7 +493,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         fun refresh() {
             socket = ctx.connection()
             epoch = ctx.haConnectionEpoch()
-            textCode.isEnabled = ctx.haConnected()
+            textCode.isEnabled = ctx.haConnected() && panel() != null
             clearCode()
         }
         val stop = ctx.watchConnection { ctx.main.post { if (active) refresh() } }
@@ -507,7 +506,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // The reader can change connections or deliver a new format before the UI gets its callback.
     private fun sameConnection() = ctx.haConnected() && epoch == ctx.haConnectionEpoch() && socket == ctx.connection()
 
-    private fun panel() = config.entity?.let { ctx.store[it] }?.takeIf { !it.isUnavailable && format == codeFormat(it) }
+    private fun panel() = config.entity?.let { ctx.store[it] }?.takeIf { AlarmModes.available(it) && format == codeFormat(it) }
 
     private fun current() = sameConnection() && panel() != null
 
@@ -548,7 +547,13 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         // hui-alarm-panel-card hides both inputs for an empty format or a stored default. On a shared
         // panel an unfinished entry must also expire when HA changes which input it expects.
         val needsCode = codeFormat != null && defaultCode?.stored != true
-        if (!needsCode || codeFormat != format || s?.isUnavailable == true) clearCode()
+        val wasDisarming = disarming
+        if (!AlarmModes.available(s)) interruptEntry()
+        disarming = state != "disarmed"
+        // Unknown still offers Disarm, but reports no change of mode that could retire an entry.
+        val changedAction = state != "unknown" && wasDisarming != disarming
+        if (!needsCode || codeFormat != format || changedAction) clearCode()
+        textCode.isEnabled = ctx.haConnected() && AlarmModes.available(s)
         format = codeFormat
         val textFormat = codeFormat == "text"
         keypad.visibility = if (needsCode && !textFormat) VISIBLE else GONE
@@ -575,13 +580,18 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 background = pillBackground(bg)
                 setGuardedClickListener { run(action) }
                 // After the listener, which makes the view clickable again: an unavailable alarm takes no action.
-                isClickable = s != null && !s.isUnavailable
+                isClickable = AlarmModes.available(s)
                 isEnabled = isClickable
             }
             actionsRow.addView(b, MarginLayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
                 setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f))
             })
         }
+    }
+
+    private fun interruptEntry() {
+        if (code.isNotEmpty()) AlarmModes.interrupted(ctx, if (disarming) "alarm_disarm" else null)
+        clearCode()
     }
 
     /** Forgets a code that wasn't submitted: on a shared panel the next person must not find it entered. */
@@ -623,25 +633,18 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private fun run(action: String) {
         val eid = config.entity ?: return
         if (!isAttachedToWindow || !isShown) return clearCode()
-        val service = serviceFor(action)
-        fun failed(offline: Boolean = false) {
-            clearCode()
-            val message = if (offline) ServiceCallFailure.message("alarm_control_panel", service, null, null)
-                else HaText.ui("ui.notification_toast.action_failed", "service" to "alarm_control_panel/$service")
-            ctx.showToast(HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
-        }
         val expected = socket
-        if (expected == null || !sameConnection()) return failed(offline = true)
-        val state = panel() ?: return failed()
-        if (action !in buttons(state)) {
-            val desired = if (action == "disarm") "disarmed" else action.replaceFirst("arm_", "armed_")
-            return if (state.state == desired) clearCode() else failed()
+        if (expected == null || !sameConnection()) {
+            clearCode()
+            return AlarmModes.interrupted(ctx, serviceFor(action), offline = true)
         }
+        val desired = if (action == "disarm") "disarmed" else action.replaceFirst("arm_", "armed_")
         val data = JSONObject().put("entity_id", eid)
         if (code.isNotEmpty()) data.put("code", code.toString())
         clearCode()
-        // Only HA's state update changes the chip. Never retry an unconfirmed command.
-        ctx.callServiceWithOutcome("alarm_control_panel", service, data, null, expected) {}
+        AlarmModes.send(ctx, eid, desired, data, expected, offered = { state ->
+            action in buttons(state) && format == codeFormat(state)
+        })
     }
 
     companion object {

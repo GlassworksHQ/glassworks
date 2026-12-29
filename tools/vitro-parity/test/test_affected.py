@@ -294,12 +294,10 @@ class KotlinTest(unittest.TestCase):
     TAP_ONLY_USERS = {
         ("HaCodeDialog.kt", "HaCodeDialog"): {"EntityRowControls.kt:EntityRowControls",
                                                "AlarmModes.kt:AlarmModeRequests",
-                                               "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
-                                               "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:protectedLock", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
                                                      "IslandActions.kt:confirm",
-                                                     "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
+                                                     "AlarmModes.kt:AlarmModeRequests",
                                                      "TileButtonFeatures.kt:buildButtonFeature",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
