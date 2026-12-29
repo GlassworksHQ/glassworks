@@ -112,13 +112,11 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     /** [markdown]'s blocks, parsed once while an item has it: every change to the list builds all its rows again. */
     private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx, secondaryCss).blocks(markdown) }
 
-    private fun warning() = ctx.colorOverride("warning-color") ?: ctx.theme.color("warning-color")
-
     /** A kept row and its parsed description contain icon, marker and link colors. Keep both
      * across unrelated answers. During a drag the list defers the render until the row lands. */
     fun followColors(column: View, render: () -> Unit) {
         if (ctx.scope.colors == null) return
-        fun colors() = listOf(ctx.primaryInk, ctx.secondaryInk, warning(), ctx.todoLinkColor())
+        fun colors() = listOf(ctx.primaryInk, ctx.secondaryInk, ctx.liveColor("warning-color"), ctx.liveColor("primary-color"))
         var ink = colors()
         ctx.onColors(column) {
             val next = colors()
@@ -133,7 +131,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     private fun dueColor(item: TodoItem, overdue: Boolean): Int =
-        if (overdue && !item.completed) warning() else ctx.secondaryInk
+        if (overdue && !item.completed) ctx.liveColor("warning-color") else ctx.secondaryInk
 
     /** Writes each due line as it reads at [now], where it changed. */
     fun refreshDue(now: Long) {
@@ -447,7 +445,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
 internal fun VitroCardContext.followTodoInput(input: TextView) {
     fun colors() {
         input.setTextColor(inputInk())
-        input.setHintTextColor(colorOverride("ha-color-neutral-60") ?: theme.color("ha-color-neutral-60"))
+        input.setHintTextColor(liveColor("ha-color-neutral-60"))
     }
     colors()
     onColors(input) { colors() }

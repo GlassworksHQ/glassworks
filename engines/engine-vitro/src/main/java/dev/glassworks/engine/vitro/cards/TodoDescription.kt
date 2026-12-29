@@ -147,7 +147,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeC
                     "code" -> span(TypefaceSpan("monospace"), from)
                     "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
                         ctx.markdownPath(href)?.let { span(ctx.markdownLink(it), from) }
-                        span(ForegroundColorSpan(ctx.todoLinkColor()), from)
+                        span(ForegroundColorSpan(ctx.liveColor("primary-color")), from)
                         span(UnderlineSpan(), from)
                     }
                 }
@@ -264,8 +264,6 @@ private val descriptionSheets by lazy {
     )
     listOf(MdCascade.UA to 0, description to 2)
 }
-
-internal fun VitroCardContext.todoLinkColor() = colorOverride("primary-color") ?: theme.color("primary-color")
 
 internal fun VitroCardContext.descriptionStyle(node: MdNode, size: Float, line: Float) {
     val parent = MdStyle().apply {
