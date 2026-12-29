@@ -86,7 +86,7 @@ describe('the picker', () => {
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toHaveProperty('disabled', false);
     expect(screen.getByRole('radio', { name: /^lululemon Studio Mirror 1\.1/ })).toHaveProperty('disabled', false);
     expect(screen.getByRole('radio', { name: 'Any tablet or phone, Generic Android' })).toHaveProperty('disabled', false);
-    expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toHaveProperty('disabled', false);
+    expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
     const pills = (name: string) => screen.getByRole('radio', { name }).textContent ?? '';
     for (const name of ['Aqara S1 Plus', 'lululemon Studio Mirror', 'Any tablet or phone, Generic Android']) {
       expect(pills(name), name).not.toMatch(/Stable|Beta/);
@@ -115,16 +115,11 @@ describe('the picker', () => {
     expect(descEl.textContent).toMatch(/Medium install.*Reversible.*Modifies Android/);
   });
 
-  it('a tested device says who tested it and on what, to screen readers too (#700)', () => {
+  it('hides tested devices from both the installable picker and coming-soon list (Generic Android stands for them)', () => {
     render(<Picker />);
-    const tab = screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' });
-    expect(tab).toHaveProperty('disabled', false);
-    const described = (tab.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(described).toContain('Tested by the community on LineageOS');
-    fireEvent.click(tab);
-    expect(screen.getByText('Tested by the community on LineageOS')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(router.push).toHaveBeenLastCalledWith('/android');
+    expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2019)' })).toBeNull();
   });
 
   it('labels the Mirror reversible, never red "Not reversible" (issue 146): the recommended install keeps a restore point', () => {
@@ -181,9 +176,6 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
     expect(radioNames('Android')).toEqual([
       'Any tablet or phone, Generic Android',
-      'Google Pixel Tablet',
-      'Samsung Galaxy Tab A 10.1 (2016)',
-      'Samsung Galaxy Tab A 10.1 (2019)',
     ]);
 
     // Visible row pills match short frame-data labels (X1i/X2i/XL, Mirror/Mirror 1.1, Any tablet or phone)
@@ -259,20 +251,19 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       expect(inlineSelect.value).toBe('3');
       expect(document.activeElement).toBe(inlineSelect);
 
-      // Switching back to desktop and picking Pixel Tablet keeps the chosen build too.
+      // Switching back to desktop on Generic Android keeps the chosen build too.
       media.setCompact(false);
-      fireEvent.change(screen.getByRole('combobox', { name: 'Choose Android build' }), { target: { value: '2' } });
-      fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
-      const tabletSelect = screen.getByRole('combobox', { name: 'Choose Android build' }) as HTMLSelectElement;
-      expect(tabletSelect.value).toBe('2');
+      const desktopSelect = screen.getByRole('combobox', { name: 'Choose Android build' }) as HTMLSelectElement;
+      fireEvent.change(desktopSelect, { target: { value: '2' } });
+      expect(desktopSelect.value).toBe('2');
       expect(screen.queryByRole('button', { name: 'Download APK', expanded: false })).toBeNull();
 
-      // Focusing inline APK select on Pixel Tablet, clicking empty page (blur with null relatedTarget), then clicking S1 Plus
+      // Focusing inline APK select on Generic Android, clicking empty page (blur with null relatedTarget), then clicking S1 Plus
       // must NOT auto-open the popover or steal focus from S1 Plus.
-      tabletSelect.focus();
-      fireEvent.change(tabletSelect, { target: { value: '3' } });
+      desktopSelect.focus();
+      fireEvent.change(desktopSelect, { target: { value: '3' } });
       fireEvent.pointerDown(document.body);
-      fireEvent.blur(tabletSelect, { relatedTarget: null });
+      fireEvent.blur(desktopSelect, { relatedTarget: null });
       const s1Radio = screen.getByRole('radio', { name: 'Aqara S1 Plus' });
       fireEvent.pointerDown(s1Radio);
       act(() => { s1Radio.focus(); });
@@ -398,18 +389,11 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(within(stage).getByRole('link', { name: /^Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
     expect(within(stage).getByRole('link', { name: 'Vitro full report' }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
-    const pixelClarity = CLARITY['google-pixel-tablet']!;
-    expect(pixelClarity.state).toBe('graded');
-    if (pixelClarity.state === 'graded') {
-      expect(within(stage).getByText(`${pixelClarity.name} ${pixelClarity.grade}`)).toBeTruthy();
-    }
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' }));
     expect(within(stage).getByText('Clarity · not measured yet')).toBeTruthy();
   });
 
-  it('matches visible short labels and localized generic labels in search, supports multi-result tablet selection, and restores cleanly', async () => {
+  it('matches visible short labels and localized generic labels in search, supports multi-result search selection, and restores cleanly', async () => {
     render(<Picker />);
     const stage = screen.getByRole('complementary', { name: 'Selected panel' });
     const search = screen.getByRole('searchbox', { name: 'Search devices' });
@@ -426,17 +410,17 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     fireEvent.change(search, { target: { value: 'x1i' } });
     expect(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' })).toBeTruthy();
 
-    // Multi-result tablet search lets the user switch between matching tested tablets.
-    fireEvent.change(search, { target: { value: 'Galaxy' } });
-    const tab2016 = screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' });
-    const tab2019 = screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2019)' });
-    expect(tab2016).toBeTruthy();
-    expect(tab2019).toBeTruthy();
-    fireEvent.click(tab2019);
-    expect(within(stage).getByRole('heading', { name: 'Samsung Galaxy Tab A 10.1 (2019)' })).toBeTruthy();
-    expect(stage.querySelector('[data-morph-device]')?.getAttribute('data-morph-device')).toBe('samsung-galaxy-tab-a-10-1-2019');
+    // Multi-result search lets the user switch between matching panels.
+    fireEvent.change(search, { target: { value: 'SONOFF' } });
+    const nspanel120 = screen.getByRole('radio', { name: 'SONOFF NSPanel Pro 120, Beta' });
+    const nspanelGen2 = screen.getByRole('radio', { name: 'SONOFF NSPanel Pro (Gen 2), Beta' });
+    expect(nspanel120).toBeTruthy();
+    expect(nspanelGen2).toBeTruthy();
+    fireEvent.click(nspanel120);
+    expect(within(stage).getByRole('heading', { name: /^SONOFF NSPanel Pro 120/ })).toBeTruthy();
+    expect(stage.querySelector('[data-morph-device]')?.getAttribute('data-morph-device')).toBe('sonoff-nspanel-pro-120');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(router.push).toHaveBeenLastCalledWith('/android');
+    expect(router.push).toHaveBeenLastCalledWith('/sonoff-nspanel-pro-120');
 
     // No match dims the stage and disables Continue.
     fireEvent.change(search, { target: { value: 'nonexistent-xyz' } });
@@ -445,7 +429,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
 
     // Clearing search restores the previously picked device and re-enables Continue.
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect(within(stage).getByRole('heading', { name: 'Samsung Galaxy Tab A 10.1 (2019)' })).toBeTruthy();
+    expect(within(stage).getByRole('heading', { name: /^SONOFF NSPanel Pro 120/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false);
 
     // Localized generic label in German also matches search and appears first in its accessible name.

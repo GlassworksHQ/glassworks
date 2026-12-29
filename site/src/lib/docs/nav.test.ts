@@ -8,6 +8,7 @@ vi.mock("./index", () => ({
     { section: "user", url: "/docs/frames/fixture-frame/setup", frame: "fixture-frame", title: "Install the frame", label: "Setup" },
     { section: "notes", url: "/docs/notes", title: "How we got here" },
     { section: "notes", url: "/docs/frames/fixture-frame/notes/display", frame: "fixture-frame", title: "Display notes" },
+    { section: "notes", url: "/docs/frames/tested-tablet/notes/bench", frame: "tested-tablet", title: "Bench notes" },
     { section: "developers", url: "/docs/principles", title: "Principles" },
     { section: "developers", url: "/docs/libraries/site-ref", title: "Site reference", file: "site-ref" },
     { section: "developers", url: "/docs/libraries/external-ref", title: "External reference", file: "external-ref" },
@@ -15,12 +16,14 @@ vi.mock("./index", () => ({
   ],
 }));
 
-vi.mock("../frames", () => ({
-  frames: [
-    { id: "fixture-frame", name: "Fixture Frame", status: "beta" },
-    { id: "other-frame", name: "Other Frame", status: "planned" },
-  ],
-}));
+vi.mock("../frames", () => {
+  const frames = [
+    { id: "fixture-frame", name: "Fixture Frame", kind: "full", status: "beta" },
+    { id: "other-frame", name: "Other Frame", kind: "device", status: "planned" },
+    { id: "tested-tablet", name: "Tested Tablet", kind: "tested", status: "stable" },
+  ];
+  return { frames, listedFrames: frames.filter((f) => f.kind !== "tested") };
+});
 
 vi.mock("../apiDocs", () => ({
   apiReferenceOf: (file: string) => ({
@@ -44,12 +47,14 @@ describe("documentation tracks", () => {
       children: [{ label: "Setup", href: "/docs/frames/fixture-frame/setup" }],
     });
     expect(userItems.find(({ href }) => href === "/docs/frames/other-frame")).toMatchObject({ aside: "Planned" });
+    expect(userItems.find(({ href }) => href === "/docs/frames/tested-tablet")).toBeUndefined();
     expect(userItems.filter(({ href }) => href === "/docs/getting-started")).toHaveLength(1);
     const research = tracks[2].groups;
     expect(research.find(({ label }) => label === "By device")?.items).toEqual([
       { label: "Fixture Frame", href: "/docs/frames/fixture-frame/research", also: "/docs/frames/fixture-frame/notes/", aside: "1" },
+      { label: "Tested Tablet", href: "/docs/frames/tested-tablet/research", also: "/docs/frames/tested-tablet/notes/", aside: "1" },
     ]);
-    expect(research.flatMap(({ items }) => items).find(({ href }) => href === "/research")?.aside).toBe("1");
+    expect(research.flatMap(({ items }) => items).find(({ href }) => href === "/research")?.aside).toBe("2");
   });
 
   it("lists the API links after their library and omits an unreleased API", async () => {
