@@ -189,7 +189,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         let saved: BackupFile | undefined;
         try {
           await store.save(meta, [file]);
-          [saved] = await store.files(meta);
+          saved = (await store.files(meta)).at(0);
         } catch (e) {
           const why = e instanceof Error ? e.message : String(e);
           this.log(`Could not save loader copy in browser storage: ${why}`);
