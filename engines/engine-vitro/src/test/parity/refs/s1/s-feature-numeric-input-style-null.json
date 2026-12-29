@@ -2,10 +2,10 @@
  "case": "s-feature-numeric-input-style-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "30518c3cd8c97624b2dd3a6dc3e9bea31d4ae42a468a1ae025a19c9d367f3079",
+ "pngSha256": "0ea8965332005738c32e3b1970d8fb413a84d1c62a1eb058ebb19ac594c4b776",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

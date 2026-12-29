@@ -2,10 +2,10 @@
  "case": "s-feature-timer-presets-style-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "14de4f6d0c56a7118bf9a67239ad1596e338744489f39f31fa6bf1a500548e9c",
+ "pngSha256": "756e1fba47dcb8a9dcc17c4e595cf5b0933b498c78c902fe52e99a8b3ba5e836",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
