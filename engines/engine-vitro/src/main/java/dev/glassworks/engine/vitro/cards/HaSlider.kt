@@ -392,7 +392,8 @@ internal class HaHorizontalSliderView(
         // Right to left: everything below drawn mirrored ([mirrored]).
         if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
-        trackPaint.color = CardSurface.withAlpha(trackColor ?: if (active) accentColor else inactiveColor, 0.20f)
+        val track = trackColor ?: if (active) accentColor else inactiveColor
+        trackPaint.color = if (haGeometry) inkOpacity(track, 0.20f) else CardSurface.withAlpha(track, 0.20f)
         canvas.drawRect(bounds, trackPaint)
         if (haGeometry) {
             if (active) {
