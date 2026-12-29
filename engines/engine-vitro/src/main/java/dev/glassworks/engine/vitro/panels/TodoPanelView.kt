@@ -17,10 +17,12 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HaDropdownPopup
 import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.TodoFeature
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.CompatReport
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -33,7 +35,6 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.BottomCover
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.SafeArea
@@ -83,7 +84,7 @@ internal class TodoPanelView(
     private val lead: FrameLayout = iconButton("mdi:menu", HaText.ui("ui.sidebar.sidebar_toggle")) {
         (parent as? VitroView)?.sidebar?.toggle(byCard = true) ?: handOff()
     }
-    private val heading = label(title, PageSize.XL, theme.headerText(panel = true), Inter.MEDIUM)
+    private val heading = label(title, PageSize.XL, theme.headerText(panel = true), ctx.pageWeight(PageWeight.NORMAL))
     private val pickerName = label("", PageSize.L, theme.color("ha-color-on-primary-loud"), Inter.MEDIUM)
     private val picker = MirrorLinearLayout(context)
     private val pane = LinearLayout(context).apply { orientation = VERTICAL }
@@ -129,7 +130,7 @@ internal class TodoPanelView(
         body.addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, LayoutParams(px(1), MATCH_PARENT))
         column.setPadding(0, px(8), 0, px(78))
         scroll.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        body.addView(MirrorFrameLayout(context).apply {
+        body.addView(TwoPaneContent(ctx, add).apply {
             addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(add, FrameLayout.LayoutParams(WRAP_CONTENT, px(48), Gravity.BOTTOM or Gravity.END).apply {
                 marginEnd = px(16)
@@ -147,14 +148,12 @@ internal class TodoPanelView(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val wide = width > px(750)
         val left = if ((layoutParams as? FrameLayout.LayoutParams)?.marginStart == 0) safe.left else 0
-        val gap = if (rootView.width > px(870)) px(24) else px(8)
         bar.setPadding(left + px(12), safe.top, safe.right + px(12), 0)
         bar.layoutParams.height = px(56) + safe.top
         heading.visibility = if (wide) VISIBLE else GONE
-        (heading.layoutParams as LayoutParams).marginStart = gap
         val trigger = bar.getChildAt(2)
         trigger.visibility = if (wide) GONE else VISIBLE
-        (trigger.layoutParams as LayoutParams).marginStart = gap
+        (if (wide) heading else trigger).insetPanelTitle(ctx, width + ((parent as? VitroView)?.sidebar?.inset ?: 0))
         pane.visibility = heading.visibility
         val body = getChildAt(1) as LinearLayout
         body.getChildAt(1).visibility = pane.visibility
@@ -345,7 +344,13 @@ internal class TodoPanelView(
         setPadding(px(16), 0, px(16), 0)
         if (current) setBackgroundColor(theme.color("ha-color-fill-primary-quiet-resting"))
         val ink = if (current) theme.primaryColor else theme.primaryTextColor
-        addView(icon(choice.icon, if (current) ink else theme.secondaryTextColor), LayoutParams(px(24), px(24)))
+        // December's ha-row-item inherits the text color. Earlier ha-dropdown-item icons have their own ink.
+        val iconInk = when {
+            current || modern -> ink
+            choice.id.isEmpty() -> theme.secondaryTextColor
+            else -> theme.color("ha-color-on-neutral-normal")
+        }
+        addView(icon(choice.icon, iconInk), LayoutParams(px(24), px(24)))
         addView(label(choice.name, PageSize.M, ink, Inter.REGULAR), LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = px(if (modern) 16 else 10)
         })
@@ -374,7 +379,6 @@ internal class TodoPanelView(
             setLabel(words)
             setStartIcon("mdi:plus")
             VitroAccess.role(this, A11yRole.BUTTON, words)
-            if (large) elevation = px(4).toFloat()
             setOnClickListener { action() }
         }
 

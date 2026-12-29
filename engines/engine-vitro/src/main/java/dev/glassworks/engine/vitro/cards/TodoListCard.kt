@@ -164,7 +164,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             includeFontPadding = false
             setLineSpacing((1.2f * textSize).roundToInt() - paint.getFontMetricsInt(null).toFloat(), 1f)
             setTextColor(ctx.theme.primaryTextColor)
-            setHintTextColor(ctx.theme.secondaryTextColor)
+            setHintTextColor(ctx.formHint())
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             takesOneLine()
@@ -184,7 +184,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         plus = FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", 0xFFCCCCCC.toInt()) },
+            addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", ctx.formSecondary()) },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
@@ -195,9 +195,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             background = android.graphics.drawable.LayerDrawable(arrayOf(
                 GradientDrawable().apply {
                     cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
-                    setColor(if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
+                    setColor(ctx.formFill(disabled = false))
                 },
-                GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
+                GradientDrawable().apply { setColor(ctx.formLine()) },
             )).apply { setLayerInsetTop(1, fieldHeight - ctx.px(1f).coerceAtLeast(1)) }
             addView(input, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(plus, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER_VERTICAL or Gravity.END).apply {

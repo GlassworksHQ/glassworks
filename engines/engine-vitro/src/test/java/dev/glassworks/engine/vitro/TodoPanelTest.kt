@@ -9,8 +9,10 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.PageFont
 import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -25,6 +27,7 @@ import dev.glassworks.engine.vitro.panels.TodoRoute
 import dev.glassworks.engine.vitro.panels.todoChoices
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -56,6 +59,7 @@ class TodoPanelTest {
     private var remembered: String? = null
     private var admin = false
     private var version = "2026.12.0"
+    private var dark = true
     private lateinit var root: TodoPanelView
     private val card get() = all(root).filterIsInstance<TodoListCardView>().single()
     private val add get() = all(root).filterIsInstance<HaButton>().single { it.contentDescription == "Add item" }
@@ -86,7 +90,7 @@ class TodoPanelTest {
 
     private fun context() = VitroCardContext(
         context = activity, store = store, haBase = FakeHaServer.BASE,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(), accessToken = { null },
         haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
         pageStorage = { JSONObject().put("selectedTodoEntity", remembered?.let { JSONObject.quote(it) }) },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -252,6 +256,24 @@ class TodoPanelTest {
         assertEquals(listOf("/todo?entity_id=todo.garden"), web)
     }
 
+    @Test fun listIconsFollowTheReleaseAndTheAddFieldUsesItsOwnHintAndEndColors() {
+        for (month in 10..12) for (night in listOf(false, true)) {
+            version = "2026.$month.0"
+            dark = night
+            show("/todo?entity_id=todo.chores")
+            val theme = context().theme
+            fun icon(name: String) = all(all(root).single { it.isShown && it.contentDescription == name })
+                .filterIsInstance<MdiIconView>().single().tintColor
+            assertEquals(theme.primaryColor, icon("Chores"))
+            assertEquals(if (month == 12) theme.primaryTextColor else theme.color("ha-color-on-neutral-normal"), icon("Garden"))
+            val input = all(card).filterIsInstance<EditText>().single()
+            assertEquals(theme.color("ha-color-neutral-60"), input.currentHintTextColor)
+            val plus = all(input.parent as View).filterIsInstance<MdiIconView>().single()
+            assertEquals(theme.color("ha-color-text-secondary"), plus.tintColor)
+            assertEquals(0f, add.elevation, 0f)
+        }
+    }
+
     @Test fun paneUsesActualContentWidthAndMirrorsWithoutReplacingTheCard() {
         val metrics = activity.resources.displayMetrics
         val original = metrics.density
@@ -261,10 +283,15 @@ class TodoPanelTest {
                 HaLocale.set(FrontendLocale(language = lang), notify = false)
                 show()
                 val same = card
-                for (width in listOf(480, 750, 751, 1280)) {
+                for (width in listOf(480, 750, 751, 870, 871, 1280)) {
                     layout(width)
                     assertSame(same, card)
                     val wide = width > 750
+                    val bar = root.getChildAt(0) as ViewGroup
+                    val title = bar.getChildAt(if (wide) 1 else 2)
+                    val gap = ((if (width > 870) 24 else 8) * scale).toInt()
+                    assertEquals(gap, if (lang == "he") title.paddingRight else title.paddingLeft)
+                    if (wide) assertEquals(400, (title.getTag(R.id.vitro_page_font) as PageFont).weight)
                     assertEquals(wide, all(root).any { it.isShown && it.contentDescription == "Garden" })
                     val room = width - (if (wide) 250 else 0) - 16
                     assertEquals(minOf(room, 500) * scale, card.width.toFloat(), 3f)
