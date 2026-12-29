@@ -1426,5 +1426,20 @@
   "undo.backup.pickDamagedKept": "Ta zapisana kopia jest uszkodzona i nie można jej użyć, więc Kiln zachował poprzednią kopię.",
   "undo.backup.pickUnreadableKept": "Ta przeglądarka nie mogła odczytać tej zapisanej kopii, więc Kiln zachował poprzednią kopię. Możesz spróbować ponownie.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln zachował poprzednią kopię.",
-  "undo.backup.skippedIncomplete": "Kiln wybrał wcześniejszą kopię, ponieważ najnowsza powstała po niedokończonej instalacji."
+  "undo.backup.skippedIncomplete": "Kiln wybrał wcześniejszą kopię, ponieważ najnowsza powstała po niedokończonej instalacji.",
+  "explain.pendingReset.own.title": "Na panelu nadal czeka przywrócenie ustawień fabrycznych",
+  "explain.pendingReset.own.said": "Kiln nic teraz nie zapisał, ale na tym panelu wciąż czeka przywrócenie ustawień fabrycznych rozpoczęte wcześniej. Panel wyczyści się przy następnym uruchomieniu — także jeśli go odłączysz.",
+  "explain.pendingReset.own.fix": "Zachowanie ustawień nie jest teraz możliwe. Możesz dokończyć za pomocą „{choice}” z kopią zapasową albo zostawić panel podłączony i najpierw poprosić o pomoc.",
+  "explain.pendingReset.own.fixFallback": "Zachowanie ustawień nie jest teraz możliwe. Możesz dokończyć przywracanie ustawień fabrycznych z kopią zapasową albo zostawić panel podłączony i najpierw poprosić o pomoc.",
+  "explain.pendingReset.own.fixNoUndo": "Zachowanie ustawień nie jest teraz możliwe. Zostaw panel podłączony i poproś o pomoc, zanim pójdziesz dalej.",
+  "explain.pendingReset.other.title": "Na panelu czeka żądanie trybu odzyskiwania",
+  "explain.pendingReset.other.said": "Kiln nic teraz nie zapisał, ale na panelu czeka już polecenie uruchamiające tryb odzyskiwania, a Kiln nie wie, co ono robi. Panel wykona je przy następnym uruchomieniu — także jeśli go odłączysz.",
+  "explain.pendingReset.other.fix": "Zostaw panel podłączony i poproś o pomoc, zanim pójdziesz dalej.",
+  "explain.tips.pendingReset.own.title": "Zostaw panel podłączony.",
+  "explain.tips.pendingReset.own.body": "Odłączenie lub ponowne uruchomienie panelu uruchomi czekający reset i wyczyści jego dane.",
+  "explain.tips.pendingReset.other.title": "Zostaw panel podłączony.",
+  "explain.tips.pendingReset.other.body": "Odłączenie lub ponowne uruchomienie panelu wykona czekające żądanie odzyskiwania. Udostępnij poniższy dziennik techniczny, gdy poprosisz o pomoc.",
+  "failure.finishFactory": "Dokończ: „{choice}”",
+  "failure.finishFactoryFallback": "Dokończ reset fabryczny",
+  "failure.getHelp": "Uzyskaj pomoc"
 }

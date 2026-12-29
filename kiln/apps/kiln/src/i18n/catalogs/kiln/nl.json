@@ -1426,5 +1426,20 @@
   "undo.backup.pickDamagedKept": "Die opgeslagen kopie is beschadigd en kan niet worden gebruikt, dus Kiln heeft je vorige back-up behouden.",
   "undo.backup.pickUnreadableKept": "Deze browser kon die opgeslagen kopie niet lezen, dus Kiln heeft je vorige back-up behouden. Je kunt het opnieuw proberen.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln heeft je vorige back-up behouden.",
-  "undo.backup.skippedIncomplete": "Kiln heeft een eerdere back-up gekozen, omdat de nieuwste is gemaakt na een niet-afgemaakte installatie."
+  "undo.backup.skippedIncomplete": "Kiln heeft een eerdere back-up gekozen, omdat de nieuwste is gemaakt na een niet-afgemaakte installatie.",
+  "explain.pendingReset.own.title": "Er wacht nog een fabrieksreset op je paneel",
+  "explain.pendingReset.own.said": "Kiln heeft nu niets geschreven, maar de fabrieksreset die je eerder startte wacht nog op dit paneel. Het paneel wist zichzelf bij de volgende herstart — ook als je de kabel loshaalt.",
+  "explain.pendingReset.own.fix": "Je instellingen behouden is op dit moment niet mogelijk. Je kunt afronden met ‘{choice}’ met je back-up, of het paneel aangesloten laten en eerst hulp vragen.",
+  "explain.pendingReset.own.fixFallback": "Je instellingen behouden is op dit moment niet mogelijk. Je kunt de fabrieksreset afronden met je back-up, of het paneel aangesloten laten en eerst hulp vragen.",
+  "explain.pendingReset.own.fixNoUndo": "Je instellingen behouden is op dit moment niet mogelijk. Laat je paneel aangesloten en vraag eerst hulp voordat je verdergaat.",
+  "explain.pendingReset.other.title": "Er wacht een herstelopdracht op je paneel",
+  "explain.pendingReset.other.said": "Kiln heeft nu niets geschreven, maar er wacht al iets op je paneel dat de herstelmodus start, en Kiln weet niet wat dat doet. Het paneel voert het uit bij de volgende herstart — ook als je de kabel loshaalt.",
+  "explain.pendingReset.other.fix": "Laat je paneel aangesloten en vraag hulp voordat je verdergaat.",
+  "explain.tips.pendingReset.own.title": "Laat het paneel aangesloten.",
+  "explain.tips.pendingReset.own.body": "Als je het paneel loshaalt of herstart, wordt de wachtende reset uitgevoerd en worden de gegevens gewist.",
+  "explain.tips.pendingReset.other.title": "Laat het paneel aangesloten.",
+  "explain.tips.pendingReset.other.body": "Als je het paneel loshaalt of herstart, wordt de wachtende herstelopdracht uitgevoerd. Deel het technische logboek hieronder wanneer je hulp vraagt.",
+  "failure.finishFactory": "Afronden met ‘{choice}’",
+  "failure.finishFactoryFallback": "Fabrieksreset afronden",
+  "failure.getHelp": "Hulp vragen"
 }

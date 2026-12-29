@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { GLASS_PANES_IMAGE, GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE } from '@glassworks/lululemon-mirror-installer';
@@ -397,6 +397,8 @@ const CHOSEN_LOADER_REFUSED = 'that loader copy is not the stock loader this dev
 
 describe('truth.ts: exhaustive rule table across every failure × flow × written × earlier × backup × frame × OS × 9 languages (twice)', () => {
   const FAILURE_CASES: { id: string; error: () => unknown; atPick?: boolean; installed?: boolean }[] = [
+    { id: 'pendingResetOwn', error: () => new PendingReset('own-wipe', 'boot-recovery', 'The panel still has a waiting factory reset in misc ("boot-recovery"), so Kiln stopped before writing anything.') },
+    { id: 'pendingResetOther', error: () => new PendingReset('other', 'bootonce-bootloader', 'The panel has a waiting recovery command in misc ("bootonce-bootloader"), so Kiln stopped before writing anything.') },
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
@@ -496,6 +498,16 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                       violations.push(`[wipeRefused-loop] ${ctx}: action=${enFirst.primaryAction}`);
                     }
                   }
+                  if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {
+                    const wantAction = fc.id === 'pendingResetOwn' && frame?.wayBack?.wipe && frame.wayBack.depths.includes('factory') ? 'finish-factory' : 'help';
+                    if (enFirst.primaryAction !== wantAction || enFirst.secondaryRetry || enFirst.secondaryUndo || enFirst.secondaryByHand) {
+                      violations.push(`[pendingReset-action] ${ctx}: action=${enFirst.primaryAction} want=${wantAction}`);
+                    }
+                    const allCopy = [enFirst.title, enFirst.happened, enFirst.fix, ...enFirst.tips.flat()].join(' ');
+                    if (/put (?:your panel|it) back in recovery|try another cable|plug the cable straight|try again/i.test(allCopy)) {
+                      violations.push(`[pendingReset-forbidden] ${ctx}: ${allCopy}`);
+                    }
+                  }
 
                   // Rule: where something was written, a way back or clear next step is always on screen
                   if (failure.wrote && (!enFirst.fix.trim() || !enFirst.announceBody.trim())) {
@@ -536,7 +548,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
 
                   // Rule: an undo that wrote says only that writing began: what is verified may be the temporary loader, already
                   // put back. Everything else keeps explain's own words.
-                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed';
+                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed' && fc.id !== 'pendingResetOwn' && fc.id !== 'pendingResetOther';
                   const wantHappened = !wroteInUndo ? failure.happened
                     : written === 'verified' ? 'Kiln had already started writing to your panel.' : 'Kiln may have started writing to your panel.';
                   if (enFirst.happened !== wantHappened) {

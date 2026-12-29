@@ -184,17 +184,19 @@ export class Session extends StandardSession {
       this.lastGoodUndo = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
+    let fb: InstallerLink | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       if (this.loader === fel) this.loader = undefined;
-      const fb = await flow.connectFastboot();
+      fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
-      this.result = await flow.install(fb);
+      this.result = await flow.install(fb, { checkPendingReset: this.d.frame.wayBack?.wipe?.part });
       void this.waitForPanel();
     } catch (e) {
       if (this.loader === fel) this.loader = undefined;
       await fel.close?.().catch(() => {});
+      await (fb as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
       this.fail(flowKind === 'undo' ? 3 : 2, e);
     }
   }
@@ -261,12 +263,15 @@ export class Session extends StandardSession {
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
     const depth = undoDepth(this.s.undo, this.d.frame);
-    // factory: the device's own factory reset at its next start, when the frame says where to ask for it
-    const wipe = depth === 'factory' ? this.d.frame.wayBack?.wipe?.part : undefined;
+    // factory: the device's own factory reset at its next start, when the frame says where to ask for it.
+    // keep: check that no factory reset or recovery command is already waiting before writing or restarting.
+    const wipePart = this.d.frame.wayBack?.wipe?.part;
+    const wipe = depth === 'factory' ? wipePart : undefined;
+    const pendingResetPart = depth === 'factory' ? undefined : wipePart;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
-    const total = parts.reduce((n, p) => n + files.get(p)!.length, 0);
-    const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + files.get(p)!.length, 0);
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => this.ui.note(l), (part, phase, done, size) => {
+    const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
@@ -275,7 +280,7 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe);
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     const doneKind = this.s.undo.skipped && !this.s.undo.appsBack ? 'factory' : depth;
@@ -306,6 +311,7 @@ export class Session extends StandardSession {
   /** Undo with the backup, from Done or an error. */
   override get canUndo(): boolean { return true; }
   override undo(): Promise<void> { return this.click('undo', () => this.openUndo()); }
+  override undoFactory(): Promise<void> { return this.click('undo', () => this.openUndo('factory')); }
 
   /** The App step installs the app here: the install over FEL wrote the system, not the app. */
   protected override applies(): boolean { return false; }
@@ -569,7 +575,7 @@ export class Session extends StandardSession {
     });
   }
 
-  async openUndo(): Promise<void> {
+  async openUndo(initialDepth?: UndoDepth): Promise<void> {
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     const u = this.s.undo;
@@ -582,6 +588,7 @@ export class Session extends StandardSession {
       tried: Boolean(u.appsBack || u.giveBackStarted),
       giveBackStarted: u.giveBackStarted,
       skipped: false,
+      ...(initialDepth ? { depth: initialDepth } : {}),
     };
     const prevSelectedId = u.selectedId;
     const prevFile = stepStarted && u.source === 'file' && u.ready && this.undoFiles

@@ -33,6 +33,23 @@ export class WipeFailed extends Error {
   constructor(message: string) { super(message); this.name = 'WipeFailed'; }
 }
 
+export type PendingResetKind = 'own-wipe' | 'other';
+
+/**
+ * A waiting bootloader command in the frame's wipe partition (`misc`) stopped Keep or Install before any write.
+ * `kind`: `'own-wipe'` when the BCB is byte-equal to `wipeMessage()`, `'other'` for any other non-empty command.
+ */
+export class PendingReset extends Error {
+  readonly kind: PendingResetKind;
+  readonly command: string;
+  constructor(kind: PendingResetKind, cmd: string, message: string) {
+    super(message);
+    this.name = 'PendingReset';
+    this.kind = kind;
+    this.command = cmd;
+  }
+}
+
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The command field as text, for a refusal: what someone else asked of the bootloader. */
@@ -53,6 +70,40 @@ export async function checkWipe(fb: InstallerLink, part: string): Promise<Uint8A
   if (head.every((x) => x === 0) || equal(head, wipeMessage())) return now;
   const cmd = command(head);
   throw new WipeRefused(`The panel already has a pending recovery command${cmd ? ` ("${cmd}")` : ''}, so Kiln stopped before scheduling a factory reset. Nothing was changed.`);
+}
+
+/**
+ * Checks raw bytes read from the frame's wipe partition (`misc`) before Keep or Install writes anything.
+ * Only the 32-byte BCB `command` field decides: all-0x00 / NUL-started empty C strings and all-0xFF
+ * (unwritten flash) mean nothing is waiting regardless of leftovers in status/recovery/stage/reserved.
+ * Throws `PendingReset` when a command is waiting, or a plain `Error` if the partition is smaller than a BCB.
+ */
+export function assertNoPendingReset(data: Uint8Array, part: string): void {
+  if (data.length < BCB_BYTES) {
+    throw new Error(`Kiln couldn't check ${part} for a waiting reset because it is smaller than expected (${data.length} bytes). Nothing was changed.`);
+  }
+  const head = data.subarray(0, BCB_BYTES);
+  const cmdBytes = head.subarray(COMMAND.at, COMMAND.at + COMMAND.size);
+  if (cmdBytes.at(0) === 0 || cmdBytes.every((b) => b === 0xff)) return;
+  const cmd = command(head);
+  if (equal(head, wipeMessage())) {
+    throw new PendingReset(
+      'own-wipe',
+      cmd,
+      `The panel still has a waiting factory reset in ${part} ("${cmd}"), so Kiln stopped before writing anything.`,
+    );
+  }
+  throw new PendingReset(
+    'other',
+    cmd,
+    `The panel has a waiting recovery command in ${part}${cmd ? ` ("${cmd}")` : ''}, so Kiln stopped before writing anything.`,
+  );
+}
+
+/** Reads `part` and throws unless no bootloader command is waiting in its BCB command field. */
+export async function checkNoPendingReset(fb: InstallerLink, part: string): Promise<void> {
+  const now = await fb.readPartition(part);
+  assertNoPendingReset(now, part);
 }
 
 /**

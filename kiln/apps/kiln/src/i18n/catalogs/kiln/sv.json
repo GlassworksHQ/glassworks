@@ -1426,5 +1426,20 @@
   "undo.backup.pickDamagedKept": "Den sparade kopian är skadad och kan inte användas, så Kiln behöll din tidigare säkerhetskopia.",
   "undo.backup.pickUnreadableKept": "Den här webbläsaren kunde inte läsa den sparade kopian, så Kiln behöll din tidigare säkerhetskopia. Du kan försöka igen.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln behöll din tidigare säkerhetskopia.",
-  "undo.backup.skippedIncomplete": "Kiln valde en tidigare säkerhetskopia, eftersom den senaste gjordes efter en installation som inte blev klar."
+  "undo.backup.skippedIncomplete": "Kiln valde en tidigare säkerhetskopia, eftersom den senaste gjordes efter en installation som inte blev klar.",
+  "explain.pendingReset.own.title": "En fabriksåterställning väntar fortfarande på din panel",
+  "explain.pendingReset.own.said": "Kiln skrev inget nu, men fabriksåterställningen du startade tidigare väntar fortfarande på den här panelen. Den kommer att rensa sig själv nästa gång den startar om — även om du drar ut kabeln.",
+  "explain.pendingReset.own.fix": "Det går inte att behålla dina inställningar just nu. Du kan slutföra med ”{choice}” med din säkerhetskopia, eller låta panelen sitta i och be om hjälp först.",
+  "explain.pendingReset.own.fixFallback": "Det går inte att behålla dina inställningar just nu. Du kan slutföra fabriksåterställningen med din säkerhetskopia, eller låta panelen sitta i och be om hjälp först.",
+  "explain.pendingReset.own.fixNoUndo": "Det går inte att behålla dina inställningar just nu. Låt panelen sitta i och be om hjälp innan du går vidare.",
+  "explain.pendingReset.other.title": "Din panel har en väntande återställningsbegäran",
+  "explain.pendingReset.other.said": "Kiln skrev inget nu, men något väntar redan på din panel som startar återställningsläget, och Kiln vet inte vad det gör. Panelen kör det nästa gång den startar om — även om du drar ut kabeln.",
+  "explain.pendingReset.other.fix": "Låt panelen sitta i och be om hjälp innan du går vidare.",
+  "explain.tips.pendingReset.own.title": "Låt panelen sitta inkopplad.",
+  "explain.tips.pendingReset.own.body": "Om du kopplar ur eller startar om panelen körs den väntande återställningen och raderar dess data.",
+  "explain.tips.pendingReset.other.title": "Låt panelen sitta inkopplad.",
+  "explain.tips.pendingReset.other.body": "Om du kopplar ur eller startar om panelen körs den väntande återställningsbegäran. Dela den tekniska loggen nedan när du ber om hjälp.",
+  "failure.finishFactory": "Slutför med ”{choice}”",
+  "failure.finishFactoryFallback": "Slutför fabriksåterställning",
+  "failure.getHelp": "Få hjälp"
 }

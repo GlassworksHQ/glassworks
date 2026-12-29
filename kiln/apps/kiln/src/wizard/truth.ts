@@ -15,12 +15,15 @@ import type { DoneState, WizardState } from './state';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand' | 'finish-factory' | 'help';
 export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'>;
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'> & {
+  wayBack?: KilnFrame['wayBack'];
+  undo?: KilnFrame['undo'];
+};
 
 const EN_KEY_BY_TEXT = new Map<string, string>(
   Object.entries(en as Record<string, string>).map(([k, v]) => [v, k]),
@@ -564,6 +567,8 @@ export interface FailureAdvice {
   secondaryRetry: boolean;
   /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
   secondaryByHand: boolean;
+  /** Label for the `finish-factory` primary action using the frame's own factory-reset choice title. */
+  finishFactoryLabel?: string;
   title: string;
   /** What happened, in the words of this flow: an undo never writes the new software, and a verified write may be the temporary loader only. */
   happened: string;
@@ -628,6 +633,14 @@ export function failureAdvice(
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
+  const pendingReset = f.pendingReset;
+  const canFinishFactory = Boolean(
+    pendingReset?.kind === 'own-wipe'
+    && canUndo
+    && frame?.wayBack?.wipe
+    && frame.wayBack.depths.includes('factory'),
+  );
+  const factoryChoice = frame?.undo?.factory.title;
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
   const serialRefused = isSerialConnect && (isDenied || isClaimed);
 
@@ -654,7 +667,15 @@ export function failureAdvice(
   // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
   let fix = tx(f.fix ?? '');
-  if (isBackupRefused) {
+  if (pendingReset) {
+    if (pendingReset.kind === 'own-wipe') {
+      fix = canFinishFactory
+        ? (factoryChoice ? t('explain.pendingReset.own.fix', { choice: factoryChoice }) : t('explain.pendingReset.own.fixFallback'))
+        : t('explain.pendingReset.own.fixNoUndo');
+    } else {
+      fix = t('explain.pendingReset.other.fix');
+    }
+  } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
     fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
@@ -717,7 +738,9 @@ export function failureAdvice(
   let secondaryRetry = false;
   let secondaryByHand = false;
 
-  if (isBackupRefused) {
+  if (pendingReset) {
+    primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+  } else if (isBackupRefused) {
     primaryAction = 'choose-backup';
     secondaryByHand = true;
   } else if (isWipeRefused) {
@@ -737,6 +760,10 @@ export function failureAdvice(
       ? `${happened} ${fix}`.trim()
       : tx(f.body);
 
+  const finishFactoryLabel = canFinishFactory
+    ? (factoryChoice ? t('failure.finishFactory', { choice: factoryChoice }) : t('failure.finishFactoryFallback'))
+    : undefined;
+
   return {
     connectNotFound,
     wroteBeforeBackup,
@@ -744,6 +771,7 @@ export function failureAdvice(
     secondaryUndo,
     secondaryRetry,
     secondaryByHand,
+    ...(finishFactoryLabel ? { finishFactoryLabel } : {}),
     title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
     happened,
     fix,

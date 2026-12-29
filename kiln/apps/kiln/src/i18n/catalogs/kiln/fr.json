@@ -1426,5 +1426,20 @@
   "undo.backup.pickDamagedKept": "Cette copie enregistrée est endommagée et inutilisable, Kiln a donc gardé ta sauvegarde précédente.",
   "undo.backup.pickUnreadableKept": "Ce navigateur n'a pas pu lire cette copie enregistrée, Kiln a donc gardé ta sauvegarde précédente. Tu peux réessayer.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln a gardé ta sauvegarde précédente.",
-  "undo.backup.skippedIncomplete": "Kiln a choisi une sauvegarde plus ancienne, car la plus récente a été faite après une installation inachevée."
+  "undo.backup.skippedIncomplete": "Kiln a choisi une sauvegarde plus ancienne, car la plus récente a été faite après une installation inachevée.",
+  "explain.pendingReset.own.title": "Une réinitialisation d’usine attend toujours sur ton panneau",
+  "explain.pendingReset.own.said": "Kiln n’a rien écrit cette fois, mais la réinitialisation d’usine que tu as lancée plus tôt attend toujours sur ce panneau. Il s’effacera au prochain redémarrage, y compris si tu le débranches.",
+  "explain.pendingReset.own.fix": "Conserver tes réglages n’est pas possible pour le moment. Tu peux terminer avec « {choice} » à l’aide de ta sauvegarde, ou laisser le panneau branché et demander de l’aide d’abord.",
+  "explain.pendingReset.own.fixFallback": "Conserver tes réglages n’est pas possible pour le moment. Tu peux terminer la réinitialisation d’usine avec ta sauvegarde, ou laisser le panneau branché et demander de l’aide d’abord.",
+  "explain.pendingReset.own.fixNoUndo": "Conserver tes réglages n’est pas possible pour le moment. Laisse ton panneau branché et demande de l’aide avant de continuer.",
+  "explain.pendingReset.other.title": "Ton panneau a une demande de récupération en attente",
+  "explain.pendingReset.other.said": "Kiln n’a rien écrit cette fois, mais quelque chose attend déjà sur ton panneau qui lance le mode récupération, et Kiln ne sait pas ce que ça fait. Le panneau l’exécutera au prochain redémarrage, y compris si tu le débranches.",
+  "explain.pendingReset.other.fix": "Laisse ton panneau branché et demande de l’aide avant de continuer.",
+  "explain.tips.pendingReset.own.title": "Laisse le panneau branché.",
+  "explain.tips.pendingReset.own.body": "Débrancher ou redémarrer le panneau lancera la réinitialisation en attente et effacera ses données.",
+  "explain.tips.pendingReset.other.title": "Laisse le panneau branché.",
+  "explain.tips.pendingReset.other.body": "Débrancher ou redémarrer le panneau exécutera la demande de récupération en attente. Partage le journal technique ci-dessous quand tu demandes de l’aide.",
+  "failure.finishFactory": "Terminer avec « {choice} »",
+  "failure.finishFactoryFallback": "Terminer la réinitialisation",
+  "failure.getHelp": "Obtenir de l’aide"
 }

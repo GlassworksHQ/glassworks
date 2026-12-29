@@ -1426,5 +1426,20 @@
   "undo.backup.pickDamagedKept": "Quella copia salvata è danneggiata e non può essere usata, quindi Kiln ha mantenuto il backup precedente.",
   "undo.backup.pickUnreadableKept": "Questo browser non è riuscito a leggere quella copia salvata, quindi Kiln ha mantenuto il backup precedente. Puoi riprovare.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln ha mantenuto il backup precedente.",
-  "undo.backup.skippedIncomplete": "Kiln ha scelto un backup precedente, perché il più recente è stato fatto dopo un’installazione non completata."
+  "undo.backup.skippedIncomplete": "Kiln ha scelto un backup precedente, perché il più recente è stato fatto dopo un’installazione non completata.",
+  "explain.pendingReset.own.title": "C’è ancora un ripristino alle impostazioni di fabbrica in attesa sul pannello",
+  "explain.pendingReset.own.said": "Kiln non ha scritto nulla adesso, ma su questo pannello è ancora in attesa il ripristino di fabbrica che avevi avviato prima. Si cancellerà al prossimo riavvio, anche se scolleghi il cavo.",
+  "explain.pendingReset.own.fix": "Mantenere le impostazioni non è possibile in questo momento. Puoi completare con «{choice}» usando il tuo backup, oppure lasciare il pannello collegato e chiedere prima aiuto.",
+  "explain.pendingReset.own.fixFallback": "Mantenere le impostazioni non è possibile in questo momento. Puoi completare il ripristino di fabbrica usando il tuo backup, oppure lasciare il pannello collegato e chiedere prima aiuto.",
+  "explain.pendingReset.own.fixNoUndo": "Mantenere le impostazioni non è possibile in questo momento. Lascia il pannello collegato e chiedi aiuto prima di continuare.",
+  "explain.pendingReset.other.title": "Sul pannello c’è una richiesta di ripristino in attesa",
+  "explain.pendingReset.other.said": "Kiln non ha scritto nulla adesso, ma sul pannello è già in attesa qualcosa che avvia la recovery, e Kiln non sa cosa faccia. Il pannello la eseguirà al prossimo riavvio, anche se scolleghi il cavo.",
+  "explain.pendingReset.other.fix": "Lascia il pannello collegato e chiedi aiuto prima di continuare.",
+  "explain.tips.pendingReset.own.title": "Lascia il pannello collegato.",
+  "explain.tips.pendingReset.own.body": "Scollegare o riavviare il pannello farà partire il ripristino in attesa e cancellerà i dati.",
+  "explain.tips.pendingReset.other.title": "Lascia il pannello collegato.",
+  "explain.tips.pendingReset.other.body": "Scollegare o riavviare il pannello eseguirà la richiesta di recovery in attesa. Condividi il registro tecnico qui sotto quando chiedi aiuto.",
+  "failure.finishFactory": "Completa con «{choice}»",
+  "failure.finishFactoryFallback": "Completa il ripristino",
+  "failure.getHelp": "Chiedi aiuto"
 }

@@ -1426,5 +1426,20 @@
   "undo.backup.pickDamagedKept": "That saved copy is damaged and can't be used, so Kiln kept your previous backup.",
   "undo.backup.pickUnreadableKept": "This browser couldn't read that saved copy, so Kiln kept your previous backup. You can try it again.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln kept your previous backup.",
-  "undo.backup.skippedIncomplete": "Kiln picked an earlier backup, because the newest was made after an install that didn't finish."
+  "undo.backup.skippedIncomplete": "Kiln picked an earlier backup, because the newest was made after an install that didn't finish.",
+  "explain.pendingReset.own.title": "A factory reset is still waiting on your panel",
+  "explain.pendingReset.own.said": "Kiln didn't write anything now, but this panel still has the factory reset you started earlier waiting. It will erase itself the next time it restarts — including if you unplug it.",
+  "explain.pendingReset.own.fix": "Keeping your settings isn't possible right now. You can finish with {choice} using your backup, or leave the panel plugged in and ask for help first.",
+  "explain.pendingReset.own.fixFallback": "Keeping your settings isn't possible right now. You can finish with the factory reset using your backup, or leave the panel plugged in and ask for help first.",
+  "explain.pendingReset.own.fixNoUndo": "Keeping your settings isn't possible right now. Leave your panel plugged in and ask for help before going on.",
+  "explain.pendingReset.other.title": "Your panel has a waiting recovery request",
+  "explain.pendingReset.other.said": "Kiln didn't write anything now, but something is already waiting on your panel that starts recovery, and Kiln doesn't know what it does. The panel will run it the next time it restarts — including if you unplug it.",
+  "explain.pendingReset.other.fix": "Leave your panel plugged in and ask for help before going on.",
+  "explain.tips.pendingReset.own.title": "Leave the panel plugged in.",
+  "explain.tips.pendingReset.own.body": "Unplugging or restarting the panel will let the waiting reset run and erase its data.",
+  "explain.tips.pendingReset.other.title": "Leave the panel plugged in.",
+  "explain.tips.pendingReset.other.body": "Unplugging or restarting the panel will let the waiting recovery request run. Share the technical log below when you ask for help.",
+  "failure.finishFactory": "Finish with {choice}",
+  "failure.finishFactoryFallback": "Finish factory reset",
+  "failure.getHelp": "Get help"
 }

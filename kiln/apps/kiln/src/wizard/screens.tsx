@@ -1279,7 +1279,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       ) : f.happened && advice.fix ? (
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-          {f.wrote ? (
+          {f.wrote || f.pendingReset ? (
             <Note tone="info" role="status">{advice.happened}</Note>
           ) : (
             <div className={x.plainSafeNote}>
@@ -1311,7 +1311,20 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           </div>
         ) : (
           <Foot back={null}>
-            {advice.primaryAction === 'undo' ? (
+            {advice.primaryAction === 'finish-factory' ? (
+              <>
+                <button type="button" className="btn ember" onClick={() => { void session.undoFactory(); }}>
+                  {advice.finishFactoryLabel ?? t('failure.finishFactoryFallback')}
+                </button>
+                {help?.recovery && (
+                  <a className="btn ghost" href={help.recovery} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
+                )}
+              </>
+            ) : advice.primaryAction === 'help' ? (
+              help?.recovery ? (
+                <a className="btn ghost" href={help.recovery} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
+              ) : null
+            ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
@@ -1333,10 +1346,10 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Collapsible.Content className="more">
           <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
+          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {help && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>

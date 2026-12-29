@@ -123,3 +123,39 @@ all need **on-device root or a DT reflash first** — which on a sealed panel ne
 soldering, no Aqara app/account — but the back cover must be opened once. A button-free USB installer
 is not feasible on this firmware without custom host software for a mode that still can't flash the
 system.
+
+## `misc` BCB `command` field (2026-12-28)
+
+Checked to decide when a bootloader command is waiting in `misc` before Undo ("Keep your settings")
+or Install writes anything (#5189).
+
+- **Allwinner BSP U-Boot (`LubanCat/u-boot-allwinner`, `board/sunxi/board_helper.c` lines 527–624,
+  `include/android_misc.h`)** (`read` — matched against the S1 stock binary strings in
+  [frame-loader.md](frame-loader.md) lines 100–104 and the serial boot log in
+  [boot-log.md](boot-log.md) line 66 printing `misc partition found`):
+  - `sunxi_get_bootcmd_from_misc()` reads 2048 bytes (`2048 / 512` = 4 sectors) from offset 0 of
+    `misc` into `struct bootloader_message` (`command[32]`, `status[32]`, `recovery[1024]`).
+  - **Only `command` (bytes 0–31) chooses `misc_mode`**, via C `strstr()` in this order:
+    1. `"efex"` → `SUNXI_EFEX_CMD_FLAG` (`sunxi_board_run_fel()`)
+    2. `"sysrecovery"` → `SUNXI_SYS_RECOVERY_FLAG` (`sprite_test` / `run sysrecovery`)
+    3. `"recovery"` → `SUNXI_BOOT_RECOVERY_FLAG` (`boot_recovery`, e.g. `"boot-recovery"`)
+    4. `"bootloader"` → `SUNXI_FASTBOOT_FLAG` (`boot_fastboot`, e.g. `"bootloader"`, `"bootonce-bootloader"`)
+    5. `"uboot"` → `SUNXI_UBOOT_FLAG` (`sunxi_set_uboot_shell(1)`)
+    6. Anything else → `misc_mode = 0` (normal boot).
+  - When booting recovery without `"update_package"` in `recovery` (which includes `--wipe_data`),
+    lines 566–572 clear **only** `misc_message->command` to `0x00` and leave `recovery` intact for
+    Android recovery to read. Leftover bytes in `status`, `recovery`, `stage`, or `reserved` do not
+    trigger recovery once `command` is empty.
+- **Empty / unwritten `command` field (`read`, `untested` on live S1 with all-`0xFF`):**
+  - **All `0x00` / NUL-started (`command[0] == 0x00`):** empty C string `""`; every `strstr()` call
+    stops at byte 0 and returns `NULL` (`misc_mode = 0`). Confirmed as the resting state on the
+    reference S1 Plus `misc` backup ([frame-loader.md](frame-loader.md) line 111: bytes 0–2047 are
+    all `0x00`).
+  - **All `0xFF` (erased/unwritten flash):** contains none of the ASCII substrings above, so
+    `misc_mode = 0`. AOSP Android 10 `bootable/recovery` (`get_args` / `bootloader_message`) likewise
+    treats `command[0] == 0x00 || command[0] == 0xFF` as no command.
+- **Implication for Kiln (`kiln-core/src/wipe.ts` `assertNoPendingReset`):** only bytes 0–31 decide.
+  `command[0] === 0x00` or all 32 bytes equal to `0xFF` count as nothing waiting; any other `command`
+  stops Keep and Install before any write or restart (identifying byte-exact `wipeMessage()` as
+  Kiln's own waiting factory reset and everything else as an unknown waiting recovery command).
+  Live-panel verification with an interrupted factory reset and an all-`0xFF` `misc` is `untested`.

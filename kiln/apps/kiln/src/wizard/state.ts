@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type Phase, type Progress } from '@glassworks/kiln-core';
+import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -92,6 +92,8 @@ export interface Failure {
   at: number;
   /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
   connectHelp?: boolean;
+  /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
+  pendingReset?: { kind: PendingResetKind; command: string };
 }
 
 export interface UndoBackupOption {
