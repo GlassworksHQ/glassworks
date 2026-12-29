@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.discovery
+
+import dev.glassworks.i18n.Catalog
+import java.io.EOFException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.security.cert.CertPathBuilderException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateNotYetValidException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+private val T = Catalog("onboarding")
+
+/**
+ * Why Home Assistant isn't at an address somebody typed. The one that says least comes first: when several addresses were
+ * tried for what they typed, the last of these is what they hear.
+ */
+enum class NoHome {
+    /** No such name. */
+    NAME,
+
+    /** Nothing answered in time, or nothing there can be reached. */
+    SILENT,
+
+    /** Something is there, and takes no connection on that port. */
+    REFUSED,
+
+    /** Something answered, and not as Home Assistant does. */
+    OTHER,
+
+    /** From here on it's the certificate: nobody this device trusts has signed it. */
+    UNTRUSTED,
+
+    /** It's for another name. */
+    ANOTHER_NAME,
+
+    /** It ran out, by this device's clock. */
+    EXPIRED,
+
+    /** It starts later, by this device's clock: that is behind, nearly always. */
+    NOT_YET;
+
+    /** What went wrong, and the one thing to do about it. */
+    val text: String get() = when (this) {
+        NAME -> T("onboarding.address.name")
+        SILENT -> T("onboarding.address.silent")
+        REFUSED -> T("onboarding.address.refused")
+        OTHER -> T("onboarding.address.other")
+        UNTRUSTED -> T("onboarding.address.untrusted")
+        ANOTHER_NAME -> T("onboarding.address.another_name")
+        EXPIRED -> T("onboarding.address.expired")
+        NOT_YET -> T("onboarding.address.not_yet")
+    }
+
+    companion object {
+        /** What kept a request from its answer. Android and the JVM wrap the reason, so all that [e] carries counts. */
+        fun of(e: IOException): NoHome {
+            val all = everything(e)
+            fun any(such: (Throwable) -> Boolean) = all.any(such)
+            return when {
+                any { it is CertificateNotYetValidException } -> NOT_YET
+                any { it is CertificateExpiredException } -> EXPIRED
+                any { it is SSLPeerUnverifiedException } -> ANOTHER_NAME
+                any { it is CertificateException || it is CertPathValidatorException || it is CertPathBuilderException } -> UNTRUSTED
+                any(::refused) -> REFUSED
+                any { it is SocketTimeoutException } -> SILENT
+                any { it is SSLException || it is EOFException || it is ProtocolException || cutOff(it) } -> OTHER
+                any { it is UnknownHostException } -> NAME
+                else -> SILENT
+            }
+        }
+
+        /** Android throws a [ConnectException] for a host that's out of reach as well: only its message tells them apart. */
+        private fun refused(e: Throwable) = e is ConnectException && e.message.orEmpty().let { "refused" in it || "ECONNREFUSED" in it }
+
+        /** It was connected, and the other side hung up. */
+        private fun cutOff(e: Throwable) = e is SocketException && e.message.orEmpty().let { "reset" in it || "ECONNRESET" in it || "EPIPE" in it || "pipe" in it }
+
+        /** [e], its causes, and what each of them left out ([Throwable.getSuppressed]): each once. */
+        private fun everything(e: Throwable): List<Throwable> {
+            val seen = ArrayList<Throwable>()
+            val next = ArrayDeque(listOf(e))
+            while (next.isNotEmpty() && seen.size < MOST) {
+                val t = next.removeFirst()
+                if (seen.any { it === t }) continue
+                seen += t
+                t.cause?.let { next.add(it) }
+                next.addAll(t.suppressed)
+            }
+            return seen
+        }
+
+        private const val MOST = 50
+    }
+}

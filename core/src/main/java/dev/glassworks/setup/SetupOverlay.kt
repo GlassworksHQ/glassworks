@@ -837,7 +837,7 @@ class SetupOverlay(
         homeAgain = true
         val m = model ?: return true
         // Nothing answered there, and there's no other: the address is what's wrong.
-        if (page() == PageState.STUCK && m.wifi.online && m.homes.none { it.url != m.haUrl }) search.ask(dev.glassworks.i18n.Catalog("panel")("panel.find.none")) else bind(m, true)
+        if (page() == PageState.STUCK && m.wifi.online && m.homes.none { it.url != m.haUrl }) search.ask(T("onboarding.address.none")) else bind(m, true)
         return true
     }
 

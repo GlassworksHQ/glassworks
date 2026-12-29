@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.net.ProtocolException
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -38,7 +39,7 @@ class HttpClient(
     }
 
     /**
-     * Throws [IOException] when Home Assistant can't be reached or the answer isn't HTTP. Blocking. The body is read
+     * Throws [IOException] when Home Assistant can't be reached, a [ProtocolException] when the answer isn't HTTP. Blocking. The body is read
      * only when [bodyIf] accepts the status; else the answer has an empty one and the connection closes. [withinMs]: the
      * whole answer has to be there by then, however it trickles in; 0 is no such limit.
      */
@@ -129,11 +130,11 @@ class HttpClient(
             var headBytes = 0
             fun next(): String = line(input).also {
                 headBytes += it.length + 2
-                if (headBytes > MAX_HEAD) throw IOException("the answer's head is too long")
+                if (headBytes > MAX_HEAD) throw ProtocolException("the answer's head is too long")
             }
             val headers = HashMap<String, String>()
             do {
-                status = next().split(' ').getOrNull(1)?.toIntOrNull() ?: throw IOException("not an HTTP answer")
+                status = next().split(' ').getOrNull(1)?.toIntOrNull() ?: throw ProtocolException("not an HTTP answer")
                 headers.clear()
                 while (true) {
                     val l = next()
@@ -167,7 +168,7 @@ class HttpClient(
                 if (c < 0) throw EOFException("the connection closed mid-answer")
                 if (c == '\n'.code) return sb.toString()
                 if (c != '\r'.code) sb.append(c.toChar())
-                if (sb.length > 16 * 1024) throw IOException("a header line is too long")
+                if (sb.length > 16 * 1024) throw ProtocolException("a header line is too long")
             }
         }
     }
@@ -205,7 +206,7 @@ class HttpClient(
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (done) return -1
             if (left == 0L) {
-                left = line(input).substringBefore(';').trim().toLongOrNull(16)?.takeIf { it >= 0 } ?: throw IOException("bad chunk size")
+                left = line(input).substringBefore(';').trim().toLongOrNull(16)?.takeIf { it >= 0 } ?: throw ProtocolException("bad chunk size")
                 if (left == 0L) {
                     while (line(input).isNotEmpty()) Unit
                     done = true

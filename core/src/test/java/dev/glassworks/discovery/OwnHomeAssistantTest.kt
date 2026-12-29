@@ -16,11 +16,17 @@ import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.PinLock
 import dev.glassworks.testing.FakeAndroidKeyStore
+import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import java.util.Collections
 import java.util.Optional
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +53,9 @@ class OwnHomeAssistantTest {
     private val up = Collections.synchronizedSet(hashSetOf(HOME, TEST))
     private val asked = Collections.synchronizedList(ArrayList<String>())
     private val used = LinkedBlockingQueue<String>()
+    /** What isn't Home Assistant and answers all the same, and what goes wrong at an address. */
+    private val others = HashMap<String, Pair<Int, String>>()
+    private val why = HashMap<String, IOException>()
     private lateinit var d: HaDiscovery
 
     private val http = object : HttpPoster {
@@ -54,7 +63,11 @@ class OwnHomeAssistantTest {
         override fun get(url: String, maxBytes: Int): Pair<Int, String> {
             val base = url.removeSuffix("/manifest.json")
             asked += base
-            return if (base in up) 200 to """{"name":"Home Assistant"}""" else -1 to ""
+            return if (base in up) 200 to """{"name":"Home Assistant"}""" else others[base] ?: (-1 to "")
+        }
+        override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
+            why[url.removeSuffix("/manifest.json")]?.let { asked += url.removeSuffix("/manifest.json"); throw it }
+            return super.getOrThrow(url, maxBytes)
         }
     }
 
@@ -202,19 +215,45 @@ class OwnHomeAssistantTest {
         assertEquals(before, d.homes)
     }
 
-    private fun type(raw: String): Pair<HaDiscovery.Typed, String?> {
-        val q = LinkedBlockingQueue<Pair<HaDiscovery.Typed, String?>>()
-        d.type(raw) { how, url -> q += how to url }
+    private fun type(raw: String): Triple<HaDiscovery.Typed, String?, NoHome?> {
+        val q = LinkedBlockingQueue<Triple<HaDiscovery.Typed, String?, NoHome?>>()
+        d.type(raw) { how, url, why -> q += Triple(how, url, why) }
         return q.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
     }
 
     @Test fun aTypedAddressSaysWhatWasWrongWithIt() {
-        assertEquals(HaDiscovery.Typed.NOT_ONE to null, type("http://"))
-        assertEquals(HaDiscovery.Typed.SILENT to null, type("192.0.2.99"))
+        assertEquals(Triple(HaDiscovery.Typed.NOT_ONE, null, null), type("http://"))
+        assertEquals(Triple(HaDiscovery.Typed.NOT_THERE, null, NoHome.SILENT), type("192.0.2.99"))
         assertEquals("", prefs.haUrl)
-        assertEquals(HaDiscovery.Typed.FOUND to TEST, type(TEST))
+        assertEquals(Triple(HaDiscovery.Typed.FOUND, TEST, null), type(TEST))
         assertEquals(TEST, prefs.haUrl)
         assertEquals(HaDiscovery.SOURCE_MANUAL, prefs.haUrlSource)
+    }
+
+    /** An address without a scheme is tried in several ways. Whichever says most is what the person hears, in any order. */
+    @Test fun ofSeveralAddressesTheOneThatSaysMostWins() {
+        val refused = ConnectException("Connection refused")
+        val late = SocketTimeoutException("connect timed out")
+        val certificate = SSLHandshakeException("no").apply { initCause(CertificateException("no trust anchor")) }
+        val name = "homeassistant.local"
+        val (plain, secure, web) = Triple("http://$name:8123", "https://$name:8123", "http://$name")
+        fun says(vararg those: Pair<String, IOException>): NoHome? {
+            why.clear(); asked.clear()
+            why += those
+            return type(name).also { assertEquals(HaDiscovery.Typed.NOT_THERE, it.first); assertEquals("all of them are asked", listOf(plain, secure, web), asked.toList()) }.third
+        }
+        assertEquals(NoHome.UNTRUSTED, says(plain to refused, secure to certificate, web to refused))
+        assertEquals(NoHome.REFUSED, says(plain to refused, secure to late, web to late))
+        assertEquals(NoHome.REFUSED, says(plain to late, secure to late, web to refused))
+        assertEquals(NoHome.NAME, says(plain to UnknownHostException(name), secure to UnknownHostException(name), web to UnknownHostException(name)))
+        others[web] = 200 to "<html>a router</html>"
+        assertEquals("something is there", NoHome.OTHER, says(plain to refused, secure to refused))
+        assertEquals("but a certificate says more", NoHome.UNTRUSTED, says(plain to refused, secure to certificate))
+        others[web] = 502 to ""
+        assertEquals(NoHome.OTHER, says(plain to late, secure to late))
+        assertEquals("nothing was kept", "", prefs.haUrl)
+        up += web
+        assertEquals("one that answers is the one, whatever the others did", Triple(HaDiscovery.Typed.FOUND, web, null), type(name))
     }
 
     @Test fun signedInAnotherOneIsOnlyOffered() {

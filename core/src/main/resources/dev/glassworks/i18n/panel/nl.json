@@ -25,7 +25,6 @@
   "panel.wifi_settings_forget": "Als je de wifi-instellingen van het apparaat zelf gebruikt, vergeet het paneel alle opgeslagen netwerken. Stuur de gegevens van een ander netwerk via Bluetooth of met Kiln.",
   "panel.find.preview": "Voorbeeld: er is niets opgeslagen.",
   "panel.find.starting": "Glassworks start nog op. Probeer het zo opnieuw.",
-  "panel.find.none": "Home Assistant reageerde daar niet. Controleer het adres en probeer het opnieuw.",
   "panel.dock.docked": "In dock",
   "panel.dock.on_its_dock": "In zijn dock",
   "panel.dock.not_docked": "Niet in dock",

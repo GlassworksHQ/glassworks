@@ -42,6 +42,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
@@ -1768,14 +1769,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val screen = setupOverlay ?: return
         if (setupPreview) return screen.manualResult(T("panel.find.preview"))
         val d = glassworks.discovery ?: return screen.manualResult(T("panel.find.starting"))
-        d.type(raw) { how, url ->
+        d.type(raw) { how, url, why ->
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 screen.manualResult(when (how) {
                     HaDiscovery.Typed.FOUND -> null
                     HaDiscovery.Typed.NOT_SAVED -> T("panel.find.not_saved")
                     // A name in .local is only for an Android that can look it up.
-                    HaDiscovery.Typed.SILENT -> if (dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else T("panel.find.none")
+                    HaDiscovery.Typed.NOT_THERE -> if (why == NoHome.NAME && dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else (why ?: NoHome.SILENT).text
                     HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
                 })
                 if (url != null) { insteadOfTheSetOne(url); onHaFound(url) }
