@@ -165,6 +165,30 @@ class MoreInfoStateRowsTest {
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, type.layout.getParagraphDirection(0))
     }
 
+    @Test fun unavailableNumbersShowPlainTextAndRecoverTheirEditor() {
+        for (domain in listOf("number", "input_number")) for (mode in listOf("box", "slider")) {
+            val offline = EntityState("$domain.offset", "unavailable", mapOf(
+                "friendly_name" to "Offset", "mode" to mode, "min" to -5, "max" to 5, "step" to 0.5,
+            ))
+            val values = store(offline)
+            val sheet = open(values, offline.entityId)
+            fun checkOffline() {
+                assertTrue(all(sheet).none { it is StateCardRow })
+                assertTrue("Unavailable" in texts(sheet.row()))
+            }
+            checkOffline()
+            for (reading in listOf("unknown", "1.5")) {
+                values.putLocal(offline.copy(state = reading))
+                idle()
+                assertEquals(1, all(sheet).filterIsInstance<StateCardRow>().size)
+                values.putLocal(offline)
+                idle()
+                checkOffline()
+            }
+            assertTrue(services.isEmpty())
+        }
+    }
+
     private fun dryer(state: String = "Cotton") =
         EntityState(DRYER, state, mapOf("options" to listOf("Cotton", "Synthetics", "Wool"), "friendly_name" to "Dryer Program"))
 

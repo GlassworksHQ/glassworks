@@ -38,12 +38,13 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 
 /**
  * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261125.1) for
- * every domain the sheet draws there but a number's ([StateCardRow]): the row `stateCardType` picks, built again when
+ * every domain the sheet draws there, including numbers ([StateCardRow]): the row `stateCardType` picks, built again when
  * the state picks another (an alert going idle, a select going unavailable).
  *
  * | Type | HA's element | The row |
  * |---|---|---|
  * | `display` | `state-card-display` | `state-info`, the state at the inline end |
+ * | `number` | `state-card-number`, `state-card-input_number` | `state-info`, then a box or slider |
  * | `select` | `state-card-select`, `state-card-input_select` | the state badge, then the options' menu (its label hidden, its arrow shown) |
  * | `button` | `state-card-button`, `state-card-input_button` | `state-info`, then Press (`ha-control-button`) |
  * | `alert` | `state-card-alert` | `state-info`, then its toggle while active (on, or acknowledged), else its state |
@@ -54,6 +55,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 @SuppressLint("ViewConstructor")
 internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context), ExactHeight {
     override var exactHeightPx = Float.NaN
+        get() = (getChildAt(0) as? StateCardRow)?.exactHeightPx ?: field
         private set
     private var type: String? = null
     private var update: (EntityState?) -> Unit = {}
@@ -74,6 +76,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     internal val shownType: String? get() = type
 
     private fun build(t: String): (EntityState?) -> Unit = when (t) {
+        "number" -> buildNumber()
         "select" -> buildSelect()
         "button" -> buildButton()
         "alert" -> buildAlert()
@@ -85,11 +88,11 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     // ---- state-info: the 40 px badge, 8 px, the name (16.8 px line) over the time (22.4 px line) ----
 
-    private inner class StateInfo {
+    private inner class StateInfo(inputNumber: Boolean = false) {
         val badge = MoreInfoBadge(ctx, entityId)
         private val name = label(theme.primaryTextColor)
         private val time = label(theme.secondaryTextColor)
-        val labels = StateInfoLabels(ctx, name, time, inputNumber = false)
+        val labels = StateInfoLabels(ctx, name, time, inputNumber)
         private val times = StateTimesTip(ctx, time)
 
         // state-info's name and time inherit the page direction and ellipsize at the inline end.
@@ -140,6 +143,23 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
+    }
+
+    // ---- state-card-number and state-card-input_number ----
+
+    private fun buildNumber(): (EntityState?) -> Unit {
+        val info = StateInfo(inputNumber = entityId.startsWith("input_number."))
+        val row = StateCardRow(ctx.context, info.badge, info.labels, ctx.dp)
+        val control = EntityRowControls.stateCardNumber(
+            ctx, entityId, { entityName(ctx.store[entityId]) },
+            rowWidthCss = { row.rowWidthPx / ctx.dp }, flexWidthCss = { row.flexWidthPx / ctx.dp },
+        )
+        row.setControl(control.view)
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        return { s ->
+            control.update(s)
+            info.bind(s)
+        }
     }
 
     // ---- state-card-display ----
@@ -454,6 +474,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         fun typeOf(entityId: String, s: EntityState?): String {
             if (s == null || s.state == "unavailable") return "display"
             return when (entityId.substringBefore('.')) {
+                "number", "input_number" -> "number"
                 "select", "input_select" -> "select"
                 "button", "input_button" -> "button"
                 "alert" -> "alert"
