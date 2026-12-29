@@ -20,8 +20,9 @@ npx @glassworks/gather run quick --device "Example Panel" --via adb --wait 10 --
 ```sh
 npx @glassworks/gather bench init --session ./dumps/panel-bench --device "Example Panel"
 npx @glassworks/gather bench step rockusb-gpt --session ./dumps/panel-bench
-npx @glassworks/gather bench backup --session ./dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --name boot
-npx @glassworks/gather bench flash --session ./dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --image ./boot-patched.img --confirm
+# Use BOOT_START and BOOT_SECTORS from the partition table above (never overwrite GPT/idbloader or U-Boot Copy B):
+npx @glassworks/gather bench backup --session ./dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --name boot
+npx @glassworks/gather bench flash --session ./dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --image ./boot-patched.img --confirm
 npx @glassworks/gather bench restore --session ./dumps/panel-bench --backup boot-01 --confirm
 npx @glassworks/gather research ./dumps/panel-bench/session.json --out draft.md
 ```

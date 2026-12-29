@@ -73,8 +73,10 @@ read-back-verified flashes, APK installs and verified Undo all record into one `
 ```sh
 node gather/cli.mjs bench init --session dumps/panel-bench --device "Example Panel"
 node gather/cli.mjs run quick --frame dahua-vth5341g --via adb --wait 10 --session dumps/panel-bench
-node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --name boot
-node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --image dumps/boot-patched.img --confirm
+node gather/cli.mjs bench step rockusb-gpt --session dumps/panel-bench
+# Use BOOT_START and BOOT_SECTORS from rockusb-gpt above (never overwrite GPT/idbloader or U-Boot Copy B):
+node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --name boot
+node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --image dumps/boot-patched.img --confirm
 node gather/cli.mjs bench restore --session dumps/panel-bench --backup boot-01 --confirm
 node gather/cli.mjs research dumps/panel-bench/session.json --out draft.md
 ```

@@ -2,6 +2,17 @@ import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { adbPath, readSpec } from '../../tools/remote-bench/device-policy.mjs';
 
+export class BenchError extends Error {
+  safe = true;
+}
+export function fail(message) {
+  throw new BenchError(message);
+}
+
+export const ROCKUSB_READ_WALL_LBA = 65536;
+export const ROCKUSB_READ_WALL_SECTORS = 16;
+export const ROCKUSB_READ_WALL_FILL = 0xcc;
+
 const lines = (text) => text.split(/\r?\n/).filter((s) => s.trim());
 
 // Fixed native bench binaries only; no shell invocation, no arbitrary executables.
@@ -21,16 +32,22 @@ export function runTool(bin, args, { timeout = 15000, binary = false, maxBuffer 
       },
       (err, stdout, stderr) => {
         const stderrText = Buffer.isBuffer(stderr) ? stderr.toString('utf8') : stderr;
-        if (err && (err.killed || typeof err.code !== 'number')) return reject(Error('Tool failed or timed out.'));
+        if (err && err.code === 'ENOENT') {
+          return reject(new BenchError('Required tool "' + bin + '" was not found in PATH.'));
+        }
+        if (err && (err.killed || typeof err.code !== 'number')) {
+          return reject(new BenchError('Tool "' + bin + '" timed out or was interrupted.'));
+        }
         resolve({ ok: !err, stdout, stderr: stderrText });
       },
     );
   });
 }
 
-export async function pinAdb(run, { wait = 0, transportId } = {}) {
+export async function pinAdb(run, { wait = 0, transportId, pinnedAdbId } = {}) {
+  if (pinnedAdbId) return pinnedAdbId;
   if (transportId !== undefined && !/^\d{1,10}$/.test(String(transportId))) {
-    throw Error('Use a numeric --transport-id from adb devices -l.');
+    fail('Use a numeric --transport-id from adb devices -l.');
   }
   const end = Date.now() + wait * 1000;
   do {
@@ -42,26 +59,27 @@ export async function pinAdb(run, { wait = 0, transportId } = {}) {
         const match = list.find((s) => /\stransport_id:(\d{1,10})\b/.exec(s)?.[1] === expected);
         if (match) return expected;
       } else {
-        const usb = list.filter((s) => /\susb:\S+/.test(s));
-        const targets = usb.length ? usb : list;
-        if (targets.length === 1) {
-          const id = /\stransport_id:(\d{1,10})\b/.exec(targets[0])?.[1];
+        // Count ALL authorized devices (USB + TCP) so a USB phone is never silently chosen when a TCP panel is attached.
+        if (list.length === 1) {
+          const id = /\stransport_id:(\d{1,10})\b/.exec(list[0])?.[1];
           if (id) return id;
         }
-        if (targets.length > 1) throw Error('Multiple ADB devices connected. Disconnect extras or pass --transport-id.');
+        if (list.length > 1) {
+          fail('Multiple ADB devices connected (USB/TCP). Disconnect extras or pass --transport-id.');
+        }
       }
     }
     if (Date.now() >= end) break;
     await delay(Math.min(250, end - Date.now()));
   } while (Date.now() < end);
-  throw Error('No single authorized ADB device available.');
+  fail('No single authorized ADB device available.');
 }
 
 export async function requireFastboot(run) {
   const list = await run('fastboot', ['devices', '-l'], { timeout: 5000 });
   const rows = lines(String(list.stdout));
   if (!list.ok || rows.length !== 1 || !/\sfastboot\s+usb:\S+/.test(rows[0])) {
-    throw Error('Expected exactly one USB device in Fastboot mode.');
+    fail('Expected exactly one USB device in Fastboot mode.');
   }
 }
 
@@ -69,18 +87,18 @@ export async function requireRockusb(run, mode = 'loader') {
   const list = await run('rkdeveloptool', ['ld'], { timeout: 5000 });
   const devices = lines(String(list.stdout)).filter((s) => s.includes('DevNo='));
   if (!list.ok || devices.length !== 1) {
-    throw Error('Expected exactly one RockUSB device.');
+    fail('Expected exactly one RockUSB device.');
   }
   const isMaskrom = /\bmaskrom\b/i.test(devices[0]);
   const isLoader = /\bloader\b/i.test(devices[0]) && !isMaskrom;
-  if (mode === 'loader' && !isLoader) throw Error('Expected a single RockUSB device in Loader mode.');
-  if (mode === 'maskrom' && !isMaskrom) throw Error('Expected a single RockUSB device in MaskROM mode.');
+  if (mode === 'loader' && !isLoader) fail('Expected a single RockUSB device in Loader mode.');
+  if (mode === 'maskrom' && !isMaskrom) fail('Expected a single RockUSB device in MaskROM mode.');
 }
 
 export async function requireFel(run) {
   const list = await run('sunxi-fel', ['-l'], { timeout: 5000 });
   if (!list.ok || lines(String(list.stdout)).length !== 1 || !/\bAWUSBFEX\b/.test(String(list.stdout))) {
-    throw Error('Expected exactly one device in Allwinner FEL mode.');
+    fail('Expected exactly one device in Allwinner FEL mode.');
   }
 }
 
@@ -101,27 +119,28 @@ export function parseBenchTarget(transport, target) {
   const text = String(target ?? '').trim();
   if (transport === 'rockusb') {
     const spec = readSpec('rockusb', 'read-blob ' + text);
-    if (!spec || spec.size > 1024 * 1024 * 1024) throw Error('Use RockUSB target "startLba sectors" (up to 1 GiB).');
+    if (!spec || spec.size > 1024 * 1024 * 1024) fail('Use RockUSB target "startLba sectors" (up to 1 GiB).');
     const [rawStart, rawSectors] = spec.target.split(' ');
-    const start = '0x' + Number(rawStart).toString(16);
+    const startLba = Number(rawStart);
+    const start = '0x' + startLba.toString(16);
     const sectors = Number(rawSectors);
-    return { transport, target: start + ' ' + sectors, start, sectors, size: spec.size };
+    return { transport, target: start + ' ' + sectors, start, startLba, sectors, size: spec.size };
   }
   if (transport === 'adb') {
-    if (!adbPath(text)) throw Error('Use an absolute ADB path without traversal or /proc|/sys.');
+    if (!adbPath(text)) fail('Use an absolute ADB path without traversal or /proc|/sys.');
     return { transport, target: text };
   }
   if (transport === 'fel') {
     const range = parseFelRange(text);
-    if (!range) throw Error('Use FEL target "hexAddr byteLength".');
+    if (!range) fail('Use FEL target "hexAddr byteLength".');
     return { transport, target: range.target, addr: range.addr, size: range.length };
   }
   if (transport === 'fastboot') {
     const spec = readSpec('fastboot', 'read-blob ' + text);
-    if (!spec) throw Error('Use a plain Fastboot partition name (letters, digits, underscore).');
+    if (!spec) fail('Use a plain Fastboot partition name (letters, digits, underscore).');
     return { transport, target: spec.target };
   }
-  throw Error('Unsupported transport for target.');
+  fail('Unsupported transport for target.');
 }
 
 async function execAdbCommand(run, id, command) {
@@ -154,7 +173,7 @@ async function execFastbootCommand(run, command) {
     return { ok: res.ok, command, output: res.ok ? 'Fastboot reboot requested.' : 'Fastboot reboot failed.' };
   }
   const getvar = /^getvar ([a-zA-Z0-9_:.-]+)$/.exec(command);
-  if (!getvar) throw Error('Unsupported Fastboot step command: ' + command);
+  if (!getvar) fail('Unsupported Fastboot step command.');
   const res = await run('fastboot', ['getvar', getvar[1]], { timeout: 8000 });
   const combined = (String(res.stdout) + '\n' + String(res.stderr)).trim();
   return { ok: res.ok, command, output: combined };
@@ -178,7 +197,7 @@ async function execRockusbCommand(run, command) {
     const rd = await run('rkdeveloptool', ['rd'], { timeout: 10000 });
     return { ok: rd.ok, command, output: rd.ok ? 'RockUSB reset requested.' : 'RockUSB reset failed.' };
   }
-  throw Error('Unsupported RockUSB step command: ' + command);
+  fail('Unsupported RockUSB step command.');
 }
 
 async function execFelCommand(run, command) {
@@ -186,7 +205,7 @@ async function execFelCommand(run, command) {
     const ver = await run('sunxi-fel', ['ver'], { timeout: 8000 });
     return { ok: ver.ok, command, output: String(ver.stdout).trim() };
   }
-  throw Error('Unsupported FEL step command: ' + command);
+  fail('Unsupported FEL step command.');
 }
 
 export async function execStep(transport, commands, opts = {}, run = runTool) {
@@ -195,103 +214,160 @@ export async function execStep(transport, commands, opts = {}, run = runTool) {
   else if (transport === 'fastboot') await requireFastboot(run);
   else if (transport === 'rockusb') await requireRockusb(run, 'loader');
   else if (transport === 'fel') await requireFel(run);
-  else throw Error('CLI bench steps support adb, fastboot, rockusb and fel.');
+  else fail('CLI bench steps support adb, fastboot, rockusb and fel.');
 
   const results = [];
   for (const command of commands) {
     let entry;
-    if (transport === 'adb') entry = await execAdbCommand(run, adbId, command);
-    else if (transport === 'fastboot') entry = await execFastbootCommand(run, command);
-    else if (transport === 'rockusb') entry = await execRockusbCommand(run, command);
-    else entry = await execFelCommand(run, command);
+    try {
+      if (transport === 'adb') entry = await execAdbCommand(run, adbId, command);
+      else if (transport === 'fastboot') entry = await execFastbootCommand(run, command);
+      else if (transport === 'rockusb') entry = await execRockusbCommand(run, command);
+      else entry = await execFelCommand(run, command);
+    } catch {
+      // Preserve earlier completed steps instead of losing the whole batch on timeout/disconnect.
+      results.push({ ok: false, disconnected: true, command, output: 'Command timed out or lost connection.' });
+      break;
+    }
     results.push(entry);
     if (entry.disconnected) break;
   }
   return results;
 }
 
+export async function probeRockusbReadWall(probeFile, run = runTool) {
+  await requireRockusb(run, 'loader');
+  const res = await run(
+    'rkdeveloptool',
+    ['rl', '0x' + ROCKUSB_READ_WALL_LBA.toString(16), String(ROCKUSB_READ_WALL_SECTORS), probeFile],
+    { timeout: 15000 },
+  );
+  if (!res.ok) fail('RockUSB read-wall probe at LBA 65536 failed.');
+}
+
+export async function assertAdbNotSymlink(target, opts = {}, run = runTool) {
+  const id = await pinAdb(run, opts);
+  const res = await run('adb', ['-t', id, 'shell', 'ls -ld ' + target], { timeout: 8000 });
+  const text = String(res.stdout ?? '').trim();
+  if (/^l/.test(text)) {
+    fail('Refusing ADB write to a symlink target (adb push unlinks symlinks instead of writing the target).');
+  }
+  if (/^d/.test(text)) {
+    fail('Refusing ADB write to a directory target.');
+  }
+}
+
 export async function readTarget(parsed, destFile, opts = {}, run = runTool) {
+  const timeout = Math.max(120000, Math.ceil((opts.expectedSize ?? parsed.size ?? 0) / (256 * 1024)) * 1000);
   if (parsed.transport === 'rockusb') {
     await requireRockusb(run, 'loader');
-    const res = await run('rkdeveloptool', ['rl', parsed.start, String(parsed.sectors), destFile], {
-      timeout: Math.max(30000, Math.ceil(parsed.size / (256 * 1024)) * 1000),
-    });
-    if (!res.ok) throw Error('RockUSB read failed.');
+    const res = await run('rkdeveloptool', ['rl', parsed.start, String(parsed.sectors), destFile], { timeout });
+    if (!res.ok) fail('RockUSB read failed.');
     return;
   }
   if (parsed.transport === 'adb') {
     const id = await pinAdb(run, opts);
-    const res = await run('adb', ['-t', id, 'pull', parsed.target, destFile], { timeout: 120000 });
-    if (!res.ok) throw Error('ADB pull failed.');
+    const res = await run('adb', ['-t', id, 'pull', parsed.target, destFile], { timeout });
+    if (!res.ok) fail('ADB pull failed.');
     return;
   }
   if (parsed.transport === 'fel') {
     await requireFel(run);
-    const res = await run('sunxi-fel', ['read', parsed.addr, String(parsed.size), destFile], { timeout: 60000 });
-    if (!res.ok) throw Error('FEL read failed.');
+    const res = await run('sunxi-fel', ['read', parsed.addr, String(parsed.size), destFile], { timeout });
+    if (!res.ok) fail('FEL read failed.');
     return;
   }
-  throw Error('Native read-back is not supported for ' + parsed.transport + '.');
+  fail('Native read-back is not supported for ' + parsed.transport + '.');
 }
 
 export async function writeTarget(parsed, imageFile, opts = {}, run = runTool) {
+  const timeout = Math.max(120000, Math.ceil((opts.expectedSize ?? parsed.size ?? 0) / (128 * 1024)) * 1000);
   if (parsed.transport === 'rockusb') {
     await requireRockusb(run, 'loader');
-    const res = await run('rkdeveloptool', ['wl', parsed.start, imageFile], {
-      timeout: Math.max(60000, Math.ceil((parsed.size ?? 64 * 1024 * 1024) / (128 * 1024)) * 1000),
-    });
-    if (!res.ok) throw Error('RockUSB write failed.');
+    const res = await run('rkdeveloptool', ['wl', parsed.start, imageFile], { timeout });
+    if (!res.ok) fail('RockUSB write failed.');
     return;
   }
   if (parsed.transport === 'adb') {
     const id = await pinAdb(run, opts);
-    const res = await run('adb', ['-t', id, 'push', imageFile, parsed.target], { timeout: 120000 });
-    if (!res.ok) throw Error('ADB push failed.');
+    await assertAdbNotSymlink(parsed.target, { ...opts, pinnedAdbId: id }, run);
+    const res = await run('adb', ['-t', id, 'push', imageFile, parsed.target], { timeout });
+    if (!res.ok) fail('ADB push failed.');
     return;
   }
-  throw Error('Persistent write with read-back verification is supported on rockusb and adb.');
+  fail('Persistent write with read-back verification is supported on rockusb and adb.');
 }
 
 export async function ramBoot(transport, { image, spl = false }, _opts = {}, run = runTool) {
   if (transport === 'fastboot') {
     await requireFastboot(run);
     const res = await run('fastboot', ['boot', image], { timeout: 60000 });
-    if (!res.ok) throw Error('Fastboot RAM boot failed.');
+    if (!res.ok) fail('Fastboot RAM boot failed.');
     return (String(res.stdout) + '\n' + String(res.stderr)).trim() || 'Fastboot RAM boot started.';
   }
   if (transport === 'rockusb') {
     await requireRockusb(run, 'maskrom');
     const res = await run('rkdeveloptool', ['db', image], { timeout: 60000 });
-    if (!res.ok) throw Error('RockUSB MaskROM loader download failed.');
+    if (!res.ok) fail('RockUSB MaskROM loader download failed.');
     return String(res.stdout).trim() || 'RockUSB MaskROM RAM loader downloaded.';
   }
   if (transport === 'fel') {
     await requireFel(run);
     const res = await run('sunxi-fel', [spl ? 'spl' : 'uboot', image], { timeout: 60000 });
-    if (!res.ok) throw Error('FEL RAM boot failed.');
+    if (!res.ok) fail('FEL RAM boot failed.');
     return String(res.stdout).trim() || 'FEL RAM boot started.';
   }
-  throw Error('RAM boot supports fastboot, rockusb (MaskROM), and fel.');
+  fail('RAM boot supports fastboot, rockusb (MaskROM), and fel.');
 }
+
+const shellFailure = /\b(?:Error|Exception|Failure|Unknown|SecurityException|Not allowed|not found|already)\b/i;
 
 export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }, opts = {}, run = runTool) {
   const id = await pinAdb(run, opts);
   const steps = [];
+  const undoCommands = [];
+
   const inst = await run('adb', ['-t', id, 'install', '-r', apk], { timeout: 120000 });
-  steps.push({ command: 'adb install -r [apk]', ok: inst.ok, output: (String(inst.stdout) + '\n' + String(inst.stderr)).trim() });
-  if (!inst.ok) return steps;
+  const instOut = (String(inst.stdout) + '\n' + String(inst.stderr)).trim();
+  const instOk = inst.ok && /\bSuccess\b/.test(instOut) && !/\bFailure\b/i.test(instOut);
+  steps.push({ command: 'adb install -r [apk]', ok: instOk, output: instOut });
+  if (!instOk) return { steps, undoCommands };
+
+  if (deviceOwner) {
+    const res = await run('adb', ['-t', id, 'shell', 'dpm set-device-owner ' + deviceOwner], { timeout: 10000 });
+    const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
+    const ok = res.ok && /\bSuccess\b/i.test(out) && !shellFailure.test(out);
+    steps.push({ command: 'dpm set-device-owner ' + deviceOwner, ok, output: out });
+    if (!ok) return { steps, undoCommands };
+  }
+
+  // Set and confirm HOME BEFORE disabling any stock launcher so the panel is never left without a launcher.
+  if (setHome) {
+    const res = await run('adb', ['-t', id, 'shell', 'cmd package set-home-activity ' + setHome], { timeout: 10000 });
+    const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
+    const setOk = res.ok && !shellFailure.test(out);
+    steps.push({ command: 'cmd package set-home-activity ' + setHome, ok: setOk, output: out });
+    if (!setOk) return { steps, undoCommands };
+
+    const check = await run(
+      'adb',
+      ['-t', id, 'shell', 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'],
+      { timeout: 10000 },
+    );
+    const resolved = String(check.stdout ?? '').trim();
+    const pkgPrefix = setHome.split('/')[0] + '/';
+    const homeConfirmed = check.ok && (resolved.includes(setHome) || resolved.includes(pkgPrefix));
+    steps.push({ command: 'verify HOME activity', ok: homeConfirmed, output: resolved || 'HOME not resolved' });
+    if (!homeConfirmed) return { steps, undoCommands };
+  }
 
   for (const pkg of disablePkgs) {
-    const res = await run('adb', ['-t', id, 'shell', 'pm', 'disable-user', '--user', '0', pkg], { timeout: 10000 });
-    steps.push({ command: 'pm disable-user --user 0 ' + pkg, ok: res.ok, output: String(res.stdout || res.stderr).trim() });
+    const res = await run('adb', ['-t', id, 'shell', 'pm disable-user --user 0 ' + pkg], { timeout: 10000 });
+    const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
+    const ok = res.ok && /new state:\s*disabled/i.test(out) && !shellFailure.test(out);
+    steps.push({ command: 'pm disable-user --user 0 ' + pkg, ok, output: out });
+    if (ok) undoCommands.push('adb shell pm enable ' + pkg);
+    else return { steps, undoCommands };
   }
-  if (deviceOwner) {
-    const res = await run('adb', ['-t', id, 'shell', 'dpm', 'set-device-owner', deviceOwner], { timeout: 10000 });
-    steps.push({ command: 'dpm set-device-owner ' + deviceOwner, ok: res.ok, output: String(res.stdout || res.stderr).trim() });
-  }
-  if (setHome) {
-    const res = await run('adb', ['-t', id, 'shell', 'cmd', 'package', 'set-home-activity', setHome], { timeout: 10000 });
-    steps.push({ command: 'cmd package set-home-activity ' + setHome, ok: res.ok, output: String(res.stdout || res.stderr).trim() });
-  }
-  return steps;
+  return { steps, undoCommands };
 }

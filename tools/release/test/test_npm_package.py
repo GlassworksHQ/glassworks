@@ -127,7 +127,7 @@ class TheRepo(unittest.TestCase):
 
         g = node("manifest(publishable().find((p) => p.name === 'gather-cli'), publishable())")
         self.assertEqual({'gather': './dist/cli.js'}, g['bin'])
-        self.assertLessEqual({'gather', 'tools'}, set(g['files']))
+        self.assertLessEqual({'frames', 'gather', 'kiln', 'tools'}, set(g['files']))
         self.assertNotIn('bundle', g)
 
     def test_each_one_has_a_changelog_section_for_its_version(self):

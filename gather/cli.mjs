@@ -39,8 +39,8 @@ const usage = [
   '  gather bench pull --session DIR --path /remote/file --out LOCAL_FILE',
   '  gather bench backup --session DIR --transport rockusb|adb|fel --target TARGET [--name LABEL]',
   '  gather bench ram-boot --session DIR --transport fastboot|rockusb|fel --image FILE [--spl] --confirm',
-  '  gather bench flash --session DIR --transport rockusb|adb --target TARGET --image FILE [--backup ID] --confirm',
-  '  gather bench restore --session DIR --backup ID --confirm',
+  '  gather bench flash --session DIR --transport rockusb|adb --target TARGET --image FILE [--backup ID] [--allow-uboot-a] --confirm',
+  '  gather bench restore --session DIR --backup ID [--allow-uboot-a] --confirm',
   '  gather bench install --session DIR --apk FILE [--device-owner C] [--set-home C] [--disable-pkg P ...] --confirm',
   '',
   'SCRIPT is day0, a profile, a Gather /check link, a saved script, or - for stdin.',
@@ -96,6 +96,7 @@ Object.assign(options, {
   compare: { type: 'boolean' },
   confirm: { type: 'boolean' },
   spl: { type: 'boolean' },
+  'allow-uboot-a': { type: 'boolean' },
   answer: { type: 'string', multiple: true },
   cmd: { type: 'string', multiple: true },
   'disable-pkg': { type: 'string', multiple: true },
@@ -252,8 +253,8 @@ async function handleBench(sub, args, opts) {
     pull: ['session', 'path', 'out', 'wait', 'transport-id', 'json'],
     backup: ['session', 'transport', 'target', 'name', 'wait', 'transport-id', 'json'],
     'ram-boot': ['session', 'transport', 'image', 'spl', 'confirm', 'json'],
-    flash: ['session', 'transport', 'target', 'image', 'backup', 'confirm', 'wait', 'transport-id', 'json'],
-    restore: ['session', 'backup', 'confirm', 'wait', 'transport-id', 'json'],
+    flash: ['session', 'transport', 'target', 'image', 'backup', 'allow-uboot-a', 'confirm', 'wait', 'transport-id', 'json'],
+    restore: ['session', 'backup', 'allow-uboot-a', 'confirm', 'wait', 'transport-id', 'json'],
     install: ['session', 'apk', 'device-owner', 'set-home', 'disable-pkg', 'confirm', 'wait', 'transport-id', 'json'],
   };
   requireThat(sub && Object.hasOwn(allowed, sub), 'Unknown bench subcommand. Use --help.');
@@ -285,6 +286,7 @@ async function handleBench(sub, args, opts) {
       confirm: Boolean(opts.confirm),
       wait,
       transportId,
+      out: opts.out,
     });
     if (!ok) process.exitCode = 2;
     const text = opts.json
@@ -343,6 +345,7 @@ async function handleBench(sub, args, opts) {
       target: opts.target,
       image: opts.image,
       backupId: opts.backup,
+      allowUbootA: Boolean(opts['allow-uboot-a']),
       confirm: Boolean(opts.confirm),
       wait,
       transportId,
@@ -361,6 +364,7 @@ async function handleBench(sub, args, opts) {
     requireThat(!args.length, 'bench restore takes no positional arguments.');
     const { entry, ok } = await runBenchRestore(opts.session, {
       backupId: opts.backup,
+      allowUbootA: Boolean(opts['allow-uboot-a']),
       confirm: Boolean(opts.confirm),
       wait,
       transportId,
@@ -371,7 +375,7 @@ async function handleBench(sub, args, opts) {
       opts.json
         ? pretty(entry)
         : ok
-          ? entry.id + ' [ok] Stock backup ' + entry.backupId + ' restored and read-back matched'
+          ? entry.id + ' [ok] ' + (entry.backupOrigin === 'stock' ? 'Stock' : 'Post-write') + ' backup ' + entry.backupId + ' restored and read-back matched'
           : entry.id + ' [failed:' + entry.failurePhase + '] ' + entry.error,
     );
   }

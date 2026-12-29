@@ -239,24 +239,33 @@ node gather/cli.mjs bench step adb-screenshot --session dumps/panel-bench
 node gather/cli.mjs bench pull --session dumps/panel-bench --path /system/build.prop --out dumps/build.prop
 node gather/cli.mjs bench step adb-loader --session dumps/panel-bench --confirm
 node gather/cli.mjs bench step rockusb-gpt --session dumps/panel-bench
-node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --name boot
+# Read BOOT_START and BOOT_SECTORS from the partition table above (never write over GPT/idbloader or U-Boot Copy B):
+node gather/cli.mjs bench backup --session dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --name boot
 node gather/cli.mjs bench ram-boot --session dumps/panel-bench --transport fastboot --image dumps/ram-boot.img --confirm
-node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "0x4000 0x2000" --image dumps/boot-patched.img --confirm
-node gather/cli.mjs bench install --session dumps/panel-bench --apk app-debug.apk --disable-pkg com.vendor.launcher --confirm
+node gather/cli.mjs bench flash --session dumps/panel-bench --transport rockusb --target "BOOT_START BOOT_SECTORS" --image dumps/boot-patched.img --confirm
+node gather/cli.mjs bench install --session dumps/panel-bench --apk app-debug.apk --set-home dev.glassworks.kiosk/.MainActivity --disable-pkg com.vendor.launcher --confirm
 node gather/cli.mjs bench restore --session dumps/panel-bench --backup boot-01 --confirm
 node gather/cli.mjs research dumps/panel-bench/session.json --out draft.md
 ```
 
-- **Device policy enforced locally:** `bench step` uses [steps.mjs](worker/public/steps.mjs) and
-  [device-policy.mjs](../tools/remote-bench/device-policy.mjs). Prohibited commands (eFuses, OTP, RPMB,
-  `partconf`, `saveenv`, etc.) are always refused. Non-read-only steps require `--confirm`.
-- **Backup before write + read-back verification:** `bench backup` runs two independent reads, rejects
-  empty or all-`0x00`/`0xFF` filler reads and SHA-256 mismatches, and saves verified stock copies read-only
-  (`0400`). `bench flash` refuses unless a matching read-twice backup is intact on disk and verifies every
-  write with an immediate SHA-256 read-back (`writeOk` and `readBackMatched` are recorded separately).
-- **Undo and research drafts:** `bench restore` verifies the saved stock backup hash, writes it back, and
-  checks read-back. `research` accepts any mix of `gather-evidence-v1` files and `gather-bench-v1`
-  `session.json` files without leaking local file paths or device serials.
+- **Device policy enforced locally:** `bench step` only runs curated CLI steps from
+  [steps.mjs](worker/public/steps.mjs), `readsOnly` commands from
+  [device-policy.mjs](../tools/remote-bench/device-policy.mjs), `screencap-blob`, or explicit reboots.
+  Prohibited commands (eFuses, OTP, RPMB, `partconf`, `saveenv`, etc.), bare serial/device-ID reads, and
+  arbitrary shell mutations are refused. Non-read-only steps require `--confirm`.
+- **RockUSB 32 MiB read-wall & protected-range guards:** ranges crossing LBA `65536` (32 MiB) are probed
+  first and refused if the stock loader’s `0xCC` read wall is active. Writes overlapping GPT/idbloader
+  (`< 0x4000`) or U-Boot Copy B (`0x5000..0x5fff`) are always refused; U-Boot Copy A (`0x4000..0x4fff`)
+  requires `--allow-uboot-a` and at most 2 MiB. ADB writes refuse `/dev/*` and symlink targets.
+- **Backup before write + panel-match + read-back verification:** `bench backup` runs two independent reads,
+  rejects filler or `0xCC` read-wall tails and SHA-256 mismatches, marks whether it is `stock` or
+  `post-write`, and saves verified copies read-only (`0400`). `bench flash` defaults to the earliest
+  `stock` backup, checks that the live panel matches the session’s backup or last verified write before
+  writing, records a `started` entry before touching storage, and verifies the written bytes and untouched
+  tail via immediate SHA-256 read-back (`writeOk` and `readBackMatched` are recorded separately).
+- **Undo and research drafts:** `bench restore` verifies the saved backup hash, writes it back, and checks
+  read-back. `research` strictly validates `gather-bench-v1` sessions and `gather-evidence-v1` reports and
+  omits raw step stdout, local paths, and device serials.
 
 ## Publish a frame
 
