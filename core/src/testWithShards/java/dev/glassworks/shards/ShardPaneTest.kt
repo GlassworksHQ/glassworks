@@ -811,6 +811,52 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun intercomNeedsTheUrgentCardAndTheClaimFromTheSameStart() {
+        val voice = object : dev.glassworks.pane.VoiceMicrophone {
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val layer = android.widget.FrameLayout(app)
+        val main = shadowOf(Looper.getMainLooper())
+        var visible = false
+        val overlays = ShardOverlays { visible = it }.apply { attach(layer, { false }, {}) }
+        val panel = ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}, overlays, ShardMicrophone(voice))
+        fun start(s: TestShard) = pane(s, id = "intercom", uses = listOf("microphone"), panel = panel).also { it.start() }
+        val urgent = dev.glassworks.shard.OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true)
+        val first = TestShard()
+        val before = start(first)
+        assertTrue(first.ctx.microphone.take())
+        assertFalse(visible)
+        val old = first.ctx.overlays.show(View(app), urgent)
+        assertTrue(visible)
+        old.update(View(app), dev.glassworks.shard.OverlayOptions(timeoutMs = 500))
+        assertFalse(visible)
+        old.update(View(app), urgent)
+        assertTrue(visible)
+        val next = TestShard()
+        val after = start(next)
+        val call = next.ctx.overlays.show(View(app), urgent)
+        assertFalse("old microphone, new card", visible)
+        before.stop()
+        assertTrue(next.ctx.microphone.take())
+        main.idle()
+        assertTrue("late stop cannot end the replacement", visible)
+        next.ctx.microphone.release()
+        main.idle()
+        assertFalse(visible)
+        assertTrue(next.ctx.microphone.take())
+        main.idle()
+        assertTrue(visible)
+        call.dismiss()
+        assertFalse(visible)
+        next.ctx.overlays.show(View(app), urgent)
+        assertTrue(visible)
+        after.stop()
+        main.idle()
+        assertFalse(visible)
+        overlays.detach(layer)
+    }
+
     @Test fun `a failed start releases both the overlay and the voice claim`() {
         var lent = false
         val voice = object : dev.glassworks.pane.VoiceMicrophone {

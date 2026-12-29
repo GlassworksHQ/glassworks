@@ -225,6 +225,7 @@ class ScreenPolicy(
 
     /** Why the idle timeout is paused ([stayOn]). Main thread. */
     private val stays = HashSet<String>()
+    internal val intercom = IntercomScreen(this)
 
     /** Something holds the screen on ([hold]). */
     val held: Boolean get() = holds.isNotEmpty()
@@ -405,7 +406,10 @@ class ScreenPolicy(
         luxAt = -1L
         light?.start(ctx, ::onLux)
         screenButton?.start {
-            if (screenOn) sleep("screen button") else wake("screen button")
+            if (screenOn) {
+                intercom.cancelOff()
+                requestSleep("screen button")
+            } else wake("screen button")
             dev.glassworks.pane.PanelSignals.key(SCREEN_KEY, SCREEN_KEY_PRESS)
         }
         ctx.registerReceiver(screenReceiver, IntentFilter().apply {
@@ -425,6 +429,7 @@ class ScreenPolicy(
     fun stop() {
         if (!started) return
         started = false
+        intercom.stop()
         arrivedAt = 0L
         darkPage = false
         onIdle?.invoke(0)
@@ -457,6 +462,7 @@ class ScreenPolicy(
 
     /** Touch / page interaction / voice activity. */
     fun userActivity() {
+        intercom.touched()
         arrivedAt = 0L
         onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
@@ -468,6 +474,7 @@ class ScreenPolicy(
      * but the idle count isn't reset, because resetting it dismisses the screensaver ([onIdle]).
      */
     fun keepAwakeQuietly() {
+        intercom.touched()
         quietUntil = maxOf(quietUntil, SystemClock.elapsedRealtime() + QUIET_HOLD_MS)
         if (!keepOn) setKeepOn(true)
     }
@@ -500,7 +507,10 @@ class ScreenPolicy(
         endArrival(now)
         Log.i(logTag, "wake ($reason)")
         offByRequest = false
-        if (dropsWaitingSleep) sleepAfterTestHold = null
+        if (dropsWaitingSleep) {
+            intercom.cancelOff()
+            sleepAfterTestHold = null
+        }
         if (!toSaver) lastActivity = now
         setKeepOn(true)
         keepAwake()
@@ -779,7 +789,13 @@ class ScreenPolicy(
         if (holds.isEmpty() && started) updateBrightness(immediate = true)
     }
 
+    /** Remote off waits for the call controls. The physical key goes straight to [requestSleep]. */
     fun sleep(reason: String) {
+        if (intercom.deferOff(reason)) return
+        requestSleep(reason)
+    }
+
+    private fun requestSleep(reason: String) {
         if (testHeld) {
             // A test run's screen stays on; the panel goes dark as asked once the hold ends (unless a wake comes first).
             sleepAfterTestHold = reason
@@ -838,6 +854,7 @@ class ScreenPolicy(
             if (!arriving) pageInFront()
             if (keptHold != null) resumeTestHold(ctx)
             if (testHeld && SystemClock.elapsedRealtime() >= testHoldUntil) endTestHold("expired")
+            intercom.tick()
             if (wakes.isNotEmpty()) {
                 val t = SystemClock.elapsedRealtime()
                 wakes.filterValues { t >= it }.keys.forEach(::endWake)
@@ -919,6 +936,7 @@ class ScreenPolicy(
             if (!pm.isInteractive) return
             // A real system SCREEN_OFF followed by SCREEN_ON wakes even out of blackout; a stray
             // SCREEN_ON with no preceding SCREEN_OFF leaves an active blackout intact.
+            intercom.cancelOff()
             val wasSystemOff = systemScreenOff
             systemScreenOff = false
             if (blackout && wasSystemOff) {

@@ -85,6 +85,120 @@ class ScreenPolicyTest {
         logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode, screenButton = screenButton,
     )
 
+    @Test fun intercomWaitsForHangupAtNormalBrightnessAndReportsTheActualScreen() {
+        val settings = Settings(false, 0.4f).apply { idleOffSec = 3 }
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        val changes = mutableListOf<Boolean>()
+        screen.addListener { changes += screen.screenOn }
+        try {
+            screen.intercom.show(true)
+            advance(6_000)
+            assertTrue(screen.screenOn)
+            assertFalse(screen.held)
+            assertEquals(0.4f, screen.brightness, 0.001f)
+            screen.sleep("home assistant")
+            screen.userActivity() // Mute or Hang up while the card is still up.
+            advance(6_000)
+            assertTrue(screen.screenOn)
+            assertFalse(screen.offByRequest)
+            assertFalse(changes.contains(false))
+            screen.intercom.show(false)
+            advance(2_000)
+            assertTrue(screen.blackout)
+            assertTrue(screen.offByRequest)
+            assertEquals(false, changes.last())
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomDropsWaitingOffOnWakeOrATouchAfterTheCall() {
+        val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        try {
+            for (cancel in listOf("wake", "touch", "on", "quiet touch")) {
+                screen.intercom.show(true)
+                screen.sleep("intent")
+                if (cancel == "wake") screen.wake("home assistant")
+                screen.intercom.show(false)
+                when (cancel) {
+                    "touch" -> screen.userActivity()
+                    "quiet touch" -> screen.keepAwakeQuietly()
+                    "on" -> screen.wake("intent")
+                }
+                advance(3_000)
+                assertTrue(cancel, screen.screenOn)
+                assertFalse(screen.offByRequest)
+            }
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomScreenKeyAndSystemOffStillWorkAndWakeDoesNotReplayAnOff() {
+        val button = object : ScreenButtonSource {
+            lateinit var press: () -> Unit
+            override fun start(onPress: () -> Unit) { press = onPress }
+            override fun stop() {}
+        }
+        val screen = policy(settings = Settings().apply { idleOffSec = 3 }, screenButton = button)
+        var keep = true
+        screen.onKeepScreenOn = { keep = it }
+        screen.start(context)
+        try {
+            screen.intercom.show(true)
+            screen.sleep("intent")
+            assertTrue(keep)
+            button.press()
+            assertFalse(keep)
+            power(false)
+            assertFalse(screen.screenOn)
+            button.press()
+            power(true)
+            advance(5_000)
+            assertTrue(keep)
+            screen.sleep("home assistant")
+            power(false)
+            assertFalse(screen.screenOn)
+            power(true)
+            screen.intercom.show(false)
+            advance(2_000)
+            assertTrue("no delayed off on the wake", keep)
+            advance(3_000)
+            assertFalse("ordinary idle restored", keep)
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomStuckCardCannotHoldTheDisplayForever() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 3 }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        try {
+            screen.intercom.show(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(IntercomScreen.MAX_MS))
+            screen.intercom.show(true) // A repaint of the same stuck card.
+            advance(6_000)
+            assertTrue(screen.blackout)
+            screen.wake("touch")
+            screen.intercom.show(false)
+            screen.intercom.show(true)
+            advance(6_000)
+            assertTrue("next call has its own limit", screen.screenOn)
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomStopForgetsTheCallAndAnyWaitingOff() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 5 }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        screen.intercom.show(true)
+        screen.sleep("home assistant")
+        screen.stop()
+        screen.start(context)
+        try {
+            advance(2_000)
+            assertTrue(screen.screenOn)
+            advance(5_000)
+            assertTrue(screen.blackout)
+        } finally { screen.stop() }
+    }
+
     @Test fun screenButtonTogglesWhilePresenceStaysNearAndNewApproachesStillWake() {
         val radar = FakeSource()
         val button = object : ScreenButtonSource {

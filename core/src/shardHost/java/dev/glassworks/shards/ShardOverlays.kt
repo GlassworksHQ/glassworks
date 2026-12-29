@@ -46,7 +46,7 @@ private val panelText = Catalog("panel")
  * call) can't wait under the menu: when one first shows, [attach]'s `urgentShown` runs, and the activity closes the
  * menu, as a notification does when it reveals itself. Ordinary cards stay under it until it closes.
  */
-class ShardOverlays {
+class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
     private var layer: FrameLayout? = null
     internal var input = Input.TOUCH
     private lateinit var motion: QuietMotion
@@ -143,9 +143,21 @@ class ShardOverlays {
 
     /** A host belongs to exactly one start. A late stop cannot close a newer instance's overlay. */
     internal inner class Host(
-        val id: String, val name: String, val dismissed: (() -> Unit) -> Unit,
+        val id: String, val name: String, private val callMic: dev.glassworks.shard.Claim? = null,
+        val dismissed: (() -> Unit) -> Unit,
     ) : OverlayHost {
         @Volatile private var stopped = false
+
+        /** The claim belongs to this exact start. Recheck on main after a call-thread change, even if delivery raced. */
+        fun microphoneChanged() {
+            if (callMic != null) main.post { active[id]?.takeIf { it.host === this }?.let { followCall() } }
+        }
+
+        fun followCall() {
+            val mic = callMic ?: return
+            val card = active[id]
+            callVisible(card != null && card.host === this && card.urgent && !card.textOnly && card.isShowing && mic.isHeld)
+        }
 
         fun stop() {
             stopped = true
@@ -481,6 +493,7 @@ class ShardOverlays {
                     urgentShown()
                 }
             }
+            host.followCall()
             if (deadline != Long.MAX_VALUE) main.postDelayed(tick, if (options.urgent) left else minOf(left, 1_000L))
         }
 
@@ -488,6 +501,7 @@ class ShardOverlays {
             check(Looper.myLooper() == main.looper)
             if (active[host.id] !== this) return
             active.remove(host.id)
+            host.followCall()
             main.removeCallbacks(tick)
             if (stage == null && layer === parent && attached) {
                 motion.leave(corner, animate = parent.getChildAt(parent.childCount - 1) === frame, snapshot = true)
