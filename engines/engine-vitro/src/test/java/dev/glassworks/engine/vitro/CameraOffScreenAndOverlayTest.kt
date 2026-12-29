@@ -309,20 +309,27 @@ class CameraOffScreenAndOverlayTest {
         assertEquals("no media lookup through the 600 unrelated children", 0, reads)
     }
 
-    @Test
-    fun aLiveCameraBuiltUnderBlackStartsOnWakeAndReopensWhenWokenAgain() {
-        val store = storeWith("camera.top")
+    private fun liveDashboard(dark: Boolean): VitroView {
+        val store = storeWith("camera.top", "camera.door")
         val ctx = cardCtx(store)
         val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
             holdFirstBuildForStatesMs = 0
             useTestSession(ctx.session)
         }
         activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
-        vv.cover.setDark(true)
-        vv.cover.set(true)
-        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"picture-entity","entity":"camera.top","camera_view":"live"}]}]}""")), null)
-        showWindow(activity.window.decorView)
+        vv.cover.setDark(dark)
+        vv.cover.set(dark)
+        val dashboard = JSONObject("""{"views":[{"cards":[{"type":"picture-entity","entity":"camera.top","camera_view":"live"}]}]}""")
+        vv.setDashboard(LovelaceParser.parseDashboard(dashboard), null)
+        // The sheet attaches later and reads windowVisibility before any callbacks.
+        dev.glassworks.engine.vitro.showWindow(activity.window.decorView)
         ShadowLooper.idleMainLooper()
+        return vv
+    }
+
+    @Test
+    fun aLiveCameraBuiltUnderBlackStartsOnWakeAndReopensWhenWokenAgain() {
+        val vv = liveDashboard(dark = true)
         assertEquals(0, made.size)
         repeat(2) { turn ->
             vv.cover.set(false)
@@ -336,6 +343,24 @@ class CameraOffScreenAndOverlayTest {
             vv.cover.setDark(true)
             assertEquals(0, made.count { !it.closed })
         }
+    }
+
+    @Test
+    fun blackoutLeavesTheOpenMoreInfoPlayerAlone() {
+        val vv = liveDashboard(dark = false)
+        val dashboard = made.single { !it.closed }
+        vv.openMoreInfo("camera.door")
+        ShadowLooper.idleMainLooper()
+        val sheet = made.single { it.entityId == "camera.door" && !it.closed }
+        vv.cover.setDark(true)
+        vv.cover.set(true)
+        assertTrue(dashboard.closed)
+        assertFalse(sheet.closed)
+        assertFalse("active false" in sheet.calls)
+        vv.cover.set(false)
+        vv.cover.setDark(false)
+        assertFalse(sheet.closed)
+        vv.closeMoreInfo()
     }
 
     @Test

@@ -13,6 +13,7 @@ import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -65,6 +66,8 @@ internal class AreaCamera(
     }
 
     private var coveredBySheet = false
+
+    private val media = DashboardCover.Media(::updatePlayback)
 
     override fun setCoveredBySheet(covered: Boolean) {
         coveredBySheet = covered
@@ -139,7 +142,9 @@ internal class AreaCamera(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        coveredBySheet = findVitroView()?.isCoveredByOverlay(this) == true
+        val owner = findVitroView()
+        media.attach(owner)
+        coveredBySheet = owner?.isCoveredByOverlay(this) == true
         feed?.setCovered(coveredBySheet)
         viewTreeObserver.addOnScrollChangedListener(scroll)
         viewTreeObserver.addOnGlobalLayoutListener(layout)
@@ -148,6 +153,7 @@ internal class AreaCamera(
     }
 
     override fun onDetachedFromWindow() {
+        media.detach()
         viewTreeObserver.removeOnScrollChangedListener(scroll)
         viewTreeObserver.removeOnGlobalLayoutListener(layout)
         windowVisible = false
@@ -171,7 +177,7 @@ internal class AreaCamera(
         card.guardedCallback("camera") {
             val opening = openingPopUp()
             val inView = if (opening != null) onScreenAfterPopUpSlide(opening, rootView.height) else cameraVisible(rect)
-            val visible = !paused && windowVisible && isShown && inView
+            val visible = !paused && !media.asleep && windowVisible && isShown && inView
             if (visible) camera.start()
             // setActive also stops the snapshot timer when the header scrolls out of view.
             camera.setActive(visible)

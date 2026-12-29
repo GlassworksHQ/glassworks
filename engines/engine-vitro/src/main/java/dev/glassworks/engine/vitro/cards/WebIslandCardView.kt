@@ -477,7 +477,7 @@ class WebIslandCardView(
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
                     ctx.main.post {
-                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                        if (viewport.keepPaused) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
                     }
                 }
 
@@ -671,8 +671,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
-                        // A new Gecko surface can show a page that is still scrolled away.
-                        if (viewport.pausedByScroll) islandPage?.setActive(false)
+                        // A new Gecko surface can show a page under blackout or still scrolled away.
+                        if (viewport.keepPaused) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }

@@ -344,6 +344,29 @@ class IslandSessionsTest {
         assertFalse(island.closed)
     }
 
+    @Test fun blackoutKeepsAnIslandPausedThroughAThemeChangeAndReconnect() {
+        val p = page()
+        p.load("$base/wall-test/wall")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val island = islandPages().single()
+        val before = islandCards(p).single()
+        val server = engines.single().islandServer
+        slots(server).values.single().onConnected {}
+        p.setDark(true)
+        island.actives.clear()
+        vitroView(p).setUserTheme("night", true)
+        idle()
+        assertNotSame(before, islandCards(p).single())
+        slots(server).values.single().onConnected {}
+        idle()
+        assertSame(island, islandPages().single())
+        assertFalse(island.active)
+        assertFalse(true in island.actives)
+        p.setDark(false)
+        assertTrue(island.active)
+        assertEquals(1, island.loads.size)
+    }
+
     @Test fun aViewSwitchPausesTheHiddenViewsIslandsAndShowsThemAgain() {
         server.dashboardConfig = JSONObject(twoViews)
         val p = page()
@@ -2265,13 +2288,14 @@ class IslandSessionsTest {
         p.load("$base/wall-test/a")
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
         val frame = islandPages().single()
+        val parent = frame.view.parent
         p.setDark(true)
         p.setCovered(true)
         assertFalse(frame.active)
         frame.actives.clear()
         server.dashboardConfig = JSONObject(iframeViews.replace("Lounge", "Living room"))
         lovelaceUpdated()
-        awaitMain("the edit is built") { vitroTexts(p).contains("Living room") }
+        awaitMain("the new card adopted the frame") { frame.view.isAttachedToWindow && frame.view.parent !== parent }
         assertSame(frame, islandPages().single())
         assertFalse(frame.closed)
         assertFalse("no transient resume on adoption", true in frame.actives)

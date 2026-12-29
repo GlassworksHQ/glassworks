@@ -324,7 +324,7 @@ internal fun VitroView.updateCardsHidden() {
  * shows, while the dashboard is on screen: a hidden card opens no stream, as in HA.
  */
 internal fun VitroView.startCamerasEarly(card: View) {
-    if (!dashboardShown || !activityShown || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
+    if (!dashboardShown || !activityShown || cover.mediaAsleep || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
     forEachCard(card) { c -> if (c is PictureCardView && visibleWithin(c, card)) c.startEarly() }
 }
 
