@@ -18,8 +18,10 @@ import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.Screensaver
 import dev.glassworks.shards.IdleDisplay
 import dev.glassworks.shards.IdleHost
+import dev.glassworks.shards.roomLight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,7 +69,8 @@ class ScreenPolicyTest {
         override fun start(context: Context, onReading: (near: Boolean, raw: Float) -> Unit) { starts++; presence = onReading }
         var lux: ((Float) -> Unit)? = null
         override fun start(context: Context, onLux: (Float) -> Unit) { starts++; lux = onLux }
-        override fun available(context: Context) = true
+        var available = true
+        override fun available(context: Context) = available
         override fun stop(context: Context) { stops++; presence = null }
     }
 
@@ -804,6 +807,42 @@ class ScreenPolicyTest {
         assertEquals(emptyList<Boolean>(), keepOn)
         advance(1_000)
         assertEquals(listOf(false), keepOn)
+    }
+
+    @Test fun roomLightOnlyReportsValidReadingsFromThisRunOfTheSensor() {
+        val bare = policy()
+        bare.start(context)
+        assertNull(bare.roomLight)
+        bare.stop()
+
+        val light = FakeSource()
+        val screen = policy(light = light, settings = Settings(autoBrightness = false))
+        screen.start(context)
+        light.available = false
+        assertNull(screen.roomLight)
+        light.available = true
+        assertNull(checkNotNull(screen.roomLight).lux)
+        assertNull(checkNotNull(screen.roomLight).ageMillis)
+        light.lux!!(0f)
+        advance(500)
+        val dark = checkNotNull(screen.roomLight)
+        assertEquals(0f, dark.lux)
+        assertEquals(500L, dark.ageMillis)
+        light.lux!!(1.5f) // Too small to notify the settings page.
+        assertEquals(1.5f, screen.roomLight?.lux)
+        assertEquals(0L, screen.roomLight?.ageMillis)
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f)) {
+            light.lux!!(invalid)
+            assertNull(checkNotNull(screen.roomLight).lux)
+            assertNull(checkNotNull(screen.roomLight).ageMillis)
+        }
+        light.lux!!(80f)
+        screen.stop()
+        assertNull(screen.roomLight)
+        screen.start(context)
+        assertNull(checkNotNull(screen.roomLight).lux)
+        assertNull(checkNotNull(screen.roomLight).ageMillis)
+        screen.stop()
     }
 
     @Test fun stopUndoesStartAndStartWorksAgain() {

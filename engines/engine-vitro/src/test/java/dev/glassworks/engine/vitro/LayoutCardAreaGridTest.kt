@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.AreaPlacement
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.AreaRect
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.ItemSpec
+import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.LineEnd
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.parseAreas
 import dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.Companion.placeItems
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -44,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /**
  * Native `custom:grid-layout` with `grid-template-areas`, `grid-template-rows`, `view_layout.grid-area`,
@@ -150,6 +152,47 @@ class LayoutCardAreaGridTest {
         assertArrayEquals(intArrayOf(114, 4, 192, 54), relRect(boxes["light.top"]!!, view))
         // auto-placed card fills the `.` cell at col 1, row 1 [76..132] -> stretches to 56-12 = 44!
         assertArrayEquals(intArrayOf(114, 80, 192, 44), relRect(boxes["light.auto"]!!, view))
+    }
+
+    @Test fun hugeCoordinatesMeasureAtGeckosLastTrackOnBothAxes() {
+        val raw = "2147483647 / 2147483647"
+        // Fail before measuring if unbounded input could reach the allocator.
+        assertEquals(AreaPlacement.Lines(10000, 10000, null, null), LayoutCardAreaGrid.parseGridArea(raw))
+        val metrics = RuntimeEnvironment.getApplication().resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val c = ctx()
+                val grid = LayoutCardAreaGrid(c, "1fr", "", "", 0f, 1f, 16f, FloatArray(4)) { true }
+                val box = StubBox(c.context, 30, minW = 40)
+                grid.addEntry(box, raw, null, 1)
+                layOut(grid, 480)
+                assertArrayEquals(intArrayOf(440, (9998 * dp.toDouble()).roundToInt(), 40, 30), relRect(box, grid))
+                assertEquals(box.bottom, grid.height)
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    @Test fun oversizedEndsSpansAndNegativeLinesAreClampedBeforePlacement() {
+        val far = LayoutCardAreaGrid.parseGridArea("9998 / 9999 / span 2147483647 / 99999999999999999999")
+        val before = LayoutCardAreaGrid.parseGridArea("-2147483648 / -99999999999999999999 / 1 / 1")
+        assertEquals(AreaPlacement.Lines(9998, 9999, LineEnd.Span(10000), LineEnd.Line(10000)), far)
+        assertEquals(AreaPlacement.Lines(-10000, -10000, LineEnd.Line(1), LineEnd.Line(1)), before)
+        assertEquals(AreaRect(9997, 9998, 9999, 9999), placeItems(null, 2, 2, listOf(ItemSpec(far))).rects.single())
+        val shifted = placeItems(null, 2, 2, listOf(ItemSpec(before), ItemSpec(LayoutCardAreaGrid.parseGridArea("2 / 1 / 3 / -1"))))
+        assertEquals(AreaRect(0, 0, 9997, 9997), shifted.rects[0])
+        assertEquals(AreaRect(9998, 9997, 9999, 9999), shifted.rects[1])
+    }
+
+    @Test fun aFullGridClampsAutoItemsAndReversedLinesStillSpanToTheEdge() {
+        val reversed = LayoutCardAreaGrid.parseGridArea("10001 / 2 / 1 / 1")
+        val placed = placeItems(null, 1, 0, listOf(ItemSpec(reversed), ItemSpec(AreaPlacement.Auto), ItemSpec(AreaPlacement.Auto, colStart = 0)))
+        assertEquals(AreaRect(0, 0, 9999, 1), placed.rects.first())
+        assertEquals(9999, placed.totalRows)
+        assertEquals(listOf(AreaRect(9998, 0, 9999, 1), AreaRect(9998, 0, 9999, 1)), placed.rects.drop(1))
     }
 
     @Test fun unknownGridAreaCreatesImplicitTrackMatchingChromium() {

@@ -33,7 +33,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
-import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -138,6 +137,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var alarmRequests: AlarmModeRequests? = null
     private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
@@ -273,6 +273,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** [details]: on Home Assistant's details view of [entityId], from which Back leads to its dialog. */
     fun show(entityId: String, details: Boolean = false) {
+        alarmRequests?.cancel()
+        alarmRequests = null
         unsub?.invoke()
         this.entityId = entityId
         showingHistory = false
@@ -344,6 +346,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        alarmRequests?.onState(s)
         actions.refresh()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
@@ -574,6 +577,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        alarmRequests?.cancel()
+        alarmRequests = null
         fontRefresher.release()
         actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
@@ -1101,7 +1106,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * alarm's modes in a vertical `ha-control-select` ([AlarmModesSelect]) with the current one filled in the state's
      * color. While the alarm is triggered, arming or pending, a pulsing 144 px status icon takes its place, with a
      * Disarm `ha-control-button` under it. A mode that needs a code ([AlarmModes.needsCode]) and has no default code
-     * in the entity registry asks for it in HA's code dialog ([HaCodeDialog]); cancelled, the select goes back.
+     * in the entity registry asks for it in HA's code dialog ([HaCodeDialog]). Only the reported mode is selected.
      */
     private fun buildAlarm(id: String, initial: EntityState?): (EntityState?) -> Unit {
         // Inside HA's `.content` (24 px all round, [MoreInfoPadding.CONTENT]): `ha-more-info-state-header` heads it.
@@ -1110,7 +1115,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // `.controls` (flex: 1): the select or the status, centred in what the header and the Disarm row leave.
         MoreInfoFlex.addGap(body)
 
-        val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
+        // A capability change can rebuild the body while a code is being entered for this opening.
+        val requests = alarmRequests ?: AlarmModeRequests(ctx, id).also { alarmRequests = it }
+        val select = AlarmModesSelect(ctx, requests::pick)
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
         fun selectHeight() = (viewportDp.second * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
@@ -1151,7 +1158,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             isClickable = true
             ripple(this, 24f * ctx.dp)
             dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.BUTTON)
-            setOnGuardedClick { setAlarmMode(id, "disarmed") {} }
+            setOnGuardedClick { requests.pick("disarmed") }
             visibility = GONE
         }
         addCentered(disarm, heightDp = 60f)
@@ -1183,33 +1190,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** `--disabled-color`: the control buttons' and the select's background, at 20 %. */
     private fun disabledColor(): Int =
         theme.color("disabled-color")
-
-    /**
-     * HA's `setProtectedAlarmControlPanelMode`: [mode]'s service, after the code when it needs one and the entity
-     * registry holds no default code. [revert] runs when the dialog is cancelled (HA's select goes back to the mode it
-     * showed).
-     */
-    private fun setAlarmMode(id: String, mode: String, revert: () -> Unit) {
-        val s = ctx.store[id] ?: return revert()
-        val service = AlarmModes.service(mode) ?: return revert()
-        fun send(code: String?) {
-            val data = JSONObject().put("entity_id", id)
-            if (code != null) data.put("code", code)
-            ctx.callService("alarm_control_panel", service, data, null)
-        }
-        if (!AlarmModes.needsCode(s, mode)) return send(null)
-        val over = OpenWindows.spot(ctx.context)
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
-            val defaultCode = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
-                ?.opt("default_code")?.takeIf { it != JSONObject.NULL && it.toString().isNotEmpty() }
-            ctx.main.post {
-                if (dismissed) return@post revert()
-                if (defaultCode != null) return@post send(null)
-                val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
-                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert, over = over) { send(it) }
-            }
-        }
-    }
 
     /**
      * HA's More Info for a sensor (and any domain without controls of its own): `state-card-content`'s row (the state
@@ -1342,6 +1322,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The connection to HA came back: a state history's subscription starts again (MoreInfoHistoryView). */
     fun reconnected() {
+        alarmRequests?.reconnected()
         historyView?.reconnected()
         binding?.onReconnected()
     }
