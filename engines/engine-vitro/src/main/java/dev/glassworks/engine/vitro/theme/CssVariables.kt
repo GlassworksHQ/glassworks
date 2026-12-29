@@ -16,6 +16,12 @@ internal class CssVariables(
     /** The value above the theme, including an explicit mask. */
     fun local(name: String): String? = own[name] ?: (around as? CssVariables)?.local(name)
 
+    /** Inherited custom properties above the theme for a child CSS cascade. A null masks the theme. */
+    fun copyLocalInto(out: MutableMap<String, String?>) {
+        (around as? CssVariables)?.copyLocalInto(out)
+        for ((name, value) in own) out[name] = value.takeUnless { it.equals("initial", true) }
+    }
+
     /** A theme already paints its own declarations. Only a different value needs an overlay. */
     fun shape(name: String, base: ResolvedTheme): String? =
         local(name)?.takeUnless { it == base.vars[name] && name !in base.cardShape }
