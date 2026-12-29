@@ -421,6 +421,8 @@ class ClientStore(
     private fun tokens(a: JSONArray) = (0 until a.length()).map { i -> a.getJSONObject(i).let { OAuthGrant.Token(it.getString("hash"), it.getLong("until")) } }
 
     private fun save(): Boolean {
+        // A client that's gone leaves no token behind in RAM.
+        newest.keys.retainAll(clients.keys)
         val f = file ?: return true
         val arr = JSONArray()
         for (c in clients.values) {

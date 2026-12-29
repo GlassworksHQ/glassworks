@@ -275,6 +275,18 @@ class ManageOAuthTest {
         assertEquals(1, f.clients.list(f.haBase).size)
     }
 
+    @Test fun aRenewalThatCouldntBeSavedChangesNothing() {
+        val (id, t) = signedIn()
+        val blocked = java.io.File(f.dir, "clients.json.tmp").apply { assertTrue(mkdirs()) }
+        assertEquals(500, renew(id, t.getString("refresh_token")).status)
+        assertTrue(blocked.delete())
+        f.now += ClientStore.REUSE_MS
+        val next = renew(id, t.getString("refresh_token"))
+        assertEquals("the old one is still the newest", 200, next.status)
+        f.now += ClientStore.REUSE_MS
+        assertEquals(200, renew(id, next.json().getString("refresh_token")).status)
+    }
+
     @Test fun anAnswerLostAsTheAppRestartsCanBeAskedForAgain() {
         val (id, t) = signedIn()
         assertEquals(200, renew(id, t.getString("refresh_token")).status)
@@ -355,6 +367,13 @@ class ManageOAuthTest {
         assertEquals(200, swap(ManageOAuth.HOME_ASSISTANT, code, redirect = my, more = mapOf("client_secret" to secret)).status)
         assertEquals("its own callback, without My Home Assistant", 303, b.get(ask(ManageOAuth.HOME_ASSISTANT, redirect = "http://192.0.2.10:8123/auth/external/callback")).status)
         assertEquals(400, b.get(ask(ManageOAuth.HOME_ASSISTANT, redirect = "http://192.0.2.66:8123/auth/external/callback")).status)
+    }
+
+    @Test fun itsCardShowsTheAddressTheBrowserUses() {
+        f.hosts = linkedSetOf("192.0.2.129") + f.hosts
+        assertTrue(shardPage(admin()).contains(resource))
+        val byName = f.Browser(host = "glassworks-panel.local:8099").also { it.signInWithHa() }
+        assertTrue("one of its own otherwise", shardPage(byName).contains("http://192.0.2.129:8100/mcp"))
     }
 
     @Test fun theSecretIsForAnAdministratorOnly() {
