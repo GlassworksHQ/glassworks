@@ -276,9 +276,12 @@ export class Session extends StandardSession {
     try {
       if (await this.knownAdbCount(1) > 1) return;
       const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
-      if (!fw || this.closed) return;
-      this.measurement.firmware(fw);
-      void this.saveFirmwareMeta(meta, fw);
+      if (this.closed) return;
+      if (fw) {
+        this.measurement.firmware(fw);
+        void this.saveFirmwareMeta(meta, fw);
+      }
+      if (this.measurement.active && !this.closed) await this.measurement.readBuild(panel);
     } catch {
       /* never fail the install if firmware version cannot be read */
     }

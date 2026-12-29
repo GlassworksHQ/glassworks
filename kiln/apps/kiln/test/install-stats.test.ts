@@ -87,13 +87,16 @@ describe('optional install counts', () => {
     expect(shareInstalls(true)).toBe(true);
     expect(sharesInstalls()).toBe(true);
   });
-  it('sends a single anonymous success using the recognized firmware from the current attempt', async () => {
+  it('sends a single anonymous success using both recognized firmware and OS build from the current attempt', async () => {
     shareInstalls(true);
     const attempt = new InstallMeasurement();
     attempt.begin('sonoff-nspanel-pro-gen2');
-    const run = vi.fn().mockResolvedValue({ code: 0, out: 'ns_relay_4.10.0\n' });
+    const run = vi.fn(async (cmd: string) => {
+      if (cmd === 'getprop ro.build.id') return { code: 0, out: 'RD2A.211001.002\n' };
+      if (cmd === 'getprop ro.build.display.id') return { code: 0, out: 'ns_relay_4.10.0\n' };
+      return { code: 1, out: '' };
+    });
     await attempt.readBuild({ run });
-    expect(run.mock.calls[0]?.[0]).toBe('getprop ro.build.display.id');
     attempt.success();
     attempt.success();
     attempt.fail('flash');
@@ -106,7 +109,50 @@ describe('optional install counts', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       result: 'success',
       frame: 'sonoff-nspanel-pro-gen2',
+      build: 'RD2A.211001.002',
       firmware: '4.10.0',
+      duration: 0,
+    });
+  });
+  it('reads both Shelly OTA firmware (cloud.shelly.stargate) and OS build, and Aqara /vendor/etc/build.prop + incremental build', async () => {
+    shareInstalls(true);
+    const shelly = new InstallMeasurement();
+    shelly.begin('shelly-wall-display-x2i');
+    await shelly.readBuild({
+      run: vi.fn(async (cmd: string) => {
+        if (cmd === 'getprop ro.build.version.incremental') return { code: 0, out: 'vJenna.7e9d5e6\n' };
+        if (cmd === 'dumpsys package cloud.shelly.stargate') return { code: 0, out: '    versionName=2.7.4-b7b6bc07\n' };
+        return { code: 1, out: '' };
+      }),
+    });
+    shelly.success();
+
+    const s1 = new InstallMeasurement();
+    s1.begin('aqara-s1-plus');
+    await s1.readBuild({
+      run: vi.fn(async (cmd: string) => {
+        if (cmd === 'getprop ro.build.version.incremental') return { code: 0, out: 'eng.public.20261028.164315\n' };
+        if (cmd.includes('/vendor/etc/build.prop')) {
+          return { code: 0, out: 'ro.sys.fw_ver=4.5.80\nro.sys.build_num=0016\nzb_ver=0017\n' };
+        }
+        return { code: 1, out: '' };
+      }),
+    });
+    s1.success();
+    await Promise.resolve();
+    const sent = send.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
+    expect(sent[0]).toEqual({
+      result: 'success',
+      frame: 'shelly-wall-display-x2i',
+      build: 'vJenna.7e9d5e6',
+      firmware: '2.7.4',
+      duration: 0,
+    });
+    expect(sent[1]).toEqual({
+      result: 'success',
+      frame: 'aqara-s1-plus',
+      build: 'eng.public.20261028.164315',
+      firmware: '4.5.80_0016.0017',
       duration: 0,
     });
   });

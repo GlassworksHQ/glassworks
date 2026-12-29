@@ -22,8 +22,8 @@ export class InstallCounts extends DurableObject {
 
   async count(input) {
     if (!validOutcome(input, reportFiles)) return false;
-    const { frame, result, phase, reason, last, firmware, android, duration } = input;
-    const version = { frame, result, firmware, android };
+    const { frame, result, phase, reason, last, firmware, build, android, duration } = input;
+    const version = { frame, result, firmware, build, android };
     const bucket = result === 'success' ? { ...version, duration } : { ...version, phase, reason, last };
     const now = startOfWeek();
     this.sql.exec(
@@ -47,7 +47,7 @@ export class InstallCounts extends DurableObject {
     // The version stays with each weekly count, so the trend can follow the page's filters.
     const weeks = this.sql
       .exec(
-        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result, frame, firmware, android ORDER BY week",
+        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.build') AS build, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result, frame, firmware, build, android ORDER BY week",
         from,
       )
       .toArray();
@@ -85,7 +85,7 @@ export async function installStats(req, env, url, local) {
         'Access-Control-Allow-Headers': 'Content-Type',
       },
     });
-  const data = req.method === 'POST' && (await readJson(req, 192));
+  const data = req.method === 'POST' && (await readJson(req, 256));
   const ok = validOutcome(data, reportFiles) && (await db.count(data));
   return new Response(null, { status: ok ? 204 : 400, headers });
 }

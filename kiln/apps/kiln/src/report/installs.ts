@@ -3,10 +3,13 @@ import { INSTALLERS } from '@glassworks/frames/catalog';
 import type { PanelShell } from '@glassworks/adb';
 import { OwnFrameRefused, readFirmwareVersion, Refused } from '@glassworks/kiln-core';
 import {
-  firmwareBuild,
-  firmwareProps,
+  firmwareFromPackage,
+  firmwareFromVendorProp,
+  firmwareVersion,
+  osBuild,
   usbVersion,
   usbVersionProp,
+  versionSources,
   errors,
   timeBucket,
   validOutcome,
@@ -133,7 +136,7 @@ export function usbFailure(
 export class InstallMeasurement {
   private start?: number;
   private frame = '';
-  private version: { android?: number; firmware?: string } = {};
+  private version: { android?: number; firmware?: string; build?: string } = {};
 
   begin(frame: string, simulated = false) {
     this.start = undefined;
@@ -150,13 +153,28 @@ export class InstallMeasurement {
   }
 
   get hasVersion() {
-    return this.version.android !== undefined || this.version.firmware !== undefined;
+    return (
+      this.version.android !== undefined ||
+      this.version.firmware !== undefined ||
+      this.version.build !== undefined
+    );
   }
 
   firmware(value?: string) {
     if (!this.active || !sharesInstalls()) return;
-    const firmware = firmwareBuild(this.frame, value);
-    if (firmware) this.version = { firmware };
+    const fw = firmwareVersion(this.frame, value);
+    if (fw) {
+      this.version = { ...this.version, firmware: fw };
+      return;
+    }
+    this.build(value);
+  }
+
+  build(value?: string) {
+    if (!this.active || !sharesInstalls()) return;
+    const b = osBuild(this.frame, value);
+    if (!b) return;
+    this.version = { ...this.version, build: b };
   }
 
   usbDevice(device: { release: string; fingerprint?: string }) {
@@ -180,18 +198,64 @@ export class InstallMeasurement {
     }
   }
 
-  /** Dedicated app and image flows have no backup metadata. Only use the existing authorized connection. */
+  /** Reads recognized OS build and vendor firmware over the existing authorized ADB connection. */
   async readBuild(panel: Pick<PanelShell, 'run'>) {
     const attempt = this.start;
     if (attempt === undefined || !sharesInstalls()) return;
-    try {
-      const build = await readFirmwareVersion(panel, firmwareProps(this.frame), {
-        perPropMs: 1000,
-        signal: AbortSignal.timeout(1500),
-      });
-      if (this.start === attempt) this.firmware(build);
-    } catch {
-      /* unknown */
+    const { buildProps, firmwareProps: fwProps, firmwarePkg, firmwareCmd } = versionSources(this.frame);
+    const deadline = AbortSignal.timeout(3000);
+    if (!this.version.build && buildProps.length) {
+      for (const prop of buildProps) {
+        if (this.start !== attempt || !sharesInstalls() || deadline.aborted) return;
+        try {
+          const res = await panel.run(`getprop ${prop}`, AbortSignal.timeout(1000));
+          if (this.start !== attempt) return;
+          if (res.code === 0) {
+            const b = osBuild(this.frame, res.out.replace(/\r/g, '').split('\n')[0]?.trim());
+            if (b) {
+              this.build(b);
+              break;
+            }
+          }
+        } catch {
+          /* try next prop */
+        }
+      }
+    }
+    if (!this.version.firmware && firmwareCmd && !deadline.aborted && sharesInstalls()) {
+      try {
+        const res = await panel.run(firmwareCmd, AbortSignal.timeout(1500));
+        if (this.start !== attempt) return;
+        if (res.code === 0) {
+          const fw = firmwareFromVendorProp(this.frame, res.out);
+          if (fw) this.firmware(fw);
+        }
+      } catch {
+        /* missing or unreadable file stays unknown */
+      }
+    }
+    if (!this.version.firmware && firmwarePkg && !deadline.aborted && sharesInstalls()) {
+      try {
+        const res = await panel.run(`dumpsys package ${firmwarePkg}`, AbortSignal.timeout(1500));
+        if (this.start !== attempt) return;
+        if (res.code === 0) {
+          const fw = firmwareFromPackage(this.frame, res.out);
+          if (fw) this.firmware(fw);
+        }
+      } catch {
+        /* fall through to firmwareProps */
+      }
+    }
+    if (!this.version.firmware && fwProps.length && !deadline.aborted && sharesInstalls()) {
+      try {
+        const raw = await readFirmwareVersion(panel, fwProps, { perPropMs: 1000, signal: deadline });
+        if (this.start === attempt && raw) {
+          const fw = firmwareVersion(this.frame, raw);
+          if (fw) this.firmware(fw);
+        }
+      } catch {
+        /* unknown */
+      }
     }
   }
 
