@@ -89,7 +89,7 @@ internal fun VitroView.sectionSlices(
         BooleanArray(s.cards.size) { layoutStyle(s.cards[it], ctx).positionFixed }
     }
     // Only for the cards with `rows: auto` (a placeholder's height, the plan's row), once.
-    val states = CardStates(store, haConfig = ctx.haConfig())
+    val states = CardStates(store, haConfig = ctx.haConfig(), weighsColumns = false)
     val autoHeights = sections.map { s -> IntArray(s.cards.size) { -1 } }
     fun autoHeight(i: Int, k: Int): Int = autoHeights[i][k].takeIf { it >= 0 }
         ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, states) * 50.0).toFloat()).also { autoHeights[i][k] = it }

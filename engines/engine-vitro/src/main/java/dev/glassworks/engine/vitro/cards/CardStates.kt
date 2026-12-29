@@ -17,9 +17,11 @@ internal class CardStates(
     val store: EntityStore,
     private val read: (CardConfig) -> EntityState? = { c -> c.entity?.let(store::get) },
     haConfig: org.json.JSONObject? = null,
+    /** False for Vitro's own guess at a card's height: January changed the weights, not the heights the cards are drawn at. */
+    weighsColumns: Boolean = true,
     val now: () -> Long = VitroClock::now,
 ) : (CardConfig) -> EntityState? {
-    val revisedEstimates = HaRelease.has(HaChange.MASONRY_SIZE_ESTIMATES, haConfig)
+    val revisedEstimates = weighsColumns && HaRelease.has(HaChange.MASONRY_SIZE_ESTIMATES, haConfig)
     val januaryConditions = HaRelease.has(HaChange.CONDITION_NONE_AND_BLANKS, haConfig)
     override fun invoke(card: CardConfig): EntityState? = read(card)
 }
