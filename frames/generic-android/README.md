@@ -245,7 +245,7 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a small pill at the bottom (on a touchscreen, tap it for controls); off by default |
 | Camera | Depends on device | Requires a camera; included in both builds |
 | Wall base | Not supported | Aqara S1 Plus only |
-| Relay | Not supported | Shelly Wall Display XL only |
+| Relay | Not supported | Requires a frame with a relay driver |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from device hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 

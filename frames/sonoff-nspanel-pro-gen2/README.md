@@ -41,6 +41,9 @@ PX30-S panel with 2 GB RAM, 32 GB eMMC, two built-in mains relays, an EFR32MG24 
 Its catalog profile lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is
 published at [glassworks.dev/frames/sonoff-nspanel-pro-gen2](https://www.glassworks.dev/frames/sonoff-nspanel-pro-gen2).
 
+**Check the model number.** Look for `NSPanel86PB-Relay` (gray) or `NSPanel86PW-Relay` (white). The
+[original NSPanel Pro 86](../../docs/research/sonoff-nspanel-pro-86-bringup.md) lacks the `-Relay` suffix. The Gen 2 installer does not support it.
+
 ## Status
 
 What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.7.0`):
