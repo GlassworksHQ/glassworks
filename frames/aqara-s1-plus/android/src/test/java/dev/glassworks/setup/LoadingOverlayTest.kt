@@ -94,6 +94,9 @@ class LoadingOverlayTest {
     /** Frames 16 ms apart, as on a panel: Robolectric otherwise runs an animation to its end in one step. */
     private fun frames() { ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) }
 
+    /** [ms] on, a frame at a time: in one jump an animation falls a whole jump behind. */
+    private fun play(ms: Long) = repeat((ms / 16).toInt() + 1) { after(16) }
+
     @get:Rule val fresh = FreshFrames()
     @After fun frameDelay() = ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
 
@@ -112,15 +115,15 @@ class LoadingOverlayTest {
         frames()
         val o = overlay()
         o.show(loading)
-        after(400)
+        play(500)
         val before = pose(o)
-        after(50)
+        play(50)
         assertFalse("it moves", before == pose(o))
         o.hide()
-        after(350)
+        play(350)
         assertEquals(android.view.View.GONE, o.visibility)
         val gone = pose(o)
-        repeat(10) { after(50); assertEquals("nothing moves behind the dashboard", gone, pose(o)) }
+        repeat(60) { after(16); assertEquals("nothing moves behind the dashboard", gone, pose(o)) }
     }
 
     @Test
@@ -131,7 +134,7 @@ class LoadingOverlayTest {
             val both = List(2) { LoadingOverlay(a, AqaraS1Plus.BOOT_REST).apply { loadRest = { BitmapDrawable(a.resources, Bitmap.createBitmap(335, 485, Bitmap.Config.ARGB_8888)) } } }
             a.setContentView(android.widget.FrameLayout(a).apply { both.forEach { addView(it, ViewGroup.LayoutParams(-1, -1)) } })
             both.forEach { it.show(loading) }
-            after(at)
+            play(at)
             val (stays, goes) = both
             goes.hide()
             var frames = 0
@@ -151,12 +154,12 @@ class LoadingOverlayTest {
         for (away in listOf(100L, 1_000L)) { // still fading, and long gone
             val o = overlay()
             o.show(loading)
-            after(400)
+            play(500)
             o.hide()
-            after(away)
+            play(away)
             o.show(loading)
             if (away > 300) assertFalse("no boot frame the second time", o.showsBootFrame)
-            after(1_100)
+            play(1_100)
             assertFalse(o.showsBootFrame)
             assertEquals(1f, o.alpha)
             val line = Mockup.label(o, LoadingOverlay.lineOf(loading))
