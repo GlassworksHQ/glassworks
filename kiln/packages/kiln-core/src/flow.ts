@@ -23,7 +23,7 @@ export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export interface InstallStop {
   check: 'layout' | 'backupRead' | 'bootMismatch' | 'bootInspect' | 'backupSave' | 'backupVerify'
     | 'bootPrepare' | 'appDownload' | 'writePlan' | 'flash' | 'verify' | 'restart';
-  loader?: 'restored' | 'unconfirmed';
+  loader?: 'restored' | 'kept' | 'unconfirmed';
 }
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
 /**
@@ -109,10 +109,122 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * before any main partition: the panel is as it was before this install. The wizard matches it (state.ts).
  */
 export const LOADER_PUT_BACK = 'original loader back and verified: this install left the panel as it was';
-/** Logged when Undo keeps recovery mode open instead of restoring the original loader, because boot may not start. */
-export const LOADER_KEPT = 'undo stopped before writing boot; keeping recovery mode open so the panel stays reachable';
+/** Logged when Install or Undo keeps recovery mode open instead of restoring the original loader, because boot may not start. */
+export const LOADER_KEPT = 'stopped before writing boot; keeping recovery mode open so the panel stays reachable';
 /** Fixed BackupRefused message raised by bootFromFel when browser storage fails to save or read back a loader checkpoint. */
 export const LOADER_STORAGE_ERROR = 'Could not save the loader in browser storage. Nothing was written.';
+
+const BOOT_PAGE_SIZES = [2048, 4096, 8192, 16384];
+const BOOT_MAGIC = [0x41, 0x4e, 0x44, 0x52, 0x4f, 0x49, 0x44, 0x21]; // "ANDROID!"
+const alignUp = (x: number, a: number) => Math.ceil(x / a) * a;
+
+/**
+ * Positively proves that `img` is a whole AOSP v0/v1/v2 boot image: parses cleanly, carries a non-zero header `id`,
+ * and matches the full standard `SHA-1` or `SHA-256` digest over every block of its header version (no 3-block fallback).
+ */
+export async function isWholeBootImage(img: Uint8Array): Promise<boolean> {
+  if (img.length < 1648) return false;
+  for (let i = 0; i < BOOT_MAGIC.length; i++) if (img[i] !== BOOT_MAGIC[i]) return false;
+  const v = new DataView(img.buffer, img.byteOffset, img.byteLength);
+  const version = v.getUint32(40, true);
+  if (version !== 0 && version !== 1 && version !== 2) return false;
+  if (version === 2 && img.length < 1660) return false;
+  const pageSize = v.getUint32(36, true);
+  if (!BOOT_PAGE_SIZES.includes(pageSize) || img.length < pageSize) return false;
+
+  const sizeOffsets = version === 0 ? [8, 16, 24] : version === 1 ? [8, 16, 24, 1632] : [8, 16, 24, 1632, 1648];
+  const blocks: Uint8Array[] = [];
+  let end = pageSize;
+  for (const at of sizeOffsets) {
+    const size = v.getUint32(at, true);
+    if (end + size > img.length) return false;
+    blocks.push(img.subarray(end, end + size));
+    end = alignUp(end + size, pageSize);
+  }
+
+  const stored = img.subarray(576, 576 + 32);
+  if (stored.every((x) => x === 0)) return false;
+  const kind: 'SHA-1' | 'SHA-256' = stored.subarray(20, 32).some((x) => x !== 0) ? 'SHA-256' : 'SHA-1';
+  const len = kind === 'SHA-1' ? 20 : 32;
+  const total = blocks.reduce((n, b) => n + b.length + 4, 0);
+  const payload = new Uint8Array(total);
+  const pv = new DataView(payload.buffer);
+  let pos = 0;
+  for (const b of blocks) {
+    payload.set(b, pos);
+    pos += b.length;
+    pv.setUint32(pos, b.length, true);
+    pos += 4;
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest(kind, payload));
+  return sameBytes(digest.subarray(0, len), stored.subarray(0, len));
+}
+
+type LoaderRecoveryOutcome = 'none' | 'restored' | 'kept';
+
+/**
+ * Shared loader-recovery rule for both Install and Undo stops before writing `boot`:
+ * - PendingReset never restores the loader or restarts.
+ * - Arrived with the original loader: put the original loader back, except `forceKeep` (interrupted / unreadable / corrupt).
+ * - Arrived with Kiln's temporary (or partly written) loader: put the original loader back ONLY when the installed boot
+ *   is positively whole (full standard header `id` hash). If boot wasn't read yet, read it once; read error or no proof
+ *   keeps the temporary loader and logs `LOADER_KEPT`.
+ */
+async function recoverLoaderOnStop(args: {
+  err: unknown;
+  kind: 'install' | 'undo';
+  fb: InstallerLink;
+  bootPart: string;
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>;
+  hadTemporaryLoader?: boolean;
+  installedBoot?: Uint8Array;
+  isWholeBoot?: (boot: Uint8Array) => Promise<boolean> | boolean;
+  forceKeep?: boolean;
+  log: (s: string) => void;
+  onUnconfirmed?: () => void;
+}): Promise<LoaderRecoveryOutcome> {
+  const { err, kind, fb, bootPart, restoreLoader, hadTemporaryLoader, forceKeep, log } = args;
+  if (!restoreLoader || err instanceof PendingReset) return 'none';
+
+  let keep = Boolean(forceKeep);
+  if (!keep && hadTemporaryLoader) {
+    let bootBytes = args.installedBoot;
+    if (!bootBytes) {
+      try {
+        bootBytes = await fb.readPartition(bootPart);
+      } catch {
+        bootBytes = undefined;
+      }
+    }
+    const checkWhole = args.isWholeBoot ?? isWholeBootImage;
+    const whole = bootBytes ? await Promise.resolve(checkWhole(bootBytes)).catch(() => false) : false;
+    keep = !whole;
+  }
+
+  if (keep) {
+    log(LOADER_KEPT);
+    return 'kept';
+  }
+
+  log(kind === 'install'
+    ? 'install stopped before writing boot; restoring the original loader'
+    : 'undo refused before writing boot; restoring the original loader');
+  try {
+    await restartAfterVerification(restoreLoader(fb, log), log);
+    log(LOADER_PUT_BACK);
+    return 'restored';
+  } catch (restoreErr) {
+    args.onUnconfirmed?.();
+    const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+    log(`could not restore the original loader automatically: ${why}`);
+    const base = (err instanceof Error ? err.message : String(err))
+      .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
+    if (kind === 'install') {
+      throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
+    }
+    throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
+  }
+}
 
 export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   private readonly sleep: (ms: number) => Promise<void>;
@@ -260,11 +372,12 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; hadTemporaryLoader?: boolean; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
     fb.log = (l) => { this.log(l); };
     let wroteMain = false;
     let check: InstallStop['check'] = 'appDownload';
+    let verifiedBoot: Uint8Array | undefined;
     try {
       // started now, so it downloads while the backup reads; awaited before the first write
       const ahead = this.d.fetchAhead?.();
@@ -312,6 +425,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         check = 'bootMismatch';
         throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
       }
+      verifiedBoot = boot.data;
       this.log('boot read twice, hashes match');
       check = 'bootInspect';
       let bootWasPatched: boolean;
@@ -428,22 +542,21 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       return { meta, files, bootSha256: patchedSha };
     } catch (err) {
       const stop: InstallStop = { check };
-      // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
-      if (!wroteMain && this.recipe.restoreLoader && !(err instanceof PendingReset)) {
-        this.log('install stopped before writing boot; restoring the original loader');
-        try {
-          const log = (s: string) => { this.log(s); };
-          await restartAfterVerification(this.recipe.restoreLoader(fb, log), log);
-          this.log(LOADER_PUT_BACK);
-          stop.loader = 'restored';
-        } catch (restoreErr) {
-          opts?.onStop?.({ check, loader: 'unconfirmed' });
-          const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
-          this.log(`could not restore the original loader automatically: ${why}`);
-          const base = (err instanceof Error ? err.message : String(err))
-            .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-          throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
-        }
+      if (!wroteMain) {
+        const outcome = await recoverLoaderOnStop({
+          err,
+          kind: 'install',
+          fb,
+          bootPart: this.recipe.backup.restoreBoot ?? 'boot',
+          restoreLoader: this.recipe.restoreLoader,
+          hadTemporaryLoader: opts?.hadTemporaryLoader,
+          installedBoot: verifiedBoot,
+          isWholeBoot: this.recipe.backup.isWholeBoot,
+          log: (s) => { this.log(s); },
+          onUnconfirmed: () => { opts?.onStop?.({ check, loader: 'unconfirmed' }); },
+        });
+        if (outcome === 'restored') stop.loader = 'restored';
+        else if (outcome === 'kept') stop.loader = 'kept';
       }
       opts?.onStop?.(stop);
       throw err;
@@ -561,8 +674,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
   pendingResetPart?: string, opts?: {
     backupId?: string;
     bootOverride?: BootOverride;
-    /** Keep the temporary loader and open connection on any stop (e.g. panel already arrived with temporary loader). */
-    keepLoader?: boolean;
+    /** True when the panel already arrived with Kiln's temporary (or partly written) loader. */
+    hadTemporaryLoader?: boolean;
     onCheckProgress?: (done: number, total: number) => void;
     /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
     onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
@@ -572,13 +685,13 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
   let wipeRead: Uint8Array | undefined;
   let checkedInstalledBoot: Uint8Array | undefined;
   let checkedBackupBoot: Uint8Array | undefined;
+  const bootPart = plan.restoreBoot ?? 'boot';
   try {
     await checkRestorable(plan, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
     await plan.checkUndo?.(fb, files);
     if (plan.compareBoot) {
-      const bootPart = plan.restoreBoot ?? 'boot';
       const backupBoot = files.get(bootPart);
       if (backupBoot) {
         // Always read installed boot even when an override was confirmed so an override for one panel
@@ -612,8 +725,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
           } else {
             const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
             const corrupt = Boolean(cmp.corrupt);
-            const loaderKept = Boolean(opts?.keepLoader || interrupted || corrupt);
-            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted, corrupt, loaderKept);
+            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted, corrupt, false);
           }
         } else {
           const ov = opts?.bootOverride;
@@ -626,33 +738,32 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
             log(`continuing restore after unreadable ${bootPart} (${cmp.reason ?? 'unknown format'}; confirmed)`);
           } else {
             const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
-            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha, interrupted, true);
+            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha, interrupted, false);
           }
         }
       }
     }
   } catch (err) {
-    // Never run restoreLoader on PendingReset (rebooting would trigger the waiting request), or when the installed
-    // boot may not start (proven interrupted, unreadable, corrupt header id, or panel arrived with temporary loader).
-    const keepLoader = Boolean(
-      opts?.keepLoader
-      || ((err instanceof BootMismatchError || err instanceof BootUnreadableError) && err.loaderKept),
-    );
-    if (restoreLoader && !(err instanceof PendingReset)) {
-      if (keepLoader) {
-        log(LOADER_KEPT);
-      } else {
-        log('undo refused before writing boot; restoring the original loader');
-        try {
-          await restartAfterVerification(restoreLoader(fb, log), log);
-          log(LOADER_PUT_BACK);
-        } catch (restoreErr) {
-          const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
-          log(`could not restore the original loader automatically: ${why}`);
-          const base = (err instanceof Error ? err.message : String(err))
-            .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-          throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
-        }
+    const forceKeep = (err instanceof BootMismatchError && (err.interrupted || err.corrupt))
+      || err instanceof BootUnreadableError;
+    const outcome = await recoverLoaderOnStop({
+      err,
+      kind: 'undo',
+      fb,
+      bootPart,
+      restoreLoader,
+      hadTemporaryLoader: opts?.hadTemporaryLoader,
+      installedBoot: checkedInstalledBoot,
+      isWholeBoot: plan.isWholeBoot,
+      forceKeep,
+      log,
+    });
+    if (outcome === 'kept') {
+      if (err instanceof BootMismatchError) {
+        throw new BootMismatchError(err.diffs, err.summary, err.installedSha256, err.interrupted, err.corrupt, true);
+      }
+      if (err instanceof BootUnreadableError) {
+        throw new BootUnreadableError(err.reason, err.installedSha256, err.interrupted, true);
       }
     }
     throw err;

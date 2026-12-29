@@ -685,6 +685,8 @@ export function failureAdvice(
     }
   } else if (isBootCheckStop) {
     fix = tx(f.fix ?? '');
+  } else if (f.loaderKept && s.flow === 'install') {
+    fix = tx(f.fix ?? '');
   } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
@@ -697,6 +699,8 @@ export function failureAdvice(
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {
     fix = t('explain.wipeFailed.fix');
+  } else if (f.loaderKept) {
+    fix = tx(f.fix ?? '');
   } else {
     if (isDenied) {
       const replacement = isSerialConnect
@@ -767,12 +771,13 @@ export function failureAdvice(
     primaryAction = 'choose-undo';
   } else if (copyRefused) {
     primaryAction = 'retry';
-    secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
+    secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
   } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {
     primaryAction = 'review';
+    secondaryUndo = Boolean(f.loaderKept && canUndo);
   } else {
     primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
-    secondaryUndo = wroteBeforeBackup && canUndo;
+    secondaryUndo = (wroteBeforeBackup || Boolean(f.loaderKept && s.flow === 'install')) && canUndo;
     secondaryRetry = primaryAction === 'undo';
   }
 

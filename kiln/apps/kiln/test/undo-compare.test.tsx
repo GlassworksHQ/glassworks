@@ -23,7 +23,7 @@ import { sonoffGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
-import { BackupStore, backupFile, backupZip, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { BackupStore, backupFile, backupZip, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { frame as s1PlusUi } from './s1-frame';
 import { wizardDiagnostic } from '../src/report/sessionDiagnostic';
@@ -468,8 +468,13 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(uboot.flashed).toEqual([]);
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.kind).toBe('unreadable');
-    expect(s.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
-    expect(screen.getAllByText(/screen stays dark until the restore is finished/).length).toBeGreaterThan(0);
+    // S1 has no flash temporary loader: recoveryOpen is true, loaderKept is undefined, Back button is hidden,
+    // and copy says waiting in this tab (never promises survival across closing the page).
+    expect(s.store.state.failure?.bootCheckStop?.loaderKept).toBeUndefined();
+    expect(s.store.state.failure?.loaderKept).toBeUndefined();
+    expect(s.store.state.failure?.recoveryOpen).toBe(true);
+    expect(screen.getAllByText(/waiting in recovery mode in this tab, so its screen stays dark until the restore finishes or you restart it/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Choose another panel/)).toBeNull();
     expect(screen.getAllByText(/Kiln couldn't check whether this backup fits your panel\. That can happen if an earlier Undo stopped partway\./).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Choose another backup' })).toBeTruthy();
 
@@ -801,9 +806,11 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
     expect(s.store.state.failure?.bootCheckStop?.kind).toBe(blockIdx === 0 ? 'unreadable' : 'mismatch');
-    expect(s.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
+    expect(s.store.state.failure?.loaderKept).toBeUndefined();
+    expect(s.store.state.failure?.recoveryOpen).toBe(true);
     expect(screen.getByRole('heading', { name: 'Your restore stopped partway' })).toBeTruthy();
-    expect(screen.getAllByText(/screen stays dark until the restore is finished/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/waiting in recovery mode in this tab, so its screen stays dark until the restore finishes or you restart it/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Choose another panel/)).toBeNull();
     expect(screen.getAllByText(/Kiln was putting this backup back when it stopped, so your panel's software is half finished\. Continue with the same backup\./).length).toBeGreaterThan(0);
     const contBtn = screen.getByRole('button', { name: 'Continue this restore' });
     const otherBtn = screen.getByRole('button', { name: 'Choose another backup' });
@@ -1578,5 +1585,299 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
     await act(() => s.undoContinue());
     expect(s.store.state.screen).toBe('undo-remove');
     s.close();
+  });
+
+  it('review fixes: closed session never stores openLink (while running writes finish), WipeRefused keeps openLink, USB read error says reconnect, PendingReset never claims putBack, dropOpenLink awaits close, undoFromBrowser clears bootOverride', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('review-fixes-4567-db');
+    await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x22);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Point 4a: session closed while runRestoreOnLink is failing -> closes fb and never stores openLink
+    {
+      let fbClosed = 0;
+      let releaseRead!: () => void;
+      const uboot = new FakeUboot([
+        ['boot', new Uint8Array(64 << 10)], // unreadable
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const fb = new Fastboot(uboot);
+      const origRead = fb.readPartition.bind(fb);
+      fb.readPartition = async (part, on) => {
+        if (part === 'boot') await new Promise<void>((r) => { releaseRead = r; });
+        return origRead(part, on);
+      };
+      const fbWithClose = Object.assign(fb, { close: async () => { fbClosed++; } });
+      const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fbWithClose,
+          requestFastboot: async () => fbWithClose,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+      await s.openUndo();
+      await s.undoContinue();
+      await s.undoSkipRemove();
+      const pending = s.connectFel();
+      await vi.waitFor(() => expect(releaseRead).toBeTypeOf('function'));
+      s.close();
+      releaseRead();
+      await pending;
+      expect(fbClosed).toBe(1);
+      expect((s as unknown as { openLink?: unknown }).openLink).toBeUndefined();
+    }
+
+    // Point 4b: session closed while a write is already running -> write finishes to completion (never aborted)
+    {
+      let releaseFlash!: () => void;
+      const uboot = new FakeUboot([
+        ['boot', makeBoot(0x22)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, on) => {
+        if (part === 'boot') await new Promise<void>((r) => { releaseFlash = r; });
+        return origFlash(part, data, on);
+      };
+      const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fb,
+          requestFastboot: async () => fb,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+      await s.openUndo();
+      await s.undoContinue();
+      await s.undoSkipRemove();
+      const pending = s.connectFel();
+      await vi.waitFor(() => expect(releaseFlash).toBeTypeOf('function'));
+      s.close();
+      releaseFlash();
+      await pending;
+      expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    }
+
+    // Point 5a & 6: WipeRefused when loader was kept keeps openLink; dropOpenLink awaits slow close before claiming new link while picker stays synchronous inside click
+    {
+      let resolveClose!: () => void;
+      let closeResolved = false;
+      const uboot = new FakeUboot([
+        ['boot', new Uint8Array(64 << 10)], // broken boot (not whole)
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      uboot.data('misc').set(new TextEncoder().encode('bootonce-bootloader'), 0);
+      const fb = Object.assign(new Fastboot(uboot), {
+        close: () => new Promise<void>((r) => {
+          resolveClose = () => { closeResolved = true; r(); };
+        }),
+      });
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false, isWholeBoot: () => false },
+        restoreLoader: async () => { throw new Error('must not restore loader on broken boot'); },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const events: string[] = [];
+      let felCount = 0;
+      const s = new Session({
+        recipe, frame,
+        requestFel: (beforeOpen) => {
+          felCount++;
+          events.push(`picker-sync:${felCount}`);
+          return (async () => {
+            if (felCount === 2) {
+              expect(closeResolved).toBe(false); // picker opened synchronously BEFORE slow close finished
+              await beforeOpen?.();
+              events.push(`claimed-after-close:${closeResolved}`);
+            }
+            const fel = new FelDevice(new FakeBrom());
+            Object.defineProperty(fel, 'hadTemporaryLoader', { value: true });
+            return fel;
+          })();
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fb,
+          requestFastboot: async () => fb,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+      await s.openUndo();
+      s.store.dispatch({ type: 'undo', patch: { depth: 'factory' } });
+      await s.undoContinue();
+      await s.undoSkipRemove();
+      await s.connectFel();
+      expect(s.store.state.screen).toBe('error');
+      expect(s.store.state.failure?.loaderKept).toBe(true);
+      expect(s.store.state.failure?.happened).toContain('screen stays dark until the restore is finished');
+      expect((s as unknown as { openLink?: unknown }).openLink).toBeDefined();
+
+      // Point 6: retryConnection + connectFel starts slow close, opens picker synchronously, and awaits close before claiming
+      s.retryConnection();
+      const secondRun = s.connectFel();
+      expect(events).toEqual(['picker-sync:1', 'picker-sync:2']);
+      expect(closeResolved).toBe(false);
+      resolveClose();
+      await secondRun;
+      expect(events).toContain('claimed-after-close:true');
+      s.close();
+    }
+
+    // Point 5b: USB read error while loader was kept closes fb, does not keep openLink, and says to reconnect
+    {
+      let fbClosed = 0;
+      const uboot = new FakeUboot([
+        ['boot', new Uint8Array(64 << 10)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const fb = Object.assign(new Fastboot(uboot), {
+        close: async () => { fbClosed++; },
+      });
+      fb.readPartition = async () => { throw new Error('transfer error: disconnected'); };
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => { throw new Error('must not restore loader on read error'); },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => {
+          const fel = new FelDevice(new FakeBrom());
+          Object.defineProperty(fel, 'hadTemporaryLoader', { value: true });
+          return fel;
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fb,
+          requestFastboot: async () => fb,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+      await s.openUndo();
+      await s.undoContinue();
+      await s.undoSkipRemove();
+      await s.connectFel();
+      expect(s.store.state.screen).toBe('error');
+      expect(fbClosed).toBe(1);
+      expect((s as unknown as { openLink?: unknown }).openLink).toBeUndefined();
+      expect(s.store.state.failure?.loaderKept).toBe(true);
+      expect(s.store.state.failure?.fix).toContain('Reconnect');
+      s.close();
+    }
+
+    // Point 5c: PendingReset with temporary loader in place never claims loader was put back
+    {
+      const uboot = new FakeUboot([
+        ['boot', makeBoot(0x22)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      uboot.data('misc').set(wipeMessage(), 0);
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => { throw new Error('must not restore loader on PendingReset'); },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => {
+          const fel = new FelDevice(new FakeBrom());
+          Object.defineProperty(fel, 'hadTemporaryLoader', { value: true });
+          return fel;
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+      await s.openUndo();
+      await s.undoContinue();
+      await s.undoSkipRemove();
+      await s.connectFel();
+      expect(s.store.state.screen).toBe('error');
+      expect(s.store.state.putBack).toBe(false);
+      expect(s.store.state.failure?.pendingReset?.kind).toBe('own-wipe');
+      expect(s.store.state.failure?.body).not.toMatch(/undid the one change|restored.*original loader/i);
+      s.close();
+    }
+
+    // Point 7: undoFromBrowser clears bootOverride
+    {
+      const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: () => new Promise(() => {}),
+        asset: async () => new Uint8Array(0),
+        hasAsset: async () => false,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        devices: {
+          knownFastboot: async () => undefined,
+          requestFastboot: () => new Promise(() => {}),
+          knownAdb: async () => undefined,
+          requestAdb: () => new Promise(() => {}),
+        },
+      }, initial('undo'));
+      await s.openUndo();
+      (s as unknown as { bootOverride?: unknown }).bootOverride = { kind: 'mismatch', backupId: 'x', installedSha256: '00'.repeat(32) };
+      await s.undoFromBrowser();
+      expect((s as unknown as { bootOverride?: unknown }).bootOverride).toBeUndefined();
+      s.close();
+    }
   });
 });

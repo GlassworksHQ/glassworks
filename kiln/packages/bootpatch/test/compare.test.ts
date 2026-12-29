@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
-  compareBootImages, formatOsVersion, patchBootImage, replaceBootRsceEntries, replaceBootRsceLogos,
+  compareBootImages, formatOsVersion, isWholeBootImage, patchBootImage, replaceBootRsceEntries, replaceBootRsceLogos,
   type MagiskBinaries,
 } from '../src/index';
 import { bootId, readBootImage, type IdKind } from '../src/bootimage';
@@ -347,6 +347,18 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     const oemRes = await compareBootImages(oemInstalled, oemBackup);
     expect(oemRes).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
     expect(oemRes.status === 'mismatch' ? oemRes.corrupt : undefined).toBeUndefined();
+
+    // isWholeBootImage: requires full standard header-version id (legacy 3-block SHA-1 on v2 does NOT count!)
+    expect(await isWholeBootImage(backup)).toBe(true);
+    expect(await isWholeBootImage(patched)).toBe(true);
+    expect(await isWholeBootImage(sha256Backup)).toBe(true);
+    expect(await isWholeBootImage(tornSha256)).toBe(false);
+    expect(await isWholeBootImage(zeroBackup)).toBe(false);
+    const legacy3Block = backup.slice();
+    const parsedV2 = readBootImage(legacy3Block);
+    legacy3Block.fill(0, 576, 576 + 32);
+    legacy3Block.set(await bootId('SHA-1', [parsedV2.kernel, parsedV2.ramdisk, parsedV2.second]), 576);
+    expect(await isWholeBootImage(legacy3Block)).toBe(false);
   });
 
   it('detects different cmdline and extra_cmdline as startup options and preserves both across patching', async () => {

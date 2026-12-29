@@ -135,7 +135,13 @@ export function explain(
     };
   }
   const interrupted = (e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.interrupted;
-  const loaderKept = written === 'kept' || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept);
+  const loaderKept = stop?.loader === 'kept'
+    || written === 'kept'
+    || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept);
+  const recoveryOpen = !loaderKept && (
+    (e instanceof BootMismatchError && (e.interrupted || e.corrupt))
+    || e instanceof BootUnreadableError
+  );
   const diagnosis = diagnose(e, stop);
   const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
     ? diagnosisAdvice(diagnosis) : undefined;
@@ -152,9 +158,11 @@ export function explain(
     : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
     : changed ? t('explain.title.writing') : t('explain.title.other');
   const said = stop?.loader === 'unconfirmed' ? t('diagnosis.unconfirmed')
+    : stop?.loader === 'kept' ? t('explain.said.installLoaderKept')
+    : loaderKept ? t('explain.said.loaderKept')
+    : recoveryOpen ? t('explain.said.recoveryOpen')
     : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
-    : loaderKept ? t('explain.said.loaderKept')
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
@@ -166,15 +174,20 @@ export function explain(
   // a refused backup or boot comparison stop: the way on is another backup (or bound override), not this one blindly.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
   const ruleFix = rule?.fix ?? '';
+  const keptNeedsReconnect = Boolean(
+    loaderKept && (stop?.loader === 'kept' || (!bootCheckStop && !(e instanceof BackupRefused) && !(e instanceof WipeRefused))),
+  );
   const fix = bootCheckStop?.interrupted
     ? t('explain.bootInterrupted.fix')
-    : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed
-      ? ruleFix
-      : before && named('NotFoundError')(e) && at === pickAt
-        ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
-        : changed
-          ? t('explain.fix.undo')
-          : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+    : keptNeedsReconnect
+      ? t('explain.fix.loaderKeptReconnect')
+      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed
+        ? ruleFix
+        : before && named('NotFoundError')(e) && at === pickAt
+          ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
+          : changed
+            ? t('explain.fix.undo')
+            : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
   const connectHelp = !precise && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
     ...(diagnosis && { diagnosis }),
@@ -188,6 +201,7 @@ export function explain(
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
     ...(loaderKept ? { loaderKept: true } : {}),
+    ...(recoveryOpen ? { recoveryOpen: true } : {}),
     ...(bootCheckStop ? { bootCheckStop } : {}),
   };
 }

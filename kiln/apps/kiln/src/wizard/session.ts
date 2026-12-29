@@ -4,7 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
+  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
   compareBackupsNewestFirst, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -23,7 +23,7 @@ export interface SessionDeps {
   frame: KilnFrame;
   devices: Devices;
   /** The Connect click's device: FEL, or the frame's own loader (FrameCode `usb`). Must call navigator.usb.requestDevice() before its first await. */
-  requestFel(): Promise<LoaderDevice>;
+  requestFel(beforeOpen?: () => Promise<void>): Promise<LoaderDevice>;
   asset(name: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
@@ -105,7 +105,9 @@ export class Session extends StandardSession {
   /** Bound recovery-mode override confirmed for one specific panel boot SHA-256 and backup id; cleared on cancel/error/switch. */
   private bootOverride?: BootOverride;
   /** Open recovery link kept across a stop when the panel's boot may not start (no reboot, no new Loader entry). */
-  private openLink?: { fb: InstallerLink; keepLoader: boolean };
+  private openLink?: { fb: InstallerLink; hadTemporaryLoader: boolean };
+  /** In-flight close promise from `dropOpenLink()`, awaited before any new USB link is claimed. */
+  private closingLink?: Promise<void>;
   private readonly measurement = new InstallMeasurement();
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
@@ -174,7 +176,13 @@ export class Session extends StandardSession {
         if (!this.closed) this.rawDump = { id, files };
       },
       key,
-      devices: this.d.devices,
+      devices: {
+        ...this.d.devices,
+        knownFastboot: async () => {
+          await this.closingLink;
+          return this.d.devices.knownFastboot();
+        },
+      },
       sleep: this.d.sleep,
     }, this.ui);
     return this.flow;
@@ -185,23 +193,31 @@ export class Session extends StandardSession {
   /** The Connect button. The browser's picker opens first, inside the click. */
   connectFel(): Promise<void> {
     // Even a cancelled picker belongs to a new attempt.
-    this.dropOpenLink();
+    const closing = this.dropOpenLink();
     this.rawDump = undefined;
     this.savedThisRun = undefined;
     if (this.s.flow === 'undo') ++this.choice;
-    const picked = this.d.requestFel();
-    return this.afterFel(picked);
+    const picked = this.d.requestFel(() => closing);
+    return this.afterFel(picked, closing);
   }
 
   override retryConnection(): void {
-    this.dropOpenLink();
+    void this.dropOpenLink();
     super.retryConnection();
   }
 
-  private dropOpenLink(): void {
+  private dropOpenLink(): Promise<void> {
     const link = this.openLink;
     this.openLink = undefined;
-    void link?.fb.close?.().catch(() => {});
+    if (link?.fb.close) {
+      const closeThis = () => Promise.resolve(link.fb.close?.()).catch(() => {});
+      const prev = this.closingLink;
+      const chained = (prev ? prev.then(closeThis) : closeThis()).finally(() => {
+        if (this.closingLink === chained) this.closingLink = undefined;
+      });
+      this.closingLink = chained;
+    }
+    return this.closingLink ?? Promise.resolve();
   }
 
   /**
@@ -260,7 +276,7 @@ export class Session extends StandardSession {
     void loader?.close?.().catch(() => {});
   }
 
-  private async afterFel(picked: Promise<LoaderDevice>) {
+  private async afterFel(picked: Promise<LoaderDevice>, closing?: Promise<void>) {
     const flowKind: Flow = this.s.flow;
     let fel: LoaderDevice;
     try {
@@ -271,6 +287,7 @@ export class Session extends StandardSession {
       this.fail(flowKind === 'undo' ? 2 : 1, e);
       return;
     }
+    await closing;
     if (this.closed) {
       this.bootOverride = undefined;
       await fel.close?.().catch(() => {});
@@ -284,6 +301,7 @@ export class Session extends StandardSession {
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     let stop: InstallStop | undefined;
+    let fb: InstallerLink | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, {
@@ -292,10 +310,15 @@ export class Session extends StandardSession {
       });
       const hadTemporaryLoader = Boolean(fel.hadTemporaryLoader);
       if (this.loader === fel) this.loader = undefined;
-      const fb = await flow.connectFastboot();
+      fb = await flow.connectFastboot();
+      if (this.closed) {
+        await fb.close?.().catch(() => {});
+        return;
+      }
       if (flowKind === 'undo') return await this.runRestoreOnLink(fb, hadTemporaryLoader);
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
+        hadTemporaryLoader,
         onStop: (failed) => { stop = failed; },
       });
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
@@ -303,7 +326,9 @@ export class Session extends StandardSession {
     } catch (e) {
       this.bootOverride = undefined;
       if (this.loader === fel) this.loader = undefined;
+      await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});
+      if (this.closed) return;
       this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
@@ -444,14 +469,25 @@ export class Session extends StandardSession {
     return Boolean(installedSha256 && record.continuedFromSha256 && installedSha256 === record.continuedFromSha256);
   }
 
-  private async runRestoreOnLink(fb: InstallerLink, keepLoader: boolean): Promise<void> {
+  private async runRestoreOnLink(fb: InstallerLink, hadTemporaryLoader: boolean): Promise<void> {
     try {
-      await this.restore(fb, keepLoader);
+      await this.restore(fb, hadTemporaryLoader);
     } catch (e) {
       this.bootOverride = undefined;
-      const bootStopKept = (e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept;
-      if (bootStopKept || (keepLoader && e instanceof BackupRefused)) {
-        this.openLink = { fb, keepLoader: true };
+      if (this.closed) {
+        await fb.close?.().catch(() => {});
+        return;
+      }
+      const loaderKept = this.s.loaderKept || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept);
+      const bootUnsafe = (e instanceof BootMismatchError && (e.interrupted || e.corrupt)) || e instanceof BootUnreadableError;
+      const keepOpen = bootUnsafe || (loaderKept && (
+        e instanceof BootMismatchError
+        || e instanceof BootUnreadableError
+        || e instanceof BackupRefused
+        || e instanceof WipeRefused
+      ));
+      if (keepOpen) {
+        this.openLink = { fb, hadTemporaryLoader: hadTemporaryLoader || loaderKept };
       } else {
         await fb.close?.().catch(() => {});
       }
@@ -464,10 +500,10 @@ export class Session extends StandardSession {
     if (!link) return;
     this.openLink = undefined;
     this.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-    await this.runRestoreOnLink(link.fb, link.keepLoader);
+    await this.runRestoreOnLink(link.fb, link.hadTemporaryLoader);
   }
 
-  private async restore(fb: InstallerLink, keepLoader = false) {
+  private async restore(fb: InstallerLink, hadTemporaryLoader = false) {
     const confirmed = this.confirmedUndo;
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
@@ -499,7 +535,7 @@ export class Session extends StandardSession {
     }, this.d.recipe.restoreLoader, wipe, pendingResetPart, {
       backupId: confirmed.id,
       bootOverride,
-      keepLoader,
+      hadTemporaryLoader,
       onCheckProgress: (done, totalBoot) => {
         const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
         this.ui.progress({
@@ -1482,6 +1518,7 @@ export class Session extends StandardSession {
     const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
+    this.bootOverride = undefined;
     // Immediately mark not-ready until the browser read finishes so Continue can never race a pending read.
     this.undoFiles = undefined;
     this.undoBackup = undefined;

@@ -147,7 +147,7 @@ export interface FrameCode {
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {
-  requestLoader(): Promise<LoaderDevice>;
+  requestLoader(beforeOpen?: () => Promise<void>): Promise<LoaderDevice>;
   knownInstaller: Devices['knownFastboot'];
   requestInstaller: Devices['requestFastboot'];
 }

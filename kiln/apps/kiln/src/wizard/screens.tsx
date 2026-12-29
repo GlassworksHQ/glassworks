@@ -1389,7 +1389,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       ) : f.happened && advice.fix ? (
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-          {f.wrote || f.pendingReset || f.loaderKept || f.bootCheckStop?.loaderKept ? (
+          {f.wrote || f.pendingReset || f.loaderKept || f.recoveryOpen || f.bootCheckStop?.loaderKept ? (
             <Note tone="info" role="status">{advice.happened}</Note>
           ) : (
             <div className={x.plainSafeNote}>
@@ -1485,7 +1485,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
-        {!f.wrote && !f.loaderKept && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
+        {!f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         <TroubleReport />
       </div>
     </section>

@@ -323,8 +323,9 @@ export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
     try { return await RockUsbInstaller.open(t, l, make); } catch (e) { await t.close().catch(() => {}); throw e; }
   };
   return {
-    async requestLoader() {
+    async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      await beforeOpen?.();
       return new RockUsbLoader(await openWebUsbRockUsb(d));
     },
     async knownInstaller() {
@@ -527,8 +528,9 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
     try { return await RockUsbDirectInstaller.open(t, l); } catch (e) { await t.close().catch(() => {}); throw e; }
   };
   return {
-    async requestLoader() {
+    async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      await beforeOpen?.();
       return new RockUsbMaskromLoader(await openWebUsbRockUsb(d));
     },
     async knownInstaller() {

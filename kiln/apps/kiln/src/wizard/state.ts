@@ -97,8 +97,10 @@ export interface Failure {
   connectHelp?: boolean;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
-  /** True when recovery mode (and any temporary loader) stayed open because boot may not start. */
+  /** True when a flash temporary loader stayed on the panel because boot may not start. */
   loaderKept?: boolean;
+  /** True when a RAM-only recovery connection (e.g. FEL/MaskROM) stayed open in this tab with no flash loader. */
+  recoveryOpen?: boolean;
   /** Set when recovery-mode boot comparison stopped before writing (mismatch or unreadable installed boot). */
   bootCheckStop?: {
     kind: 'mismatch' | 'unreadable';

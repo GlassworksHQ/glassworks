@@ -139,6 +139,11 @@ export interface BackupPlan {
    */
   compareBoot?(installed: Uint8Array, backup: Uint8Array): BootCompareResult | Promise<BootCompareResult>;
   /**
+   * Optional whole-boot verifier used when a panel arrived with Kiln's temporary loader: returns true only when
+   * the installed boot parses and matches its full standard header `id` digest. Defaults to `isWholeBootImage`.
+   */
+  isWholeBoot?(boot: Uint8Array): boolean | Promise<boolean>;
+  /**
    * Restore parts besides boot that an install rewrites, each with a test for this installer's own
    * copy (`what` names the part for people, e.g. "splash"). Undo refuses a backup where one is ours:
    * that part isn't the original, and undo would put ours back as if it were.

@@ -135,31 +135,35 @@ function idBlocks(b: ParsedBoot): Uint8Array[] {
   return [b.kernel, b.ramdisk, b.second, b.recoveryDtbo, b.dtb];
 }
 
-async function matchesStandardBootId(b: ParsedBoot, raw: Uint8Array): Promise<boolean> {
+async function matchesFullStandardBootId(b: ParsedBoot, raw: Uint8Array): Promise<boolean> {
   const stored = raw.subarray(576, 576 + 32);
   if (stored.every((x) => x === 0)) return false;
   const kind: IdKind = stored.subarray(20, 32).some((x) => x !== 0) ? 'SHA-256' : 'SHA-1';
   const len = kind === 'SHA-1' ? 20 : 32;
   const want = await bootId(kind, idBlocks(b));
-  if (sameBytes(want, stored.subarray(0, len))) return true;
-  // Older vendor mkbootimg scripts on v1/v2 sometimes hash only [kernel, ramdisk, second].
-  if (kind === 'SHA-1' && b.version > 0) {
-    const legacy = await bootId('SHA-1', [b.kernel, b.ramdisk, b.second]);
-    if (sameBytes(legacy, stored.subarray(0, 20))) return true;
-  }
-  return false;
+  return sameBytes(want, stored.subarray(0, len));
+}
+
+/**
+ * True iff `img` parses as a v0/v1/v2 AOSP boot image (including RSCE if present), carries a non-zero header `id`,
+ * and matches the full standard `SHA-1` or `SHA-256` digest over all blocks of its header version.
+ */
+export async function isWholeBootImage(img: Uint8Array): Promise<boolean> {
+  const parsed = parseBootForCompare(img);
+  if (typeof parsed === 'string') return false;
+  return matchesFullStandardBootId(parsed, img);
 }
 
 /**
  * True when `installedRaw` carries a non-zero header `id` that does NOT match its own blocks, AND `backupRaw`
- * passes the standard `id` check (so we know this firmware uses standard mkbootimg `id` digests and won't
+ * passes the full standard `id` check (so we know this firmware uses standard mkbootimg `id` digests and won't
  * false-positive on zero or non-standard vendor `id` fields).
  */
 async function hasBrokenBootId(a: ParsedBoot, aRaw: Uint8Array, b: ParsedBoot, bRaw: Uint8Array): Promise<boolean> {
   const instId = aRaw.subarray(576, 576 + 32);
   if (instId.every((x) => x === 0)) return false;
-  if (await matchesStandardBootId(a, aRaw)) return false;
-  return matchesStandardBootId(b, bRaw);
+  if (await matchesFullStandardBootId(a, aRaw)) return false;
+  return matchesFullStandardBootId(b, bRaw);
 }
 
 function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {

@@ -1,6 +1,6 @@
 import type { AdbKey } from '@glassworks/adb';
 import { bootImage, pattern } from '@glassworks/bootpatch/synth';
-import { LOADER_KEPT, LOADER_PUT_BACK, type KilnFrame } from '@glassworks/kiln-core';
+import { BackupRefused, LOADER_KEPT, LOADER_PUT_BACK, type KilnFrame } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../../packages/kiln-core/test/fakeIdb';
 import { Session } from '../../src/wizard/session';
 import { initial } from '../../src/wizard/state';
@@ -100,9 +100,15 @@ export async function undoLoaderRecoveryFaults(frame: KilnFrame): Promise<void> 
     });
 
     let requestFelCalls = 0;
-    const makeSession = (opts: { storage: Map<string, string>; cutFirstBootWrite?: boolean }) => {
+    const makeSession = (opts: {
+      storage: Map<string, string>;
+      flow?: 'install' | 'undo';
+      cutFirstBootWrite?: boolean;
+      failInstall?: 'bootInspect' | 'backupSave' | 'appDownload';
+    }) => {
+      const flowKind = opts.flow ?? 'undo';
       const rec = new Recorder();
-      const panel = new Panel(fixture, frame, disk, rec, 'keep');
+      const panel = new Panel(fixture, frame, disk, rec, flowKind === 'install' ? 'install' : 'keep');
       let dropNextBoot = Boolean(opts.cutFirstBootWrite);
       let conn: ReturnType<typeof fixture.connect> | undefined;
       const openInstaller = async () => {
@@ -119,11 +125,28 @@ export async function undoLoaderRecoveryFaults(frame: KilnFrame): Promise<void> 
         };
         return link;
       };
+      const baseRecipe = fixture.recipe();
+      const recipe = opts.failInstall === 'bootInspect'
+        ? { ...baseRecipe, backup: { ...baseRecipe.backup, isPatched: async () => { throw new Error('corrupt ramdisk'); } } }
+        : baseRecipe;
+      const backups = opts.failInstall === 'backupSave'
+        ? {
+          save: async (m: Parameters<typeof panel.backups.save>[0], f: Parameters<typeof panel.backups.save>[1]) => {
+            if (!m.checkpoint) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+            return panel.backups.save(m, f);
+          },
+          original: () => panel.backups.original(),
+          files: (m: Parameters<typeof panel.backups.files>[0]) => panel.backups.files(m),
+          file: (m: Parameters<typeof panel.backups.file>[0], p: string) => panel.backups.file(m, p),
+          list: () => panel.backups.list(),
+        }
+        : panel.backups;
       const session = new Session({
         frame,
-        recipe: fixture.recipe(),
-        backups: panel.backups,
+        recipe,
+        backups,
         interruptedStorage: makeStorage(opts.storage),
+        fetchAhead: opts.failInstall === 'appDownload' ? () => Promise.reject(new Error('HTTP 503')) : undefined,
         asset: async (n) => fixture.asset?.(n) ?? new Uint8Array(4096),
         hasAsset: async () => false,
         loadKey: async () => ({ publicKey: 'QAAAA test' }) as AdbKey,
@@ -146,7 +169,7 @@ export async function undoLoaderRecoveryFaults(frame: KilnFrame): Promise<void> 
           knownAdb: async () => undefined,
           requestAdb: async () => ({ run: async () => ({ out: '1', code: 0 }), push: async () => {} }),
         },
-      }, initial('undo'));
+      }, initial(flowKind));
       session.asks.open = (_, action) => action();
       return { session, getFelCalls: () => requestFelCalls };
     };
@@ -276,4 +299,87 @@ export async function undoLoaderRecoveryFaults(frame: KilnFrame): Promise<void> 
       s.close();
     } finally { env.restore(); }
   }
+
+  // 5. Point 1 (blocker): Cut Undo during boot -> next visit chooses Install -> Install stops early
+  //    (bootInspect / backupSave / appDownload) -> MUST keep temporary loader so panel stays reachable!
+  for (const failInstall of ['bootInspect', 'backupSave', 'appDownload'] as const) {
+    const env = await setupEnv();
+    try {
+      const { session: sCut } = env.makeSession({ storage: env.storageMap, cutFirstBootWrite: true });
+      await env.startUndoToConnect(sCut);
+      await sCut.connectFel();
+      check(sCut.store.state.screen === 'error', 'expected cut to error');
+      sCut.close();
+
+      const { session: sInstall } = env.makeSession({ storage: new Map(), flow: 'install', failInstall });
+      await sInstall.connectFel();
+      check(sInstall.store.state.screen === 'error', `expected Install stop on ${failInstall}`);
+      check(sInstall.store.state.failure?.diagnosis?.loader === 'kept', `${failInstall}: expected InstallStop loader=kept`);
+      check(sInstall.store.state.failure?.loaderKept === true, `${failInstall}: expected failure.loaderKept`);
+      check(sInstall.store.state.failure?.happened?.includes('still in recovery mode'), `${failInstall}: expected recovery notice`);
+      check(sInstall.store.state.failure?.fix?.includes('Reconnect'), `${failInstall}: expected reconnect fix`);
+      check(sInstall.store.state.log.some((l) => l.includes(LOADER_KEPT)), `${failInstall}: expected LOADER_KEPT`);
+      check(!sInstall.store.state.log.some((l) => l.includes(LOADER_PUT_BACK)), `${failInstall}: must not restore stock loader`);
+      check(!equal(env.disk.parts.get(copy)!, stockCopy), `${failInstall}: Copy A must stay temporary loader`);
+      sInstall.close();
+
+      // Panel is STILL reachable without cold entry! Undo recovers cleanly.
+      const { session: sUndo } = env.makeSession({ storage: env.storageMap });
+      await env.startUndoToConnect(sUndo);
+      await sUndo.connectFel();
+      check(sUndo.store.state.screen === 'error', `${failInstall}: expected interrupted stop on recovery`);
+      await sUndo.undoRestoreAnyway();
+      check(sUndo.store.get().screen === 'done', `${failInstall}: expected recovery undo to finish`);
+      check(equal(env.disk.parts.get('boot')!, boots.stock), `${failInstall}: boot restored`);
+      check(equal(env.disk.parts.get(copy)!, stockCopy), `${failInstall}: Copy A restored`);
+      sUndo.close();
+    } finally { env.restore(); }
+  }
+
+  // 6. Point 2 (Undo reverse): panel arrived with temporary loader + WHOLE boot + wrong backup -> restores stock Copy A & reboots!
+  {
+    const env = await setupEnv();
+    try {
+      // First get the real temporary loader bytes into Copy A by running a cut, then put WHOLE boots.other in boot
+      const { session: sCut } = env.makeSession({ storage: env.storageMap, cutFirstBootWrite: true });
+      await env.startUndoToConnect(sCut);
+      await sCut.connectFel();
+      sCut.close();
+      const tempCopy = env.disk.parts.get(copy)!.slice();
+      check(!equal(tempCopy, stockCopy), 'expected temporary loader in Copy A');
+
+      // Case 6a: whole boot + boot mismatch -> restores stock Copy A and reboots into Android
+      env.disk.parts.get('boot')!.set(boots.other);
+      const { session: sWhole } = env.makeSession({ storage: new Map() });
+      await env.startUndoToConnect(sWhole);
+      await sWhole.connectFel();
+      check(sWhole.store.state.screen === 'error', 'expected mismatch stop');
+      check(!sWhole.store.state.failure?.loaderKept, 'whole boot must not keep temporary loader');
+      check(sWhole.store.state.log.some((l) => l.includes(LOADER_PUT_BACK)), 'whole boot must log LOADER_PUT_BACK');
+      check(!sWhole.store.state.log.some((l) => l.includes(LOADER_KEPT)), 'whole boot must not log LOADER_KEPT');
+      check(equal(env.disk.parts.get(copy)!, stockCopy), 'whole boot must restore stock Copy A');
+      check(env.disk.mode === 'android', 'whole boot must reboot into Android');
+      sWhole.close();
+
+      // Case 6b: whole boot + BackupRefused (wrong uboot_a) -> restores stock Copy A and reboots into Android
+      env.disk.parts.get(copy)!.set(tempCopy);
+      env.disk.parts.get('boot')!.set(boots.other);
+      const { session: sRefused } = env.makeSession({ storage: new Map() });
+      const sPriv = sRefused as unknown as { confirmedUndo?: { id?: string; files: Map<string, Uint8Array> } };
+      sPriv.confirmedUndo = {
+        id: 'wrong-loader-backup',
+        files: new Map([['boot', boots.stock.slice()], [copy, new Uint8Array(stockCopy.length).fill(0x55)]]),
+      };
+      sRefused.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, ready: true } });
+      sRefused.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+      await sRefused.connectFel();
+      check(sRefused.store.state.screen === 'error', 'expected BackupRefused stop');
+      check(!sRefused.store.state.failure?.loaderKept, 'whole boot + BackupRefused must not keep temporary loader');
+      check(sRefused.store.state.log.some((l) => l.includes(LOADER_PUT_BACK)), 'whole boot + BackupRefused must log LOADER_PUT_BACK');
+      check(equal(env.disk.parts.get(copy)!, stockCopy), 'whole boot + BackupRefused must restore stock Copy A');
+      check(env.disk.mode === 'android', 'whole boot + BackupRefused must reboot into Android');
+      sRefused.close();
+    } finally { env.restore(); }
+  }
+  void BackupRefused;
 }
