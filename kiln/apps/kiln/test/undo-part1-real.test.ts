@@ -139,7 +139,8 @@ async function saveGen2Backup(
   return { meta, files };
 }
 
-describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
+// Whole simulated installs and restores take up to 5 times longer in CI; a stall still fails at waitFor's 5 s.
+describe('Real-engine Part 1 checks (#5146 fix round 1)', { timeout: 20_000 }, () => {
   it('Point 14 (real Gen 2 recipe with loader write, Copy B check, and put-back): after Copy B refuses wrong panel backup, user picks right backup, keeps appsBack, and restores', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('gen2-point14-db');
@@ -325,61 +326,62 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     session.close();
   });
 
-  it('Points 18 & 19a (through real Session install): hanging/failing setFirmware never stalls setup, and >1 adb device skips recording firmware', async () => {
-    // 1) Hanging setFirmware (simulating another tab holding IDB) must NOT delay setupPhase('settings')
+  // Each of the next four runs a whole simulated install, so each is its own test.
+  const adbPanel: PanelShell = {
+    run: async (cmd) => ({
+      out: cmd === 'getprop sys.boot_completed' ? '1\n'
+        : cmd === 'getprop ro.build.display.id' ? '4.7.0\n'
+        : cmd === 'getprop ro.product.version' ? 'ns_relay_4.7.0\n' : '',
+      code: 0,
+    }),
+    push: async () => {},
+  };
+
+  it('Point 18 (through real Session install): a hanging setFirmware (another tab holding IDB) never stalls setup', async () => {
     const idb1 = installFakeIdb(); restoreIdb = idb1.restore;
     const store1 = new BackupStore('gen2-point18-hang-db');
     const setFwHang = vi.spyOn(store1, 'setFirmware').mockImplementation(() => new Promise(() => {}));
     const panel1 = await fakeGen2({ layout: SIM_LAYOUT });
-    const adbPanel1: PanelShell = {
-      run: async (cmd) => ({
-        out: cmd === 'getprop sys.boot_completed' ? '1\n'
-          : cmd === 'getprop ro.build.display.id' ? '4.7.0\n'
-          : cmd === 'getprop ro.product.version' ? 'ns_relay_4.7.0\n' : '',
-        code: 0,
-      }),
-      push: async () => {},
-    };
-    const h1 = makeGen2Harness(panel1, store1, { adbPanel: adbPanel1, knownAdbCount: adbCounts(0, 1) });
+    const h1 = makeGen2Harness(panel1, store1, { adbPanel, knownAdbCount: adbCounts(0, 1) });
     await h1.session.connectFel();
     await vi.waitFor(() => expect(h1.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwHang).toHaveBeenCalledTimes(1);
     expect(setFwHang).toHaveBeenCalledWith(expect.stringMatching(/^sonoff-gen2-backup-/), '4.7.0');
     h1.session.close();
-    restoreIdb(); restoreIdb = undefined;
+  });
 
-    // 2) Rejecting setFirmware through real install never fails the install
+  it('Point 18 (through real Session install): a rejecting setFirmware never fails the install', async () => {
     const idb2 = installFakeIdb(); restoreIdb = idb2.restore;
     const store2 = new BackupStore('gen2-point18-fail-db');
     const setFwFail = vi.spyOn(store2, 'setFirmware').mockRejectedValue(new DOMException('QuotaExceeded', 'QuotaExceededError'));
     const panel2 = await fakeGen2({ layout: SIM_LAYOUT });
-    const h2 = makeGen2Harness(panel2, store2, { adbPanel: adbPanel1, knownAdbCount: adbCounts(0, 1) });
+    const h2 = makeGen2Harness(panel2, store2, { adbPanel, knownAdbCount: adbCounts(0, 1) });
     await h2.session.connectFel();
     await vi.waitFor(() => expect(h2.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwFail).toHaveBeenCalledTimes(1);
     expect(h2.session.store.state.screen).toBe('setup');
     h2.session.close();
-    restoreIdb(); restoreIdb = undefined;
+  });
 
-    // 3) Point 19a: knownAdbCount() === 2 skips recording firmware completely
+  it('Point 19a (through real Session install): two permitted adb devices skip recording firmware', async () => {
     const idb3 = installFakeIdb(); restoreIdb = idb3.restore;
     const store3 = new BackupStore('gen2-point19a-multi-db');
     const setFwSkip = vi.spyOn(store3, 'setFirmware');
     const panel3 = await fakeGen2({ layout: SIM_LAYOUT });
-    const h3 = makeGen2Harness(panel3, store3, { adbPanel: adbPanel1, knownAdbCount: adbCounts(0, 2) });
+    const h3 = makeGen2Harness(panel3, store3, { adbPanel, knownAdbCount: adbCounts(0, 2) });
     await h3.session.connectFel();
     await vi.waitFor(() => expect(h3.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwSkip).not.toHaveBeenCalled();
     expect((await store3.original())?.firmware).toBeUndefined();
     h3.session.close();
-    restoreIdb(); restoreIdb = undefined;
+  });
 
-    // 4) One permitted panel was on adb while this one still restarted: the count of 1 is that other panel
+  it('skips recording firmware when the one permitted adb device is another panel, seen while this one still restarted', async () => {
     const idb4 = installFakeIdb(); restoreIdb = idb4.restore;
     const store4 = new BackupStore('gen2-other-panel-db');
     const setFwOther = vi.spyOn(store4, 'setFirmware');
     const panel4 = await fakeGen2({ layout: SIM_LAYOUT });
-    const h4 = makeGen2Harness(panel4, store4, { adbPanel: adbPanel1, knownAdbCount: adbCounts(1, 1) });
+    const h4 = makeGen2Harness(panel4, store4, { adbPanel, knownAdbCount: adbCounts(1, 1) });
     await h4.session.connectFel();
     await vi.waitFor(() => expect(h4.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwOther).not.toHaveBeenCalled();
