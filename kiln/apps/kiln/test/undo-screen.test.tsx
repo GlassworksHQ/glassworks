@@ -126,15 +126,16 @@ describe('the Undo screens', () => {
     s.close();
   });
 
-  it('Step 3 (Recovery): confirms Glassworks is removed, and hides backup file pickers if returning to Backup', async () => {
+  it('Step 3 (Recovery): confirms Glassworks is removed, and still allows picking another backup if returning to Backup', async () => {
     const s = await undo('undo-apps-back');
     expect(screen.getByRole('heading', { name: 'Let\'s put your panel in recovery mode' })).toBeTruthy();
     expect(screen.getByText(s1PlusUi.undo.giveBack.back)).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     fireEvent.click(link(/^Back$/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('undo'));
-    expect(screen.getByText('Backup for this restore')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Use a file|Choose file/ })).toBeNull();
+    expect(screen.getByText('App step done')).toBeTruthy();
+    expect(await screen.findByText('Backup saved in this browser')).toBeTruthy();
+    expect(link(/Choose file/).disabled).toBe(false);
     s.close();
   });
 

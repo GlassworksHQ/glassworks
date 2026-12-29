@@ -8,7 +8,6 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -461,7 +460,7 @@ class SubviewBackTest {
         assertEquals((48 * dp).toInt(), arrow.measuredWidth)
         assertEquals("Back", arrow.contentDescription)
         assertEquals("List", p.toolbarTitle().text.toString())
-        assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 20f, metrics), p.toolbarTitle().textSize, 0.01f)
+        assertEquals(20f * dp, p.toolbarTitle().textSize, 0.01f)
         // HA's theme draws `--app-header-border-bottom: 1px solid var(--divider-color)` inside the toolbar's height.
         assertEquals(1f to dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor("rgba(0, 0, 0, 0.12)"), headerBorder(null, "rgba(0, 0, 0, 0.12)"))
         assertEquals(2f to android.graphics.Color.RED, headerBorder("2px solid #ff0000", "rgba(0, 0, 0, 0.12)"))

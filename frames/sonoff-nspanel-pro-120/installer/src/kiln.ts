@@ -22,6 +22,7 @@ export const code = {
   recipe: nspanel,
   appId: NSPANEL_APP,
   offersKeyboard: false,
+  firmwareProps: ['ro.product.version'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),

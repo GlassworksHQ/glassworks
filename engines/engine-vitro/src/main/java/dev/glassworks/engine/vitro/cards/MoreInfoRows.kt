@@ -28,6 +28,7 @@ internal class MoreInfoRows private constructor(
         val device: Boolean = false, val service: Boolean = false,
         /** Home Assistant's page to edit it ([editPath]). */
         val edit: String? = null,
+        val snapshot: Boolean = domain == "camera",
     )
 
     companion object {
@@ -37,7 +38,7 @@ internal class MoreInfoRows private constructor(
          * the details stay, which Vitro shows itself and which lead nowhere. Anybody has a camera's snapshot, as in Home Assistant.
          */
         fun of(about: About, admin: Boolean, sidebarHidden: Boolean): MoreInfoRows {
-            val snapshot = if (about.domain == "camera") listOf(Row.SNAPSHOT) else emptyList()
+            val snapshot = if (about.snapshot) listOf(Row.SNAPSHOT) else emptyList()
             val groups = when {
                 !admin -> listOf(snapshot)
                 sidebarHidden -> listOf(snapshot, listOf(Row.DETAILS))

@@ -81,7 +81,7 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.screen).toBe('undo-remove');
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
-      locked: true,
+      tried: true,
       note: { kind: 'err', title: 'Aqara\'s apps are back on, but Glassworks is still active', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*switch to a factory reset/) },
     });
     expect(panel.close).toHaveBeenCalledTimes(1); // "Try again" picks the panel afresh
