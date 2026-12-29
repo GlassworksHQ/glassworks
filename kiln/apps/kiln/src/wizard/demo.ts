@@ -15,13 +15,13 @@ import { FRAMES, kilnRoute } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
-import { firstStart, undoCanFactoryReset, undoDepth, type Changed } from './state';
+import { firstStart, removalNote, undoCanFactoryReset, undoDone, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -242,6 +242,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     url: 'http://homeassistant.local:8123', signedIn: true, dashboard: fixture.dashboards[0], engine: 'vitro',
     dashboards: which === 'dashboard-many' ? [...fixture.dashboards, ...fixture.more] : fixture.dashboards,
     compatibility: fixture.compatibility,
+    outlines: fixture.outlines,
   } : which === 'home-assistant-signed-in'
     ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
     : undefined;
@@ -522,14 +523,26 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'busy', title: frame.undo.giveBack.giving, sub: `Removing ${frame.app} and turning the original apps back on…` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
+    case 'undo-disabled':
+    case 'undo-launcher-unknown':
     case 'undo-apps-back': // step 3 (Recovery) right after Glassworks is removed
       await session.openUndo();
       dispatch({ type: 'changed', by: 'apps' });
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true,
+        removal: frame.undoLauncher ? removalNote({ app: which === 'undo-disabled' ? 'disabled' : 'removed', launcher: which === 'undo-launcher-unknown' ? 'unconfirmed' : 'enabled', note: '' }, frame) : undefined,
+        note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
+    case 'undo-admin':
     case 'undo-still-on': { // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
       await session.openUndo();
+      if (frame.undoLauncher) {
+        const note = removalNote({ app: 'running', adminRetained: which === 'undo-admin', launcher: 'not-tried', note: '' }, frame);
+        dispatch({ type: 'changed', by: 'apps' });
+        dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, giveBackStarted: true, note } });
+        dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+        return;
+      }
       const or = undoCanFactoryReset(frame) ? ', or switch to a factory reset' : '';
       dispatch({ type: 'changed', by: 'apps' });
       dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
@@ -560,9 +573,14 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 40_000 });
       progress(0.45, 'flash', 'Restoring original software', 'Writing boot');
       return;
+    case 'undo-done-disabled':
+    case 'undo-done-skipped':
     case 'undo-done':
+      if (which === 'undo-done-skipped') dispatch({ type: 'undo', patch: { skipped: true, tried: true } });
+      else if (frame.undoLauncher) dispatch({ type: 'undo', patch: { appsBack: true, tried: true, removal: removalNote(which === 'undo-done-disabled'
+        ? { app: 'disabled', launcher: 'unconfirmed', note: '' } : { app: 'removed', launcher: 'enabled', note: '' }, frame) } });
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: t('undo.restored.title'), body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
+      dispatch({ type: 'done', done: undoDone(session.store.state.undo, frame) });
       return;
     case 'error':
       install();

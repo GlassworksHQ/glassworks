@@ -108,10 +108,13 @@ object SetupChannelServer {
 
         init { HaAuth.init(ctx) }
 
-        override fun state(): ChannelState {
+        override fun state() = snapshot(null)
+        override fun state(firstDashboard: Int) = snapshot(firstDashboard)
+
+        private fun snapshot(firstDashboard: Int?): ChannelState {
             val ip = dev.glassworks.platform.PanelAddress.now(ctx)
             val haUrl = prefs.haBase.orEmpty()
-            val choices = dashboard.choices(check = paired())
+            val choices = dashboard.choices(check = paired(), firstDashboard = firstDashboard)
             return ChannelState(
                 ip = ip,
                 online = dev.glassworks.platform.NetworkUp.now(ctx),
@@ -125,6 +128,7 @@ object SetupChannelServer {
                     dashboard = choices?.dashboard,
                     engine = choices?.engine,
                     compatibility = choices?.compatibility.orEmpty(),
+                    outlines = choices?.outlines.orEmpty(),
                 ),
                 shards = extensions?.offers(ctx).orEmpty(),
             )

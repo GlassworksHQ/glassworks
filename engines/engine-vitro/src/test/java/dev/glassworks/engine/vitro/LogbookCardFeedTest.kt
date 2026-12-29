@@ -153,6 +153,36 @@ class LogbookCardFeedTest {
         assertTrue(opened.single(), "2026-11-10T16" in opened.single())
     }
 
+    @Test fun theLimitCountsMatchingActivityAndShowMoreOpensTheOrdinaryRange() {
+        val c = shown(options = """, "hours_to_show": 168, "state_filter": ["on"]""")
+        val history = (5000 downTo 1).map { row(it, if (it > 3000) "on" else "off") }
+        // As on the socket reader, parse the history before the main thread gets its bounded list.
+        val stream = subs.last()
+        val first = java.util.concurrent.FutureTask {
+            stream.event(JSONObject().put("events", JSONArray(history)), true)
+        }
+        Thread(first).start()
+        first.get(10, java.util.concurrent.TimeUnit.SECONDS)
+        idle()
+        val timeline = all(c).filterIsInstance<LogbookTimeline>().single()
+        val before = timeline.entries
+        assertEquals(2000, timeline.list.count)
+        assertTrue(before.all { it.state == "on" })
+        assertEquals(now / 1000.0 - 3001, before.first().whenSec, 0.0)
+        send(row(0, "off"))
+        assertSame("no redraw for an excluded event", before, timeline.entries)
+        send(row(0, "on"))
+        assertEquals(2000, timeline.entries.size)
+        assertEquals(now / 1000.0, timeline.entries.first().whenSec, 0.0)
+        assertSame("reuse earlier rows", before.first(), timeline.entries[1])
+        assertSame(before[1998], timeline.entries.last())
+        assertEquals(2001, timeline.list.count)
+        timeline.list.setSelection(2000)
+        idle()
+        assertTrue(all(c).filterIsInstance<TextView>().single { it.text.toString() == more }.performClick())
+        assertEquals(listOf(logbookPath(HaTarget(listOf("light.accent")), now, now - 168 * 3_600_000L)), opened)
+    }
+
     @Test fun onlyTheRowsInViewAreMadeAndTheMinuteLeavesThemBe() {
         val c = shown()
         send((500 downTo 1).map { row(it * 60) }, first = true)
