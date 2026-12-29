@@ -252,6 +252,93 @@ class CameraOffScreenAndOverlayTest {
     }
 
     @Test
+    fun blackoutStopsSnapshotsEvenInAVisibleWindowAndWakeFetchesOnceBeforeTheNextTick() {
+        val store = storeWith("camera.top")
+        val ctx = cardCtx(store)
+        val card = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.top"}""")))
+        val shots = mutableListOf<String>()
+        card.feedForTests!!.snapshotsForTests = { shots += it }
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+            testCards = { _, _ -> card }
+        }
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"picture-entity","entity":"camera.top"}]}]}""")), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, shots.size)
+        vv.cover.set(true)
+        vv.cover.setDark(true)
+        assertTrue(card.isShown)
+        store.putLocal(EntityState("camera.top", "idle", mapOf("entity_picture" to "/local/new.png")))
+        showWindow(activity.window.decorView)
+        scrolled()
+        ShadowLooper.idleMainLooper(31, TimeUnit.SECONDS)
+        assertEquals("no ten-second polls through the black layer", 1, shots.size)
+        vv.cover.set(false)
+        assertEquals("/local/new.png", shots.last())
+        vv.cover.setDark(false)
+        assertEquals("lifting the waking finger doesn't fetch again", 2, shots.size)
+        ShadowLooper.idleMainLooper(10, TimeUnit.SECONDS)
+        assertEquals(3, shots.size)
+    }
+
+    @Test
+    fun blackoutDoesNotWalkTheCardsOfAHeavyCachedDashboard() {
+        var reads = 0
+        val vv = VitroView(activity, EntityStore(), 0xff000000.toInt())
+        activity.setContentView(vv)
+        repeat(4) { index ->
+            val tree = object : FrameLayout(activity) {
+                override fun getChildAt(index: Int): View {
+                    reads++
+                    return super.getChildAt(index)
+                }
+            }
+            repeat(150) { tree.addView(View(activity)) }
+            if (index != vv.currentViewIndex) tree.visibility = View.GONE
+            vv.viewCache[index] = tree
+            vv.addView(tree)
+        }
+        reads = 0
+        repeat(2) {
+            vv.cover.setDark(true)
+            vv.cover.setDark(false)
+        }
+        assertEquals("no media lookup through the 600 unrelated children", 0, reads)
+    }
+
+    @Test
+    fun aLiveCameraBuiltUnderBlackStartsOnWakeAndReopensWhenWokenAgain() {
+        val store = storeWith("camera.top")
+        val ctx = cardCtx(store)
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+        }
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.cover.setDark(true)
+        vv.cover.set(true)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"picture-entity","entity":"camera.top","camera_view":"live"}]}]}""")), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, made.size)
+        repeat(2) { turn ->
+            vv.cover.set(false)
+            vv.cover.setDark(false)
+            ShadowLooper.idleMainLooper()
+            assertEquals(turn + 1, made.size)
+            val player = made.single { !it.closed }
+            player.listener!!.onFirstFrame(50)
+            vv.cover.set(true)
+            assertFalse("photos alone leave the player running", player.closed)
+            vv.cover.setDark(true)
+            assertEquals(0, made.count { !it.closed })
+        }
+    }
+
+    @Test
     fun moreInfoSheetAssistAndModalDialogPauseDashboardCameraDrawingAndResumeOnClose() {
         val store = storeWith("camera.top")
         val ctx = cardCtx(store)
@@ -584,6 +671,12 @@ class CameraOffScreenAndOverlayTest {
         ShadowLooper.idleMainLooper()
         assertEquals("PictureImageElement resumes on close", "rendering true", elStream.calls.last())
         assertEquals("AreaCamera resumes on close", "rendering true", areaStream.calls.last())
+        vv.cover.setDark(true)
+        assertEquals("including the element added after build", 0, made.count { !it.closed })
+        vv.cover.setDark(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals(2, made.count { !it.closed && it.entityId == "camera.el" })
+        assertEquals(1, made.count { !it.closed && it.entityId == "camera.area" })
     }
 
     @Test

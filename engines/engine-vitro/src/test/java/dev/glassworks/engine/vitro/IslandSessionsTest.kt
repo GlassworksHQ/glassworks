@@ -323,6 +323,27 @@ class IslandSessionsTest {
         assertEquals(0, islandPages().last().backs)
     }
 
+    @Test fun blackoutPausesTheIslandEvenIfItsSurfaceReturnsAndWakeKeepsItsPage() {
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val island = islandPages().single()
+        island.actives.clear()
+        p.setCovered(true)
+        assertTrue(island.active)
+        p.setDark(true)
+        assertEquals(listOf(false), island.actives.toList())
+        visibility(islandCards(p).single(), hidden = false)
+        idle()
+        assertEquals("new surface while asleep", listOf(false, false), island.actives.toList())
+        p.setCovered(false)
+        p.setDark(false)
+        assertEquals(listOf(false, false, true), island.actives.toList())
+        assertEquals(1, islandPages().size)
+        assertFalse(island.closed)
+    }
+
     @Test fun aViewSwitchPausesTheHiddenViewsIslandsAndShowsThemAgain() {
         server.dashboardConfig = JSONObject(twoViews)
         val p = page()
@@ -2237,6 +2258,29 @@ class IslandSessionsTest {
     private val iframeViews = """{"views": [
         {"path": "a", "title": "A", "cards": [{"type": "iframe", "url": "https://example.com/"}, {"type": "tile", "entity": "light.lounge_lamp", "name": "Lounge"}]},
         {"path": "b", "title": "B", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}"""
+
+    @Test fun blackoutKeepsTheSamePausedWebpageThroughARebuildAndWakesUnderPhotos() {
+        server.dashboardConfig = JSONObject(iframeViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val frame = islandPages().single()
+        p.setDark(true)
+        p.setCovered(true)
+        assertFalse(frame.active)
+        frame.actives.clear()
+        server.dashboardConfig = JSONObject(iframeViews.replace("Lounge", "Living room"))
+        lovelaceUpdated()
+        awaitMain("the edit is built") { vitroTexts(p).contains("Living room") }
+        assertSame(frame, islandPages().single())
+        assertFalse(frame.closed)
+        assertFalse("no transient resume on adoption", true in frame.actives)
+        p.setDark(false)
+        assertTrue("photos keep playing", frame.active)
+        p.setCovered(false)
+        assertEquals(1, frame.actives.count { it })
+        assertEquals(1, frame.loads.size)
+    }
 
     @Test fun anIframesPageIsKeptAcrossARebuildPausedWhileHiddenAndClosedWithItsCard() {
         server.dashboardConfig = JSONObject(iframeViews)
