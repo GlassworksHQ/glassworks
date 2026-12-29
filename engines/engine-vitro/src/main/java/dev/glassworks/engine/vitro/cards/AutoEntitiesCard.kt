@@ -63,6 +63,16 @@ object AutoEntitiesFilter {
         fun isHiddenRow(): Boolean = passthrough?.text("type") in HIDDEN_TYPES
     }
 
+    /** main.ts:264-281 spreads options after the rule's sort and slice, before exclusions.
+     * An explicit entity replaces the match, just as if the resulting row had been written in entities. */
+    internal fun replacement(options: JSONObject?): Match? {
+        if (options == null || !options.has("entity")) return null
+        val id = options.opt("entity") as? String
+        if (id.isNullOrEmpty()) return Match("", null, options)
+        val rest = JSONObject(options.toString()).apply { remove("entity") }
+        return Match(id, rest.takeIf { it.length() > 0 })
+    }
+
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
     internal val RULE_KEYS =
         setOf("domain", "entity_id", "state", "name", "attributes", "group", "integration", "entity", "not", "or", "and", "options", "sort")
@@ -117,7 +127,8 @@ object AutoEntitiesFilter {
             var ruleMatches = ordered.filter { matches(rule, it, lookup, now, formatState) }.map { Match(it.entityId, opts) }
             // A rule's own `sort` (and its `count`) applies to its matches before they join the others.
             rule.optJSONObject("sort")?.let { ruleMatches = sort(ruleMatches, it, lookup) }
-            out += ruleMatches
+            val replacement = replacement(opts)
+            if (replacement == null) out += ruleMatches else repeat(ruleMatches.size) { out += replacement }
         }
         // Include -> Exclude -> Global sort -> Unique -> Global pagination (`main.ts:360-390`).
         var result = out.filter { m ->

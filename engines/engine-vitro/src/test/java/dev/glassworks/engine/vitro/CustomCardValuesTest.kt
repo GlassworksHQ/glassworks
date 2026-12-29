@@ -10,7 +10,11 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
+import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
+import dev.glassworks.engine.vitro.cards.CompiledAutoEntities
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
@@ -97,5 +101,66 @@ class CustomCardValuesTest {
         card.setCulled(false)
         idleMainLooper(2, TimeUnit.SECONDS)
         assertEquals(listOf("sensor.desk_power"), reads)
+    }
+
+    private val calls = mutableListOf<Triple<String, JSONObject?, JSONObject?>>()
+    private fun controls() = testContext(activity, session = testSession(store, callService = { domain, service, data, target ->
+        calls += Triple("$domain.$service", data, target)
+    }))
+
+    private fun assertCall(service: String, entity: String, extra: Pair<String, Any>? = null) {
+        val (name, data, target) = calls.single()
+        assertEquals(service, name)
+        assertNull(target)
+        assertEquals(entity, data!!.getString("entity_id"))
+        assertEquals(if (extra == null) 1 else 2, data.length())
+        extra?.let { (key, value) ->
+            if (value is Number) assertEquals(value.toDouble(), data.getDouble(key), 0.0)
+            else assertEquals(value, data.get(key))
+        }
+    }
+
+    @Test fun aGeneratedTileTogglesTheEntityNamedInOptions() {
+        for (id in listOf("light.desk", "light.hall")) store.putLocal(EntityState(id, "off", emptyMap()))
+        val card = native("""{"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+            "filter":{"include":[{"entity_id":"light.desk","options":{"type":"tile","name":"Hall",
+            "entity":"light.hall","tap_action":{"action":"toggle"}}}]}}""")
+        val ctx = controls()
+        val auto = AutoEntitiesCardView(ctx, card) { stack ->
+            assertNull(WebFallback.matchedReason(stack))
+            TileCardView(ctx, stack.childCards.single())
+        }
+        activity.setContentView(auto)
+        idleMainLooper()
+        (auto.getChildAt(0) as TileCardView).performClick()
+        idleMainLooper()
+        assertCall("light.turn_on", "light.hall")
+    }
+
+    @Test fun applyOptionsBetweenLocalPaginationAndGlobalExclusionSortAndUnique() {
+        fun state(id: String, value: String) = store.putLocal(EntityState("sensor.$id", value, emptyMap()))
+        state("a", "1")
+        state("b", "3")
+        state("c", "2")
+        val raw = native("""{"type":"custom:auto-entities","card":{"type":"entities"},"entities":["sensor.c"],
+            "filter":{"include":[{"entity_id":"sensor.a","options":{"entity":"sensor.b"}},
+            {"entity_id":"sensor.a","sort":{"method":"state","count":1},"options":{"entity":"sensor.c"}}],
+            "exclude":[{"state":"1"}]},"unique":true,"sort":{"method":"state"}}""").raw
+        val compiled = CompiledAutoEntities(raw)
+        fun checkRows(dirty: Set<String>?, expected: List<String>) {
+            val initial = AutoEntitiesFilter.evaluate(raw, store.ordered(), store::get)
+            val live = compiled.evaluateIncremental(store, dirty, false, ::now)!!
+            for (matches in listOf(initial, live)) {
+                val inner = AutoEntitiesFilter.innerCard(raw, matches)
+                assertNull(WebFallback.matchedReason(inner))
+                val rows = inner.raw.getJSONArray("entities")
+                assertEquals(expected, (0 until rows.length()).map { rows.getJSONObject(it).getString("entity") })
+            }
+        }
+        checkRows(null, listOf("sensor.c", "sensor.b"))
+        state("b", "1.5")
+        checkRows(setOf("sensor.b"), listOf("sensor.b", "sensor.c"))
+        state("b", "1")
+        checkRows(setOf("sensor.b"), listOf("sensor.c"))
     }
 }
