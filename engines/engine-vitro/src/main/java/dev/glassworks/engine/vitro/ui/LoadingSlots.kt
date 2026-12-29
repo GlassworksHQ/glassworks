@@ -233,7 +233,7 @@ internal class LoadingSlot(
         card.width, card.height, card.layoutDirection == View.LAYOUT_DIRECTION_RTL)
 
     private fun plain() = wait.plainView && ctx.theme.background is ThemeBackground.Solid && ctx.theme.cardBackgroundLayers == null &&
-        Color.alpha(ctx.theme.cardBackgroundColor) == 255 && ctx.theme.cardMod.blurRadiusDp == null &&
+        ctx.theme.cardMod.blurRadiusDp == null &&
         (card.background as? HaCardDrawable)?.solidColor?.let { Color.alpha(it) == 255 } == true
 
     fun reveal() {

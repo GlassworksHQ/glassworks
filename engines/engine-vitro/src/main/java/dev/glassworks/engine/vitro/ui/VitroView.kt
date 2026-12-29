@@ -367,7 +367,7 @@ class VitroView(
     /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
     internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
 
-    /** Every [cardContext] uses this session. The engine replaces it on origin changes and clears it on close. */
+    /** The engine replaces the session for [cardContext] on origin changes and clears it on close. Main thread. */
     var session: VitroSession? = null
         set(value) {
             field?.energyChecks?.remove(this)
