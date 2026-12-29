@@ -1464,5 +1464,18 @@
   "undo.backup.pickDamagedKept": "Den sparade kopian är skadad och kan inte användas, så Kiln behöll din tidigare säkerhetskopia.",
   "undo.backup.pickUnreadableKept": "Den här webbläsaren kunde inte läsa den sparade kopian, så Kiln behöll din tidigare säkerhetskopia. Du kan försöka igen.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln behöll din tidigare säkerhetskopia.",
-  "undo.backup.skippedIncomplete": "Kiln valde en tidigare säkerhetskopia, eftersom den senaste gjordes efter en installation som inte blev klar."
+  "undo.backup.skippedIncomplete": "Kiln valde en tidigare säkerhetskopia, eftersom den senaste gjordes efter en installation som inte blev klar.",
+  "explain.pendingReset.own.title": "En fabriksåterställning väntar fortfarande på din panel",
+  "explain.pendingReset.own.said": "Kiln har inte ändrat något. En fabriksåterställning som påbörjades tidigare väntar fortfarande, så panelen raderar sig själv nästa gång den startar normalt, även om du bara drar ur kabeln och sätter i den igen.",
+  "explain.pendingReset.own.fix": "Därför går det inte att behålla dina inställningar just nu. Du kan slutföra fabriksåterställningen med din säkerhetskopia, och Kiln guidar dig tillbaka till återställningsläget för det. Om du hellre inte vill radera panelen, låt den vara inkopplad och be om hjälp först.",
+  "explain.pendingReset.own.fixNoUndo": "Därför går det inte att behålla dina inställningar just nu. Låt panelen vara inkopplad och be om hjälp innan du går vidare.",
+  "explain.pendingReset.other.title": "Något väntar redan på din panel",
+  "explain.pendingReset.other.said": "Kiln har inte ändrat något. Din panel har redan en begäran som väntar till nästa start, och Kiln vet inte vad den gör. Den kan radera panelen.",
+  "explain.pendingReset.other.fix": "Låt panelen vara inkopplad och be om hjälp innan du går vidare.",
+  "explain.tips.pendingReset.own.title": "Låt panelen vara inkopplad tills Kiln ber dig dra ur den.",
+  "explain.tips.pendingReset.own.body": "Om panelen startar normalt körs den väntande återställningen och raderar panelen.",
+  "explain.tips.pendingReset.other.title": "Låt panelen vara inkopplad.",
+  "explain.tips.pendingReset.other.body": "Om du drar ur kabeln eller startar om den kan den väntande begäran köras. Dela den tekniska loggen nedan när du ber om hjälp.",
+  "failure.finishFactory": "Slutför återställningen",
+  "failure.getHelp": "Få hjälp"
 }

@@ -1464,5 +1464,18 @@
   "undo.backup.pickDamagedKept": "Quella copia salvata è danneggiata e non può essere usata, quindi Kiln ha mantenuto il backup precedente.",
   "undo.backup.pickUnreadableKept": "Questo browser non è riuscito a leggere quella copia salvata, quindi Kiln ha mantenuto il backup precedente. Puoi riprovare.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln ha mantenuto il backup precedente.",
-  "undo.backup.skippedIncomplete": "Kiln ha scelto un backup precedente, perché il più recente è stato fatto dopo un’installazione non completata."
+  "undo.backup.skippedIncomplete": "Kiln ha scelto un backup precedente, perché il più recente è stato fatto dopo un’installazione non completata.",
+  "explain.pendingReset.own.title": "Un ripristino di fabbrica è ancora in attesa sul tuo pannello",
+  "explain.pendingReset.own.said": "Kiln non ha modificato nulla. Un ripristino di fabbrica avviato in precedenza è ancora in attesa, quindi il pannello si cancellerà al prossimo avvio normale, anche se lo scolleghi e lo ricolleghi soltanto.",
+  "explain.pendingReset.own.fix": "Per questo al momento non è possibile mantenere le tue impostazioni. Puoi completare il ripristino di fabbrica con il tuo backup e Kiln ti guiderà di nuovo in modalità di ripristino per farlo. Se preferisci non cancellare il pannello, lascialo collegato e chiedi prima aiuto.",
+  "explain.pendingReset.own.fixNoUndo": "Per questo al momento non è possibile mantenere le tue impostazioni. Lascia il pannello collegato e chiedi aiuto prima di continuare.",
+  "explain.pendingReset.other.title": "C’è già qualcosa in attesa sul tuo pannello",
+  "explain.pendingReset.other.said": "Kiln non ha modificato nulla. Il tuo pannello ha già una richiesta in attesa per il prossimo avvio, e Kiln non sa cosa fa. Potrebbe cancellare il pannello.",
+  "explain.pendingReset.other.fix": "Lascia il pannello collegato e chiedi aiuto prima di continuare.",
+  "explain.tips.pendingReset.own.title": "Lascia il pannello collegato finché Kiln non ti chiede di scollegarlo.",
+  "explain.tips.pendingReset.own.body": "Se il pannello si avvia normalmente, il ripristino in attesa parte e cancella il pannello.",
+  "explain.tips.pendingReset.other.title": "Lascia il pannello collegato.",
+  "explain.tips.pendingReset.other.body": "Scollegarlo o riavviarlo potrebbe avviare la richiesta in attesa. Condividi il log tecnico qui sotto quando chiedi aiuto.",
+  "failure.finishFactory": "Completa il ripristino",
+  "failure.getHelp": "Chiedi aiuto"
 }

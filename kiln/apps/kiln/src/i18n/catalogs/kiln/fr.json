@@ -1464,5 +1464,18 @@
   "undo.backup.pickDamagedKept": "Cette copie enregistrée est endommagée et inutilisable, Kiln a donc gardé ta sauvegarde précédente.",
   "undo.backup.pickUnreadableKept": "Ce navigateur n'a pas pu lire cette copie enregistrée, Kiln a donc gardé ta sauvegarde précédente. Tu peux réessayer.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln a gardé ta sauvegarde précédente.",
-  "undo.backup.skippedIncomplete": "Kiln a choisi une sauvegarde plus ancienne, car la plus récente a été faite après une installation inachevée."
+  "undo.backup.skippedIncomplete": "Kiln a choisi une sauvegarde plus ancienne, car la plus récente a été faite après une installation inachevée.",
+  "explain.pendingReset.own.title": "Une réinitialisation d’usine attend toujours sur ton panneau",
+  "explain.pendingReset.own.said": "Kiln n’a rien modifié. Une réinitialisation d’usine lancée plus tôt attend toujours, donc le panneau s’effacera au prochain démarrage normal, même si tu le débranches et le rebranches simplement.",
+  "explain.pendingReset.own.fix": "C’est pourquoi tes réglages ne peuvent pas être conservés pour le moment. Tu peux terminer la réinitialisation d’usine avec ta sauvegarde, et Kiln te guidera de nouveau vers le mode de récupération pour le faire. Si tu préfères ne pas effacer le panneau, laisse-le branché et demande de l’aide d’abord.",
+  "explain.pendingReset.own.fixNoUndo": "C’est pourquoi tes réglages ne peuvent pas être conservés pour le moment. Laisse le panneau branché et demande de l’aide avant de continuer.",
+  "explain.pendingReset.other.title": "Quelque chose attend déjà sur ton panneau",
+  "explain.pendingReset.other.said": "Kiln n’a rien modifié. Ton panneau a déjà une demande en attente pour son prochain démarrage, et Kiln ne sait pas ce qu’elle fait. Elle pourrait effacer le panneau.",
+  "explain.pendingReset.other.fix": "Laisse le panneau branché et demande de l’aide avant de continuer.",
+  "explain.tips.pendingReset.own.title": "Laisse le panneau branché jusqu’à ce que Kiln te demande de le débrancher.",
+  "explain.tips.pendingReset.own.body": "Si le panneau démarre normalement, la réinitialisation en attente s’exécute et efface le panneau.",
+  "explain.tips.pendingReset.other.title": "Laisse le panneau branché.",
+  "explain.tips.pendingReset.other.body": "Le débrancher ou le redémarrer pourrait déclencher la demande en attente. Partage le journal technique ci-dessous quand tu demandes de l’aide.",
+  "failure.finishFactory": "Terminer la réinitialisation",
+  "failure.getHelp": "Obtenir de l’aide"
 }

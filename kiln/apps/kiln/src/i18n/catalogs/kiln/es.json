@@ -1464,5 +1464,18 @@
   "undo.backup.pickDamagedKept": "Esa copia guardada está dañada y no se puede usar, así que Kiln mantuvo tu copia anterior.",
   "undo.backup.pickUnreadableKept": "Este navegador no pudo leer esa copia guardada, así que Kiln mantuvo tu copia anterior. Puedes intentarlo de nuevo.",
   "undo.backup.pickRefusedKept": "{reason}. Kiln mantuvo tu copia anterior.",
-  "undo.backup.skippedIncomplete": "Kiln eligió una copia anterior porque la más reciente se hizo después de una instalación que no terminó."
+  "undo.backup.skippedIncomplete": "Kiln eligió una copia anterior porque la más reciente se hizo después de una instalación que no terminó.",
+  "explain.pendingReset.own.title": "Todavía hay un restablecimiento de fábrica pendiente en tu panel",
+  "explain.pendingReset.own.said": "Kiln no ha cambiado nada. Sigue pendiente un restablecimiento de fábrica que empezó antes, así que el panel se borrará la próxima vez que arranque con normalidad, aunque solo lo desenchufes y lo vuelvas a enchufar.",
+  "explain.pendingReset.own.fix": "Por eso ahora no se pueden conservar tus ajustes. Puedes terminar el restablecimiento de fábrica con tu copia de seguridad, y Kiln te guiará de nuevo al modo de recuperación para hacerlo. Si prefieres no borrar el panel, déjalo enchufado y pide ayuda primero.",
+  "explain.pendingReset.own.fixNoUndo": "Por eso ahora no se pueden conservar tus ajustes. Deja el panel enchufado y pide ayuda antes de seguir.",
+  "explain.pendingReset.other.title": "Ya hay algo pendiente en tu panel",
+  "explain.pendingReset.other.said": "Kiln no ha cambiado nada. Tu panel ya tiene una solicitud pendiente para su próximo arranque, y Kiln no sabe qué hace. Podría borrar el panel.",
+  "explain.pendingReset.other.fix": "Deja el panel enchufado y pide ayuda antes de seguir.",
+  "explain.tips.pendingReset.own.title": "Deja el panel enchufado hasta que Kiln te pida desenchufarlo.",
+  "explain.tips.pendingReset.own.body": "Si el panel arranca con normalidad, el restablecimiento pendiente se ejecutará y borrará el panel.",
+  "explain.tips.pendingReset.other.title": "Deja el panel enchufado.",
+  "explain.tips.pendingReset.other.body": "Desenchufarlo o reiniciarlo podría activar la solicitud pendiente. Comparte el registro técnico de abajo cuando pidas ayuda.",
+  "failure.finishFactory": "Terminar el restablecimiento",
+  "failure.getHelp": "Pedir ayuda"
 }

@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
-import { BCB_BYTES, WipeFailed, WipeRefused, checkWipe, frameWayBack, queueWipe, restoreFromBackup, wipeMessage, type BackupPlan } from '../src';
+import { BCB_BYTES, InstallFlow, PendingReset, WipeFailed, WipeRefused, checkWipe, frameWayBack, frameWords, queueWipe, restoreFromBackup, wipeMessage, type BackupPlan, type Recipe } from '../src';
 
 const plan: BackupPlan = {
   parts: ['boot', 'vbmeta'], restore: ['boot', 'vbmeta'],
@@ -130,6 +130,160 @@ describe('undo with the factory reset', () => {
   });
 });
 
+describe('waiting reset guard before Keep and Install (#5189)', () => {
+  const installRecipe = (parts: readonly string[] = ['boot', 'vbmeta', 'misc']): Recipe<string, Record<string, never>, void> => ({
+    fel: { checkChip: async () => 'ok', loader: [], boot: async () => {} },
+    checkLayout: async () => 'ok',
+    backup: { ...plan, parts },
+    patching: 'patching',
+    patchBoot: async ({ backup }) => {
+      const boot = backup.get('boot');
+      if (!boot) throw new Error('missing boot');
+      const out = boot.slice();
+      out[0] = 0xee;
+      return out;
+    },
+    writesBeforeBoot: async () => [],
+    setUp: async () => {},
+  });
+
+  function installFlow(u: FakeUboot, parts: readonly string[] = ['boot', 'vbmeta', 'misc'], restoreLoader?: () => Promise<void>) {
+    const recipe = installRecipe(parts);
+    if (restoreLoader) recipe.restoreLoader = restoreLoader;
+    const fb = new Fastboot(u);
+    const noop = () => {};
+    const flow = new InstallFlow(recipe, {
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: { save: async () => {}, original: async () => undefined },
+      key: { publicKey: 'QAAAA test@example' } as never,
+      devices: {
+        knownFastboot: async () => fb,
+        requestFastboot: async () => fb,
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('no adb'); },
+      },
+      sleep: async () => {},
+    }, { progress: noop, partition: noop, log: noop, ask: async () => { throw new Error('no ask'); } });
+    return { flow, fb };
+  }
+
+  it('interrupted factory reset -> Keep: stops before any write, never restarts, leaves misc unchanged, and never runs restoreLoader', async () => {
+    const { u, fb } = panel(wipeMessage());
+    const reboot = vi.spyOn(fb, 'reboot');
+    const restoreLoader = vi.fn(async () => { await fb.reboot(); });
+    const err = await restoreFromBackup(plan, fb, files(), () => {}, undefined, restoreLoader, undefined, 'misc').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PendingReset);
+    expect((err as PendingReset).kind).toBe('own-wipe');
+    expect((err as PendingReset).command).toBe('boot-recovery');
+    expect(u.flashed).toEqual([]);
+    expect(u.rebooted).toBe(false);
+    expect(reboot).not.toHaveBeenCalled();
+    expect(restoreLoader).not.toHaveBeenCalled();
+    expect(u.data('misc').subarray(0, BCB_BYTES)).toEqual(wipeMessage());
+  });
+
+  it('interrupted factory reset -> Install: stops before any write, never restarts, leaves misc unchanged, and never runs restoreLoader', async () => {
+    const { u } = panel(wipeMessage());
+    const restoreLoader = vi.fn(async () => {});
+    const { flow, fb } = installFlow(u, ['boot', 'vbmeta', 'misc'], restoreLoader);
+    const reboot = vi.spyOn(fb, 'reboot');
+    const err = await flow.install(fb, { checkPendingReset: 'misc' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PendingReset);
+    expect((err as PendingReset).kind).toBe('own-wipe');
+    expect(u.flashed).toEqual([]);
+    expect(u.rebooted).toBe(false);
+    expect(reboot).not.toHaveBeenCalled();
+    expect(restoreLoader).not.toHaveBeenCalled();
+    expect(u.data('misc').subarray(0, BCB_BYTES)).toEqual(wipeMessage());
+  });
+
+  it('interrupted factory reset -> Factory: still works and finishes cleanly', async () => {
+    const { u, fb } = panel(wipeMessage());
+    await restoreFromBackup(plan, fb, files(), () => {}, undefined, undefined, 'misc');
+    expect(u.flashed).toEqual(['boot', 'vbmeta']);
+    expect(u.data('misc').subarray(0, BCB_BYTES)).toEqual(wipeMessage());
+    expect(u.rebooted).toBe(true);
+  });
+
+  it('unknown command in command field stops Keep and Install as other, sanitizing non-ASCII bytes', async () => {
+    const other = new Uint8Array(BCB_BYTES);
+    other.set(new TextEncoder().encode('bootonce-bootloader'));
+    other[4] = 0x07;
+    const { u, fb } = panel(other);
+    const err = await restoreFromBackup(plan, fb, files(), () => {}, undefined, undefined, undefined, 'misc').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PendingReset);
+    expect((err as PendingReset).kind).toBe('other');
+    expect((err as PendingReset).command).toBe('boot?nce-bootloader');
+    expect((err as PendingReset).message).toMatch(/waiting request/);
+    expect((err as PendingReset).message).not.toMatch(/recovery command/);
+    expect(u.flashed).toEqual([]);
+    expect(u.rebooted).toBe(false);
+
+    const { u: u2 } = panel(other);
+    const { flow, fb: fb2 } = installFlow(u2, ['boot', 'vbmeta']);
+    const err2 = await flow.install(fb2, { checkPendingReset: 'misc' }).catch((e: unknown) => e);
+    expect(err2).toBeInstanceOf(PendingReset);
+    expect((err2 as PendingReset).kind).toBe('other');
+    expect(u2.flashed).toEqual([]);
+    expect(u2.rebooted).toBe(false);
+  });
+
+  it('allows all-0x00, all-0xFF, and empty command with junk in status/recovery/stage/reserved', async () => {
+    for (const head of [
+      new Uint8Array(BCB_BYTES),
+      new Uint8Array(BCB_BYTES).fill(0xff),
+      (() => {
+        const h = new Uint8Array(BCB_BYTES);
+        h.fill(0x55, 32); // junk in status, recovery, stage, reserved; command[0..31] is all 0x00
+        h.set(new TextEncoder().encode('recovery\n--wipe_data\n'), 64);
+        return h;
+      })(),
+      (() => {
+        const h = new Uint8Array(BCB_BYTES);
+        h.fill(0xff, 0, 32); // erased flash in command; junk in other fields
+        h.fill(0xaa, 32);
+        return h;
+      })(),
+    ]) {
+      const { u, fb } = panel(head);
+      await restoreFromBackup(plan, fb, files(), () => {}, undefined, undefined, undefined, 'misc');
+      expect(u.flashed).toEqual(['boot', 'vbmeta']);
+      expect(u.rebooted).toBe(true);
+    }
+  });
+
+  it('refuses misc too small and propagates unreadable misc as a normal error without writing or restarting', async () => {
+    const small = new FakeUboot([['boot', 0x8000], ['vbmeta', 0x10000], ['misc', 1024]]);
+    const fbSmall = new Fastboot(small);
+    const smallErr = await restoreFromBackup(plan, fbSmall, files(), () => {}, undefined, undefined, undefined, 'misc').catch((e: unknown) => e);
+    expect(smallErr).toBeInstanceOf(Error);
+    expect(smallErr).not.toBeInstanceOf(PendingReset);
+    expect((smallErr as Error).message).toMatch(/smaller than expected/);
+    expect(small.flashed).toEqual([]);
+    expect(small.rebooted).toBe(false);
+
+    const { u, fb } = panel();
+    const realRead = fb.readPartition.bind(fb);
+    vi.spyOn(fb, 'readPartition').mockImplementation(async (part, on) => {
+      if (part === 'misc') throw new Error('transferIn: the device was disconnected');
+      return realRead(part, on);
+    });
+    await expect(restoreFromBackup(plan, fb, files(), () => {}, undefined, undefined, undefined, 'misc'))
+      .rejects.toThrow(/device was disconnected/);
+    expect(u.flashed).toEqual([]);
+    expect(u.rebooted).toBe(false);
+  });
+
+  it('without checkPendingReset, Install never reads misc when it is not in backup.parts', async () => {
+    const { u } = panel(wipeMessage());
+    const { flow, fb } = installFlow(u, ['boot', 'vbmeta']);
+    await flow.install(fb);
+    expect(u.commands.some((c) => c.includes('misc'))).toBe(false);
+    expect(u.rebooted).toBe(true);
+  });
+});
+
 describe('installer.json wayBack', () => {
   it('takes the depths in order, and the wipe partition for factory', () => {
     expect(frameWayBack({ how: 'restore-backup', depths: ['keep', 'factory'], wipe: { part: 'misc', why: 'x' } }))
@@ -144,5 +298,28 @@ describe('installer.json wayBack', () => {
     expect(() => frameWayBack({ how: 'restore-backup', depths: ['fresh'] })).toThrow('wayBack.depths');
     expect(() => frameWayBack({ how: 'restore-backup', depths: ['keep', 'factory'], wipe: {} })).toThrow('wayBack.wipe.part: missing');
     expect(() => frameWayBack({ how: 'restore-backup', depths: ['keep'], wipe: { part: 'misc' } })).toThrow('only the factory depth wipes');
+  });
+
+  it('frameWords accepts optional help.pendingReset and rejects empty string', () => {
+    const base = {
+      name: 'Panel', short: 'Panel', app: 'Glassworks', photoAlt: 'alt', felPick: 'pick',
+      asks: {
+        fastboot: { title: 't', body: 'b', pick: 'p' },
+        adb: { title: 't', body: 'b', pick: 'p' },
+        connect: { title: 't', body: 'b', pick: 'p' },
+      },
+      drivers: { win: 'w', linux: 'l' },
+      help: { recovery: 'https://example.com/r', undo: 'https://example.com/u', undoCli: 'cmd', drivers: 'https://example.com/d', learn: 'https://example.com/l' },
+      undo: {
+        factory: { title: 'f', detail: 'd', restored: 'r' },
+        keep: { title: 'k', detail: 'd', restored: 'r' },
+        giveBack: { lede: 'l', giving: 'g', back: 'b', stillOn: 's' },
+      },
+      silent: { on: { word: 'On', tone: 'y', line: 'line' } },
+    };
+    expect(frameWords(base, ['on']).help.pendingReset).toBeUndefined();
+    expect(frameWords({ ...base, help: { ...base.help, pendingReset: 'https://example.com/pr' } }, ['on']).help.pendingReset)
+      .toBe('https://example.com/pr');
+    expect(() => frameWords({ ...base, help: { ...base.help, pendingReset: '' } }, ['on'])).toThrow('help.pendingReset');
   });
 });
