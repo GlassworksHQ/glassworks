@@ -388,7 +388,7 @@ class Retries(unittest.TestCase):
         def cli(command, **_):
             calls.append(' '.join(command))
             answer = left.pop(0) if left else ''
-            return subprocess.CompletedProcess(command, 1 if answer else 0, answer)
+            return mock.Mock(returncode=1 if answer else 0, stdout=answer)
         with mock.patch.object(tolgee.subprocess, 'run', cli), mock.patch.object(tolgee.time, 'sleep') as sleep, \
                 redirect_stdout(io.StringIO()):
             result = action()
