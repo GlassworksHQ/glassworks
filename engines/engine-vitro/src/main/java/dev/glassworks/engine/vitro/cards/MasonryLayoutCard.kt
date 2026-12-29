@@ -69,7 +69,7 @@ internal class MasonryLayoutCard(
     private fun place(open: Boolean, page: Int) {
         placedOpen = open
         placedDp = page
-        val (columnOf, count) = HaMasonry.place(cards.map { it.first }, page, CardStates(ctx.store), open) { shownNow(ctx, it) }
+        val (columnOf, count) = HaMasonry.place(cards.map { it.first }, page, CardStates(ctx.store, haConfig = ctx.haConfig()), open) { shownNow(ctx, it) }
         // `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, collapsing from card to card. The sides stay on a narrow
         // screen: the media query that drops them loses to the more specific `.column > *:not([hidden])`.
         val m = MushroomTitleCardView.paddingDp(ctx.theme.vars["masonry-view-card-margin"]) ?: floatArrayOf(4f, 4f, 8f, 4f)

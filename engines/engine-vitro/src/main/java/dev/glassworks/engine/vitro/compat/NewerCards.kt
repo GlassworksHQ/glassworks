@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.truthy
 import org.json.JSONObject
 
 /**
@@ -22,12 +21,11 @@ internal object NewerCards {
      * Options a newer frontend reads that [NativeOptions.withoutUnread] still drops. List only options that change
      * the result, and remove each as its renderer catches up. Nested options already go through the strict schema.
      */
-    private class Option(val since: HaChange, val type: String, val key: String, val active: (Any) -> Boolean = { true })
+    private class Option(val since: HaChange, val type: String, val key: String)
 
     private val pending = listOf(
         Option(HaChange.TILE_CONTENT, "tile", "primary"),
         Option(HaChange.TILE_CONTENT, "tile", "secondary"),
-        Option(HaChange.EMPTY_STATE_PLACEHOLDER, "empty-state", "placeholder", ::truthy),
     )
 
     fun decision(view: ViewConfig, haConfig: JSONObject?): WebFallback.Decision? {
@@ -59,7 +57,7 @@ internal object NewerCards {
                 if (option.type != card.type) continue
                 // False and empty content hide a line. Only a missing or null value leaves the legacy option in charge.
                 val value = card.source.opt(option.key) ?: continue
-                if (value != JSONObject.NULL && option.active(value)) {
+                if (value != JSONObject.NULL) {
                     return WebFallback.Decision(NativeOptions.unsupportedKey(card.type, option.key), card.type)
                 }
             }

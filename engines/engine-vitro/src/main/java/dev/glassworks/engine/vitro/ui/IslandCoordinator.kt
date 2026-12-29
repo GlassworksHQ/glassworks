@@ -338,7 +338,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         fun holds(c: ViewConfig) = c.cards.any { root -> v.holdsCard(root, card.raw.toString()) }
         val masonry = cfg?.views?.withIndex()?.filter { (i, c) -> v.viewCache[i] != null && v.isMasonry(c) && holds(c) }.orEmpty()
         // A read-only look at the states: this probe isn't a build, and mustn't note guesses for one in progress.
-        val states = CardStates(v.store)
+        val states = CardStates(v.store, haConfig = v.session?.haConfig?.invoke())
         val before = masonry.associate { (i, c) -> i to HaMasonry.place(c.cards, width, states, v.sidebar.docked).let { (p, n) -> p.toList() to n } }
         if (!IslandCardSizes.record(card.raw, size)) return
         for ((i, c) in masonry) {

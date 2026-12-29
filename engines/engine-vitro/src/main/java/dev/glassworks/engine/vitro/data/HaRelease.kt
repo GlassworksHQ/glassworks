@@ -235,8 +235,14 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Tiles draw primary and secondary content. */
     TILE_CONTENT(2027, 1),
 
-    /** Empty-state cards can be placeholders. */
+    /** Masonry counts complete grid rows, all history series and the parsed iframe aspect ratio. */
+    MASONRY_SIZE_ESTIMATES(2027, 1),
+
+    /** An empty state can be a transparent placeholder with a dashed border. */
     EMPTY_STATE_PLACEHOLDER(2027, 1),
+
+    /** An alert warns for a missing entity, fills a fixed grid cell and pins its vertical info there. */
+    ALERT_GRID_AND_WARNING(2027, 1),
 
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),

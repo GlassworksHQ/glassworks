@@ -435,7 +435,9 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
 | `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
 | `TILE_CONTENT` | 2027.1 | Home Assistant draws views with tile `primary` or `secondary` content until Vitro supports those options | `compat/NewerCards.kt` |
-| `EMPTY_STATE_PLACEHOLDER` | 2027.1 | Home Assistant draws views with an active empty-state `placeholder` until Vitro supports it | `compat/NewerCards.kt` |
+| `MASONRY_SIZE_ESTIMATES` | 2027.1 | Square grids count the final partial row, titled history graphs add the series and iframes use the parsed aspect ratio | `cards/CardStates.kt`, `StackCards.kt`, `HistoryGraphCard.kt`, `IframeCard.kt` |
+| `EMPTY_STATE_PLACEHOLDER` | 2027.1 | An empty state can show a dashed outline and less vertical padding | `cards/HomePlaceholderCards.kt` |
+| `ALERT_GRID_AND_WARNING` | 2027.1 | Alerts warn for a missing entity and fill fixed grid rows with a consistent vertical layout | `cards/AlertCard.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
 | `TILE_TIMER_PROGRESS` | 2027.1 | A timer tile can show the fraction of its duration remaining. | `cards/TileTimerProgress.kt` |

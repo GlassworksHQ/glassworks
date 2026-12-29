@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 
@@ -14,10 +16,16 @@ import dev.glassworks.engine.vitro.model.HaCardSize
 internal class CardStates(
     val store: EntityStore,
     private val read: (CardConfig) -> EntityState? = { c -> c.entity?.let(store::get) },
+    haConfig: org.json.JSONObject? = null,
     val now: () -> Long = VitroClock::now,
 ) : (CardConfig) -> EntityState? {
+    val revisedEstimates = HaRelease.has(HaChange.MASONRY_SIZE_ESTIMATES, haConfig)
     override fun invoke(card: CardConfig): EntityState? = read(card)
 }
+
+/** Nested probes pass the same state reader through stacks, grids and filters. Without a session use the newest release. */
+internal val HaCardSize.LiveSizeProbe.revisedEstimates: Boolean
+    get() = (state as? CardStates)?.revisedEstimates ?: true
 
 /**
  * auto-entities 1.16.1's `getCardSize`: its card's, but the number of rows where that's 1; where it's 0 the number of

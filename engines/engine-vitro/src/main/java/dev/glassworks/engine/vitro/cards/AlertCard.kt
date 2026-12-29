@@ -8,6 +8,8 @@ import android.animation.ValueAnimator
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -37,8 +39,12 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var pulse: ValueAnimator? = null
     private var pulsing = false
 
+    private val warnAndFill = HaRelease.has(HaChange.ALERT_GRID_AND_WARNING, ctx.haConfig())
+    override val fixedInfoHeight: Boolean
+        get() = warnAndFill && ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
+
     /**
-     * No state object: `hui-alert-card.render()` returns `nothing` (hui-alert-card.ts, `if (!stateObj) return nothing`),
+     * Before 2027.1 or while waiting for HA, `hui-alert-card.render()` returns `nothing` (hui-alert-card.ts, `if (!stateObj) return nothing`),
      * so there is no ha-card to draw or tap, but its `hui-card` isn't hidden (the card never sets `hidden`), so its
      * place stays: a sections cell as tall as its grid rows, nothing in a masonry column. A card whose entity
      * disappears keeps its cell empty, and one whose entity appears fills it.
@@ -82,8 +88,11 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             requestLayout()
             invalidate()
         }
-        row.visibility = if (s == null) INVISIBLE else VISIBLE
+        // A pending state is different from an entity HA has confirmed is missing.
+        val warning = warnAndFill && showEntityNotFound(entityId, s)
+        if (!warning) row.visibility = if (s == null) INVISIBLE else VISIBLE
         if (s == null) {
+            hostInset = 0
             pulsing = false
             updatePulse()
             return
@@ -136,7 +145,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     /**
-     * hui-alert-card's host is `display: block`, so its `ha-card { height: 100% }` has no height to fill: in a grid
+     * Until 2027.1 hui-alert-card's host is `display: block`, so its `ha-card { height: 100% }` has no height to fill: in a grid
      * cell taller than its content (a vertical alert's two rows) the card is as tall as its content, at the cell's top.
      */
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -153,8 +162,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        if (empty) {
-            // A sections cell: the cell's whole height, as hui-card keeps it.
+        if (empty || fixedInfoHeight) {
+            // An empty host keeps its cell. Since 2027.1 the alert itself fills a fixed grid cell too.
             super.measureCard(widthMeasureSpec, heightMeasureSpec)
             return
         }
@@ -207,9 +216,9 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         return super.dispatchTouchEvent(ev)
     }
 
-    /** Nothing at all while [empty]: no surface, no border, no ripple. */
+    /** Only the warning can draw while [empty]. */
     override fun draw(canvas: android.graphics.Canvas) {
-        if (empty) return
+        if (empty && entityNotFoundView == null) return
         super.draw(canvas)
     }
 

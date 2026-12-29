@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -96,7 +97,6 @@ class HaConfigErrorsTest {
             "secondary" to """{"type":"tile","entity":"sensor.a","secondary":[]}""",
             "secondary" to """{"type":"tile","entity":"sensor.a","secondary":false}""",
             "primary" to """{"type":"tile","entity":"sensor.a","primary":""}""",
-            "placeholder" to """{"type":"empty-state","placeholder":true}""",
         )) {
             val parsed = view(json)
             assertNull("older releases ignore $key", parsed.webFallback)
@@ -113,7 +113,6 @@ class HaConfigErrorsTest {
         for (json in listOf(
             """{"type":"tile","entity":"light.a","name":"Lamp","state_content":"state","primary_typo":true}""",
             """{"type":"tile","entity":"light.a","secondary":null,"placeholder":true}""",
-            """{"type":"empty-state","placeholder":false}""",
             """{"type":"entities","entities":[{"entity":"sensor.a","secondary_info":"last-changed"}]}""",
         )) {
             val parsed = view(json)
@@ -124,6 +123,18 @@ class HaConfigErrorsTest {
         val content = BubblePopUps.ownCards(card(popUp))
         assertNull(NewerCards.popUpReason(content, config("2026.12.3")))
         assertTrue(NewerCards.popUpReason(content, january)?.contains("primary") == true)
+    }
+
+    @Test fun januaryPlaceholdersStayNativeEvenBeforeTheOptionListIsRepinned() {
+        val january = JSONObject().put("version", "2027.1.0b0")
+        for (enabled in listOf(true, false)) {
+            val json = """{"type":"empty-state","placeholder":$enabled}"""
+            assertTrue(NativeOptions.cardReasons("empty-state", JSONObject(json)).isEmpty())
+            val parsed = view(json)
+            assertNull(parsed.webFallback)
+            assertNull(NewerCards.decision(parsed, january))
+            assertNull(NewerCards.popUpReason(listOf(card(json)), january))
+        }
     }
 
     /** Frontend 20261223.0. Retire each case when its native renderer takes over. */
