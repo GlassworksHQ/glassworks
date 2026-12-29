@@ -701,16 +701,16 @@ class LayoutCardView(
     /** The 0-based column of an explicit `grid-column` start line, or null for automatic placement. */
     private fun startOf(child: CardConfig, cols: Int): Int? {
         val raw = child.raw.optJSONObject("view_layout")?.optString("grid-column", "").orEmpty().trim()
-        val line = Regex("""^(\d+)\s*(?:/.*)?$""").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val line = Regex("""^(\d+)\s*(?:/.*)?$""").find(raw)?.let { LayoutCardAreaGrid.gridLineNumber(it.groupValues[1]) } ?: return null
         return (line - 1).takeIf { it in 0 until cols }
     }
 
     private fun spanOf(child: CardConfig, cols: Int): Int {
         val raw = child.raw.optJSONObject("view_layout")?.optString("grid-column", "").orEmpty().trim()
-        val span = Regex("""span\s+(\d+)""").find(raw)?.groupValues?.get(1)?.toIntOrNull()
+        val span = Regex("""span\s+(\d+)""").find(raw)?.let { LayoutCardAreaGrid.gridLineNumber(it.groupValues[1]) }
             ?: Regex("""^(-?\d+)\s*/\s*(-?\d+)$""").find(raw)?.let { m ->
-                val a = m.groupValues[1].toInt()
-                val b = m.groupValues[2].toInt()
+                val a = LayoutCardAreaGrid.gridLineNumber(m.groupValues[1])
+                val b = LayoutCardAreaGrid.gridLineNumber(m.groupValues[2])
                 val end = if (b < 0) cols + 2 + b else b
                 (end - a).takeIf { it > 0 }
             }

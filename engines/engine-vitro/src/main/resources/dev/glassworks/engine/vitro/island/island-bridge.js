@@ -77,6 +77,9 @@ const haUser = __VITRO_FILL_haUserJson__;
 const haLocale = __VITRO_FILL_haLocaleJson__;
 let accessToken = __VITRO_FILL_tokenJson__;
 const wsPending = new Map();
+// A dialog can close without a reply when a page is kept for reuse. Bound the callbacks it can retain.
+const pendingDomActions = new Map();
+const MAX_PENDING_DOM_ACTIONS = 4;
 // Lines waiting for the bridge: { line, id } (id: the call's, when it is one).
 const outQueue = [];
 // A call that can't go out within this long is rejected and leaves the queue: never sent much later, when the
@@ -661,6 +664,10 @@ function vitroAttributeName(stateObj, attr) {
 }
 
 function vitroCallWS(msg) {
+  // Reads may wait for a new bridge. A service call could overtake a newer command from another card.
+  if (msg?.type === 'call_service' && sock?.readyState !== WebSocket.OPEN) {
+    return Promise.reject(new Error('Not connected'));
+  }
   return new Promise((resolve, reject) => {
     const id = wsId++;
     const entry = { resolve, reject, sent: false };
@@ -1074,6 +1081,7 @@ function connectBridge() {
         }
         // A user not known (yet) for this sign-in: the anonymous panel, never the previous account.
         const user = (m.user && typeof m.user === 'object') ? m.user : ANON_USER;
+        if (user.id !== hassBase.user.id) pendingDomActions.clear();
         if (JSON.stringify(user) !== JSON.stringify(hassBase.user)) {
           hassBase.user = user;
           changed = true;
@@ -1087,6 +1095,7 @@ function connectBridge() {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
         const epoch = typeof m.epoch === 'number' ? m.epoch : connEpoch;
+        if (!up || epoch !== connEpoch) pendingDomActions.clear();
         if (replayOnConn) {
           replayOnConn = false;
           // HA's connection changed while this page had no bridge: as HA's client, a subscription that started and
@@ -1282,6 +1291,12 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'domConfirmation') {
+        const pending = pendingDomActions.get(m.id);
+        if (!pending) continue;
+        pendingDomActions.delete(m.id);
+        const { node, action } = pending;
+        if (m.ok === true && node.isConnected !== false) fireCustomAction(node, action);
       } else if (m.type === 'wsReply') {
         const entry = wsPending.get(m.id);
         if (!entry) continue;
@@ -1292,6 +1307,7 @@ function connectBridge() {
     }
   };
   sock.onclose = () => {
+    pendingDomActions.clear();
     // A call that went out on this socket gets no answer now: reject it (never resend, HA may have run it).
     for (const [id, entry] of wsPending) {
       if (entry.sent) { wsPending.delete(id); entry.reject(new Error('Connection lost')); }
@@ -1599,14 +1615,44 @@ function cleanAction(action) {
   return action;
 }
 
+function fireCustomAction(node, action) {
+  const event = new Event('ll-custom', { bubbles: true, composed: true });
+  event.detail = action;
+  node.dispatchEvent(event);
+}
+
 // HA's handleAction for a `hass-action` event: the card says which gesture, its config says what it does.
-function runAction(config, gesture) {
-  if (!config) return;
-  let action = config[(gesture || 'tap') + '_action'] || (gesture === 'tap' || !gesture ? { action: 'more-info' } : null);
+function runAction(config, gesture, node) {
+  if (!config || !['tap', 'hold', 'double_tap'].includes(gesture)) return;
+  let action = config[gesture + '_action'] || (gesture === 'tap' ? { action: 'more-info' } : null);
   if (!action) return;
-  const entity = action.entity || config.entity;
+  if (action.action === 'fire-dom-event') {
+    if (!node) return;
+    if (!action.confirmation) return fireCustomAction(node, action);
+    if (!haConnected) return;
+    const id = wsId++;
+    const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
+    if (sendIfOpen({ type: 'action', id, action: ask })) {
+      pendingDomActions.set(id, { node, action });
+      if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
+        pendingDomActions.delete(pendingDomActions.keys().next().value);
+      }
+    }
+    return;
+  }
+  if (action.action === 'toggle') {
+    // Only more-info can override the card's entity. Both toggle paths use the same state and domain rules.
+    if (typeof config.entity === 'string' && config.entity) {
+      sendIfOpen({ type: 'action', action: { action: 'toggle', confirmation: action.confirmation }, entity: config.entity });
+    }
+    return;
+  }
+  if (!['more-info', 'navigate', 'url', 'assist', 'call-service', 'perform-action'].includes(action.action)) return;
+  // A gesture has no caller to receive a rejection. Drop its confirmation request in the same gap.
+  if ((action.action === 'call-service' || action.action === 'perform-action') && sock?.readyState !== WebSocket.OPEN) return;
+  const entity = (action.action === 'more-info' && action.entity) || config.entity;
   // A confirmation is asked natively, as for native cards: Cancel sends nothing.
-  if (action.confirmation && action.action !== 'none') {
+  if (action.confirmation) {
     action = cleanAction(action);
     if (!action) return;
     sendBridge({ type: 'action', action, entity: entity || '' });
@@ -1615,7 +1661,6 @@ function runAction(config, gesture) {
   switch (action.action) {
     case 'more-info': moreInfo(entity); break;
     case 'navigate': navigateTo(action.navigation_path, action.navigation_replace === true); break;
-    case 'toggle': if (entity) hassBase.callService('homeassistant', 'toggle', { entity_id: entity }); break;
     case 'call-service':
     case 'perform-action': {
       const svc = String(action.perform_action || action.service || '');
@@ -1643,7 +1688,7 @@ function wireEvents() {
   });
   window.addEventListener('hass-action', (ev) => {
     const d = (ev && ev.detail) || {};
-    runAction(d.config, d.action);
+    runAction(d.config, d.action, ev?.composedPath?.()[0] ?? ev?.target);
   });
   // HA's navigate() and Bubble Card's addHash(): history.pushState/replaceState, then `location-changed` on window.
   window.addEventListener('location-changed', (ev) => {

@@ -22,6 +22,7 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImprovDoneMockups {
+    @get:org.junit.Rule val light = dev.glassworks.ui.LightInPlace()
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private fun shown(via: ImprovDone.Via, ssid: String?, url: String? = null): View {

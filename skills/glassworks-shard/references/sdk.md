@@ -879,11 +879,23 @@ A control that answers a person's gesture (`ShardEvent.GestureMade`) doesn't cou
 interface PanelControls
 ```
 
+- `val roomLight: PanelLight?`: The panel's latest room light, or null without a light sensor. Reading it starts no listener. Use `context.panel.roomLight?.lux` for a screensaver's first frame. Since `apiVersion` 2.
 - `fun listen(kinds: Set<PanelEventKind>)`: Asks for the panel's events of these `kinds`: from now on `Shard.onEvent` hears them, and the current value of each that has one right away (all but `PanelEventKind.KEYS` and `PanelEventKind.GESTURES`). Replaces the kinds asked for before; an empty set stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
 - `fun wakeScreen(): Boolean`: Wakes the screen as a touch would, and keeps it on until `letScreenSleep`, until the shard stops, or for ten minutes, whichever comes first. False when a touch wouldn't wake it now either (Home Assistant turned the screen off), or when the panel says no. At most six a minute.
 - `fun letScreenSleep()`: Lets go of `wakeScreen`: the screen sleeps when the panel's own idle timeout says so. It never turns it off.
 - `fun showView(path: String): Boolean`: Shows a view of one of the dashboards in the panel's own Home Assistant, in place, like tapping a link to it: `path` is the dashboard and the view, such as `/lovelace/kitchen` or `/dashboard-hall/0`. Only dashboards: anything else (Home Assistant's settings, its developer tools, another site), a query, a fragment, `..` or an escaped character is refused. The panel's dashboard setting doesn't change: a reload shows it again. At most six a minute.
 - `fun startVoiceTurn(): Boolean`: Starts a voice turn, as tapping the microphone does: Assist listens and the person sees it. False when voice is off or busy, the microphone is muted or held (by a shard too, this one included), or the panel says no. At most two a minute.
+
+### PanelLight
+
+One snapshot from the current run of the panel's light sensor. Both values are null before its first reading.
+
+```kotlin
+class PanelLight(val lux: Float?, val ageMillis: Long?)
+```
+
+- `lux`: Ambient light in lux. Zero means darkness.
+- `ageMillis`: Milliseconds since the panel received the reading, including time asleep. A sensor that reports only changes can keep the same reading for hours in steady light.
 
 ## Sound, microphone and camera
 

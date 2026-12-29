@@ -185,7 +185,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
      * Uses a plain `TextView` with simple greedy wrapping instead of [GeckoWrapText] so sub-range spans (bold,
      * strikethrough, clickable links, inline code, task checkboxes) and explicit line breaks survive layout.
      */
-    fun bindDescription(body: CharSequence, sizeCss: Float, color: Int, scale: Float) {
+    fun bindDescription(body: CharSequence, sizeCss: Float, color: Int, scale: Float, rendererForRow: () -> MarkdownRenderer) {
         val styled = TextView(ctx.context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * scale)
             setTextColor(color)
@@ -203,12 +203,14 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         bodyView = styled
         val fm = styled.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, styled.textSize)
-        val sb = SpannableStringBuilder(body)
-        sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        styled.text = sb
+        if (!styled.bindTodoImages(ctx, body, line, above, rendererForRow)) {
+            val sb = SpannableStringBuilder(body)
+            sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            styled.text = sb
+        }
         val spans = (body as? Spanned)?.getSpans(0, body.length, MdLinkSpan::class.java)
         if (!spans.isNullOrEmpty()) styled.setOnTouchListener(MdLinkSpan.Touch())
-        val desc = MdCheckboxSpan.describe(body) ?: body.toString()
+        val desc = styled.contentDescription ?: MdCheckboxSpan.describe(body) ?: body.toString()
         styled.contentDescription = desc
         contentDescription = desc
     }
