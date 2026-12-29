@@ -710,6 +710,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.perform-action": "Perform action",
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Toggle",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
+ "ui.panel.lovelace.editor.card.entities.toggle": "Toggle entities.",
  "ui.panel.lovelace.editor.features.types.cover-position-favorite.label": "Cover favorite positions",
  "ui.panel.lovelace.editor.features.types.cover-tilt-favorite.label": "Cover favorite tilt positions",
  "ui.panel.lovelace.editor.features.types.precipitation-forecast.failed_to_load": "Failed to load forecast: {error}",

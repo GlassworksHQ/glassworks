@@ -20,7 +20,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  */
 internal class MoreInfoBadge(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context) {
     private val icon = MdiIconView(ctx.context)
-    private val picture = RowBadgePicture(this, ::showIcon)
+    private val picture = RowBadgePicture(this, onChanged = ::showIcon)
 
     init {
         setWillNotDraw(false)

@@ -710,6 +710,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.perform-action": "Effectuer une action",
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Basculer",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
+ "ui.panel.lovelace.editor.card.entities.toggle": "Basculer les entités.",
  "ui.panel.lovelace.editor.features.types.cover-position-favorite.label": "Positions favorites de l'ouverture",
  "ui.panel.lovelace.editor.features.types.cover-tilt-favorite.label": "Positions d'inclinaison favorites de l'ouverture",
  "ui.panel.lovelace.editor.features.types.precipitation-forecast.failed_to_load": "Échec du chargement des prévisions : {error}",
