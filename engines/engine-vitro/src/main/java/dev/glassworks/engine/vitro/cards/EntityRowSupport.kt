@@ -349,7 +349,7 @@ internal object EntityRowSupport {
     }
 
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
-    fun applyEndWrap(endView: View, content: Int, dp: Float, fontScale: Float = 1f) {
+    fun applyEndWrap(endView: View, content: Int, dp: Float, bodyCssPx: Float = PageSize.M.css) {
         if (endView.visibility == View.GONE || content <= 0) return
         when (endView) {
             is TextView -> {
@@ -358,9 +358,9 @@ internal object EntityRowSupport {
                 val target = if (tight(content, dp, full) && !pageRtl(endView)) RowTextWidth.wrapWidth(shrunk, widest, content, dp, listOf(endView)) else shrunk
                 val wraps = widest < full && target < full
                 endView.capTo(if (wraps) target else Int.MAX_VALUE, lines = if (wraps) Int.MAX_VALUE else 1)
-                // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
+                // Lines of 1.6 × --ha-font-size-m (22.4 px at 14 px) whatever font draws them: a Chinese one would grow its own (#4086).
                 if (wraps) endView.wrapsAsCss()
-                val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
+                val add = if (wraps) (1.6f * bodyCssPx * dp - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 if (endView.lineSpacingExtra != add) endView.setLineSpacing(add, 1f)
                 (endView as? GeckoUnderlineText)?.let { AttributeLink.wrap(it, if (wraps) target else 0) }
             }
@@ -378,23 +378,24 @@ internal object EntityRowSupport {
     }
 
     /** Exact CSS line-box height for a wrapping end view (`EventEndBox` or wrapped `TextView`), or 0f if single-line. */
-    fun endExactHeight(endView: View?, dp: Float, fontScale: Float): Float {
+    fun endExactHeight(endView: View?, dp: Float, bodyCssPx: Float): Float {
         if (endView == null || endView.visibility == View.GONE) return 0f
         return when (endView) {
             is EventEndBox -> endView.exactHeight()
             is TextView -> {
                 val lines = if (endView.maxLines == 1) 1 else (endView.layout?.lineCount ?: 1)
-                if (lines > 1) lines * 22.4f * dp * fontScale else 0f
+                if (lines > 1) lines * 1.6f * bodyCssPx * dp else 0f
             }
             else -> 0f
         }
     }
 
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
+        val body = ctx.pageSize(PageSize.M)
         val tv = if (link) {
-            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.cardInk, Inter.REGULAR) }
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, body, ctx.cardInk, Inter.REGULAR) }
         } else if (alignStart) {
-            textView(ctx, 14f, ctx.cardInk, Inter.REGULAR)
+            textView(ctx, body, ctx.cardInk, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
             // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
@@ -405,7 +406,7 @@ internal object EntityRowSupport {
                     gravity = if (pageRtl(this)) Gravity.LEFT else Gravity.END
                 }
             }.apply {
-                val scaled = ctx.scaledSp(14f)
+                val scaled = ctx.scaledSp(body)
                 textSize = scaled
                 setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
@@ -515,7 +516,7 @@ internal object EntityRowSupport {
         val inputRow = isInputRowDomain(rowCfg.entity)
         val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
         val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
-        val valView = textView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1 }
+        val valView = textView(ctx, ctx.pageSize(PageSize.M), ctx.cardInk, Inter.REGULAR).apply { maxLines = 1 }
         ctx.onColors(valView) { valView.setTextColor(ctx.cardInk) }
         val spacePx = valView.paint.measureText(" ").roundToInt()
         val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
@@ -599,12 +600,12 @@ internal object EntityRowSupport {
             setBackgroundColor(dividerColor)
             visibility = if (firstWithoutHeader) GONE else VISIBLE
         }
+        private val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
-            textView(ctx, 14f, labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+            textView(ctx, ctx.pageSize(PageSize.M), labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
                 ctx.onColors(this) { setTextColor(ctx.componentInk("section-header-text-color") ?: ctx.primaryInk) }
-                // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
-                val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+                // HA's .label inherits ha-card's 1.6 line-height (22.4 px at 14 px) and does NOT nowrap/ellipsize.
                 val natural = paint.getFontMetricsInt(null)
                 if (linePx > natural) setLineSpacing(linePx - natural, 1f)
             }
@@ -629,8 +630,8 @@ internal object EntityRowSupport {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val tv = labelView ?: return
-            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 22.4 px.
-            val cssH = (tv.lineCount.coerceAtLeast(1) * 22.4f * ctx.dp * ctx.theme.fontScale).roundToInt()
+            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 1.6 * M.
+            val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
             if (tv.measuredHeight != cssH) {
                 tv.measure(
                     MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
@@ -647,7 +648,7 @@ internal object EntityRowSupport {
             labelView?.let { tv ->
                 val top = if (firstWithoutHeader) 0f else 16f * ctx.dp
                 val lines = tv.lineCount.coerceAtLeast(1)
-                h += top + lines * 22.4f * ctx.dp * ctx.theme.fontScale + 8f * ctx.dp
+                h += top + lines * linePx + 8f * ctx.dp
             }
             return h
         }
@@ -671,8 +672,9 @@ internal object EntityRowSupport {
      * over `.what` (formatted `event_type` attribute in secondary color, omitted when unavailable/unknown).
      */
     fun buildEventControl(ctx: VitroCardContext, rowCfg: EntityRowConfig): EntityRowControls.Control {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-        fun eventText(color: Int) = textView(ctx, 14f, color, Inter.REGULAR).apply {
+        val body = ctx.pageSize(PageSize.M)
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
+        fun eventText(color: Int) = textView(ctx, body, color, Inter.REGULAR).apply {
             gravity = Gravity.END
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)

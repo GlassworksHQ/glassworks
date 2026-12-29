@@ -26,11 +26,12 @@ import dev.glassworks.ui.Inter
  * and what opens over that layer covers it too. It asks for no layout: a move draws it again, nothing else. While it's
  * there it stands where the slider is, also when the page scrolls under it: looked up before each frame, and only then.
  */
-internal abstract class SliderTip(protected val ctx: VitroCardContext, protected val slider: View, sizeCss: Float, private val fadeMs: Long) {
+internal abstract class SliderTip(protected val ctx: VitroCardContext, protected val slider: View, size: PageSize, private val fadeMs: Long) {
     protected val dp = ctx.dp
     protected val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ctx.theme.primaryTextColor
-        textSize = sizeCss * dp * ctx.theme.fontScale
+        val sizeCss = ctx.pageCssPx(size)
+        textSize = sizeCss * dp
         typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sizeCss)
     }
     protected val fill = Paint(Paint.ANTI_ALIAS_FLAG)
