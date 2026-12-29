@@ -468,4 +468,28 @@ describe('undo', () => {
     expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([]);
     expect(p.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
+
+  it('refuses to uninstall when the saved Fire Launcher guard check fails or is unexpected', async () => {
+    const keyCmd = 'settings get secure glassworks_prev_firelauncher_state';
+    const failExit = new FakeAndroid({ installed: 700 });
+    const runExit = failExit.run.bind(failExit);
+    failExit.run = async (cmd) => cmd === keyCmd ? { code: 255, out: 'SecurityException: denied\n' } : runExit(cmd);
+    await expect(undoGeneric(failExit, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
+    expect(failExit.installed).toBe(700);
+
+    const failThrow = new FakeAndroid({ installed: 700 });
+    const runThrow = failThrow.run.bind(failThrow);
+    failThrow.run = async (cmd) => {
+      if (cmd === keyCmd) throw new Error('disconnected');
+      return runThrow(cmd);
+    };
+    await expect(undoGeneric(failThrow, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
+    expect(failThrow.installed).toBe(700);
+
+    const badVal = new FakeAndroid({ installed: 700 });
+    const runBad = badVal.run.bind(badVal);
+    badVal.run = async (cmd) => cmd === keyCmd ? { code: 0, out: '\n' } : runBad(cmd);
+    await expect(undoGeneric(badVal, { sleep: noSleep })).rejects.toBeInstanceOf(Refused);
+    expect(badVal.installed).toBe(700);
+  });
 });

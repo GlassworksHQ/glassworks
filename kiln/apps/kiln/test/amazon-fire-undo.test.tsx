@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { FakeAndroid } from '@glassworks/generic-android-installer/fakes';
+import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
+import { kilnFrame as genericAndroid } from '@glassworks/generic-android-installer/kiln';
 import { kilnFrame as fireTablet } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnSim as fireTabletSim } from '@glassworks/amazon-fire-tablet-installer/sim';
 import type { UsbUndoLeft } from '@glassworks/kiln-core';
@@ -9,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { Screens } from '../src/device/UsbPage';
+import { Screens, UsbOutcome } from '../src/device/UsbPage';
 import { usbDemo } from '../src/device/usbDemo';
 import { UsbSession } from '../src/device/usbSession';
 import { registry } from '../src/wizard/registry';
@@ -81,12 +82,35 @@ describe('Amazon Fire Tablet Undo Done screen', () => {
     );
   });
 
-  it('shows Fire OS-specific noHome guidance instead of nonexistent Default apps → Home app when stock launcher wins', async () => {
+  it('shows Fire OS-specific noHome guidance in both standalone Done and standard-flow UsbOutcome', async () => {
     const s = await usbDemo(fireTablet, fireTabletSim, 'vendor', true);
     render(<Screens session={s} />);
     await act(async () => {});
     const lede = document.querySelector('.lede')?.textContent ?? '';
     expect(lede).toContain("Fire OS kept Amazon's stock launcher");
     expect(lede).not.toContain('Default apps');
+
+    cleanup();
+    render(<UsbOutcome session={s} />);
+    const fireAlert = screen.getByRole('alert').textContent ?? '';
+    expect(fireAlert).toContain("Fire OS kept Amazon's stock launcher");
+    expect(fireAlert).not.toContain('Default apps');
+
+    cleanup();
+    const g = new UsbSession({
+      frame: genericAndroid,
+      findUsb: async () => ({ vendorId: 0x18d1, productName: 'Pixel Tablet' }),
+      connect: async () => new FakeAndroid({ refuseSetHome: true, ip: '192.0.2.10' }),
+      sleep: async () => {},
+      homeTimeoutMs: 0,
+      setupTries: 1,
+    }, true);
+    await g.pickApk('glassworks-generic-android-arm64-v8a-test.apk', fakeGenericApk());
+    await g.find();
+    g.toSteps();
+    await g.connect();
+    render(<UsbOutcome session={g} />);
+    const genericAlert = screen.getByRole('alert').textContent ?? '';
+    expect(genericAlert).toContain('Default apps');
   });
 });

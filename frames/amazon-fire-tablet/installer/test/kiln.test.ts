@@ -392,7 +392,7 @@ describe('amazon-fire-tablet installer', () => {
     expect(bothFail.installed).toBe(700);
   });
 
-  it('SAFETY GATE: generic /android undoGeneric refuses to uninstall while glassworks_prev_firelauncher_state=enabled', async () => {
+  it('SAFETY GATE: generic /android undoGeneric refuses to uninstall while glassworks_prev_firelauncher_state=enabled or unreadable', async () => {
     const tablet = new FakeFireTablet();
     tablet.fireLauncherBlocksHome = true;
     await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
@@ -402,6 +402,49 @@ describe('amazon-fire-tablet installer', () => {
     await expect(undoGeneric(tablet)).rejects.toThrow(/Amazon Fire Tablet Undo/);
     expect(tablet.installed).toBeDefined();
     expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
+
+    // Nonzero exit code while reading the backup key must fail closed, not uninstall Glassworks.
+    const orig = tablet.run.bind(tablet);
+    tablet.run = async (cmd) => cmd === `settings get secure ${PREV_FIRE_LAUNCHER_KEY}`
+      ? { out: 'SecurityException: denied\n', code: 255 }
+      : orig(cmd);
+    await expect(undoGeneric(tablet)).rejects.toThrow(/without a home screen/);
+    expect(tablet.installed).toBeDefined();
+
+    // Thrown shell error must fail closed too.
+    tablet.run = async (cmd) => {
+      if (cmd === `settings get secure ${PREV_FIRE_LAUNCHER_KEY}`) throw new Error('USB disconnect');
+      return orig(cmd);
+    };
+    await expect(undoGeneric(tablet)).rejects.toThrow(/without a home screen/);
+    expect(tablet.installed).toBeDefined();
+
+    // Unexpected non-null value must fail closed too.
+    tablet.run = orig;
+    tablet.secure.set(PREV_FIRE_LAUNCHER_KEY, 'corrupt');
+    await expect(undoGeneric(tablet)).rejects.toThrow(/Amazon Fire Tablet Undo/);
+    expect(tablet.installed).toBeDefined();
+  });
+
+  it('restores Kiln stay_on_while_plugged_in on reinstall when Device Admin is no longer granted, while preserving unsaved owner values', async () => {
+    // First install with Device Admin granted saves '0' and sets stay_on_while_plugged_in=7.
+    const tablet = new FakeFireTablet();
+    await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(tablet.global.get('stay_on_while_plugged_in')).toBe(STAY_AWAKE_TARGET);
+    expect(tablet.secure.get(PREV_STAY_AWAKE_KEY)).toBe('0');
+
+    // Device Admin is removed and later refused on reinstall -> Kiln restores '0' and removes its backup key.
+    tablet.admins.clear();
+    tablet.o.refuseAdmin = true;
+    await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(tablet.global.get('stay_on_while_plugged_in')).toBe('0');
+    expect(tablet.secure.has(PREV_STAY_AWAKE_KEY)).toBe(false);
+
+    // Owner manually sets stay_on_while_plugged_in=7 with no saved Kiln backup -> untouched when Device Admin is refused.
+    tablet.global.set('stay_on_while_plugged_in', STAY_AWAKE_TARGET);
+    await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(tablet.global.get('stay_on_while_plugged_in')).toBe(STAY_AWAKE_TARGET);
+    expect(tablet.secure.has(PREV_STAY_AWAKE_KEY)).toBe(false);
   });
 
   it('SAFETY GATE: refuses to uninstall Glassworks on Undo if com.amazon.firelauncher cannot be re-enabled', async () => {

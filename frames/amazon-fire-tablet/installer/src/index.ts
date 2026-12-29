@@ -632,7 +632,17 @@ async function applyFireOsTweaks(
   if (opts.allowStayAwake) {
     await apply(STAY_AWAKE_SPEC);
   } else {
-    opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, 'skipped (Device Admin was not granted; Android screen timeout stays active)');
+    try {
+      const saved = await readSaved(shell, STAY_AWAKE_SPEC.backupKey, STAY_AWAKE_SPEC.allowed);
+      if (saved.ok && saved.value !== 'none' && saved.value !== 'invalid') {
+        await restoreSetting(shell, STAY_AWAKE_SPEC, opts.onStep);
+      } else {
+        opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, 'skipped (Device Admin was not granted; Android screen timeout stays active)');
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'unexpected error';
+      opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, `skipped (${msg})`);
+    }
   }
   await apply(LOCKSCREEN_AD_SPEC);
   try {

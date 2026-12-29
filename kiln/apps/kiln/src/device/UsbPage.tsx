@@ -741,7 +741,7 @@ function installRoute(id: string, s: UsbState): string | undefined {
 }
 
 /** What the install left to say on the standard flow's Done: the frame card, the screen lock, what didn't apply, the home screen. */
-function UsbOutcome({ session }: { session: UsbSession }) {
+export function UsbOutcome({ session }: { session: UsbSession }) {
   const t = useKilnT();
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   const dev = useDisplayFrame(session.frame);
@@ -751,7 +751,7 @@ function UsbOutcome({ session }: { session: UsbSession }) {
   const f = frameOf(s.identified);
   return (
     <UsbFrameContext.Provider value={dev}>
-      {installed.home.state !== 'set' && <p className="small" role="alert">{t('usb.outcome.noHome', { the: dev.the })}</p>}
+      {installed.home.state !== 'set' && <p className="small" role="alert">{dev.noHome ?? t('usb.outcome.noHome', { the: dev.the })}</p>}
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>

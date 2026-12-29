@@ -533,9 +533,22 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
 export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean } = {}): Promise<UsbUndoResult> {
   const r = new Steps(p, o.onStep);
   if (!o.allowDisabledVendorLauncher) {
-    const prev = await p.run('settings get secure glassworks_prev_firelauncher_state').catch(() => undefined);
-    if (prev?.code === 0 && prev.out.trim() === 'enabled') {
+    let prev: { out: string; code: number };
+    try {
+      prev = await p.run('settings get secure glassworks_prev_firelauncher_state');
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'read failed';
+      throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${msg}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`);
+    }
+    const val = prev.out.trim();
+    if (prev.code !== 0) {
+      throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${firstLine(prev.out) || `exit ${prev.code}`}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`);
+    }
+    if (val === 'enabled') {
       throw new Refused('Kiln disabled Amazon Fire Launcher when installing Glassworks. Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is re-enabled before Glassworks is removed.');
+    }
+    if (val !== 'null') {
+      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${firstLine(val) || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
     }
   }
   const removed: GenericApp[] = [];
