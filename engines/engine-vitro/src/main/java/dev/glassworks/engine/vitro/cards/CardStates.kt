@@ -20,12 +20,17 @@ internal class CardStates(
     val now: () -> Long = VitroClock::now,
 ) : (CardConfig) -> EntityState? {
     val revisedEstimates = HaRelease.has(HaChange.MASONRY_SIZE_ESTIMATES, haConfig)
+    val januaryConditions = HaRelease.has(HaChange.CONDITION_NONE_AND_BLANKS, haConfig)
     override fun invoke(card: CardConfig): EntityState? = read(card)
 }
 
 /** Nested probes pass the same state reader through stacks, grids and filters. Without a session use the newest release. */
 internal val HaCardSize.LiveSizeProbe.revisedEstimates: Boolean
     get() = (state as? CardStates)?.revisedEstimates ?: true
+
+/** An entity-filter card is weighed with the entities it shows, so its conditions follow the same release. */
+internal val HaCardSize.LiveSizeProbe.januaryConditions: Boolean
+    get() = (state as? CardStates)?.januaryConditions ?: true
 
 /**
  * auto-entities 1.16.1's `getCardSize`: its card's, but the number of rows where that's 1; where it's 0 the number of

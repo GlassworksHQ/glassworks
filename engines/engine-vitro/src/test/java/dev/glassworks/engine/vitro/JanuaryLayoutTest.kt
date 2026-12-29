@@ -94,6 +94,24 @@ class JanuaryLayoutTest {
         assertEquals(2.0, size("""{"type":"grid","columns":3,"cards":[]}""", january), 0.0)
     }
 
+    /** Masonry weighs an entity-filter card with the entities it shows, by the same release's conditions. */
+    @Test fun anEntityFilterIsWeighedWithTheEntitiesItShows() {
+        val ids = (1..6).map { "sensor.blank$it" }
+        for (id in ids) store.putLocal(EntityState(id, "", emptyMap()))
+        val filter = """{"type":"entity-filter","show_empty":true,"entities":[${ids.joinToString { "\"$it\"" }}],
+            "conditions":[{"condition":"numeric_state","below":1}]}"""
+        fun columns(version: String) = HaMasonry.place(listOf(filter, item).map(::card), 800, states(version)).first.toList()
+        for (v in older) {
+            assertEquals(6.0, size(filter, v), 0.0)
+            assertEquals(listOf(0, 1), columns(v))
+        }
+        assertEquals(1.0, size(filter, january), 0.0)
+        assertEquals(listOf(0, 0), columns(january))
+        store.putLocal(EntityState(ids[0], "0", emptyMap()))
+        store.putLocal(EntityState(ids[1], "0", emptyMap()))
+        assertEquals(2.0, size(filter, january), 0.0)
+    }
+
     @Test fun iframeEstimatesRejectUnquotedSexagesimalValuesAndInvalidRatios() {
         for (value in listOf("969", "false", "null", "\"1:0\"", "\"-25%\"", "\"bad\"", "\"0%\"")) {
             assertEquals(value, 3.0, size(iframe(value), january), 0.0)

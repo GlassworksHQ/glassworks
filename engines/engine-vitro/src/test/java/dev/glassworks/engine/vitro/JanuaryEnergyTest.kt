@@ -168,6 +168,7 @@ class JanuaryEnergyTest {
         assertNull(dashboard(januaryEnergy().apply { getJSONArray("devices").getJSONObject(0).put("type", "future") }))
         assertNull(dashboard(januaryEnergy().apply { getJSONArray("energy_sources").remove(1) }))
         assertNull(dashboard(januaryEnergy().apply { remove("sources") }))
+        assertNull(dashboard(JSONObject().put("sources", januaryEnergy().getJSONArray("sources"))))
         val broken = januaryEnergy().apply {
             getJSONArray("device_consumption").getJSONObject(0).put("stat_consumption", "sensor.other")
         }
