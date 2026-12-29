@@ -32,16 +32,30 @@ account or anything installed. On Windows, some panels need a driver first. Gath
 
 ### Who sees what
 
-- **Everyone** is you, the maintainers and, once you've agreed, Gather AI and any observers.
-- **Maintainer only** is private. The AI and observers never see it.
-- **Files** go to the maintainers and the AI, not to observers. Location data is removed from photos, and text files are
+- **Everyone** includes you, maintainers and, once you've agreed, a guest AI and any observers.
+- **Maintainer only** reaches you and the maintainer team, including coding agents they authorize under
+  their own accounts. A guest AI and observers cannot read this channel.
+- **Files** go to the maintainer team and any approved guest AI. Observers cannot download them. Location data is removed from photos, and text files are
   checked for addresses, keys and serial numbers. That check isn't perfect, so look before you share.
 - Device output is filtered in your browser before it's sent. Backups and screenshots are not filtered.
 
-You can remove the AI or observers at any time. Ending the session deletes the conversation and files for everyone. So
+You can remove a guest AI or observers at any time. A maintainer's own coding agent is identified as an
+agent in the room. It can propose a step and the owner decides whether it runs.
+Ending the session deletes the conversation and files for everyone. So
 do 24 hours without activity. Anything someone already downloaded stays with them.
 
 ## If you're installing with Kiln
+
+When an install stops, use **Review for Gather** to see a short report first. You can copy it or send it
+privately to maintainers and their authorized coding agents without a live session. You can decline a
+follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
+first report. The receipt link works in the same browser and site data must be kept. The report expires
+24 hours after delivery. Use **Delete report** to remove it earlier.
+
+**Share anonymous install stats with Gather** is optional and separate. With it turned on, Kiln sends
+one result for a new attempt. On a failure this contains a model, step, check and last known milestone.
+On success it includes the model, Android major version when available and a time range. No technical log,
+report id or contact is included. See [how results are counted](../gather/README.md#shared-installs).
 
 If you're testing an unmerged change, use the beta link the maintainer sent. Check the PR and commit shown
 at the top. **Record test** keeps an optional local timeline of steps and verification milestones.
@@ -75,6 +89,11 @@ Use **Leave out** to remove individual answers and **What gets copied** to see o
 Results stay in your browser. Review the report, remove private details, then copy it into a reply or save it locally.
 
 ## If you're a maintainer
+
+For ongoing work with your own coding agent, ask it to start `gather_access` with action `authorize`.
+Sign in to Gather, compare the code and select **Authorize as maintainer**. This gives that local Gather
+installation your workspace permissions across threads. Sign out or open **Agent access** to revoke it.
+Use **Connect AI** instead to invite a guest to one room.
 
 For an initial check, ask your coding agent to “make a Gather day 0 script for the LinknLink iSG Display and ask
 about its USB port and Zigbee hardware.” [The Gather MCP tool](../gather/README.md#scripts-without-a-room) returns

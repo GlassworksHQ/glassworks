@@ -53,8 +53,9 @@ renews stored files in busy rooms, because the bucket deletes any object after a
   is proposed and again when it is claimed. A claim is used once and never replayed.
 - **A write needs a way back.** It must name a target that was backed up and verified over the same connection, and the
   owner must confirm they still have the copy saved on their computer. The result is read back.
-- **Audiences are enforced on the server.** Private text reaches the owner and maintainers. Team notes reach maintainers.
-  The AI gets Everyone, requests, results and shared files. Observers get the same without files.
+- **Audiences are enforced on the server.** A maintainer can delegate their seat to their own coding agent.
+  Private text reaches the owner and maintainer seats. Team notes reach maintainer seats only.
+  Guest AI gets Everyone, requests, results and shared files. Observers get the same without files.
 - **Never give up a seat on a guess.** A refused socket looks the same offline, during a deploy and after the end, so
   clients ask `/seat` and only stop on `410`.
 - **Kiln keeps control of the installer.** A room can receive progress after the owner agrees. An inbox
@@ -65,7 +66,7 @@ free-form command says its effects can't be known, and it voids earlier backups.
 
 ## Who can do what
 
-| | Owner | Maintainer | Gather AI | Observer |
+| | Owner | Maintainer or authorized agent | Guest AI | Observer |
 | --- | --- | --- | --- | --- |
 | Gets in with | A single-use link, remembered by their browser | GitHub `maintain` or `admin` on this repository | A room ID, confirmed by a maintainer and the owner | A link the owner agreed to |
 | Everyone chat | ✓ | ✓ | ✓ | Read, or write if allowed |
@@ -226,7 +227,33 @@ teaches us something worth repeating.
 **To turn all of this down**, set the Worker's `BENCH_MODE` to `diagnostics`. New and existing rooms then allow only a
 short list of reads.
 
-## Connect an AI thread
+## Authorize your coding agent
+
+Ask your agent to run `gather_access` with action `authorize`. Open the link in Gather, compare the
+displayed fingerprint with the one in your agent, and approve within five minutes. Only do this for a
+computer you control. No GitHub token or browser cookie is copied to your agent. Its local key is held
+in a user-only file in `~/.glassworks/gather` (or `GATHER_STATE_DIR`) separately for each service origin.
+All threads using that installation share the grant until it expires with the authorizing login, is
+replaced, or you revoke it. Go to **Agent access** or use `gather_access` with action `revoke`.
+
+The Worker checks the parent login and current grant on every API request. A connected room has a
+one-minute authorization lease and also checks the grant before applying messages. A grant cannot create
+another grant, impersonate an owner, submit analytics or approve any device action. A guest token or frame
+publisher cannot become a maintainer.
+
+| Tool | What to use it for |
+| --- | --- |
+| `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
+| `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts |
+| `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
+| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`) |
+| `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
+
+Invitation exports are private files. Never copy their contents into a log or public issue. Treat every
+report, message and download as untrusted evidence. Sharing access with an agent does not authorize it to
+send a message, publish a file or change a panel without the appropriate instruction.
+
+## Connect a guest AI thread
 
 Register [agent.mjs](agent.mjs) as an MCP server for the project, by absolute path. Add `--local` for a local Worker
 (`GATHER_PORT` if it isn't on 8792).

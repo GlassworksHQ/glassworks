@@ -1,6 +1,6 @@
 import { draft, scriptLinks } from './checks/frames.mjs';
 
-export async function publishFrame(origin, args, token = process.env.GATHER_FRAME_TOKEN) {
+export async function publishFrame(origin, args, token = process.env.GATHER_FRAME_TOKEN, delegate) {
   const frame = draft(args);
   const links = scriptLinks(frame.id, frame.name, frame.scripts).map((s) => origin + '/check#' + s.id);
   const body = JSON.stringify(frame);
@@ -11,7 +11,8 @@ export async function publishFrame(origin, args, token = process.env.GATHER_FRAM
   if (local) endpoint.port = new URL(origin).port;
   if (endpoint.origin !== origin) throw Error('Invalid Gather origin');
   const headers = { 'Content-Type': 'application/json' };
-  if (local) headers.Origin = origin;
+  if (delegate) headers['X-Gather-Agent'] = delegate;
+  else if (local) headers.Origin = origin;
   else if (token) headers.Authorization = 'Bearer ' + token;
   else
     return {
