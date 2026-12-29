@@ -246,7 +246,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                     setFixedPicture(CssBackgroundDrawable(css, dp, emptyMap(), ditherPage = ditherPage(theme, css)))
                     glass.follow(theme, bg to dp, page) { CssBackgroundDrawable(css, dp) }
                 } else {
-                    val d = CssBackgroundDrawable(css, dp, emptyMap(), 0)
+                    val d = CssBackgroundDrawable(css, dp, emptyMap(), ditherPage = ditherPage(theme, css))
                     setScrollDrawable(theme, scrollTarget, d, bg to dp, page, { CssBackgroundDrawable(css, dp, emptyMap(), 0) })
                 }
             }
@@ -328,7 +328,8 @@ internal class ViewBackdropController(private val host: VitroView) {
     }
 
     private fun ditherPage(theme: ResolvedTheme, css: CssBackground): Boolean =
-        css.allFixed && Platform.needsPageGradientDither(host.context) && CardGlass.valueOf(theme) == null
+        Platform.needsPageGradientDither(host.context) && CardGlass.valueOf(theme) == null &&
+            (css.allFixed || css.layers.none { it.fixed })
 
     private fun applyLayers(theme: ResolvedTheme, bg: ThemeBackground.Layers, viewRoot: View?, page: Int, dp: Float, gen: Int) {
         activeImageDrawableForTests = null
@@ -351,7 +352,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                     glass.follow(theme, glassKey, page) { CssBackgroundDrawable(target, dp, snap, bg.fallbackColor) }
                 }
                 fixedBg == null -> {
-                    val d = CssBackgroundDrawable(scrollBg, dp, snap, 0)
+                    val d = CssBackgroundDrawable(scrollBg, dp, snap, ditherPage = ditherPage(theme, scrollBg))
                     setScrollDrawable(theme, scrollTarget, d, glassKey, bg.fallbackColor, { CssBackgroundDrawable(scrollBg, dp, snap, 0) })
                 }
                 else -> {

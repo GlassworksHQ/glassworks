@@ -39,10 +39,11 @@ class PageDitherTest {
 
     // Android 10 and 11 compile the dither stage out of Skia's GPU pipeline.
     // Keep the real shaders and color filters, but reproduce that omission on a bitmap.
-    private fun pixels(d: Drawable, hardware: Boolean = true, height: Int = 1024): Bitmap {
+    private fun pixels(d: Drawable, hardware: Boolean = true, height: Int = 1024, offset: Int = 0): Bitmap {
         val bitmap = Bitmap.createBitmap(64, height, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, bitmap.width, bitmap.height)
         d.draw(object : Canvas(bitmap) {
+            init { translate(0f, -offset.toFloat()) }
             override fun isHardwareAccelerated() = hardware
             override fun drawRect(rect: RectF, paint: Paint) {
                 super.drawRect(rect, if (hardware) Paint(paint).apply { isDither = false } else paint)
@@ -86,6 +87,32 @@ class PageDitherTest {
         checkRuns("$radial fixed")
         checkRuns("$glow fixed, $glow fixed, $radial fixed")
         checkRuns("$glow fixed #0a0b0f")
+    }
+
+    @Test @Config(sdk = [29, 30])
+    fun scrollingPageBreaksUpBandsAndPatternTravelsWithContent() {
+        checkRuns(linear)
+        checkRuns(radial)
+        checkRuns("$glow, $glow, $radial")
+        val d = page(linear)
+        d.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val start = pixels(d)
+        val moved = pixels(d, offset = 137)
+        val region = start.height - 137
+        assertTrue(Bitmap.createBitmap(start, 0, 137, start.width, region).sameAs(
+            Bitmap.createBitmap(moved, 0, 0, moved.width, region),
+        ))
+        assertTrue(start.sameAs(pixels(d)))
+    }
+
+    @Test
+    fun scrollAboveFixedLeavesBothDrawablesUnchanged() {
+        val host = host()
+        val content = View(host.context)
+        val theme = testTheme().copy(background = CssBackground.parseThemeBackground("$linear, $radial fixed", 0))
+        host.backdropController.apply(theme, content)
+        assertTrue(pixels(original(linear)).sameAs(pixels(content.background)))
+        assertTrue(pixels(original(radial)).sameAs(pixels(host.backdrop.background)))
     }
 
     private fun original(spec: String) = CssBackgroundDrawable(
