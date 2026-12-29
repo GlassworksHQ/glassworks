@@ -6,6 +6,7 @@ import {
   firmwareBuild,
   firmwareProps,
   usbVersion,
+  usbVersionProp,
   errors,
   timeBucket,
   validOutcome,
@@ -168,12 +169,12 @@ export class InstallMeasurement {
     const attempt = this.start;
     if (attempt === undefined || this.hasVersion || !sharesInstalls()) return;
     try {
-      const prop = this.frame === 'generic-android' ? 'ro.build.version.release' : 'ro.build.fingerprint';
+      const prop = usbVersionProp(this.frame);
       const res = await panel.run(`getprop ${prop}`, AbortSignal.timeout(1000));
       if (this.start !== attempt || res.code !== 0) return;
       const value = res.out.trim();
       if (!value) return;
-      this.usbDevice(this.frame === 'generic-android' ? { release: value } : { release: '', fingerprint: value });
+      this.usbDevice(prop === 'ro.build.version.release' ? { release: value } : { release: '', fingerprint: value });
     } catch {
       /* unknown */
     }
