@@ -194,7 +194,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 39 supported, 8 partial, 0 planned, 8 not yet, 16 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 40 supported, 8 partial, 0 planned, 8 not yet, 16 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
