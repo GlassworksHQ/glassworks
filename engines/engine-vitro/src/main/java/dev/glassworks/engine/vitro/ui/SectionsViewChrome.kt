@@ -190,7 +190,7 @@ private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, 
 }
 
 // Subtract physical pixels before rounding once, both at construction and on resize.
-internal fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
+internal fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.sectionsInset).toInt()
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
 internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {
@@ -433,6 +433,9 @@ internal class SectionsViewLayout(
     private val tabbable: Boolean = false,
     val footer: ViewFooterLayout? = null,
 ) : ViewGroup(context), BottomInsetTarget {
+    /** Check a cached grid before its first frame. False asks the caller to build it again. */
+    var prepareToShow: (() -> Boolean)? = null
+
     private fun box(child: View): View = if (!tabbable) child else FrameLayout(context).apply {
         clipChildren = false
         clipToPadding = false

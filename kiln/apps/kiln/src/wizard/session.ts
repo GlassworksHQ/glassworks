@@ -375,7 +375,7 @@ export class Session extends StandardSession {
     this.dispatch({ type: 'undo', patch: { source: 'file', ready: false, checking: true, appsBack: false, inRecovery: false, tried: false, skipped: false, note: undefined, file: t('undo.file.checking', { name: f.name }) } });
     try {
       const plan = this.d.recipe.backup;
-      const b = await (plan.readUndoBackup ?? readBackupZip)(f);
+      const b = await (plan.readUndoBackup ? plan.readUndoBackup(f) : readBackupZip(f, plan.idPrefix));
       if (plan.readUndoBackup) await checkRestorable(plan, b.files);
       if (mine !== this.choice) return;
       this.undoBackup = undefined;

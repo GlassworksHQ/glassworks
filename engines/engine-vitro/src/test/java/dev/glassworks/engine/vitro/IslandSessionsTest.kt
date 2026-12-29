@@ -1729,10 +1729,11 @@ class IslandSessionsTest {
     @Test fun aCardMovedWithinTheLayoutKeepsItsIslandAndOneThatLeavesClosesIt() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
         val pages = ArrayList<RecordingPage>()
+        val store = EntityStore()
         var token = "first-token"
         val watchers = HashSet<() -> Unit>()
         val island = WebIslandCardView(
-            context(EntityStore(), islands, dark = true, pages, token = { token }, tokenWatchers = watchers),
+            context(store, islands, dark = true, pages, token = { token }, tokenWatchers = watchers),
             LovelaceParser.parseCard(JSONObject(cardJson)),
         )
         val left = FrameLayout(activity)
@@ -1751,22 +1752,31 @@ class IslandSessionsTest {
         idle()
         assertFalse(pages.single().closed)
         assertEquals(1, slots(islands).size)
-        // The page catches up on what changed while the card was off the tree.
-        assertEquals(listOf("snapshot"), sent.map { it.getString("type") })
+        // Nothing changed in the store while detached: skip the full reseed.
+        assertEquals(emptyList<String>(), sent.map { it.getString("type") })
         sent.clear()
 
         // A new token arrives while the card is off the tree, with no state change: its watcher was off, so the card
-        // sends it when it's back.
+        // sends auth when it's back without re-sending an unchanged snapshot.
         right.removeView(island)
         assertTrue("no token watcher while detached", watchers.isEmpty())
         token = "second-token"
         left.addView(island)
         idle()
-        assertEquals(listOf("auth", "snapshot"), sent.map { it.getString("type") })
+        assertEquals(listOf("auth"), sent.map { it.getString("type") })
         assertEquals("second-token", sent.first().getString("token"))
+        sent.clear()
+
+        // A state change while detached DOES reseed on re-attach so the page catches up.
+        left.removeView(island)
+        store.putLocal(lamp("off"))
+        right.addView(island)
+        idle()
+        assertEquals(listOf("snapshot"), sent.map { it.getString("type") })
+        assertEquals("off", sent.single().getJSONObject("states").getJSONObject("light.lounge_lamp").getString("state"))
         assertFalse(pages.single().closed)
 
-        left.removeView(island)
+        right.removeView(island)
         idle()
         assertTrue("a card that left the tree closes its page", pages.single().closed)
         assertTrue(slots(islands).isEmpty())
@@ -2029,6 +2039,26 @@ class IslandSessionsTest {
         val next = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
         idle()
         assertTrue(sent.toString(), sent.any { it.getString("type") == "snapshot" && it.getBoolean("complete") })
+        next.release()
+    }
+
+    @Test fun anIframesFirstRequestStillGetsItsFrameDuringHandoff() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore()
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/plan","allow":"fullscreen; camera"}"""))
+        val old = IframeCardView(context(store, islands, dark = true, pages), config)
+        val page = pages.single()
+        val request = URL(page.loads.single())
+        val wrapper = old.html
+
+        // The server worker handles the first load after the old card leaves, before the new one takes the page.
+        val handed = old.handOff()!!
+        val response = request.readText()
+        val next = IframeCardView(context(store, islands, dark = false, pages), config, adopted = handed)
+        assertEquals("the original load must contain the frame", wrapper, response)
+        assertSame(page.view, next.islandPageView)
+        assertEquals("no second navigation", 1, page.loads.size)
         next.release()
     }
 
@@ -3198,5 +3228,147 @@ class IslandSessionsTest {
         } finally {
             org.robolectric.shadows.ShadowChoreographer.reset()
         }
+    }
+
+    @Test fun reattachRestoresOrderEvenWhenANewerSocketHasTheCurrentSnapshot() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val store = EntityStore()
+        fun snapshot(first: String, second: String) = store.applyCompressedEvent(
+            JSONObject().put("a", JSONObject().put(first, JSONObject().put("s", "on")).put(second, JSONObject().put("s", "on"))),
+            snapshotScope = emptySet(),
+        )
+        val a = "light.a"
+        val b = "light.b"
+        snapshot(a, b)
+        val card = WebIslandCardView(context(store, islands, true, ArrayList()),
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:auto-entities","filter":{}}""")))
+        val root = viewport(card)
+        val slot = slots(islands).values.single()
+        val first = ArrayList<JSONObject>()
+        val second = ArrayList<JSONObject>()
+        fun order(messages: List<JSONObject>) = messages.single { it.getString("type") == "snapshot" }
+            .getJSONObject("states").keys().asSequence().toList()
+        slot.onConnected { first += it }
+        assertEquals(listOf(a, b), order(first))
+        first.clear()
+        assertTrue("only the order changed", snapshot(b, a).isEmpty())
+        slot.onConnected { second += it }
+        assertEquals(listOf(b, a), order(second))
+        assertTrue(first.none { it.optString("type") == "snapshot" })
+        root.removeView(card)
+        root.addView(card)
+        assertEquals(listOf(b, a), order(first))
+        first.clear()
+        root.removeView(card)
+        root.addView(card)
+        assertTrue("both sockets are up to date", first.none { it.optString("type") == "snapshot" })
+    }
+
+    @Test fun reattachFollowsGroupMembersThatBecameAvailableWhileAttached() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val store = EntityStore().apply {
+            putLocal(lamp("on"))
+            applyCompressedEvent(JSONObject("""{"a":{"group.downstairs":{"s":"on"}}}"""))
+        }
+        val watched = ArrayList<String>()
+        val card = WebIslandCardView(context(store, islands, true, ArrayList(), watched = watched),
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:group-card","entity":"group.downstairs"}""")))
+        val root = viewport(card)
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        store.applyCompressedEvent(JSONObject("""{"c":{"group.downstairs":{"+":{"a":{"entity_id":["light.lounge_lamp","light.hall"]}}}}}"""))
+        fun moveAndCheck(id: String) {
+            sent.clear()
+            root.removeView(card)
+            root.addView(card)
+            assertTrue("the new member is followed", id in watched)
+            val snapshot = sent.single { it.optString("type") == "snapshot" }
+            assertEquals("on", snapshot.getJSONObject("states").getJSONObject(id).getString("state"))
+            sent.clear()
+            store.applyCompressedEvent(JSONObject("""{"c":{"$id":{"+":{"s":"off"}}}}"""))
+            val patch = sent.single { it.optString("type") == "patch" }
+            assertEquals("off", patch.getJSONObject("states").getJSONObject(id).getString("state"))
+        }
+        moveAndCheck("light.lounge_lamp")
+        store.applyCompressedEvent(JSONObject("""{"a":{"light.hall":{"s":"on"}}}"""))
+        moveAndCheck("light.hall")
+    }
+
+    @Test fun steadyStatePatchesSkipUserJsonSerializationWhenUserReferenceIsUnchanged() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val store = EntityStore().apply { putLocal(lamp("on")) }
+        var reads = 0
+        fun trackedUser(id: String, name: String): JSONObject = object : JSONObject() {
+            override fun optString(nameKey: String?, fallback: String?): String {
+                if (nameKey == "id") reads++
+                return super.optString(nameKey, fallback)
+            }
+        }.put("id", id).put("name", name).put("is_admin", false)
+
+        var user = trackedUser("user-1", "Wall")
+        val ctx = VitroCardContext(
+            context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { "tok-1" }, haUser = { user }, callService = { _, _, _, _ -> },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            islandServer = islands, openIslandPage = { RecordingPage(activity) },
+        )
+        val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject(cardJson)))
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(island)
+        idle()
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        sent.clear()
+        reads = 0
+
+        // 20 state patches with the same user reference must not call islandUser()/toString() under seedLock.
+        repeat(20) { i -> store.putLocal(lamp(if (i % 2 == 0) "off" else "on")) }
+        assertEquals("20 patches delivered", 20, sent.count { it.getString("type") == "patch" })
+        assertEquals("zero auth messages on unchanged sign-in", 0, sent.count { it.getString("type") == "auth" })
+        assertEquals("unchanged user reference must skip islandUser/JSON serialization on patches", 0, reads)
+
+        // A new JSONObject with identical content compares once, sends no duplicate auth, and caches the new ref.
+        sent.clear()
+        user = trackedUser("user-1", "Wall")
+        store.putLocal(lamp("on"))
+        assertEquals(0, sent.count { it.getString("type") == "auth" })
+        assertEquals(1, reads)
+        store.putLocal(lamp("off"))
+        assertEquals("new equal reference cached for subsequent patches", 1, reads)
+
+        // A new JSONObject with changed content sends auth once.
+        user = trackedUser("user-2", "Hall")
+        store.putLocal(lamp("on"))
+        assertEquals(1, sent.count { it.getString("type") == "auth" })
+        assertEquals("user-2", sent.first { it.getString("type") == "auth" }.getJSONObject("user").getString("id"))
+        island.release()
+    }
+
+    @Test fun displayOnlyChangeWhileDetachedCatchesUpWithoutFullSnapshotReseed() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val store = EntityStore().apply { putLocal(lamp("on")) }
+        val pages = ArrayList<RecordingPage>()
+        val island = WebIslandCardView(
+            context(store, islands, dark = true, pages),
+            LovelaceParser.parseCard(JSONObject(cardJson)),
+        )
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(island)
+        idle()
+        val sent = ArrayList<JSONObject>()
+        val slot = slots(islands).values.single()
+        slot.onConnected { sent += it }
+        slot.onMessage(JSONObject().put("type", "caps").put("icons", true)) {}
+        sent.clear()
+
+        // Display-only renotifyAll while detached: re-attach must NOT send a full snapshot.
+        root.removeView(island)
+        store.renotifyAll()
+        root.addView(island)
+        idle()
+        assertEquals("display-only change while detached skips full snapshot", 0, sent.count { it.getString("type") == "snapshot" })
+        island.release()
     }
 }

@@ -1,7 +1,7 @@
 # MCP Server Shard
 
 > [!NOTE]
-> **Status: beta.** The MCP Server shard (`shards/mcp`) is an optional official Glassworks shard. It is not installed by default and consumes zero resources when off (installing from the official catalog uses **Install and enable** and restarts to start it; uploaded `.gwp` packages install off). Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)); MCP is strictly for local panel diagnostics and administration.
+> **Status: beta.** The optional MCP Server shard (`shards/mcp`) comes with the Google Play version and starts out turned off. On builds that load shard packages, choose **Install and enable** in the official catalog. If you upload a `.gwp` file, turn it on after installing. Use MCP for local diagnostics and administration. Home Assistant handles home control over ESPHome ([Principles](principles.md)).
 
 The MCP Server shard runs a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) Streamable HTTP server directly on the panel (`http://<panel-ip>:8100/mcp` by default). It lets a local MCP client inspect panel health, read redacted logs and shard diagnostics (such as Intercom SIP audio-without-video), preview and apply allowed settings changes, and run safe panel actions—with no cloud account, Home Assistant add-on, or separate server.
 
@@ -26,7 +26,7 @@ Discovery is Home Assistant only (no separate mDNS/DNS-SD discovery beyond Home 
 ### 2. Enable the MCP Server shard
 
 1. Open **Manage → Shards** (or **Settings → Shards** on the panel).
-2. Install and enable **MCP Server** (Glassworks restarts to start it).
+2. On Google Play builds, turn on **MCP Server**. On other shard-capable builds, install and enable it. Glassworks restarts when you turn it on.
 3. Open **MCP Server** settings to see the listening endpoint (`http://192.0.2.40:8100/mcp`), adjust the port if needed (port `8099` is reserved for Manage), and monitor or disconnect active sessions.
 
 ### 3. Enroll a scoped MCP client token

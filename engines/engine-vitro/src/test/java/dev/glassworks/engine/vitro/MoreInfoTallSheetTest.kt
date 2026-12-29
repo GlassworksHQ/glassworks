@@ -85,6 +85,41 @@ class MoreInfoTallSheetTest {
         layout(0, 0, w, h)
     }
 
+    private fun MoreInfoSheet.tapHeading(): Boolean {
+        val title = all(headerChromeView).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Ceiling" }
+        return (title.parent as View).performClick()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-mdpi")
+    fun theHeadingWidensTheDialogAcrossHistoryAndResizeAndRestoresItsWidth() {
+        val light = EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling"))
+        val dialog = sheet(light)
+        assertEquals(580, dialog.surface.width)
+        assertTrue(dialog.tapHeading())
+        dialog.resize(1200, 800)
+        assertEquals(1140, dialog.surface.width)
+        assertEquals(30, dialog.surface.left)
+        dialog.historyTabButton.performClick()
+        assertTrue(dialog.isShowingHistory)
+        dialog.resize(1000, 700)
+        assertEquals(950, dialog.surface.width)
+        assertTrue(dialog.tapHeading())
+        dialog.resize(1000, 700)
+        assertEquals(580, dialog.surface.width)
+        dialog.tapHeading()
+        dialog.show(light.entityId)
+        dialog.resize(1000, 700)
+        assertEquals(580, dialog.surface.width)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-mdpi")
+    fun theHeadingLeavesABottomSheetAlone() {
+        val dialog = sheet(EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling")))
+        assertTrue(!dialog.tapHeading())
+        dialog.resize(480, 700)
+        assertEquals(480, dialog.surface.width)
+    }
+
     private fun resizedLight(width: Int, height: Int): MoreInfoSheet {
         val s = sheet(EntityState("light.ceiling", "on", mapOf(
             "friendly_name" to "Ceiling", "supported_color_modes" to listOf("brightness"), "brightness" to 153,

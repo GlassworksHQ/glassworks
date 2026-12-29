@@ -1220,7 +1220,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {
-      frontend({ type: "markdown", content }, "Markdown checkboxes");
+      native({ type: "markdown", content });
     }
     for (const content of [
       "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",

@@ -96,12 +96,12 @@
       "inPlace.receive.ble": "Copiando via Bluetooth. Isso leva cerca de cinco minutos, então mantenha este computador perto do Mirror.",
       "inPlace.receive.file": "Abra a página de download do Mirror, salve o arquivo e selecione-o aqui.",
       "inPlace.restorePoint.lede": "Antes de fazer qualquer alteração no sistema, o Kiln copia diretamente do seu Mirror as partes exatas que vai alterar. Elas ficam salvas neste navegador e você também guarda uma cópia.",
-      "inPlace.confirm.lede": "O Kiln adiciona um pequeno assistente de configuração ao armazenamento dos apps do Mirror. O sistema da lululemon permanece intacto até você salvar um ponto de restauração.",
+      "inPlace.confirm.lede": "O Kiln apaga os dados dos apps do Mirror para instalar um pequeno assistente de configuração. Você vai salvar um ponto de restauração antes que o Kiln altere o sistema da lululemon.",
       "inPlace.appInstall.lede": "Então o Kiln instala o Glassworks, oculta os aplicativos da lululemon e permite que o Glassworks instale suas próprias atualizações.",
       "inPlace.wayBack": "O Kiln usa o ponto de restauração para regravar as partes que alterou e devolver o sistema da lululemon ao estado anterior. Em ambos os casos, os dados dos apps do Mirror são apagados.",
       "inPlace.fastboot.again": "**Desligue o Mirror** com o interruptor basculante.\n**Mantenha VOL− (SW3) pressionado** na placa verde pequena.\n**Ligue o Mirror sem soltar o botão** e segure por mais uns 5 segundos. A tela continua apagada.",
       "inPlace.coverNote": "Você precisará pressionar VOL− mais uma vez depois que o Kiln copiar os dados necessários. Deixe a tampa traseira removida até a instalação terminar.",
-      "inPlace.changes": "Os dados dos apps do Mirror serão apagados e o sistema da lululemon será mantido. Só as partes que o Kiln salvou no ponto de restauração serão alteradas, por isso você sempre poderá voltar ao estado anterior.",
+      "inPlace.changes": "Guarde o primeiro ponto de restauração. Ele contém os arquivos do sistema que o Kiln altera. Desfazer a instalação apaga de novo os dados dos apps do Mirror.",
       "inPlace.startOver": "O Kiln adiciona o assistente de configuração outra vez e os dados dos apps do Mirror são apagados novamente. O sistema da lululemon permanece como está."
     },
     "silent": {
@@ -167,6 +167,6 @@
       "Um cabo de dados micro-USB",
       "Na primeira instalação a partir do software da lululemon, uma chave de fenda para a tampa traseira"
     ],
-    "wayBack": "Duas formas de instalar. Uma mantém o sistema da lululemon e salva um ponto de restauração antes. A outra o substitui definitivamente."
+    "wayBack": "A instalação no sistema da lululemon apaga os dados dos apps e depois salva um ponto de restauração do sistema. A imagem completa substitui o sistema da lululemon de vez."
   }
 }

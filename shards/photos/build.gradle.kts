@@ -22,7 +22,7 @@ android {
 
 shard {
     id = "photos"
-    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
+    apiVersion = 1  // RoomLight looks up the optional API 2 reading at run time.
     name = "Photos"
     uses = listOf("network")
     version = "1.2.0"

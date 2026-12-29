@@ -370,10 +370,12 @@ class NotificationOverlayTest {
     @Test
     fun aPageOpensAndBackNowReturns() {
         center.handle("Someone is at the door", "Doorbell", """{"url":"/dashboard-door/0","timeout":90}""")
+        assertTrue(overlay.interruptsIdle)
         assertEquals(listOf<String?>("http://homeassistant.local:8123/dashboard-door/0"), pages)
         click("Back now")
         assertEquals(listOf("http://homeassistant.local:8123/dashboard-door/0", null), pages)
         assertNull(hub.state.page)
+        assertFalse(overlay.interruptsIdle)
     }
 
     /** #230: the open view keeps the screen; its one button says Next while another waits, and opens it. */
@@ -491,22 +493,30 @@ class NotificationOverlayTest {
         center.handle("Done. 1 h 32 min.", "Washing machine", "")
         center.handle("Put the green bin out tonight.", "Bin day", """{"priority":"low"}""")
         assertTrue(shownText().contains("Bin day"))
+        assertTrue(overlay.interruptsIdle)
         assertFalse(shownText().contains("Washing machine"))
         assertFalse("two notifications: no pill", shownText().any { it.contains("Show all") })
         t = (Delivery.FOLD_NORMAL_S + 1) * 1000L
         overlay.update(hub.state)
         assertEquals("both folded; the list keeps them", 2, hub.state.list.size)
+        assertFalse("the screensaver can return", overlay.interruptsIdle)
         val shown = shownText()
         assertFalse(shown.toString(), shown.any { it.contains("notification") || it.contains("Show all") })
         assertEquals(emptyList<View>(), clickableShown())
         overlay.input = Input.TOUCH
         overlay.update(hub.state)
         assertTrue("with touch the pill counts them", shownText().contains("2 notifications"))
+        assertFalse("the count alone leaves the screensaver alone", overlay.interruptsIdle)
+        overlay.openList()
+        assertTrue(overlay.interruptsIdle)
+        overlay.closeList()
+        assertFalse(overlay.interruptsIdle)
     }
 
     /** Without touch the critical stage has no buttons, Dismiss included: Home Assistant clears it, or its timeout. */
     @Test
     fun withoutTouchTheCriticalStageHasNoButtons() {
+        val ordinary = overlay.elevation
         center.handle("The kitchen smoke alarm went off.", "Smoke in the kitchen",
             """{"priority":"critical","tag":"smoke","actions":[{"action":"silence","title":"Silence"}]}""")
         assertTrue("with touch", shownText().containsAll(listOf("Silence", "Dismiss")))
@@ -514,6 +524,7 @@ class NotificationOverlayTest {
         overlay.update(hub.state)
         val shown = shownText()
         assertTrue(shown.contains("Smoke in the kitchen"))
+        assertEquals("setup stays accessible without touch", ordinary, overlay.elevation, 0f)
         assertFalse(shown.toString(), shown.any { it == "Silence" || it == "Dismiss" })
         assertEquals(emptyList<View>(), clickableShown())
     }
@@ -785,7 +796,9 @@ class NotificationOverlayTest {
     @Test
     fun theCriticalStageAlwaysHasDismiss() {
         center.handle("Under the sink", "Water leak", """{"priority":"critical","actions":[{"action":"close_valve","title":"Close the valve"}]}""")
+        assertTrue(overlay.interruptsIdle)
         click("Dismiss")
+        assertFalse(overlay.interruptsIdle)
         assertTrue(hub.state.cards.isEmpty())
         assertTrue("dismissing isn't a button press", reports.isEmpty())
     }
@@ -945,6 +958,25 @@ class NotificationOverlayTest {
                 assertFalse(stage.isShown)
             }
         } finally { animationScale(1f) }
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun criticalDismissStillWorksWhenOfflineSetupCoversTheDashboard() {
+        val root = overlay.parent as FrameLayout
+        val ordinary = overlay.elevation
+        val cover = View(root.context).apply {
+            elevation = 22 * resources.displayMetrics.density // offline relays over Wi-Fi setup
+            isClickable = true
+        }
+        center.handle("Kitchen", "Water leak", """{"priority":"critical"}""")
+        layout()
+        pass(400)
+        root.addView(cover, FrameLayout.LayoutParams(-1, -1))
+        layout()
+        val b = bounds(shown("Dismiss"))
+        assertTrue(tap(root, b.exactCenterX(), b.exactCenterY()))
+        assertTrue("the alert received the tap", hub.state.cards.isEmpty())
+        assertEquals("ordinary notifications stay behind setup", ordinary, overlay.elevation, 0f)
     }
 
     @Test fun aPressOnOneAlertCannotAnswerAnotherOrPassThroughTheClosingStage() {

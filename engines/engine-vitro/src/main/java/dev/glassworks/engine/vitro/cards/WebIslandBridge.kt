@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.islandNavigateTarget
 import dev.glassworks.engine.vitro.sanitizeIslandAction
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ConfigEntities
@@ -68,10 +67,10 @@ abstract class WebIslandBridge internal constructor(
     protected val incompleteSeeds = LinkedHashSet<(JSONObject) -> Unit>()
 
     /**
-     * Sockets whose last snapshot held the whole store (the card follows or walks every entity): a `watchAll` from
-     * them changes nothing. Under [seedLock]. Declared before `init`, whose [carryWatched] reads it.
+     * Order version of each socket's last full snapshot. A repeated `watchAll` on that socket needs no new seed.
+     * Under [seedLock]. Declared before `init`, whose [carryWatched] reads it.
      */
-    private val fullSeeds = HashSet<(JSONObject) -> Unit>()
+    private val fullSeeds = HashMap<(JSONObject) -> Unit, Long>()
 
     /** Per-socket resolved-icon diff tracker (#1719). Under [seedLock]. */
     private val icons = IslandIconTracker(ctx.store.displayGeneration)
@@ -212,7 +211,8 @@ abstract class WebIslandBridge internal constructor(
         val seed = JSONObject()
         val seedIcons = JSONObject()
         val tracked = HashMap<String, String?>()
-        // In HA's `hass.states` order: a card that walks it (auto-entities) lists what it finds in that order.
+        // Read before ordered() so a concurrent reorder can only cause an extra seed.
+        val order = ctx.store.orderVersion
         for (state in ctx.store.ordered()) {
             if (!all && state.entityId !in watchedEntities) continue
             seed.put(state.entityId, state.toHassJson())
@@ -221,7 +221,7 @@ abstract class WebIslandBridge internal constructor(
             tracked[state.entityId] = icon
         }
         icons.seed(send, tracked)
-        if (all) fullSeeds += send else fullSeeds -= send
+        if (all) fullSeeds[send] = order else fullSeeds.remove(send)
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this
         // socket is seeded again once it is ([completeSeeds]).
@@ -259,7 +259,7 @@ abstract class WebIslandBridge internal constructor(
 
     /** Under [seedLock]: the sockets still waiting for HA's answer get it once it's in. */
     protected fun completeSeeds() {
-        if (incompleteSeeds.isEmpty() || !statesComplete()) return
+        if (icons.resyncPending || incompleteSeeds.isEmpty() || !statesComplete()) return
         val waiting = incompleteSeeds.filter { it in senders }
         incompleteSeeds.clear()
         waiting.forEach { seedInitialStates(it) }
@@ -285,15 +285,32 @@ abstract class WebIslandBridge internal constructor(
         return JSONObject().put("type", "patch").put("states", patch).put("icons", patchIcons)
     }
 
-    /** Marks that the card detached and its next attach will re-seed states and icons atomically under [seedLock] (#1771). */
-    protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(true) }
+    /** Marks detach and snapshots store counters before unsubscribing so unchanged re-attach skips reseed (#1771, #1613). */
+    protected fun markResyncPending() = synchronized(seedLock) { icons.markResyncPending(ctx.store) }
 
-    /** Under [seedLock]: records that every open socket was re-seeded at the current display generation and ends resync. */
-    protected fun noteDisplaySynced() = icons.noteDisplayGen(ctx.store.displayGeneration)
+    /** Equal states can arrive in a new order without a patch. A newer socket may already have that order. */
+    private fun needsReseed(): Boolean {
+        if (icons.resyncNeeded(ctx.store)) return true
+        if ((followsAllEntities || walksAllStates) && senders.any { fullSeeds[it] != ctx.store.orderVersion }) return true
+        return !watchedEntities.containsAll(initialEntities())
+    }
+
+    /** Send auth first, then a snapshot or just the changed icons. */
+    protected fun resyncAfterDetach() = synchronized(seedLock) {
+        sendTokenIfChanged()
+        if (needsReseed()) {
+            incompleteSeeds.clear()
+            senders.forEach { seedInitialStates(it) }
+            icons.noteDisplayGen(ctx.store.displayGeneration)
+        } else {
+            icons.finishWithoutReseed(senders, ctx.store, ::islandIcon)
+            completeSeeds()
+        }
+    }
 
     /**
      * Subscribes to [EntityStore.DISPLAY_KEY] and catches up when `displayGeneration` moved unless a detach/reattach
-     * resync is pending (in which case both `onDisplay` and `catchUp` skip until `noteDisplaySynced`, #1719, #1771).
+     * resync is pending (both `onDisplay` and `catchUp` wait for [resyncAfterDetach], #1719, #1771).
      */
     protected fun subscribeDisplayIcons(): () -> Unit {
         val off = ctx.store.subscribe(dev.glassworks.engine.vitro.data.EntityStore.DISPLAY_KEY) {
@@ -356,6 +373,9 @@ abstract class WebIslandBridge internal constructor(
             "callWs" -> {
                 val callId = msg.optInt("id", -1)
                 val inner = msg.optJSONObject("msg") ?: return
+                if (inner.opt("type") == "call_service") {
+                    LockRequests.called(ctx.store, inner.opt("domain") as? String ?: "", inner.optJSONObject("service_data"), inner.optJSONObject("target"))
+                }
                 ctx.callWs(inner) { ok, result, error ->
                     val reply = JSONObject().put("type", "wsReply").put("id", callId).put("ok", ok)
                     if (ok) reply.put("result", result ?: JSONObject.NULL)
@@ -413,11 +433,9 @@ abstract class WebIslandBridge internal constructor(
                 if (id.isNotBlank()) ctx.main.post { ctx.openMoreInfo(id) }
             }
             "action" -> {
-                // An action with a `confirmation`: the native dialog asks first, as it does for native cards.
                 val raw = msg.optJSONObject("action") ?: return
                 val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return
-                val entity = msg.optString("entity", "").ifEmpty { null }
-                ctx.main.post { ctx.performAction(ActionConfig.parse(action), entity) }
+                ctx.main.post { ctx.guarded { handleIslandAction(ctx, action, msg, send) } }
             }
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
@@ -578,35 +596,22 @@ abstract class WebIslandBridge internal constructor(
         all.forEach { it.cancel() }
     }
 
-    /** The token and the user (`hass.user`, as JSON text) sent to the page last (under [seedLock]). */
-    private var sentToken: String? = null
-    private var sentUser: String? = null
+    private val authCache = IslandAuthCache()
 
     protected fun currentToken(): String = ctx.accessToken().orEmpty()
 
     /** The signed-in user as the island's `hass.user` has it, or null while Home Assistant hasn't said. */
     protected fun currentUser(): JSONObject? = islandUser(ctx.haUser())
 
-    /**
-     * Sends the current sign-in to the open bridges if its token or its user isn't the one sent last: a page kept
-     * across a reconnect, or a sign-in to another account, follows it. Under [seedLock].
-     */
+    /** Sends the current sign-in if token or user changed; skips user JSON work when [ctx.haUser] reference is unchanged. */
     protected fun sendTokenIfChanged() {
         if (senders.isEmpty()) return
-        val token = currentToken()
-        val user = currentUser()
-        if (token != sentToken || user?.toString() != sentUser) {
-            val msg = authMessage(token, user)
-            senders.forEach { it(msg) }
-        }
+        val msg = authCache.ifChanged(currentToken(), ctx.haUser()) ?: return
+        senders.forEach { it(msg) }
     }
 
-    /** The bridge message with the sign-in the page's own requests use, and its user (null: not known yet). */
-    protected fun authMessage(token: String, user: JSONObject?): JSONObject {
-        sentToken = token
-        sentUser = user?.toString()
-        return JSONObject().put("type", "auth").put("token", token).put("user", user ?: JSONObject.NULL)
-    }
+    /** Auth message for a fresh bridge, recording [ctx.haUser] by reference for [sendTokenIfChanged]. */
+    protected fun currentAuthMessage(): JSONObject = authCache.initial(currentToken(), ctx.haUser())
 
     companion object {
         /** The most `hass.connection` subscriptions one page holds on HA's connection at once. */

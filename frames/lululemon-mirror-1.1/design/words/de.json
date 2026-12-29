@@ -18,7 +18,7 @@
       "dat": "dem Mirror",
       "gen": "des Mirrors"
     },
-    "photoAlt": "lululemon Studio Mirror 1.1 mit Glassworks auf seinem Hochformat-Bildschirm mit 1080×1920.",
+    "photoAlt": "Nahaufnahme der Platine des lululemon Studio Mirror 1.1 mit dem 1,8-V-Anschluss A53_UART neben M4_UART, beschriftet mit GND, RX, TX und dem ungenutzten quadratischen 1,8-V-Pad.",
     "asks": {
       "fastboot": {
         "title": "Wähle das USB-Gerät des Mirror",

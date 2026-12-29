@@ -3,7 +3,7 @@
 **Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. The Shard SDK libraries (`0.1.0`) are live on Maven Central. Authors start at [Writing a shard](../../shards-authoring.md).
 
 **Distribution.** The Google Play version of the Android app loads no shard package: Play's policy lets an app run
-only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom and Gestures, compiled
+only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom, Gestures, Now Playing and MCP Server, compiled
 in, and they arrive with each Play update (#2483). Its Shards page, on the panel and in Manage, lists them with an On
 switch, and nothing is installed, uploaded or removed there. Manage refuses installs before reading the upload. Core
 compiles the host that runs a shard (`src/shardHost`) into every build, and the loader, package store, link fetcher and
@@ -82,7 +82,7 @@ A shard can crash the panel app. Glassworks already guards Vitro this way ([`Vit
 
 ## The SDK
 
-`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned with an `apiVersion`, 1 from day one and 2 since touch gestures (#3919).
+`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. Its `apiVersion` started at 1. Version 2 adds touch gestures (#3919) and room light (#4710).
 
 ```kotlin
 interface Shard {
@@ -109,6 +109,7 @@ interface ShardContext {
     val overlays: OverlayHost          // below voice, timers and setup
     val fullScreen: FullScreenHost     // apiVersion 2: over the dashboard and the screensaver, below everything else
     val mediaPlayers: MediaPlayers     // apiVersion 2: what Home Assistant's media players play, and play, pause, skip, seek
+    val panel: PanelControls           // panel.roomLight gives the latest lux and its age from apiVersion 2
     val volume: PanelVolume            // the panel's master volume: level, set, stepUp, stepDown (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }

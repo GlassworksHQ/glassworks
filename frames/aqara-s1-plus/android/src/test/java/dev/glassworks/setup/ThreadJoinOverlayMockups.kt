@@ -27,6 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThreadJoinOverlayMockups {
+    @get:org.junit.Rule val light = dev.glassworks.ui.LightInPlace()
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val url = "http://192.0.2.10:8099/thread"
@@ -34,7 +35,7 @@ class ThreadJoinOverlayMockups {
 
     private fun overlay(s: ThreadJoin.State, w: Int, h: Int): ThreadJoinOverlay {
         val a = Mockup.activity()
-        val o = ThreadJoinOverlay(a)
+        val o = ThreadJoinOverlay(a, dev.glassworks.frame.Input.TOUCH)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.render(s, url, now)
         Mockup.idle()
