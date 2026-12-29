@@ -18,6 +18,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A protected button-card action in a web island | Shows its success message when the code matches | Waits for local dispatch or for Home Assistant to accept the action's service calls. A newer approved press replaces a sequence's pending notice | A correct code alone doesn't mean the action succeeded | #5158, `IslandCodeTest` |
 | A fast double tap on something that asks first | The dialog takes taps while it fades in, so the second tap can press OK (read in the source, not tried) | OK, and Submit for a code, ignore a touch that begins less than 250 ms after the dialog opens. Cancel, keys and TalkBack work at once | A confirmation or a code protects something | #3928, `HaConfirmDialogTest`, `HaCodeDialogTest` |
 | A question still open when the panel signs in again or moves to another Home Assistant | Not compared | The confirmation or code dialog closes, and nothing runs | Its OK would act on the new Home Assistant, on a lock too | #3886, `VitroSignInTest` |
 | A lock's or an alarm's code lookup that answers after such a change | Not compared | The answer is dropped: nothing is sent or asked | The same | #3886, #3934, `RowConfirmationTest`, `MushroomAlarmCardTest` |
