@@ -275,8 +275,13 @@ internal class HaControlSelect(
     /** Selects [value] (null: none) in [featureColor]; [unavailable] greys the select as HA's `disabled` does. */
     fun bind(value: String?, featureColor: Int, unavailable: Boolean, background: Int = featureColor) {
         selected = value
-        color = featureColor
         disabled = unavailable
+        repaint(featureColor, background)
+    }
+
+    /** A color answer while an alarm awaits a lookup or dialog leaves the user's selection in place. */
+    fun repaint(featureColor: Int, background: Int) {
+        color = featureColor
         fill.setColor(inkOpacity(background, 0.2f))
         paint()
     }

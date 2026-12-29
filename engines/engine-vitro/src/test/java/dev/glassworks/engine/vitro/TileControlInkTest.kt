@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ControlNumberButtons
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.FeatureTextButton
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
@@ -50,7 +51,11 @@ class TileControlInkTest {
     private var answer: ((String) -> Unit)? = null
     private val calls = mutableListOf<String>()
     private val replies = mutableListOf<(Boolean) -> Unit>()
+    private var registry: ((Boolean, Any?, JSONObject?) -> Unit)? = null
     private val session = view.useTestSession(testSession(store,
+        callWs = { msg, done ->
+            if (msg.optString("type") == "config/entity_registry/get") registry = done else done(false, null, null)
+        },
         subscribeTemplate = { _, send -> answer = send; { answer = null } },
         callServiceThen = { _, service, _, _, done -> calls += service; replies += done },
     ))
@@ -226,13 +231,90 @@ class TileControlInkTest {
     @Test fun numericStepSurvivesAColorChange() = probe(
         EntityState("input_number.level", "2", mapOf("min" to 0, "max" to 10, "step" to 1)),
         """{"type":"numeric-input","style":"buttons"}""",
-    ) { root, change ->
+    ) { root, _ ->
         val buttons = root.all<ControlNumberButtons>().single()
-        val plus = buttons.icon("plus").parent as View
+        val icon = buttons.icon("plus")
+        val plus = icon.parent as View
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        // The CSS answer posts to main. Run it before the normal render from the tap or the new state.
+        checkNotNull(answer).invoke(":host { --primary-text-color: red; }")
         plus.performClick()
-        change()
+        store.putLocal(EntityState("input_number.level", "5", mapOf("min" to 0, "max" to 10, "step" to 1)))
+        main.runOneTask()
+        assertEquals(Color.RED, icon.tintColor)
+        assertEquals("3", buttons.all<TextView>().single().text.toString())
         plus.performClick()
         assertEquals("4", buttons.all<TextView>().single().text.toString())
+    }
+
+    private fun alarm(state: String) = EntityState("alarm_control_panel.home", state, mapOf(
+        "supported_features" to 3, "code_arm_required" to true, "code_format" to "number",
+    ))
+
+    @Test fun mushroomAlarmKeepsItsPickThroughLookupAndDialogUntilCancelled() = probe(
+        alarm("disarmed"), """{"type":"alarm-modes"}""", type = "custom:mushroom-template-card",
+    ) { root, change ->
+        activity.setContentView(root)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        val select = root.all<HaControlSelect>().single()
+        val home = select.getChildAt(2)
+        val disarmed = select.getChildAt(0)
+        try {
+            home.performClick()
+            val lookup = checkNotNull(registry)
+            change()
+            assertTrue(home.background != null)
+            assertEquals(Color.RED, disarmed.icon("shield-off").tintColor)
+            lookup(true, JSONObject(), null)
+            main.idle()
+            val prompt = checkNotNull(HaCodeDialog.lastView)
+            change()
+            assertTrue(home.background != null)
+            assertEquals(ctx.theme.primaryTextColor, disarmed.icon("shield-off").tintColor)
+            prompt.closeButton.performClick()
+            main.idle()
+            assertTrue(disarmed.background != null)
+            assertTrue(calls.isEmpty())
+        } finally {
+            HaCodeDialog.closeFor(activity)
+            HaCodeDialog.lastShown = null
+            HaCodeDialog.lastView = null
+        }
+    }
+
+    @Test fun alarmStateUnavailableAndDetachRestoreTheReportedSelection() = probe(
+        alarm("disarmed"), """{"type":"alarm-modes"}""",
+    ) { root, change ->
+        activity.setContentView(root)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        val select = root.all<HaControlSelect>().single()
+        val home = select.getChildAt(2)
+        val away = select.getChildAt(1)
+        home.performClick()
+        change()
+        assertTrue(home.background != null)
+        store.putLocal(alarm("armed_away"))
+        main.idle()
+        assertTrue(away.background != null)
+        home.performClick()
+        change()
+        assertTrue(home.background != null)
+        store.putLocal(alarm("unavailable"))
+        main.idle()
+        assertTrue(!home.isEnabled && home.background == null)
+        store.putLocal(alarm("disarmed"))
+        main.idle()
+        home.performClick()
+        assertTrue(home.background != null)
+        activity.setContentView(View(activity))
+        main.idle()
+        assertTrue(select.getChildAt(0).background != null)
+        checkNotNull(registry)(true, JSONObject(), null)
+        main.idle()
+        assertTrue(calls.isEmpty())
     }
 
     @Test fun assumedValveKeepsItsSelectedGlyphWhite() = probe(
