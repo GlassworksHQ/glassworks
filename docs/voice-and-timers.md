@@ -44,15 +44,15 @@ One wake word can be active at a time. Panels upgrading from older openWakeWord 
 
 Home Assistant can check a wake word a second time before the panel reacts, so a TV or a similar-sounding word wakes it less often. This is a preview in Home Assistant's Labs, and support for it on the panel is new too.
 
-1. In Home Assistant, open **Settings → System → Labs** and turn on **Next-generation voice**. On Home Assistant OS this installs the **Voice Support** app, which does the checking.
+1. In Home Assistant, open **Settings → System → Labs** and turn on **Next-generation voice**. On Home Assistant OS this installs the **Voice Support** app, which does the checking. If your Home Assistant can't install apps (Container, for example), run its [standalone container](https://github.com/OHF-Voice/app-voice-support) and add the **Voice Support** integration with that container's address.
 2. That's all. The panel follows within a moment, also when you turn it off again. There is nothing to set on the panel.
 
 What changes while it's on:
 
-- **The panel waits for the answer.** The screen stays as it is, and music keeps playing, until Home Assistant says it heard the wake word too. You can keep talking without a pause: your command is already on its way. If Home Assistant says no, or doesn't answer within 6 seconds, nothing happens at all. If your wake word seems to do nothing while the preview is on, tap **Start listening** once: that shows you if something is wrong with the pipeline.
+- **The panel waits for the answer.** The screen stays as it is, and music keeps playing, until Home Assistant says it heard the wake word too, usually well under a second. You can keep talking without a pause: your command is already on its way. If Home Assistant says no, or doesn't answer within 6 seconds, nothing happens at all. If your wake word seems to do nothing while the preview is on, tap **Start listening** once: that shows you if something is wrong with the pipeline.
 - **No wake sound.** The chime would end up in what you say, so the panel skips it for these wake-ups.
 - **Home Assistant also hears the wake word.** After the panel hears the wake word, it sends the 1.5 seconds of sound up to that moment, then your command. To have them ready, the panel keeps the last 1.5 seconds in memory. They are never stored or logged, are overwritten all the time, and are erased when you mute the microphone, turn Voice off, or turn the preview off in Home Assistant. Without the preview the panel keeps nothing and sends only your command.
-- **Only the four official wake words are checked,** and only those the Voice Support app has a model for. [Your own wake word](#adding-your-own-wake-word) and the older `(openWakeWord)` ones skip the check and work as before.
+- **Only official wake words are checked,** and only those the Voice Support app has a model for. In December 2026 those are Okay Nabu, Hey Jarvis and Hey Mycroft. Alexa works as before. [Your own wake word](#adding-your-own-wake-word) and the older `(openWakeWord)` ones skip the check and work as before.
 
 To find out what woke the panel, open **Settings → Apps → Voice Support → Open Web UI → Debug** and turn on **Keep wake word audio**. Home Assistant then keeps those clips, so you can play them and see their scores.
 
