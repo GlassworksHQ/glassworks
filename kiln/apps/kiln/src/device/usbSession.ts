@@ -286,19 +286,24 @@ export class UsbSession {
     await (this.state.flow === 'undo' ? this.undo() : this.install());
   }
 
+  private async checkedDevice(): Promise<Device> {
+    const device = this.device;
+    if (!device) throw new Error(t('usb.error.noPanel'));
+    const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
+    if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+    if (wrong) {
+      const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
+      throw new OwnFrameRefused(
+        { frame: wrong.id, name: wrong.name, route, hardware: '' },
+        /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
+      );
+    }
+    return device;
+  }
+
   private async install(): Promise<void> {
     await this.work(async () => {
-      const device = this.device;
-      if (!device) throw new Error(t('usb.error.noPanel'));
-      const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
-      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
-      if (wrong) {
-        const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
-        throw new OwnFrameRefused(
-          { frame: wrong.id, name: wrong.name, route, hardware: '' },
-          /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
-        );
-      }
+      const device = await this.checkedDevice();
       if (this.d.release) await this.releaseFor(device);
       const apk = this.apk;
       if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
@@ -344,7 +349,7 @@ export class UsbSession {
   }
 
   private async undo(): Promise<void> {
-    await this.work(async () => ({ flow: 'undo', removed: (await this.d.frame.undo(this.device!, { onStep: this.log, sleep: this.d.sleep })).removed }));
+    await this.work(async () => ({ flow: 'undo', removed: (await this.d.frame.undo(await this.checkedDevice(), { onStep: this.log, sleep: this.d.sleep })).removed }));
   }
 
   private async work(run: () => Promise<UsbResult>): Promise<void> {
