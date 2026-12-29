@@ -115,6 +115,8 @@ Once a real unit is on the bench:
    persists as `HOME` across reboots, capture exact `settings get secure screensaver_enabled` and
    `appops get com.elclcd.screensaver SYSTEM_ALERT_WINDOW` output before install, after install, and after
    Undo, and check whether `com.elclcd.screensaver` interferes with Glassworks.
+   If `appops get` answers with a `Uid mode:` line, Kiln leaves the overlay on, so Apolosign's clock could
+   still cover the dashboard after an install: note whether it does.
 5. **Audio & panes:** Test Assist wake word at 1 m and 3 m (check whether the RK3576 HAL noise gate affects
    Glassworks' microWakeWord), Sendspin playback, BLE proxy, silent self-updates (`REQUEST_INSTALL_PACKAGES`
    on Android 15/16), and Clarity benchmarks (Web + Vitro).
