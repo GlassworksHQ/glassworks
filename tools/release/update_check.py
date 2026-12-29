@@ -27,6 +27,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 
@@ -41,8 +42,24 @@ SETTINGS = {
     "screensaver_sec": 60, "min_brightness": 0.02, "max_brightness": 0.8, "auto_brightness": False,
     "manual_brightness": 0.35, "overlay_theme": "dusk", "presence_range_m": 1.5, "secure_hosts": "panel.example",
     "wake_threshold": 0.62, "mic_gain": 1.7, "update_channel": "beta", "time_zone_kept": "Europe/Lisbon",
-    "return_to_dashboard_on_idle": False, "camera_sensitivity": 7,
+    "return_to_dashboard_on_idle": False, "camera_sensitivity": 7, "wake_word": "hey_mycroft",
 }
+# The same for what came with 1.3.0-beta.1 (an old version with a timer sound to switch): sounds by address, and what's chosen
+# on Vitro's energy cards (EnergyChoices), which has a file of its own.
+SINCE_BETA_1 = {"wake_sound_url": "http://127.0.0.1:8189/local/wake.mp3", "timer_sound_url": "http://127.0.0.1:8189/local/timer.mp3"}
+HOME = "http://127.0.0.1:8189"
+ENERGY = {f"{HOME}/shape": '"pie"', f"{HOME}/combine/energy_check": "true", f"{HOME}/hidden-pie": '["sensor.check_energy"]'}
+# The panel's copy of the web UI's storage (HaPageStorage). Vitro reads it, the To-do panel's list among it. With the web engine
+# Home Assistant's own page writes it.
+PAGE = {"origin": HOME, "items": {"selectedTodoEntity": '"todo.check"'}}
+
+
+def page_storage(since_beta_1):
+    """As that version writes it: with the times of the changes since 1.3.0-beta.1."""
+    more = {"times": {"selectedTodoEntity": 1766000000000}, "reported": False} if since_beta_1 else {}
+    return {"copy": json.dumps(PAGE | more, separators=(",", ":"))}
+
+
 # Entities that aren't settings, or that take the app somewhere else (an update, a restart, another dashboard).
 NOT_SETTINGS = ("restart", "reboot", "update", "reset", "sign", "setup", "install", "screen", "debug", "vitro", "reload", "open",
                 "pair", "forget", "api", "zoom", "mode", "engine", "dashboard")
@@ -93,10 +110,14 @@ class Emulator:
 
     def launch(self):
         """As someone taps its icon: Android picks the entry (a wall panel's and Pocket's are two)."""
-        entry = self.sh(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {self.package}").split()
+        found = self.sh(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {self.package}")
+        entry = found.split()
         said = self.sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {entry[-1] if entry else ''}")
         if "Error" in said or "Status: ok" not in said:
-            sys.exit(f"the app didn't start: {said.strip()[-300:]}")
+            with open(os.path.join(self.out, "didnt-start.log"), "w", encoding="utf-8") as f:
+                f.write(f"{found}\n{said}\n{self.adb('logcat', '-d', timeout=120)}")
+            self.shot("didnt-start")
+            sys.exit(f"the app didn't start: its entry is {found.split()}, Android said {said.strip()[:600]} (more in didnt-start.log)")
 
     def stop(self):
         self.sh(f"am force-stop {self.package}")
@@ -142,17 +163,20 @@ def next_tap(found, engine, picked):
     skip = set(ENGINES.values()) - (set() if picked else {ENGINES[engine]})
     for want in SETUP:
         for t, x, y in found:
-            # "Open" has the dashboard's name after it.
-            if want not in skip and (t == want or want == "Open" and t.startswith("Open ")):
+            # "Open" has the dashboard's name after it. "Open by itself, ..." is a row that makes the app Android's home.
+            if want not in skip and (t == want or want == "Open" and t.startswith("Open ") and not t.startswith("Open by itself")):
                 return want, x, y
     return None
 
 
 def set_up(emu, engine):
     """Through the setup screens, as someone at the panel would, until the dashboard is there and nothing of setup is."""
-    picked, alone = False, 0
+    picked, alone, last, same = False, 0, None, 0
     for step in range(40):
         found = emu.texts()
+        last, same = found, same + 1 if found == last else 0
+        if same == 12:  # over a minute on one screen: nothing more will come
+            break
         tap = next_tap(found, engine, picked)
         if tap:
             want, x, y = tap
@@ -168,6 +192,7 @@ def set_up(emu, engine):
             alone = 0
         time.sleep(6)
     emu.shot("setup-stuck")
+    say("  on the screen: " + " | ".join(dict.fromkeys(t for t, _, _ in found))[:600])
     sys.exit("setup didn't get to the dashboard: see setup-stuck.png")
 
 
@@ -226,6 +251,7 @@ async def change_settings(where, key):
         with contextlib.suppress(Exception):
             await api.disconnect()
     say(f"  {len(done)} settings changed through their entities")
+    return done
 
 
 async def turn(where, key):
@@ -270,13 +296,15 @@ def stored(emu):
     return out
 
 
-def write_settings(emu, values):
-    root = ET.fromstring(emu.adb("exec-out", "run-as", emu.package, "cat", "shared_prefs/kiosk.xml", binary=True))
-    for name, v in values.items():
-        for e in [e for e in root if e.get("name") == name]:
+def write_settings(emu, values, name="kiosk"):
+    """Into the stopped app's preferences file [name], which is made if the app has none yet."""
+    has = f"{name}.xml" in emu.sh(f"run-as {emu.package} ls shared_prefs").split()
+    root = ET.fromstring(emu.adb("exec-out", "run-as", emu.package, "cat", f"shared_prefs/{name}.xml", binary=True)) if has else ET.Element("map")
+    for key, v in values.items():
+        for e in [e for e in root if e.get("name") == key]:
             root.remove(e)
         tag = {bool: "boolean", int: "int", float: "float", str: "string"}[type(v)]
-        e = ET.SubElement(root, tag, {"name": name})
+        e = ET.SubElement(root, tag, {"name": key})
         if tag == "string":
             e.text = v
         else:
@@ -287,7 +315,12 @@ def write_settings(emu, values):
         emu.adb("push", f.name, "/data/local/tmp/update-check.xml")
     finally:
         os.unlink(f.name)
-    emu.sh(f"run-as {emu.package} sh -c 'cat /data/local/tmp/update-check.xml > shared_prefs/kiosk.xml'; rm /data/local/tmp/update-check.xml")
+    emu.sh(f"run-as {emu.package} sh -c 'cat /data/local/tmp/update-check.xml > shared_prefs/{name}.xml'; rm /data/local/tmp/update-check.xml")
+
+
+def warm_files(emu):
+    """How many files Vitro's warm start has: the new version opens the dashboard from what the old one left there."""
+    return len(emu.sh(f"run-as {emu.package} find cache/vitro-warm -type f 2>/dev/null").split())
 
 
 def add_shard(emu, gwp, shard):
@@ -348,8 +381,24 @@ def crashes(emu, name):
     return [f"  CRASHED  {n} time(s) in {name}: see {name}.log"] if n else []
 
 
-def updated(emu, a, home):
-    """The whole way: [a].old set up, [a].new over it, one more start."""
+def seeded(engine, since_beta_1):
+    """The "file|key" of everything written into the old version beside its entities."""
+    files = {"kiosk": SETTINGS | (SINCE_BETA_1 if since_beta_1 else {}), "vitro_energy": ENERGY if since_beta_1 else {},
+             "ha_page_storage": page_storage(since_beta_1) if engine == "vitro" else {}}
+    return [f"{f}|{k}" for f, values in files.items() for k in values]
+
+
+def from_storage(drawn, asked, must):
+    """What the new version showed while Home Assistant held the dashboard back: [drawn], the dashboard. [asked]: the home's
+    notes ([held]). [must]: the old version's stored dashboard is of the new one's kind."""
+    if "held" not in asked or "given" in asked:
+        return [f"  UNKNOWN  what the stored dashboard looks like: Home Assistant's answer wasn't held ({asked})"]
+    say(f"  before Home Assistant gave the dashboard: {'drawn from what the old version stored' if drawn else 'nothing drawn'}")
+    return [] if drawn or not must else ["  MISSING  the dashboard the old version stored: not drawn before Home Assistant's answer"]
+
+
+def updated(emu, a, home, hold):
+    """The whole way: [a].old set up, [a].new over it, one more start. [hold]: see [made_up_home]."""
     api, key = port(), base64.b64encode(os.urandom(32)).decode()
 
     def tunnel():
@@ -367,11 +416,15 @@ def updated(emu, a, home):
     emu.sh(f"am start -W -n {emu.package}/{MAIN} --es url http://127.0.0.1:8189{DASHBOARD} --es api_key {key} --ez api_encryption true")
     time.sleep(10)
     set_up(emu, a.engine)
-    asyncio.run(change_settings(api, key))
+    since_beta_1 = "timer_sound" in asyncio.run(change_settings(api, key))
     if a.shard:
         add_shard(emu, a.shard, a.shard_id)
     emu.stop()
-    write_settings(emu, SETTINGS | {"vitro_enabled": a.engine == "vitro"} | ({"screensaver": a.shard_id} if a.shard else {}))
+    write_settings(emu, SETTINGS | {"vitro_enabled": a.engine == "vitro"} | ({"screensaver": a.shard_id} if a.shard else {}) | (SINCE_BETA_1 if since_beta_1 else {}))
+    if since_beta_1:
+        write_settings(emu, ENERGY, "vitro_energy")
+    if a.engine == "vitro":
+        write_settings(emu, page_storage(since_beta_1), "ha_page_storage")
     emu.launch()
     time.sleep(20)
     asyncio.run(turn(api, key))
@@ -379,16 +432,34 @@ def updated(emu, a, home):
     emu.launch()
     time.sleep(25)
     old = look("1-old")
+    left = [k for k in seeded(a.engine, since_beta_1) if k not in old[0]]
+    if left:
+        sys.exit(f"the old version didn't keep what was set for it, so the update can't be checked for it: {', '.join(left)}")
+    warm = warm_files(emu)
+    say(f"  {len(old[0])} stored values, {warm} files for a warm start")
+    if a.engine == "vitro" and not warm:
+        sys.exit("the old version kept nothing for a warm start, so the update can't be checked for it")
     bad = crashes(emu, "old")
     emu.adb("logcat", "-c")
 
     own_stops = int(emu.sh("getprop ro.build.version.sdk")) < ASKS_WHY_SDK
     say("The new version over it")
+    if a.engine == "vitro":
+        open(hold, "w").close()  # before the install: the app starts by itself after it
     emu.install(a.new, "-r")
     time.sleep(6)
     tunnel()
     emu.launch()
-    time.sleep(30)
+    time.sleep(20)
+    if a.engine == "vitro":
+        drawn = any("Living room" in t for t, _, _ in emu.texts())
+        emu.shot("2-from-storage")
+        asked = []
+        with contextlib.suppress(FileNotFoundError), open(f"{hold}.log", encoding="utf-8") as f:
+            asked = f.read().split()
+        os.unlink(hold)
+        bad += from_storage(drawn, asked, since_beta_1)
+    time.sleep(15)
     new = look("2-new")
     bad += compare("After the update", old, new, own_stops)
     emu.stop()
@@ -435,10 +506,12 @@ def fresh(emu, a):
 
 
 @contextlib.contextmanager
-def made_up_home():
-    """tools/perf's fake Home Assistant, with a login page in front of its sign-in: its port."""
+def made_up_home(hold):
+    """tools/perf's fake Home Assistant, with a login page in front of its sign-in: its port. It gives no dashboard while the
+    file [hold] exists ([held])."""
     at = port()
-    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--serve-home", str(at)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--serve-home", str(at)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env=os.environ | {"UPDATE_CHECK_HOLD": hold})
     try:
         for _ in range(120):
             with contextlib.suppress(OSError), socket.create_connection(("127.0.0.1", at), 1):
@@ -449,6 +522,34 @@ def made_up_home():
         yield at
     finally:
         p.terminate()
+
+
+def signed_in(answer):
+    """The made-up home's sign-in [answer] with a token as Home Assistant's, which names the sign-in ("iss"): Vitro keeps what
+    a warm start needs only under that name."""
+    iss = base64.urlsafe_b64encode(b'{"iss":"update-check"}').rstrip(b"=")
+    return answer.replace(b'"clarity-access"', b'"e30.' + iss + b'.c2lnbmF0dXJl"')
+
+
+def held(answer, flag, wait=time.sleep):
+    """A made-up home's [answer] that comes only once the file [flag] is gone, without keeping its other answers waiting.
+    [flag] + ".log" gets a line when one is held and when it's given."""
+    def note(what):
+        with open(f"{flag}.log", "a", encoding="utf-8") as f:
+            f.write(what + "\n")
+
+    def later(c, m):
+        while os.path.exists(flag):
+            wait(.2)
+        answer(c, m)
+        note("given")
+
+    def handler(c, m):
+        if not os.path.exists(flag):
+            return answer(c, m)
+        note("held")
+        threading.Thread(target=later, args=(c, m), daemon=True).start()
+    return handler
 
 
 def serve_home(at):
@@ -468,7 +569,14 @@ def serve_home(at):
             self.wfile.write(page)
             return None
         return get(self)
+    send = fakeha.Handler.send_bytes
+
+    def send_bytes(self, status, body, *more, **named):
+        return send(self, status, signed_in(body) if self.path.startswith("/auth/token") else body, *more, **named)
     fakeha.Handler.do_GET = do_GET
+    fakeha.Handler.send_bytes = send_bytes
+    if os.environ.get("UPDATE_CHECK_HOLD"):
+        fakeha.HANDLERS["lovelace/config"] = held(fakeha.HANDLERS["lovelace/config"], os.environ["UPDATE_CHECK_HOLD"])
     fakeha.main()
 
 
@@ -497,8 +605,8 @@ def main():
     if a.fresh:
         bad = fresh(emu, a)
     else:
-        with made_up_home() as home:
-            bad = updated(emu, a, home)
+        with tempfile.TemporaryDirectory() as d, made_up_home(os.path.join(d, "hold")) as home:
+            bad = updated(emu, a, home, os.path.join(d, "hold"))
     say(f"\n{'NOT the same after the update:' if bad else 'The same after the update.'} ({time.time() - t0:.0f} s, pictures and logs in {a.out})")
     for line in bad:
         say(line)
