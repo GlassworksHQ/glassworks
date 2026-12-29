@@ -128,6 +128,11 @@ class OfflineRelays(
         reach.pageLoaded()
     }
 
+    /** Vitro can sign back in on the same page without a page load. */
+    fun dashboardConnection(connected: Boolean) {
+        if (connected) reach.recoverySignal()
+    }
+
     private fun tell(switchers: List<LocalRelays>, away: Boolean) {
         if (!away && !this.away && switchers == told) return
         told = switchers

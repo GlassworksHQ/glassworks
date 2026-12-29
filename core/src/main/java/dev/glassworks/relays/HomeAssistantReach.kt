@@ -37,14 +37,15 @@ class HomeAssistantReach(private val clock: () -> Long) {
     val failingForMs: Long? get() = if (failures > 0) clock() - failedAt else null
 
     /**
-     * Check often to establish an outage. Without local relays ([patient]) the normal interval suffices after
-     * the grace period. With relays, keep asking promptly so a switch can return to Home Assistant at once.
+     * Keep checking often through a typical restart. Only panels without local relays ([patient]) slow down
+     * after five minutes. With relays, keep asking promptly so a switch can return to Home Assistant at once.
      */
     fun due(screenOn: Boolean, patient: Boolean = false): Boolean {
         val last = checkedAt ?: return true
         val every = when {
             !screenOn -> ASLEEP_MS
-            patient && gone -> if (recoveryHint) 0L else PATIENT_ANSWERING_MS
+            patient && recoveryHint -> 0L
+            patient && (goneForMs ?: 0L) >= LONG_OUTAGE_MS -> PATIENT_ANSWERING_MS
             failures > 0 -> if (patient) PATIENT_FAILING_MS else FAILING_MS
             else -> if (patient) PATIENT_ANSWERING_MS else ANSWERING_MS
         }
@@ -93,6 +94,7 @@ class HomeAssistantReach(private val clock: () -> Long) {
         const val ASLEEP_MS = 60_000L
         const val PATIENT_ANSWERING_MS = 30_000L
         const val PATIENT_FAILING_MS = 5_000L
+        private const val LONG_OUTAGE_MS = 5 * 60_000L
         private const val TIMEOUT_MS = 4_000
 
         /**
