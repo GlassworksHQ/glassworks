@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.i18n.Language
@@ -2694,6 +2696,38 @@ class VitroFallbackReturnTest {
         assertEquals("electricity", view.dashboard!!.views.single().path)
     }
 
+    @Test fun energyEditOpensGasAndWaterSettingsForThoseTabs() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        server.energyPrefs = JSONObject("""{
+            "energy_sources":[
+                {"type":"gas","stat_energy_from":"sensor.gas_meter"},
+                {"type":"water","stat_energy_from":"sensor.water_meter"}
+            ],
+            "device_consumption":[],"device_consumption_gas":[],"device_consumption_water":[]
+        }""")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/gas?historyBack=1&backPath=/home")
+        val view = vitroView(page)
+        view.hideHeader = false
+        view.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT)
+        awaitMain("Gas editor") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals("$base/config/energy/gas?historyBack=1", fp.loads.last())
+        page.goBack()
+        awaitMain("Gas again") { host.locations.last() == "$base/energy/gas?historyBack=1&backPath=/home" && view.visibility == View.VISIBLE }
+        view.openViewAsTab("water")
+        awaitMain("Water shown") { host.locations.last() == "$base/energy/water?historyBack=1&backPath=/home" }
+        view.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT)
+        awaitMain("Water editor") { fp.loads.last() == "$base/config/energy/water?historyBack=1" }
+        page.goBack()
+        awaitMain("Water again") { host.locations.last() == "$base/energy/water?historyBack=1&backPath=/home" && view.visibility == View.VISIBLE }
+        view.openViewAsTab("overview")
+        awaitMain("Summary shown") { host.locations.last() == "$base/energy/overview?historyBack=1&backPath=/home" }
+        view.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT)
+        awaitMain("Summary editor falls back to electricity") { fp.loads.last() == "$base/config/energy/electricity?historyBack=1" }
+    }
+
     @Test fun aRefusedEnergyReloadLeavesNoNativeViewToReturnTo() {
         gridMeter()
         server.otherPanels = summaryPanels
@@ -2882,6 +2916,160 @@ class VitroFallbackReturnTest {
         assertFallback(page, fb.fallbackPage())
         assertEquals(listOf("$base/light"), fb.fallbackPage().loads.toList())
         assertTrue("never a view of its own", vitroView(page).dashboard == null)
+    }
+
+    @Test fun bareEnergyDeepLinksToHiddenOrMissingTabsLandOnFirstTabAndGoBackCleanly() {
+        gridMeter()
+        server.energyPrefs = JSONObject("""{
+            "energy_sources":[
+                {"type":"grid","stat_energy_from":"sensor.import"},
+                {"type":"gas","stat_energy_from":"sensor.gas_meter"},
+                {"type":"water","stat_energy_from":"sensor.water_meter"}
+            ],
+            "device_consumption":[],"device_consumption_gas":[],"device_consumption_water":[]
+        }""")
+        server.systemData["energy"] = JSONObject("""{
+            "hidden_cards":["gas.energy-gas-graph","gas.energy-sources-table","gas.gas-sankey"]
+        }""")
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+
+        // Hidden tab deep link from Home lands on the first visible tab and Back returns to Home in one press.
+        page.load("$base/energy/gas")
+        awaitMain("hidden gas tab falls back to overview") { host.locations.last() == "$base/energy/overview" }
+        assertEquals(listOf("overview", "electricity", "water"), view.dashboard!!.views.map { it.path })
+        assertFalse(view.header.hasBackArrow)
+        page.goBack()
+        awaitMain("single Back returns to Home") { host.locations.last() == "$base/home/overview" }
+
+        // Missing tab deep link from Water falls back to overview; Back walks Water -> Home without /energy/missing.
+        page.load("$base/energy/water")
+        awaitMain("Water deep link") { host.locations.last() == "$base/energy/water" }
+        page.load("$base/energy/missing")
+        awaitMain("missing tab falls back to overview") { host.locations.last() == "$base/energy/overview" }
+        // Opening a missing tab while already on overview leaves no duplicate Back step.
+        page.load("$base/energy/still-missing")
+        idle()
+        assertEquals("$base/energy/overview", host.locations.last())
+        page.goBack()
+        awaitMain("Back returns to Water") { host.locations.last() == "$base/energy/water" }
+        page.goBack()
+        awaitMain("Back returns to Home") { host.locations.last() == "$base/home/overview" }
+
+        // Hidden tab with ?historyBack preserves query and its Back arrow returns to Home.
+        page.load("$base/energy/gas?historyBack=1&backPath=/home")
+        awaitMain("hidden tab keeps historyBack query") { host.locations.last() == "$base/energy/overview?historyBack=1&backPath=/home" }
+        assertTrue(view.header.hasBackArrow)
+        view.header.navigationView!!.performClick()
+        awaitMain("arrow returns to Home") { host.locations.last() == "$base/home/overview" }
+        assertTrue(fb.opens.isEmpty())
+
+        // Cold bare missing-tab deep link has no Back target.
+        val cold = page(engine(RecordingEngine()))
+        cold.load("$base/energy/missing")
+        awaitMain("cold bare missing tab lands on overview") { vitroView(cold).dashboard != null && host.locations.last() == "$base/energy/overview" }
+        assertFalse(vitroView(cold).header.hasBackArrow)
+        assertFalse(cold.canGoBack)
+    }
+
+    @Test fun bareEnergyAdminEditAndNonAdminMenus() {
+        gridMeter()
+        server.haConfig.put("components", org.json.JSONArray().put("energy").put("conversation"))
+        server.otherPanels = summaryPanels
+        server.energyPrefs = JSONObject("""{
+            "energy_sources":[
+                {"type":"gas","stat_energy_from":"sensor.gas_meter"},
+                {"type":"water","stat_energy_from":"sensor.water_meter"}
+            ],
+            "device_consumption":[],"device_consumption_gas":[],"device_consumption_water":[]
+        }""")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/gas")
+        val view = vitroView(page)
+        view.hideHeader = false
+        idle()
+        assertTrue(view.header.isEnergyPanel)
+        assertFalse(view.header.hasBackArrow)
+        assertTrue("generated Energy skips lovelace/info", server.commands("lovelace/info").isEmpty())
+        val adminActions = HeaderActions.forView(view, narrow = false)
+        assertEquals(
+            listOf(
+                HeaderAction.ADD,
+                HeaderAction.SEARCH,
+                HeaderAction.ASSIST,
+                HeaderAction.EDIT,
+            ),
+            adminActions.buttons,
+        )
+        assertTrue(adminActions.overflow.isEmpty())
+        view.header.invokeAction(HeaderAction.EDIT)
+        awaitMain("Gas editor from bare Energy") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals("$base/config/energy/gas?historyBack=1", fp.loads.last())
+        // HA's Back arrow in /config/energy/gas?historyBack=1 returns to bare /energy/gas natively.
+        fb.fallbackOpen().host.onLocationChange("$base/")
+        awaitMain("returned to bare Gas tab") { host.locations.last() == "$base/energy/gas" && view.visibility == View.VISIBLE }
+
+        // Non-admin gets the same native tabs without Add or Edit.
+        server.currentUser = wallUser
+        val memberPage = page(engine(RecordingEngine()))
+        memberPage.load("$base/energy/gas")
+        val memberView = vitroView(memberPage)
+        awaitMain("member Energy loaded") { memberView.dashboard != null }
+        memberView.hideHeader = false
+        idle()
+        assertEquals(listOf("overview", "gas", "water"), memberView.dashboard!!.views.map { it.path })
+        val memberActions = HeaderActions.forView(memberView, narrow = false)
+        assertEquals(
+            listOf(
+                HeaderAction.SEARCH,
+                HeaderAction.ASSIST,
+            ),
+            memberActions.buttons,
+        )
+        assertTrue(memberActions.overflow.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w1080dp-h720dp-mdpi")
+    fun bareEnergyDockedSidebarHidesMenuToggleAndNarrowDrawerShowsIt() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        dev.glassworks.web.HaPageStorage.of(activity).put(base, JSONObject().put("dockedSidebar", "\"docked\"").toString())
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy")
+        val view = vitroView(page)
+        view.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", false))
+        fun layout(width: Int, height: Int) {
+            val exact = View.MeasureSpec.EXACTLY
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, exact), View.MeasureSpec.makeMeasureSpec(height, exact))
+            view.layout(0, 0, width, height)
+        }
+        layout(1080, 720)
+        assertTrue("wide bare Energy docks the sidebar", view.sidebar.docked)
+        assertTrue(view.header.dockedSidebarRendered)
+        assertEquals("docked sidebar hides the menu button", View.GONE, view.header.navigationView?.visibility)
+
+        // Switching to ?historyBack keeps the Back arrow visible even with the sidebar docked.
+        page.load("$base/energy?historyBack=1&backPath=/home")
+        awaitMain("historyBack Energy") { host.locations.last() == "$base/energy/electricity?historyBack=1&backPath=/home" }
+        layout(1080, 720)
+        assertEquals(View.VISIBLE, view.header.navigationView?.visibility)
+        assertEquals("Back", view.header.navigationView?.contentDescription)
+
+        // Narrow width shows the menu button and opens the modal drawer; Back closes the drawer first.
+        page.load("$base/energy")
+        awaitMain("bare Energy again") { host.locations.last() == "$base/energy/electricity" }
+        layout(480, 800)
+        assertFalse(view.sidebar.docked)
+        assertEquals(View.VISIBLE, view.header.navigationView?.visibility)
+        (view.header.navigationView as ViewGroup).getChildAt(0).performClick()
+        layout(480, 800)
+        assertTrue(view.sidebar.open)
+        page.goBack()
+        assertFalse("first Back closes the drawer", view.sidebar.open)
+        assertEquals("$base/energy/electricity", host.locations.last())
     }
 
     /** Bare /light, /climate, /maintenance, /security (member), and /energy (2026.12) open natively with their menu toggle. */

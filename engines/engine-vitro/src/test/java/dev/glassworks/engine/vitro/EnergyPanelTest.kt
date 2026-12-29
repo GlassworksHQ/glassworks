@@ -47,8 +47,12 @@ class EnergyPanelTest {
     @Test fun noSetupOrPartialDashboardAndNoStaleRead() {
         assertTrue(EnergyPanelRead.generate(result(prefs()), refused) != null)
         assertNull(EnergyPanelRead.generate(refused, refused))
-        for (p in listOf(prefs(""), prefs("$grid,$gas"), prefs(water = meter), prefs(electric = "{}"),
-            prefs("""{"type":"solar"}"""), prefs("$grid,null"), prefs("""{"type":"grid","stat_energy_to":"sensor.export"}"""))) {
+        for (p in listOf(
+            prefs(""), prefs(electric = "{}"), prefs(gas = "{}"), prefs(water = "{}"),
+            prefs("""{"type":"solar"}"""), prefs("""{"type":"gas"}"""), prefs("""{"type":"water"}"""),
+            prefs("""{"type":"gas","stat_rate":"sensor.gas_rate"}"""), prefs("""{"type":"grid","power_config":{}}"""),
+            prefs("$grid,null"), prefs("""{"type":"other","stat_energy_from":"sensor.x"}"""),
+        )) {
             assertNull(p.toString(), EnergyPanelRead.generate(result(p), refused))
         }
         assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs()), emptySet(), { null }) { "" })
@@ -166,9 +170,11 @@ class EnergyPanelTest {
         checkGrouping(child, rooms, true)
     }
 
-    @Test fun electricityNeverDropsAnUnsupportedSourceOrAnotherVisibleTab() {
-        for (input in listOf(prefs("$grid,$battery", gas = meter), prefs("$grid,$solar", water = meter), prefs("$grid,$solar,$gas"),
-            prefs("""$grid,{"type":"other"}"""), prefs("""$grid,{"type":"battery"}"""), prefs("""$grid,{"type":"solar"}"""))) {
+    @Test fun malformedSourcesNeverFallThroughAndHidingOtherTabsLeavesVisibleOne() {
+        for (input in listOf(
+            prefs("""$grid,{"type":"other"}"""), prefs("""$grid,{"type":"battery"}"""),
+            prefs("""$grid,{"type":"solar"}"""), prefs("""$grid,{"type":"gas"}"""), prefs("""$grid,{"type":"water"}"""),
+        )) {
             assertNull(input.toString(), EnergyPanelRead.generate(result(input), refused))
         }
         val hidden = setOf("overview.energy-distribution", "overview.energy-usage-graph", "overview.energy-sources-table",
@@ -274,12 +280,141 @@ class EnergyPanelTest {
         assertEquals("full", compare.getJSONObject("grid_options").getString("columns"))
         assertEquals(0, restored[2].main().length())
         assertEquals(listOf("power-total"), restored[2].getJSONArray("badges").types())
-        // Gas rate still adds a gas-total badge on Now even if gas tab and summary gas card are hidden.
+        // Hiding gas tab and summary gas card still leaves gas-total badge on Now.
         val gasWithEnergy = """{"type":"gas","stat_energy_from":"sensor.gas","stat_rate":"sensor.gas_rate"}"""
         val hideGas = setOf("gas.energy-gas-graph", "gas.energy-sources-table", "overview.energy-gas-graph")
-        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs("$live,$gasWithEnergy")), hideGas, { null }) { it })
+        val hiddenGasViews = EnergyPanel.dashboard(EnergyPrefs.parse(prefs("$live,$gasWithEnergy")), hideGas, { null }) { it }!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "electricity", "now"), hiddenGasViews.map { it.getString("path") })
+        assertEquals(listOf("power-total", "gas-total"), hiddenGasViews.last().getJSONArray("badges").types())
         assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs(live)), emptySet(), { null }) { if (it.endsWith(".overview")) "" else it })
         assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs(live)), emptySet(), { null }) { if (it.endsWith("power_sources_graph_title")) "" else it })
+    }
+
+    private val gasEnergy = """{"type":"gas","stat_energy_from":"sensor.gas_meter"}"""
+    private val gasLive = """{"type":"gas","stat_energy_from":"sensor.gas_meter","stat_rate":"sensor.gas_rate"}"""
+    private val waterEnergy = """{"type":"water","stat_energy_from":"sensor.water_meter"}"""
+    private val waterLive = """{"type":"water","stat_energy_from":"sensor.water_meter","stat_rate":"sensor.water_rate"}"""
+
+    @Test fun allFiveTabsFollowHaOrderTitlesLayoutAndCombineRules() {
+        val gas2 = """{"type":"gas","stat_energy_from":"sensor.gas_workshop"}"""
+        val water2 = """{"type":"water","stat_energy_from":"sensor.water_garden"}"""
+        val batSoc = JSONObject(battery).put("stat_soc", "sensor.charge").toString()
+        val data = prefs("$live,$solar,$batSoc,$gasLive,$gas2,$waterLive,$water2", gas = meter, water = """{"stat_consumption":"sensor.shower"}""")
+        val views = EnergyPanelRead.generate(result(data), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "electricity", "gas", "water", "now"), views.map { it.getString("path") })
+        assertEquals(listOf("Summary", "Electricity", "Gas", "Water", "Now"), views.map { it.getString("title") })
+
+        val (summary, electricity, gasView, waterView, nowView) = views
+        val summaryCards = summary.getJSONArray("sections").items().map { it.getJSONArray("cards").items().single() }
+        assertEquals(
+            listOf("energy-compare", "energy-distribution", "energy-sources-table", "power-sources-graph",
+                "energy-usage-graph", "energy-gas-graph", "energy-water-graph"),
+            summaryCards.map { it.getString("type") },
+        )
+        assertTrue(summaryCards.takeLast(2).all { it.getBoolean("combine_sources") && it.getString("collection_key") == EnergyPanel.DATED })
+        assertFalse(summary.getJSONObject("footer").getJSONObject("card").has("show_combine_sources"))
+        assertFalse(electricity.getJSONObject("footer").getJSONObject("card").has("show_combine_sources"))
+
+        fun checkUtility(v: JSONObject, kind: String) {
+            assertEquals(3, v.getInt("max_columns"))
+            val section = v.getJSONArray("sections").items().single()
+            assertEquals(3, section.getInt("column_span"))
+            val cards = section.getJSONArray("cards").items()
+            assertEquals(listOf("energy-compare", "energy-$kind-graph", "energy-sources-table", "$kind-sankey"), cards.map { it.getString("type") })
+            assertEquals(listOf(36, 24, 12, 24), cards.map { it.getJSONObject("grid_options").getInt("columns") })
+            assertEquals(listOf(kind), cards[2].getJSONArray("types").let { a -> (0 until a.length()).map { a.getString(it) } })
+            assertTrue(cards.all { it.getString("collection_key") == EnergyPanel.DATED })
+            assertTrue(cards.drop(1).all { it.getString("title").isNotBlank() })
+            val picker = v.getJSONObject("footer").getJSONObject("card")
+            assertEquals(EnergyPanel.DATED, picker.getString("collection_key"))
+            assertTrue(picker.getBoolean("show_combine_sources"))
+        }
+        checkUtility(gasView, "gas")
+        checkUtility(waterView, "water")
+        assertEquals(listOf("power-total", "gas-total", "water-total", "entity"), nowView.getJSONArray("badges").types())
+        assertTrue(nowView.getJSONArray("badges").items().take(3).all { it.getString("collection_key") == EnergyPanel.NOW })
+    }
+
+    @Test fun sourcesAloneAndDevicesAloneGenerateOnlyTheirOwnTabsAndCards() {
+        // Single gas source: Gas tab only, no Combine option.
+        val oneGas = EnergyPanelRead.generate(result(prefs(gasEnergy)), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("gas"), oneGas.map { it.getString("path") })
+        assertEquals(listOf("energy-compare", "energy-gas-graph", "energy-sources-table"), oneGas.single().main().types())
+        assertFalse(oneGas.single().getJSONObject("footer").getJSONObject("card").has("show_combine_sources"))
+
+        // Export-only grid and power-only grid both render natively.
+        val exportOnly = EnergyPanelRead.generate(result(prefs("""{"type":"grid","stat_energy_to":"sensor.export"}""")), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("electricity"), exportOnly.map { it.getString("path") })
+        val powerOnly = EnergyPanelRead.generate(result(prefs("""{"type":"grid","stat_rate":"sensor.grid_w"}""")), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "now"), powerOnly.map { it.getString("path") })
+        val missingRate = prefs("""{"type":"grid","power_config":{"stat_rate_inverted":"sensor.grid_out"}}""")
+        assertNull(EnergyPanelRead.generate(result(missingRate), refused))
+
+        // Water devices alone: Water tab with water-sankey only.
+        val waterDevOnly = EnergyPanelRead.generate(result(prefs("", water = meter)), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("water"), waterDevOnly.map { it.getString("path") })
+        assertEquals(listOf("energy-compare", "water-sankey"), waterDevOnly.single().main().types())
+        assertFalse(waterDevOnly.single().getJSONObject("footer").getJSONObject("card").has("show_combine_sources"))
+
+        // Gas + water devices alone (no sources): Summary uses sankeys without group_by_* and omits sources table.
+        val bothDevOnly = EnergyPanelRead.generate(result(prefs("", gas = meter, water = """{"stat_consumption":"sensor.shower"}""")), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "gas", "water"), bothDevOnly.map { it.getString("path") })
+        val overviewCards = bothDevOnly[0].getJSONArray("sections").items().map { it.getJSONArray("cards").items().single() }
+        assertEquals(listOf("energy-compare", "gas-sankey", "water-sankey"), overviewCards.map { it.getString("type") })
+        assertTrue(overviewCards.drop(1).all { !it.has("combine_sources") && !it.has("group_by_area") && !it.has("group_by_floor") })
+
+        // Hiding overview.energy-gas-graph hides gas-sankey on Summary when gas has only devices.
+        val hideGasCard = EnergyPanel.dashboard(EnergyPrefs.parse(prefs("", gas = meter, water = """{"stat_consumption":"sensor.shower"}""")), setOf("overview.energy-gas-graph"), { null }) { it }!!.getJSONArray("views").items()
+        assertEquals(listOf("energy-compare", "water-sankey"), hideGasCard[0].getJSONArray("sections").items().map { it.getJSONArray("cards").items().single().getString("type") })
+
+        // Electricity devices alone: Electricity tab with empty sidebar and device cards; adding water devices does not add Summary.
+        val elecDevOnly = EnergyPanelRead.generate(result(prefs("", electric = meter)), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("electricity"), elecDevOnly.map { it.getString("path") })
+        assertEquals(0, elecDevOnly.single().side().length())
+        val elecAndWaterDev = EnergyPanelRead.generate(result(prefs("", electric = meter, water = """{"stat_consumption":"sensor.shower"}""")), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("electricity", "water"), elecAndWaterDev.map { it.getString("path") })
+    }
+
+    @Test fun rateBadgesWithoutChartsAndCrossAreaUtilityFlowsFollowHa() {
+        // Gas + water rate sources with no power sources and no rate devices: Now has only gas-total and water-total badges.
+        val ratesOnly = EnergyPanelRead.generate(result(prefs("$gasLive,$waterLive")), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "gas", "water", "now"), ratesOnly.map { it.getString("path") })
+        val nowBadgesOnly = ratesOnly.last()
+        assertEquals(listOf("gas-total", "water-total"), nowBadgesOnly.getJSONArray("badges").types())
+        assertEquals(0, nowBadgesOnly.main().length())
+        assertFalse(nowBadgesOnly.has("footer"))
+
+        // Cross-area nested gas and water devices: utility tab looks up stat_consumption, Now looks up stat_rate (water before gas).
+        val waterDevices = """{"stat_consumption":"sensor.hot","stat_rate":"sensor.hot_rate"},
+            {"stat_consumption":"sensor.shower","stat_rate":"sensor.shower_rate","included_in_stat":"sensor.hot"}"""
+        val gasDevices = """{"stat_consumption":"sensor.boiler","stat_rate":"sensor.boiler_rate"},
+            {"stat_consumption":"sensor.heater","stat_rate":"sensor.heater_rate","included_in_stat":"sensor.boiler"}"""
+        val rooms = mapOf(
+            "sensor.hot" to "utility", "sensor.shower" to "utility", // same room on Water tab
+            "sensor.hot_rate" to "utility", "sensor.shower_rate" to "bath", // different rooms on Now
+            "sensor.boiler" to "basement", "sensor.heater" to "living", // different rooms on Gas tab
+            "sensor.boiler_rate" to "basement", "sensor.heater_rate" to "basement", // same room on Now
+        )
+        val flowViews = EnergyPanel.dashboard(EnergyPrefs.parse(prefs("", gas = gasDevices, water = waterDevices)), emptySet(), rooms::get) { it }!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "gas", "water", "now"), flowViews.map { it.getString("path") })
+        val gasSankey = flowViews[1].main().items().last()
+        assertFalse(gasSankey.getBoolean("group_by_area"))
+        assertFalse(gasSankey.getBoolean("group_by_floor"))
+        val waterSankey = flowViews[2].main().items().last()
+        assertTrue(waterSankey.getBoolean("group_by_area"))
+        assertTrue(waterSankey.getBoolean("group_by_floor"))
+        val nowCards = flowViews[3].main().items()
+        assertEquals(listOf("water-flow-sankey", "gas-flow-sankey"), nowCards.map { it.getString("type") })
+        assertFalse(nowCards[0].getBoolean("group_by_area"))
+        assertFalse(nowCards[0].getBoolean("group_by_floor"))
+        assertTrue(nowCards[1].getBoolean("group_by_area"))
+        assertTrue(nowCards[1].getBoolean("group_by_floor"))
+
+        // Missing gas/water translations fall back to HA.
+        for (missing in listOf("ui.panel.energy.title.gas", "ui.panel.energy.title.water",
+            "ui.panel.energy.cards.energy_gas_graph_title", "ui.panel.energy.cards.water_flow_sankey_title")) {
+            assertNull(missing, EnergyPanel.dashboard(EnergyPrefs.parse(prefs("$gasEnergy,$waterEnergy", gas = gasDevices, water = waterDevices)), emptySet(), { null }) { if (it == missing) "" else it })
+        }
     }
 
     @Test fun over256RuntimeEntitiesFallsBackToHomeAssistant() {
