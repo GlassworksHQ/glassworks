@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -684,7 +685,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         // A name and a state take the page's paragraph: "C° 21.4" in a right-to-left page.
         pageParagraph = true
         val scaled = ctx.scaledSp(14f)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(ctx.cardInk)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
         includeFontPadding = false

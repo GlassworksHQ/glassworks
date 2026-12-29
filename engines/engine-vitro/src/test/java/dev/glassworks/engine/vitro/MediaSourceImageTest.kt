@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ImageLoads
+import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -364,6 +365,32 @@ class MediaSourceImageTest {
         drainMain { (iv.drawable as? BitmapDrawable)?.bitmap?.getPixel(4, 4) != firstPixel }
         val secondPixel = (iv.drawable as BitmapDrawable).bitmap.getPixel(4, 4)
         assertFalse("picture card refreshed bitmap on image entity update", firstPixel == secondPixel)
+    }
+
+    @Test
+    fun signedUrlsKeepTheLast64UsedWithoutEvictingAnUnansweredRequest() {
+        val requests = mutableListOf<String>()
+        val held = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
+        val ctx = testContext(activity, session = testSession(callWs = { msg, done ->
+            val id = msg.getString("media_content_id").substringAfterLast('/')
+            requests += id
+            if (id == "held") held += done else done(true, JSONObject().put("url", "/media/$id"), null)
+        }))
+        val replies = mutableListOf<String?>()
+        fun resolve(id: String) = MediaSourceResolver.resolve(ctx, "media-source://media_source/local/$id") { replies += it }
+        resolve("held")
+        repeat(64) { resolve("$it") }
+        resolve("0")
+        resolve("64")
+        resolve("0")
+        resolve("1")
+        resolve("held")
+        held.single()(true, JSONObject().put("url", "/media/held"), null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(70, replies.size)
+        assertEquals(2, replies.count { it == "/media/held" })
+        assertEquals("recently used", 1, requests.count { it == "0" })
+        assertEquals("least recently used needs a new URL", 2, requests.count { it == "1" })
     }
 
     @Test

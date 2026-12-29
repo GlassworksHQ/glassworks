@@ -186,6 +186,55 @@ class GroupSpeakersDialogTest {
         assertEquals("nothing is followed any more", 0, following)
     }
 
+    @Test fun aTapAfterApplyCannotRemoveAnotherSpeaker() {
+        val d = open()
+        d.rows.getValue("media_player.den").switch.performClick()
+        d.apply.performClick()
+        d.rows.getValue("media_player.bath").switch.performClick()
+        answer()
+        assertEquals(listOf("""media_player.join media_player.kitchen ["media_player.bath","media_player.elsewhere","media_player.den"]"""), calls)
+        assertFalse(isOpen)
+    }
+
+    @Test fun switchesAndSelectAllWaitForTheLastReplyAndReturnOnFailure() {
+        val d = open()
+        d.rows.getValue("media_player.bath").switch.performClick()
+        d.apply.performClick()
+        d.selectAll.performClick()
+        d.apply.performClick()
+        assertEquals(1, calls.size)
+        assertFalse(d.selectAll.isEnabled)
+        speaker("media_player.gone", "idle")
+        idle()
+        assertTrue(d.rows.values.none { it.switch.isEnabled })
+        answer()
+        assertEquals("media_player.unjoin media_player.bath", calls.last())
+        assertFalse(d.rows.getValue("media_player.den").switch.isEnabled)
+        answer(ServiceCallOutcome.REFUSED, "Try again")
+        assertTrue(d.selectAll.isEnabled && d.apply.isEnabled)
+        assertTrue(d.rows.getValue("media_player.den").switch.isEnabled)
+        assertFalse(d.rows.getValue("media_player.kitchen").switch.isEnabled)
+        assertEquals(listOf("kitchen"), d.on())
+    }
+
+    @Test fun aLateDepartureFailureCannotReopenEditingDuringARetry() {
+        speaker("media_player.kitchen", "playing", "group_members" to listOf("media_player.bath", "media_player.den"))
+        val d = open()
+        d.rows.getValue("media_player.den").switch.performClick()
+        d.rows.getValue("media_player.bath").switch.performClick()
+        d.apply.performClick()
+        answer()
+        assertEquals(listOf("media_player.unjoin media_player.bath", "media_player.unjoin media_player.den"), calls.drop(1))
+        answer(ServiceCallOutcome.REFUSED, "Try again")
+        d.apply.performClick()
+        answer(ServiceCallOutcome.REFUSED, "Late failure")
+        assertFalse(d.apply.isEnabled)
+        assertEquals(View.GONE, d.error.visibility)
+        answer(ServiceCallOutcome.REFUSED, "Retry failed")
+        assertTrue(d.apply.isEnabled)
+        assertEquals("Retry failed", d.error.contentDescription)
+    }
+
     @Test fun aRefusedJoinTakesNobodyOut() {
         val d = open()
         d.rows.getValue("media_player.bath").switch.performClick()

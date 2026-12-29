@@ -145,6 +145,7 @@ internal object GroupSpeakersDialog {
 
         private val members = ((ctx.store[entityId]?.attributes?.get("group_members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()).filter { it != entityId }
         private var selected: List<String> = members
+        private var submission = 0
         private var released = false
         private val ends = ArrayList<() -> Unit>()
 
@@ -153,7 +154,11 @@ internal object GroupSpeakersDialog {
         private var follow: (() -> Unit)? = null
 
         init {
-            selectAll.setGuardedClickListener { selected = others() + members.filter { it in selected && unknown(it) }; bind() }
+            selectAll.setGuardedClickListener {
+                if (released || !selectAll.isEnabled) return@setGuardedClickListener
+                selected = others() + members.filter { it in selected && unknown(it) }
+                bind()
+            }
             cancel.setGuardedClickListener { close() }
             apply.setGuardedClickListener { submit() }
             apply.ignoresEarlyTouches()
@@ -221,16 +226,27 @@ internal object GroupSpeakersDialog {
         }
 
         private fun toggle(id: String) {
+            if (released || !apply.isEnabled) return
             selected = if (id in selected) selected - id else selected + id
             bind()
         }
 
+        private fun editing(enabled: Boolean) {
+            apply.setState(enabled = enabled, loading = false)
+            selectAll.setState(enabled = enabled, loading = false)
+            bind()
+        }
+
         private fun submit() {
+            if (released || !apply.isEnabled) return
+            // Both halves of Apply belong to this selection, even if the list changes before HA replies.
+            val leaving = members.filter { it !in selected }
+            val data = JSONObject().put("group_members", JSONArray(selected))
+            submission++
             say(null)
-            apply.setState(enabled = false, loading = false)
-            call("join", entityId, JSONObject().put("group_members", JSONArray(selected))) {
-                // As Home Assistant: one unjoin for each, all at once, and it closes when all of them are done.
-                val leaving = members.filter { it !in selected }
+            editing(false)
+            call("join", entityId, data) {
+                // One unjoin for each, all at once, and it closes when all of them are done.
                 var left = leaving.size
                 if (left == 0) close()
                 for (id in leaving) call("unjoin", id, JSONObject()) { if (--left == 0) close() }
@@ -238,15 +254,18 @@ internal object GroupSpeakersDialog {
         }
 
         /** [done] once Home Assistant has done it. What it refuses is in the dialog, which stays open; nothing more once it's closed. */
-        private fun call(service: String, id: String, data: JSONObject, done: () -> Unit) =
+        private fun call(service: String, id: String, data: JSONObject, done: () -> Unit) {
+            val attempt = submission
             ctx.session.callServiceWithError("media_player", service, data, JSONObject().put("entity_id", id)) { outcome, refused ->
                 ctx.main.post {
-                    if (released) return@post
+                    // A late unjoin from a failed attempt cannot enable editing during a retry.
+                    if (released || submission != attempt || apply.isEnabled) return@post
                     if (outcome == ServiceCallOutcome.ACCEPTED) return@post done()
                     say(if (outcome == ServiceCallOutcome.UNKNOWN) HaText.ui("ui.notification_toast.connection_lost") else VacuumAreas.errorMessage(refused) ?: "Unknown error, see supervisor logs")
-                    apply.setState(enabled = true, loading = false)
+                    editing(true)
                 }
             }
+        }
 
         private fun say(words: String?) {
             error.visibility = if (words == null) GONE else VISIBLE
@@ -287,7 +306,6 @@ internal object GroupSpeakersDialog {
                 addView(icon, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(0f, 24f)))
                 addView(parts[1], LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(ctx.span(48f, 64f), 0, ctx.span(0f, 16f), 0) })
                 addView(switch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-                switch.isEnabled = id != entityId
                 if (id != entityId) switch.setGuardedClickListener { toggle(id) }
             }
 
@@ -315,6 +333,7 @@ internal object GroupSpeakersDialog {
 
             fun bind(state: EntityState?, on: Boolean) {
                 parts.forEach { it.visibility = if (state == null) GONE else VISIBLE }
+                switch.isEnabled = id != entityId && apply.isEnabled
                 switch.setOn(on)
                 if (state == null) return
                 icon.setIcon(when (state.state) { "playing" -> "mdi:speaker-play"; "paused" -> "mdi:speaker-pause"; else -> "mdi:speaker" }, theme.primaryTextColor)

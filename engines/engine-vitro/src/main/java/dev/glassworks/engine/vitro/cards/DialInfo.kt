@@ -9,7 +9,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.util.TypedValue
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
@@ -102,7 +101,7 @@ internal class DialInfo(
     }
 
     private fun textPaint(size: Float, weight: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, ctx.context.resources.displayMetrics)
+        textSize = cssText(size)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
     }
     /** `.info`'s `--ha-font-size-l`, and `.label`'s `--ha-font-weight-medium`, for its two small lines. */
@@ -140,8 +139,7 @@ internal class DialInfo(
     private val unitWidths = Widths(unitPaint)
     private val decWidths = Widths(decPaint)
 
-    /** CSS px (`sp`, so the font scale applies as HA's `--ha-font-size-scale` does) to device px. */
-    private fun cssText(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, ctx.context.resources.displayMetrics)
+    private fun cssText(size: Float) = size * dp
 
     // What onDraw reuses instead of building: formatted texts (rebuilt only when their value changes), the font
     // metrics and the glyph beside the small line.

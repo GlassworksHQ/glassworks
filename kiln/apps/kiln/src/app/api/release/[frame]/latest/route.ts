@@ -10,40 +10,86 @@ import { RELEASES, REPO, type ReleaseLine } from '../../lines';
 /**
  * `digests`: each listed file's SHA-256 as GitHub's API states it (its `digest`, for files uploaded since GitHub began
  * computing one). Kiln checks the download against it, so Refract, which serves the bytes, can't also vouch for them;
- * a file without one falls back to the release's `.sha256` (release/apk.ts).
+ * a file without one falls back to the release's `.sha256` (release/apk.ts). `beta`: set to `true` only when the line
+ * has no stable release yet and this is its newest `X.Y.Z-beta.N` pre-release (omitted for stable releases).
  */
-export interface LatestRelease { tag: string; version: string; assets: string[]; digests?: Record<string, string> }
+export interface LatestRelease { tag: string; version: string; assets: string[]; digests?: Record<string, string>; beta?: boolean }
 
 /** 1,000 releases: far more than the repo has, and a bound on the calls one answer costs. Past it the route fails rather than guess. */
 const MAX_PAGES = 10;
 
 interface GitHubRelease { tag_name: string; draft: boolean; prerelease: boolean; assets: { name: string; digest?: string | null }[] }
 
-const parts = (v: string) => v.split('.').map(Number);
+const CORE_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const BETA_SUFFIX = /-beta\.([1-9]\d*)$/;
+
+interface ParsedVersion { major: number; minor: number; patch: number; beta?: number }
+
+function parseVersion(v: string): ParsedVersion | undefined {
+  const betaMatch = BETA_SUFFIX.exec(v);
+  const core = betaMatch ? v.slice(0, betaMatch.index) : v;
+  if (!CORE_VERSION.test(core)) return undefined;
+  const [major, minor, patch] = core.split('.').map(Number) as [number, number, number];
+  return betaMatch ? { major, minor, patch, beta: Number(betaMatch[1]) } : { major, minor, patch };
+}
+
 const newer = (a: string, b: string) => {
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
-  return false;
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  if (!x || !y) return false;
+  if (x.major !== y.major) return x.major > y.major;
+  if (x.minor !== y.minor) return x.minor > y.minor;
+  if (x.patch !== y.patch) return x.patch > y.patch;
+  if (x.beta === y.beta) return false;
+  if (x.beta === undefined) return true;
+  if (y.beta === undefined) return false;
+  return x.beta > y.beta;
 };
 
-/** The newest of `releases` on `line` with at least one file the line serves. */
+function matchTag(line: ReleaseLine, tagName: string): { version: string; beta: boolean } | undefined {
+  const betaMatch = BETA_SUFFIX.exec(tagName);
+  const core = line.tag.exec(betaMatch ? tagName.slice(0, betaMatch.index) : tagName)?.[1];
+  if (core === undefined || !CORE_VERSION.test(core)) return undefined;
+  return betaMatch ? { version: `${core}${betaMatch[0]}`, beta: true } : { version: core, beta: false };
+}
+
+/**
+ * The newest published stable release of `line` with at least one file the line serves, or—only when `line` has no
+ * stable release at all, not even one without such a file—its newest `X.Y.Z-beta.N` pre-release in SemVer order.
+ */
 export function latestOf(line: ReleaseLine, releases: GitHubRelease[]): LatestRelease | null {
-  let best: LatestRelease | null = null;
+  let bestStable: LatestRelease | null = null;
+  let bestBeta: LatestRelease | null = null;
+  let hasStable = false;
   for (const r of releases) {
-    const version = line.tag.exec(r.tag_name)?.[1];
-    if (version === undefined || r.draft || r.prerelease) continue;
+    if (r.draft) continue;
+    const matched = matchTag(line, r.tag_name);
+    if (!matched) continue;
+    if (!matched.beta && r.prerelease) continue;
+    const { version, beta } = matched;
+    if (!beta) hasStable = true;
     const allowed = line.assets(version);
     const files = r.assets.filter((a) => allowed.includes(a.name));
     const assets = files.map((a) => a.name);
+    if (!assets.length) continue;
     const digests = Object.fromEntries(files.flatMap((a) => {
       const hex = /^sha256:([0-9a-f]{64})$/i.exec(a.digest ?? '')?.[1];
       return hex ? [[a.name, hex.toLowerCase()]] : [];
     }));
-    if (assets.length && (!best || newer(version, best.version))) {
-      best = { tag: r.tag_name, version, assets, ...(Object.keys(digests).length ? { digests } : {}) };
+    const candidate: LatestRelease = {
+      tag: r.tag_name,
+      version,
+      assets,
+      ...(Object.keys(digests).length ? { digests } : {}),
+      ...(beta ? { beta: true } : {}),
+    };
+    if (beta) {
+      if (!bestBeta || newer(version, bestBeta.version)) bestBeta = candidate;
+    } else if (!bestStable || newer(version, bestStable.version)) {
+      bestStable = candidate;
     }
   }
-  return best;
+  return hasStable ? bestStable : bestBeta;
 }
 
 /** The token GitHub refused, so later pages and answers of this instance don't send it again. */

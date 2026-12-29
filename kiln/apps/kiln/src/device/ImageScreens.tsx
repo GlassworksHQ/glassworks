@@ -14,6 +14,7 @@ import type { RailMark, RailStep } from '../wizard/state';
 import type { ImageSession, ImageState, WorkStep } from './imageSession';
 import { Choose, ConfirmCommunity, DoneCommunity, Download, DownloadButton, FileRow, ImageRelease, WayBack, Whose } from './choice/ChoiceScreens';
 import { ReleaseApk, TestOnly } from './ReleaseApk';
+import { isBetaRelease } from '../release/apk';
 import type { AppSession, AppState } from './appSession';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { ImageKeep, KeyOutcome, keyHeld } from './KeepScreens';
@@ -231,6 +232,7 @@ export function InPlaceStart({ f, s, m, ms, d = f.frame }: P) {
       <InPlaceNotice words={inPlaceWordsOf(d)} />
       <YourWifi d={d} f={f} s={s} />
       <ApkInput d={d} m={m} ms={ms} />
+      {isBetaRelease(ms.release) && <p className="small">{t('release.beta')}</p>}
       {blocked && <Note tone="bad">{tx(blocked)}</Note>}
       <Foot>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => f.toFastboot()}>{t('common.continue')}</button>
@@ -256,6 +258,7 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
       {f.recipe.release && <p className="small"><ImageRelease r={f.recipe} link /></p>}
       <ImageCredit f={d} />
       {ms.release && <ReleaseApk m={m} ms={ms} />}
+      {isBetaRelease(ms.release) && <p className="small">{t('release.beta')}</p>}
       {/* Home Assistant and the Wi-Fi are set-up's, after the first start, as on every frame */}
       {!ms.release && (
         <div className="fields">
