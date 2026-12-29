@@ -22,6 +22,7 @@
   "panel.service.notification": "Tippen für die Panel-Einstellungen · Bildschirm, Sensoren & Panel-Dienst laufen",
   "panel.service.panel_settings": "Panel-Einstellungen",
   "panel.no_wifi_settings": "Auf diesem Gerät gibt es keine WLAN-Einstellungen",
+  "panel.wifi_settings_forget": "Wenn du die WLAN-Einstellungen des Geräts öffnest, vergisst das Panel seine gespeicherten Netzwerke. Sende die Zugangsdaten für ein anderes WLAN über Bluetooth oder mit Kiln.",
   "panel.find.preview": "Vorschau: Es wurde nichts gespeichert.",
   "panel.find.starting": "Glassworks startet noch. Versuche es gleich noch einmal.",
   "panel.find.none": "Home Assistant hat dort nicht geantwortet. Prüfe die Adresse und versuche es noch mal.",

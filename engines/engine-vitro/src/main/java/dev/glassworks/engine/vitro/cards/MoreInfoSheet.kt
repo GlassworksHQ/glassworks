@@ -1239,7 +1239,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 builtStateless = false
                 if (logbookView == null && HaLogbook.shows(id, st, ctx.haConfig())) addActivity(id, stateRow, withHistory)
             }
-            logbookView?.tick()
+            logbookView?.statePresent(st != null)
+            if (st != null) logbookView?.tick()
         }
     }
 

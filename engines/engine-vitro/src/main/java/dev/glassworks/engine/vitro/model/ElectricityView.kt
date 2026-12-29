@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.model
 
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
-import dev.glassworks.engine.vitro.energy.EnergyStatIds
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,24 +30,7 @@ internal object ElectricityView {
     private fun columns(bound: String, count: Int) = JSONArray().put(JSONObject().put("condition", "view_columns").put(bound, count))
     private fun width(count: Int) = JSONObject().put("columns", count)
 
-    /** Home's grid import link. A missing statistic mustn't turn a malformed answer into a smaller setup. */
-    private fun supported(prefs: EnergyPrefs): Boolean {
-        if (prefs.sources.none { it.type == "grid" && !it.stat("stat_energy_from").isNullOrEmpty() }) return false
-        if (prefs.deviceConsumption.any { it.statConsumption.isNullOrEmpty() }) return false
-        return prefs.sources.all {
-            when (it.type) {
-                "grid" -> !it.stat("stat_energy_from").isNullOrEmpty() || !it.stat("stat_energy_to").isNullOrEmpty()
-                "battery" -> EnergyStatIds.isBatteryDirections(it) ||
-                    (!it.stat("stat_energy_to").isNullOrEmpty() && !it.stat("stat_energy_from").isNullOrEmpty())
-                "home" -> !it.stat("stat_energy_to").isNullOrEmpty()
-                "solar", "gas", "water" -> !it.stat("stat_energy_from").isNullOrEmpty()
-                else -> false
-            }
-        }
-    }
-
     fun generate(prefs: EnergyPrefs, cards: List<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
-        if (!supported(prefs)) return null
         val title = text("ui.panel.energy.title.electricity").ifEmpty { return null }
         val sections = JSONArray()
         val side = JSONArray()
@@ -66,7 +48,7 @@ internal object ElectricityView {
             }
             if (type == "energy-sources-table") item.put("types", JSONArray(sourceTypes))
             if (type == "energy-sankey") {
-                val group = groupDevices(prefs.deviceConsumption, areaOf)
+                val group = EnergyPanel.groupDevices(prefs.deviceConsumption, areaOf) { it.statConsumption }
                 item.put("group_by_floor", group).put("group_by_area", group)
             }
             if (type == "energy-distribution" || type == "energy-grid-balance") {
@@ -82,26 +64,14 @@ internal object ElectricityView {
         }
         val sidebar = JSONObject().put("sections", JSONArray().put(JSONObject().put("cards", side))).put("visibility", columns("min", 2))
         return JSONObject().put("title", title).put("type", "sections").put("sections", sections.put(grid(main, 3)))
-            .put("sidebar", sidebar).put("footer", JSONObject().put("card", datePicker(prefs)))
+            .put("sidebar", sidebar).put("footer", JSONObject().put("card", datePicker(prefs, listOf("grid", "solar", "battery"))))
     }
 
-    private fun datePicker(prefs: EnergyPrefs): JSONObject {
+    fun datePicker(prefs: EnergyPrefs? = null, types: List<String> = emptyList()): JSONObject {
         val picker = card("energy-date-selection").put("opening_direction", "right").put("vertical_opening_direction", "up")
-        val sources = prefs.sources.filter { it.type == "grid" || it.type == "solar" || it.type == "battery" }
+        if (prefs == null || types.isEmpty()) return picker
+        val sources = prefs.sources.filter { it.type in types }
         if (sources.distinctBy { it.type }.size < sources.size) picker.put("show_combine_sources", true)
         return picker
-    }
-
-    /** HA's shouldShowFloorsAndAreas keeps nested devices together unless both rooms are known and differ. */
-    private fun groupDevices(devices: List<EnergyPrefs.DeviceConsumption>, areaOf: (String) -> String?): Boolean {
-        val meters = devices.mapNotNull { it.statConsumption }.toSet()
-        for (device in devices) {
-            val parent = device.raw.opt("included_in_stat") as? String ?: continue
-            if (parent !in meters) continue
-            val childArea = areaOf(device.statConsumption ?: continue) ?: continue
-            val parentArea = areaOf(parent) ?: continue
-            if (childArea != parentArea) return false
-        }
-        return true
     }
 }

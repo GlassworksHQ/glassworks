@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.theme.EdgeInsetsDp
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -139,6 +140,8 @@ internal class MmpLayout(
     private val group: Boolean,
     /** Text widths and heights the view measures. */
     private val text: Text,
+    /** ha-card's padding surrounds .mmp-player. The absolute background and progress still cover it. */
+    private val outer: EdgeInsetsDp? = null,
 ) {
     interface Text {
         /** The name's one-line width. */
@@ -330,9 +333,12 @@ internal class MmpLayout(
     }
 
     fun layout(i: Input): Result {
-        val contentW = i.width - 2 * border
+        val leftPad = outer?.left ?: 0f
+        val rightPad = outer?.right ?: 0f
+        val above = outer?.top ?: 0f
+        val contentW = (i.width - 2 * border - leftPad - rightPad).coerceAtLeast(0f)
         val pad = i.padding
-        val left = border + pad[3]
+        val left = border + pad[3] + if (i.rtl) rightPad else leftPad
         val innerW = contentW - pad[1] - pad[3]
         val controls = ArrayList<Pair<MmpControl, MmpBox>>()
 
@@ -402,7 +408,7 @@ internal class MmpLayout(
         val playerH = pad[0] + coreH + addsH + moreH + pad[2]
         val coverH = contentW * i.coverRatio
         val contentH = max(playerH, coverH)
-        val playerY = border + contentH - playerH
+        val playerY = border + above + contentH - playerH
         // A full-cover card puts the player at its bottom: move what was laid out from the top down to it.
         val dy = playerY - border
         fun MmpBox.down() = if (dy == 0f) this else copy(y = y + dy)
@@ -411,14 +417,14 @@ internal class MmpLayout(
         val nameBox = if (hasInfo && i.showName) MmpBox(infoX!!, top + (coreH - infoH) / 2f, infoW, nameH).down().flip() else null
         val mediaBox = if (hasInfo && mediaShown) MmpBox(infoX!!, top + (coreH - infoH) / 2f + nameH, if (i.inactiveCore) min(infoW, 200f) else infoW, mediaH).down().flip() else null
         return Result(
-            height = contentH + 2 * border,
+            height = contentH + 2 * border + above + (outer?.bottom ?: 0f),
             icon = iconX?.let { MmpBox(it, top, unit, unit).down().flip() },
             info = if (hasInfo) MmpBox(infoX!!, top, infoW, coreH).down().flip() else null,
             name = nameBox,
             media = mediaBox,
             strip = strip.map { it.first to it.second.down().flip() },
             controls = controls.map { it.first to it.second.down().flip() },
-            player = MmpBox(border, playerY, contentW, playerH),
+            player = MmpBox(border + leftPad, playerY, contentW, playerH),
             more = MmpBox(addsX, top + coreH + addsH, addsW, moreH).down().flip(),
         )
     }

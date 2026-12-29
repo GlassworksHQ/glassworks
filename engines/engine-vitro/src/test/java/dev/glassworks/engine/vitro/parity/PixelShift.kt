@@ -88,7 +88,7 @@ object PixelShift {
         val pixel = ParityDiff.compare(a, b, sw, sh, crop.unread)
         val back = read.copy(
             pixel = pixel.tolerant, region = pixel.region,
-            ink = ParityGates.inkShare(ParityDiff.downsample(a, sw, sh), ParityDiff.downsample(b, sw, sh), pixel.differs, crop.inkMask).share,
+            ink = ParityGates.inkShare(ParityDiff.downsample(a, sw, sh), ParityDiff.downsample(b, sw, sh), pixel.differs, sw, crop.inkMask).share,
             ssim = ParityGates.worstSsim(crop.web, undone.vitro, w, h, crop.density, crop.leftOut).ssim,
         )
         pixel.image.recycle(); a.recycle(); b.recycle()

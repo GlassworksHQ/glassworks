@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.useTestSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -896,6 +898,35 @@ class ParityHarnessSelfTest {
         } finally {
             count.decrementAndGet()
             dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
+    @Test fun aTickDuringCaptureKeepsTheReferenceMinute() {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val case = ParityCase.parse("clock", JSONObject().put("card", JSONObject().put("type", "clock").put("time_zone", "UTC")))
+        val ref = ParityReference(File(root, "none.png"), JSONObject().put("now", 539_900L))
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().use { controller ->
+            val renderer = ParityRenderer(controller.get(), frame, root, null)
+            var checked = false
+            renderer.afterLayout = { view ->
+                val clock = ParityViews.all(view).filterIsInstance<ClockCardView>().single()
+                clock.renderAt(java.util.Date(ref.now))
+                val pinned = clock.renderedTime
+                // Both instants are 100 ms from a minute. Let the attached card's own tick run.
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals(pinned, clock.renderedTime)
+                checked = true
+                renderer.afterLayout = null
+            }
+            VitroClock.freeze(59_900L)
+            try {
+                renderer.render(case, ref)
+                assertTrue(checked)
+                assertFalse(VitroClock.isFrozen)
+            } finally {
+                VitroClock.reset()
+            }
         }
     }
 

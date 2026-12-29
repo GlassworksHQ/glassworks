@@ -482,6 +482,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val offlineRelays by lazy {
         dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelayPanes(panes) },
             homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
+            observeManifest = { base -> if (deniedShown) HaAuth.panelManifest(base) else null },
             status = ::offlineStatus, overSetup = { setupOverlay.isShowing }, clockMayShow = ::nothingToDoOffline,
             trust = dev.glassworks.relays.ClockTrust({ prefs.clockSeenAt }, { prefs.clockSeenAt = it }),
             lamps = { dev.glassworks.ui.LampLight.of(prefs.ownTheme) }, openSettings = ::showSettings)
@@ -2224,7 +2225,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (handedOver) return true // nothing here to touch, and nothing made that could hear of it
         // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
+            MotionEvent.ACTION_DOWN -> {
+                glassworks.screen.intercom.touched()
+                remoteTouch.finger(down = true)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> remoteTouch.finger(down = false)
         }
         return try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev); darkPage.after(ev) }
@@ -2272,6 +2276,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val down = ev.actionMasked == MotionEvent.ACTION_DOWN
         val woke = extensionLayer?.consume(ev.actionMasked) == true
         if (down) {
+            glassworks.screen.intercom.touched()
             dialogTouchWoke = !woke && glassworks.screen.blackout
             if (dialogTouchWoke) glassworks.screen.wake("touch") else glassworks.screen.userActivity()
         }
