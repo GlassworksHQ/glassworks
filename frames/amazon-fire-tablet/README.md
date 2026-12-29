@@ -1,12 +1,3 @@
-<p align="center">
-  <a href="https://www.glassworks.dev/frames/amazon-fire-tablet">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-frame-amazon-fire-tablet-on-dark.svg">
-      <img alt="Amazon Fire Tablet, a Glassworks frame" src="https://www.glassworks.dev/brand/banner-frame-amazon-fire-tablet-on-light.svg" width="640">
-    </picture>
-  </a>
-</p>
-
 <h1 align="center">Amazon Fire Tablet</h1>
 
 <p align="center">
