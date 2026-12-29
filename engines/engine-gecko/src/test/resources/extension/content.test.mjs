@@ -1467,7 +1467,10 @@ test("Assign area fires the Home panel's own event once the page knows the devic
     const hass = { devices: { porch: {} } };
     const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/other-devices", hass, clone: available ? (x) => x : null });
     const fired = [];
-    p.huiElement.dispatchEvent = (e) => fired.push([e.type, JSON.parse(JSON.stringify(e.detail))]);
+    p.huiElement.dispatchEvent = (e) => {
+      fired.push([e.type, JSON.parse(JSON.stringify(e.detail))]);
+      p.emit("show-dialog", { dialogTag: "dialog-device-registry-detail" }); // ha-panel-home.ts opens it in the handler
+    };
     p.send({ type: "headerAction", key, device: "desk" });
     p.advance(500);
     assert.deepEqual(fired, [], "the device isn't there yet");
@@ -1476,7 +1479,6 @@ test("Assign area fires the Home panel's own event once the page knows the devic
     p.send({ type: "headerAction", key, device: "porch" });
     p.advance(1_000);
     assert.deepEqual(fired, [["ll-custom", { action: "fire-dom-event", home_panel: { type: "assign_area", device_id: "desk" } }]]);
-    p.emit("show-dialog", { dialogTag: "dialog-device-registry-detail" });
     p.emit("show-dialog", { dialogTag: "dialog-area-registry-detail" }); // the area picker's "Add new area"
     p.emit("dialog-closed", { dialog: "dialog-area-registry-detail" });
     p.frame(); p.frame();
@@ -1484,6 +1486,40 @@ test("Assign area fires the Home panel's own event once the page knows the devic
     assert.equal(closes(), 0, "the device's own dialog is open");
     p.emit("dialog-closed", { dialog: "dialog-device-registry-detail" });
     p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("Assign area waits for the Home panel's own registry, and goes back once if it never knows the device", () => {
+  // 2027.1's ha-panel-home.ts looks the device up in a registry of its own and does nothing without it, even when hass has it.
+  const key = "ui.panel.lovelace.strategy.home-other-devices.assign_area";
+  for (const late of [true, false]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/other-devices", hass: { devices: { desk: {} } } });
+    let known = false;
+    let events = 0;
+    let opened = 0;
+    p.huiElement.dispatchEvent = () => {
+      events++;
+      if (!known) return;
+      opened++;
+      p.emit("show-dialog", { dialogTag: "dialog-device-registry-detail" });
+    };
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    const wait = (ms) => { for (let t = 0; t < ms; t += 50) p.advance(50); };
+    p.send({ type: "headerAction", key, device: "desk" });
+    wait(1_000);
+    assert.equal(closes(), 0, "still waiting");
+    known = late;
+    wait(6_000);
+    assert.equal(opened, late ? 1 : 0);
+    assert.equal(closes(), late ? 0 : 1);
+    const asked = events;
+    if (late) {
+      p.emit("dialog-closed", { dialog: "dialog-device-registry-detail" });
+      p.frame(); p.frame();
+    }
+    wait(6_000);
+    assert.equal(events, asked, "never asked again");
     assert.equal(closes(), 1);
   }
 });

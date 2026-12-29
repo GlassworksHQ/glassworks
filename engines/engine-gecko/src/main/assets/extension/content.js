@@ -560,7 +560,9 @@
           detail.action = "fire-dom-event";
           detail.home_panel = event;
           hui.dispatchEvent(new CustomEvent("ll-custom", { detail }));
-          return true;
+          // HA fires show-dialog before the dispatch returns. Without one, its panel doesn't know the device yet (from
+          // 2027.1 it has a registry of its own) and did nothing: ask again, or the page would never go back.
+          return dialogs.size > 0;
         }
         if (m.key === "ui.sidebar.sidebar_toggle") {
           const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");

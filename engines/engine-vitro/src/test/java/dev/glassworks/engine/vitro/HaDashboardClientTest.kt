@@ -3686,6 +3686,52 @@ class HaDashboardClientTest {
         assertTrue(follows("climate").isEmpty() && follows("maintenance").isEmpty())
     }
 
+    /** Home Assistant's config answers while the page's first reads are out: the page needs its energy settings all the same. */
+    @Test
+    fun aConfigThatComesDuringMaintenancesFirstReadStillLeavesOutHomeBatteries() {
+        hiddenHome("2027.1.0")
+        server.energyPrefs = JSONObject("""{"sources":[{"type":"storage","resource":"electricity","stat_soc":"sensor.keypad"}],"devices":[],"fixed_costs":[]}""")
+        server.systemData["maintenance"] = JSONObject()
+        server.holdTypes += setOf("get_config", "get_states")
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("maintenance")
+        awaitCondition("Maintenance reading") { server.commands("get_states").isNotEmpty() && server.commands("get_config").isNotEmpty() }
+        assertTrue("not known to have energy yet", server.commands("energy/get_prefs").isEmpty())
+        server.release("get_config")
+        c.roundTrip()
+        val before = server.commands("config/floor_registry/list").size
+        server.release("get_states")
+        awaitCondition("Maintenance") { listener.configs.any { it.first == "maintenance" } }
+        assertEquals(listOf("sensor.remote"), shownOn("maintenance").first)
+        c.roundTrip()
+        assertEquals("one page, and only the missing read went out", listOf(1, 1, 1, before),
+            listOf(listener.configs.size, server.commands("energy/get_prefs").size, server.commands("get_states").size, server.commands("config/floor_registry/list").size))
+    }
+
+    /** After the first read, a config that changes during another one starts the next. */
+    @Test
+    fun aConfigThatChangesDuringMaintenancesLaterReadIsReadAgain() {
+        hiddenHome("2027.1.0")
+        server.haConfig.put("components", JSONArray())
+        server.energyPrefs = JSONObject("""{"sources":[{"type":"storage","resource":"electricity","stat_soc":"sensor.keypad"}],"devices":[],"fixed_costs":[]}""")
+        server.systemData["maintenance"] = JSONObject()
+        val c = connected(dashboardPath = "maintenance")
+        assertEquals(listOf("sensor.keypad", "sensor.remote"), shownOn("maintenance").first)
+        fun configUpdated() = server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        server.holdTypes += "get_states"
+        server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
+        configUpdated()
+        awaitCondition("reading again") { server.commands("get_states").size == 2 }
+        server.haConfig = JSONObject(server.haConfig.toString()).put("components", JSONArray().put("energy"))
+        val asked = server.commands("get_config").size
+        configUpdated()
+        awaitCondition("the config with energy") { server.commands("get_config").size > asked }
+        c.roundTrip()
+        server.release("get_states")
+        awaitCondition("without the home battery") { shownOn("maintenance").first == listOf("sensor.remote") }
+    }
+
     private fun gridEnergy() {
         server.otherPanels = mapOf("energy" to "energy")
         server.haConfig.put("version", "2026.12.2").put("components", JSONArray().put("energy"))
@@ -4261,6 +4307,46 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
+    }
+
+    /** Home asks for what depends on the config only once its first reads are in, by the config it then has. */
+    @Test
+    fun aConfigThatComesDuringHomesFirstReadIsInThatHome() {
+        homeWithEnergy()
+        server.haConfig.put("version", "2026.12.2")
+        server.holdTypes += setOf("get_config", "frontend/get_system_data")
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("Home reading") { server.commands("frontend/get_system_data").size >= 2 && server.commands("get_config").isNotEmpty() }
+        assertTrue(server.commands("energy/get_prefs").isEmpty() && server.commands("usage_prediction/common_control").isEmpty())
+        server.release("get_config")
+        c.roundTrip()
+        server.release("frontend/get_system_data")
+        awaitCondition("Home with the grid") { listener.configs.lastOrNull()?.second?.source?.contains("/energy?") == true }
+        c.roundTrip()
+        assertEquals(listOf(1, 1, 1, 2), listOf("energy/get_prefs", "usage_prediction/common_control", "get_states", "frontend/get_system_data").map { server.commands(it).size })
+    }
+
+    /** Later than that, while the overview is being made: Home is made again with the new config. */
+    @Test
+    fun aConfigThatComesWhileHomesOverviewIsMadeStartsAnother() {
+        homeWithEnergy()
+        val whole = server.haConfig
+        server.haConfig = JSONObject(whole.toString()).put("components", JSONArray().put("usage_prediction"))
+        server.holdTypes += "usage_prediction/common_control"
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("the overview being made") { server.commands("usage_prediction/common_control").isNotEmpty() }
+        server.haConfig = whole
+        val asked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("the config with energy") { server.commands("get_config").size > asked }
+        c.roundTrip()
+        assertTrue(server.commands("energy/get_prefs").isEmpty())
+        server.release("usage_prediction/common_control")
+        awaitCondition("Home with the grid") { listener.configs.lastOrNull()?.second?.source?.contains("/energy?") == true }
     }
 
     private fun homeWithEnergy() {

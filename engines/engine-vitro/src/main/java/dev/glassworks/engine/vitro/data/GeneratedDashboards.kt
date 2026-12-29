@@ -542,9 +542,10 @@ internal class GeneratedDashboards(
         val reg = registries ?: return done(null, null)
         val isEnergy = panel == EnergyPanel.PANEL
         if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
-        val commands = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, core.current, settings)
+        fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
         val results = HashMap<String, JSONObject?>()
-        val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
+        val left = java.util.concurrent.atomic.AtomicInteger()
+        lateinit var ask: (Map<String, JSONObject>) -> Unit
         val settle = settle@{ key: String, res: JSONObject? ->
             synchronized(results) { results[key] = res }
             if (left.decrementAndGet() == 0) {
@@ -553,6 +554,10 @@ internal class GeneratedDashboards(
                 // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
                 val config = if (isEnergy) core.answer ?: return@settle done(null, null) else core.current
+                // The first read has nothing for [configChanged] to compare with. If the config came meanwhile and needs
+                // more (Maintenance's energy settings), ask for that too: each command goes out once, so this ends.
+                val more = commands(config) - all.keys
+                if (more.isNotEmpty()) return@settle ask(more)
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
                 if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, done)
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
@@ -585,7 +590,11 @@ internal class GeneratedDashboards(
                 }
             }
         }
-        for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
+        ask = { commands ->
+            left.set(commands.size)
+            for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
+        }
+        ask(commands(core.current))
     }
 
     /**
