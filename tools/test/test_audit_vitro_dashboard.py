@@ -40,6 +40,14 @@ class AuditVitroDashboardTest(unittest.TestCase):
                      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code"):
             self.assertEqual(0, code(text), text)
 
+    def test_empty_views_route_only_the_cards_ha_shows(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        for case in json.loads(path.read_text(encoding="utf-8"))["views"]:
+            if case["what"].startswith("#5210:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"views": [case["view"]]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
