@@ -1,49 +1,95 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'" />
+  <link rel="icon" href="/mark.svg" />
   <title>Gather · Private check</title>
-  <link rel="stylesheet" href="/style.css" />
-  <header>
-    <h1><img src="/mark.svg" alt="" />Gather</h1>
-    <span>Private check · Experimental</span>
+  <link rel="stylesheet" href="/uplight.css" />
+  <link rel="stylesheet" href="/check.css" />
+  <header class="top">
+    <h1 class="brand"><img src="/mark.svg" alt="" width="30" height="30" />Glassworks <b>Gather</b></h1>
+    <ol class="rail" aria-label="Check progress">
+      <li>About it</li>
+      <li>Connect</li>
+      <li>Review</li>
+    </ol>
+    <div class="end"><span>Private check · Beta</span><button class="theme" id="theme">Light</button></div>
   </header>
   <main>
-    <section id="checkPage" hidden>
-      <small id="name"></small>
-      <h2 id="title"></h2>
-      <p id="description"></p>
-      <p id="requires"></p>
-      <p>
-        Gather runs these reads locally. Selecting the panel starts the check. No live session, automatic report or
-        device installation. ADB may ask you to authorize this computer.
-      </p>
-      <pre id="commands"></pre>
-      <button id="run">Choose device and run</button>
-      <details>
-        <summary>Run manually</summary>
-        <p>With <code id="tool"></code> installed, run the commands above in your terminal. <span id="guide"></span></p>
-        <textarea
-          id="values"
-          aria-label="Manual results"
-          rows="3"
-          maxlength="1500"
-          autocomplete="off"
-          spellcheck="false"
-        ></textarea>
-        <button class="secondary" id="compare">Review results</button>
-      </details>
-      <div id="results" hidden>
-        <h3>Review your GitHub reply</h3>
-        <textarea id="reply" aria-label="Editable report" rows="10" autocomplete="off" spellcheck="false"></textarea>
-        <div class="line">
-          <button id="copy">Copy Markdown</button><button id="download" class="secondary">Save locally</button
-          ><a id="issue" target="_blank" rel="noreferrer" hidden></a
-          ><button id="clear" class="quiet">Clear results</button>
+    <section id="checkPage" class="check" hidden>
+      <div class="words">
+        <div id="intro">
+          <small class="caps" id="name"></small>
+          <h2 id="title" tabindex="-1"></h2>
+          <p id="description"></p>
+          <p id="requires"></p>
+          <p id="standard">
+            Gather runs these reads locally. Selecting the panel starts the check. No live session, automatic report or
+            device installation. ADB may ask you to authorize this computer.
+          </p>
+        </div>
+        <div id="deviceSetup" hidden>
+          <div id="questions"></div>
+          <div class="acts" id="questionActions">
+            <button id="next">Continue</button><button class="link" id="skipQuestion">Skip this one</button>
+            <button id="prev" class="link">Back</button>
+          </div>
+          <div id="paths"></div>
+          <div class="acts" id="connectionActions">
+            <button id="skip" class="secondary">Review report</button>
+            <button class="link" id="backQuestions">Back</button>
+          </div>
+        </div>
+        <pre id="commands"></pre>
+        <button id="run">Choose device and run</button>
+        <p id="status" role="status"></p>
+        <details id="manual">
+          <summary>Run manually</summary>
+          <p>
+            With <code id="tool"></code> installed, run the commands above in your terminal. <span id="guide"></span>
+          </p>
+          <textarea
+            id="values"
+            aria-label="Manual results"
+            rows="3"
+            maxlength="1500"
+            autocomplete="off"
+            spellcheck="false"
+          ></textarea>
+          <button class="secondary" id="compare">Review results</button>
+        </details>
+        <div id="results" hidden>
+          <h2 tabindex="-1" id="reviewTitle">Review your report</h2>
+          <p id="review" hidden>
+            Check the model and remove any private details. You can paste this into a message or issue.
+          </p>
+          <div id="reportTools" hidden>
+            <div class="seg"><button id="rowsTab">Report</button><button id="textTab">What gets copied</button></div>
+            <div id="summary"></div>
+          </div>
+          <textarea id="reply" aria-label="Editable report" rows="10" autocomplete="off" spellcheck="false"></textarea>
+          <label id="noteWrap" hidden
+            >Anything else? (optional)<textarea
+              id="note"
+              maxlength="700"
+              rows="2"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Leave out private details"
+            ></textarea>
+          </label>
+          <p id="privacy" role="status"></p>
+          <div class="acts">
+            <button id="copy">Copy report</button><button id="download" class="secondary">Save locally</button
+            ><a id="issue" target="_blank" rel="noreferrer" hidden></a
+            ><button id="backToChecks" class="quiet" hidden>Back to checks</button>
+            <button id="clear" class="quiet">Clear results</button>
+          </div>
         </div>
       </div>
+      <div id="illustration"></div>
     </section>
-    <p id="status" role="status"></p>
+    <p id="unavailable" role="status"></p>
   </main>
   <script type="module" src="/checks/client.js"></script>
 </html>

@@ -253,7 +253,7 @@ function pickInPlace(image: ImageSession) {
 const inPlaceIds = (id: string) => ((Object.values(INSTALLERS[id]?.flows ?? {}) as FlowData[]).find((f) => engineOf(f) === 'in-place')?.steps ?? []).map((x) => x.id);
 
 /** The undo route of each way-back screen. */
-const undoRoute = (s: ImageState) => ({ start: 'undo', fastboot: 'undo/connect', working: 'undo/restore', error: 'undo/restore', done: 'undo/done' } as const)[s.undo?.at ?? 'start'];
+const undoRoute = (s: ImageState) => ({ start: 'undo', fastboot: 'undo/connect', working: 'undo/restore', error: 'undo/restore', 'restart-error': 'undo/restore', startup: 'undo/restore', done: 'undo/done' } as const)[s.undo?.at ?? 'start'];
 
 /** The image flow's step for each of its screens (installer.json step ids). */
 function imageStep(s: ImageState): string {
@@ -713,7 +713,7 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
   return (
-    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
+    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
       {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
       {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}

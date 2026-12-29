@@ -147,7 +147,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 </tr>
 </table>
 
-**Home Assistant:** Confirm the Home Assistant server discovered on your network (or type its URL manually) and click **Sign in**. Home Assistant's login page opens in a pop-up window proxied through the panel so your credentials go directly from Home Assistant to the panel; once signed in, the window closes and Kiln advances automatically. *(If your browser blocks pop-ups, it opens a regular tab instead.)*
+**Home Assistant:** Confirm the server or enter its full address and click **Sign in**. Kiln opens the panel’s sign-in link in a new window or tab. The panel redirects you to Home Assistant. Check that you’re on your Home Assistant site before entering your password. After sign-in, Kiln advances automatically. If nothing opens, allow pop-ups for Kiln and try again. You can also skip this step and sign in on the panel.
 
 <img src="../../../docs/img/kiln/home-assistant.webp" alt="Sign in to Home Assistant. Found at homeassistant.local:8123. An Address field. Link: Skip, sign in on the panel. Button: Sign in." width="100%">
 
@@ -210,7 +210,10 @@ Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, u
 
 ## Undo
 
-Open **Undo install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Remove Glassworks → Recovery → Restore → Done**.
+> [!WARNING]
+> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. We’re working on a fix. Ask for help on [Discord](https://discord.gg/hHpf77fBMj) before you continue.
+
+Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. Follow **Backup → Remove Glassworks → Recovery → Restore → Done**.
 
 <img src="../../../docs/img/kiln/undo.webp" alt="Restore original software. Two choices: Keep your settings (selected): restores Aqara's original software and apps while keeping your Wi-Fi and panel settings. Reset to Aqara factory settings: restores Aqara's original software and erases the panel so it starts like new. A row: Backup saved in this browser, with Download backup. Buttons: Back, Choose a backup file, Continue. Prefer the command line? frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
 
@@ -359,5 +362,14 @@ With the S1 Plus root helper (v4 or newer), Glassworks restores your configured 
 | *Kiln couldn't finish writing* or read-back mismatch | Wait for Kiln to stop, then unplug, re-enter FEL mode (hold board button + plug in), and choose **Undo install** or retry. FEL is always available in ROM. |
 | *The panel didn't finish starting* | Unplug and replug the panel to power-cycle it, then open **Finish setting up** in Kiln. |
 | *This backup can't undo the install* | See [Which backup](#which-backup). Nothing on your panel was changed. |
+| *A factory reset is still waiting on your panel* or *Something is already waiting on your panel* | Leave the panel plugged in and see [A factory reset is still waiting](#a-factory-reset-is-still-waiting). |
 | Sign-in fails with *Home Assistant didn't say who signed in* while the dashboard loads | Your Home Assistant `.local` hostname likely resolves to an unreachable IPv6 address. Update Glassworks (newer releases fall back across addresses like a browser) or enter Home Assistant's IPv4 address directly. |
 | Screen turns off unexpectedly at night | Check whether you imported the [Panel night mode](../../../docs/blueprints.md) blueprint in Home Assistant (which adjusts *Idle timeout*). If you installed with `install.sh --keep-dnd`, Aqara's stock 22:00–07:00 Do Not Disturb schedule may still be active ([screen-policy.md](../research/screen-policy.md)). |
+
+### A factory reset is still waiting
+
+Leave the panel plugged in until Kiln asks you to unplug it. Unplugging or restarting it normally will run whatever is waiting in the panel's `misc` partition and can erase your data.
+
+- **A factory reset is still waiting on your panel:** an earlier Undo factory reset saved its wipe request on the panel and stopped before the panel restarted to finish it. To finish, click **Finish the factory reset** in Kiln, select your backup, and follow Kiln back into recovery mode.
+- **Something is already waiting on your panel:** the panel has another waiting bootloader request that Kiln does not recognize, so Kiln stopped without changing anything.
+- **If you do not want to erase the panel, or if something else is waiting:** leave the panel plugged in, open **More help** in Kiln, copy the technical log, and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) before restarting it.

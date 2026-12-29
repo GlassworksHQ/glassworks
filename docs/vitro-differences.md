@@ -18,6 +18,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A protected button-card action in a web island | Shows its success message when the code matches | Waits for local dispatch or for Home Assistant to accept the action's service calls. A newer approved press replaces a sequence's pending notice | A correct code alone doesn't mean the action succeeded | #5158, `IslandCodeTest` |
 | A fast double tap on something that asks first | The dialog takes taps while it fades in, so the second tap can press OK (read in the source, not tried) | OK, and Submit for a code, ignore a touch that begins less than 250 ms after the dialog opens. Cancel, keys and TalkBack work at once | A confirmation or a code protects something | #3928, `HaConfirmDialogTest`, `HaCodeDialogTest` |
 | A question still open when the panel signs in again or moves to another Home Assistant | Not compared | The confirmation or code dialog closes, and nothing runs | Its OK would act on the new Home Assistant, on a lock too | #3886, `VitroSignInTest` |
 | A lock's or an alarm's code lookup that answers after such a change | Not compared | The answer is dropped: nothing is sent or asked | The same | #3886, #3934, `RowConfirmationTest`, `MushroomAlarmCardTest` |
@@ -64,6 +65,7 @@ The humidifier and water heater follow fresh readings immediately after a call i
 |---|---|---|---|---|
 | A text helper changes somewhere else while somebody types in its row | The new value takes the place of what was typed (read in the source, not tried) | What was typed stays, and goes out as the field is left | Nobody should lose what they're writing | #4061, `TypedFieldsTest` |
 | Somebody saves the dashboard while somebody else types in one of its cards | Every card is made new, and the text is gone (read in the source, not tried) | The text stays if its card hasn't changed. Of two identical cards nobody can tell which it was, so there it goes too. So does a pop-up's | The same | #4061, `TypedFieldsTest` |
+| Returning to a view with an unsent to-do item | A fresh visit starts at the top. Back restores the scroll position (read in `hui-root.ts`, not tried). | A view with an unsent draft keeps its place even on a fresh visit, including after eviction. | The person writing the item can pick up where they left off. | #5152, `KeptViewsTest.aTabWithAnUnsentDraftKeepsItsPlaceEvenAfterEviction` |
 
 ## Pictures
 
@@ -101,7 +103,10 @@ The humidifier and water heater follow fresh readings immediately after a call i
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A Picture Elements service button with both `data` and `service_data`, without an explicit `target` | Reads the target from `service_data` and sends `data` | Uses `data` for both. Put the target there or set `target` explicitly. | Keeps the action and its target together when legacy settings disagree | #3404, `dataComesBeforeServiceDataForTheCallAndItsTarget` |
+| An Entities weblink with `download: true` | Asks the browser to download the file | Shows a notice and stays on the dashboard | The kiosk has no file destination. Opening the link as a page could take the user away from the dashboard. | #3391, `webLinksKeepNavigationInThePanelAndDownloadsOnlyShowANotice` |
 | Browse media on the Media Control card | Opens a picker dialog for the player | Opens Home Assistant's media page with that player selected. Back from the library root returns to the dashboard. | Home Assistant handles browsing and playing the selection on the right player | #5131, `backFromBrowseMediaReturnsToTheDashboardViewThatOpenedIt` |
+| A busy Logbook card | Shows every matching entry | Keeps the newest 2,000 matching entries. Show more opens Activity for the same targets and time range without the card’s state filter. | Limits memory use on panels with 1 GB of RAM | #3708, `LogbookCardFeedTest.theLimitCountsMatchingActivityAndShowMoreOpensTheOrdinaryRange` |
 | A standalone Bubble Card with bottom buttons and `card_layout: normal` in a sections view | Bubble Card 3.4.3 drops the explicit layout, so the default height changes from 50 to 56 px on the next update | Uses the settled height from the first paint | The controls and the cards below them stay in place | #4975, `standaloneUsesTheSettledHeightWhenBubbleDropsNormalLayoutInSections` |
 | A Bubble slider with `hide_when_parent_unavailable` after its parent goes offline | Bubble Card 3.4.3 hides the original element but leaves the mounted slider visible | Hides the slider until the parent returns | The unavailable control stays out of the way whether the page opened before or after the outage | #3544, `aParentOutageHidesAnAlreadyVisibleSliderUntilItRecovers` |
 | A Bubble number slider whose range or step changes after release | Bubble Card 3.4.3 queues a percentage (`components/slider/create.js:667–672`) and converts it using the latest limits (`components/slider/changes.js:387–403`) | Keeps the released value if it still fits the new limits and step. Otherwise shows the current reading and sends nothing | A new maximum must not turn a request for 50 into 100 | #3544, `aWiderRangeDoesNotReinterpretAReleasedNumber`, `aNewLimitOrStepRejectsTheReleaseWithoutSubstitution` |

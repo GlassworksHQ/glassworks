@@ -4,7 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupIntegrityError, BackupRefused, InstallFlow, backupContentKey, backupZip, checkRestorable,
+  BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -12,7 +12,7 @@ import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@gl
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
-import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -104,6 +104,7 @@ export class Session extends StandardSession {
         const { serial: _, ...backup } = meta;
         this.rawDump = undefined;
         this.savedThisRun = backup;
+        if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
         this.dispatch({ type: 'backup', backup });
       },
       onUnparsedBackup: (id, files) => {
@@ -206,7 +207,8 @@ export class Session extends StandardSession {
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
-      this.result = await flow.install(fb);
+      this.result = await flow.install(fb, { checkPendingReset: this.d.frame.wayBack?.wipe?.part });
+      if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       void this.waitForPanel();
     } catch (e) {
       if (this.loader === fel) this.loader = undefined;
@@ -277,12 +279,19 @@ export class Session extends StandardSession {
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
     const depth = undoDepth(this.s.undo, this.d.frame);
-    // factory: the device's own factory reset at its next start, when the frame says where to ask for it
-    const wipe = depth === 'factory' ? this.d.frame.wayBack?.wipe?.part : undefined;
+    const resetWaitingAtStart = Boolean(this.s.undo.resetWaiting);
+    // factory: the device's own factory reset at its next start, when the frame says where to ask for it.
+    // keep: check that no factory reset or recovery command is already waiting before writing or restarting.
+    const wipePart = this.d.frame.wayBack?.wipe?.part;
+    const wipe = depth === 'factory' ? wipePart : undefined;
+    const pendingResetPart = depth === 'factory' ? undefined : wipePart;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
-    const total = parts.reduce((n, p) => n + files.get(p)!.length, 0);
-    const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + files.get(p)!.length, 0);
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => this.ui.note(l), (part, phase, done, size) => {
+    const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+      if (depth !== 'factory' && this.s.undo.resetWaiting) {
+        this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
+      }
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
@@ -291,20 +300,17 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe);
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
-    const doneKind = this.s.undo.skipped && !this.s.undo.appsBack ? 'factory' : depth;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
-    this.dispatch({
-      type: 'done', done: {
-        title: t('undo.restored.title'),
-        body: this.d.frame.undo[doneKind].restored,
-      },
-    });
+    const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
+      ? { ...this.s.undo, resetWaiting: true as const }
+      : this.s.undo;
+    this.dispatch({ type: 'done', done: undoDone(doneUndo, this.d.frame) });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
@@ -322,6 +328,7 @@ export class Session extends StandardSession {
   /** Undo with the backup, from Done or an error. */
   override get canUndo(): boolean { return true; }
   override undo(): Promise<void> { return this.click('undo', () => this.openUndo()); }
+  override undoFactory(): Promise<void> { return this.click('undo', () => this.openUndo('factory')); }
 
   /** The App step installs the app here: the install over FEL wrote the system, not the app. */
   protected override applies(): boolean { return false; }
@@ -585,7 +592,7 @@ export class Session extends StandardSession {
     });
   }
 
-  async openUndo(): Promise<void> {
+  async openUndo(initialDepth?: UndoDepth): Promise<void> {
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     const u = this.s.undo;
@@ -598,6 +605,8 @@ export class Session extends StandardSession {
       tried: Boolean(u.appsBack || u.giveBackStarted),
       giveBackStarted: u.giveBackStarted,
       skipped: false,
+      ...(u.resetWaiting ? { resetWaiting: true as const } : {}),
+      ...(initialDepth ? { depth: initialDepth } : {}),
     };
     const prevSelectedId = u.selectedId;
     const prevFile = stepStarted && u.source === 'file' && u.ready && this.undoFiles
@@ -1190,6 +1199,7 @@ export class Session extends StandardSession {
    */
   undoRemove(): Promise<void> {
     const u = this.s.undo;
+    if (u.resetWaiting) return Promise.resolve();
     const files = this.confirmedUndo?.files ?? this.undoFiles;
     if (!files) return Promise.resolve();
     const key = this.key;
@@ -1234,6 +1244,7 @@ export class Session extends StandardSession {
 
   /** Back from Recovery to Remove Glassworks (only when Remove was skipped rather than completed). */
   undoBackToRemove(): void {
+    if (this.s.undo.resetWaiting) return;
     this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
   }
 
@@ -1256,6 +1267,7 @@ export class Session extends StandardSession {
       started = true;
       this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
+      const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
         // Still on: the give-back started on this panel, but isn't done. "factory" can go on.
         if (depth === 'factory') {
@@ -1263,13 +1275,19 @@ export class Session extends StandardSession {
           this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub } } });
           return;
         }
-        const sub = undoCanFactoryReset(this.d.frame) ? t('undo.stillOn.tryOrFactory', { note: r.note }) : t('undo.stillOn.tryAgain', { note: r.note });
-        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'err', title: words.stillOn, sub } } });
+        const sub = r.launcher ? note.sub : undoCanFactoryReset(this.d.frame)
+          ? t('undo.stillOn.tryOrFactory', { note: r.note }) : t('undo.stillOn.tryAgain', { note: r.note });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { ...note, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
+      if (e instanceof LauncherError && this.d.frame.undoLauncher) {
+        const note = removalNote({ app: e.app, launcher: 'unconfirmed', note: e.message }, this.d.frame);
+        this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
+        return;
+      }
       // the reason is ours when nothing was picked, else the engine's (which stays English)
       const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;

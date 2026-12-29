@@ -128,8 +128,8 @@ class ScreenPolicy(
         fun brightnessCap(held: Boolean, max: Float): Float = if (held) 1f else max
 
         /**
-         * The lowest window brightness while awake on a frame whose lowest brightness is off ([SleepMode.BACKLIGHT_OFF]):
-         * the default lowest automatic brightness, so a dark room looks the same as before.
+         * The awake floor for automatic and system brightness, alerts, touchless setup and Manage overlays
+         * on a [SleepMode.BACKLIGHT_OFF] frame. A manual setting can go lower.
          */
         const val VISIBLE_FLOOR = 0.1f
 
@@ -225,6 +225,7 @@ class ScreenPolicy(
 
     /** Why the idle timeout is paused ([stayOn]). Main thread. */
     private val stays = HashSet<String>()
+    private val readable = HashSet<String>()
     internal val intercom = IntercomScreen(this)
 
     /** Something holds the screen on ([hold]). */
@@ -321,15 +322,15 @@ class ScreenPolicy(
         if (started && pm.isInteractive) darkPage = false
     }
 
-    /**
-     * What the window gets: [brightness], kept visible on a frame whose lowest brightness is off ([awakeBrightness]),
-     * or [BLACKOUT_BRIGHTNESS] in a [blackout].
-     */
-    private val windowBrightness: Float get() =
-        if (blackout) BLACKOUT_BRIGHTNESS
-        else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor).let { b ->
-            if (b >= 0f && ::ctx.isInitialized) maxOf(b, leastBrightness) else b
+    private val windowBrightness: Float get() {
+        if (blackout) return BLACKOUT_BRIGHTNESS
+        val b = when {
+            visibleFloor == null -> brightness
+            brightness > 0f && !prefs.autoBrightness && !held && readable.isEmpty() -> brightness
+            else -> awakeBrightness(brightness, systemBrightness(), visibleFloor)
         }
+        return if (b >= 0f && ::ctx.isInitialized) maxOf(b, leastBrightness) else b
+    }
 
     /** [WindowBrightness.least], read once: a device's own configuration doesn't change while the app runs. */
     private val leastBrightness: Float by lazy {
@@ -564,7 +565,7 @@ class ScreenPolicy(
         val first = holds.isEmpty()
         holds += reason
         if (started) wake(reason, dropsWaitingSleep = false)
-        if (first && started) updateBrightness(immediate = true)
+        if (first) refreshBrightness(immediate = true)
     }
 
     /**
@@ -699,6 +700,14 @@ class ScreenPolicy(
         if (pending != null && why != "stopped") sleep(pending, asked = true)
     }
 
+    /** Lift a dim screen while a message is visible. Only [keepOn] pauses the idle timeout. */
+    fun stayReadable(reason: String, on: Boolean, keepOn: Boolean = true) {
+        stayOn(reason, on && keepOn)
+        if (visibleFloor == null) return
+        val changed = if (on) readable.add(reason) else readable.remove(reason)
+        if (changed && started && windowBrightness != sentBrightness) sendBrightness()
+    }
+
     /**
      * Pauses the idle timeout while [on], for [reason]. Several reasons can pause it at once, and the countdown
      * starts from the moment the last one ends. Unlike [hold] it neither wakes the screen nor lifts the brightness
@@ -784,7 +793,7 @@ class ScreenPolicy(
         if (!holds.remove(reason)) return
         Log.i(logTag, "release ($reason)")
         lastActivity = SystemClock.elapsedRealtime()
-        if (holds.isEmpty() && started) updateBrightness(immediate = true)
+        if (holds.isEmpty()) refreshBrightness(immediate = true)
     }
 
     /** Remote off waits for the call controls. The physical key goes straight to [requestSleep]. */
@@ -1007,7 +1016,10 @@ class ScreenPolicy(
      * instead of easing toward it (a new Max auto brightness from Home Assistant, #477).
      */
     fun refreshBrightness(immediate: Boolean = false) {
-        if (started) updateBrightness(immediate)
+        if (!started) return
+        updateBrightness(immediate)
+        // Changing modes or holding the screen can change the floor at the same level.
+        if (visibleFloor != null && windowBrightness != sentBrightness) sendBrightness()
     }
 
     /**
@@ -1052,14 +1064,13 @@ class ScreenPolicy(
     /**
      * Effective awake brightness (0.01..1) for the manual Brightness slider: saved manual level (or [savedManual]
      * before [start]), else the active window brightness, else Android's system brightness (treating 0 as a valid
-     * reading rather than falling back to 100%), with [visibleFloor] applied so backlight-off frames (the Mirror)
-     * report the awake window's real 10% floor. Safe from any thread.
+     * reading rather than falling back to 100%). Only the fallback applies [visibleFloor]. Safe from any thread.
      */
     fun currentBrightness(savedManual: Float = -1f): Float {
         val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it > 0f }
         val sys = systemBrightness()
         val effective = when {
-            manual != null -> awakeBrightness(manual, sys, visibleFloor)
+            manual != null -> manual
             brightness >= 0f -> awakeBrightness(brightness, sys, visibleFloor)
             sys != null -> awakeBrightness(-1f, sys, visibleFloor).let { if (it >= 0f) it else sys }
             else -> 1f

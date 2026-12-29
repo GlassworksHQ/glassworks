@@ -59,7 +59,7 @@ class IdentifyOverlay(
     private fun up(name: String) {
         if (saysWho() || screen.held) return
         val again = view != null
-        remove()
+        remove(clearReadable = !again)
         // Turned off by someone, not by idling: back to that once the name is gone.
         if (!again) wasAsked = !screen.screenOn && screen.offByRequest
         lateinit var v: FrameLayout
@@ -71,8 +71,10 @@ class IdentifyOverlay(
         )
         runCatching { OverlayWindow.add(wm, v, lp) }.onFailure {
             Log.w(AppManage.TAG, "can't show which panel this is", it)
+            finish()
             return
         }
+        screen.stayReadable(REASON, true, keepOn = false)
         screen.wake(REASON)
         view = v
         screen.onWake = {
@@ -90,14 +92,24 @@ class IdentifyOverlay(
     fun hide() {
         if (view == null) return
         val restoreDark = wasAsked && !inControl()
-        remove(softly = !restoreDark && !saysWho())
-        if (restoreDark) screen.sleep(REASON)
+        remove(softly = !restoreDark && !saysWho(), clearReadable = !restoreDark)
+        if (restoreDark) {
+            screen.sleep(REASON)
+            screen.stayReadable(REASON, false)
+        }
         wasAsked = false
     }
 
-    private fun remove(softly: Boolean = false) {
+    private fun finish() {
+        screen.stayReadable(REASON, false)
+        if (wasAsked && !inControl()) screen.sleep(REASON)
+        wasAsked = false
+    }
+
+    private fun remove(softly: Boolean = false, clearReadable: Boolean = true) {
         main.removeCallbacks(end)
         screen.onWake = null
+        if (clearReadable) screen.stayReadable(REASON, false)
         view?.let { wm.takeDown(it, softly) }
         view = null
     }

@@ -47,6 +47,7 @@ export interface SetupSteps {
   panesDraft?: Record<string, boolean>;
   /** Unsaved dashboard and display mode choices, kept across Back navigation until saved. */
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
+  dashboardVisible?(first: number): void;
   signIn(url: string): void;
   saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void>;
   /** Skip the sign-in (the panel asks for it on its own screen): keeps a valid address, then moves on. */
@@ -189,6 +190,11 @@ export class ChannelSetup {
     this.ip = s.ip ?? this.ip;
     this.offers(s);
     this.d.show({ phase: 'ha', ha: s.ha, ...extra });
+  }
+
+  dashboardVisible(first: number): void {
+    // Best effort only. Never hold up a save, trigger a reconnect or show an error for a sketch.
+    void this.channel?.getState(first).catch(() => {});
   }
 
   /** Home Assistant: the address (what the panel found), sign-in on the panel's own page. */

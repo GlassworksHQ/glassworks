@@ -22,7 +22,7 @@
   "lan.top.paired": "Appairé",
   "lan.top.notPaired": "Non appairé",
   "lan.pair.off.title": "L’appairage est désactivé",
-  "lan.pair.off.body": "Home Assistant a déjà ajouté ce panneau. Tu dois donc autoriser son appairage avec un navigateur. Choisis {allow} sur la fiche du panneau dans Home Assistant ou dans les paramètres du panneau, sous Home Assistant et tableau de bord. L’appairage reste ouvert pendant 30 minutes.",
+  "lan.pair.off.body": "Sur le panneau, ouvre Paramètres → Sécurité et choisis {allow}. Tu peux aussi le faire sur la fiche du panneau dans Home Assistant. L’appairage reste ouvert pendant 30 minutes.",
   "lan.pair.off.allow": "Autoriser la configuration via le réseau",
   "lan.pair.off.check": "Vérifier à nouveau",
   "lan.pair.title": "S’appairer avec le panneau",

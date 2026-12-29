@@ -25,7 +25,6 @@ import {
 
 const WALL_LBA = 65536; // 32 MiB / 512: reads at or across this sector are capped on a stock Copy A.
 const UBOOT_COPY_A_LBA = 0x4000; // 16384
-const UBOOT_COPY_B_LBA = 0x5000; // 20480
 const COPY_SECTORS = 0x1000; // 4096 sectors = 2 MiB per FIT copy
 
 const u32le = (b: Uint8Array, o: number): number => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(o, true);
@@ -44,6 +43,8 @@ export interface FakeFaults {
 }
 
 export interface FakeRockUsbOptions {
+  /** Small synthetic layouts can keep the two copies closer together. */
+  copySectors?: number;
   totalSectors?: number;
   /** Bytes to place at LBA 0 (e.g. a GPT from {@link buildGpt}). */
   gpt?: Uint8Array;
@@ -65,6 +66,7 @@ export interface FakeRockUsbOptions {
 interface Cmd { opcode: number; lba: number; count: number; dataLength: number; flags: number; tag: number }
 
 export class FakeRockUsbDevice implements RockUsbTransport {
+  private readonly copySectors: number;
   readonly totalSectors: number;
   private readonly sectors = new Map<number, Uint8Array>();
   private readonly stockA?: Uint8Array;
@@ -87,6 +89,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   private awaitingOut: Cmd | null = null;
 
   constructor(opts: FakeRockUsbOptions = {}) {
+    this.copySectors = opts.copySectors ?? COPY_SECTORS;
     this.totalSectors = opts.totalSectors ?? 70000;
     this.stockA = opts.ubootStockA;
     this.patchedA = opts.ubootPatchedA;
@@ -98,7 +101,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     if (opts.gpt) this.writeSectors(0, opts.gpt);
     if (opts.ubootStockA) {
       this.writeSectors(UBOOT_COPY_A_LBA, opts.ubootStockA);
-      this.writeSectors(UBOOT_COPY_B_LBA, opts.ubootStockA);
+      this.writeSectors(UBOOT_COPY_A_LBA + this.copySectors, opts.ubootStockA);
     }
   }
 
@@ -183,7 +186,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
   private async doReset(subcode: number): Promise<void> {
     this.resetLog.push(subcode);
     if (subcode !== 0) return;
-    const cur = this.readRaw(UBOOT_COPY_A_LBA, COPY_SECTORS);
+    const cur = this.readRaw(UBOOT_COPY_A_LBA, this.copySectors);
     if (this.bootCopyA) {
       const boot = await this.bootCopyA(cur);
       this.bootedCopy = boot.copy;
@@ -222,7 +225,8 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     return out;
   }
 
-  private writeSectors(lba: number, bytes: Uint8Array): void {
+  /** Seed a fresh transport with the bytes that survived a disconnect. */
+  writeSectors(lba: number, bytes: Uint8Array): void {
     const count = Math.ceil(bytes.length / SECTOR_SIZE);
     for (let s = 0; s < count; s++) {
       const sec = new Uint8Array(SECTOR_SIZE);
@@ -506,6 +510,8 @@ export async function buildUbootFit(spec: UbootFitSpec = {}): Promise<BuiltUboot
 export { parseCsw };
 
 export interface LoaderImageSpec {
+  /** Place the two instruction sequences within a small synthetic payload. */
+  compact?: boolean;
   /** Header version (bytes 8-11) and the word after it (12-15): a nonzero version is part of the seal. */
   version?: number;
   versionExtra?: number;
@@ -536,14 +542,14 @@ export async function buildLoaderImage(spec: LoaderImageSpec = {}): Promise<{ co
   v.setUint32(8, spec.version ?? 0, true);
   v.setUint32(12, spec.versionExtra ?? 0, true);
   for (let i = 0; i < size; i++) copy[2048 + i] = (i * 197 + 11) & 0xff;
-  const guard0 = 0xe9b4;
+  const guard0 = spec.compact ? 0x900 : 0xe9b4;
   for (let g = 0; g < (spec.guards ?? 1); g++) {
     const at = 2048 + guard0 + g * 0x400 - 4;
     [0xf140409f /* cmp x4, #16, lsl #12 */, 0x54000149 /* b.ls #40 */, 0xaa0203f3 /* mov x19, x2 */, 0x52801981 /* mov w1, #0xcc */]
       .forEach((w, k) => v.setUint32(at + k * 4, w, true));
   }
   // the boot-mode read's BOOT_LOADER compare, as the NSPanel's U-Boot has it: `cmp w20, w0` then `b.ne`
-  const al = 0x2988;
+  const al = spec.compact ? 0x400 : 0x2988;
   if (spec.autoLoader) {
     [0x52986020 /* movz w0, #0xc301 */, 0x72aa4840 /* movk w0, #0x5242, lsl #16 */, 0x6b00029f /* cmp w20, w0 */, 0x540001a1 /* b.ne #52 */]
       .forEach((w, k) => v.setUint32(2048 + al - 12 + k * 4, w, true));

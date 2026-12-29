@@ -22,7 +22,7 @@
   "lan.top.paired": "Associato",
   "lan.top.notPaired": "Non associato",
   "lan.pair.off.title": "Associazione disattivata",
-  "lan.pair.off.body": "Home Assistant ha già aggiunto questo pannello, quindi il pannello si associa a un browser solo con il tuo consenso. Scegli {allow} nella pagina del dispositivo in Home Assistant o nelle impostazioni del pannello, sotto Home Assistant e plancia. L’associazione resta aperta per 30 minuti.",
+  "lan.pair.off.body": "Sul pannello, apri Impostazioni → Sicurezza e scegli {allow}. Puoi farlo anche dalla pagina del dispositivo in Home Assistant. L’associazione resta disponibile per 30 minuti.",
   "lan.pair.off.allow": "Consenti la configurazione in rete",
   "lan.pair.off.check": "Controlla di nuovo",
   "lan.pair.title": "Associa il browser al pannello",

@@ -107,6 +107,8 @@ export interface FrameDesign {
   /** Kiln's route for the frame, once it installs from Kiln */
   kiln?: string;
   model: FrameModel;
+  /** Owner-run Gather scripts. Steps reference the versioned Gather catalog. */
+  gather?: { title: string; steps: string[]; modeSwitch?: 'fastboot' | 'rockusb' }[];
   /** the recovery-mode drawing data, a path next to frame.json */
   recovery?: string;
   /** the screen's render, a `.webp` next to frame.json (tools/showcase/render.mjs); DeviceModel's `screen` */
@@ -357,7 +359,7 @@ export function kindProblems(f: Pick<FrameDesign, 'kind' | 'base' | 'kiln' | 'ap
 /** Every field a frame.json may have. A `Record` over FrameDesign's keys, so the compiler fails when the two differ. */
 const FIELDS: Record<keyof FrameDesign, true> = {
   id: true, kind: true, base: true, name: true, brand: true, aka: true, status: true, summary: true, tagline: true, project: true,
-  kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
+  kiln: true, model: true, gather: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
   provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, tested: true, release: true,
 };
 

@@ -22,7 +22,7 @@
   "lan.top.paired": "Pareado",
   "lan.top.notPaired": "Não pareado",
   "lan.pair.off.title": "O pareamento está desativado",
-  "lan.pair.off.body": "O Home Assistant já adicionou este painel. Agora o pareamento com um navegador depende da sua autorização. Escolha {allow} na página do dispositivo no Home Assistant ou em Home Assistant e dashboard nas configurações do painel. O pareamento fica disponível por 30 minutos.",
+  "lan.pair.off.body": "No painel, abra Configurações → Segurança e escolha {allow}. Você também pode fazer isso na página do dispositivo no Home Assistant. O pareamento fica disponível por 30 minutos.",
   "lan.pair.off.allow": "Permitir configuração pela rede",
   "lan.pair.off.check": "Verificar novamente",
   "lan.pair.title": "Parear com o painel",

@@ -22,7 +22,7 @@
   "lan.top.paired": "Parkopplad",
   "lan.top.notPaired": "Inte parkopplad",
   "lan.pair.off.title": "Parkoppling är av",
-  "lan.pair.off.body": "Home Assistant har redan lagt till den här panelen, så den parkopplas bara med en webbläsare när du tillåter det. Välj {allow} på panelens enhetssida i Home Assistant, eller i panelens inställningar under Home Assistant och instrumentpanel. Parkopplingen är öppen i 30 minuter.",
+  "lan.pair.off.body": "Öppna Inställningar → Säkerhet på panelen och välj {allow}. Du kan också göra det på panelens enhetssida i Home Assistant. Parkopplingen är öppen i 30 minuter.",
   "lan.pair.off.allow": "Tillåt konfiguration via nätverket",
   "lan.pair.off.check": "Kontrollera igen",
   "lan.pair.title": "Parkoppla med panelen",

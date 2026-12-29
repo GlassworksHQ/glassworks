@@ -1136,11 +1136,33 @@ object ParityGates {
             val lineDiff = if (w.lines != v.lines) 500 else 0
             return pos + sizeDiff + lineDiff
         }
+        // Repeated names cut against different state widths (#5032): "Liv" over "Li" can read as "Li"
+        // over "L". Reserve each proven edge pair in its own row before the exact "Li" crosses rows.
+        if (webAt != null && vitroAt != null) {
+            val cuts = web.indices.filter { i ->
+                val run = web[i]
+                run.lines == 1 && run.visible != run.text && '…' !in run.visible
+            }
+            for (rows in cuts.groupBy { web[it].text }.values) {
+                if (rows.size < 2) continue
+                for (i in rows) {
+                    val w = web[i]
+                    val top = (w.box ?: continue)[1] - webAt[1]
+                    val k = vitro.indices.singleOrNull { j ->
+                        val v = vitro[j]
+                        left[j].isNotBlank() && v.text == w.text && v.visible != w.visible && '…' !in v.visible &&
+                            v.box != null && abs(v.box[1] - vitroAt[1] - top) <= 1 && cutAPxApart(w, v, webAt, vitroAt)
+                    } ?: continue
+                    takeAll(k)
+                    out[i] = TextPair(w, vitro[k], emptyList())
+                }
+            }
+        }
         // When the same visible text appears more than once on the web (e.g. a tile's 12 px secondary "Heat"
         // and a 14 px dropdown's "Heat"), pair each exact Vitro run with the web run closest in position (and size),
         // leaving the other web run to match inside a compound Vitro view ("Heat · 20.5 °C").
         val webByExact = LinkedHashMap<String, MutableList<Int>>()
-        for ((i, wr) in web.withIndex()) webByExact.getOrPut(norm(wr.visible)) { ArrayList() } += i
+        for ((i, wr) in web.withIndex()) if (out[i] == null) webByExact.getOrPut(norm(wr.visible)) { ArrayList() } += i
         for ((wv, ws) in webByExact) {
             val vs = vitro.indices.filterTo(ArrayList()) { left[it] == wv && shown[it] == wv }
             if (vs.isEmpty()) continue
