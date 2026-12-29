@@ -28,6 +28,7 @@ export const code = {
   },
   updateStates: Object.keys(UPDATE_STATES),
   restoresControllerFirmwareOnRemoval: true,
+  undoLauncher: 'eWeLink',
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
 };
 

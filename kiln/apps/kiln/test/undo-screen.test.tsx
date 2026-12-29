@@ -50,9 +50,36 @@ describe.each([{ frame: pro120, sim: sim120 }, { frame: gen2, sim: simGen2 }])('
       expect(document.body.textContent).not.toContain('eWeLink as the home screen');
     } else {
       expect(s.store.state.done?.radioSkipped).toBeFalsy();
-      expect(document.body.textContent).toContain(demo.frame.undo.keep.restored);
+      expect(document.body.textContent).toContain(demo.frame.undoLauncher ? 'Android enabled eWeLink.' : demo.frame.undo.keep.restored);
       expect(document.body.textContent).not.toContain('radio recovery');
     }
+    s.close();
+  });
+});
+
+describe('Gen 2 removal results', () => {
+  it.each([
+    ['undo-apps-back', 'Glassworks was removed', 'Android enabled eWeLink.'],
+    ['undo-disabled', 'Glassworks is disabled but still installed', 'Android enabled eWeLink.'],
+    ['undo-launcher-unknown', 'Glassworks was removed', 'couldn’t confirm whether Android enabled eWeLink'],
+    ['undo-still-on', 'Glassworks is still active', 'didn’t try to enable eWeLink'],
+    ['undo-admin', 'Glassworks is still active', 'still a device administrator'],
+    ['undo-done', 'Glassworks was removed', 'Android enabled eWeLink.'],
+    ['undo-done-disabled', 'Glassworks is disabled but still installed', 'couldn’t confirm whether Android enabled eWeLink'],
+  ] as const)('%s separates removal from launcher status', async (which, heading, status) => {
+    const demo = { frame: gen2, sim: simGen2 };
+    const s = demoSession(demo, which);
+    render(<Wizard session={s} frame={gen2} base={`/${gen2.id}`} />);
+    await act(() => enterDemo(s, demo, which));
+    if (which.startsWith('undo-done')) {
+      expect(s.store.state.undo.removal).toBeUndefined();
+      expect(s.store.state.done?.removal?.title).toBe(heading);
+    }
+    expect(screen.getByText(heading)).toBeTruthy();
+    expect(document.body.textContent).toContain(status);
+    expect(document.body.textContent).not.toContain('removed or turned off');
+    if (which === 'undo-admin') expect(document.body.textContent).toContain('didn’t try to enable eWeLink');
+    if (which === 'undo-done-disabled') expect(document.body.textContent).not.toContain('eWeLink as the home screen');
     s.close();
   });
 });
