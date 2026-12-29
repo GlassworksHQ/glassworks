@@ -192,7 +192,7 @@ describe('the real InstallFlow through the wizard', () => {
 
   it('backs up every partition into the store before a later step fails, and says nothing was written', async () => {
     const layout: [string, number | Uint8Array][] = [
-      ...s1Plus.backup.parts.map((p): [string, number | Uint8Array] => [p, p === 'boot' ? demoBootImage(0x2000000) : 0x4000]),
+      ...s1Plus.backup.parts.map((p): [string, number | Uint8Array] => [p, p === 'boot' ? demoBootImage(0x2000000) : p === 'misc' ? new Uint8Array(0x4000) : 0x4000]),
       ['super', 0x60000000],
     ];
     const uboot = new FakeUboot(layout);

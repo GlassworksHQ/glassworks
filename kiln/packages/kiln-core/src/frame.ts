@@ -40,7 +40,7 @@ export interface FrameWords {
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
   drivers: { win: string; winHelp?: string; linux: string };
-  help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
+  help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string; pendingReset?: string };
   /**
    * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
    * apps over adb. `lede`: what the Remove screen tells the person; `giving`: while it runs; `back`: when it's done;
@@ -263,6 +263,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   need(o.drivers, 'drivers.', ['win', 'linux']);
   if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
   need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
+  if (o.help.pendingReset !== undefined) need(o.help, 'help.', ['pendingReset']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
   need(o.undo?.giveBack, 'undo.giveBack.', ['lede', 'giving', 'back', 'stillOn']);

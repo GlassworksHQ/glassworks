@@ -666,7 +666,11 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    **Change Wi-Fi**. It goes on looking all the same (`HaDiscovery.findAgain`), and a home that answers late is taken, unless
    somebody is typing. With more than one it asks "Which one is yours?" (`HaDiscovery.homes`); until somebody picks, the first
    one stays, where the last one to answer used to win. One that was picked stays until somebody picks again, which the code's
-   back arrow leads to. The code comes once the pick is saved, so it never leads to another home.
+   back arrow leads to. A typed address that doesn't work stays in its field, with why under it (`discovery/NoHome.kt`, the
+   same words here and in Pocket's setup): the name wasn't found, nothing answered, the connection was refused, something else
+   answered, or the certificate isn't trusted, is for another address, has expired or isn't valid yet. Where an address was
+   tried in several ways, the reason that says most is the one shown.
+   The code comes once the pick is saved, so it never leads to another home.
    Then "Scan to sign in", the QR code, and "Sign in on this panel instead". The screen follows the phone
    (`SignInServer.Phone`, `SetupSignals.phone`): "Now sign in on your phone" once it opened the code, "Here's a new code"
    when that ran out, "That didn't work" when Home Assistant said no. It is answered by a refresh

@@ -395,7 +395,7 @@
   "device.perf.both": "Clarity-betyg · Webbläsare {web} → Vitro {vitro}",
   "device.perf.vitro": "Utforska Vitro Beta →",
   "device.perf.check": "Kontrollera din instrumentpanels YAML lokalt →",
-  "device.mirror.install": "Installationen på originalprogramvaran nollställer appdata och skapar en återställningspunkt för lululemons system. Betygen nedan gäller den fullständiga avbilden, som ersätter originalsystemet permanent. Med den kan du bara gå tillbaka till den vanliga Lemon Glass Panes-avbilden.",
+  "device.mirror.install": "Installationen på originalprogramvaran nollställer appdata och skapar en återställningspunkt för lululemons system. Den fullständiga avbilden ersätter originalsystemet permanent. Med den kan du bara gå tillbaka till den vanliga Lemon Glass Panes-avbilden.",
   "device.android.install": "Ladda ner APK-filen på surfplattan, eller anslut den till en dator så guidar Kiln dig genom resten.",
   "device.notInKiln": "Finns inte i Kiln än.",
   "device.base": "Den här modellen använder appen {app}.",

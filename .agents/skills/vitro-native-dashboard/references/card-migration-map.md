@@ -433,6 +433,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.thermostatFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.why` | a tile feature Vitro doesn't draw as HA does |
 | `defs.tileFeature.cases.fan-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
+| `defs.tileFeature.cases.select-options.keys.options.why` | HA's filterModes throws on options that aren't a list |
 | `defs.tileFeature.cases.climate-hvac-modes.keys.hvac_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-fan-modes.keys.fan_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.climate-preset-modes.keys.preset_modes.why` | HA's filterModes throws on modes that aren't a list |
@@ -441,14 +442,17 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.water-heater-operation-modes.keys.operation_modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.light-effect.keys.effects.why` | HA's filterModes throws on effects that aren't a list |
+| `defs.tileFeature.cases.alarm-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
 | `defs.tileFeature.cases.lawn-mower-commands.keys.commands.why` | HA looks each command up and cannot draw one it doesn't know |
 | `defs.tileFeature.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
 | `defs.tileFeature.cases.bar-gauge.keys.segments.why` | HA filters its segments as a list and cannot filter anything else |
 | `defs.tileFeature.cases.counter-actions.keys.actions.why` | HA filters its actions as a list and cannot filter anything else |
 | `defs.tileFeature.cases.media-player-source.keys.sources.why` | HA's filterModes throws on sources that aren't a list |
 | `defs.tileFeature.cases.media-player-sound-mode.keys.sound_modes.why` | HA's filterModes throws on sound_modes that aren't a list |
+| `defs.tileFeature.cases.media-player-playback.keys.controls.why` | HA filters controls as a list and throws on anything else |
 | `defs.tileFeature.cases.timer-actions.keys.actions.why` | HA filters its actions as a list and cannot filter anything else |
 | `defs.tileFeature.cases.vacuum-fan-speed.keys.fan_speeds.why` | HA's filterModes throws on fan_speeds that aren't a list |
+| `defs.tileFeature.cases.vacuum-commands.keys.commands.why` | HA filters commands as a list and throws on anything else |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
 | `defs.filterCard.why` | entity-filter passes an entities list to its inner card, which Vitro draws only for cards that take entities |

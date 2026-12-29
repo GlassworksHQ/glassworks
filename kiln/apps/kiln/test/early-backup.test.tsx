@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readBackupZip, readNamedBackupZip, type BackupFile, type BackupMeta, type InstallerLink, type LoaderDevice } from '@glassworks/kiln-core';
+import { BCB_BYTES, readBackupZip, readNamedBackupZip, type BackupFile, type BackupMeta, type InstallerLink, type LoaderDevice } from '@glassworks/kiln-core';
 import { Firing, Failure } from '../src/wizard/screens';
 import { Session } from '../src/wizard/session';
 import { demoFrame as s1Demo } from './s1-frame';
@@ -12,7 +12,7 @@ function makeSession(o: { isPatchedThrows?: boolean; cancelRetry?: boolean; onDo
   const saved: { meta: BackupMeta; files: BackupFile[] }[] = [];
   const base = s1Demo.frame;
   const boot = new Uint8Array(64).fill(0x42);
-  const parts: Record<string, Uint8Array> = Object.fromEntries(base.recipe.backup.parts.map((p) => [p, p === 'boot' ? boot : new Uint8Array(32).fill(0x11)]));
+  const parts: Record<string, Uint8Array> = Object.fromEntries(base.recipe.backup.parts.map((p) => [p, p === 'boot' ? boot : p === 'misc' ? new Uint8Array(BCB_BYTES) : new Uint8Array(32).fill(0x11)]));
   const link: InstallerLink = {
     log: () => {},
     getvar: async () => '',

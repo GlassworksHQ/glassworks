@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.Draft
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -164,8 +163,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             includeFontPadding = false
             setLineSpacing((1.2f * textSize).roundToInt() - paint.getFontMetricsInt(null).toFloat(), 1f)
-            setTextColor(ctx.theme.primaryTextColor)
-            setHintTextColor(ctx.formHint())
+            ctx.followTodoInput(this)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             takesOneLine()
@@ -185,7 +183,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         plus = FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", ctx.formSecondary()) },
+            addView(ctx.todoIcon("mdi:plus") { ctx.formSecondary() },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
@@ -193,13 +191,19 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val fieldHeight = (56f * ctx.dp).roundToInt()
         val field = dev.glassworks.engine.vitro.ui.MirrorFrameLayout(ctx.context).apply {
             // ha-input: a filled field with 4 px top corners and a 1 px indicator line along the bottom.
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable().apply {
-                    cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
-                    setColor(ctx.formFill(disabled = false))
-                },
-                GradientDrawable().apply { setColor(ctx.formLine()) },
-            )).apply { setLayerInsetTop(1, fieldHeight - ctx.px(1f).coerceAtLeast(1)) }
+            val fill = GradientDrawable().apply {
+                cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
+            }
+            val line = GradientDrawable()
+            fun colors() {
+                fill.setColor(ctx.formFill(disabled = false))
+                line.setColor(ctx.formLine())
+            }
+            colors()
+            ctx.onColors(this) { colors() }
+            background = android.graphics.drawable.LayerDrawable(arrayOf(fill, line)).apply {
+                setLayerInsetTop(1, fieldHeight - ctx.px(1f).coerceAtLeast(1))
+            }
             addView(input, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(plus, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER_VERTICAL or Gravity.END).apply {
                 marginEnd = ctx.px(16f)
@@ -230,6 +234,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         list.addView(completedBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        rows.followColors(col, ::renderItems)
         renderItems()
     }
 
@@ -250,10 +255,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-        addView(sectionTitle().apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(sectionTitle().apply {
+            text = title
+            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(FrameLayout(ctx.context).apply {
             contentDescription = "$title ${HaText.ui("ui.common.menu").lowercase(java.util.Locale.ROOT)}"
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.primaryTextColor) },
+            addView(ctx.todoIcon("mdi:dots-vertical") { ctx.primaryInk },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             if (onMenu != null) {
                 dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.BUTTON)
@@ -265,10 +273,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Made while [rows] may not be yet (the headers are the card's first fields). */
     private fun sectionTitle(): TextView = if (modern) {
-        cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM))
     } else {
         // Its longest word stays whole beside the menu, as a flex item's does.
-        cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
+        cssBlockText(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
     }
 
     private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)
@@ -665,7 +673,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {
             val emptySize = if (modern) ctx.pageSize(PageSize.M) else 14f
-            activeBox.addView(rows.todoLabel(emptySize, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
+            activeBox.addView(rows.todoLabel(emptySize, ctx.primaryInk).emptyTodoMessage(ctx, modern))
         }
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
         show(activeHeader, active.isNotEmpty())

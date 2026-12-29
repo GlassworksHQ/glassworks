@@ -33,12 +33,16 @@ object HaRelease {
     /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
     fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
 
+    /** A web handoff needs a known server. Before get_config, keep the native route. */
+    internal fun knownVersion(haConfig: JSONObject?): String? =
+        haConfig?.optString("version", "")?.takeIf { it.substringBefore('.').toIntOrNull() != null }
+
     /**
      * True when the HA is newer than the releases Vitro's lists of HA's card types were made from (2026.12 the newest):
      * a type missing from them may be a card that release added. Never for a config that doesn't say.
      */
     fun isPastLists(haConfig: JSONObject?): Boolean =
-        haConfig?.optString("version", "").orEmpty().let { v -> v.split('.').firstOrNull()?.toIntOrNull() != null && atLeast(v, 2027, 1) }
+        knownVersion(haConfig)?.let { atLeast(it, 2027, 1) } == true
 
     /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
     fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
@@ -92,6 +96,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A finger that goes sideways along a chart takes the box with its values along; before, only a tap moves it. */
     CHART_DRAG_BOX(2026, 11),
 
+    /** Sankey labels fit the zoomed boxes once, and the second tap zooms on touch-down. */
+    SANKEY_ZOOM_LABELS(2026, 11),
+
     /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
     TIMELINE_TAP_LINE(2026, 11),
 
@@ -115,6 +122,15 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Tapping the selected dashboard tab no longer scrolls to the top. */
     KEEP_SELECTED_TAB_SCROLL(2026, 11),
+
+    /** `target-temperature` honors `style: slider`; before, it always draws stepper buttons. */
+    TARGET_TEMPERATURE_SLIDER(2026, 11),
+
+    /** The `light-color` tile feature is registered; before, HA shows a configuration error card. */
+    LIGHT_COLOR_FEATURE(2026, 11),
+
+    /** `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does. */
+    TILE_ICON_GESTURE_ACTIONS(2026, 11),
 
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
@@ -167,6 +183,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A fan's speed buttons give way to the slider when they don't fit at 24 px each. */
     FAN_SPEED_FIT(2026, 12),
 
+    /** `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the inherited feature color. */
+    BAR_GAUGE_THRESHOLDS(2026, 12),
+
     /** ha-control-slider announces a missing value as unknown instead of its lower bound. */
     SLIDER_UNKNOWN_VALUE(2026, 12),
 
@@ -206,4 +225,10 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
+
+    /** Tiles draw primary and secondary content. */
+    TILE_CONTENT(2027, 1),
+
+    /** Empty-state cards can be placeholders. */
+    EMPTY_STATE_PLACEHOLDER(2027, 1),
 }

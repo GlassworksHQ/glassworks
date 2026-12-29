@@ -154,6 +154,9 @@ async function attempt(d: Device, rec: Recorder, undo: boolean, noStartup = fals
       if (state().undo?.at !== 'fastboot') return false;
     }
     await image.undoFlash();
+    if (noStartup) check(!d.booted && state().undo?.at === 'startup', 'expected the original start screen check');
+    // Simulate the owner confirming only after the device has actually started.
+    if (d.booted && state().undo?.at === 'startup') image.confirmUndoStartup();
     if (state().undo?.at === 'done') {
       check(d.booted, 'Done without observed stock startup');
       check(equal(await dev.adb().pull!(SERVICES_PATH), original), 'Done with changed system file');
@@ -213,7 +216,10 @@ export async function images(entry: DeviceEntry, recipe: ImageRecipe, undo: bool
       rec.observe(fake);
       const ok = await rec.run(() => attempt(d, rec, undo, noStartup));
       rec.validate(cut ? trace : undefined);
-      if (noStartup) return rec.trace;
+      if (noStartup) {
+        check(rec.trace.some(step => step.name === 'reboot') && !ok, 'expected a restart request without completed Undo');
+        return rec.trace;
+      }
       if (!cut) check(ok, 'clean run failed');
       else {
         if (d.inPlace && d.parts.has('system')) await d.assertBackup();

@@ -58,6 +58,7 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.engine.Drawing
+import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.NetworkLamp
 import dev.glassworks.settings.VitroDrawingRows
@@ -421,8 +422,7 @@ open class AppManage(
 
     private fun haTile(): Tile {
         val base = prefs.haBase
-        val host = base?.substringAfter("://")?.substringBefore('/')?.substringBefore(':') ?: manageText("manage.ha.noAddress")
-        return haTile(host, connected = runtime.homeAssistantConnected(), seen = prefs.haSeen, signInMissing = !HaAuth.signedIn && base != null)
+        return haTile(base, connected = runtime.homeAssistantConnected(), seen = prefs.haSeen, signInMissing = !HaAuth.signedIn && base != null)
     }
 
     private fun wifiTile(): Tile {
@@ -578,10 +578,11 @@ open class AppManage(
         fun tileLine(t: Tile) = "${t.label}: ${t.inFile ?: t.value} (${t.detail})"
 
         /**
-         * Home Assistant at [host]: a connection that was there and is lost is a problem, whether or not the dashboard has its sign-in
+         * Home Assistant at [base]: a connection that was there and is lost is a problem, whether or not the dashboard has its sign-in
          * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel before.
          */
-        fun haTile(host: String, connected: Boolean, seen: Boolean, signInMissing: Boolean): Tile {
+        fun haTile(base: String?, connected: Boolean, seen: Boolean, signInMissing: Boolean): Tile {
+            val host = base?.let(TypedAddress::shown) ?: manageText("manage.ha.noAddress")
             val value = when {
                 connected -> manageText("manage.connected")
                 seen -> manageText("manage.disconnected")

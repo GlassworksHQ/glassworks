@@ -38,18 +38,19 @@ private fun num(s: EntityState?, key: String): Double? = (s?.attributes?.get(key
  * Changes debounce 1000 ms (`TARGET_TEMPERATURE_DEBOUNCE_MS`) before calling `set_temperature`.
  */
 internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityId: String): View {
-    val isSlider = cfg?.optString("style") == "slider"
+    val isSlider = cfg?.optString("style") == "slider" && HaRelease.has(HaChange.TARGET_TEMPERATURE_SLIDER, ctx.haConfig())
     val unit = ThermostatCardView.temperatureUnit(ctx)
     var targets = ClimateTargets(null, null, null)
     var waiting = false
     var detached = false
-    var lastTarget: ClimateHandle? = null
+    val edited = mutableSetOf<ClimateHandle>()
     var show: () -> Unit = {}
 
     fun data() = JSONObject().put("entity_id", entityId)
     fun supportsTarget(st: EntityState) = (st.domain == "climate" || st.domain == "water_heater") && supports(st, CLIMATE_TARGET_TEMPERATURE)
     fun supportsRange(st: EntityState) = st.domain == "climate" && supports(st, CLIMATE_TARGET_TEMPERATURE_RANGE)
     fun sync(st: EntityState?) {
+        edited.clear()
         targets = ClimateTargets(num(st, "temperature"), num(st, "target_temp_low"), num(st, "target_temp_high"))
     }
 
@@ -64,15 +65,18 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
         }
         val t = targets
         val asSingle = supportsTarget(st) && num(st, "temperature") != null
-        val asRange = !asSingle && supportsRange(st) && num(st, "target_temp_low") != null && num(st, "target_temp_high") != null
-        if (lastTarget != null) {
-            val lo = t.low
-            val hi = t.high
-            if (!asRange || lo == null || hi == null) {
+        if (edited.isNotEmpty()) {
+            // Keep both ends only if the user edited both during this delay (#5267).
+            val range = if (supportsRange(st) && t.low != null && t.high != null) {
+                ClimateTargets.rangeToSend(edited.singleOrNull(), t.low, t.high, st)
+            } else null
+            edited.clear()
+            if (range == null) {
                 sync(st)
                 show()
                 return@Runnable
             }
+            val (lo, hi) = range
             ctx.callOptimistic(ClimateTargets.withRange(st, lo, hi), st.domain, "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
         } else {
             val v = t.value
@@ -104,7 +108,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             ClimateHandle.LOW -> t.copy(low = next)
             ClimateHandle.HIGH -> t.copy(high = next)
         }
-        lastTarget = handle
+        if (handle == null) edited.clear() else edited += handle
         waiting = true
         show()
         ctx.main.removeCallbacks(send)

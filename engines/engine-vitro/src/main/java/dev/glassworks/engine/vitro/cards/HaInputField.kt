@@ -51,9 +51,6 @@ internal fun VitroCardContext.formLine() =
 internal fun VitroCardContext.formSecondary() =
     colorOverride("ha-color-text-secondary") ?: theme.color("ha-color-text-secondary")
 
-internal fun VitroCardContext.formHint() =
-    colorOverride("ha-color-neutral-60") ?: theme.color("ha-color-neutral-60")
-
 // wa.globals.ts computes the input value from primary text at the root. A picker reads its headline at the field.
 internal fun VitroCardContext.inputInk() = componentInk("wa-form-control-value-color") ?: theme.primaryTextColor
 
@@ -304,7 +301,7 @@ internal class HaInputField(
         ctx.onColors(this) {
             look.updateColors()
             shown.setTextColor(ownValueColor ?: ctx.inputInk())
-            typed?.setHintTextColor(ctx.formHint())
+            typed?.setHintTextColor(hintColor())
             glyph?.tintColor = ctx.secondaryInk
             label.setTextColor(labelColor())
             invalidate()
@@ -326,7 +323,7 @@ internal class HaInputField(
             isClickable = true // the 8 px under it aren't the row's to tap (`hui-generic-entity-row`'s slot stops clicks)
             VitroAccess.notAControl(this)
             HaInputLook.parksFocus(this)
-            typed.setHintTextColor(ctx.formHint())
+            typed.setHintTextColor(hintColor())
             typed.imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             typed.setOnFocusChangeListener { _, focused ->
                 if (!focused) leave.lostFocus()
@@ -518,6 +515,8 @@ internal class HaInputField(
         cancelSettle()
         leave.detached()
     }
+
+    private fun hintColor() = ctx.colorOverride("ha-color-neutral-60") ?: ctx.theme.color("ha-color-neutral-60")
 
     private fun labelColor() = when {
         invalid -> ctx.colorOverride("ha-color-fill-danger-loud-resting") ?: ctx.theme.color("ha-color-fill-danger-loud-resting")

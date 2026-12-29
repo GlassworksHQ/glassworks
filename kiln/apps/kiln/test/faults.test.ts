@@ -13,6 +13,7 @@ import { slots } from './faults/slots';
 import { run, sweep } from './faults/wizard';
 import type { Fixture } from './faults/panel';
 import { check } from './faults/recorder';
+import { known } from './faults/known';
 import { apps } from './faults/android';
 
 beforeEach(() => {
@@ -34,17 +35,6 @@ async function fixture(frame: KilnFrame): Promise<Fixture> {
   return rockusb(frame);
 }
 
-// Vitest inverts the result of it.fails. Only the exact known failure should pass.
-function known(name: string, signature: RegExp, reproduce: () => Promise<unknown>) {
-  it.fails(name, async () => {
-    try { await reproduce(); }
-    catch (e) {
-      if (e instanceof Error && signature.test(e.message)) throw e;
-      console.warn('Unexpected failure in', name, e);
-    }
-  });
-}
-
 for (const [id, load] of Object.entries(KILN)) {
   const entry = await load();
   it(`${id} Android install`, () => apps(entry, false));
@@ -54,7 +44,7 @@ for (const [id, load] of Object.entries(KILN)) {
       it(`${id} ${recipe.id} install`, () => images(entry, recipe, false), 30000);
       if (recipe.mode === 'in-place') {
         it(`${id} ${recipe.id} Undo`, () => images(entry, recipe, true), 30000);
-        known(`${id} #5053 Undo waits for stock startup`, /Done without observed stock startup/, () => images(entry, recipe, true, true));
+        it(`${id} #5053 Undo waits for stock startup`, () => images(entry, recipe, true, true), 30000);
       }
     }
   }
@@ -80,7 +70,7 @@ for (const [id, load] of Object.entries(KILN)) {
     }
     if (frame.wayBack?.wipe) {
       for (const retry of ['keep', 'install'] as const) {
-        known(`#5189 refuses ${retry} after disconnect before factory restart`, /^settings erased$/, async () => {
+        it(`#5189 refuses ${retry} after disconnect before factory restart`, async () => {
           const device = await fixture(frame);
           const installed = await run(frame, device, 'install');
           const { trace, parts } = await run(frame, device, 'factory', installed);

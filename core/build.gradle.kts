@@ -219,6 +219,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.80") // made-up certificates (NoHomeTest)
 
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")

@@ -557,6 +557,7 @@
  "ui.dialogs.update_backup.title": "Créer une sauvegarde ?",
  "ui.errors.config.configuration_error": "Erreur de configuration",
  "ui.errors.config.configuration_warning": "Avertissement de configuration",
+ "ui.login-form.password": "Mot de passe",
  "ui.notification_drawer.title": "Notifications",
  "ui.notification_toast.action_failed": "Échec de l'exécution de l'action {service}.",
  "ui.notification_toast.connection_lost": "Connexion perdue. Reconnexion en cours…",

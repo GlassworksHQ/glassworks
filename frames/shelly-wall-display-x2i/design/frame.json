@@ -130,7 +130,7 @@
     }
   },
   "install": {
-    "compatibility": "Tested over USB on Shelly 2.7.4 and on 2.8.4–2.8.5 with USB debugging. For 2.8.6 and later, use the hardware recovery method below. Kiln checks the bootloader and partition layout before installing.",
+    "compatibility": "We tested USB installation on Shelly 2.7.4. Owners reported success on 2.8.4–2.8.5 with USB debugging enabled. For 2.8.6 and later, use the hardware recovery method below. Kiln checks the bootloader and partition layout before installing.",
     "how": "Automatic browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, and enter recovery via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor across DOWN and GND (2.8.6+). Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {

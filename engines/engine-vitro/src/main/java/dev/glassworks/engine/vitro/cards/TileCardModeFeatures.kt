@@ -132,13 +132,23 @@ private fun checkRegistryDefaultCode(
 }
 
 /**
+ * Reads an optional string-list filter ([key]) from a feature config. Returns null only when absent or JSON null;
+ * any non-array value returns an empty list so a malformed filter never exposes more buttons than listed.
+ */
+internal fun JSONObject?.configuredStringList(key: String): List<String>? {
+    if (this == null || !has(key) || isNull(key)) return null
+    val arr = optJSONArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { arr.opt(it) as? String }
+}
+
+/**
  * `hui-alarm-modes-card-feature.ts`: for an `alarm_control_panel`, shows a single Disarm `ha-control-button` while
  * `triggered`, `arming` or `pending`, and an `ha-control-select` of the supported modes in HA's reversed order
  * (filtered by `modes` when configured) otherwise. Asks for a code via [HaCodeDialog] when `setProtectedAlarmControlPanelMode`
  * requires one and no `default_code` is stored in the entity registry.
  */
 internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: String): View {
-    val configured = cfg?.optJSONArray("modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("modes")
     val select = HaControlSelect(ctx)
     val disarmGroup = ButtonGroup(ctx)
     val holder = FrameLayout(ctx.context).apply {
@@ -360,7 +370,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
  */
 internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "dropdown" }
-    val configured = cfg?.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("options")
 
     fun supported(s: EntityState): List<String> =
         (s.attributes["options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
@@ -370,7 +380,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
 
     fun pickOption(opt: String) {
         val cur = ctx.store[entityId] ?: return
-        if (cur.state == "unavailable" || opt == cur.state || opt !in supported(cur)) return
+        if (cur.state == "unavailable" || opt.isEmpty() || opt == cur.state || opt !in supported(cur)) return
         ctx.callOptimistic(
             cur.copy(state = opt),
             cur.domain,
@@ -431,11 +441,11 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  */
 internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
-    val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("hvac_modes")
 
     fun pickMode(mode: String) {
         val cur = ctx.store[entityId] ?: return
-        if (mode == cur.state || cur.state == "unavailable") return
+        if (mode.isEmpty() || mode == cur.state || cur.state == "unavailable") return
         ctx.callOptimistic(
             cur.copy(state = mode),
             "climate",
