@@ -52,10 +52,10 @@ class TileControlInkTest {
     private fun View.fill() = (background as GradientDrawable).color!!.defaultColor
 
     /** The same built controls before, during and after an answer. */
-    private fun probe(state: EntityState, features: String, check: (View, () -> Unit) -> Unit) {
+    private fun probe(state: EntityState, features: String, type: String = "tile", check: (View, () -> Unit) -> Unit) {
         store.putLocal(state)
         val stack = JSONObject("""{"type":"vertical-stack","card_mod":{"style":":host { {{ shade }} }"},
-            "cards":[{"type":"tile","entity":"${state.entityId}","features":[$features]}]}""")
+            "cards":[{"type":"$type","entity":"${state.entityId}","features":[$features]}]}""")
         val root = view.buildCard(LovelaceParser.parseCard(stack), ctx, false)
         try {
             var styled = false
@@ -96,13 +96,26 @@ class TileControlInkTest {
         val modes = root.all<HaControlSelect>().single()
         fun colors() = listOf(buttons.fill(), buttons.icon("plus").tintColor, buttons.icon("minus").tintColor,
             buttons.all<TextView>().single().currentTextColor, modes.fill(), modes.icon("fire").tintColor,
-            (modes.icon("fire").parent as View).fill(), modes.icon("snowflake").tintColor)
+            (modes.icon("fire").parent.parent as View).fill(), modes.icon("snowflake").tintColor)
         val before = colors()
         change()
         assertEquals(listOf(0x3300ff00, Color.RED, Color.RED, 0xffcc3300.toInt(),
             0x3300ff00, Color.WHITE, Color.MAGENTA, Color.RED), colors())
         change()
         assertEquals(before, colors())
+    }
+
+    @Test fun theSameModeRowFollowsItsThermostat() = probe(
+        EntityState("climate.room", "heat", mapOf("temperature" to 21, "current_temperature" to 20,
+            "hvac_modes" to listOf("heat", "cool"), "supported_features" to 1)),
+        """{"type":"climate-hvac-modes"}""", "thermostat",
+    ) { root, change ->
+        val modes = root.all<HaControlSelect>().single()
+        val before = modes.fill()
+        change()
+        assertEquals(0x3300ff00, modes.fill())
+        change()
+        assertEquals(before, modes.fill())
     }
 
     @Test fun unavailableModesAndMenuUseDisabledColor() = probe(
