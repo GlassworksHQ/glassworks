@@ -6,6 +6,7 @@ import { LeaveGuard } from '../components/LeaveGuard';
 import { MarkDefs } from '../components/Mark';
 import { earlyScript } from '../i18n/early';
 import { KilnI18n } from '../i18n/KilnI18n';
+import { BetaReport } from '../report/BetaReport';
 import { Bench } from '../report/Bench';
 import { gatherEarlyScript } from '../report/gatherEarly';
 import { GatherInvite } from '../report/GatherInvite';
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MarkDefs />
         <LeaveGuard />
         <KilnI18n>
+          {process.env.NEXT_PUBLIC_KILN_BETA && <BetaReport build={process.env.NEXT_PUBLIC_KILN_BETA} />}
           <GatherInvite />
           {process.env.NEXT_PUBLIC_KILN_BENCH === '1' && <Bench />}
           {children}

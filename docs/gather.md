@@ -43,16 +43,47 @@ do 24 hours without activity. Anything someone already downloaded stays with the
 
 ## If you're installing with Kiln
 
+If you're testing an unmerged change, use the beta link the maintainer sent. Check the PR and commit shown
+at the top. **Record test** keeps an optional local timeline of steps and verification milestones.
+Choose **Stop and review** and save the report before closing or reloading. Send it back only after reviewing it.
+Keep the exact beta link and your backup files for recovery.
+
 A maintainer can follow an install as it happens. In the room, choose **Open Kiln**, then agree to share your progress.
 They see which step you're on and whether it's working. They can't control Kiln, and stopping sharing doesn't interrupt
 the install.
 
 ## If you'd rather not go live
 
-Maintainers can send a **check** instead: a link that reads one specific thing and shows you the result. It runs in your
-browser, or you can run the commands yourself. Nothing is sent. You decide what to paste into the issue.
+Open [Check a new device](https://gather.glassworks.dev/check) or follow a Gather script link from a maintainer.
+You don't need a room, an account or a scheduled call. Answer what you know about the model and ports. Choose the
+device to check USB, or skip that step. If Android debugging is already on, you can review the commands and opt in
+to extra details like the screen resolution. Use a cable known to carry data. Choose only the entry that appears when you connect
+the screen. If the screen doesn't appear or you're unsure, cancel the picker. You can still report what you saw,
+whether the screen charged, and whether the cable has carried data before. An empty list alone can't establish
+that the port is power-only.
+
+Some scripts offer other connections or a separate **restart**. Skip anything you can't use. Never interrupt a
+working appliance. Only approve a restart if you know how to get back to normal operation. You’ll need to select
+the same device again after it restarts. Stop if the mode is different from what you expected.
+
+On the Connect step, **Read Android details** is optional. Expand **What will Gather read?** to see
+the exact commands first. If you skip that option, the USB check reads only the USB IDs and looks for
+a debugging interface. The extended check can summarize Android’s boot and build settings, device
+owner, apps, sensors and partition names. A device owner doesn’t prove the screen is locked to one app.
+
+Use **Leave out** to remove individual answers and **What gets copied** to see or edit the final text.
+Results stay in your browser. Review the report, remove private details, then copy it into a reply or save it locally.
 
 ## If you're a maintainer
+
+For an initial check, ask your coding agent to “make a Gather day 0 script for the LinknLink iSG Display and ask
+about its USB port and Zigbee hardware.” [The Gather MCP tool](../gather/README.md#scripts-without-a-room) returns
+a link you can send. Use a room when you need to work together live.
+
+In the frame workspace, **Customize** builds a one-off check in this tab. Choose **See it as the owner**
+to preview it. **Add a report** accepts the Markdown an owner sends back. The three layers show what
+the owner or frame tells us, whether USB was observed and what Android reported. Pasted reports
+are unverified and stay in the current tab. Save a separate copy before reloading.
 
 Sign in with GitHub. You need the maintain or admin role on this repository. You'll see every open session, and can join
 any of them.

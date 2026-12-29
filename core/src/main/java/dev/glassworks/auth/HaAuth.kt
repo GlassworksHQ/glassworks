@@ -39,7 +39,7 @@ import dev.glassworks.platform.PanelAddress
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
-import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.DashboardCheck
 import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
@@ -49,6 +49,7 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -1304,23 +1305,29 @@ object HaAuth {
         return DashboardSession(auth, epoch)
     }
 
+    // A fast scroll can replace several windows before the first socket answers. Keep only the newest waiting one.
+    private val dashboardWorker by lazy {
+        ThreadPoolExecutor(
+            0, 1, 10L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(1),
+            { task -> Thread(task, "ha-dashboard-checks").apply { isDaemon = true } },
+            ThreadPoolExecutor.DiscardOldestPolicy(),
+        )
+    }
+
     internal fun checkDashboards(
-        session: DashboardSession, paths: List<String>, planner: DashboardPlanner,
-        current: () -> Boolean, publish: (String, Int) -> Unit,
+        session: DashboardSession, paths: List<String>, planner: DashboardPlanner?,
+        current: () -> Boolean, publish: (String, DashboardCheck) -> Unit,
     ) {
         val context = app ?: return
         val home = home()
         accessToken(force = false, home) { access ->
             if (access !is Access.Ok || access.signIn != session.epoch || !current()) return@accessToken
-            Thread({
-                val origin = OAuth.origin(session.auth.haBase)?.takeIf { stillFor(access, it, home) } ?: return@Thread
-                // One after the other, on this thread: what was read last is what's published next.
-                var outline: List<String>? = null
-                dashboardGateway(access).checkDashboards(origin, access.accessToken, paths, current, { path, count -> DashboardCompatibility.looks(path, outline); publish(path, count) }) { user, resources, config ->
-                    outline = DashboardOutline.of(config)
-                    planner.openingView(context, origin, user, resources, config)
+            dashboardWorker.execute {
+                val origin = OAuth.origin(session.auth.haBase)?.takeIf { stillFor(access, it, home) } ?: return@execute
+                dashboardGateway(access).checkDashboards(origin, access.accessToken, paths, current, publish) { user, resources, config ->
+                    planner?.openingView(context, origin, user, resources, config)
                 }
-            }, "ha-dashboard-checks").apply { isDaemon = true }.start()
+            }
         }
     }
 
