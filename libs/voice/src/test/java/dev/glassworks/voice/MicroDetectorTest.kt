@@ -56,6 +56,26 @@ class MicroDetectorTest {
     }
 
     @Test
+    fun itSaysHowMuchOfTheFrameTheScoreTook() {
+        val outputs = ArrayDeque(listOf(0, 0, 0, 0, 0, 255, 0, 0, 0, 0))
+        val det = MicroDetector(tensors, window = 5) { outputs.removeFirst() }
+        // Inferences end at 50 + 30n ms: the third frame (from 160 ms) has them at 170, 200 and 230 ms.
+        det.accept(ShortArray(1280))
+        assertEquals("no score: the whole frame", 1280, det.scoredAt)
+        det.accept(ShortArray(1280))
+        assertEquals(255 / 256f / 5, det.accept(ShortArray(1280)), 1e-6f)
+        assertEquals("the sixth output, 200 ms in", 40 * 16, det.scoredAt)
+        // Fed whole or in steps, the moment is the same.
+        fun moment(size: Int): Int {
+            val out = ArrayDeque(listOf(0, 0, 0, 0, 0, 255, 0, 0, 0, 0))
+            val d = MicroDetector(tensors, window = 5) { out.removeFirst() }
+            var at = 0
+            while (true) { if (d.accept(ShortArray(size)) > 0f) return at + d.scoredAt; at += size }
+        }
+        assertEquals(moment(160), moment(1280))
+    }
+
+    @Test
     fun samplesArriveInAnySize() {
         val whole = ArrayList<ByteArray>()
         MicroDetector(tensors, 5) { whole += it.copyOf(); 0 }.accept(MwwFixtures.clip.copyOf(16_000))
@@ -138,6 +158,28 @@ class MicroWakeWordClipTest {
                     assertEquals("${model.id} best score in '$seg'", expected.getDouble(seg), (best[seg] ?: 0f).toDouble(), 0.01)
                 }
                 assertTrue(best.getValue(model.id) >= model.cutoff)
+            }
+            // As the microphone delivers it, in 80 ms frames: what goes ahead of the command has the whole word in it.
+            PythonModel(python, File(dir, "${model.id}.tflite")).use { py ->
+                val det = MicroDetector(py.tensors, model.window, py::invoke)
+                val audio = WakeWordAudio()
+                var at = 0
+                while (true) {
+                    val frame = clip.copyOfRange(at, at + 1280)
+                    val fired = det.accept(frame) >= model.cutoff
+                    audio.add(frame, if (fired) det.scoredAt else 1280, this, model)
+                    if (fired) break
+                    at += 1280
+                }
+                val end = at + det.scoredAt
+                val word = ref.getJSONObject("segments").getJSONArray(model.id)
+                val sent = audio.take()
+                assertArrayEquals("${model.id}: the clip up to the detection", clip.copyOfRange(maxOf(0, end - 24_000), end).toPcm(), sent)
+                // The clip has about 60 ms of silence before each word: the first sample one can hear.
+                val said = (word.getInt(0) until word.getInt(1)).first { kotlin.math.abs(clip[it].toInt()) > 200 }
+                println("${model.id}: said from $said to ${word.getInt(1)}, detected at $end, sent from ${end - sent.size / 2}")
+                assertTrue("${model.id} starts before the audio does", end - sent.size / 2 <= said)
+                assertTrue("${model.id} detected at $end", end in word.getInt(0)..word.getInt(1) + 8000)
             }
         }
     }

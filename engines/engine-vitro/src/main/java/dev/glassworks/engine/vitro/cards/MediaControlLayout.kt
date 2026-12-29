@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 internal const val PLAYER_PADDING_CSS = 16f
 
@@ -160,3 +161,21 @@ internal class GeckoCenterRow(context: android.content.Context) : LinearLayout(c
  */
 internal fun geckoCenter(from: Int, to: Int, size: Int, before: Int = 0, after: Int = 0): Int =
     from + before + Math.round((to - from - size - before - after) / 2f)
+
+internal fun VitroCardContext.playerAccent() = colorOverride("accent-color") ?: theme.accentColor
+
+/** Speaker count, with its own accent colors even when the player uses artwork colors. */
+internal fun TextView.showGroupCount(ctx: VitroCardContext, count: Int): TextView = apply {
+    text = count.toString()
+    gravity = Gravity.CENTER
+    minWidth = ctx.px(16f)
+    setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+    val fill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.px(10f).toFloat() }
+    background = fill
+    fun paintBadge() {
+        setTextColor(ctx.componentInk("text-accent-color") ?: ctx.liveColor("text-primary-color"))
+        fill.setColor(ctx.playerAccent())
+    }
+    paintBadge()
+    ctx.onColors(this) { paintBadge() }
+}

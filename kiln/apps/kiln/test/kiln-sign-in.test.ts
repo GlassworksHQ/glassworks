@@ -74,6 +74,66 @@ function kiln(p: ReturnType<typeof panel>) {
 }
 
 describe('Kiln\'s sign-in', () => {
+  it.each(['/lovelace/0', '/ha', '/ha/', '/%68a', '/./', '//', '?next=/ha', '/#panel', '?', '#'])('rejects %s before a popup or a channel write', async (suffix) => {
+    const p = panel();
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    const server = 'https://homeassistant.local:8123';
+    const asked = p.asked.length;
+    k.steps.signIn(server + suffix);
+    expect(k.openTab).not.toHaveBeenCalled();
+    expect(k.phase()).toMatchObject({ phase: 'ha', error: expect.stringContaining(server) });
+    await k.steps.saveHa(server + suffix, 'Tablet');
+    expect(p.asked).toHaveLength(asked);
+    expect(p.st.ha.url).toBe('');
+    k.steps.signIn(server + '/');
+    expect(k.openTab).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => { expect(p.st.ha.url).toBe(server + '/'); });
+    k.steps.close();
+  });
+
+  // Unlike the LAN page, Kiln keeps the picker open while the sign-in tab travels
+  // to the panel and back. The tab closing alone never proves a sign-in.
+  for (const cut of ['address pending', 'redirected', 'callback saved', 'checking closure', 'state delivered']) {
+    it(`sign-in tab closes [${cut}]`, async () => {
+      vi.useFakeTimers();
+      const p = panel();
+      const k = kiln(p);
+      const address = 'http://192.0.2.20:8123';
+      try {
+        await k.steps.homeAssistant();
+        let release!: () => void;
+        p.setHaGate = new Promise<void>(resolve => { release = resolve; });
+        k.steps.signIn(address);
+        if (cut === 'address pending') k.win.closed = true;
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+        if (cut !== 'address pending') expect(k.win.location.href).toMatch(/then=kiln$/);
+        if (cut === 'callback saved') p.st.ha.signedIn = true; // no state event
+        if (cut === 'state delivered') { p.signIn(); await vi.advanceTimersByTimeAsync(0); }
+        k.win.closed = true;
+        if (cut === 'checking closure') {
+          p.stateGate = new Promise<void>(resolve => { release = resolve; });
+          await vi.advanceTimersByTimeAsync(1000);
+          p.signIn(); // callback lands while the final state read is pending
+          await vi.advanceTimersByTimeAsync(0);
+          release();
+        }
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(p.st.ha.url).toBe(address);
+        if (cut === 'address pending' || cut === 'redirected') {
+          expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: false, note: expect.stringMatching(/closed before/) });
+          k.steps.signIn(address);
+          expect(k.openTab).toHaveBeenCalledTimes(2);
+        } else {
+          expect(k.phase()).toMatchObject({ phase: 'radio' });
+          expect(p.st.ha.signedIn).toBe(true);
+        }
+        expect(p.asked.filter(m => m.op === 'set_ha')).toHaveLength(1);
+      } finally { k.steps.close(); vi.useRealTimers(); }
+    });
+  }
+
   it('opens its window inside the click and points it at the panel\'s sign-in for Kiln', async () => {
     const p = panel();
     const k = kiln(p);

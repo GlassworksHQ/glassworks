@@ -58,15 +58,16 @@ internal class BubbleSliderFrame(
     private val look: BubbleLook = BubbleLook.NONE,
     private val host: String? = null,
 ) : FrameLayout(ctx.context), DragControl {
-    enum class Role { CARD, VOLUME, INLINE }
+    enum class Role { CARD, VOLUME, INLINE, OVERLAY }
     private val steady = role != Role.CARD
-    private val inlineSub = role == Role.INLINE
-    val withInfo = inlineSub && slider.color == null && raw.optBoolean("show_button_info")
+    private val overlay = role == Role.OVERLAY
+    private val inlineSub = role == Role.INLINE || overlay
+    val withInfo = role == Role.INLINE && slider.color == null && raw.optBoolean("show_button_info")
     /** Hide inline information during a hold-to-slide drag and refit it after any slide. */
     var onInfoFocus: ((Boolean) -> Unit)? = null
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
-    internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f, if (inlineSub) 12f else 20f) {
+    internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f, if (role == Role.INLINE) 12f else 20f) {
         val rtl = pageRtl(this)
         when (if (withInfo) "inline-end" else raw.text("slider_value_position")) {
             "center" -> BubbleSliderNumber.Side.CENTER
@@ -137,7 +138,16 @@ internal class BubbleSliderFrame(
             color to opacity
         }
         track.tint(fillLook)
-        isEnabled = available(s)
+        val enabled = available(s)
+        if (overlay && enabled != isEnabled) {
+            // A separate window doesn't inherit Bubble's .is-unavailable opacity.
+            // Give an unavailable target the same cue as an unavailable host.
+            animate().cancel()
+            scaleX = 1f
+            scaleY = 1f
+            alpha = if (enabled) 1f else .5f
+        }
+        isEnabled = enabled
         track.isEnabled = isEnabled
         if (!isEnabled) deactivate()
         // A key's edit goes on over a new value, but doesn't turn on what has just been turned off.
@@ -195,6 +205,7 @@ internal class BubbleSliderFrame(
     private var meant = false
     /** The press moved too far for a tap (`movementThreshold`): what's under it lets go of it, slide or not. */
     private var moved = false
+    private var lastSentStep = Double.NaN
     private var held = false
     private var downX = 0f
     private var downY = 0f
@@ -261,7 +272,10 @@ internal class BubbleSliderFrame(
         if (was) {
             slideTo(x, y, last = true)
             end()
-            deliver(percentage)
+            // A transient slider can disappear before the trailing throttle fires.
+            // Commit its last step on release so closing the window never sends.
+            deliver(percentage, immediate = overlay)
+            lastSentStep = Double.NaN
             if (state !== applied) postDelayed(reconcile, 100)
         }
         cancel()
@@ -284,6 +298,7 @@ internal class BubbleSliderFrame(
         removeCallbacks(hold)
         motion?.cancel()
         dragging = true
+        lastSentStep = Double.NaN
         // One that a hold or a move started is a slide whatever comes next.
         meant = !taps
         removeCallbacks(reconcile)
@@ -382,6 +397,7 @@ internal class BubbleSliderFrame(
         pressed = false
         if (!dragging) return
         end()
+        lastSentStep = Double.NaN
         if (uncommitted) discard()
         applied = state
         numberAtRest()
@@ -466,7 +482,16 @@ internal class BubbleSliderFrame(
         // A throttle delay or turn_on can span a mode change. Keep the range used for the gesture.
         val climate = s.domain == "climate"
         val numeric = s.domain == "number" || s.domain == "input_number"
-        val calls = slider.calls(if (climate || numeric) chosen else s, p, palette.isStateOn(s))
+        val source = if (climate || numeric) chosen else s
+        if (overlay && live) {
+            val step = slider.adjusted(source, p)
+            if (lastSentStep == step) {
+                pending.remove(entity)
+                return
+            }
+            if (dragging) lastSentStep = step
+        }
+        val calls = slider.calls(source, p, palette.isStateOn(s))
         if ((climate && !slider.acceptsTemperature(s, calls.last())) ||
             (numeric && !slider.acceptsNumber(chosen, s, calls.last()))) {
             discard()

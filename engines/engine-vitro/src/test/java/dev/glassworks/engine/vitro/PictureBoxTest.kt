@@ -83,6 +83,34 @@ class PictureBoxTest {
 
     private fun size(b: Bitmap?) = b?.let { it.width to it.height }
 
+    @Test fun aFittedJpegEndsAtTheCardsWholePixelsAtEveryDensity() {
+        val bytes = java.io.File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
+        for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            val across = 496 * density
+            val box = whole(Math.round(across), 0).copy(across = across, jpegHeight = 0)
+            val wanted = box.width to Math.round(across * 9 / 16)
+            for (full in listOf(false, true)) {
+                val bitmap = ImageBody.decodeBytes(bytes, fullColor = full, box = box)!!
+                assertEquals("at $density, full=$full", wanted, size(bitmap))
+                val key = VitroImageCache.boxKey("photo", box, bitmap, full)
+                assertEquals(key, VitroImageCache.boxKey("photo", box, fullColor = full))
+                val next = box.copy(width = box.width + 2, across = across + 2)
+                assertFalse(key == VitroImageCache.boxKey("photo", next, fullColor = full))
+                bitmap.recycle()
+            }
+        }
+        val rotated = photo(1080, 1920, exif = 6)
+        assertEquals(496 to 279, size(ImageBody.decodeBytes(rotated, box = whole(496, 0).copy(jpegHeight = 0))))
+        val cropped = cover(496, 124)
+        assertEquals(512 to 288, size(ImageBody.decodeBytes(bytes, box = cropped)))
+        val fit = whole(496, 0).copy(jpegHeight = 0)
+        assertEquals(512 to 288, size(ImageBody.decodeBytes(bytes, box = fit, still = false)))
+        assertEquals(496 to 280, size(ImageBody.decodeBytes(bytes, box = fit.copy(jpegHeight = 280))))
+        assertEquals(496 to 279, size(ImageBody.decodeBytes(bytes, box = fit.copy(jpegHeight = 500))))
+        val png = photo(1920, 1080, Bitmap.CompressFormat.PNG)
+        assertEquals(size(ImageBody.decodeBytes(png, box = whole(496, 0))), size(ImageBody.decodeBytes(png, box = fit)))
+    }
+
     @Test fun aPictureIsReadAtExactlyThatSize() {
         for (format in listOf(Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.PNG)) {
             val photo = photo(1920, 1080, format)

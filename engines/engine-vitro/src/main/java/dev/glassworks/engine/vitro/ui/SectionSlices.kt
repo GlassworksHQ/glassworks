@@ -89,9 +89,10 @@ internal fun VitroView.sectionSlices(
         BooleanArray(s.cards.size) { layoutStyle(s.cards[it], ctx).positionFixed }
     }
     // Only for the cards with `rows: auto` (a placeholder's height, the plan's row), once.
+    val states = CardStates(store, haConfig = ctx.haConfig(), weighsColumns = false)
     val autoHeights = sections.map { s -> IntArray(s.cards.size) { -1 } }
     fun autoHeight(i: Int, k: Int): Int = autoHeights[i][k].takeIf { it >= 0 }
-        ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, CardStates(store)) * 50.0).toFloat()).also { autoHeights[i][k] = it }
+        ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, states) * 50.0).toFloat()).also { autoHeights[i][k] = it }
 
     // Each shown section's grid as planned: its rows' tops, its height, and each card's first and last row.
     class Planned(val rowTops: IntArray, val height: Int, val firstRow: IntArray, val lastRow: IntArray)
@@ -274,6 +275,7 @@ internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
     "energy-compare" -> true
     // HA's administrator tiles hide for anyone else, and with `hide_empty` while they count none.
     "updates", "repairs", "discovered-devices" -> true
+    "home-summary" -> card.raw.optBoolean("hide_empty", false)
     "conditional" -> card.childCards.any(::mayHideItself)
     else -> false
 }

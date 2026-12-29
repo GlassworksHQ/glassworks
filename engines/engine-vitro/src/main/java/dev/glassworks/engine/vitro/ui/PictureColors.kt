@@ -140,10 +140,10 @@ internal object PictureColors {
      * [picture] at [scale] times its size, in 16 bits, and itself let go: brought down as it's scaled, a strip at a time, so there's no second
      * copy of it at 32 bits. Null for one that's see-through in parts, or flat, which stays as it is; one there's no memory for is let go of too.
      */
-    fun scaled(picture: Bitmap, scale: Float): Bitmap? {
+    fun scaled(picture: Bitmap, scale: Float, exact: Pair<Int, Int>? = null): Bitmap? {
         if (!canDim(picture) || !isSoft(picture)) return null
-        val w = max(1, (picture.width * scale).roundToInt())
-        val h = max(1, (picture.height * scale).roundToInt())
+        val w = exact?.first ?: max(1, (picture.width * scale).roundToInt())
+        val h = exact?.second ?: max(1, (picture.height * scale).roundToInt())
         if (w == picture.width && h == picture.height) return lighter(picture, soft = true)
         val high = min(h, max(16, STRIP / w))
         return picture.once {
@@ -194,10 +194,10 @@ internal object PictureColors {
      * it's flat. Strip by strip: whole at 32 bits, a photo across a tablet would take 8 MB for a moment. Null when Android can't read a
      * part of it.
      */
-    fun inStrips(regions: BitmapRegionDecoder, width: Int, height: Int, sample: Int, long: Int): Bitmap? {
+    fun inStrips(regions: BitmapRegionDecoder, width: Int, height: Int, sample: Int, long: Int, exact: Pair<Int, Int>? = null): Bitmap? {
         val scale = min(1f, long.toFloat() / (max(width, height) / sample))
-        val w = max(1, (width / sample * scale).roundToInt())
-        val h = max(1, (height / sample * scale).roundToInt())
+        val w = exact?.first ?: max(1, (width / sample * scale).roundToInt())
+        val h = exact?.second ?: max(1, (height / sample * scale).roundToInt())
         // Read once more at an eighth to see what it's like: the whole picture gets the pattern or none of it does.
         val soft = regions.decodeRegion(Rect(0, 0, width, height), options(max(8, sample)))?.let { small -> small.once(::isSoft) } ?: return null
         val high = max(16, (STRIP / (width / sample) * scale).toInt()).coerceAtMost(h)

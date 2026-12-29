@@ -6,6 +6,7 @@ package dev.glassworks.auth
 
 import dev.glassworks.SignInNotStored
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.web.LocalName
@@ -524,9 +525,7 @@ class SignInServer(
 
         fun esc(s: String) = PageShell.esc(s)
 
-        private fun host(base: String) = base.substringAfter("://").substringBefore("/").substringBefore(":")
-
-        fun haTile(base: String, dot: Boolean = false) = """<div class="tile"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11.5 12 4.5l8 7V20h-5.5v-5.5h-5V20H4z"/></svg></span><div><small>Home Assistant</small>${esc(host(base))}</div>${if (dot) "<i class=\"ok\"></i>" else ""}</div>"""
+        fun haTile(base: String, dot: Boolean = false) = """<div class="tile"><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11.5 12 4.5l8 7V20h-5.5v-5.5h-5V20H4z"/></svg></span><div><small>Home Assistant</small>${esc(TypedAddress.shown(base))}</div>${if (dot) "<i class=\"ok\"></i>" else ""}</div>"""
 
         fun infoTile(html: String) = """<div class="tile info"><span class="ii">i</span><div class="txt">$html</div></div>"""
 

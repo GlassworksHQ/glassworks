@@ -91,7 +91,11 @@ object NativeOptions {
     private fun keySet(a: JSONArray?): Set<String>? = a?.let { (0 until it.length()).map { i -> it.getString(i) }.toSet() }
 
     /** The keys HA reads from a [type] card's config, or null when HA's reads aren't known for it. */
-    private fun cardReads(type: String): Set<String>? = keySet(haReads.optJSONObject("cards")?.optJSONArray(type))
+    private fun cardReads(type: String): Set<String>? {
+        val keys = keySet(haReads.optJSONObject("cards")?.optJSONArray(type)) ?: return null
+        // The generated reads still come from December. January's hui-tile-card reads both lines.
+        return if (type == "tile") keys + listOf("primary", "secondary") else keys
+    }
 
     private val viewReads: Set<String>? by lazy { keySet(haReads.optJSONArray("view")) }
 
@@ -130,6 +134,9 @@ object NativeOptions {
 
     /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
     internal fun defReasons(def: String, value: Any): List<String> = Walk("it").apply { check(value, "@$def", "", null) }.reasons.toList()
+
+    /** The same reason as a missing schema key when a newer release starts reading it. */
+    internal fun unsupportedKey(type: String, key: String): String = Walk("`$type`").apply { fail(key) }.reasons.first()
 
     /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
@@ -236,7 +243,7 @@ object NativeOptions {
     private class Walk(val subject: String, val read: Set<String>? = null, val ignored: IgnoredKeys? = null) {
         val reasons = LinkedHashSet<String>()
 
-        private fun fail(path: String, detail: String? = null, why: String? = null) {
+        fun fail(path: String, detail: String? = null, why: String? = null) {
             val where = if (path.isEmpty()) "" else " `$path`"
             reasons += "$subject$where" + (detail?.let { " ($it)" } ?: "") + " isn't drawn natively" + (why?.let { ": $it" } ?: "")
         }

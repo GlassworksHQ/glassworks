@@ -8,6 +8,7 @@ import dev.glassworks.camera.CameraDefinition
 import dev.glassworks.frame.Frame
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.pane.PaneChoice
@@ -123,10 +124,20 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("03c-find-nothing", m)
         SetupEyes.tap(s, words("onboarding.find.type"))
         save("03d-find-address")
-        s.manualResult(dev.glassworks.i18n.Catalog("panel")("panel.find.none"))
-        save("03e-find-silent")
+        reasons()
         check(s.back())
         show("03f-find-which", at(SetupFlow.SIGNIN).copy(homes = homes))
+    }
+
+    /** The address that was typed, and each reason it can have for not being the one. [find] goes on from here. */
+    private fun reasons() {
+        SetupEyes.views(s).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("homeassistant.local")
+        s.manualResult(words("onboarding.address.none"))
+        save("03e-find-none")
+        for (why in NoHome.values()) {
+            s.manualResult(why.text)
+            save("03e-find-${why.name.lowercase()}")
+        }
     }
 
     fun approval() {
@@ -191,6 +202,6 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     companion object {
         /** How many scenes [all] has. */
-        const val COUNT = 40
+        const val COUNT = 48
     }
 }

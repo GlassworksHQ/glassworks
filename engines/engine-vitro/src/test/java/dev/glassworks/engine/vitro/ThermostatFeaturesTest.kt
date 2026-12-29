@@ -14,18 +14,22 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CardFeaturesBox
+import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
 import org.junit.After
@@ -267,6 +271,35 @@ class ThermostatFeaturesTest {
         store.putLocal(hall.copy(attributes = hall.attributes + ("supported_features" to 1)))
         idle()
         assertTrue(shown<HaHorizontalSliderView>(view).isEmpty())
+    }
+
+    private fun withGap(gap: String, tile: Boolean): ViewGroup {
+        val theme = ThemeCatalog.ThemeDefinition(mapOf("ha-card-feature-gap" to gap))
+        val context = testContext(activity, store, testTheme(catalog = ThemeCatalog(themes = mapOf("Test" to theme)), name = "Test"))
+        val features = arrayOf("""{"type":"climate-hvac-modes"}""", """{"type":"climate-swing-modes"}""", """{"type":"climate-preset-modes"}""")
+        val raw = JSONObject(json("climate.hall", features))
+        val view = if (tile) TileCardView(context, LovelaceParser.parseCard(raw.put("type", "tile")))
+        else ThermostatCardView(context, LovelaceParser.parseCard(raw))
+        host.removeAllViews()
+        host.addView(view, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
+        showWindow(activity.window.decorView)
+        idle()
+        return if (tile) shown<FeatureColumn>(view).single() else shown<CardFeaturesBox>(view).single()
+    }
+
+    @Test fun aTilesGapIncludesTheEmptyFeatureButDoesNotChangeTheBottomPadding() {
+        for ((raw, gap) in listOf("5px" to 5, "0" to 0, "-4px" to 0, "5" to 0, "invalid" to 0, "4px 8px" to 0, "calc(4px + 2px)" to 12, "2vw" to 12)) {
+            val column = withGap(raw, true)
+            assertEquals(raw, gap * 2, column.getChildAt(3).top - column.getChildAt(1).bottom)
+            assertEquals(raw, 12, column.height - column.getChildAt(3).bottom)
+        }
+    }
+
+    @Test fun theDialReservesTheGridGapsAndTheFixedBottomPadding() {
+        val box = withGap("7px", false)
+        assertEquals(42 * 2 + 7 * 2 + 12, box.height)
+        assertEquals(14, box.getChildAt(2).top - box.getChildAt(0).bottom)
+        assertEquals(12, box.height - box.getChildAt(2).bottom)
     }
 
     @Test

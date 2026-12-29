@@ -1,4 +1,5 @@
 {
+  "vitro.todo.create_list": "Skapa lista",
   "vitro.calendar.edit": "Redigera i Home Assistant",
   "vitro.calendar.opens": "Öppnar Kalender. Leta efter händelsen i ”{calendar}”.",
   "vitro.cast.requires_https": "Cast kräver HTTPS",
@@ -23,6 +24,7 @@
   "vitro.handoff.opening_page": "Öppnar sidan",
   "vitro.handoff.page_tab": "Mer information ({tab})",
   "vitro.handoff.pop_up": "ett popupfönster från Bubble Card",
+  "vitro.handoff.script_fields": "formuläret för ett skript med inmatningsfält",
   "vitro.handoff.slow": "Det tar längre tid än vanligt",
   "vitro.note.namedIcon": "Ikonen hör till en annan ikonuppsättning. Om uppsättningen saknas på panelen eller Vitro inte kan läsa den öppnas vyn i Home Assistant.",
   "vitro.styles.at_rule": "en `@`-regel",
@@ -43,5 +45,8 @@
   "vitro.styles.theme_no_script": "ett Bubble-kort med en färgövergång eller ett annat värde från temat som Vitro inte kan tolka som en färg. Dessutom saknas en Lovelace-resurs som läser in skriptet för Bubble Card i en egen webbläsarvy",
   "vitro.styles.too_long": "för lång",
   "vitro.styles.too_many": "för många deklarationer",
-  "vitro.styles.value": "ett värde för egenskapen `{name}`"
+  "vitro.styles.value": "ett värde för egenskapen `{name}`",
+  "vitro.time.hour": "Timme",
+  "vitro.time.minute": "Minut",
+  "vitro.time.period": "FM eller EM"
 }

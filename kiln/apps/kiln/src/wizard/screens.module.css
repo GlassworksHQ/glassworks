@@ -4,6 +4,22 @@
   gap: 10px;
 }
 
+.startupAnswers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.startupAnswers button {
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.startupAnswers button[aria-pressed='true'] {
+  color: var(--bg);
+  background: var(--fg);
+}
+
 .step h3 {
   font-size: 11.5px;
   font-weight: 500;

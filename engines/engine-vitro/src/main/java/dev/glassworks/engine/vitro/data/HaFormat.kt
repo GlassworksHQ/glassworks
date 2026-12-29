@@ -320,10 +320,18 @@ object HaFormat {
     fun formatDateWeekdayShortDateYear(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("weekdayShortDateYear", ms, locale)
 
     /** `formatDateNumeric`: "1/5/2023", or the user's `date_format` order with the language's separator. */
-    fun formatDateNumeric(ms: Long, locale: FrontendLocale = HaLocale.current): String {
+    fun formatDateNumeric(ms: Long, locale: FrontendLocale = HaLocale.current): String =
+        numericDate(ms, locale, HaLocale.timeZone(locale))
+
+    /** Calendar days are encoded as midnight UTC. Never shift them into yesterday in the panel's zone. */
+    internal fun calendarDate(ms: Long, short: Boolean): String {
+        val utc = TimeZone.getTimeZone("UTC")
+        return if (short) numericDate(ms, HaLocale.current, utc) else fmt("date", ms, HaLocale.current, tz = utc)
+    }
+
+    private fun numericDate(ms: Long, locale: FrontendLocale, zone: TimeZone): String {
         val tag = if (locale.dateFormat == "system") systemTag() else locale.language
-        val t = HaIntl.of(tag).dateFormat("dateNumeric") ?: return fmt("dateNumeric", ms, locale)
-        val zone = HaLocale.timeZone(locale)
+        val t = HaIntl.of(tag).dateFormat("dateNumeric") ?: return fmt("dateNumeric", ms, locale, tz = zone)
         if (locale.dateFormat == "language" || locale.dateFormat == "system") return t.format(ms, zone)
         val parts = t.parts(ms, zone)
         val sep = parts.firstOrNull { it.first == "literal" }?.second.orEmpty()

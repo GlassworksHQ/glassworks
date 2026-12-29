@@ -51,6 +51,9 @@ import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.data.panelListed
+import dev.glassworks.engine.vitro.panels.TodoPanelView
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
@@ -250,6 +253,7 @@ class VitroEngine(
         private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
+        private val frontPage get() = fallbackPage?.takeIf { fallbackInFront() }
         @Volatile private var client: HaDashboardClient? = null
         private fun clientFor(signIn: Long?): HaDashboardClient? =
             client?.takeIf { signIn == null || (it.signIn == signIn && (signInNumber == null || signInNumber.invoke() == signIn)) }
@@ -416,7 +420,10 @@ class VitroEngine(
                 host.onAndroidPermissions(permissions, answer)
             override fun onConnect(port: PagePort) {
                 val origin = currentOrigin
-                if (fallbackInFront()) { handBack.connect(port); trip.connected(port); linkState.onEditConnected(trip) }
+                if (fallbackInFront()) {
+                    handBack.connect(port, currentUserId()?.takeIf { sameSignIn(pageSignIn) && PanelOrigin.same(signedInBase(), port.url) })
+                    trip.connected(port); linkState.onEditConnected(trip)
+                }
                 if (fallbackInFront() && origin != null && fallbackLocation?.let { OAuth.origin(it) } == origin) {
                     recorder.connect(origin, port)
                     toolbarVisit?.connect(port)
@@ -546,10 +553,7 @@ class VitroEngine(
 
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
 
-        private fun panelListed(path: String): Boolean {
-            val current = client ?: return false
-            return current.accessKnown() && !StrategyPanels.unlisted(path, current.panels()?.components)
-        }
+        private fun panelListed(path: String) = client.panelListed(path)
 
         private fun webStrategy(url: String) =
             StrategyPanels.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
@@ -607,6 +611,7 @@ class VitroEngine(
             client = { client },
             disposed = { disposed },
             sidebarEntities = { vitroView.sidebar.entityIds },
+            connectionBanner = vitroView::setConnectionBanner,
             isAttached = { vitroView.isAttachedToWindow },
             postOnAnimation = { vitroView.postOnAnimation(it) },
             setAwaitingOtherViews = { awaiting, notify -> vitroView.scheduler.setAwaitingOtherViewsStates(awaiting, notify) },
@@ -738,6 +743,7 @@ class VitroEngine(
          */
         private fun sessionFor(haBase: String, sessionSignIn: Long? = signInNumber?.invoke()): VitroSession {
             val reqs = ClientRequests(
+                displayedPanel = { (displayedDashboard ?: rereading)?.second },
                 client = { clientFor(sessionSignIn) },
                 onServiceCall = { vitroView.session?.stateDraws?.acted() },
                 onServiceUnavailable = { domain, service ->
@@ -755,6 +761,7 @@ class VitroEngine(
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
                 callService = { d, s, data, target -> reqs.callService(d, s, data, target) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
+                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn) && view.walkGen == walkGeneration) entities.watchRuntime(id, view.viewIndex) } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
@@ -768,8 +775,8 @@ class VitroEngine(
                 callWs = reqs::call, connection = reqs::connection,
                 navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
                 navigateReplace = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path, replace = true) },
-                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId)) },
-                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
+                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) frontPage.openMoreInfoInFront(moreInfoMessage(haBase, entityId), vitroView::openMoreInfo) },
+                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) frontPage.openMoreInfoInFront(moreInfoMessage(haBase, entityId), vitroView::replaceMoreInfo) },
                 fetchHistory = { ids, hours, done -> clientFor(sessionSignIn)?.fetchHistory(ids, hours, done) },
                 fetchHistoryUntil = { ids, hours, endMs, done -> clientFor(sessionSignIn)?.fetchHistoryUntil(ids, hours, endMs, done) },
                 fetchStateHistory = { id, hours, endMs, value, done -> clientFor(sessionSignIn)?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -801,16 +808,10 @@ class VitroEngine(
                 showToast = { toast -> if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(toast) },
                 openAssist = { listen, pipe -> if (sameSignIn(sessionSignIn)) vitroView.openAssist(listen, pipe) },
                 signIn = sessionSignIn,
-            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
+            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls(); it.bindScriptForms(vitroView, { sameSignIn(sessionSignIn) }, ::fallbackInFront) }
         }
 
         private val history = ArrayDeque<String>()
-
-        /** Records [url] for back; a wall panel runs for months, so only the last [MAX_HISTORY] are kept. */
-        private fun remember(url: String) {
-            history.addLast(url)
-            while (history.size > MAX_HISTORY) history.removeFirst()
-        }
         private var firstPaintReported = false
 
         private val port = object : PagePort {
@@ -882,29 +883,27 @@ class VitroEngine(
                     host.onLocationChange(path)
                 }
             }
-            vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
                 if (!disposed && nativeActive && (ownsRoute() || rereads())) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
+            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }, fallback.lockedDown) { visit ->
                 val again = visit.action != null && rereads()
                 if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
                 val v = visit.view.takeUnless { again }
-                if ((visit.action == HeaderAction.EDIT_AREA || visit.action in HeaderActions.addItems) &&
+                if ((visit.action in HeaderActions.adminOnly || visit.action in HeaderActions.addItems) &&
                     client?.currentUser?.optBoolean("is_admin") != true) return@bindFrontend
-                if (visit.action == HeaderAction.EDIT_AREA && (v?.path?.startsWith("areas-") != true ||
-                    currentDashboardPath != HomeDashboardStrategy.PANEL)) return@bindFrontend
+                if (!visit.actsOn(currentDashboardPath, v?.path)) return@bindFrontend
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path, currentUrl)) ?: return@bindFrontend
                 leaveNativeDashboard()
-                toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
+                toolbarVisit = visit.action?.let { HeaderHandoff(url, it, visit.device) }
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
                 val target = visit.target(url)
                 if (visit.dialog != null) {
-                    currentUrl?.let(::remember)
-                    handBack.openDialog(url, target)
+                    currentUrl?.let(history::rememberPage)
+                    handBack.openDialog(url, target, visit.moreInfo, currentUserId())
                 }
                 currentUrl = target
                 if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
@@ -912,7 +911,7 @@ class VitroEngine(
                     decision = if (visit.action == null && visit.dialog == null && !visit.popUpOnly) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
-            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(vitroView.popUps::plain)?.let(::remember) }
+            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(vitroView.popUps::plain)?.let(history::rememberPage) }
             vitroView.pageBack = { backInHistory() }
             vitroView.hasPageBack = { history.any { it != currentUrl } }
             // Sidebar requirements belong to the signed-in user, across dashboard config changes.
@@ -983,7 +982,7 @@ class VitroEngine(
             val dash = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !frontendPanel(url) && !webStrategy(url) &&
                 !HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
             val pageUrl = linkState.begin(url, dash, FrontendLinks.canEdit(url, currentOrigin, client), keepPending)
-            if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) remember(it) }
+            if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) history.rememberPage(it) }
             currentUrl = pageUrl
 
             NativePanels.close(vitroView)
@@ -1128,6 +1127,7 @@ class VitroEngine(
             vitroView.retryIslandGiveUps()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
+                handBack.cancelContinuation()
                 // The page itself too: Reload tries a dashboard whose config failed natively again.
                 val target = returnTarget(orThePage = true)
                 if (target == null) {
@@ -1171,6 +1171,7 @@ class VitroEngine(
             recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
+                handBack.cancelContinuation()
                 // Home Assistant's page first (not while it loads: Back cancels), within its own history (the fallback starts over for each page Vitro
                 // sends it, so that history is this visit's alone). Then where the page came from: Vitro's history,
                 // or the native dashboard when there is none (the panel started on that page).
@@ -1258,7 +1259,7 @@ class VitroEngine(
 
         override fun post(message: JSONObject) {
             if (message.optString("type") == "moreInfo") {
-                main.post { openMoreInfoInFront(message) }
+                main.post { frontPage.openMoreInfoInFront(message, vitroView::openMoreInfo) }
                 return
             }
             handleFromHost(message)
@@ -1270,7 +1271,7 @@ class VitroEngine(
         override val keepsPageThroughLoad: Boolean get() = !fallbackInFront() || curtain.covering
         override val showsLoading: Boolean get() = curtain.step == HandoffCurtain.Step.OPENING
 
-        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(fallbackPage?.takeIf { fallbackInFront() }, trip, main, done)
+        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(frontPage, trip, main, done)
 
         private fun handleFromHost(m: JSONObject) {
             when (m.optString("type")) {
@@ -1285,15 +1286,6 @@ class VitroEngine(
                 }
             }
         }
-
-        /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
-        private fun openMoreInfoInFront(m: JSONObject, native: (String) -> Unit = vitroView::openMoreInfo) {
-            if (fallbackInFront()) fallbackPage?.post(m)
-            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(native)
-        }
-
-        /** [base]: Home Assistant's page opens it only for its own address (content.js). */
-        private fun moreInfo(base: String, entityId: String) = JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", base)
 
         /**
          * Opens [path] (a card's `navigate` or `url` action) on this page. [replace]: HA's `navigate(path, {replace:
@@ -1501,8 +1493,8 @@ class VitroEngine(
         }
 
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
-            origin = currentOrigin.takeIf { client != null }, storage = recorder,
-            shown = { showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
+            origin = currentOrigin.takeIf { client != null }, storage = recorder, todoAllowed = panelListed("todo"),
+            shown = { showVitroLayer(); labs.publish(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
             toFrontend = { openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) },
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
         )
@@ -1511,7 +1503,7 @@ class VitroEngine(
             if (disposed || !nativeActive || !ownsRoute()) return
             val clean = FrontendLinks.withoutQueryParams(url, "more-info-entity-id", "more-info-view", "conversation")
             leaveNativeDashboard()
-            currentUrl?.let(::remember)
+            currentUrl?.let(history::rememberPage)
             handBack.openDialog(clean, url)
             currentUrl = url
             openInFallback(url, wholeDashboard(reason))
@@ -1534,7 +1526,7 @@ class VitroEngine(
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
         private inner class WsListener(
             private val generation: Int, private val origin: String, firstPath: String?, private val refusals: VitroSignIn.Refused.Client,
-        ) : HaDashboardClient.Listener {
+        ) : HaDashboardClient.Listener, dev.glassworks.engine.vitro.data.ViewSnapshotListener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1566,6 +1558,7 @@ class VitroEngine(
                 pageWatchers.forEach { it() } // the panel's name came with them
                 post {
                     dropStaleHome(); vitroView.refreshHeader()
+                    (vitroView.nativePanel as? TodoPanelView)?.accessChanged(panelListed("todo"))
                     if (fallbackInFront()) {
                         linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                         fallbackLocation?.let { url ->
@@ -1588,6 +1581,7 @@ class VitroEngine(
                 main.post { if (generation == clientGeneration) block() }
             }
 
+            override fun onViewSnapshot(ids: Set<String>) = post { entities.onSnapshot(ids) }
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
                 refusals.signedIn()
@@ -1606,7 +1600,6 @@ class VitroEngine(
                     val failed = fallbackLocation?.let { frontendDashboards.failed(OAuth.origin(it) to LovelaceParser.parseRoute(it).first) } == true
                     frontendDashboards.retryFailed()
                     edited.reconnected(failed)
-                    vitroView.setConnectionBanner(null)
                     vitroView.connectionRestored()
                     entities.onConnected(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                 }
@@ -1656,6 +1649,7 @@ class VitroEngine(
                 // A view's `visible` follows the user: which tabs show.
                 post {
                     dropStaleHome()
+                    handBack.userChanged(currentUserId())
                     vitroView.userChanged()
                     if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                 }
@@ -1742,7 +1736,6 @@ class VitroEngine(
                 if (!forced && displayedDashboard == (currentOrigin to urlPath) && shown != null &&
                     config.source != null && config.source == shown.source
                 ) {
-                    vitroView.setConnectionBanner(null)
                     client?.dashboardShown()
                     entities.onUnchangedConfigShown(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                     // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
@@ -1761,7 +1754,6 @@ class VitroEngine(
                 entities.onDashboardConfig(anotherDashboard)
                 walkedViews.clear()
                 walkGeneration++
-                vitroView.setConnectionBanner(null)
                 // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
                 // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
                 if (anotherDashboard) {
@@ -1814,9 +1806,8 @@ class VitroEngine(
                     // No panel stays HA's for the session; one that failed is Vitro's again on the next connection or Reload.
                     val url = fallbackUrl(urlPath)
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
-                    if (code == HaDashboardClient.CONFIG_NOT_FOUND || code == dev.glassworks.engine.vitro.model.SecurityPanel.ADMIN_EDITS) {
-                        frontendDashboards.keep(currentOrigin to urlPath, why)
-                    } else frontendDashboards.fail(currentOrigin to urlPath, why)
+                    if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
+                    else frontendDashboards.fail(currentOrigin to urlPath, why)
                     if (pageStays) return@post
                     leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
@@ -1843,7 +1834,7 @@ class VitroEngine(
                     pendingHome = null
                     if (firstPaintReported) {
                         if (nativeActive) reportConnection(false)
-                        vitroView.setConnectionBanner("Connection lost. Reconnecting…")
+                        entities.onDisconnected()
                     } else if (nativeActive) {
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
                         // which may have loaded (or be loading) normally.
@@ -1878,8 +1869,5 @@ class VitroEngine(
 
         /** The dashboard path while the fallback shows a non-dashboard page: no real path equals it. */
         private const val NO_DASHBOARD = "\u0000fallback"
-
-        /** Back steps a page keeps. */
-        private const val MAX_HISTORY = 50
     }
 }

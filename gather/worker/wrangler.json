@@ -23,6 +23,14 @@
       {
         "name": "WORKSPACES",
         "class_name": "Workspace"
+      },
+      {
+        "name": "KILN_INBOX",
+        "class_name": "KilnInbox"
+      },
+      {
+        "name": "INSTALL_COUNTS",
+        "class_name": "InstallCounts"
       }
     ]
   },
@@ -34,6 +42,10 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["Login", "Workspace"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["KilnInbox", "InstallCounts"]
     }
   ],
   "ratelimits": [
@@ -44,6 +56,11 @@
         "limit": 240,
         "period": 60
       }
+    },
+    {
+      "name": "REPORT_LIMIT",
+      "namespace_id": "2002",
+      "simple": { "limit": 5, "period": 60 }
     }
   ],
   "r2_buckets": [

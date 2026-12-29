@@ -12,7 +12,7 @@ import org.json.JSONObject
  * (`strategies/security-view-strategy.ts`, `security-alerts.ts`), ported from its frontend (Apache-2.0) at the build the
  * parity harness pins (20261125.1). The panel's shell is the summaries' panels' ([StrategyPanels]); this is its view,
  * titled `panel.security`, generated with the panel's `security` system data ([Config]: the alerts and favorites an
- * admin picks in its editor).
+ * admin picks in HA's editor, which the header's pencil opens on HA's page: [dev.glassworks.engine.vitro.ui.HeaderActions]).
  *
  * The view: the favorites first; then per floor (then the areas on none), each area with a security device, its
  * heading and a tile (a camera's picture) for each; then the devices in no area. Its sidebar, labelled "Devices" and
@@ -22,12 +22,6 @@ import org.json.JSONObject
 object SecurityPanel {
     /** The panel's url path and its `get_panels` `component_name`. */
     const val PANEL = "security"
-
-    /**
-     * The reason an admin's panel is HA's page: HA's header has a pencil for them that opens HA's editor of the panel's
-     * alerts and favorites, which Vitro doesn't draw.
-     */
-    const val ADMIN_EDITS = "admin_edits"
 
     /** `ALERT_DOMAINS` (`common/entity/alert_active.ts`). */
     private val ALERT_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "cover", "lock")
@@ -74,8 +68,9 @@ object SecurityPanel {
         homePanel: Boolean,
         config: Config,
         logbook: Boolean,
+        hidden: Set<String> = emptySet(),
     ): JSONObject {
-        val view = generate(entityIds, attributes, reg, localize, homePanel, config, logbook)
+        val view = generate(entityIds, attributes, reg, localize, homePanel, config, logbook, hidden)
             .put("subview", true).put("title", localize("panel.security", emptyMap()))
         return JSONObject().put("views", JSONArray().put(view))
     }
@@ -84,6 +79,7 @@ object SecurityPanel {
      * `SecurityViewStrategy.generate` over `Object.keys(hass.states)` ([entityIds]) and each state's attributes
      * ([attributes]; null: no state), the registries, `hass.localize`, `hass.panels.home` ([homePanel]), the panel's
      * [config] and whether the logbook is loaded ([logbook], `isComponentLoaded(hass.config, "logbook")`).
+     * [hidden]: the devices an administrator hid on the panel (2027.1).
      */
     fun generate(
         entityIds: List<String>,
@@ -93,12 +89,14 @@ object SecurityPanel {
         homePanel: Boolean,
         config: Config,
         logbook: Boolean,
+        hidden: Set<String> = emptySet(),
     ): JSONObject {
         val has: (String) -> Boolean = { attributes(it) != null }
         val deviceClass: (String) -> Any? = { attributes(it)?.let { a -> if (a.isNull("device_class")) null else a.opt("device_class") } }
         val filters = HomeSummaries.SECURITY.map { HomeEntityFilters.filter(it.entityFilter, reg, deviceClass, has) }
         val hierarchy = HomeEntityFilters.hierarchy(reg)
-        val entities = HomeEntityFilters.findEntities(entityIds, filters)
+        // `findSecurityEntities(hass, config.hidden)`: for the areas and the activity. Favorites and alerts aren't filtered.
+        val entities = HomeEntityFilters.findEntities(entityIds, filters).filterNot(hidden::contains)
         val sections = JSONArray()
         fun text(key: String) = localize(key, emptyMap())
         fun heading(t: String) = JSONObject().put("type", "heading").put("heading", t)

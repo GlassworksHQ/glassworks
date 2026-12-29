@@ -4,6 +4,7 @@ import { AdbDefaultInterfaceFilter, findUsbInterface } from '@yume-chan/adb-daem
 import { Fastboot } from '@glassworks/fastboot';
 import { FEL_FILTER, FelDevice } from '@glassworks/fel';
 import { androidResults, layoutResults } from './recipes.mjs';
+import { serialMarkers } from './evidence.mjs';
 
 export async function readLayout(device) {
   const chip = await device.readChipInfo();
@@ -132,10 +133,9 @@ export async function listen(port, baudRate) {
       clearTimeout(timer);
       reader.releaseLock();
     }
-    const markers = ['U-Boot', 'Linux version', 'Starting kernel', 'Android'].filter((s) => sample.includes(s));
     return [
       ['Serial speed', String(baudRate)],
-      ['Serial', markers.join(', ') || (sample ? 'Data, no recognized markers' : 'No data observed')],
+      ['Serial', serialMarkers(sample)],
     ];
   } finally {
     await port.close();

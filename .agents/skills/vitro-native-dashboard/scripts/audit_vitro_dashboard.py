@@ -1198,7 +1198,19 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         if isinstance(v, str):
             return bool(BUTTON_CARD_JS.match(v.strip()))
         if isinstance(v, dict):
-            return any(js(x, False) for k, x in v.items() if not (top and k == "variables"))
+            for k, x in v.items():
+                if top and k in ("variables", "triggers_update"):
+                    continue
+                if top and isinstance(k, str) and isinstance(x, dict) and x.get("action") == "none" and re.fullmatch(
+                    r"(?:icon_)?(?:tap|hold|double_tap|press|release)_action", k
+                ):
+                    # _partialActionEval still reads hold timing even when the action is disabled.
+                    if k in ("hold_action", "icon_hold_action") and (js(x.get("repeat"), False) or js(x.get("repeat_limit"), False)):
+                        return True
+                    continue
+                if js(x, False):
+                    return True
+            return False
         if isinstance(v, list):
             return any(js(x, False) for x in v)
         return False
@@ -1237,7 +1249,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         return "a layout it doesn't draw natively"
     # button-card evaluates a `force_eval` variable on every render, JavaScript or not (the engine sends it to an island).
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
-    if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
+    if any(isinstance(v, dict) and js_truthy(v.get("force_eval")) for v in variables.values()):
         return "variables with force_eval"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
@@ -3162,10 +3174,14 @@ def is_original_states(v: dict) -> bool:
 
 def view_type(view: dict) -> str:
     """The view's type as the engine infers it."""
-    sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     # `panel` as org.json's optBoolean reads it: true, or the text "true" in any case.
     panel = view.get("panel") is True or (isinstance(view.get("panel"), str) and view["panel"].lower() == "true")
-    return view.get("type") or ("panel" if panel else "sections" if sections else "masonry")
+    if view.get("type") or panel:
+        return view.get("type") or "panel"
+    # getViewType sees even an empty array. original-states supplies cards at runtime.
+    if js_truthy(view.get("sections")):
+        return "sections"
+    return "masonry" if js_truthy(view.get("cards")) or is_original_states(view) else "sections"
 
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
@@ -3183,9 +3199,7 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
     footer = view.get("footer") if isinstance(view.get("footer"), dict) else {}
     footer_card = footer.get("card") if isinstance(footer.get("card"), dict) else None
-    # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
-    badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or footer_card is not None or badges):
+    if vtype == "sections":
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]

@@ -80,7 +80,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         // progress.js:65-75: the times show the position under the finger while seeking (`seekProgress || progress`).
         onPreview = { f -> seekPreview = f; updateProgress() }
     }
-    private val buttons = HashMap<Any, FrameLayout>()
+    private val buttons = HashMap<Any, MmpIconButton>()
     private val sourceButton = MmpDropdownButton(ctx, unit, fontCss)
     /** The shortcuts, the text field and the speaker list, in a card with one of them. */
     private val more = if (c.shortcuts == null && c.tts == null && !c.hasGroupList) null
@@ -182,7 +182,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     /** An `ha-icon-button` for [key]: 48 px inner button, its icon in the middle, HA's ripple. Made the first time it's needed. */
-    private fun button(key: Any, onClick: () -> Unit): FrameLayout = buttons.getOrPut(key) {
+    private fun button(key: Any, onClick: () -> Unit): MmpIconButton = buttons.getOrPut(key) {
         MmpIconButton(ctx.context, ctx.dp, MmpLayout.buttonTopOffset(unit)).apply {
             isClickable = true
             // `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, half a unit for the group button (powerstrip.js:150-152).
@@ -379,7 +379,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val shown = HashSet<Any>()
         fun bind(key: Any, icon: String, label: String, color: Int = text, onClick: () -> Unit) {
             val b = button(key, onClick)
-            (b.getChildAt(0) as MdiIconView).setIcon(icon, color)
+            b.setIcon(icon, color)
             b.contentDescription = label
             b.alpha = 1f
             shown += key
@@ -387,7 +387,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (controls != null) {
             for (k in controls.volume + controls.media) when (k) {
                 MmpControl.MUTE -> when (c.replaceMute) {
-                    "play", "play_pause" -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", if (p.isPlaying) "Pause" else "Play") { send(player?.playPause()) }
+                    "play", "play_pause" -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", if (p.isPlaying) "Pause" else "Play") { send(buttons[k]?.playback(player)) }
                     "stop" -> bind(k, "mdi:stop", "Stop") { send(player?.stop()) }
                     "play_stop" -> bind(k, if (p.isPlaying) "mdi:stop" else "mdi:play", if (p.isPlaying) "Stop" else "Play") { send(player?.playStop()) }
                     "next" -> bind(k, "mdi:skip-next", "Next track") { send(player?.next()) }
@@ -401,7 +401,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
                 MmpControl.FAST_FORWARD -> bind(k, "mdi:fast-forward", "Fast forward") { send(player?.jump(c.jumpAmount, ctx.now())) }
                 MmpControl.PLAY -> bind(k, "mdi:play", "Play") { send(player?.play()) }
                 MmpControl.PAUSE -> bind(k, "mdi:pause", "Pause") { send(player?.pause()) }
-                MmpControl.PLAY_PAUSE -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", if (p.isPlaying) "Pause" else "Play") { send(player?.playPause()) }
+                MmpControl.PLAY_PAUSE -> bind(k, if (p.isPlaying) "mdi:pause" else "mdi:play", if (p.isPlaying) "Pause" else "Play") { send(buttons[k]?.playback(player)) }
                 // mediaControls.js:225-232 and 258-260: with play_pause hidden, stop doubles as play.
                 MmpControl.STOP -> if (c.hide("play_pause")) {
                     bind(k, if (p.isPlaying) "mdi:stop" else "mdi:play", if (p.isPlaying) "Stop" else "Play") { send(player?.playStop()) }
@@ -431,15 +431,15 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private fun bindStrip(p: MmpPlayer, group: MmpGroup, strip: List<MmpStrip>, sourceIconOnly: Boolean, text: Int) {
         for (s in listOf(MmpStrip.IDLE_PLAY, MmpStrip.GROUP, MmpStrip.POWER)) buttons[s]?.visibility = if (s in strip) VISIBLE else GONE
         if (MmpStrip.IDLE_PLAY in strip) {
-            val b = button(MmpStrip.IDLE_PLAY) { send(player?.playPause()) }
-            (b.getChildAt(0) as MdiIconView).setIcon(if (p.isPlaying) "mdi:pause" else "mdi:play", text)
+            val b = button(MmpStrip.IDLE_PLAY) { send(buttons[MmpStrip.IDLE_PLAY]?.playback(player)) }
+            b.setIcon(if (p.isPlaying) "mdi:pause" else "mdi:play", text)
             b.contentDescription = if (p.isPlaying) "Pause" else "Play"
             b.visibility = VISIBLE
         }
         if (MmpStrip.GROUP in strip) {
             val b = button(MmpStrip.GROUP) { more?.toggleGroup(); render(last) }
             val open = more?.groupOpen == true
-            (b.getChildAt(0) as MdiIconView).setIcon(c.groupIcon, if (open) accent else text)
+            b.setIcon(c.groupIcon, if (open) accent else text)
             b.contentDescription = "Speaker group"
             // `?inactive=${!this.player.isGrouped}`: half opacity, but not while the list is open (`[color]`).
             b.alpha = if (p.group.size > 1 || open) 1f else 0.5f
@@ -448,7 +448,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (MmpStrip.POWER in strip) {
             val b = button(MmpStrip.POWER) { send(player?.toggle()) }
             // `?color=${this.powerColor}`: the accent while active, with `hide.power_state: false`.
-            (b.getChildAt(0) as MdiIconView).setIcon("mdi:power", if (p.isActive && !c.hide("power_state")) accent else text)
+            b.setIcon("mdi:power", if (p.isActive && !c.hide("power_state")) accent else text)
             b.contentDescription = "Power"
             b.visibility = VISIBLE
         }

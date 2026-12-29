@@ -89,6 +89,27 @@ each one there?
    class arrived in Android 7.0 (API 24). In the app that would have crashed `GlassworksRuntime` on every start.
    The fix is a plain `X509TrustManager`, and `HttpsTrustTest` checks its supertypes.
 
+6. **The same server through Java's two default socket factories** (2026-12-29, verified on a PC, untested on a
+   device). Oracle JDK 17.0.1, with Android 6.0.1's store as the system's and ISRG Root X1 added as `install()` does it.
+   The exception messages are shortened at `...`.
+   ```
+   $ git clone -q --depth 1 --branch android-6.0.1_r81 --filter=blob:none --sparse https://android.googlesource.com/platform/libcore
+   $ git -C libcore sparse-checkout set luni/src/main/files/cacerts
+   $ git -C libcore rev-parse --short HEAD
+   5bfcb25
+   $ curl -sfLO https://letsencrypt.org/certs/isrgrootx1.pem
+   $ java TwoDefaults.java libcore/luni/src/main/files/cacerts isrgrootx1.pem letsencrypt.org github.com
+   Java 17.0.1, store: 158 roots, ISRG Root X1: false
+   letsencrypt.org  HttpsURLConnection.getDefaultSSLSocketFactory() -> accepted (CN=YE1, O=Let's Encrypt, C=US)
+   letsencrypt.org  SSLSocketFactory.getDefault() -> refused: PKIX path building failed: ... unable to find valid certification path to requested target
+   github.com  HttpsURLConnection.getDefaultSSLSocketFactory() -> accepted (CN=YE2, O=Let's Encrypt, C=US)
+   github.com  SSLSocketFactory.getDefault() -> refused: PKIX path building failed: ... unable to find valid certification path to requested target
+   ```
+   `HttpsURLConnection` gets the added root, and `SSLSocketFactory.getDefault()`, which the websocket used, doesn't.
+   Android 6.0.1 and 7.0 keep the two in separate fields as well (read: `SSLSocketFactory.java` and
+   `HttpsURLConnection.java` in libcore `android-6.0.1_r81` and `android-7.0.0_r1`). The program is under
+   [How to reproduce](#how-to-reproduce).
+
 ## Result
 
 - **One root is missing: ISRG Root X1.** It is in AOSP from Android 7.1 (API 25). Android 7.0 lacks it too, so the
@@ -108,6 +129,15 @@ each one there?
   error. Hostname verification is Android's `HostnameVerifier`, unchanged (step 4). It is a plain `X509TrustManager`
   (step 5). Android 7.0's Network Security Config accepts the plain overload because neither app sets a
   per-domain config.
+- **Update, 2026-12-29: all of GitHub is on Let's Encrypt now** (verified, `openssl s_client` as in step 1). `github.com`
+  and `api.github.com` left Sectigo: they serve `YE2` → `Root YE` → `ISRG Root X2` → `ISRG Root X1`. So on Android 6 and
+  7.0 the update check needs the bundled root as well, and has it. The tables above are from November.
+- **Websockets need it separately** (step 6). `HttpsTrust.install()` sets `HttpsURLConnection`'s default, and `WsClient`
+  used `SSLSocketFactory.getDefault()`. So signing in worked, and everything over Home Assistant's websocket failed
+  (#5241). The websockets now take `HttpsTrust.sockets`. Not run on an Android 6 or 7.0 device.
+- **A factory with our trust manager has to check the name itself** (read: conscrypt `android-7.0.0_r1`,
+  `Platform.checkServerTrusted`). Setting `endpointIdentificationAlgorithm` does nothing there with a plain
+  `X509TrustManager`: only Android's own reads it. `WsClient` therefore verifies the host name after the handshake.
 - **Android 7.0's Network Security Config** could add the root from XML (`<trust-anchors>`), but not on Android 6.
   One code path for both is simpler.
 
@@ -153,9 +183,53 @@ RSA chains on 2026-11-16. Android has it only from Android 14, so if GitHub move
    The test passes when every "WITH" download matches its pinned SHA-256 and the wrong-name and unknown-root
    fetches are refused. The app itself could not be started there: agent-device's `open` and `snapshot` fail on
    this image (2026-11-17).
+3. Java's two defaults (step 6), on a computer with Git and Java 17. It reads from the internet and writes only to the
+   folder it runs in: delete that to undo it. Save this as `TwoDefaults.java`, then run the commands in step 6.
+   ```java
+   import java.io.*; import java.nio.file.*; import java.security.KeyStore; import java.security.cert.*; import javax.net.ssl.*;
+
+   /** args: Android's cacerts folder, isrgrootx1.pem, hosts... Android's store is the system's; X1 is added as HttpsTrust.install() does. */
+   class TwoDefaults {
+       static X509Certificate read(Path p) throws Exception {
+           String s = Files.readString(p, java.nio.charset.StandardCharsets.ISO_8859_1);
+           return (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(s.substring(s.indexOf("-----BEGIN")).getBytes()));
+       }
+       static X509TrustManager trust(KeyStore k) throws Exception {
+           TrustManagerFactory f = TrustManagerFactory.getInstance("PKIX"); f.init(k); return (X509TrustManager) f.getTrustManagers()[0];
+       }
+       static KeyStore empty() throws Exception { KeyStore k = KeyStore.getInstance("PKCS12"); k.load(null, null); return k; }
+
+       public static void main(String[] a) throws Exception {
+           KeyStore store = empty(), added = empty(); boolean x1 = false;
+           for (File f : new File(a[0]).listFiles()) { X509Certificate c = read(f.toPath()); store.setCertificateEntry(f.getName(), c); x1 |= c.getSubjectX500Principal().getName().contains("ISRG Root X1"); }
+           added.setCertificateEntry("x1", read(Path.of(a[1])));
+           System.out.println("Java " + System.getProperty("java.version") + ", store: " + store.size() + " roots, ISRG Root X1: " + x1);
+           X509TrustManager system = trust(store), extra = trust(added);
+           SSLContext plain = SSLContext.getInstance("TLS"); plain.init(null, new TrustManager[]{system}, null); SSLContext.setDefault(plain);
+           SSLContext both = SSLContext.getInstance("TLS"); both.init(null, new TrustManager[]{new X509TrustManager() {
+               public void checkClientTrusted(X509Certificate[] c, String t) throws CertificateException { system.checkClientTrusted(c, t); }
+               public void checkServerTrusted(X509Certificate[] c, String t) throws CertificateException { try { system.checkServerTrusted(c, t); } catch (CertificateException e) { extra.checkServerTrusted(c, t); } }
+               public X509Certificate[] getAcceptedIssuers() { return system.getAcceptedIssuers(); }
+           }}, null);
+           HttpsURLConnection.setDefaultSSLSocketFactory(both.getSocketFactory());
+           for (int i = 2; i < a.length; i++) {
+               ask("HttpsURLConnection.getDefaultSSLSocketFactory()", HttpsURLConnection.getDefaultSSLSocketFactory(), a[i]);
+               ask("SSLSocketFactory.getDefault()", (SSLSocketFactory) SSLSocketFactory.getDefault(), a[i]);
+           }
+       }
+       static void ask(String which, SSLSocketFactory f, String host) {
+           String r;
+           try (SSLSocket s = (SSLSocket) f.createSocket(host, 443)) { s.setSoTimeout(8000); s.startHandshake(); r = "accepted (" + ((X509Certificate) s.getSession().getPeerCertificates()[0]).getIssuerX500Principal() + ")"; }
+           catch (IOException e) { r = "refused: " + e.getMessage(); }
+           System.out.println(host + "  " + which + " -> " + r);
+       }
+   }
+   ```
 
 ## Open questions
 
+- Home Assistant's websocket on a real Android 6 or 7.0 device, against a server with a Let's Encrypt certificate. Next
+  test: on the Mirror, sign in, open a Vitro dashboard and see its states change.
 - Not yet tested on the Mirror. The root confirms it there, with the app itself: the emulator ran the trust code
   in a test process, not the app's start.
 - `SisdkZigbeed` downloads from GitHub too, but it runs only on the S1 (Android 10), so this doesn't affect it.

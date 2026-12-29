@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -50,6 +51,8 @@ class HaConfigErrorsTest {
 
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
+    private fun view(card: String) = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"A","cards":[$card]}]}""")).views.single()
+
     private fun error(json: String): String? = HaConfigErrors.of(card(json))
 
     /** `tryCreateLovelaceElement` throws for a type HA has no card for; one Vitro just doesn't draw goes to HA's page. */
@@ -66,10 +69,9 @@ class HaConfigErrorsTest {
         assertNull(error("""{"type": "custom:anything"}"""))
     }
 
-    /** A made-up 2027.1 may have a card our lists don't know: HA's page shows it, or HA's own error. */
+    /** A release newer than our lists may have a card we don't know: HA's page shows it, or HA's own error. */
     @Test
     fun aNewerHomeAssistantMayHaveATypeWeDoNotKnow() {
-        fun view(card: String) = LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "A", "cards": [$card]}]}""")).views.single()
         fun decided(card: String, version: String?) = NewerCards.decision(view(card), version?.let { JSONObject().put("version", it) })?.reason
         val stacked = """{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "heat-pump"}]}"""
         for (known in listOf("2026.10.4", "2026.12.0", "2026.12.3", "2026.12.0b1", "", null)) assertNull("$known", decided(stacked, known))
@@ -83,6 +85,69 @@ class HaConfigErrorsTest {
         assertNull(decided(popUp, "2027.1.0"))
         assertEquals("the built-in `heat-pump` card", opened("2027.1.0"))
         assertNull("on 2026.12 it's an error card in the pop-up", opened("2026.12.3"))
+    }
+
+    @Test
+    fun onlyOptionsTheServerDrawsNeedItsPage() {
+        fun config(version: String) = JSONObject().put("version", version)
+        val tile = """{"type":"tile","entity":"light.a","primary":[{"type":"text","text":"Desk"}]}"""
+        val january = config("2027.1.0b0")
+        for (json in listOf(
+            """{"type":"grid","cards":[$tile]}""",
+            """{"type":"tile","entity":"sensor.a","secondary":[]}""",
+            """{"type":"tile","entity":"sensor.a","secondary":false}""",
+            """{"type":"tile","entity":"sensor.a","primary":""}""",
+            """{"type":"entities","entities":[{"entity":"sensor.a","secondary":[{"type":"state"}]}]}""",
+            """{"type":"tile","entity":"light.a","name":"Lamp","state_content":"state","primary_typo":true}""",
+            """{"type":"tile","entity":"light.a","secondary":null,"placeholder":true}""",
+            """{"type":"entities","entities":[{"entity":"sensor.a","secondary_info":"last-changed"}]}""",
+        )) {
+            val parsed = view(json)
+            assertNull(json, parsed.webFallback ?: NewerCards.decision(parsed, january))
+        }
+        val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#k","cards":[$tile]}"""
+        assertNull(NewerCards.decision(view(popUp), january))
+        val content = BubblePopUps.ownCards(card(popUp))
+        assertNull(NewerCards.popUpReason(content, config("2026.12.3")))
+        assertNull(NewerCards.popUpReason(content, january))
+    }
+
+    @Test fun januaryPlaceholdersStayNativeEvenBeforeTheOptionListIsRepinned() {
+        val january = JSONObject().put("version", "2027.1.0b0")
+        for (enabled in listOf(true, false)) {
+            val json = """{"type":"empty-state","placeholder":$enabled}"""
+            assertTrue(NativeOptions.cardReasons("empty-state", JSONObject(json)).isEmpty())
+            val parsed = view(json)
+            assertNull(parsed.webFallback)
+            assertNull(NewerCards.decision(parsed, january))
+            assertNull(NewerCards.popUpReason(listOf(card(json)), january))
+        }
+    }
+
+    /** Frontend 20261223.0. Retire each case when its native renderer takes over. */
+    @Test
+    fun januaryCardsAndNestedOptionsAlreadyUseHomeAssistantsPage() {
+        // The existing schema checks nested keys even before the server reports its version.
+        for ((key, json) in listOf(
+            "timer-progress" to """{"type":"tile","entity":"timer.a","features":[{"type":"timer-progress"}]}""",
+            "time-set" to """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set"}]}""",
+            "hidden_entities" to """{"type":"home-summary","summary":"climate","hidden_entities":["sensor.a"]}""",
+            "hide_empty" to """{"type":"home-summary","summary":"alerts","hide_empty":true}""",
+            "resource" to """{"type":"energy-devices-graph","resource":"water"}""",
+            "show_untracked" to """{"type":"energy-sankey","show_untracked":false}""",
+        )) {
+            val reason = view(json).webFallback?.reason
+            assertTrue("$key $reason", reason?.contains(key) == true)
+        }
+        val january = JSONObject().put("version", "2027.1.0")
+        for (type in listOf(
+            "energy-resource-graph", "energy-heat-graph", "energy-resource-sankey", "heat-sankey", "energy-resource-flow-sankey",
+            "water-devices-graph", "water-devices-detail-graph", "gas-devices-graph", "gas-devices-detail-graph",
+            "heat-devices-graph", "heat-devices-detail-graph",
+        )) {
+            val parsed = view("""{"type":"$type"}""")
+            assertEquals(type, (parsed.webFallback ?: NewerCards.decision(parsed, january))?.cardType)
+        }
     }
 
     @Test

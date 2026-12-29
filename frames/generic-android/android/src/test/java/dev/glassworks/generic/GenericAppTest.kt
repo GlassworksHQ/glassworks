@@ -446,4 +446,21 @@ class GenericAppTest {
         assertEquals("MPL-2.0 and MIT (see Open source licenses)", status.about.toMap()["License"])
         assertTrue("no pane links of the S1's", status.panes.all { it.links.isEmpty() })
     }
+
+    /** #5333, as this app's panes are wired. */
+    @Test fun theWakeWordDismissesAFinishedTimerOnce() {
+        val runtime = runtime()
+        run(runtime)
+        val timers = runtime.panes.single { it.id == "timers" }
+        val assist = runtime.panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
+        dev.glassworks.TimerBoard.reset()
+        try {
+            timers.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Pasta"))
+            assertTrue(assist.wakeWordTaken())
+            assertTrue(dev.glassworks.TimerBoard.done.isEmpty())
+            assertFalse("the next one is Assist's", assist.wakeWordTaken())
+        } finally {
+            dev.glassworks.TimerBoard.reset()
+        }
+    }
 }

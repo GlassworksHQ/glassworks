@@ -370,8 +370,7 @@ class MoreInfoVacuumCleanAreasTest {
         val s = sheet().openAreas()
         assertTrue("Map your vacuum's segments to areas in your home to start cleaning by area." in s.texts())
         all(s).last { shown(it) && it.isClickable && all(it).any { t -> t is TextView && t.text == "Configure" } }.performClick()
-        // HA's settings view, whose "Segment mapping" row opens the mapping (an admin's, as this is).
-        assertEquals("mapping segments to areas is HA's", listOf("settings"), handedOff)
+        assertEquals(listOf("segment_mapping"), handedOff)
     }
 
     @Test
@@ -380,7 +379,7 @@ class MoreInfoVacuumCleanAreasTest {
         admin = true
         val s = sheet().openAreas()
         s.named("Configure area mapping").performClick()
-        assertEquals(listOf("settings"), handedOff)
+        assertEquals(listOf("segment_mapping"), handedOff)
     }
 
     // #3657: `_startCleaning` waits for Home Assistant.

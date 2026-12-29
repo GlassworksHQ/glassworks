@@ -95,10 +95,12 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `bezel` | The frame around the screen, mm |
 | `screen` | `{ radius }`, plus `width`, `height` and `top` (mm from the body's top edge) when the screen is smaller than the face minus the bezel, e.g. behind a mirror |
 | `sides` | `{ dark, light }`: the body's side colour facing away from the light, and facing it |
-| `finish` | `glass` or `mirror` |
+| `finish` | `glass`, `mirror`, or `matte` (an anti-glare screen in a satin frame: no reflection band) |
 | `face` | Optional. The front's colour around the screen, e.g. a white bezel. Black glass when left out |
+| `mat` | Optional. A picture frame around `face`, which shows inside it as the mat: `{ rim, color }`, the moulding's width in mm (less than `bezel`) and its colour. Optional: `grain: true`, a wood grain; `groove: { width, color, dark }`, an open channel inside the moulding (Meta Portal); `lip`, the width of a raised edge on the mat (Apolosign); `recess: true`, a screen set a little below the mat; `dark: { color, grain }`, where `grain: false` is a plain finish on a dark page |
 | `mount` | `wall`, `floor`, `lean` or `desk` (on a desk or counter, seen from a little above); `lean` and `desk` take `lean`, the degrees the top tilts back |
-| `parts` | Optional. Parts outside the body: tubes and a dock (below) |
+| `view` | Optional. `{ rx, ry }`, the camera in degrees when the mount's own doesn't show the device well: `rx` negative from above, `ry` negative from the right |
+| `parts` | Optional. Parts outside or on the body (below) |
 | `dark` | Optional. The look on a dark page, when the device also comes in a dark colour: `{ face, sides }`, only the ones that change. The Pixel Tablet is Porcelain on a light page and Hazel on a dark one; the S1 is silver, or dark behind the same black glass. Kiln and the site draw each colour as CSS `light-dark()`, so the page's `color-scheme` picks the look |
 
 A part is one of:
@@ -107,6 +109,10 @@ A part is one of:
 |---|---|
 | `{ kind: "tube", from, to, diameter, color }` | A tube in mm from the body's centre (x right, y down, z towards you), leaning with the body, e.g. a stand's leg. Optional `dark: { color }` for the dark look |
 | `{ kind: "dock", width, depth, height, gap, sides }` | A dock the body sits in, on the floor behind it, as the Pixel Tablet's speaker dock: a smooth pill-shaped plate on the body's back, in fabric that slopes back to a round foot. `height` is from the floor, `depth` along the floor, `gap` how far the body's lowest edge sits above the floor. `sides` is `{ dark, light }` like the body's. Optional `dark: { sides }` for the dark look. The card lifts the body off it on hover |
+| `{ kind: "pedestal", width, depth, height, gap, sides }` | An upright column on the floor behind the body, which hangs off its front and stays on it (Meta Portal+'s speaker): round ends, a flat top. `height` is from the floor, `gap` how far the body's lowest edge sits above the floor. Optional `zOffset`, its middle from the middle of the body's back (negative: behind); `fabric: false` for a smooth one; `seam: true`, the cloth's seam down the front; `foot: { height, sides, tongue: { width, depth }, dark }`, a thin base and a tab out of its front; `dark: { sides }`. Keep its top behind the body's back |
+| `{ kind: "pod", x, y, width, height, depth, sides }` | A rounded block on the body's edge, in mm from the body's centre and leaning with it, e.g. a camera or its shutter. Drawn over the front, in the order listed. Optional `z`, `radius`, `caps: [{ dx, dy, radius, color, dark }]` for discs on its front, such as a lens, and `dark: { sides }` |
+| `{ kind: "button", x, y, width, height, color }` | A physical button on the front, in mm from the body's top-left corner. Optional `radius`, `ring` (a rim's colour, as on a tablet's home button), `dots` (pinholes, `[x, y]` from the button's top-left) and `dark: { color, ring }`. Kiln's device stage draws it too |
+| `{ kind: "lens", x, y, radius }` | A round camera or sensor in the front, its middle in mm from the body's top-left corner. Optional `width` for a pill-shaped one, `color`, `ring` and `dark: { color, ring }` |
 
 There is no SVG illustration per frame: the device is drawn from `model`. That's the site's 3D
 mockup (glassworks.dev `deviceGeometry.ts`), now in the shared package
@@ -206,7 +212,7 @@ per engine). Every app carries both today, so every frame lists both. A frame wi
 | `id` | `web` (Home Assistant's own frontend in GeckoView) or `vitro` (the native renderer, [docs/vitro.md](../docs/vitro.md)) |
 | `default` | `true` on the one the app runs out of the box. The Shelly Wall Display X1i starts on Vitro beta. Web stays stable and published because it supplies the frame's Clarity grade |
 | `maturity` | `labs` for an experiment, `beta` for a beta release, omitted for stable |
-| `published` | `false` keeps the engine's Clarity grade off glassworks.dev and Kiln's picker, for an engine no release has shipped to the frame's panels yet, or whose result isn't ready to show (Vitro on every frame without a committed Vitro result, the Mirror included). `true`, or left out, both show it beside the frame's grade, or "not graded yet" on the site when it has no result |
+| `published` | `false` keeps the engine's Clarity grade off glassworks.dev and Kiln's picker, for an engine no release has shipped to the frame's panels yet, or whose result isn't ready to show. `true`, or left out, both show it beside the frame's grade, or "not graded yet" on the site when it has no result |
 
 Clarity grades each engine on its own and publishes it in `clarity/<engine>/` ([docs/perf.md](../docs/perf.md#published-results)),
 only for an engine listed here. `engineProblems()` checks the list, and Kiln's `frame-designs.test.ts` runs it on every frame.

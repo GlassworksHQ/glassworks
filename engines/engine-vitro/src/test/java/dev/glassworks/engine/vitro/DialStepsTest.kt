@@ -43,10 +43,11 @@ class DialStepsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = ArrayList<String>()
+    private val config = JSONObject()
 
     private val ctx by lazy {
         VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
+            context = activity, haBase = FakeHaServer.BASE, store = store, haConfig = { config },
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { domain, service, data, _ -> calls += "$domain.$service $data" },
@@ -188,6 +189,7 @@ class DialStepsTest {
 
     @Test
     fun aDragOfOneEndTakesThePressOnTheOtherWithIt() {
+        config.put("version", "2026.12.0")
         val d = dialIn(card(range(20.0, 24.0)))
         d.nudge(1)
         hold(d, 24.0)
@@ -204,6 +206,19 @@ class DialStepsTest {
         touch(d, MotionEvent.ACTION_UP, 29.0)
         after(3000)
         assertEquals(listOf(both("25.5", "25.5")), calls)
+    }
+
+    @Test
+    fun aJanuaryDragPastTheJustPressedEndPushesItAndCancelsThePendingCall() {
+        config.put("version", "2027.1.0")
+        val d = dialIn(card(range(20.5, 26.0)))
+        d.select(ClimateHandle.HIGH)
+        d.nudge(-1)
+        hold(d, 20.5)
+        touch(d, MotionEvent.ACTION_MOVE, 29.0)
+        touch(d, MotionEvent.ACTION_UP, 29.0)
+        after(3000)
+        assertEquals(listOf(both("29", "29")), calls)
     }
 
     @Test

@@ -54,6 +54,15 @@ internal class PopUpHost(private val owner: VitroView) {
     /** The cards of the open pop-up, which follow the screen as the view's do. */
     val content: View? get() = open?.cards?.view
 
+    /** The settings can arrive after the pop-up that requested them has opened. */
+    fun openCardReason(view: ViewConfig): String? {
+        val current = open?.takeIf { it.view == view.index && showing } ?: return null
+        return newerCardReason(current.config)
+    }
+
+    private fun newerCardReason(popUp: BubblePopUp) =
+        NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke(), owner.session?.energyResources)
+
     /** The view the open pop-up is over, by its index. */
     val over: Int? get() = open?.view
 
@@ -89,7 +98,7 @@ internal class PopUpHost(private val owner: VitroView) {
     fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
-        NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
+        newerCardReason(popUp)?.let { return it }
         // Keep an open pop-up's route until its config or resources change.
         val iconRoute = route(popUp, scripts)
         iconRoute.fallback?.let { return it.reason }
@@ -219,7 +228,10 @@ internal class PopUpHost(private val owner: VitroView) {
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
         val hashes = linkHashes(view)
         val build = if (iconWeb.isEmpty()) base.scope.build else base.scope.build.copy(iconWebCards = iconWeb.map { it.card })
-        return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old, build = build))
+        // Bubble 3.4.3 keeps the shell in its card's shadow root (pop-up/create.js:479 and
+        // helpers.js:1885), or the original stack. Its own CSS grid adds no hui-grid-section.
+        val scope = base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old, build = build)
+        return VitroCardContext(base.session, if (popUp.inGridSection) scope.inGridSection() else scope)
     }
 
     /** Keys and TalkBack stay off the pop-up while a dialog is [over] it, and off the dashboard while it's open. */

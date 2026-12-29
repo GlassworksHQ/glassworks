@@ -97,4 +97,39 @@ class TimerBoardTest {
         assertEquals("1:02:15", TimerBoard.format(3735))
         assertEquals("0:00", TimerBoard.format(-3))
     }
+
+    /** The wake word (#5333): it clears everything that finished, once, and only within the minute. */
+    @Test
+    fun dismissedInTimeOnceForAllThatFinishedAndNeverAfterTheMinute() {
+        var calls = 0
+        TimerBoard.onDismissed = { calls++ }
+        assertFalse(TimerBoard.dismissInTime(t0))
+        TimerBoard.finished("Eggs", t0)
+        TimerBoard.finished("Pasta", t0 + 30_000)
+        assertTrue(TimerBoard.dismissInTime(t0 + 89_999))
+        assertTrue(TimerBoard.done.isEmpty())
+        assertFalse(TimerBoard.dismissInTime(t0 + 89_999))
+        assertEquals(1, calls)
+        TimerBoard.finished("Rice", t0)
+        assertFalse("its minute is over", TimerBoard.dismissInTime(t0 + 60_000))
+        assertTrue("the end is the timeout's", TimerBoard.expire(t0 + 60_000))
+        assertEquals(2, calls)
+    }
+
+    /** Two wake words, or one and a tap, at the same moment: one of them dismissed it, and the chimes stop once. */
+    @Test
+    fun ofTwoAtOnceOneDismisses() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        TimerBoard.onDismissed = { calls.incrementAndGet() }
+        repeat(200) {
+            TimerBoard.finished("Eggs", t0)
+            calls.set(0)
+            val barrier = java.util.concurrent.CyclicBarrier(2)
+            val won = java.util.concurrent.atomic.AtomicInteger()
+            val threads = List(2) { Thread { barrier.await(); if (TimerBoard.dismissInTime(t0)) won.incrementAndGet() }.apply { start() } }
+            threads.forEach { it.join(5_000) }
+            assertEquals(1, won.get())
+            assertEquals(1, calls.get())
+        }
+    }
 }

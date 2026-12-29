@@ -12,7 +12,19 @@ import { PendingReset, WipeFailed, assertNoPendingReset, checkNoPendingReset, ch
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
 
+/** A timeout proves only that Kiln never saw Android report a completed startup. */
+export class StartupUnconfirmed extends Error {
+  constructor() { super('the panel did not finish starting up'); }
+}
+
 export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
+/** The operation that stopped, independent of the progress bar (an app download can fail during "patch").
+ * Only fixed values leave the flow here. The original error still reaches the caller unchanged. */
+export interface InstallStop {
+  check: 'layout' | 'backupRead' | 'bootMismatch' | 'bootInspect' | 'backupSave' | 'backupVerify'
+    | 'bootPrepare' | 'appDownload' | 'writePlan' | 'flash' | 'verify' | 'restart';
+  loader?: 'restored' | 'unconfirmed';
+}
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
 /**
  * `bars`: how full each of the four phase bars is (0..1), cumulative over the whole run, so a bar
@@ -246,15 +258,17 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: InstallerLink, opts?: { checkPendingReset?: string }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
     fb.log = (l) => { this.log(l); };
     let wroteMain = false;
+    let check: InstallStop['check'] = 'appDownload';
     try {
       // started now, so it downloads while the backup reads; awaited before the first write
       const ahead = this.d.fetchAhead?.();
       ahead?.catch(() => {});
       // 3: layout
+      check = 'layout';
       this.log(await this.recipe.checkLayout(fb));
       const pendingResetPart = opts?.checkPendingReset;
       const parts = this.recipe.backup.parts;
@@ -275,6 +289,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         const x = (doneBytes + n) / total;
         this.ui.progress({ overall: 0.05 + 0.5 * x, phase: 'backup', phasePct: x, title: `Backing up your panel`, sub, bars: { backup: x } });
       };
+      check = 'backupRead';
       const files: BackupFile[] = [];
       for (const [i, part] of parts.entries()) {
         const size = sizes.get(part) ?? 0;
@@ -291,8 +306,12 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       const boot = files.find((f) => f.part === 'boot')!;
       const again = await fb.readPartition('boot', (n) => backupProgress('Reading boot a second time to be sure', n));
       doneBytes += bootSize;
-      if ((await backupFile('boot', again)).sha256 !== boot.sha256) throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
+      if ((await backupFile('boot', again)).sha256 !== boot.sha256) {
+        check = 'bootMismatch';
+        throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
+      }
       this.log('boot read twice, hashes match');
+      check = 'bootInspect';
       let bootWasPatched: boolean;
       try {
         bootWasPatched = await this.recipe.backup.isPatched(boot.data);
@@ -300,6 +319,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         this.d.onUnparsedBackup?.(backupId(`${this.recipe.backup.idPrefix}-diagnostic`), files);
         throw err;
       }
+      check = 'backupSave';
       let at = Date.now();
       let meta!: BackupMeta;
       const fileEntries = files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 }));
@@ -318,6 +338,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         }
       }
       if (this.d.backups.files) {
+        check = 'backupVerify';
         const readBack = await this.d.backups.files(meta);
         if (readBack.length !== files.length) {
           throw new Error('the backup saved in this browser did not read back completely. Nothing was written.');
@@ -339,6 +360,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       }
 
       // 5: patch
+      check = 'bootPrepare';
       const ph = (phase: Phase, overall: number, phasePct: number, title: string, sub: string) =>
         this.ui.progress({ overall, phase, phasePct, title, sub, bars: { backup: 1, patch: phase === 'patch' ? phasePct : 1 } });
       ph('patch', 0.56, 0, 'Preparing the new software', this.recipe.patching);
@@ -358,6 +380,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       ph('patch', 0.6, 1, 'Preparing the new software', 'Done');
 
       if (ahead) {
+        check = 'appDownload';
         ph('patch', 0.6, 1, 'Preparing the new software', 'Downloading the app');
         await ahead;
         this.log('app downloaded and checked');
@@ -365,6 +388,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
 
       // 6-7: the frame's other writes; 8: boot, so a failure before it leaves the panel booting; then what a writing
       // connect step changed, put back (writesAfterBoot). All checked before the first write.
+      check = 'writePlan';
       const before = await this.recipe.writesBeforeBoot(ctx);
       const after: FlashStep[] = (await this.recipe.writesAfterBoot?.(ctx)) ?? [];
       if (before.some((s) => s.part === 'boot')) throw new Error('this recipe writes boot before the last step; boot is written once, last. Nothing was written.');
@@ -377,7 +401,9 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       let flashed = 0;
       wroteMain = true;
       for (const s of steps) {
+        check = 'flash';
         await fb.flashVerified(s.part, s.data, (phase, d, t) => {
+          check = phase === 'write' ? 'flash' : 'verify';
           const frac = t > 0 ? Math.min(1, d / t) : 1;
           const write = (flashed + (phase === 'write' ? frac * s.data.length : s.data.length)) / flashTotal;
           const verify = (flashed + (phase === 'verify' ? frac * s.data.length : 0)) / flashTotal;
@@ -393,11 +419,13 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         flashed += s.data.length;
         this.log(`${s.part} flashed and verified`);
       }
+      check = 'restart';
       ph('verify', 0.98, 1, 'Restarting the panel', 'First start takes a minute or two');
       this.log('rebooting into Android');
       await restartAfterVerification(fb.reboot(), (s) => { this.log(s); });
       return { meta, files, bootSha256: patchedSha };
     } catch (err) {
+      const stop: InstallStop = { check };
       // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
       if (!wroteMain && this.recipe.restoreLoader && !(err instanceof PendingReset)) {
         this.log('install stopped before writing boot; restoring the original loader');
@@ -405,7 +433,9 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
           const log = (s: string) => { this.log(s); };
           await restartAfterVerification(this.recipe.restoreLoader(fb, log), log);
           this.log(LOADER_PUT_BACK);
+          stop.loader = 'restored';
         } catch (restoreErr) {
+          opts?.onStop?.({ check, loader: 'unconfirmed' });
           const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
           this.log(`could not restore the original loader automatically: ${why}`);
           const base = (err instanceof Error ? err.message : String(err))
@@ -413,6 +443,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
           throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
         }
       }
+      opts?.onStop?.(stop);
       throw err;
     }
   }
@@ -437,7 +468,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       await Promise.race([p.close?.().catch(() => {}), this.sleep(1000)]);
       await this.sleep(2000);
     }
-    throw new Error('the panel did not finish starting up');
+    throw new StartupUnconfirmed();
   }
 
   setUpApp(panel: PanelShell, opts: O): Promise<R> {

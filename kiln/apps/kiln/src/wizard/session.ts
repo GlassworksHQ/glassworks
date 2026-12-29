@@ -6,12 +6,14 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   BackupIntegrityError, BackupRefused, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
   compareBackupsNewestFirst, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
+  type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
+import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
+import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
@@ -47,6 +49,7 @@ export interface SessionDeps {
   simulated?: boolean;
   /** Optional storage for pre-write interrupted-restore block hashes (defaults to window.localStorage). */
   interruptedStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  demoEvidence?: BootEvidence;
 }
 
 
@@ -101,6 +104,7 @@ export class Session extends StandardSession {
   private undoFile?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
   /** Bound recovery-mode override confirmed for one specific panel boot SHA-256 and backup id; cleared on cancel/error/switch. */
   private bootOverride?: BootOverride;
+  private readonly measurement = new InstallMeasurement();
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -111,6 +115,19 @@ export class Session extends StandardSession {
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
+    let previous = state.screen;
+    this.store.subscribe(() => {
+      const { screen, flow } = this.s;
+      const entering = screen !== previous;
+      previous = screen;
+      if (!entering || this.closed || flow !== 'install') return;
+      if (screen === 'firing') this.measurement.begin(this.d.frame.id, this.simulated);
+      if (screen === 'error' && !this.s.failure?.pendingReset) {
+        const { phase, code, last } = failureFacts(this.s);
+        this.measurement.fail(phase, code, last);
+      }
+      if (screen === 'done') this.measurement.success();
+    });
   }
 
   /**
@@ -167,6 +184,7 @@ export class Session extends StandardSession {
   connectFel(): Promise<void> {
     // Even a cancelled picker belongs to a new attempt.
     this.rawDump = undefined;
+    this.savedThisRun = undefined;
     if (this.s.flow === 'undo') ++this.choice;
     const picked = this.d.requestFel();
     return this.afterFel(picked);
@@ -245,12 +263,12 @@ export class Session extends StandardSession {
     }
     this.loader = fel;
     this.began = true;
-    this.savedThisRun = undefined;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
       this.lastGoodUndo = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
+    let stop: InstallStop | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, {
@@ -260,14 +278,17 @@ export class Session extends StandardSession {
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
-      this.result = await flow.install(fb, { checkPendingReset: this.d.frame.wayBack?.wipe?.part });
+      this.result = await flow.install(fb, {
+        checkPendingReset: this.d.frame.wayBack?.wipe?.part,
+        onStop: (failed) => { stop = failed; },
+      });
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       void this.waitForPanel();
     } catch (e) {
       this.bootOverride = undefined;
       if (this.loader === fel) this.loader = undefined;
       await fel.close?.().catch(() => {});
-      this.fail(flowKind === 'undo' ? 3 : 2, e);
+      this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
 
@@ -305,6 +326,7 @@ export class Session extends StandardSession {
       if (await this.knownAdbCount(1) > 1) return;
       const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
       if (!fw || this.closed) return;
+      this.measurement.firmware(fw);
       void this.saveFirmwareMeta(meta, fw);
     } catch {
       /* never fail the install if firmware version cannot be read */
@@ -559,7 +581,37 @@ export class Session extends StandardSession {
       ...(p.rebootToLoader ? { rebootToLoader: p.rebootToLoader.bind(p) } : {}),
       ...(p.close ? { close: () => p.close!() } : {}),
     };
-    return this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
+    try {
+      const result = await this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
+      this.measurement.success();
+      return result;
+    } catch (e) {
+      const { code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
+      this.measurement.fail('app', code, last);
+      throw e;
+    }
+  }
+
+  override get reportEvidence(): BootEvidence | undefined {
+    const failure = this.s.failure;
+    if (this.closed || this.s.screen !== 'error' || this.s.flow !== 'install' || !failure?.diagnosis || failure.wrote) return;
+    if (this.simulated) return this.d.demoEvidence;
+    const current = () => !this.closed && this.s.screen === 'error' && this.s.failure === failure;
+    const frame = this.d.frame.id;
+    const dump = this.rawDump;
+    if (dump && failure.backup?.diagnostic && failure.diagnosis.during === 'bootInspect') {
+      const boot = dump.files.find(f => f.part === 'boot');
+      if (!boot) return;
+      return evidence('temporary', { frame, id: dump.id, size: boot.data.length, sha256: boot.sha256 },
+        async () => boot, () => current() && this.rawDump === dump);
+    }
+    const backup = this.savedThisRun;
+    const read = this.d.backups.file?.bind(this.d.backups);
+    if (!backup || !this.s.backupSavedThisRun || this.s.backup !== backup || failure.diagnosis.during !== 'bootPrepare'
+      || !this.d.recipe.backup.restore.includes('boot') || !read) return;
+    const ref = originalRef(frame, backup);
+    return ref && evidence('verified', ref, () => read(backup, 'boot'),
+      () => current() && this.savedThisRun === backup && this.s.backup === backup);
   }
 
   override get diagnosticImages() {

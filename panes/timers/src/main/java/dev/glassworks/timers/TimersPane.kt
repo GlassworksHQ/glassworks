@@ -18,13 +18,16 @@ import java.util.concurrent.Future
  * chimes. It has no Home Assistant entities. The voice assistant reports timers as
  * [PanelEvent.TimersChanged] and [PanelEvent.TimerFinished].
  *
- * [ui] runs a block on the main thread. [wakeScreen] and [screenChanged] run there.
+ * [ui] runs a block on the main thread. [wakeScreen], [screenChanged] and [screenUsed] (somebody used the panel, as a
+ * touch says) run there. [screenOn] is asked on any thread.
  */
 class TimersPane(
     private val chimes: TimerChimes,
     private val ui: (() -> Unit) -> Unit,
     private val wakeScreen: () -> Unit,
     private val screenChanged: () -> Unit,
+    private val screenUsed: () -> Unit,
+    private val screenOn: () -> Boolean,
 ) : Pane {
     override val id = "timers"
 
@@ -43,6 +46,8 @@ class TimersPane(
         TimerChimes(schedule, play, silence), mainThread(ctx),
         wakeScreen = { screen.wake("timer") },
         screenChanged = { screen.onStateChanged?.invoke() },
+        screenUsed = { if (screen.screenOn) screen.userActivity() },
+        screenOn = { screen.screenOn },
     )
 
     override fun start() {
@@ -52,6 +57,18 @@ class TimersPane(
     override fun stop() {
         TimerBoard.onDismissed = null
         chimes.stop()
+    }
+
+    /**
+     * The wake word while a finished timer shows does what a tap on it does (#5333), and true says it's used up: no Assist
+     * run starts. Once the screen has gone dark and the chimes are over nobody sees the timer, so the word is the
+     * assistant's as usual. Any thread.
+     */
+    fun dismissByWakeWord(): Boolean {
+        if (!screenOn() && !chimes.ringing || !TimerBoard.dismissInTime()) return false
+        EspHomeLog.i("Finished timer dismissed by the wake word")
+        ui { screenUsed(); screenChanged() }
+        return true
     }
 
     override fun onEvent(event: PanelEvent) {

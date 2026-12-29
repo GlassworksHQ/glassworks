@@ -99,6 +99,24 @@
   opacity: 0;
 }
 
+/* a device on a pedestal is one piece and stands on it: it doesn't lift at all, only leans toward the pointer */
+@media (prefers-reduced-motion: no-preference) {
+  .card:hover .float:has([data-pedestal]),
+  .card:focus-visible .float:has([data-pedestal]) {
+    transform: rotateX(calc(var(--tilt-x, 0deg) * 0.5)) rotateY(calc(var(--tilt-z, 0deg) * 0.45));
+  }
+}
+
+.card:hover .bob:has([data-pedestal]),
+.card:focus-visible .bob:has([data-pedestal]) {
+  animation: none;
+}
+
+.card:hover .model:has([data-pedestal]) > .shadow,
+.card:focus-visible .model:has([data-pedestal]) > .shadow {
+  opacity: 0;
+}
+
 /* ...and its body, lifted off the dock, bobs as the others do: \`translate\`, which adds to the lift's
    transform instead of replacing it. The dock stays still */
 .card:hover .bob [data-dock] > [data-body],

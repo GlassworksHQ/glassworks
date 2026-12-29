@@ -78,10 +78,6 @@ interface Row {
 }
 
 /** Cut a trailing ` # comment` that isn't inside quotes. */
-/** The engine's ViewConfig.badges: a view's badges, each a bare entity id or a config (ViewConfig.isSectionsLayout). */
-const hasBadges = (v: Record<string, unknown>): boolean =>
-  Array.isArray(v.badges) && v.badges.some((b) => typeof b === "string" || isObj(b));
-
 function stripComment(s: string): string {
   let quote = "";
   for (let i = 0; i < s.length; i++) {
@@ -2598,12 +2594,13 @@ function unwrap(data: unknown): unknown {
 }
 
 /** The view's type as the engine infers it: its `type`, else `panel` with `panel: true`, `sections` with sections. */
-function viewType(v: Obj, sections: Obj[]): string {
+function viewType(v: Obj): string {
   const explicit = optString(v, "type", "");
   if (explicit) return explicit;
   // `panel` as org.json's optBoolean reads it: true, or the text "true" in any case.
   if (v.panel === true || (typeof v.panel === "string" && v.panel.toLowerCase() === "true")) return "panel";
-  return sections.length > 0 ? "sections" : "masonry";
+  // getViewType sees even an empty array. original-states supplies cards at runtime.
+  return v.sections || (!v.cards && !isOriginalStates(v)) ? "sections" : "masonry";
 }
 
 export function auditDashboard(input: string): VitroAuditResult {
@@ -2628,7 +2625,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     if (!isObj(v)) return;
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);
-    const type = viewType(v, sections);
+    const type = viewType(v);
     const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, checkOnPanel: false, triggers: [], warnings: [] };
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
     // A view with `strategy: original-states` is expanded natively by the engine (OriginalStatesStrategy) before
@@ -2673,7 +2670,7 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (cardObjects.length > 1) {
         view.warnings.push(`${name}: a panel view shows only its first card, so the other ${cardObjects.length - 1} aren't checked`);
       }
-    } else if (type === "sections" && (sections.length > 0 || isObj(v.sidebar) || (isObj(v.header) && isObj(v.header.card)) || (isObj(v.footer) && isObj(v.footer.card)) || hasBadges(v))) {
+    } else if (type === "sections") {
       sections.forEach((sec, si) => each(sec.cards, (ci) => `${name}/section[${si}]/card[${ci}]`));
       const sidebar = isObj(v.sidebar) ? objects(v.sidebar.sections) : [];
       sidebar.forEach((sec, si) => each(sec.cards, (ci) => `${name}/sidebar/section[${si}]/card[${ci}]`));

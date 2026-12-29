@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -26,7 +25,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.Draft
-import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
@@ -91,6 +89,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override val typedName get() = "add"
     override fun typed(): Typed? = Typed.of(listOf(input), unsent = input.length() > 0)
     override fun putBack(typed: Typed) = typed.putIn(listOf(input)) { v, text -> v.setText(text) }
+    internal var receivedItems = false
+        private set
     private var items: List<TodoItem> = emptyList()
     private var fetchGeneration = 0
     private val hideCompleted = config.raw.optBoolean("hide_completed", false)
@@ -161,13 +161,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             includeFontPadding = false
             setLineSpacing((1.2f * textSize).roundToInt() - paint.getFontMetricsInt(null).toFloat(), 1f)
-            setTextColor(ctx.theme.primaryTextColor)
-            setHintTextColor(ctx.theme.secondaryTextColor)
+            ctx.followTodoInput(this)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             takesOneLine()
             imeOptions = EditorInfo.IME_ACTION_DONE
-            setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
+            if (dev.glassworks.engine.vitro.ui.pageRtl(this)) setPadding(ctx.px(56f), 0, ctx.px(16f), 0)
+            else setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
             background = null
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
@@ -181,27 +181,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         plus = FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", 0xFFCCCCCC.toInt()) },
+            addView(ctx.todoIcon("mdi:plus") { ctx.formSecondary() },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
         }
-        val fieldHeight = (56f * ctx.dp).roundToInt()
-        val field = FrameLayout(ctx.context).apply {
-            // ha-input: a filled field with 4 px top corners and a 1 px indicator line along the bottom.
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable().apply {
-                    cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
-                    setColor(if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
-                },
-                GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
-            )).apply { setLayerInsetTop(1, fieldHeight - ctx.px(1f).coerceAtLeast(1)) }
-            addView(input, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(plus, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER_VERTICAL or Gravity.END).apply {
-                marginEnd = ctx.px(16f)
-            })
-        }
-        addRow.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, fieldHeight))
+        // At 150 px Home Assistant's field pushes the + out of the card. Here it shrinks (docs/vitro-differences.md, #4804).
+        addRow.addView(todoAddField(ctx, input, plus), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(56f)))
         col.addView(addRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // The list starts 24 px under the field (measured: 8 px under the add row, then 16 to the first header).
@@ -219,6 +205,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         list.addView(completedBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        rows.followColors(col, ::renderItems)
         renderItems()
     }
 
@@ -229,16 +216,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         topMargin = ctx.px(10f); bottomMargin = ctx.px(10f)
     }
 
-    // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
-    private fun headerCss(h: LinearLayout): Float {
-        // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
-        val em = if (h is TodoHeaderRow) ctx.pageCssPx(PageSize.M) else 14f
-        val margin = (0.83f * em * 60f).roundToInt() / 60f
-        val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
-        return if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, title) else title
-    }
-
-    private fun headerPx(h: LinearLayout) = (headerCss(h) * ctx.dp).roundToInt()
+    private fun headerPx(h: LinearLayout) = (todoHeaderCss(ctx, h) * ctx.dp).roundToInt()
 
     /**
      * A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu, which
@@ -248,13 +226,16 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-        addView(sectionTitle().apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(sectionTitle().apply {
+            text = title
+            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(FrameLayout(ctx.context).apply {
-            contentDescription = "$title menu"
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.primaryTextColor) },
+            contentDescription = "$title ${HaText.ui("ui.common.menu").lowercase(java.util.Locale.ROOT)}"
+            addView(ctx.todoIcon("mdi:dots-vertical") { ctx.primaryInk },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             if (onMenu != null) {
-                isClickable = true
+                dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.BUTTON)
                 applyHaRipple(this, 999f, ctx.theme.dark)
                 setGuardedClickListener { onMenu(this) }
             }
@@ -263,13 +244,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Made while [rows] may not be yet (the headers are the card's first fields). */
     private fun sectionTitle(): TextView = if (modern) {
-        cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM))
     } else {
         // Its longest word stays whole beside the menu, as a flex item's does.
-        cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
+        cssBlockText(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
     }
 
-    private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
+    private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)
 
     private fun confirmClearCompleted() {
         val uids = items.filter { it.completed && it.named }.map { it.uid }
@@ -312,6 +293,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 if (off) reorder.cancelDrag()
                 input.isEnabled = !off
                 plus.isEnabled = !off
+                for (header in listOf(activeHeader, noStatusHeader, completedHeader)) header.getChildAt(1).isEnabled = !off
                 renderItems()
             }
             if (!itemsLive) fetch(eid)
@@ -367,6 +349,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 // Newer than any one-shot read still on its way.
                 fetchGeneration++
                 if (!reorder.takes(parsed)) return@post
+                receivedItems = true
                 items = parsed
                 renderItems()
             }
@@ -407,6 +390,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val parsed = parseItems(ev)
             ctx.main.post {
                 if (gen != fetchGeneration || !reorder.takes(parsed)) return@post
+                receivedItems = true
                 items = parsed
                 renderItems()
             }
@@ -467,6 +451,14 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
             fetch(eid)
         }
+    }
+
+    internal fun openCreateDialog(): Boolean {
+        val eid = config.entity ?: return false
+        if (unavailable || features and TodoFeature.CREATE == 0 || editDialog != null) return false
+        editDialog = TodoItemEditDialog(ctx, eid, null, features, onSaved = {}, onDeleted = {},
+            onClosed = { editDialog = null }, onCreated = { if (!itemsLive) fetch(eid) }).takeIf { it.show() }
+        return editDialog != null
     }
 
     private fun openEditDialog(item: TodoItem) {
@@ -577,7 +569,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         fun header(h: LinearLayout) {
             if (h.visibility != VISIBLE) return
-            box(h, headerCss(h) * d)
+            box(h, todoHeaderCss(ctx, h) * d)
         }
         fun boxes(b: LinearLayout, css: FloatArray): Boolean {
             if (b.visibility != VISIBLE) return true
@@ -652,7 +644,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {
             val emptySize = if (modern) ctx.pageSize(PageSize.M) else 14f
-            activeBox.addView(rows.todoLabel(emptySize, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
+            activeBox.addView(rows.todoLabel(emptySize, ctx.primaryInk).emptyTodoMessage(ctx, modern))
         }
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
         show(activeHeader, active.isNotEmpty())

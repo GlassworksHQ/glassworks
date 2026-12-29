@@ -127,6 +127,8 @@ class HiddenWindowsTest {
         vv.holdFirstBuildForStatesMs = 0
         vv.useTestSession(accessToken = { FakeHaServer.TOKEN }, callService = { d, s, _, _ -> did += "$d.$s" }, callWs = ::ws)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "cards": [
+            {"type":"custom:bubble-card","card_type":"button","entity":"light.lamp",
+             "sub_button":[{"entity":"light.lamp","sub_button_type":"slider"}]},
             {"type": "tile", "entity": "light.lamp", "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}},
             {"type": "entities", "entities": ["input_datetime.day"]}, {"type": "todo-list", "entity": "todo.home"}]}, {"path": "two", "cards": []}]}""")), null)
         activity.setContentView(vv)
@@ -264,6 +266,14 @@ class HiddenWindowsTest {
         vv.cover.set(true); idle(600)
         android(true)
         assertTrue("a question the photos closed", vv.darkMode)
+    }
+
+    @Test fun aBubbleMainSliderClosesEveryWay() {
+        check("Bubble slider", closes) {
+            one<dev.glassworks.engine.vitro.cards.BubbleSubButtonView>().performClick()
+            idle()
+            popup()
+        }
     }
 
     @Test fun tooltipsAndTheCameraMenuCloseEveryWay() {

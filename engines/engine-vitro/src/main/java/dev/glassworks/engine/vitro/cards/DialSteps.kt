@@ -31,8 +31,11 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
     private val due = Runnable { send() }
 
     /** A press moved [end] of the range (null: the single target) to [value]. */
-    fun press(end: ClimateHandle?, value: Double) {
-        when (end) {
+    fun press(end: ClimateHandle?, value: Double, both: Boolean = false) {
+        if (both) {
+            low = value
+            high = value
+        } else when (end) {
             null -> target = value
             ClimateHandle.LOW -> low = value
             ClimateHandle.HIGH -> high = value

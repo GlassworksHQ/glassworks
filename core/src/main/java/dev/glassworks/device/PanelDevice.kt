@@ -180,7 +180,7 @@ class PanelDevice(
         const val ESPHOME_VERSION = "2026.10.2"
         /** Same flags as an ESPHome voice_assistant with a media player (Voice PE): no SPEAKER. */
         const val VOICE_FEATURES = VoiceFeature.VOICE_ASSISTANT or VoiceFeature.API_AUDIO or
-            VoiceFeature.TIMERS or VoiceFeature.ANNOUNCE or VoiceFeature.START_CONVERSATION
+            VoiceFeature.TIMERS or VoiceFeature.ANNOUNCE or VoiceFeature.START_CONVERSATION or VoiceFeature.WAKE_WORD_AUDIO
         private val MAC_RE = Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
     }
 

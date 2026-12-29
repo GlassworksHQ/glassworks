@@ -13,6 +13,9 @@ import java.nio.channels.FileChannel
 internal interface WakeDetector : Closeable {
     /** Feeds one microphone frame of 16 kHz mono audio; returns the wake score, 0..1. */
     fun process(frame: ShortArray): Float
+
+    /** How many samples of the last frame had been heard when its score was reached; its size or more for the whole frame. */
+    val scoredAt: Int get() = Int.MAX_VALUE
 }
 
 /**
@@ -49,9 +52,14 @@ internal class MicroDetector(
     private val probabilities = FloatArray(window)
     private var seen = 0
 
+    /** How many samples of the last [accept] led to the score it returned; all of them for 0. */
+    var scoredAt = 0
+        private set
+
     /** Feeds any number of samples; returns the highest score reached among them, 0 if none. */
     fun accept(samples: ShortArray): Float {
         var best = 0f
+        scoredAt = samples.size
         var i = 0
         while (i < samples.size) {
             val n = minOf(MicroFrontend.STEP - pendingCount, samples.size - i)
@@ -61,7 +69,7 @@ internal class MicroDetector(
             if (pendingCount < MicroFrontend.STEP) break
             pendingCount = 0
             val score = step(frontend.accept(pending) ?: continue)
-            if (score > best) best = score
+            if (score > best) { best = score; scoredAt = i }
         }
         return best
     }
@@ -158,6 +166,8 @@ internal class MicroWakeWord private constructor(
     }
 
     override fun process(frame: ShortArray): Float = detector.accept(frame)
+
+    override val scoredAt: Int get() = detector.scoredAt
 
     override fun close() = interpreter.close()
 }

@@ -592,8 +592,8 @@ class LovelaceModelTest {
         // A replay's captured 08:30 decides, not the wall clock (the card context's `now`).
         val c = VisibilityCondition.Time(after = 8 * 3600, before = 9 * 3600, weekdays = null)
         val at = { h: Int, m: Int -> java.util.Calendar.getInstance().apply { set(2026, 0, 14, h, m, 0) }.timeInMillis }
-        assertTrue(VisibilityCondition.allHold(listOf(c), at(8, 30), states(), 1024, 600, null))
-        assertFalse(VisibilityCondition.allHold(listOf(c), at(10, 0), states(), 1024, 600, null))
+        assertTrue(VisibilityCondition.allHold(listOf(c), at(8, 30), states(), 1024f, 600f, null))
+        assertFalse(VisibilityCondition.allHold(listOf(c), at(10, 0), states(), 1024f, 600f, null))
     }
 
     @Test

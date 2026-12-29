@@ -1,5 +1,18 @@
 import { part, stage } from './uplight.mjs';
-import { fromFragment, label, script, scriptSchema } from './frames/new-device.mjs';
+import {
+  fromFragment,
+  label,
+  script,
+  scriptSchema,
+  profiles,
+  fields,
+  questions,
+  connections,
+  evidenceLimit,
+  readEvidence,
+  reportKeys,
+  needsReview,
+} from './frames/checks.mjs';
 import { redact } from './bench/policy.mjs';
 
 const reports = new Map();
@@ -28,64 +41,55 @@ const names = {
   serial: 'Serial',
   fel: 'FEL',
 };
-const values = [
-  'Model',
-  'Normal power source',
-  'Computer',
-  'Screen use',
-  'Zigbee hardware',
-  'Android API',
-  'Accessible USB port',
-  'USB',
-  'USB list',
-  'USB vendor/product',
-  'USB entry appeared on connection',
-  'Charging',
-  'Known data cable',
-  'ADB',
-  'Android',
-  'Platform',
-  'Screen',
-  'Standard sensors',
-  'Device owner',
-  'Verified boot',
-  'Flash locked',
-  'ADB authentication required',
-  'Third-party apps',
-  'Recognized partitions',
-  'CPU architectures',
-  'Usable RAM',
-  'Features reported by Android',
-  'Build fingerprint',
-  'Note',
-];
-
 // Pasted reports are untrusted observations, scoped to this frame in this tab.
 // Nothing here can trigger a read or start a room.
 export function parseReport(raw) {
+  if (raw.length > evidenceLimit) return;
+  if (raw.trim().startsWith('{')) {
+    try {
+      const { check, source, rows } = readEvidence(raw);
+      return observations(check.name, source, rows);
+    } catch {
+      return;
+    }
+  }
   const lines = raw.trim().split(/\r?\n/);
   if (!lines[0].startsWith('### Gather · ') || !lines.some((line) => line.startsWith('Check `'))) return;
-  const fields = new Map();
+  const rows = [];
   for (const line of lines) {
     if (!line.startsWith('- ')) continue;
     const split = line.indexOf(' — ');
     if (split < 3) continue;
     const key = line.slice(2, split);
-    if (values.includes(key)) fields.set(key, redact(line.slice(split + 3, split + 303)));
+    if (reportKeys.has(key)) rows.push([key, line.slice(split + 3, split + 803)]);
   }
-  if (!fields.size) return;
+  const source = lines.find((line) => line.startsWith('Check \`')).split(' · ')[1];
+  return observations(lines[0].slice('### Gather · '.length, 103), source, rows);
+}
+
+function observations(name, source, rows) {
+  if (!rows.length) return;
+  const fields = new Map(rows.map(([k, v]) => [k, redact(v)]));
+  const cli = source === 'CLI' && fields.get('ADB') === 'Connected';
   const usb = fields.get('USB');
-  const seen = fields.get('USB entry appeared on connection') === 'Yes' && fields.has('USB vendor/product');
-  const outcome = seen
-    ? 'USB detected'
-    : fields.get('USB list') === 'My device didn’t appear'
-      ? 'Device didn’t appear'
-      : usb === 'WebUSB unavailable'
-        ? 'Browser without USB'
-        : usb === 'Not attempted'
-          ? 'USB skipped'
-          : 'USB unconfirmed';
-  return { fields, outcome, seen, device: redact(lines[0].slice('### Gather · '.length, 103)) };
+  const seen = cli || (fields.get('USB entry appeared on connection') === 'Yes' && fields.has('USB vendor/product'));
+  const outcome =
+    source === 'Saved capture'
+      ? 'Saved capture'
+      : cli
+        ? 'USB ADB reported'
+        : seen
+          ? 'USB detected'
+          : fields.get('USB list') === 'My device didn’t appear'
+            ? 'Device didn’t appear'
+            : usb === 'WebUSB unavailable'
+              ? 'Browser without USB'
+              : usb === 'Not attempted'
+                ? 'USB skipped'
+                : usb
+                  ? 'USB unconfirmed'
+                  : 'Observations';
+  return { fields, outcome, seen, device: redact(name), rows: rows.map(([k, v]) => [k, redact(v)]) };
 }
 
 function dayZero(frame) {
@@ -117,16 +121,39 @@ function composer(frame, redraw, copyButton) {
   const box = get('editor');
   box.replaceChildren();
   const selected = new Set(plan.steps);
-  const chips = part('div', '', 'chips');
+  const preset = part('select');
+  preset.id = 'profile';
+  preset.add(new Option('Custom steps', ''));
+  for (const [id, p] of Object.entries(profiles)) preset.add(new Option(p.title, id));
+  const summary = part('small');
+  const picker = part('label', 'Bring-up pass');
+  picker.append(preset);
+  const groups = [
+    ['Questions', questions],
+    ['Connections', connections],
+    ['Android reads', fields],
+  ].map(([title, entries]) => {
+    const group = part('details');
+    const chips = part('div', '', 'chips');
+    const header = part('summary');
+    group.append(header, chips);
+    return { group, title, entries, chips, header };
+  });
   const preview = part('a', 'See it as the owner ↗');
   preview.target = '_blank';
   preview.rel = 'noreferrer';
   const msg = part('p', '', 'script-message');
   const save = part('button', 'Use in this tab', 'secondary');
   const copy = copyButton('Copy link', () => preview.href);
+  const cli = copyButton('Copy CLI plan', () => 'node gather/cli.mjs plan "' + preview.href + '"');
   function update() {
+    for (const { title, entries, header } of groups) {
+      const count = Object.keys(entries).filter((id) => selected.has(id)).length;
+      header.textContent = title + ' · ' + count;
+    }
+    summary.textContent = [...selected].map(titleFor).join(' · ');
     const empty = selected.size === 0;
-    save.disabled = copy.disabled = empty;
+    save.disabled = copy.disabled = cli.disabled = empty;
     if (empty) {
       preview.removeAttribute('href');
       msg.textContent = 'Select at least one check.';
@@ -141,25 +168,38 @@ function composer(frame, redraw, copyButton) {
       redraw();
     };
   }
+  function titleFor(id) {
+    return names[id] ?? questions[id]?.[0] ?? fields[id]?.[0][0] ?? id;
+  }
   for (const id of scriptSchema.steps.items.enum) {
-    const label = part('label', names[id] ?? id);
+    const label = part('label', titleFor(id));
     const input = part('input');
     input.type = 'checkbox';
     input.checked = selected.has(id);
     input.value = id;
     input.onchange = () => {
+      preset.value = '';
       if (input.checked) selected.add(id);
       else selected.delete(id);
       update();
     };
     label.prepend(input);
-    chips.append(label);
+    groups.find((g) => Object.hasOwn(g.entries, id)).chips.append(label);
   }
+  preset.onchange = () => {
+    if (!preset.value) return;
+    selected.clear();
+    for (const id of profiles[preset.value].steps) selected.add(id);
+    for (const input of box.querySelectorAll('input')) input.checked = selected.has(input.value);
+    update();
+  };
   const actions = part('div', '', 'row');
-  actions.append(save, copy, preview);
+  actions.append(save, copy, cli, preview);
   box.append(
-    part('small', 'One-off check · changes stay in this tab. Every connection is optional.'),
-    chips,
+    picker,
+    summary,
+    ...groups.map((g) => g.group),
+    part('small', 'Changes stay in this tab. Every connection is optional.'),
     msg,
     actions,
   );
@@ -180,7 +220,17 @@ export function evidence(frame, screen, redraw, copyButton) {
     total = 0;
   function fact(key, value, source) {
     total++;
-    if (value === 'Read unavailable' || value === 'Read, not recognized' || value === 'Owner unsure') {
+    if (
+      [
+        'Read unavailable',
+        'Read, not recognized',
+        'Owner unsure',
+        'Not attempted',
+        'Unknown',
+        'Not checked',
+        'Not tested',
+      ].includes(value)
+    ) {
       source = value;
       value = null;
     }
@@ -264,7 +314,7 @@ export function evidence(frame, screen, redraw, copyButton) {
   for (const item of [...items].reverse()) {
     const detail = part('details');
     detail.append(part('summary', item.outcome + ' · ' + item.device));
-    for (const [key, value] of item.fields) detail.append(part('p', key + ' · ' + value));
+    for (const [key, value] of item.rows) detail.append(part('p', key + ' · ' + value));
     const remove = part('button', 'Remove report', 'quiet');
     remove.onclick = () => {
       reports.set(
@@ -298,6 +348,21 @@ export function evidence(frame, screen, redraw, copyButton) {
     preview,
     copyButton('Copy link', () => preview.href),
   );
+  const issue = latest?.rows.some(needsReview);
+  if (issue || fields.has('Final device state') || fields.has('Recovery outcome')) {
+    const last = fields.get('Final device state');
+    next.append(
+      part('small', 'Next', 'caps'),
+      part('h3', issue ? 'Check the unresolved result' : 'Confirm the return state'),
+      part(
+        'p',
+        issue
+          ? 'Stop before further changes. Review the report with the owner.'
+          : 'Last reported state · ' + (last ?? 'Unknown') + '. Confirm the owner can still use the panel.',
+      ),
+    );
+    return;
+  }
   if (!frame.draft && !latest && frame.status !== 'bring-up') return;
   const missed = latest?.outcome === 'Device didn’t appear';
   const title = usb ? 'Look at it together' : missed ? 'The device didn’t appear over USB' : 'Find out if USB works';

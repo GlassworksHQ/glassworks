@@ -5,7 +5,7 @@ import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
   BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, PendingReset, checkRestorable, restoreFromBackup, wipeMessage,
-  type BackupMeta, type BackupPlan, type FlowUi, type Recipe,
+  type BackupMeta, type BackupPlan, type FlowUi, type InstallStop, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
 
@@ -41,10 +41,26 @@ function run(r: Recipe<'blob', undefined, undefined>, uboot = new FakeUboot(), f
     key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
     devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
   }, ui);
-  return { uboot, saved, install: () => flow.install(new Fastboot(uboot)) };
+  const stops: InstallStop[] = [];
+  return { uboot, saved, stops, install: () => flow.install(new Fastboot(uboot), { onStop: (s) => { stops.push(s); } }) };
 }
 
 describe('InstallFlow keeps its rules whatever the recipe does', () => {
+  it.each(['flash', 'verify'] as const)('reports a stop at the start of %s, before any read-back progress', async (phase) => {
+    class Interrupted extends FakeUboot {
+      override async out(data: Uint8Array) {
+        const writing = data.length < 64 && new TextDecoder().decode(data) === 'flash:boot';
+        if (phase === 'flash' ? writing : this.flashed.length > 0) throw new Error('transfer interrupted');
+        await super.out(data);
+      }
+    }
+    const t = run(recipe(), new Interrupted());
+    await expect(t.install()).rejects.toThrow('transfer interrupted');
+    expect(t.stops).toEqual([{ check: phase }]);
+    expect(t.uboot.flashed).toEqual(phase === 'verify' ? ['boot'] : []);
+    expect(t.uboot.rebooted).toBe(false);
+  });
+
   it('writes the recipe\'s steps, then boot, once and last', async () => {
     const vbmeta = new Uint8Array(0x10000).fill(3);
     const t = run(recipe({ writesBeforeBoot: async () => [{ part: 'vbmeta', data: vbmeta, what: 'vbmeta' }] }));
@@ -52,6 +68,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     expect(t.uboot.flashed).toEqual(['vbmeta', 'boot']);
     expect(t.uboot.data('boot')[0]).toBe(MARK);
     expect(t.uboot.rebooted).toBe(true);
+    expect(t.stops).toEqual([]);
   });
 
   it('a download for after the writes (the app): started with the install, finished before the first write', async () => {
@@ -77,6 +94,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
   it('a download for after the writes that fails stops the install with nothing written', async () => {
     const t = run(recipe(), new FakeUboot(), async () => { throw new Error('There\'s no Glassworks release to install yet'); });
     await expect(t.install()).rejects.toThrow('There\'s no Glassworks release to install yet');
+    expect(t.stops).toEqual([{ check: 'appDownload' }]);
     expect(t.uboot.flashed).toEqual([]);
     expect(t.uboot.rebooted).toBe(false);
   });
@@ -84,6 +102,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
   it('refuses a recipe that writes boot before the last step, and writes nothing', async () => {
     const t = run(recipe({ writesBeforeBoot: async ({ backup }) => [{ part: 'boot', data: backup.get('boot')!, what: 'early boot' }] }));
     await expect(t.install()).rejects.toThrow('this recipe writes boot before the last step; boot is written once, last. Nothing was written.');
+    expect(t.stops).toEqual([{ check: 'writePlan' }]);
     expect(t.uboot.flashed).toEqual([]);
   });
 
@@ -180,6 +199,27 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
       expect(u.flashed).toEqual(['boot', 'vbmeta']);
     });
   });
+  it.each(['restored', 'unconfirmed'] as const)('reports a boot inspection stop once the loader outcome is known (%s)', async (loader) => {
+    const t = run(recipe({
+      backup: { ...plan, isPatched: async () => { throw new Error('inspection failed'); } },
+      restoreLoader: async () => {
+        expect(t.stops).toEqual([]);
+        if (loader === 'unconfirmed') throw new Error('restore failed');
+      },
+    }));
+    await expect(t.install()).rejects.toThrow('inspection failed');
+    expect(t.stops).toEqual([{ check: 'bootInspect', loader }]);
+    expect(t.uboot.flashed).toEqual([]);
+  });
+
+  it('distinguishes preparing an image from checking the original even with the same error', async () => {
+    const t = run(recipe({ patchBoot: async () => { throw new Error('inspection failed'); } }));
+    await expect(t.install()).rejects.toThrow('inspection failed');
+    expect(t.saved).toHaveLength(1);
+    expect(t.stops).toEqual([{ check: 'bootPrepare' }]);
+    expect(t.uboot.flashed).toEqual([]);
+  });
+
   it('calls onUnparsedBackup and does not save for Undo if isPatched throws on a read backup', async () => {
     const raw: { id: string; parts: string[] }[] = [];
     const saved: BackupMeta[] = [];
@@ -283,7 +323,9 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
       devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
     }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
 
-    await expect(flow.install(new Fastboot(uboot))).rejects.toBeInstanceOf(BackupIntegrityError);
+    const stopped = vi.fn();
+    await expect(flow.install(new Fastboot(uboot), { onStop: stopped })).rejects.toBeInstanceOf(BackupIntegrityError);
+    expect(stopped).toHaveBeenCalledWith({ check: 'backupVerify', loader: 'restored' });
     expect(uboot.flashed).toEqual([]);
     expect(loaderRestored).toBe(true);
     expect(verifiedCount).toBe(0);

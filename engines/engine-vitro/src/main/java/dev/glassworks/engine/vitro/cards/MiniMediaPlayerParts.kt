@@ -499,6 +499,43 @@ internal class MmpIconButton(
         clipChildren = false
     }
 
+    // A fresh state can rebind the button after drawing, or while the finger is still down.
+    private val glyph: MdiIconView get() = getChildAt(0) as MdiIconView
+    private var drawnIcon: String? = null
+    private var pressedIcon: String? = null
+    private val clearPress = Runnable { pressedIcon = null }
+
+    fun setIcon(name: String, color: Int) {
+        // Record the new glyph in this button's display list even when only the child would redraw.
+        if (name != glyph.icon) invalidate()
+        glyph.setIcon(name, color)
+    }
+
+    fun playback(player: MmpPlayer?): MmpPlayer.Call? = when (pressedIcon ?: glyph.icon) {
+        "mdi:pause" -> player?.pause()
+        "mdi:play" -> player?.play()
+        else -> null
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        drawnIcon = glyph.icon
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                removeCallbacks(clearPress)
+                pressedIcon = drawnIcon ?: glyph.icon
+            }
+            MotionEvent.ACTION_CANCEL -> pressedIcon = null
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        // View can post the click after ACTION_UP. Clear it after that click, even for a drag off the button.
+        if (ev.actionMasked == MotionEvent.ACTION_UP && !post(clearPress)) pressedIcon = null
+        return handled
+    }
+
     /** How far right and down of its whole px its exact box starts, device px. */
     private var restX = 0f
     private var restY = 0f

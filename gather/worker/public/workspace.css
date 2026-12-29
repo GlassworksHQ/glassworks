@@ -38,6 +38,20 @@ header.top h1 span {
 .theme {
   margin-left: 8px;
 }
+#agentAccess:not([hidden]), #kilnInbox:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  #agentAccess:not([hidden]) { display: none; } /* also linked from the inbox */
+}
+@media (max-width: 470px) {
+  .top:has(#kilnInbox:not([hidden])) { flex-wrap: wrap; height: auto; gap: 6px; padding-block: 10px; }
+  #kilnInbox .i { display: none; }
+}
 #start {
   max-width: 1430px;
   margin: auto;
@@ -314,6 +328,32 @@ header.top h1 span {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin-top: 12px;
+}
+#editor > label {
+  display: grid;
+  gap: 8px;
+  font-weight: 550;
+  font-size: 14px;
+}
+#profile {
+  width: 100%;
+  min-width: 0;
+  font-size: 15px;
+  background-color: var(--glass);
+}
+#editor > details {
+  padding: 10px 0;
+  border: none;
+  border-bottom: 1px solid var(--edge);
+}
+#editor > details > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+#editor > small {
+  line-height: 1.55;
 }
 .chips label {
   position: relative;

@@ -56,8 +56,14 @@ internal class BigPictures(private val limit: Long) {
     private val waiting = LinkedHashSet<SizedPicture>()
     /** In-flight full-color (ARGB_8888) byte reservations, deduplicated by picture key so shared URLs count once. */
     private val reserved = LinkedHashMap<SizedPicture, Reservation>()
+    /** Visible (`away == 0`) initial loads whose full-color reservation has not been decided yet, mapped to their cap deadline. */
+    private val deciding = LinkedHashMap<SizedPicture, Long>()
+    /** Off-screen prefetchers waiting for [deciding] visible loads to finish their budget decision. */
+    private val deferred = LinkedHashMap<SizedPicture, () -> Unit>()
     private val main = Handler(Looper.getMainLooper())
     private val retry = Runnable { soon() }
+    private val flushDeferred = Runnable { resumeDeferred() }
+    private val decideCap = Runnable { onDecideCap() }
 
     /** One entry per outstanding copy, including the frame before its source can be freed. */
     private val outgoing = ArrayList<Bitmap>()
@@ -267,10 +273,96 @@ internal class BigPictures(private val limit: Long) {
         return cost(anonymous) + byKey.values.sumOf(::cost)
     }
 
+    /** Whether any visible (`away == 0`) initial load is still waiting to decide its full-color reservation. */
+    fun hasVisibleDeciding(): Boolean {
+        val had = deciding.isNotEmpty()
+        val now = SystemClock.uptimeMillis()
+        deciding.entries.removeAll { (it, until) ->
+            !it.view.isAttachedToWindow || !it.view.isShown || it.away() > 0 || now >= until
+        }
+        if (deciding.isEmpty()) {
+            main.removeCallbacks(decideCap)
+            if (had) {
+                if (deferred.isNotEmpty()) {
+                    main.removeCallbacks(flushDeferred)
+                    main.post(flushDeferred)
+                }
+                listen()
+            }
+        }
+        return deciding.isNotEmpty()
+    }
+
+    /** Marks a visible initial load as pending its dimension/budget decision so off-screen prefetchers don't steal its slot. */
+    fun starting(owner: SizedPicture) {
+        if (!owner.view.isAttachedToWindow || !owner.view.isShown || owner.away() > 0) return
+        deciding[owner] = SystemClock.uptimeMillis() + DECIDE_MS
+        scheduleDecideCap()
+        listen()
+    }
+
+    /** Clears [owner] from [deciding] and wakes deferred off-screen prefetchers once all visible loads have decided. */
+    fun decided(owner: SizedPicture) {
+        if (deciding.remove(owner) != null) {
+            if (!hasVisibleDeciding()) {
+                if (deferred.isNotEmpty()) {
+                    main.removeCallbacks(flushDeferred)
+                    main.post(flushDeferred)
+                }
+            } else {
+                scheduleDecideCap()
+            }
+            listen()
+        }
+    }
+
+    private fun onDecideCap() {
+        if (!hasVisibleDeciding()) {
+            main.removeCallbacks(flushDeferred)
+            resumeDeferred()
+        } else {
+            scheduleDecideCap()
+        }
+    }
+
+    private fun scheduleDecideCap() {
+        main.removeCallbacks(decideCap)
+        val earliest = deciding.values.minOrNull() ?: return
+        main.postDelayed(decideCap, (earliest - SystemClock.uptimeMillis()).coerceAtLeast(0L))
+    }
+
+    /** Defers an off-screen prefetcher until visible initial loads finish deciding their reservations. */
+    fun deferOffscreen(owner: SizedPicture, start: () -> Unit): Boolean {
+        if (!owner.view.isAttachedToWindow || !owner.view.isShown || !hasVisibleDeciding()) return false
+        deferred[owner] = start
+        listen()
+        return true
+    }
+
+    private fun resumeDeferred(onlyVisible: Boolean = false) {
+        if (deferred.isEmpty()) return
+        val allReady = !hasVisibleDeciding()
+        if (!allReady && !onlyVisible) return
+        val ready = ArrayList<() -> Unit>()
+        val it = deferred.entries.iterator()
+        while (it.hasNext()) {
+            val (owner, run) = it.next()
+            if (!owner.view.isAttachedToWindow) {
+                it.remove()
+            } else if (allReady || (owner.view.isShown && owner.away() == 0)) {
+                it.remove()
+                ready += run
+            }
+        }
+        listen()
+        for (run in ready) run()
+    }
+
     /** Read-only check: whether [fullBytes] fits in full color alongside currently held and in-flight reserved pictures. */
     fun canTakeFull(owner: SizedPicture, key: String?, fullBytes: Long): Boolean {
         if (tight || releasing || !owner.view.isAttachedToWindow) return false
         val away = owner.away()
+        if (away > 0 && hasVisibleDeciding()) return false
         val sizes = HashMap<Bitmap, Long>()
         val heldKeys = HashSet<String>()
         for (cover in previous.values) sizes[cover] = cover.allocationByteCount.toLong()
@@ -335,6 +427,8 @@ internal class BigPictures(private val limit: Long) {
         if (!keepCover) previous.remove(owner)
         else if (had != null) previous[owner] = had.bitmap
         val hadReserved = reserved.remove(owner) != null
+        deferred.remove(owner)
+        decided(owner)
         waiting -= owner
         dull -= owner
         if (reading === owner) reading = null
@@ -366,7 +460,8 @@ internal class BigPictures(private val limit: Long) {
         observer = on?.also { it.addOnScrollChangedListener(scrolled); it.addOnGlobalLayoutListener(laidOut) }
     }
 
-    private fun anyone(): SizedPicture? = (waiting.asSequence() + holds.keys).firstOrNull { it.view.isAttachedToWindow }
+    private fun anyone(): SizedPicture? =
+        (waiting.asSequence() + holds.keys + deciding.keys + deferred.keys).firstOrNull { it.view.isAttachedToWindow }
 
     /** Looks at who's near now, once a scroll has gone on for [LOOK_MS]: not in each of its frames. */
     private fun soon() {
@@ -378,6 +473,7 @@ internal class BigPictures(private val limit: Long) {
             holds.keys.removeAll { !it.view.isAttachedToWindow }
             waiting.removeAll { !it.view.isAttachedToWindow }
             dull.removeAll { it !in holds }
+            resumeDeferred(onlyVisible = true)
             leaveBehind()
             // Sharpen on-screen pictures ahead of off-screen prefetch so visible cards claim budget first.
             for ((owner, _) in waiting.map { it to it.away() }.sortedBy { it.second }) {
@@ -391,6 +487,7 @@ internal class BigPictures(private val limit: Long) {
 
     companion object {
         private const val LOOK_MS = 80L
+        internal const val DECIDE_MS = 1_500L
         internal const val REST_MS = 1_000L
         private const val AGAIN_MS = 60_000L
         internal const val TIGHT_MS = 10_000L

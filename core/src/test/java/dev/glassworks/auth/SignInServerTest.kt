@@ -105,6 +105,13 @@ class SignInServerTest {
         return Triple(code, c.getHeaderField("Location"), body)
     }
 
+    @Test fun signInTileKeepsTheWholeHostAndOmitsThePort() {
+        haBase = "http://[2001:db8::1]:8123"
+        val (_, _, page) = get("/signin")
+        assertTrue(page.contains(">[2001:db8::1]<"))
+        assertTrue(SignInServer.haTile("https://homeassistant.local").contains(">homeassistant.local<"))
+    }
+
     @Test
     fun fullFlow() {
         System.setProperty("sun.net.http.allowRestrictedHeaders", "true")

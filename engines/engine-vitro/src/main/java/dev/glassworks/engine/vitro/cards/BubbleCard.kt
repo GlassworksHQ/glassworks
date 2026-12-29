@@ -186,7 +186,7 @@ class BubbleCardView internal constructor(
      * start at the nearest.
      */
     private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap)).also { subLayer = it; it.after = after }
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap)).also { subLayer = it; it.after = after; it.row = row }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
@@ -499,7 +499,10 @@ class BubbleCardView internal constructor(
             own.any { v -> Rect(0, 0, v.width, v.height).also { sliderFrame.offsetDescendantRectToMyCoords(v, it) }.contains(x.toInt(), y.toInt()) }
         }
 
-        val ticking: (EntityState, Long) -> String? = { s, now -> stateText(s, now)?.takeIf { ages(s) } }
+        val content = BubbleStateLine.content(raw, buttonType, eid)
+        val ticking: (EntityState, Long) -> String? = { s, now ->
+            if (content != null && BubbleStateLine.ages(s, content)) BubbleStateLine.render(s, content, now, ctx.haConfig()) else null
+        }
         val render: (EntityState?) -> Unit = { s ->
             val now = ctx.now()
             // Name (`changeName`): the configured name, else the entity's friendly_name attribute (not HA's
@@ -509,15 +512,14 @@ class BubbleCardView internal constructor(
                 else ownName ?: (s?.attributes?.get("friendly_name") as? String ?: ""),
             )
             // State line (`changeState`).
-            val content = stateContent(eid)
             if (content == null || content.isEmpty()) {
                 stateLine.shown = false
             } else {
                 stateLine.shown = true
-                val text = if (s == null) "" else stateText(s, now).orEmpty()
+                val text = BubbleStateLine.render(s, content, now, ctx.haConfig(), eid)
                 stateLine.setLine(text)
                 // A line that stands still needs no clock, but for one that ticked until now.
-                if (s != null && ages(s) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(stateLine)) stateLine.tickWith(ctx, s, ticking)
+                if (s != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(stateLine)) stateLine.tickWith(ctx, s, ticking)
             }
             // Icon (`changeIcon`) and colors (`changeButton`).
             val on = s != null && palette.isStateOn(s)
@@ -647,16 +649,6 @@ class BubbleCardView internal constructor(
     private fun bubbleImage(s: EntityState): String? {
         if (raw.optBoolean("force_icon", false) || raw.text("icon") != null) return null
         return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
-    }
-
-    /** `resolveStateContent(config, 'card')` without `state_content` (which isn't drawn natively). */
-    private fun stateContent(eid: String?): List<String>? = BubbleStateLine.content(raw, buttonType, eid)
-
-    private fun ages(s: EntityState): Boolean = stateContent(s.entityId)?.let { BubbleStateLine.ages(s, it) } == true
-
-    private fun stateText(s: EntityState, now: Long): String? {
-        val content = stateContent(s.entityId) ?: return null
-        return BubbleStateLine.render(s, content, now, ctx.haConfig())
     }
 
     private fun bubbleText(ctx: VitroCardContext, look: BubbleLook.TextLook): TextView =

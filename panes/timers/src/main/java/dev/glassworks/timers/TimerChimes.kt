@@ -23,6 +23,9 @@ class TimerChimes(
 
     private class Series(var left: Int) { var next: Future<*>? = null }
 
+    /** More chimes are to come. */
+    val ringing: Boolean @Synchronized get() = series != null
+
     /** A timer finished: chime now and twice more. A second timer finishing restarts the series. */
     @Synchronized
     fun ring() {

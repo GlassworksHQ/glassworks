@@ -13,7 +13,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /**
  * `hui-card-features` as the thermostat's and the humidifier's card have it under the dial (`width: 100%; flex: none;
- * padding: 0 12px 12px 12px`): a one-column grid of 42 px rows 12 px apart. A feature the entity doesn't support renders
+ * padding: 0 12px 12px 12px`): a one-column grid of 42 px rows 12 px apart by default. A feature the entity doesn't support renders
  * nothing, but its `hui-card-feature` is still a grid item: a row 0 px tall, with the gaps beside it.
  */
 internal class CardFeaturesBox(private val ctx: VitroCardContext, private val rows: List<View>) : ViewGroup(ctx.context) {
@@ -22,11 +22,12 @@ internal class CardFeaturesBox(private val ctx: VitroCardContext, private val ro
     }
 
     private val side get() = ctx.px(FEATURE_SIDE_PAD_CSS)
-    private val gap get() = ctx.px(FEATURE_GAP_CSS)
+    private val gap = ctx.featureRowGapCss()
+    private fun gaps(count: Int) = ctx.px(count * gap)
     private val rowHeight get() = ctx.px(FEATURE_HEIGHT_CSS)
 
     /** The box's height as its features show now. */
-    val heightNow: Int get() = rows.count { it.visibility != GONE } * rowHeight + (rows.size - 1) * gap + gap
+    val heightNow: Int get() = rows.count { it.visibility != GONE } * rowHeight + gaps(rows.size - 1) + ctx.px(FEATURE_BOTTOM_PAD_CSS)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -37,12 +38,12 @@ internal class CardFeaturesBox(private val ctx: VitroCardContext, private val ro
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         var y = 0
-        for (v in rows) {
+        for ((index, v) in rows.withIndex()) {
             if (v.visibility != GONE) {
-                v.layout(side, y, side + v.measuredWidth, y + rowHeight)
+                val top = y + gaps(index)
+                v.layout(side, top, side + v.measuredWidth, top + rowHeight)
                 y += rowHeight
             }
-            y += gap
         }
     }
 }

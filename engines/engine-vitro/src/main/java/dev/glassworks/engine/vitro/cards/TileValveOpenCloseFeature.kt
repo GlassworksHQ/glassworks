@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -115,11 +114,15 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
     fun isOpenState(s: EntityState): Boolean =
         s.state == "open" || s.state == "closing" || s.state == "opening"
 
+    fun tintSwitch(s: EntityState) {
+        val color = featureColor(s)
+        switchTrack.setColor(inkOpacity(color, 0.2f))
+        (knob.background as GradientDrawable).setColor(color)
+    }
+
     fun paintSwitch(checked: Boolean, s: EntityState) {
         switchChecked = checked
-        val color = featureColor(s)
-        switchTrack.setColor(withAlpha(color, 0.2f))
-        (knob.background as GradientDrawable).setColor(color)
+        tintSwitch(s)
         (knob.layoutParams as FrameLayout.LayoutParams).gravity = if (checked) Gravity.END else Gravity.START
         knob.requestLayout()
         knobIcon.setIcon(if (checked) "mdi:valve-open" else "mdi:valve-closed", Color.WHITE)
@@ -208,8 +211,12 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
         addView(buttonRow, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
-    featureBinders += { s ->
-        switchGen++
+    featureBinders += PendingFeature { s, colorsOnly ->
+        if (colorsOnly && s != null && switchBar.visibility == VISIBLE) {
+            tintSwitch(s)
+            return@PendingFeature
+        }
+        if (!colorsOnly) switchGen++
         val supported = s != null &&
             s.domain == "valve" &&
             (supports(s, ValveLogic.OPEN) || supports(s, ValveLogic.CLOSE))
@@ -251,8 +258,8 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
                         fill.setColor(activeColor)
                         b.icon.setIcon(b.iconName, Color.WHITE)
                     } else {
-                        fill.setColor(withAlpha(disabledColor(ctx), 0.2f))
-                        b.icon.setIcon(b.iconName, if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor)
+                        fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+                        b.icon.setIcon(b.iconName, if (enabled) ctx.primaryInk else ctx.featureDisabledText)
                     }
                 }
             } else {

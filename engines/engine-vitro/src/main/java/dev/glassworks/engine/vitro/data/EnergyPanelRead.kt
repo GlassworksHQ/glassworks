@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyRequests
+import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import org.json.JSONObject
@@ -31,7 +32,7 @@ internal object EnergyPanelRead {
         done: (JSONObject?, String?) -> Unit,
     ) {
         if (answers.values.any { it == null || HaDashboardClient.isTransportError(it) }) return done(null, null)
-        val built = if (available(config)) build(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries) else null
+        val built = if (available(config)) build(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries, config) else null
         if (built != null) onPrefs(built.second)
         done(built?.first, if (built == null) HaDashboardClient.CONFIG_NOT_FOUND else null)
     }
@@ -56,7 +57,7 @@ internal object EnergyPanelRead {
     fun generate(preferences: JSONObject, settings: JSONObject, registries: JSONObject = JSONObject()): JSONObject? =
         build(preferences, settings, registries)?.first
 
-    private fun build(preferences: JSONObject, settings: JSONObject, registries: JSONObject): Pair<JSONObject, EnergyPrefs>? {
+    private fun build(preferences: JSONObject, settings: JSONObject, registries: JSONObject, config: JSONObject? = null): Pair<JSONObject, EnergyPrefs>? {
         val prefs = preferences.takeIf { it.optBoolean("success") }?.optJSONObject("result") ?: return null
         // A malformed answer mustn't become a smaller home when EnergyPrefs skips a bad entry.
         for (key in listOf("energy_sources", "device_consumption", "device_consumption_gas", "device_consumption_water")) {
@@ -69,6 +70,7 @@ internal object EnergyPanelRead {
         val hidden = value?.optJSONArray("hidden_cards")
         val keys = if (hidden == null) emptySet() else (0 until hidden.length()).mapNotNull { hidden.opt(it) as? String }.toSet()
         val parsed = EnergyPrefs.parse(prefs)
+        if (config != null && EnergyResources.check(config, parsed) != null) return null
         val dashboard = EnergyPanel.dashboard(parsed, keys, { areaOf(registries, it) }, co2Entities(registries)) { HaText.ui(it) } ?: return null
         return dashboard to parsed
     }

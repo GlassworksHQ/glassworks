@@ -19,6 +19,9 @@ class EnergyPrefs(
     val deviceConsumptionGas: List<DeviceConsumption>,
     val raw: JSONObject = JSONObject(),
 ) {
+    /** January's compatibility check, shared by all the views using this answer. */
+    internal val resources by lazy { EnergyResources(this) }
+
     /** Whether [other] holds the same preference JSON, ignoring key order. */
     fun sameAs(other: EnergyPrefs): Boolean = sameJson(raw, other.raw)
     /** One of `energy_sources`: a grid, solar, home, battery, gas or water source. */
@@ -57,7 +60,7 @@ class EnergyPrefs(
             )
         }
 
-        private fun sameJson(a: Any?, b: Any?): Boolean = when {
+        internal fun sameJson(a: Any?, b: Any?): Boolean = when {
             a === b -> true
             a is JSONObject && b is JSONObject -> a.length() == b.length() && a.keys().asSequence().all { k -> b.has(k) && sameJson(a.opt(k), b.opt(k)) }
             a is JSONArray && b is JSONArray -> a.length() == b.length() && (0 until a.length()).all { i -> sameJson(a.opt(i), b.opt(i)) }

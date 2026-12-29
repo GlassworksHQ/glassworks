@@ -1,0 +1,91 @@
+{
+ "title": "Security panel for an administrator on a wide screen: the menu button and the pencil (#1893)",
+ "frames": [],
+ "dark": false,
+ "device_viewports": [
+  "wide"
+ ],
+ "route": "native",
+ "panel": "/security",
+ "chrome": {
+  "sidebar": "always_hidden"
+ },
+ "fixture": {
+  "panels": [
+   "home",
+   "security"
+  ],
+  "system_data": {
+   "security": {
+    "favorite_entities": [
+     "lock.front_door"
+    ],
+    "alert_entities": [
+     {
+      "entity": "binary_sensor.garage_door"
+     }
+    ]
+   }
+  },
+  "states": {
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Front door",
+     "supported_features": 0
+    }
+   },
+   "alarm_control_panel.house": {
+    "state": "disarmed",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "House alarm",
+     "supported_features": 3,
+     "code_arm_required": false
+    }
+   },
+   "binary_sensor.garage_door": {
+    "state": "off",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Garage door",
+     "device_class": "garage_door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "ai": "hall"
+   },
+   {
+    "ei": "alarm_control_panel.house",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.garage_door",
+    "ai": "garage"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   },
+   {
+    "area_id": "garage",
+    "name": "Garage"
+   }
+  ],
+  "floors": [],
+  "logbook": [
+   {
+    "state": "locked",
+    "entity_id": "lock.front_door",
+    "when": "-40m"
+   }
+  ]
+ }
+}

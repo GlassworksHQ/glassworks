@@ -4,16 +4,22 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPart
@@ -26,9 +32,16 @@ import dev.glassworks.engine.vitro.energy.SankeyPlace
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 
 /**
@@ -53,6 +66,53 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private var data: EnergyData? = null
     private var drawn: SankeyChart? = null
+    private val zoom = SankeyZoom()
+    private val modern get() = HaRelease.has(HaChange.SANKEY_ZOOM_LABELS, ctx.haConfig())
+    private val touch = SankeyTouch(chart, ctx.dp, zoom, { modern }, ::toggleZoom, ::moved) { x, y ->
+        guarded("energy") { tapped(x, y) }
+    }
+
+    // Keep the ordinary ChartView (including its stretched text and accessibility) at 1x.
+    // While zoomed, replay its shapes under the transform and draw the names at chart scale.
+    // A node can open More Info. Over the screensaver leave the whole gesture to the panel to wake it.
+    private val plot = object : FrameLayout(ctx.context), DragControl {
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            val flow = drawn
+            val scene = chart.builtScene
+            if (child !== chart || !zoom.zoomed || flow == null || scene == null) return super.drawChild(canvas, child, drawingTime)
+            canvas.save()
+            canvas.clipRect(0, 0, chart.width, chart.height)
+            canvas.scale(ctx.dp, ctx.dp)
+            flow.drawZoomed(canvas, scene, zoom)
+            canvas.restore()
+            return false
+        }
+    }
+
+    private val reset = FrameLayout(ctx.context).apply {
+        val icon = ctx.px(24f)
+        addView(MdiIconView(ctx.context).also { it.setIcon("mdi:restart", ctx.theme.primaryColor) }, LayoutParams(icon, icon, Gravity.CENTER))
+        background = GradientDrawable().apply {
+            cornerRadius = ctx.px(4f).toFloat()
+            setColor(ctx.theme.plainCardColor)
+            setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
+        }
+        contentDescription = HaText.ui("ui.components.history_charts.zoom_reset")
+        isFocusable = true
+        visibility = View.INVISIBLE
+        setGuardedClickListener { touch.cancel(); zoom.reset(); moved() }
+    }
+
+    private fun toggleZoom() {
+        if (zoom.zoomed) zoom.reset() else drawn?.doubleTap(zoom)
+        moved()
+    }
+
+    private fun moved() {
+        ChartTips.close(chart)
+        reset.visibility = if (zoom.zoomed) View.VISIBLE else View.INVISIBLE
+        plot.invalidate()
+    }
 
     /** The sensors a flow of now reads, while the card follows its collection (read on any thread). */
     @Volatile private var live: Set<String> = emptySet()
@@ -84,11 +144,21 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
             orientation = LinearLayout.VERTICAL
             setPadding(pad, if (title == null) pad else 0, pad, pad)
             addView(words, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            plot.addView(chart, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val side = ctx.px(32f)
+            val end = ctx.px(if (modern) 16f else 4f)
+            plot.addView(reset, FrameLayout.LayoutParams(side, side, Gravity.TOP or if (pageRtl()) Gravity.LEFT else Gravity.RIGHT).apply {
+                setMargins(end, ctx.px(16f), end, 0)
+            })
+            addView(plot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         chart.visibility = View.GONE
-        chart.onTapAt(this, ::tapped)
+        plot.visibility = View.GONE
+        chart.setOnTouchListener(touch)
+        chart.setOnGenericMotionListener(touch)
+        chart.setGuardedClickListener { tapped(Float.NaN, Float.NaN) }
+        VitroAccess.role(chart, A11yRole.IMAGE)
         if (now) observeAny(concerns = { it in live }) { follow() }
         // A room or floor renamed, or a device moved to another.
         observe(EntityStore.DISPLAY_KEY) { draw() }
@@ -110,6 +180,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     override fun stop() {
         super.stop()
+        touch.cancel()
         ChartTips.close(chart)
         live = emptySet()
         ctx.main.removeCallbacks(later)
@@ -118,7 +189,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     override fun show(d: EnergyData) {
         data = d
-        if (now) live = sensors(d).also { it.forEach(ctx.watchEntity) }
+        if (now) live = sensors(d).also { it.forEach(ctx::watchEntity) }
         draw()
     }
 
@@ -225,16 +296,25 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         }
         words.visibility = if (sankey.flows) View.GONE else View.VISIBLE
         chart.visibility = if (sankey.flows) View.VISIBLE else View.GONE
+        plot.visibility = chart.visibility
         // A box over the flow stays as it is while the flow changes under it, as ECharts leaves one that a tap opened.
         if (!sankey.flows) {
             ChartTips.close(chart)
+            touch.cancel()
+            zoom.reset()
+            reset.visibility = View.INVISIBLE
             drawn = null
             words.text = HaText.ui(PREFIX + if (now) "no_data" else "no_data_period")
             lineBox(ctx, words, 14f, 1.6f, gecko = true)
             return
         }
         val shown = raw.opt("show_values") == true
-        chart.setSizedScene { w, h -> SankeyChart(sankey, vertical, ::written, shown, w, h, chart.boxWidthCss()).also { drawn = it }.scene(ctx).apply { straight = live } }
+        chart.setSizedScene { w, h ->
+            val flow = SankeyChart(sankey, vertical, ::written, shown, w, h, chart.boxWidthCss(), modern)
+            drawn = flow
+            if (zoom.zoomed) plot.invalidate()
+            flow.scene(ctx).apply { straight = live }
+        }
     }
 
     private fun written(v: Double): String {
@@ -248,13 +328,13 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         return HaFormat.formatNumberWithUnit(v, unit, HaLocale.current, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
     }
 
-    /** TalkBack's tap is nowhere ([onTapAt]): it's told what goes through the home. */
+    /** TalkBack's tap is nowhere: it's told what goes through the home. */
     private fun tapped(tapX: Float, tapY: Float) {
         ChartTips.close()
         val nowhere = tapX.isNaN()
-        val (hit, box) = (if (nowhere) drawn?.main() else drawn?.at(tapX, tapY)?.let { it to null }) ?: return
-        val x = box?.centerX() ?: tapX
-        val y = box?.centerY() ?: tapY
+        val (hit, box) = (if (nowhere) drawn?.main() else drawn?.at((tapX - zoom.x) / zoom.scale, (tapY - zoom.y) / zoom.scale)?.let { it to null }) ?: return
+        val x = box?.let { it.centerX() * zoom.scale + zoom.x } ?: tapX
+        val y = box?.let { it.centerY() * zoom.scale + zoom.y } ?: tapY
         val node = hit.node
         if (!nowhere) node?.opens?.let { return ctx.openMoreInfo(it) }
         val rows = if (node != null) listOf(ChartTip.Row(node.color.of(ctx.theme), node.label, null), ChartTip.Row(null, written(node.value), null))

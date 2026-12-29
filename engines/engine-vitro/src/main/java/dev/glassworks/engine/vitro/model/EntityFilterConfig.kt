@@ -37,10 +37,10 @@ object EntityFilterConfig {
         private val conditions: List<VisibilityCondition>?,
         private val filters: JSONArray?,
     ) {
-        fun matches(lookup: (String) -> EntityState?): Boolean {
+        fun matches(lookup: (String) -> EntityState?, january: Boolean): Boolean {
             val obj = lookup(entityId) ?: return false
             return when {
-                conditions != null -> conditions.all { it.evaluate(lookup) }
+                conditions != null -> conditions.all { it.evaluate(lookup, january = january) }
                 filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
                 else -> true
             }
@@ -157,8 +157,8 @@ object EntityFilterConfig {
      * The entity entries that pass [raw]'s filter against [lookup], in config order, with `state_filter` and
      * `conditions` stripped so they can be passed directly to the inner card (`hui-entity-filter-card.ts` `update`).
      */
-    fun passingEntities(raw: JSONObject, lookup: (String) -> EntityState?): List<JSONObject> =
-        prepareEntries(raw).filter { it.matches(lookup) }.map { it.stripped }
+    fun passingEntities(raw: JSONObject, january: Boolean, lookup: (String) -> EntityState?): List<JSONObject> =
+        prepareEntries(raw).filter { it.matches(lookup, january) }.map { it.stripped }
 
     /** hui-entity-filter-card's `_baseCardConfig`: `{type: "entities", entities: [], ...config.card}`. */
     internal fun baseCard(raw: JSONObject): JSONObject {
@@ -180,11 +180,12 @@ object EntityFilterConfig {
      * entities that pass, in config order. An entity passes when its state object exists and its `conditions` (else
      * the card's; each entity-less state or numeric_state condition aimed at it, `addEntityToCondition`) hold, or else
      * its `state_filter` (else the card's) has a filter it meets ([meets]), or else always. With none passing and
-     * `show_empty: false` the card hides and keeps its empty card.
+     * `show_empty: false` the card hides and keeps its empty card. [january]: 2027.1's reading of the conditions, as the
+     * card on the page has it.
      */
-    fun settledCard(outer: CardConfig, lookup: (String) -> EntityState?): CardConfig {
+    fun settledCard(outer: CardConfig, january: Boolean, lookup: (String) -> EntityState?): CardConfig {
         val raw = outer.raw
-        val passing = passingEntities(raw, lookup)
+        val passing = passingEntities(raw, january, lookup)
         return if (passing.isNotEmpty() || raw.opt("show_empty") != false) buildInnerCard(raw, passing) else LovelaceParser.parseCard(baseCard(raw))
     }
 

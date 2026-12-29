@@ -9,4 +9,7 @@ export const PAINT = {
   mirrorC: '#31343b',
   /* a dock's metal contacts */
   pin: '#8d9097',
+  /* default front-bezel camera lens and ring */
+  lens: '#17191f',
+  lensRing: '#323640',
 } as const;
