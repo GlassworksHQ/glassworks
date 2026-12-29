@@ -26,11 +26,11 @@ class ParityGatesTest {
         val differs = BooleanArray(1000)
         // Two of the 60 ink samples differ: 1/30 of the ink, 0.2% of the crop.
         differs[2 * 100 + 10] = true; differs[3 * 100 + 10] = true
-        val ink = ParityGates.inkShare(a, b, differs)
+        val ink = ParityGates.inkShare(a, b, differs, 100)
         assertEquals(60, ink.ink)
         assertEquals(2.0 / 60, ink.share, 1e-9)
         // The union: ink on either side counts.
-        assertEquals(120, ParityGates.inkShare(a, bars(100, 10, 30, 40), BooleanArray(1000)).ink)
+        assertEquals(120, ParityGates.inkShare(a, bars(100, 10, 30, 40), BooleanArray(1000), 100).ink)
     }
 
     @Test
@@ -999,6 +999,42 @@ class ParityGatesTest {
         assertEquals("sheet", res.posName)
         assertEquals(4.0, res.maxPos, 0.01)
         assertTrue("4 CSS px whole-sheet displacement caught past 1.3x clear margin", res.maxPos > ParityGates.MAX_CHROME_POS * 1.3)
+    }
+
+    @Test
+    fun viewportSizeUsesGeckosAppUnitsAtTheRequestedZoom() {
+        // The same wide screen at different zooms. 420 dpi gives 23 app units per device px (#5035).
+        fun check(zoom: Double, dpr: Double, width: Int, height: Int) {
+            val batch = org.json.JSONObject().put("viewport", "wide").put("zoom", zoom)
+                .put("canvas", org.json.JSONObject().put("width", 1620 / zoom).put("height", 1080 / zoom).put("density", zoom))
+            val web = org.json.JSONObject().put("dump", org.json.JSONObject()
+                .put("dpr", dpr).put("innerWidth", width).put("innerHeight", height))
+            assertNull("zoom $zoom", DeviceParityReportTest.viewportSizeError(batch, web, org.json.JSONObject(), 1620, 1080, 1620, 1080))
+        }
+        check(1.0, 1.0, 1620, 1080)
+        check(1.318, 60.0 / 45, 1215, 810) // 211 dpi before Gecko rounds to app units
+        check(1.33, 60.0 / 45, 1215, 810)
+        check(1.5, 1.5, 1080, 720)
+        check(2.0, 2.0, 810, 540)
+        check(2.625, 60.0 / 23, 621, 414)
+    }
+
+    @Test
+    fun aSnappedViewportStillChecksTheZoomBothAxesAndBothPictures() {
+        val batch = org.json.JSONObject().put("viewport", "wide").put("zoom", 2.625)
+            .put("canvas", org.json.JSONObject().put("width", 1620 / 2.625).put("height", 1080 / 2.625).put("density", 2.625))
+        fun error(w: Int = 621, h: Int = 414, dpr: Double = 60.0 / 23, webW: Int = 1620, vitH: Int = 1080): String {
+            val web = org.json.JSONObject().put("dump", org.json.JSONObject()
+                .put("dpr", dpr).put("innerWidth", w).put("innerHeight", h))
+            return DeviceParityReportTest.viewportSizeError(batch, web, org.json.JSONObject(), webW, 1080, 1620, vitH).orEmpty()
+        }
+        assertTrue("the unsnapped size is wrong", "617x411" in error(w = 617, h = 411))
+        assertTrue("width alone", "618x414" in error(w = 618))
+        assertTrue("height alone", "621x417" in error(h = 417))
+        assertTrue("wrong zoom even at the right size", "dpr" in error(dpr = 2.5))
+        assertTrue("a self-consistent wrong zoom", "dpr" in error(w = 648, h = 432, dpr = 2.5))
+        assertTrue("web PNG", "web capture" in error(webW = 1617))
+        assertTrue("Vitro PNG", "Vitro capture" in error(vitH = 1083))
     }
 
     @Test

@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -39,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -129,13 +131,12 @@ internal class TargetPickerView(
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
         setOnClickListener { onClose() }
-        // Focusable, so Back reaches it ([dispatchKeyEvent]) before the panel's own Back.
-        isFocusable = true
-        isFocusableInTouchMode = true
+        VitroAccess.notAControl(this)
         // The sheet's scrim: `--ha-dialog-scrim-backdrop-filter: brightness(68%)`, which over the opaque page is black at
         // 32 % on top. The popover has none.
         if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
+        VitroAccess.notAControl(surface)
         surface.background = GradientDrawable().apply {
             val fill = color("card-background-color", theme.plainCardColor)
             setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = fill) else fill)
@@ -192,7 +193,7 @@ internal class TargetPickerView(
             setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
             // `ha-input-search`'s 14 px.
-            textSize = 14f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             isSingleLine = true
             // Align the editable value and hint without inserting a bidi mark into the search or IME offsets.
             if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
@@ -259,7 +260,8 @@ internal class TargetPickerView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ensureBrands()
-        requestFocus()
+        // HA focuses the combo box. Back and Escape still pass through dispatchKeyEvent here.
+        search.requestFocus()
     }
 
     private fun ensureBrands() {

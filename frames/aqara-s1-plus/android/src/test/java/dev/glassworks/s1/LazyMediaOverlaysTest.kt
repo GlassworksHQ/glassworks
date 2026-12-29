@@ -78,8 +78,7 @@ class LazyMediaOverlaysTest {
         val kids = h.rootChildren()
         val lights = kids.filterIsInstance<EdgeLights>().single()
         val timers = kids.filterIsInstance<TimerOverlay>().single()
-        val setup = kids.filterIsInstance<SetupOverlay>().single()
-        assertTrue(kids.indexOf(layer) in (kids.indexOf(setup) + 1) until kids.indexOf(lights))
+        assertTrue(kids.indexOf(layer) in (belowMedia(kids) + 1) until kids.indexOf(lights))
         assertTrue(layer.elevation > lights.elevation && layer.elevation < timers.elevation)
         assertTrue(halo.isShown && halo.peeking)
         val pill = halo.getChildAt(0)
@@ -102,6 +101,28 @@ class LazyMediaOverlaysTest {
         override fun close() { closed++ }
         override fun positionMs() = 0L
         override fun bufferedMs() = 0L
+    }
+
+    /** Where the layer right under the media overlays' slot is: the shards'. An ordinary start has no setup screen there. */
+    private fun belowMedia(kids: List<View>): Int {
+        assertTrue("no setup screen on an ordinary start", kids.none { it is SetupOverlay })
+        return kids.indexOfFirst { it.javaClass.simpleName == "ShardLayer" }.also { assertTrue("the shard layer is there", it >= 0) }
+    }
+
+    @Test
+    fun aSetupScreenBuiltAfterTheMediaOverlaysStillCoversThem() = harness().use { h ->
+        val p = panes(h)
+        try {
+            p.video.publish(playingVideo)
+            h.idle()
+            val video = videoOrNull(h)!!
+            h.newIntent(Intent().putExtra("show_setup", true).putExtra("setup_step", "wifi"))
+            val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
+            assertTrue("setup is showing", setup.isShowing)
+            assertTrue("above the video", setup.elevation > video.elevation)
+        } finally {
+            p.video.publish(VideoState())
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -130,10 +151,10 @@ class LazyMediaOverlaysTest {
             assertNotNull("VideoOverlay built when video plays", video)
             assertEquals(View.VISIBLE, video!!.visibility)
             val kids = h.rootChildren()
-            val setupIdx = kids.indexOfFirst { it is SetupOverlay }
+            val belowIdx = belowMedia(kids)
             val videoIdx = kids.indexOf(video)
             val lightsIdx = kids.indexOfFirst { it is EdgeLights }
-            assertTrue("VideoOverlay sits between SetupOverlay and EdgeLights", videoIdx in (setupIdx + 1) until lightsIdx)
+            assertTrue("VideoOverlay sits between the page's layers and EdgeLights", videoIdx in (belowIdx + 1) until lightsIdx)
             val timers = kids.filterIsInstance<TimerOverlay>().single()
             val threadJoin = kids.filterIsInstance<ThreadJoinOverlay>().single()
             assertTrue("VideoOverlay sits below TimerOverlay by elevation", video.elevation < timers.elevation)
@@ -316,11 +337,11 @@ class LazyMediaOverlaysTest {
                 assertPill(h, music, music.halo, "Track")
 
                 val kids = h.rootChildren()
-                val setupIdx = kids.indexOfFirst { it is SetupOverlay }
+                val belowIdx = belowMedia(kids)
                 val lightsIdx = kids.indexOfFirst { it is EdgeLights }
                 assertTrue(
                     "Even when Video mounted first, Music sits before Video and EdgeLights",
-                    setupIdx < kids.indexOf(music) && kids.indexOf(music) < kids.indexOf(video) && kids.indexOf(video) < lightsIdx,
+                    belowIdx < kids.indexOf(music) && kids.indexOf(music) < kids.indexOf(video) && kids.indexOf(video) < lightsIdx,
                 )
             } finally {
                 p.video.publish(VideoState())

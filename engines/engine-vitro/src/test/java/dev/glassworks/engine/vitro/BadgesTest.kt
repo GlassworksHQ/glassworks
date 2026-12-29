@@ -7,11 +7,14 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.StateBadgeImage
 import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -52,6 +55,7 @@ class BadgesTest {
     private val store = EntityStore()
     private var now = NOW
     private var user = JSONObject()
+    private val opened = mutableListOf<String>()
     private val zone = TimeZone.getDefault()
 
     @Before fun chicago() = at(TimeZone.getTimeZone("America/Chicago"))
@@ -66,7 +70,7 @@ class BadgesTest {
     private val ctx by lazy {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { opened += it }, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject("""{"unit_system": {"temperature": "°C"}}""") }, now = { now }, haUser = { user },
         )
     }
@@ -233,6 +237,45 @@ class BadgesTest {
         assertEquals(listOf("sensor.missing_door", "Entity not found"), texts(badge("""{"type": "entity", "entity": "sensor.missing_door"}""")))
     }
 
+    @Test fun errorBadgesStopActionsUntilTheirEntityReturns() {
+        store.markSnapshot(emptySet())
+        val raw = """{"type":"entity","entity":"sensor.gone",
+            "tap_action":{"action":"navigate","navigation_path":"/lovelace/tap"},
+            "hold_action":{"action":"navigate","navigation_path":"/lovelace/hold"},
+            "double_tap_action":{"action":"navigate","navigation_path":"/lovelace/double"}}"""
+        val heading = HeadingCardView(ctx, CardConfig("heading", JSONObject("""{"type":"heading","heading":"Hall","badges":[$raw]}""")))
+        val pill = badge(raw)
+        val root = pill.parent as ViewGroup
+        root.addView(heading)
+        shadowOf(Looper.getMainLooper()).idle()
+        val item = all(heading).filterIsInstance<TextView>().single { it.text.toString() == "-" }.parent as View
+        fun gestures(v: View) {
+            v.performClick()
+            v.performLongClick()
+            repeat(2) {
+                val time = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(time, time, action, v.width / 2f, v.height / 2f, 0)
+                    v.dispatchTouchEvent(event)
+                    event.recycle()
+                }
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        }
+        for (v in listOf(pill, item)) {
+            assertTrue(!v.isEnabled && !v.isClickable && !v.isLongClickable)
+            gestures(v)
+        }
+        assertTrue(opened.isEmpty())
+        put("sensor.gone", "unavailable")
+        val actions = listOf("/lovelace/tap", "/lovelace/hold", "/lovelace/double")
+        for (v in listOf(pill, item)) {
+            assertTrue(v.isEnabled && v.isClickable && v.isLongClickable)
+            gestures(v)
+        }
+        assertEquals(actions + actions, opened)
+    }
+
     @Test fun aBadgesColorIsForAnActiveEntity() {
         fun color(id: String, state: String, own: String?, vararg attrs: Pair<String, Any?>) = ViewBadge.iconColor(ctx, EntityState(id, state, mapOf(*attrs)), own)
         val theme = ctx.theme
@@ -296,7 +339,7 @@ class BadgesTest {
     }
 
     @Test fun aPicturesCornersAreItsDomains() {
-        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map { EntityRowSupport.badgeCorners(ctx, it) })
+        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map { StateBadgeImage.badgeCorners(ctx, it) })
         val camera = EntityState("camera.a", "idle", mapOf("entity_picture" to "/api/camera_proxy/camera.a?x=1"))
         val row = LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": ["camera.a"]}"""))!!.entities().single()
         assertEquals("/api/camera_proxy/camera.a?x=1&width=80&height=80", EntityRowSupport.rowPictureUrl(row, camera))

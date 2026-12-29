@@ -46,6 +46,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /**
  * Shared `ha-control-switch` gesture and keyboard contract across `MoreInfoLock` (#3820),
@@ -638,5 +639,64 @@ class ControlSwitchGesturesTest {
         assertEquals(listOf(true), events)
         gesture(pill, 60f, 120f, 60f, 180f, durationMs = 40L)
         assertEquals(listOf(true, false), events)
+    }
+
+    @Test
+    fun refusedTileToggleStaysOffAndRetriesTurnOn() {
+        deferReplies = true
+        pendingReplies.clear()
+        try {
+            val (_, _, holder) = mountTileToggleInScroll("off")
+            val bar = holder.getChildAt(0)
+
+            fun isChecked(): Boolean {
+                val info = AccessibilityNodeInfo.obtain()
+                bar.onInitializeAccessibilityNodeInfo(info)
+                return info.isChecked
+            }
+
+            assertFalse(isChecked())
+
+            // Tap flips switch immediately while HA processes turn_on.
+            gesture(bar, 100f, 20f, 102f, 20f, durationMs = 30L)
+            assertEquals(listOf("switch.turn_on"), calls)
+            assertTrue("tap flips switch immediately", isChecked())
+
+            // HA refuses with no state event: switch reverts to off and next tap retries turn_on.
+            pendingReplies.removeAt(0)(false)
+            idle()
+            assertFalse("refused tap reverts switch to off", isChecked())
+
+            calls.clear()
+            gesture(bar, 100f, 20f, 102f, 20f, durationMs = 30L)
+            assertEquals("retry after refusal sends turn_on, not turn_off", listOf("switch.turn_on"), calls)
+            assertTrue("retry tap flips switch immediately", isChecked())
+            pendingReplies.removeAt(0)(false)
+            idle()
+            assertFalse("refused retry reverts switch to off", isChecked())
+
+            // Swipe right flips switch immediately; refusal reverts to off.
+            calls.clear()
+            gesture(bar, 100f, 20f, 200f, 20f, durationMs = 40L)
+            assertEquals(listOf("switch.turn_on"), calls)
+            assertTrue("swipe flips switch immediately", isChecked())
+            pendingReplies.removeAt(0)(false)
+            idle()
+            assertFalse("refused swipe reverts switch to off", isChecked())
+
+            // Key press flips switch immediately; accepted without state settles back after OPTIMISTIC_SETTLE_MS.
+            calls.clear()
+            assertTrue(bar.requestFocus())
+            assertTrue(bar.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0)))
+            assertEquals(listOf("switch.turn_on"), calls)
+            assertTrue("key flips switch immediately", isChecked())
+            pendingReplies.removeAt(0)(true)
+            idle()
+            assertTrue("confirmed call stays checked while awaiting state", isChecked())
+            ShadowLooper.idleMainLooper(VitroCardContext.OPTIMISTIC_SETTLE_MS + 100L, TimeUnit.MILLISECONDS)
+            assertFalse("missing state event settles switch back to live off", isChecked())
+        } finally {
+            deferReplies = false
+        }
     }
 }

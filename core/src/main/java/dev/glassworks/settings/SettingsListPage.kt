@@ -5,7 +5,6 @@
 package dev.glassworks.settings
 
 import android.content.Context
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -151,7 +150,7 @@ internal class SettingsListPage(context: Context, lights: UplightStore? = null) 
         setPadding(g.px(14f), g.px(8f), g.px(12f), g.px(8f))
         background = g.surface(16f)
         val quiet = i.state?.kind == PaneState.Kind.CANT_RUN || i.state?.kind == PaneState.Kind.OFF
-        addView(g.text(16.5f, if (quiet) Glass.MU else Glass.TX).apply { text = i.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.05f) }, LayoutParams(0, -2, 1f))
+        addView(g.text(16.5f, if (quiet) Glass.MU else Glass.TX).apply { text = i.title; setLineSpacing(0f, 1.05f) }, LayoutParams(0, -2, 1f))
         i.state?.statusWord?.let { word ->
             addView(g.dot(SettingsSidebar.dotColor(i.state)).apply { contentDescription = settingsText("settings.nav.status", "word" to word) },
                 LayoutParams(g.px(8f), g.px(8f)).apply { marginStart = g.px(8f) })

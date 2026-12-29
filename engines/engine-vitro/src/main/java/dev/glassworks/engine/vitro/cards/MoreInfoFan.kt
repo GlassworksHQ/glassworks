@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -340,7 +341,7 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
             val icon = FanSpeeds.icon(speed, list)?.let { MdiIconView(ctx.context) }
             val label = TextView(ctx.context).apply {
                 text = if (numbered) HaFormat.formatNumber(speed) else FanSpeeds.label(s, speed)
-                textSize = ctx.scaledSp(14f)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
                 pageFont(ctx, Inter.MEDIUM)
                 includeFontPadding = false
                 gravity = Gravity.CENTER

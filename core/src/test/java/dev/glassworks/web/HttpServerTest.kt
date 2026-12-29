@@ -21,6 +21,11 @@ class HttpServerTest {
         getOutputStream().write("GET / HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
     }
 
+    @Test fun rangeStatusReasons() {
+        assertEquals("Partial Content", HttpServer.reason(206))
+        assertEquals("Range Not Satisfiable", HttpServer.reason(416))
+    }
+
     @Test fun aFullServerSaysBusy() {
         val release = CountDownLatch(1)
         val started = CountDownLatch(1)

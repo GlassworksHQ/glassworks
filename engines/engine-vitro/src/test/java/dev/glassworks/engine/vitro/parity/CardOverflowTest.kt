@@ -26,6 +26,55 @@ class CardOverflowTest {
     private val pill = 0xFFFF9800.toInt()
     private val half = 0xFF885511.toInt()
 
+    // Run 52396354697, b320. At the rounded corner a single pixel connects the cap to the upright.
+    // The two engines draw it 32 and 35 levels off the same background.
+    private fun outline(corner: Int, shift: Int = 0): CardOverflow.Screen {
+        val right = owner[0] + owner[2] + 26 + shift
+        val px = IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            val contrast = when {
+                y == 60 && x in owner[0] + 20..right - 3 -> 43
+                y == 61 && x == right - 2 -> corner
+                y == 62 && x == right - 1 -> 33
+                y in 63..98 && x == right -> 46
+                else -> 0
+            }
+            bg + contrast * 0x010101
+        }
+        return CardOverflow.Screen(px, w, h, owner, listOf(victim))
+    }
+
+    @Test fun aFaintCornerDoesNotCutOffTheRestOfTheOutline() {
+        for ((a, b) in listOf(32 to 35, 35 to 32)) {
+            val (web, vitro) = CardOverflow.measurePair(outline(a), outline(b))
+            assertEquals(27.0, web.extents[2], 0.001)
+            assertEquals(27.0, vitro.extents[2], 0.001)
+            assertEquals(0.0, CardOverflow.worst(web, vitro, m).first, 0.001)
+        }
+    }
+
+    @Test fun aRealShiftOfTheOutlineStillFailsInEitherDirection() {
+        for (shift in listOf(-3, -2, 2, 3)) {
+            val (web, vitro) = CardOverflow.measurePair(outline(32), outline(35, shift))
+            val (delta, side) = CardOverflow.worst(web, vitro, m)
+            assertEquals("right", side)
+            assertTrue("shift $shift measured $delta", delta > ParityGates.MAX_OVERFLOW_PX)
+            assertEquals(kotlin.math.abs(shift).toDouble(), delta, 0.001)
+        }
+    }
+
+    @Test fun aGapAtTheCornerDoesNotPickUpASeparateStroke() {
+        val right = owner[0] + owner[2] + 26
+        val twoFaint = outline(32).apply { px[62 * w + right - 1] = bg + 0x202020 }
+        val otherColor = outline(32).apply { px[62 * w + right - 1] = pill }
+        for (broken in listOf(outline(0), twoFaint, otherColor)) {
+            val (web, vitro) = CardOverflow.measurePair(broken, outline(35))
+            assertFalse(web.owns(right, 80))
+            assertTrue(CardOverflow.worst(web, vitro, m).first > ParityGates.MAX_OVERFLOW_PX)
+        }
+    }
+
     /** The screen, with the owner's pill ending [reach] px past its cell, and a half-covered pixel after it with [rim]. */
     private fun screen(reach: Int, rim: Boolean = false) = IntArray(w * h) { i ->
         val x = i % w; val y = i / w

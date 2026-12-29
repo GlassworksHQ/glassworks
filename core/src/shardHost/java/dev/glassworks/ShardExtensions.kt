@@ -37,7 +37,7 @@ import dev.glassworks.shards.roomLight
  * (src/play, #2483). Each says how its Shards page, factory reset and Manage page go.
  */
 internal abstract class ShardExtensions(protected val runtime: Glassworks) : PanelExtensions {
-    protected val overlays = ShardOverlays()
+    protected val overlays = ShardOverlays { runtime.screen.intercom.show(it) }
     private val fullScreens = FullScreens()
     @Volatile protected var active: List<ShardPane> = emptyList()
     @Volatile private var microphone: ShardMicrophone? = null

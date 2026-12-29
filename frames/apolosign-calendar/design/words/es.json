@@ -1,0 +1,10 @@
+{
+  "device": {
+    "short": "calendario",
+    "the": "el calendario",
+    "theForms": {
+      "de": "del calendario",
+      "a": "al calendario"
+    }
+  }
+}

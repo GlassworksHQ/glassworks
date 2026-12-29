@@ -36,7 +36,6 @@ import org.robolectric.annotation.Config
 class CornerHintTest {
     private fun GeckoPinHarness.hint(): CornerHint? = rootChildren().filterIsInstance<CornerHint>().singleOrNull()
     private fun GeckoPinHarness.menu(): KioskSettingsOverlay? = rootChildren().filterIsInstance<KioskSettingsOverlay>().singleOrNull()
-    private fun GeckoPinHarness.setup(): SetupOverlay = rootChildren().filterIsInstance<SetupOverlay>().single()
 
     /** The dashboard, drawn: the page says so as content.js does. */
     private fun GeckoPinHarness.dashboardDrawn() {
@@ -52,7 +51,7 @@ class CornerHintTest {
         if (armed) it.armCornerHint()
     })
 
-    private fun GeckoPinHarness.state() = "setup ${setup().isShowing}, loading ${loading.isShowing}, menu ${menu()?.isShowing == true}"
+    private fun GeckoPinHarness.state() = "setup ${rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing }}, loading ${loading.isShowing}, menu ${menu()?.isShowing == true}"
 
     private fun tap(v: View, x: Float, y: Float) {
         val t = SystemClock.uptimeMillis()

@@ -553,6 +553,27 @@ class EntityStoreTest {
     // ---- Selective dispatch ----
 
     @Test
+    fun unsubscribingRemovesOnlyTheLastListenersList() {
+        val store = EntityStore()
+        val lists = EntityStore::class.java.getDeclaredField("listeners").apply { isAccessible = true }.get(store) as Map<*, *>
+        val first = store.subscribe("sensor.kept") {}
+        var calls = 0
+        val second = store.subscribe("sensor.kept") { calls++ }
+        first()
+        repeat(64) { store.subscribe("sensor.visited_$it") {}.invoke() }
+        store.putLocal(entity("sensor.kept", "on"))
+        assertEquals(1, calls)
+        assertEquals(1, lists.size)
+        second()
+        val again = store.subscribe("sensor.kept") { calls++ }
+        second()
+        store.putLocal(entity("sensor.kept", "off"))
+        assertEquals(2, calls)
+        again()
+        assertEquals(0, lists.size)
+    }
+
+    @Test
     fun aChangeWakesOnlyTheSubscribersOfThatEntity() {
         val store = EntityStore()
         val initial = StringBuilder("{\"a\": {")

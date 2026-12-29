@@ -172,9 +172,12 @@ internal object VitroAccess {
         return words.replaceFirstChar { it.uppercaseChar() }
     }
 
-    /** A view TalkBack and the keyboard treat as a control: it acts on a press and isn't hidden from them. */
+    /** A view TalkBack and the keyboard treat as a control. Covering a scrim hides its children too,
+     * but must never turn the scrim itself into a focusable button. */
     fun isControl(v: View): Boolean =
-        (v.isClickable || v.isLongClickable) && v.isEnabled && v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        (v.isClickable || v.isLongClickable) && v.isEnabled &&
+            v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO &&
+            v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
 
     /** Focusable for keys on every Android version: Android 8's automatic focus doesn't count before it. */
     fun explicitlyFocusable(v: View): Boolean =

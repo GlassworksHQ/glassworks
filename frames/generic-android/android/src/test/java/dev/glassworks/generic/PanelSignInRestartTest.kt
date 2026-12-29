@@ -163,7 +163,7 @@ class PanelSignInRestartTest {
         val authorize = h.loads().drop(before).single()
         assertTrue("Home Assistant's login page, not the dashboard: $authorize", authorize.startsWith("$base/auth/authorize?"))
         h.at(authorize)
-        assertFalse("nothing covers the login page", h.setup().isShowing)
+        assertFalse("nothing covers the login page", h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
 
         val back = signInOn(authorize)
         val loaded = h.loads().size
@@ -175,7 +175,7 @@ class PanelSignInRestartTest {
         val next = h.loads().drop(loaded)
         assertEquals(next.toString(), listOf("about:blank", "$dashboard?external_auth=1"), next)
         h.at("$dashboard?external_auth=1")
-        assertFalse(h.setup().isShowing)
+        assertFalse(h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
 
         // A new process: nothing cached, the stored sign-in read again (the tablet's adb install -r).
         h.newProcessAuth()
@@ -185,7 +185,7 @@ class PanelSignInRestartTest {
         assertTrue(HaAuth.signedIn)
         assertEquals(listOf("$dashboard?external_auth=1"), h.loads().drop(restarted).distinct())
         h.at("$dashboard?external_auth=1")
-        assertFalse("no Sign-in step after the restart", h.setup().isShowing)
+        assertFalse("no Sign-in step after the restart", h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
         val token = h.externalAuth()
         assertTrue(token.toString(), token.getBoolean("success"))
         assertEquals("a token minted from the stored refresh token", "AT2", token.getString("access_token"))

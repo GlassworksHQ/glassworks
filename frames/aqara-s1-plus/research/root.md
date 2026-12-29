@@ -115,7 +115,8 @@ Since helper v4, binaries and a newer helper come from a **signed radio bundle**
 
 **Undo:** `frames/aqara-s1-plus/tools/install/fel-install.sh --undo <backup-dir>`.
 - It verifies the backup against its `SHA256SUMS` and refuses a `boot.img` that is already
-  Magisk-patched. That happens with a re-run's backup; use the first install's backup instead.
+  Magisk-patched. That happens with a re-run's backup; use the backup made before Glassworks was
+  installed on your panel's current firmware instead.
 - It flashes stock `boot` and `vbmeta` through FEL and verifies both by read-back.
 - `/data` is not touched, so the kiosk app keeps working without root.
 

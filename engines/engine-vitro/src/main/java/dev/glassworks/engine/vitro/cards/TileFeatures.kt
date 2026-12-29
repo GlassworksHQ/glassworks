@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -239,7 +240,7 @@ internal class HaControlSelect(
                 }
                 tv.apply {
                     this.text = text
-                    textSize = ctx.scaledSp(14f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
                     cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
                     includeFontPadding = false
                     gravity = Gravity.CENTER

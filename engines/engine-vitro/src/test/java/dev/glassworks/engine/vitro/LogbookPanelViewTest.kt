@@ -397,6 +397,53 @@ class LogbookPanelViewTest {
         secondsAgo.sortedDescending().forEach { put(JSONObject().put("when", now / 1000 - it).put("entity_id", "light.kitchen").put("state", "on")) }
     })
 
+    @Test fun wideActivitySnapsTheWholeStackAndSourcesEdgeOnce() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w1080dp-h720dp-land-${dpi}dpi")
+            val v = panel(path = "/logbook", wide = true)
+            subs.last().event(eventsAgo(100, 200), true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val width = Math.round(1080f * dpi / 160)
+            val height = Math.round(720f * dpi / 160)
+            v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, width, height)
+            val per = Math.round(60f * 160 / dpi)
+            fun snap(au: Int) = (au + per / 2) / per
+            fun top(view: View) = dev.glassworks.engine.vitro.cards.GeckoSnap.topIn(view, v)
+            val bars = 2 * 56 * 60
+            val day = 16 * 60 + 14 * 96 // 16px padding, one 1.6em line
+            val items = items(v)
+            val pane = all(v).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+            val divider = (pane.parent as ViewGroup).getChildAt(1)
+            assertEquals("bar at $dpi", snap(bars), top(v.toolbarChromeView) + v.toolbarChromeView.height)
+            assertEquals("divider at $dpi", snap(340 * 60), divider.right)
+            // The date starts the item. Its TextView moves inside that track to snap the baseline.
+            val date = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+            assertEquals("day at $dpi", snap(bars), top(items[0]))
+            val baseline = dev.glassworks.engine.vitro.cards.GeckoSnap.baselineInLine(date.paint, 14 * 96, dpi / 160f)
+            assertEquals("date baseline at $dpi", snap(bars + 16 * 60 + baseline), top(date) + date.baseline)
+            assertEquals("first at $dpi", snap(bars + day), top(items[0].getChildAt(1)))
+            assertEquals("second at $dpi", snap(bars + day + 72 * 60), top(items[1].getChildAt(0)))
+        }
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-213dpi")
+    fun wideActivityKeepsTheDayAndRowFractionsAtFourThirds() {
+        val v = panel(path = "/logbook", wide = true)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val rows = all(list(v)).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().toList()
+        // GeckoView's logbook-panel-light at 213 dpi. The second day adds a second 38.4 CSS px header.
+        assertEquals(listOf(254, 350, 497), rows.map {
+            val time = it.centered!!
+            snap.topIn(time, v) + time.baseline
+        })
+        assertEquals(listOf(201, 297, 444), rows.map { snap.topIn(it, v) })
+        assertEquals(453, list(v).let { v.width - it.width })
+    }
+
     private fun items(v: View) = list(v).let { l -> (0 until l.childCount).map { l.getChildAt(it) as dev.glassworks.engine.vitro.cards.LogbookItem } }
 
     /**
@@ -1033,10 +1080,12 @@ class LogbookPanelViewTest {
         val cause0 = twoLineTexts.single { it.text.toString().contains("Morning lights") }
         assertEquals("primary stays on 1 line at 2560 px", 1, primary0.layout.lineCount)
         assertEquals("cause stays on 1 line at 2560 px", 1, cause0.layout.lineCount)
-        assertEquals("72 CSS px row at 2.625x", 189, twoLineRow.height)
-        val header = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
-        val topFraction = header.fractionalHeight() - twoLineRow.top
-        val topAu = snap.au(topFraction, dp)
+        // The 112px bars and 38.4px day put this row at 392.35 device px.
+        val startAu = (112 + 16) * 60 + 14 * 96
+        val start = snap.snap(startAu, dp)
+        assertEquals(start, snap.topIn(twoLineRow, v))
+        assertEquals("72 CSS px at 23 au per device px", snap.snap(startAu + 72 * 60, dp) - start, twoLineRow.height)
+        val topAu = startAu - start * snap.perPx(dp)
         val borderAu = 60
         val padAu = 8 * 60
         val gapAu = 2 * 60

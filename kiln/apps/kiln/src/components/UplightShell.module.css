@@ -1121,8 +1121,9 @@
     min-height: 0;
   }
 
-  /* On phones, let the Dashboard list grow naturally instead of clipping a card mid-height inside an inner scroller. */
-  .page .col :global(.card) [role="radiogroup"] {
+  /* On phones, let the Dashboard list grow naturally instead of clipping a card mid-height inside an inner scroller.
+     Keep .list radio groups clipped so the first/last selected row's fill stays inside the rounded corners. */
+  .page .col :global(.card) [role="radiogroup"]:not(:global(.list)) {
     max-height: none;
     overflow: visible;
   }

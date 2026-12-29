@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import dev.glassworks.engine.vitro.device.IslandMiss
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -478,6 +479,24 @@ class DeviceParityReportTest {
                 val failingSlots = ArrayList<Triple<Int, String?, Gates>>()
                 // Which slots are another case's card, on each side ([NeighbourSpill.packedNeighbours]): none on a whole view.
                 val webNeighbour = NeighbourSpill.packedNeighbours(ws, si); val vitroNeighbour = NeighbourSpill.packedNeighbours(vs, si)
+                val webChrome = DeviceTextRuns.chromeRegions(wd, ::webPx)
+                val vitroChrome = DeviceTextRuns.chromeRegions(vd, ::vitroPx)
+                // The sticky footer is the last slot in a whole Sections view. Only its own text checks
+                // should judge its letters, even where they cover a different card (#5147).
+                val footer = webChrome.singleOrNull { it.name == "view-footer" }?.box
+                val footerText = if (si == null && footer != null && ws.size == vs.size &&
+                    !vs.last().optBoolean("island") && ws.last().optInt("section") == -1 && vs.last().optInt("section") == -1 &&
+                    webPx(ws.last()).contentEquals(footer) && vitroPx(vs.last()).contentEquals(footer) &&
+                    vitroChrome.any { it.name == "view-footer" && it.box.contentEquals(footer) }
+                ) {
+                    val footerWeb = DeviceTextRuns.read(wd, ws.lastIndex, emptyList(), wb.height, ::webPx)
+                    val footerVitro = DeviceTextRuns.read(vd, vs.lastIndex, emptyList(), vb.height, ::vitroPx)
+                    ParityGates.matchTexts(footerWeb, footerVitro).filter {
+                        it.problems.isEmpty() && it.web.visible.isNotBlank() && ParityGates.samePairedText(it)
+                    }.flatMap { listOfNotNull(it.web.box, it.vitro?.box) }.filter { (x, y, w, h) ->
+                        x >= footer[0] && y >= footer[1] && x + w <= footer[0] + footer[2] && y + h <= footer[1] + footer[3]
+                    }
+                } else emptyList()
                 val pairCount = minOf(wIdx.size, vIdx.size)
                 for ((n, pair) in wIdx.zip(vIdx).withIndex()) {
                     val (wi, vi) = pair
@@ -522,8 +541,8 @@ class DeviceParityReportTest {
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks
-                    val webRegs = if (n == 0) DeviceTextRuns.chromeRegions(wd, ::webPx) else emptyList()
-                    val vitroRegs = if (n == 0) DeviceTextRuns.chromeRegions(vd, ::vitroPx) else emptyList()
+                    val webRegs = if (n == 0) webChrome else emptyList()
+                    val vitroRegs = if (n == 0) vitroChrome else emptyList()
                     val webRuns = DeviceTextRuns.read(wd, wi, webRegs, screenHeight = wb.height, toPx = ::webPx)
                     val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, screenHeight = vb.height, toPx = ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
@@ -553,9 +572,13 @@ class DeviceParityReportTest {
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val inkMask = TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh)
-                    val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs, inkMask)
-                    val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
+                    val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs, sw, inkMask)
+                    val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs, sw)
+                    val behindFooter = if (wi == ws.lastIndex || !wr.contentEquals(vr)) emptyList() else footerText.map { r ->
+                        intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3])
+                    }
+                    val shapeBoxes = textBoxes + masked + behindFooter
+                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, shapeBoxes)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
                     // A run of this card that lies on another card's cell, or under another card's text band or incoming ink
                     // on either side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
@@ -588,7 +611,7 @@ class DeviceParityReportTest {
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worstWidth(prof)
-                    // A badge's corners count as its size (#2225): a pill's and a square one's look alike on a dark theme's border.
+                    // Badge and panel row corners count as size (#2225, #4541). A faint border can pass the pixel gates even when square.
                     val corners = CssRect.cornersOff(CssRect.cornersOf(ws[wi]), CssRect.cornersOf(vs[vi]))
                     if (corners > 2.0) notes += "corners ${vs[vi].opt("corners")} px, the web's ${ws[wi].opt("corners")}"
                     val size = max(max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble(), corners)
@@ -606,7 +629,7 @@ class DeviceParityReportTest {
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second, stray = pixel.stray.delta)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
-                        PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
+                        PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, shapeBoxes, inkMask)) {
                             reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, lines.runs, vitroRuns)
                         }
                     accepted?.let { moves += it.moves }
@@ -1240,7 +1263,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         /**
          * Verifies that a batch with an expected `canvas` (especially viewport profiles: `phone`, `narrow`, `compact`, `wide`)
          * was actually captured at `canvas × density` and that GeckoView's page size (`innerWidth`/`innerHeight`)
-         * matched `canvas`, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
+         * matched the requested screen at Gecko's CSS scale, so a dropped `wm size` can never report `match` at the wrong layout (#2122).
          */
         internal fun viewportSizeError(
             batch: JSONObject,
@@ -1264,10 +1287,20 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val problems = ArrayList<String>()
             val wd = web.optJSONObject("dump")
             if (wd != null && wd.has("innerWidth") && wd.has("innerHeight")) {
+                // EngineSettings and wm density use whole dpi. Gecko then rounds to whole app units per
+                // device px: at 420 dpi a CSS px is 60/23 device px, not 2.625 (#5035).
+                val dpi = (d.toFloat() * 160).roundToInt()
+                val expectedDpr = 60.0 / GeckoTextCut.appUnitsPerDevPx(dpi / 160f)
+                val dpr = wd.optDouble("dpr", d)
+                if (dpr.toFloat() != expectedDpr.toFloat()) {
+                    problems += "web dpr was $dpr (expected $expectedDpr at $dpi dpi)"
+                }
+                val cssW = wantW / expectedDpr
+                val cssH = wantH / expectedDpr
                 val iw = wd.optDouble("innerWidth", 0.0)
                 val ih = wd.optDouble("innerHeight", 0.0)
-                if (abs(iw - wantCssW) > tol || abs(ih - wantCssH) > tol) {
-                    problems += "web page was ${iw.roundToInt()}x${ih.roundToInt()} CSS px (expected ${wantCssW.roundToInt()}x${wantCssH.roundToInt()})"
+                if (abs(iw - cssW) > tol || abs(ih - cssH) > tol) {
+                    problems += "web page was ${iw.roundToInt()}x${ih.roundToInt()} CSS px (expected ${cssW.roundToInt()}x${cssH.roundToInt()})"
                 }
             }
             // Capture height on default 1080x5400 card runs can follow a shorter local AVD skin (emulator.mjs displayWarning);

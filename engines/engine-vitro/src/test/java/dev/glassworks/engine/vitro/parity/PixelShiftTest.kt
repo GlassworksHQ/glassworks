@@ -65,7 +65,7 @@ class PixelShiftTest {
         val a = Bitmap.createBitmap(web, w, h, Bitmap.Config.ARGB_8888); val b = Bitmap.createBitmap(vitro, w, h, Bitmap.Config.ARGB_8888)
         val pixel = ParityDiff.compare(a, b, sw, sh)
         val mask = ParityGates.boxMask(leftOut, sw, sh, w.toDouble() / sw, h.toDouble() / sh)
-        val ink = ParityGates.inkShare(ParityDiff.downsample(a, sw, sh), ParityDiff.downsample(b, sw, sh), pixel.differs, mask).share
+        val ink = ParityGates.inkShare(ParityDiff.downsample(a, sw, sh), ParityDiff.downsample(b, sw, sh), pixel.differs, sw, mask).share
         val ssim = ParityGates.worstSsim(web, vitro, w, h, 1.5f, leftOut).ssim
         return DeviceParityReportTest.Gates(pixel.tolerant, ink, pixel.region, ssim, null, null, null, null, emptyList(), 0.0) to
             PixelShift.Crop(web, vitro, w, h, 1.5f, emptyList(), leftOut, mask)

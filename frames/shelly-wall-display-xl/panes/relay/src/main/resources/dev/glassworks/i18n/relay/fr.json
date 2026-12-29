@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Un appui court commute le relais · la LED suit l’état du relais",
   "relay.buttons.none": "Home Assistant reçoit chaque appui sous forme d’événement",
   "relay.detail": "Relais d’alimentation, interrupteur mural, boutons et LED",
+  "relay.detail.no_buttons": "Relais d’alimentation et interrupteur mural filaire",
   "relay.button": "Bouton {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
@@ -23,5 +24,6 @@
   "relay.link.detail": "L’interrupteur mural filaire commande directement le relais, même sans Home Assistant",
   "relay.bezel": "Boutons du cadre",
   "relay.title": "Relais",
-  "relay.off_note": "Le volet Relais est désactivé. Le relais conserve son état. Le relais, l’interrupteur mural, les boutons et les LED restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet."
+  "relay.off_note": "Le volet Relais est désactivé. Le relais conserve son état. Le relais, l’interrupteur mural, les boutons et les LED restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet.",
+  "relay.off_note.no_buttons": "Le volet Relais est désactivé. Le relais conserve son état. Le relais et l’interrupteur mural restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet."
 }

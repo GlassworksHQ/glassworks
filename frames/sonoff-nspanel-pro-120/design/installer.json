@@ -176,7 +176,7 @@
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#troubleshooting",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#sonoff-nspanel-pro-120",
       "undoCli": "rkdeveloptool wl 139264 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md"

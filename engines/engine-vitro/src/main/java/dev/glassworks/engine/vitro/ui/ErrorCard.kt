@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -78,7 +79,7 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  */
 internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
-        textSize = ctx.scaledSp(FONT)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(FONT))
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
     }
@@ -169,20 +170,31 @@ internal fun errorCardContent(
     val showTitle = showsErrorTitle(ctx)
     addView(MdiIconView(ctx.context).apply { setIcon(severity.icon, color) },
         LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { if (showTitle) marginEnd = ctx.px(8f) })
-    val titleView = if (showTitle) {
-        // hui-error-card's `.title`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (hui-error-card.ts:117-121).
-        GeckoCutText(ctx.context).apply {
-            val size = ctx.scaledSp(14f)
-            textSize = size
-            setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
-            includeFontPadding = false
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            pageParagraph = true
-        }.also { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
-    } else {
-        null
+    // Each block slotted into hui-warning has its own non-wrapping line (mini-graph-card's
+    // heading and one block per missing series). Ordinary titles still have just one line.
+    fun titleLine() = GeckoCutText(ctx.context).apply {
+        val size = ctx.scaledSp(14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
+        setTextColor(ctx.theme.primaryTextColor)
+        cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        pageParagraph = true
+    }
+    val titleView = when {
+        !showTitle -> null
+        title != null && '\n' in title -> {
+            val lines = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+            val height = ctx.scaledSp(14f) * ctx.dp * 1.6f
+            title.lines().forEachIndexed { i, line ->
+                val row = titleLine().apply { text = line; gravity = Gravity.CENTER_VERTICAL }
+                lines.addView(row, MATCH_PARENT, ((i + 1) * height).roundToInt() - (i * height).roundToInt())
+            }
+            addView(lines, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            null
+        }
+        else -> titleLine().also { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
     }
     fun applyLocalizedTitle() {
         val resolved = title ?: ErrorCardView.localizedTitle(severity)

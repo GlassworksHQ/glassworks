@@ -104,6 +104,10 @@ internal class HaSwitchView(
         // A switch is always a control: focusable from the start, so one built disabled (an unavailable entity) still
         // takes keyboard focus once it's enabled, when no layout pass runs VitroAccess's defaults again.
         isFocusable = true
+        ctx.onColors(this) {
+            colorsCache = null
+            invalidate()
+        }
     }
 
     /** ha-switch disabled (an unavailable entity): the control at `--ha-switch-disabled-opacity`, 0.3. */
@@ -317,11 +321,12 @@ internal class HaSwitchView(
     private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
     private var colorsCache: Colors? = null
 
-    /** The colors for the card's theme, read once per theme. */
+    /** Resolve once per theme or template answer, never on each frame of a slide. */
     private fun colors(): Colors {
         val theme = ctx.theme
         colorsCache?.takeIf { colorsFor === theme }?.let { return it }
-        fun pick(switchVar: String, token: String): Int = ctx.cssVarColor(switchVar) ?: theme.color(token)
+        fun pick(switchVar: String, token: String): Int =
+            ctx.componentInk(switchVar) ?: ctx.colorOverride(token) ?: theme.color(token)
         return Colors(
             offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting"),
             offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal"),

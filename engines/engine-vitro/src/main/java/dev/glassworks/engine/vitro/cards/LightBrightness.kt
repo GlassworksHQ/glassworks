@@ -11,8 +11,9 @@ import kotlin.math.roundToInt
  * Where HA's brightness slider sits for a `brightness` (0..255): `max(round(b * 100 / 255), 1)` percent on a 1..100
  * slider, so 5 % is (5 - 1) / 99 of the way.
  */
-internal fun brightnessFraction(brightness: Int): Float =
-    (maxOf((brightness * 100f / 255f).roundToInt(), 1) - 1) / 99f
+internal fun brightnessPercent(brightness: Int): Int = (brightness * 100f / 255f).roundToInt().coerceIn(1, 100)
+
+internal fun brightnessFraction(brightness: Int): Float = (brightnessPercent(brightness) - 1) / 99f
 
 /** HA's `lightSupportsBrightness`: a supported color mode other than `onoff` (and `unknown`). */
 internal fun lightSupportsBrightness(s: EntityState): Boolean =

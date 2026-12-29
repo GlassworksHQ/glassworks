@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
@@ -43,6 +44,39 @@ class GridStretchedButtonTest {
     private val store = EntityStore().apply { for (i in 1..9) putLocal(EntityState("light.lamp_$i", "on", mapOf("friendly_name" to "Lamp $i"))) }
 
     private fun View.all(): List<View> = listOf(this) + ((this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).all() } } ?: emptyList())
+
+    @Test
+    fun anEmptySquareGridKeepsTheFractionOfItsFirstTrack() {
+        val grid = GridCardLayout(activity, columns = 2, gap = 12, square = true)
+        grid.layoutParams = CarrierParams(493, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            exactWidthPx = 493f
+            widthKnown = true
+        }
+        grid.measure(MeasureSpec.makeMeasureSpec(493, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        assertEquals(240.5f, grid.exactHeightPx, 0.001f)
+        assertEquals(241, grid.measuredHeight)
+    }
+
+    @Test
+    fun onlyASquareGridKeepsItsFirstCellWhenTheLastCardHides() {
+        for (square in listOf(false, true)) {
+            val grid = GridCardLayout(activity, columns = 2, gap = 12, square = square)
+            fun height(): Int {
+                grid.measure(MeasureSpec.makeMeasureSpec(492, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+                return grid.measuredHeight
+            }
+            val empty = if (square) 240 else 0
+            assertEquals(empty, height())
+            val card = View(activity).apply { minimumHeight = 300 }
+            grid.addView(card)
+            assertEquals(300, height())
+            card.visibility = View.GONE
+            assertEquals(empty, height())
+            card.visibility = View.VISIBLE
+            assertEquals(300, height())
+        }
+    }
 
     @Test
     fun theIconSitsWhereHasDoesInTheCardThatMadeItsRowTall() {

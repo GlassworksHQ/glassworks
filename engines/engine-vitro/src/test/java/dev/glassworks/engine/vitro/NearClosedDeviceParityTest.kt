@@ -40,6 +40,8 @@ import kotlin.math.abs
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class NearClosedDeviceParityTest {
+    @org.junit.After fun resetClock() = VitroClock.reset()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val dp: Float get() = activity.resources.displayMetrics.density
@@ -140,6 +142,7 @@ class NearClosedDeviceParityTest {
         val tenOhEight = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
             clear(); set(2026, java.util.Calendar.NOVEMBER, 23, 10, 8)
         }.time
+        VitroClock.freeze(tenOhEight.time)
         clock.renderAt(tenOhEight)
         org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
         // The digits are the 64 px lines (hour, colon, minute); the first is the hour's.
