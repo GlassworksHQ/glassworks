@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.KeptViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.forEachCard
 import dev.glassworks.engine.vitro.ui.rebuildForTheme
+import dev.glassworks.engine.vitro.ui.scrollOnLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -58,19 +59,25 @@ class KeptViewsTest {
     private val webs = ArrayList<Web>()
 
     /** Four views: home (0), long (1), lights (2) and [last] (3). Home is the panel's. */
-    private fun page(last: String = """{"type":"markdown","content":"Last"}""", home: String = """{"type":"markdown","content":"Home"}"""): VitroView {
+    private fun page(
+        last: String = """{"type":"markdown","content":"Last"}""",
+        home: String = """{"type":"markdown","content":"Home"}""",
+        lastSubview: Boolean = false,
+    ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) })
         vv.testCards = { card, ctx -> if (card.type == "custom:web") Web(ctx.context, card).also { webs += it } else null }
         vv.keptViews.home = { 0 }
-        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it\n\nA line\n\nAnother line"}""" }
-        fun view(name: String, cards: String) = """{"title":"$name","path":"$name","cards":[$cards]}"""
+        val long = longCards()
+        fun view(name: String, cards: String) = """{"title":"$name","path":"$name","subview":${lastSubview && name == "last"},"cards":[$cards]}"""
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[${view("home", home)},${view("long", long)},
             ${view("lights", """{"type":"tile","entity":"light.porch"}""")},${view("last", last)}]}""")), "home")
         activity.setContentView(vv)
         settle(vv)
         return vv
     }
+
+    private fun longCards() = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it\n\nA line\n\nAnother line"}""" }
 
     private fun settle(vv: VitroView) {
         repeat(3) {
@@ -122,6 +129,79 @@ class KeptViewsTest {
         val home = vv.viewCache[0]
         vv.go("home")
         assertEquals("it's the same tree, there at once", home, vv.viewCache[0])
+    }
+
+    @Test
+    fun aTabVisitStartsAtTheTopButBackStillRestoresThePreviousView() {
+        val vv = page()
+        fun tab(name: String) { assertTrue(vv.openViewAsTab(name)); settle(vv) }
+        tab("long")
+        val first = vv.currentScroll()!!
+        first.scrollTo(0, 600)
+        tab("lights")
+        assertTrue(vv.goBack())
+        settle(vv)
+        assertEquals(600, first.scrollY)
+        tab("home")
+        vv.scrollOnLayout(first, 700)
+        tab("long")
+        first.requestLayout()
+        settle(vv)
+        assertEquals(first, vv.currentScroll())
+        assertEquals(0, first.scrollY)
+        first.scrollTo(0, 600)
+        tab("home")
+        vv.keptViews.drop(1)
+        tab("long")
+        assertNotSame(first, vv.currentScroll())
+        assertEquals(0, vv.currentScroll()!!.scrollY)
+    }
+
+    @Test
+    fun onlyOctoberScrollsUpOnTappingTheSelectedTab() {
+        for (month in 10..12) {
+            val vv = page()
+            vv.setThemes(ThemeCatalog(haVersion = "2026.$month.1"))
+            vv.go("long")
+            val scroll = vv.currentScroll()!!
+            scroll.scrollTo(0, 600)
+            vv.openViewAsTab("long")
+            settle(vv)
+            assertEquals("2026.$month", if (month == 10) 0 else 600, scroll.scrollY)
+        }
+    }
+
+    @Test
+    fun aTabWithAnUnsentDraftKeepsItsPlaceEvenAfterEviction() {
+        val vv = page(last = "$TODO,${longCards()}")
+        vv.go("last")
+        vv.field(3).setText("Milk")
+        vv.currentScroll()!!.scrollTo(0, 400)
+        assertEquals("draft view scrolls", 400, vv.currentScroll()!!.scrollY)
+        for (drop in listOf(false, true)) {
+            vv.go("home")
+            if (drop) vv.keptViews.drop(3)
+            vv.openViewAsTab("last")
+            settle(vv)
+            assertEquals("Milk", vv.field(3).text.toString())
+            assertEquals("draft after drop=$drop", 400, vv.currentScroll()!!.scrollY)
+        }
+    }
+
+    @Test
+    fun aDashboardActionResetsOnlyAnOrdinaryTab() {
+        val vv = page(last = longCards(), lastSubview = true)
+        for (path in listOf("last", "long")) {
+            vv.go(path)
+            val scroll = vv.currentScroll()!!
+            scroll.scrollTo(0, 400)
+            assertEquals("can scroll $path", 400, scroll.scrollY)
+            vv.go("home")
+            vv.navigateToView(path, freshVisit = true)
+            settle(vv)
+            assertEquals(scroll, vv.currentScroll())
+            assertEquals(path, if (path == "last") 400 else 0, scroll.scrollY)
+        }
     }
 
     @Test

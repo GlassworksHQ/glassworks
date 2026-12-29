@@ -397,6 +397,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `HOME_AREA_NAMES` | 2026.11 | Home's area strategy lets the tile choose its name and labels the area power buttons. October strips the room name from tile names and omits the labels. | `model/HomeAreaStrategy.kt` |
 | `CONDITION_LIST_LEFTOVERS` | 2026.11 | An empty entry in a list of visibility conditions (a `-` with nothing after it) is left out; before, the card never showed | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
+| `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |

@@ -104,6 +104,7 @@ class HaReleaseTableTest {
             "HOME_AREA_NAMES" to "2026.11",
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
+            "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
         )
         val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
