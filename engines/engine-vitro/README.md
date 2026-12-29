@@ -429,6 +429,8 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
+| `TILE_CONTENT` | 2027.1 | Home Assistant draws views with tile `primary` or `secondary` content until Vitro supports those options | `compat/NewerCards.kt` |
+| `EMPTY_STATE_PLACEHOLDER` | 2027.1 | Home Assistant draws views with an active empty-state `placeholder` until Vitro supports it | `compat/NewerCards.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
 | `TILE_TIMER_PROGRESS` | 2027.1 | A timer tile can show the fraction of its duration remaining. | `cards/TileTimerProgress.kt` |

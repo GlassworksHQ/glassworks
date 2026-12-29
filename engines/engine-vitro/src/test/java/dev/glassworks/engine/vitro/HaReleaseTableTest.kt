@@ -108,6 +108,8 @@ class HaReleaseTableTest {
             "MORE_INFO_CAMERA_SNAPSHOT" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
             "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
+            "TILE_CONTENT" to "2027.1",
+            "EMPTY_STATE_PLACEHOLDER" to "2027.1",
             "ROOM_LIGHT_TARGETS" to "2027.1",
             "HOME_SUMMARY_FILTERS" to "2027.1",
             "TILE_TIMER_PROGRESS" to "2027.1",

@@ -35,12 +35,16 @@ object HaRelease {
     /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
     fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
 
+    /** A web handoff needs a known server. Before get_config, keep the native route. */
+    internal fun knownVersion(haConfig: JSONObject?): String? =
+        haConfig?.optString("version", "")?.takeIf { it.substringBefore('.').toIntOrNull() != null }
+
     /**
      * True when the HA is newer than the releases Vitro's lists of HA's card types were made from (2026.12 the newest):
      * a type missing from them may be a card that release added. Never for a config that doesn't say.
      */
     fun isPastLists(haConfig: JSONObject?): Boolean =
-        haConfig?.optString("version", "").orEmpty().let { v -> v.split('.').firstOrNull()?.toIntOrNull() != null && atLeast(v, 2027, 1) }
+        knownVersion(haConfig)?.let { atLeast(it, 2027, 1) } == true
 
     /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
     fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
@@ -212,6 +216,12 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
+
+    /** Tiles draw primary and secondary content. */
+    TILE_CONTENT(2027, 1),
+
+    /** Empty-state cards can be placeholders. */
+    EMPTY_STATE_PLACEHOLDER(2027, 1),
 
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),
