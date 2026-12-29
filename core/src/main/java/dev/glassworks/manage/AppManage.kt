@@ -459,7 +459,8 @@ open class AppManage(
             return null
         }
 
-        override fun reloadDashboard() = toActivity("reload")
+        // Keep this on the authenticated action. A plain ESPHome reload never authorizes a token retry.
+        override fun reloadDashboard() = if (HaAuth.reloadDeniedPanel()) null else toActivity("reload")
 
         // After the page's answer has gone out: the restart ends this process, and the HTTP worker with it.
         override fun restartApp() = toActivity("restart", ACTION_DELAY_MS)

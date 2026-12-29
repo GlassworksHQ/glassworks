@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.os.Process
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.ThreadPoolExecutor
@@ -28,8 +29,17 @@ internal object ImagePool {
      * it (one that dies of an exception is replaced, as the pool replaces any).
      */
     val executor: ExecutorService =
-        ThreadPoolExecutor(THREADS, THREADS, 0L, TimeUnit.MILLISECONDS, queue) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
-            .apply { prestartAllCoreThreads() }
+        ThreadPoolExecutor(THREADS, THREADS, 0L, TimeUnit.MILLISECONDS, queue) { worker ->
+            Thread({
+                // Yield a single nice level to drawing. The first visible pictures share these workers too.
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + Process.THREAD_PRIORITY_LESS_FAVORABLE)
+                } catch (_: SecurityException) {
+                    // A restricted process must still be able to load pictures.
+                }
+                worker.run()
+            }, "vitro-img").apply { isDaemon = true }
+        }.apply { prestartAllCoreThreads() }
 
     private val largeWaiting = java.util.ArrayDeque<Runnable>()
     private var largeRunning = 0
