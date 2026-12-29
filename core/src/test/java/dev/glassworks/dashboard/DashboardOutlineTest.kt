@@ -26,6 +26,28 @@ class DashboardOutlineTest {
         of("""{"views":[{"subview":true,"cards":[{"type":"map"}]},{"cards":[{"type":"weather-forecast"},{"type":"history-graph"},{"type":"tile"},
             {"type":"horizontal-stack","cards":[{"type":"button"},{"type":"button"}]},{"type":"media-control"},{"type":"conditional","card":{"type":"tile"}}]}]}"""))
 
+    @Test fun aHiddenViewIsNeverTheOpeningSketch() {
+        val config = JSONObject("""{"views":[
+            {"visible":false,"cards":[{"type":"picture"}]},
+            {"visible":[{"user":"first"}],"cards":[{"type":"thermostat"}]},
+            {"visible":[{"user":"second"}],"cards":[{"type":"history-graph"}]}]}""")
+        assertNull(DashboardOutline.of(config))
+        assertNull(DashboardOutline.of(config, "other"))
+        assertEquals(listOf("d"), DashboardOutline.of(config, "first"))
+        assertEquals(listOf("g"), DashboardOutline.of(config, "second"))
+        assertEquals(listOf("o"), of("""{"views":[{"visible":true,"cards":[{"type":"tile"}]}]}"""))
+    }
+
+    @Test fun deepStacksAndLongColumnsHaveFiniteWorkAndOutput() {
+        val cards = List(300) { """{"type":"tile"}""" }.joinToString(",")
+        assertEquals(List(3) { "oooooo" }, of("""{"views":[{"cards":[$cards]}]}"""))
+        var card = JSONObject().put("type", "tile")
+        repeat(200) { card = JSONObject().put("type", "conditional").put("card", card) }
+        val view = JSONObject().put("cards", org.json.JSONArray().put(card))
+        assertNull(DashboardOutline.of(JSONObject().put("views", org.json.JSONArray().put(view))))
+        assertNull(of("""{"views":[{"cards":[]}]}"""))
+    }
+
     @Test fun oneThatHomeAssistantMakesItselfHasNone() {
         assertNull(of("""{"strategy":{"type":"original-states"}}"""))
         assertNull(of("""{"views":[{"strategy":{"type":"area"}}]}"""))
