@@ -296,8 +296,9 @@ export class AppSession {
       this.set({ screen: 'pick', report: undefined, phases: [], result });
       this.d.handOver?.(panel, result);
     } catch (e) {
-      const { code, last } = appFailure(this.state.phases);
-      stats.fail('app', code, last);
+      if (stats.active && !stats.hasVersion && this.panel) await stats.readBuild(this.panel);
+      const { phase, code, last } = appFailure(this.state.phases);
+      stats.fail(phase, code, last);
       this.log('Stopped', (e as Error).message);
       this.set({ screen: 'error', error: (e as Error).message });
     }

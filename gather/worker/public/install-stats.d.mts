@@ -13,6 +13,7 @@ export declare function usbVersion(
   frame: string,
   device: { release: string; fingerprint?: string },
 ): { android?: number; firmware?: string };
+export declare function usbVersionProp(frame: string): string;
 export declare function firmwareProps(frame: string): string[];
 export declare const errors: Record<string, string>;
 export declare function validOutcome(input: unknown, frames: object): input is Outcome;

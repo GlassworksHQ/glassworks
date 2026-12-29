@@ -173,3 +173,19 @@ test('each version is counted separately starting from one, including on failure
     assert.deepEqual((await summary()).rows.find(matches), { ...outcome, count: 2 });
   }
 });
+test('accepts refined USB and app install failure reasons', async () => {
+  for (const [phase, reason, last] of [
+    ['connect', 'wrongFrame', 'connected'],
+    ['connect', 'unsupportedDevice', 'connected'],
+    ['connect', 'deviceCheck', 'connected'],
+    ['setup', 'home', 'installed'],
+    ['setup', 'prefs', 'installed'],
+  ]) {
+    const row = { result: 'failure', frame: 'generic-android', android: 13, phase, reason, last };
+    assert.equal((await post(row)).status, 204);
+    assert.deepEqual(
+      (await summary()).rows.find((entry) => entry.reason === reason),
+      { ...row, count: 1 },
+    );
+  }
+});
