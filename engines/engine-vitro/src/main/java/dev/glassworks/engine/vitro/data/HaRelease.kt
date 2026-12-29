@@ -230,4 +230,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A tap uses the domain's toggle service where Core registers one. */
     CORE_TOGGLE(2027, 1),
+
+    /** A dim RGB light takes the wheel's full color with the brightness percentage, without another channel adjustment. */
+    LIGHT_RGB_WHEEL(2027, 1),
 }

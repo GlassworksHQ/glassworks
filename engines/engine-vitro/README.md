@@ -434,6 +434,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TILE_TIME_SET` | 2027.1 | A tile can set the hour and minute of a time or date and time entity. | `cards/TileTimeSet.kt` |
 | `CONDITION_NONE_AND_BLANKS` | 2027.1 | A `not` group passes only when every child is false. Blank numeric readings no longer count as zero | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CORE_TOGGLE` | 2027.1 | A toggle uses the built-in domain's toggle service where Core registers one. Before the version is known the tap keeps its earlier command | `cards/ToggleCommands.kt`, `ui/VitroCardContext.kt` |
+| `LIGHT_RGB_WHEEL` | 2027.1 | On dim RGB lights the color wheel sends the full color with a brightness percentage. Earlier versions also scale the individual channels. | `cards/MoreInfoLight.kt` |
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
