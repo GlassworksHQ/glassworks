@@ -555,12 +555,20 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
-    val states = CardStates(store, ::stateForBuild)
+    val inputs = viewCache.preparedNative[scheduler.buildingIndex]
+    val mixed = scheduler.sliceAll && inputs != null && cards.any { !it.simpleToPrepare() }
+    // Reading a deferred card's size must not register a missing-state watch for it.
+    val states = if (mixed) CardStates(store) else CardStates(store, ::stateForBuild)
     val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
     // A view over the screensaver has a width of its own ([widthDp]).
     val ofPage = scheduler.buildingIndex >= 0
     val row = MasonryColumnsLayout(context) { px(if ((if (ofPage) viewport.widthDp else widthDp) < 600) 600f else 500f) }.apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
+    val masonry = if (mixed) PreparedMasonry(columns) {
+        val current = HaMasonry.place(cards, viewport.widthDp, states, sidebar.docked) { shownNow(it, ctx) }
+        current.first.contentEquals(placement)
+    } else null
+    inputs?.masonry = masonry
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
     val viewIndex = scheduler.buildingIndex
     // hui-masonry-view._updateColumns counts viewport media queries, then
@@ -571,6 +579,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     fun make(configIndex: Int, card: CardConfig, earlyCameras: Boolean): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
+        viewCache.masonryListenerForTests?.let(v::addOnAttachStateChangeListener)
         cacheCardAsLayer(v, card, ctx)
         if (earlyCameras) startCamerasEarly(v)
         return v
@@ -596,7 +605,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         return top
     }
     // The slots keep their columns. A condition can change the space above a slot while preparation is paused.
-    val refreshed = if (scheduler.sliceAll && placed.any { it.value.canChangeVisibility() }) DoubleArray(placed.size) else null
+    val refreshed = if (scheduler.sliceAll && (mixed || placed.any { it.value.canChangeVisibility() })) DoubleArray(placed.size) else null
     if (refreshed != null) scheduler.pendingScreen = {
         tops.fill(4.0)
         val first = java.util.IdentityHashMap<CardConfig, Boolean>()
@@ -614,10 +623,11 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         if (deferred == null || (!scheduler.sliceAll && onFirst)) {
             column.addView(make(configIndex, card, earlyCameras = top < viewportDp), cardMarginParams(ctx))
         } else {
-            val slot = View(context).apply { visibility = GONE }
+            val slot = (if (mixed) MasonryGap(context) else View(context)).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx))
             deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp) }, { v ->
                 val at = column.indexOfChild(slot)
+                if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx))
             }, firstScreen = onFirst)

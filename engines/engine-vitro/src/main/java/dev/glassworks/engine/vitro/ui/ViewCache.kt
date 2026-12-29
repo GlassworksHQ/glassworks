@@ -149,6 +149,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Cached views built off-screen that have not been shown yet: kept outside [MAX_CACHED_VIEWS] so they never evict visited views. */
     val preparedViews = HashSet<Int>()
     val preparedNative = HashMap<Int, PreparedViewInputs>()
+    internal var masonryListenerForTests: View.OnAttachStateChangeListener? = null
 
     /** Estimated memory footprint (bytes) of each unshown prepared view in [preparedViews]. */
     val preparedBytes = HashMap<Int, Long>()

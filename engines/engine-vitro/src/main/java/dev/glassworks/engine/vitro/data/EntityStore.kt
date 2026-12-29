@@ -14,8 +14,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-private typealias EntityListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>
-
 /**
  * A state as HA's `ValuePart`s give it: [value] (`valueFromParts`: all but the unit), [unit] (`unitFromParts`, null for
  * none), whether the unit comes before the value (`unitPosition`), and the whole [text].
@@ -413,18 +411,12 @@ class EntityStore {
     /** How many store-wide listeners follow every change now ([subscribeAny]). Tests. */
     internal fun anyListenerCount(): Int = anyListeners.size
 
-    /** Subscribes to changes for one [entityId]. Returns an unsubscribe handle. */
-    fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit = listeners.subscribe(entityId, listener)
+    internal var onSubscribeForTests: (() -> Unit)? = null
 
-    // Adding a listener and retiring the last one's list must exclude each other. Dispatch stays lock-free.
-    private fun EntityListeners.subscribe(id: String, listener: (EntityState?) -> Unit): () -> Unit {
-        val list = synchronized(this) { getOrPut(id) { CopyOnWriteArrayList() }.also { it += listener } }
-        return {
-            synchronized(this) {
-                list -= listener
-                if (list.isEmpty() && this[id] === list) remove(id)
-            }
-        }
+    /** Subscribes to changes for one [entityId]. Returns an unsubscribe handle. */
+    fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit {
+        onSubscribeForTests?.invoke()
+        return listeners.subscribe(entityId, listener)
     }
 
     /**
