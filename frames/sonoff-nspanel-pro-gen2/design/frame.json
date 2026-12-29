@@ -2,6 +2,12 @@
   "id": "sonoff-nspanel-pro-gen2",
   "kind": "full",
   "name": "SONOFF NSPanel Pro (Gen 2)",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "adb-started", "adb-version", "adb-platform"] },
+    { "title": "Stock build and layout", "steps": ["adb-started", "adb-version", "adb-platform", "adb-build", "adb-boot", "adb-slot", "adb-partitions"] },
+    { "title": "Kiln beta test", "steps": ["trial-stage", "trial-read", "trial-write", "trial-undo", "observed-state"] },
+    { "title": "After Undo", "steps": ["restore-proof", "radio-state", "attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state"] }
+  ],
   "brand": "SONOFF",
   "status": "beta",
   "summary": "A 4-inch 480×480 square wall panel with 2 GB RAM, 32 GB storage, two built-in mains relays, and an on-board EFR32MG24 Zigbee and Thread radio on Android 11.",

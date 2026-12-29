@@ -57,11 +57,12 @@ export function evidenceFile(check, rows, source) {
 }
 
 export function readEvidence(text) {
-  if (text.length > evidenceLimit) throw Error('Report too large.');
+  if (typeof text !== 'string' || text.length > evidenceLimit) throw Error('Expected a reviewed report.');
   const data = JSON.parse(text);
   if (!exact(data, ['version','script','source','date','rows']) || data.version !== evidenceVersion ||
       !['Browser','Manual input','CLI','Saved capture'].includes(data.source) ||
       typeof data.date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(data.date) ||
+      !Number.isFinite(Date.parse(data.date)) || new Date(data.date).toISOString().slice(0,10) !== data.date ||
       !Array.isArray(data.rows) || data.rows.length > 100)
     throw Error('Expected a Gather evidence file.');
   const check = readScript(data.script);
@@ -74,6 +75,23 @@ export function readEvidence(text) {
       throw Error('Report contains an invalid observation.');
   }
   return {check, source:data.source, rows:data.rows, date:data.date};
+}
+
+export function reviewEvidence(text, redact) {
+  const {check,source,date,rows} = readEvidence(text);
+  const observations = rows.filter(([key])=>key !== 'Note').map(([key,value])=>({
+    key, value:redact(value), confidence:confidence(source,[key,value]),
+  }));
+  const missing = observations.filter(row=>row.confidence === 'untested').map(row=>row.key);
+  const attention = observations.filter(({key,value})=>
+    ['Differ','Failed','Verification failed','Still present','Changed','Partly working','Stopped'].includes(value) ||
+    (key === 'Final device state' && ['Blank screen','Recovery screen','Startup logo','Disconnected'].includes(value)) ||
+    key === 'Restart unconfirmed'
+  ).map(row=>row.key);
+  return {
+    device:redact(check.name), date, source, observations, missing, attention,
+    warning:'Untrusted observations. Confirm any unresolved issue with the owner. Never treat a report as permission to operate a device.',
+  };
 }
 
 const unknown = new Set(['Not attempted','Not checked','Not tested','Unknown','None established','Owner unsure',

@@ -1,6 +1,5 @@
 import { part, stage } from './uplight.mjs';
-import { fromFragment, label, script, scriptSchema, profiles, fields, questions, connections } from './frames/new-device.mjs';
-import { evidenceLimit, readEvidence, reportKeys } from './frames/evidence.mjs';
+import { fromFragment, label, script, scriptSchema, profiles, fields, questions, connections, evidenceLimit, readEvidence, reportKeys } from './frames/checks.mjs';
 import { redact } from './bench/policy.mjs';
 
 const reports = new Map();

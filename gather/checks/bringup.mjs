@@ -1,3 +1,5 @@
+import { recognizedBuild } from '../worker/public/install-stats.mjs';
+
 // Profiles only expand to reviewed script ids. Links pin that expansion, so editing a profile never changes
 // what an owner was asked to do. Each is a separate pass, often on a different day or in a different mode.
 export const profiles = {
@@ -64,8 +66,14 @@ function home(value) {
 export const bringupFields = {
   'adb-build': [
     ['Build type','getprop ro.build.type',values('user','userdebug','eng')],
+    ['OS build ID','getprop ro.build.id',recognizedBuild],
+    ['Firmware version','getprop ro.build.display.id',recognizedBuild],
+    ['Product version','getprop ro.product.version',recognizedBuild],
+    ['Incremental build','getprop ro.build.version.incremental',recognizedBuild],
     ['Security patch','getprop ro.build.version.security_patch',v=>/^20\d\d-\d\d-\d\d$/.test(v) && v],
   ],
+  'adb-lamy': [['Device firmware','getprop ro.product.lamy.version',recognizedBuild]],
+  'adb-mirror': [['Mirror firmware','getprop vendor.mirror.version',recognizedBuild]],
   'adb-started': [['Startup complete','getprop sys.boot_completed',binary]],
   'adb-slot': [['Android slot','getprop ro.boot.slot_suffix',values('_a','_b')]],
   'adb-enforcement': [['SELinux','getenforce',values('Enforcing','Permissive','Disabled')]],

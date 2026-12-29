@@ -53,6 +53,14 @@ export function firmwareBuild(frame, value) {
   return /(?:^| )([A-Z]{2}\d[A-Z]\.\d{6}\.\d{3})(?: |$)/.exec(value)?.[1];
 }
 
+// A sessionless check can predate a frame. Apply the same closed set of version formats there.
+export function recognizedBuild(value) {
+  for (const id of [...tags.keys(), ...builds.keys(), 'dahua-vth5341g']) {
+    const version = firmwareBuild(id, value);
+    if (version) return version;
+  }
+}
+
 export function versionLabel(row) {
   if (row.frame === 'generic-android') return row.android ? 'Android ' + row.android : 'Android version unknown';
   return row.firmware ? 'Build ' + row.firmware : 'Build unknown';

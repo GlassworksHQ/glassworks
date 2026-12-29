@@ -129,7 +129,6 @@ export const scriptSchema = {
     maxItems: ids.length,
     uniqueItems: true,
     items: { type: 'string', enum: ids },
-    default: defaults,
     description:
       'Pick questions, transports and Android checks. Android checks include USB identification. For an extended Android report include adb-version, adb-platform, adb-boot, adb-policy, adb-apps, adb-sensors and adb-partitions. Only include recovery transports the owner already has available. Serial only listens.',
   },
@@ -225,6 +224,7 @@ export function makeScript(origin, args) {
   return {
     url,
     script: scriptFile(check),
+    ...(args.profile && { frameScript: { title:profiles[args.profile].title, steps:check.steps, modeSwitch:check.modeSwitch } }),
     cli: ['node','gather/cli.mjs','plan',url],
     questions: check.questions.map((id) => questions[id][0]),
     connections: check.paths.map((id) => connections[id][1]),
