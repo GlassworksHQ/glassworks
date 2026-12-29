@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientText } from "../i18n/ClientText";
 import { LANG_KEY, OTHER_LANGS } from "../i18n/langs";
@@ -22,10 +23,11 @@ function must<V>(found: V | null | undefined, what: string): V {
   return found;
 }
 
-// jsdom has no popovers: [data-open] stands in for the browser's open state, and toggle() for its button
+// jsdom has no popovers: this set stands in for the browser's open state, and toggle() for its button
+const opened = new Set<Element>();
 const toggle = (el: HTMLElement) => {
   act(() => {
-    el.toggleAttribute("data-open");
+    if (!opened.delete(el)) opened.add(el);
     el.dispatchEvent(new Event("toggle"));
   });
 };
@@ -38,13 +40,14 @@ beforeEach(() => {
   Object.defineProperty(Element.prototype, "matches", {
     ...ownMatches,
     value(this: Element, selector: string) {
-      return selector === ":popover-open" ? this.hasAttribute("data-open") : matches.call(this, selector);
+      return selector === ":popover-open" ? opened.has(this) : matches.call(this, selector);
     },
   });
   HTMLElement.prototype.hidePopover = function () {
-    this.removeAttribute("data-open");
+    opened.delete(this);
     this.dispatchEvent(new Event("toggle"));
   };
+  opened.clear();
   localStorage.clear();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -58,16 +61,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const page = (lang = "en", fresh = false) => (
+  <>
+    <ClientText lang={lang} ns="nav"><TopNav hasFreshPost={fresh} /></ClientText>
+    <SiteFooter layout="quiet" lang={lang} />
+  </>
+);
+
 function show(path: string, { lang = "en", fresh = false } = {}) {
   pathname.mockReturnValue(path);
-  act(() => {
-    root.render(
-      <>
-        <ClientText lang={lang} ns="nav"><TopNav hasFreshPost={fresh} /></ClientText>
-        <SiteFooter layout="quiet" lang={lang} />
-      </>,
-    );
-  });
+  act(() => { root.render(page(lang, fresh)); });
 }
 
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
@@ -161,6 +164,24 @@ describe("its menus", () => {
       expect(button.getAttribute("aria-expanded")).toBe("false");
       expect(menuOf(button).querySelectorAll("a[href]").length).toBeGreaterThan(0);
     }
+  });
+
+  it("leave aria-expanded to the browser until React runs, then follow a menu opened before that", () => {
+    const html = renderToString(page());
+    expect(html).toMatch(/popovertarget=/i);
+    expect(html).not.toContain("aria-expanded");
+
+    const error = vi.spyOn(console, "error");
+    act(() => { root.unmount(); });
+    host.innerHTML = html;
+    const [first, ...others] = buttons();
+    toggle(menuOf(first));
+    act(() => { root = hydrateRoot(host, page()); });
+    expect(first.getAttribute("aria-expanded")).toBe("true");
+    for (const button of others) expect(button.getAttribute("aria-expanded")).toBe("false");
+    toggle(menuOf(first));
+    expect(first.getAttribute("aria-expanded")).toBe("false");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("say when they're open, and close on a link, on another page and when focus leaves", () => {

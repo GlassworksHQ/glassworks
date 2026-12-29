@@ -123,7 +123,9 @@ async function Dashboard(props: Props) {
                 Restart Home Assistant if you just created <code>www</code>.
               </li>
               <li>
-                Put <a href={`${source.replace("/tree/", "/blob/")}/${d.theme}`}>{d.theme}</a> in your <code>themes</code> folder and run <strong>Reload themes</strong>.
+                Put <a href={`${source.replace("/tree/", "/blob/")}/${d.theme}`}>{d.theme}</a> in your <code>themes</code> folder.
+                If <code>configuration.yaml</code> doesn’t have <code>themes: !include_dir_merge_named themes</code> under <code>frontend:</code>,
+                add it and restart Home Assistant once. Otherwise, run <strong>Reload themes</strong>.
                 Enable <strong>Time</strong> in the Time &amp; Date integration.
               </li>
               <li>

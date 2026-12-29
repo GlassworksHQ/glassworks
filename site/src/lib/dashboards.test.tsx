@@ -25,6 +25,8 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
     expect(prompt).toContain(`/examples/${d.slug}/${file}`);
   }
   expect(prompt).toContain("https://www.glassworks.dev/vitro#vitro-check");
+  // a theme file does nothing until Home Assistant loads the folder: said in the prompt and in the manual steps
+  for (const text of [prompt, html.replace(prompt, "")]) expect(text).toContain("themes: !include_dir_merge_named themes");
   expect(prompt).toContain(d.slug === "rooms" ? "view_columns" : "custom:grid-layout");
 });
 

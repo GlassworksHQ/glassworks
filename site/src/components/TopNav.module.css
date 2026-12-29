@@ -107,7 +107,8 @@
   background: var(--hover);
 }
 
-.link:is([aria-current], .active, [aria-expanded="true"]) {
+.link:is([aria-current], .active),
+.nav > div:has(:popover-open) .link {
   color: var(--fg);
 }
 
@@ -135,7 +136,7 @@
   transition: rotate 0.18s ease;
 }
 
-.link[aria-expanded="true"] svg {
+.nav > div:has(:popover-open) .link svg {
   rotate: 180deg;
 }
 
@@ -320,6 +321,16 @@
   position: absolute;
   top: 8px;
   right: 7px;
+}
+
+/* the lines become a cross while the menu is open, by the browser's own state */
+.cross,
+.inner:has(.drawer:popover-open) :is(.lines, .menuBtn .freshDot) {
+  display: none;
+}
+
+.inner:has(.drawer:popover-open) .cross {
+  display: inline;
 }
 
 /* the mobile menu: a popover under the bar, which always sits at the top of the window */
