@@ -47,7 +47,7 @@ class MiniGraphChartStrokeTest {
      * sides and the bars ran together, where GeckoView leaves out a px a bar covers less than half. Wider bars are blended.
      */
     @Test
-    fun aThinBarLeavesOutThePixelsItCoversLessThanHalf() {
+    fun thinBarsKeepTheirGapsWithoutErasingSubpixelBars() {
         /** How much of px [xs] two bars [width] units wide cover, 10 px down and at half a px a unit: from 5.4 and from 10.6 px. */
         fun drawn(width: Double, xs: IntRange, y: Int = 10): List<Float> {
             val chart = MiniGraphChart(RuntimeEnvironment.getApplication(), 0xFF111111.toInt())
@@ -59,12 +59,48 @@ class MiniGraphChartStrokeTest {
             chart.draw(Canvas(bitmap))
             return xs.map { Math.round((bitmap.getPixel(it, y) ushr 24) / 25.5f) / 10f }
         }
+        // 0.4 px wide, from 10.6 to 11.0. No pixel center lies inside the bar.
+        assertEquals(listOf(.4f, 0f), drawn(0.8, 10..11))
         // 1.8 px wide, to 7.2 and 12.4 px.
         assertEquals(listOf(0f, .6f, 1f, 0f, 0f, 0f, 0f, 1f, 0f), drawn(3.6, 4..12))
         assertEquals("from 5.3 px down", listOf(0f, .7f, 1f), (4..6).map { drawn(3.6, 6..6, it).single() })
         assertEquals("from 5.7 px down", listOf(0f, 0f, 1f), (4..6).map { drawn(3.6, 11..11, it).single() })
         // 2.4 px wide, to 7.8 and 13 px.
         assertEquals("a wider one's are blended", listOf(0f, .6f, 1f, .8f, 0f, 0f, .4f, 1f, 1f), drawn(4.8, 4..12))
+    }
+
+    /** 96 bars in a 150 CSS px card with a 1 device px border on each side (mini-graph-card-bars-many). */
+    private fun denseBars(width: Int): Bitmap {
+        val graph = MiniGraphGraph(24.0, 4.0, "avg", true, 0.0, 2.0, 60.0)
+        graph.update(doubleArrayOf(0.0), doubleArrayOf(1.0), 86_400_000.0)
+        graph.min = 0.0
+        graph.max = 1.0
+        val bars = graph.bars(0, 1, 1.0)
+        assertEquals(96, bars.size)
+        val chart = MiniGraphChart(RuntimeEnvironment.getApplication(), 0)
+        val series = MiniGraphChart.Series(null, null, null, 0, null, null, bars, IntArray(bars.size) { -1 })
+        chart.setGraph(listOf(series), 60.0, 2.0, filled = true, fade = false)
+        chart.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        chart.layout(0, 0, chart.measuredWidth, chart.measuredHeight)
+        return Bitmap.createBitmap(chart.width, chart.height, Bitmap.Config.ARGB_8888).also { chart.draw(Canvas(it)) }
+    }
+
+    @Test
+    fun denseBarsAtOneXKeepBothEdgesInASharedPixel() {
+        val b = denseBars(148)
+        // On GeckoView the red channel here is 156..167 over #1c1c1c, with #ff9800 bars.
+        // The gap is 0.296 px. Both bars contribute even though neither covers the center.
+        for (x in listOf(49, 52, 55, 58)) {
+            assertEquals("coverage at $x", 0.58f, (b.getPixel(x, 10) ushr 24) / 255f, 0.06f)
+        }
+    }
+
+    @Test
+    fun denseBarsAtOneAndAHalfXStillShowTheGaps() {
+        val b = denseBars(223)
+        for (x in listOf(67, 74, 81)) {
+            assertEquals("gap at $x", 0, b.getPixel(x, 15) ushr 24)
+        }
     }
 
     @Test
