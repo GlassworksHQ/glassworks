@@ -590,7 +590,7 @@ class SizedPictureLoadTest {
         files["/same.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
         val store = EntityStore()
         val session = testSession(store, haBase = "http://localhost:${server.address.port}")
-        val limit = 1_850_000L // Room for one full-color and one dithered copy, including graphics memory.
+        val limit = 1_300_000L // Room for two dithered copies or one full-color image, including graphics memory.
         val budget = BigPictures(limit)
         session.big = budget
         val ctx = testContext(a.get(), store, session = session)
@@ -601,9 +601,13 @@ class SizedPictureLoadTest {
             SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, jpegHeight = 0) }.load("/same.jpg") { seen[i] = it }
             awaitCondition("photo $i", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { seen[i] != null }
         }
+        // The first card gives up full color on the picture thread. Its old pixels count through the next frame.
+        assertTrue(seen.filterNotNull().count { it.config == Bitmap.Config.ARGB_8888 } < 2)
+        awaitCondition("both reduced copies displayed", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) {
+            seen.all { it?.config == Bitmap.Config.RGB_565 } && !budget.releasing
+        }
         assertEquals(listOf(496, 499), seen.map { it?.width })
         assertTrue("page holds ${budget.used} bytes", budget.used in 1..limit)
-        assertTrue(seen.filterNotNull().count { it.config == Bitmap.Config.ARGB_8888 } < 2)
     }
 
     /** #5032: the browser scales this JPEG once. A second filter blurs the window grids and sun. */
