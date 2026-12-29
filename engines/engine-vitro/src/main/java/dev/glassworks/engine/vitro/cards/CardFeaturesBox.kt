@@ -55,7 +55,14 @@ internal fun cardFeaturesBox(host: FeatureHost, config: CardConfig, entityId: St
         // A type Vitro doesn't draw goes to HA's frontend with its card (native-options.json): an empty row if it gets here.
         cfg?.text("type")?.let { host.buildClimateFeature(it, cfg, entityId) } ?: View(host.ctx.context).apply { visibility = View.GONE }
     }
-    return if (rows.isEmpty()) null else CardFeaturesBox(host.ctx, rows)
+    if (rows.isEmpty()) return null
+    return CardFeaturesBox(host.ctx, rows).also { box ->
+        // Tiles already refresh their controls with the icon. Thermostat and Humidifier own this box.
+        host.ctx.onColors(box) {
+            val state = host.ctx.store[entityId]
+            host.featureBinders.forEach { it(state) }
+        }
+    }
 }
 
 /** The host for a state-control card's features: `--feature-color` is the entity's `stateColorCss`. */
