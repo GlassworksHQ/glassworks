@@ -363,6 +363,7 @@ internal class SizedPicture(
         val url = url ?: return false
         val at = box() ?: return false
         val ask = asked
+        if (jpeg && resizing) return false
         val token = reserveFull(at)
         if (token == 0) return false
         val key = fullKey(at)
@@ -512,8 +513,7 @@ internal class SizedPicture(
             // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
             return if (shrinking != null) target == size else target != size && target != tried
         }
-        if (jpeg && at.fitJpeg) {
-            if (resizing) return false
+        if (jpeg && at.jpegHeight != null) {
             at.jpegSize(w, h)?.let { return shrinking == null && it != size && it != tried }
         }
         if (plan && at.filterPng) {
@@ -536,6 +536,7 @@ internal class SizedPicture(
     /** Whether its box needs a sharper or full-color copy than the one shown. */
     private fun wants(): Boolean {
         if (natural == null || shown == 0 || isCamera(url ?: return false)) return false
+        if (resizing && jpeg) return false
         val at = box() ?: return false
         // A read before layout can have the right dimensions but only 16-bit color.
         // A small box gets full color from ImageBody without a page reservation.
@@ -583,7 +584,8 @@ internal class SizedPicture(
             }
             val side = sharper?.let { max(it.width, it.height) } ?: 0
             val resized = side > shown || (at.small && side < shown)
-            if (sharper != null && (target != null || resized || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
+            val fitted = photo == null || sharper?.let { it.width == photo.first && it.height == photo.second } == true
+            if (fitted && sharper != null && (target != null || resized || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
                 resetSharpenFails()
                 got(ask, sharper, full, fullKey(at))
             } else {
@@ -665,7 +667,7 @@ internal class SizedPicture(
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
         first?.let { first = null; it(); return }
         if (r - l == or - ol && b - t == ob - ot) return
-        if (plan && box()?.filterPng == true || jpeg && box()?.fitJpeg == true) {
+        if (plan && box()?.filterPng == true || jpeg && box()?.jpegHeight != null) {
             resizing = true
             ctx.main.removeCallbacks(resized)
             ctx.main.postDelayed(resized, 150L)

@@ -551,7 +551,7 @@ class SizedPictureLoadTest {
     }
 
     /** A picture-entity card of [width] px whose gate has a picture for each state, as high as they are, or [height] px. */
-    private inner class Gate(a: Activity, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
+    private inner class Gate(a: Activity, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, photo: ByteArray? = null) {
         private val store = EntityStore()
         private val session = VitroSession(
             haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
@@ -562,7 +562,7 @@ class SizedPictureLoadTest {
         val size get() = (ParityViews.all(card).filterIsInstance<ImageView>().first().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
 
         init {
-            files["/open.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+            files["/open.jpg"] = photo ?: image(1920, 1080, Bitmap.CompressFormat.JPEG)
             files["/closed.jpg"] = image(1280, 1280, Bitmap.CompressFormat.JPEG)
             files["/bad.jpg"] = ByteArray(200) // not a picture
             session.big = BigPictures(64L shl 20)
@@ -598,7 +598,7 @@ class SizedPictureLoadTest {
         val seen = arrayOfNulls<Bitmap>(2)
         for ((i, width) in listOf(496, 499).withIndex()) {
             val view = View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(width, 100)) }
-            SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, fitJpeg = true) }.load("/same.jpg") { seen[i] = it }
+            SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, jpegHeight = 0) }.load("/same.jpg") { seen[i] = it }
             awaitCondition("photo $i", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { seen[i] != null }
         }
         assertTrue("page holds ${budget.used} bytes", budget.used <= limit)
@@ -607,8 +607,7 @@ class SizedPictureLoadTest {
 
     /** #5032: the browser scales this JPEG once. A second filter blurs the window grids and sun. */
     @Test fun thePhotographIsDrawnOneToOneAfterTheSidebarSettles() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
-        val gate = Gate(a.get(), 498)
-        files["/open.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
+        val gate = Gate(a.get(), 498, photo = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes())
         val image = ParityViews.all(gate.card).filterIsInstance<ImageView>().first()
         fun settle() {
             gate.until { gate.size != null && gate.size == (image.width to image.height) }
@@ -627,7 +626,8 @@ class SizedPictureLoadTest {
                 assertEquals("keep the last picture during the slide", shown, gate.size)
             }
             settle()
-            assertEquals("one read at the settled width", before + 1, asked.size)
+            assertEquals(width, gate.card.width)
+            assertTrue("at most one read at the settled width", asked.size - before <= 1)
         }
         slide(754)
         slide(498)

@@ -335,7 +335,8 @@ internal object ImageBody {
         val usualLong = longest / sampleOf(bounds.outWidth, bounds.outHeight, usual, box.maxPixels)
         val target = if (turned.quarter) box.longSide(bounds.outHeight, bounds.outWidth) else box.longSide(bounds.outWidth, bounds.outHeight)
         if (target <= usualLong) return null
-        val exact = if (read.still && bounds.outMimeType == "image/jpeg") {
+        val jpeg = bounds.outMimeType == "image/jpeg"
+        val exact = if (read.still && jpeg) {
             if (turned.quarter) box.jpegSize(bounds.outHeight, bounds.outWidth)?.let { it.second to it.first }
             else box.jpegSize(bounds.outWidth, bounds.outHeight)
         } else null
@@ -344,7 +345,6 @@ internal object ImageBody {
         return synchronized(largeLock) {
             try {
                 val dither = read.still && !read.full
-                val jpeg = bounds.outMimeType == "image/jpeg"
                 val stripPx = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
                 if (dither && jpeg && turned === PhotoTurn.NONE && stripPx > WHOLE_PX && !read.inPasses()) {
                     val regions = runCatching { read.parts() }.getOrNull()
