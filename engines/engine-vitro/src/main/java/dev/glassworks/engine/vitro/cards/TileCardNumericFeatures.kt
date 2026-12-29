@@ -38,7 +38,7 @@ private fun num(s: EntityState?, key: String): Double? = (s?.attributes?.get(key
  * Changes debounce 1000 ms (`TARGET_TEMPERATURE_DEBOUNCE_MS`) before calling `set_temperature`.
  */
 internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityId: String): View {
-    val isSlider = cfg?.optString("style") == "slider"
+    val isSlider = cfg?.optString("style") == "slider" && HaRelease.has(HaChange.TARGET_TEMPERATURE_SLIDER, ctx.haConfig())
     val unit = ThermostatCardView.temperatureUnit(ctx)
     var targets = ClimateTargets(null, null, null)
     var waiting = false
