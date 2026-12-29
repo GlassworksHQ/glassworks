@@ -36,6 +36,8 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardColumn
+import dev.glassworks.engine.vitro.ui.MasonryGap
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -181,7 +183,10 @@ class CameraOffScreenAndOverlayTest {
     @Test
     fun idlePlannerLeavesCameraSlotsEmptyUntilOpening() = preparedCameras(planned = true)
 
-    private fun preparedCameras(planned: Boolean) {
+    @Test
+    fun liveCameraUnderADeferredGaugeOpensOnceWhenScrolledIntoView() = preparedCameras(planned = true, gap = true)
+
+    private fun preparedCameras(planned: Boolean, gap: Boolean = false) {
         val store = storeWith("camera.top", "camera.bottom")
         for (id in listOf("camera.top", "camera.bottom")) {
             CameraKnowledge.of(store).ask(id, { cb -> cb(true, caps) }) { _, _ -> }
@@ -196,8 +201,10 @@ class CameraOffScreenAndOverlayTest {
         }
         fun live(id: String) = JSONObject().put("type", "picture-entity").put("entity", id)
             .put("camera_view", "live").put("aspect_ratio", "16:9")
-        val cards = JSONArray().put(live("camera.top"))
+        val cards = JSONArray()
+        if (!gap) cards.put(live("camera.top"))
         repeat(16) { cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$it")) }
+        if (gap) cards.put(JSONObject("""{"type":"gauge","entity":"sensor.s0"}"""))
         cards.put(live("camera.bottom"))
         val home = JSONObject("""{"path":"home","cards":[{"type":"tile","entity":"light.lamp"}]}""")
         if (planned) home.getJSONArray("cards").getJSONObject(0).put(
@@ -214,9 +221,58 @@ class CameraOffScreenAndOverlayTest {
         assertFalse(1 in vv.viewCache.unfinished)
         assertTrue("Preparing the view opened a stream", made.isEmpty())
 
+        if (gap) {
+            openPastGauge(vv)
+        } else {
+            vv.navigateToView("cameras")
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            assertEquals(listOf("camera.top"), made.map { it.entityId })
+        }
+    }
+
+    private fun openPastGauge(vv: VitroView) {
+        val frames = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            frames.addLast(task)
+            val cancel = { frames.remove(task); Unit }
+            cancel
+        }
+        var attaches = 0
+        var detaches = 0
+        vv.viewCache.masonryListenerForTests = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { attaches++ }
+            override fun onViewDetachedFromWindow(v: View) { detaches++ }
+        }
         vv.navigateToView("cameras")
-        ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
-        assertEquals(listOf("camera.top"), made.map { it.entityId })
+        val scroll = vv.viewCache.getValue(1) as ScrollView
+        fun camera(view: View): PictureCardView? {
+            if (view is PictureCardView) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) camera(view.getChildAt(i))?.let { return it }
+            return null
+        }
+        val card = checkNotNull(camera(scroll))
+        fun slot(): View {
+            var child: View = card
+            while (child.parent !is CardColumn && child.parent !is MasonryGap) child = child.parent as View
+            return child
+        }
+        assertTrue(slot().parent is MasonryGap)
+        showWindow(vv)
+        assertTrue(made.isEmpty())
+        while (frames.isNotEmpty()) frames.removeFirst().run()
+        showWindow(vv)
+        val column = slot().parent as CardColumn
+        assertEquals(18, column.childCount)
+        assertEquals(17, column.indexOfChild(slot()))
+        assertTrue(slot().top >= column.getChildAt(16).bottom)
+        scroll.scrollTo(0, Int.MAX_VALUE)
+        scrolled()
+        ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("camera.bottom"), made.map { it.entityId })
+        assertEquals(1, made.single().calls.count { it == "start" })
+        assertFalse(made.single().closed)
+        assertEquals(0, detaches)
+        assertEquals(2, attaches)
     }
 
     @Test

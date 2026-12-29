@@ -414,8 +414,11 @@ class EntityStore {
     /** How many store-wide listeners follow every change now ([subscribeAny]). Tests. */
     internal fun anyListenerCount(): Int = anyListeners.size
 
+    internal var onSubscribeForTests: (() -> Unit)? = null
+
     /** Subscribes to changes for one [entityId]. Returns an unsubscribe handle. */
     fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit {
+        onSubscribeForTests?.invoke()
         // getOrPut on a ConcurrentMap is get + putIfAbsent: computeIfAbsent needs API 24, and this module is minSdk 23.
         val list = listeners.getOrPut(entityId) { CopyOnWriteArrayList() }
         list += listener

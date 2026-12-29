@@ -70,9 +70,25 @@ class MasonryPreparationTest {
         ImageLoads.onStartForTests = null
     }
 
+    private class Opening : View.OnAttachStateChangeListener {
+        var attaches = 0
+        var detaches = 0
+        var subscriptions = 0
+
+        override fun onViewAttachedToWindow(v: View) { attaches++ }
+        override fun onViewDetachedFromWindow(v: View) { detaches++ }
+
+        fun reset() {
+            attaches = 0
+            detaches = 0
+            subscriptions = 0
+        }
+    }
+
     private inner class Run(val dash: DashboardConfig, val store: EntityStore = EntityStore()) {
         val owner = VitroView(activity, store, Color.BLACK)
         val calls = mutableListOf<String>()
+        val work = Opening()
         val frames = ArrayDeque<Runnable>()
         private var clock = 0L
         private val density = activity.resources.displayMetrics.density
@@ -138,6 +154,8 @@ class MasonryPreparationTest {
             owner.setDashboard(dash, "home")
             drain()
             calls.clear()
+            owner.viewCache.masonryListenerForTests = work
+            store.onSubscribeForTests = { work.subscriptions++ }
             ImageLoads.onStartForTests = { calls += "image" }
         }
 
@@ -203,22 +221,37 @@ class MasonryPreparationTest {
                 assertEquals("sample $i", light.map { it.type }, built)
                 val listeners = CardRouter.referencedEntities(target).map(run.store::listenerCount) +
                     listOf(run.store.anyListenerCount(), run.store.snapshotListenerCount())
-                val result = run.calls.sorted() to listeners
+                val result = run.calls.sorted() to (listeners + run.work.subscriptions)
                 if (config === dash) {
                     val tree = run.owner.viewCache[1]
                     val before = built.size
                     // Count the real constructor entry without starting network or playback in the test.
                     run.owner.testCards = { card, _ -> built += card.type; View(activity) }
+                    run.work.reset()
                     run.open()
                     assertSame(tree, run.owner.viewCache[1])
                     val first = built.size - before
+                    val attaches = run.work.attaches
+                    val detaches = run.work.detaches
+                    val subscriptions = run.work.subscriptions
                     run.drain()
                     assertEquals(target.cards.map { it.type }.sorted(), built.sorted())
+                    val tailDetaches = run.work.detaches
                     val cold = run(dash)
                     var count = 0
-                    cold.owner.testCards = { _, _ -> count++; View(activity) }
+                    cold.owner.testCards = { card, _ ->
+                        count++
+                        if (card.simpleToPrepare()) null else View(activity)
+                    }
                     cold.open()
-                    assertTrue("sample $i built $first, cold $count", first <= count)
+                    val work = cold.work
+                    val message = "sample $i, warm/cold builds $first/$count, attaches $attaches/${work.attaches}, " +
+                        "detaches $detaches/${work.detaches}, subscriptions $subscriptions/${work.subscriptions}"
+                    assertTrue(message, first <= count)
+                    assertEquals(message, 0, tailDetaches)
+                    assertEquals(message, first, attaches)
+                    assertTrue(message, attaches <= work.attaches && detaches <= work.detaches)
+                    assertTrue(message, subscriptions <= work.subscriptions)
                     cold.drain()
                 }
                 return result
@@ -332,6 +365,20 @@ class MasonryPreparationTest {
         assertNull(owner.viewCache.preparedNative[1])
         assertTrue(run.frames.isEmpty())
         assertEquals(counts, listOf(owner.idlePreparer.ticksRun, owner.scheduler.chunksRun, layouts))
+    }
+
+    @Test fun replanningChecksFinishedTreesAgainstTheNewBudget() {
+        val run = Run(dashboard("$simple,$heavy,$simple"))
+        run.prepare()
+        val planner = run.owner.idlePreparer
+        planner.memoryInfo = {
+            IdleViewPreparer.MemorySnapshot(72L shl 20, 64L shl 20, 2_048L shl 20, false)
+        }
+        planner.onNavigate(0, inPlace = false)
+        planner.onViewFinished(0)
+        idle()
+        assertNull(run.owner.viewCache[1])
+        assertNull(run.owner.viewCache.preparedBytes[1])
     }
 
     @Test fun aNewUserOrRoleDropsDeferredWorkToo() {
