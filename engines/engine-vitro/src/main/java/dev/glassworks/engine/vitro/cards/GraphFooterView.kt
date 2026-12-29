@@ -88,6 +88,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     /** The states drawn. Read on the graph thread only (merging the stream changes them there). */
     private var history: List<HistoryState>? = null
     private var unsubscribe: (() -> Unit)? = null
+    private var stopWaitingForHistory: (() -> Unit)? = null
     private var line: Path? = null
     private var fill: Path? = null
     /** The width [line] was built for (-1: none yet). */
@@ -138,6 +139,8 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
 
     override fun onDetachedFromWindow() {
         redraw.cancel()
+        stopWaitingForHistory?.invoke()
+        stopWaitingForHistory = null
         unsubscribe?.invoke()
         unsubscribe = null
         stream = null
@@ -170,6 +173,17 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         // hui-graph-header-footer never clears `_error`, and subscribes again only without one (`updated`): once HA has
         // refused the history, the alert stays, and the view doesn't ask again (not after a detach and reattach either).
         if (error != null) return
+        // hui-graph-header-footer waits for History. During startup it can appear in the next get_config.
+        if (!HaLogbook.loaded(ctx.haConfig(), "history")) {
+            if (stopWaitingForHistory == null) {
+                stopWaitingForHistory = ctx.watchConfig { config ->
+                    if (HaLogbook.loaded(config, "history")) ctx.main.post { if (isAttachedToWindow) subscribe() }
+                }
+            }
+            if (!HaLogbook.loaded(ctx.haConfig(), "history")) return
+        }
+        stopWaitingForHistory?.invoke()
+        stopWaitingForHistory = null
         scheduleRedraw()
         val s = HaGraph.Stream(hoursToShow)
         stream = s

@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -85,6 +86,34 @@ class PictureElementsIconTest {
             assertEquals("$state: in its place", place, at)
             assertTrue("$state: the same picture", icon.sameAs(plain))
         }
+    }
+
+    @Test
+    @Config(sdk = [23, 34])
+    @GraphicsMode(GraphicsMode.Mode.LEGACY)
+    fun stateIconKeepsItsStateAndLabelsOnlyItsActiveAccessibilityActions() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp")))
+        store.markSnapshot(emptySet())
+        fun node(actions: String): AccessibilityNodeInfo {
+            val card = PictureElementsCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
+                """{"type":"picture-elements","camera_image":"camera.plan","elements":[
+                    {"type":"state-icon","entity":"light.a","style":{"left":"50%","top":"50%"},$actions}
+                ]}""",
+            )))
+            activity.setContentView(card)
+            idleMainLooper()
+            val icon = all(card).single { it.contentDescription == "Lamp: On" }
+            return icon.createAccessibilityNodeInfo()
+        }
+        fun AccessibilityNodeInfo.label(id: Int) = actionList.singleOrNull { it.id == id }?.label?.toString()
+        val active = node(""""tap_action":{"action":"toggle"}""")
+        assertEquals("Lamp: On", active.contentDescription)
+        assertEquals("Toggle Lamp", active.label(AccessibilityNodeInfo.ACTION_CLICK))
+        assertEquals("Show more info: Lamp", active.label(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+        val passive = node(""""tap_action":{"action":"none"},"hold_action":null""")
+        assertEquals(null, passive.label(AccessibilityNodeInfo.ACTION_CLICK))
+        assertEquals(null, passive.label(AccessibilityNodeInfo.ACTION_LONG_CLICK))
     }
 
     /** What TalkBack reads is Home Assistant's `computeTooltip`: the actions, with the entity's name. */
