@@ -1,0 +1,245 @@
+// Keeps the manual RockUSB restore guide (docs/restore-rockusb.md), each frame's `words.help.undo` /
+// `words.help.undoCli`, and each frame's installer recipe + layout in sync. A wrong LBA or partition name
+// in the guide could brick a panel, so any drift fails here.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { copyAName, type RockUsbDirectLayout, type RockUsbLayout } from '@glassworks/kiln-core';
+import { VTH_LAYOUT, dahuaVth5341g } from '@glassworks/dahua-vth5341g-installer';
+import { X1I_LAYOUT, shellyX1i } from '@glassworks/shelly-wall-display-x1i-installer';
+import { X2I_LAYOUT, shellyX2i } from '@glassworks/shelly-wall-display-x2i-installer';
+import { XL_LAYOUT, shellyXl } from '@glassworks/shelly-wall-display-xl-installer';
+import { LAYOUT as NS120_LAYOUT, nspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
+import { GEN2_LAYOUT, sonoffGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
+import { REPO } from './contract/harness';
+
+const BLOB_PREFIX = 'https://github.com/GlassworksHQ/glassworks/blob/main/';
+const GUIDE_REL = 'docs/restore-rockusb.md';
+const GUIDE_PATH = join(REPO, GUIDE_REL);
+const SECTOR_BYTES = 512;
+
+interface RockUsbEntry {
+  id: string;
+  layout: RockUsbLayout | RockUsbDirectLayout;
+  restore: readonly string[];
+  idPrefix: string;
+}
+
+const ROCKUSB_FRAMES: readonly RockUsbEntry[] = [
+  { id: 'shelly-wall-display-xl', layout: XL_LAYOUT, restore: shellyXl.backup.restore, idPrefix: shellyXl.backup.idPrefix },
+  { id: 'shelly-wall-display-x1i', layout: X1I_LAYOUT, restore: shellyX1i.backup.restore, idPrefix: shellyX1i.backup.idPrefix },
+  { id: 'shelly-wall-display-x2i', layout: X2I_LAYOUT, restore: shellyX2i.backup.restore, idPrefix: shellyX2i.backup.idPrefix },
+  { id: 'sonoff-nspanel-pro-120', layout: NS120_LAYOUT, restore: nspanel.backup.restore, idPrefix: nspanel.backup.idPrefix },
+  { id: 'sonoff-nspanel-pro-gen2', layout: GEN2_LAYOUT, restore: sonoffGen2.backup.restore, idPrefix: sonoffGen2.backup.idPrefix },
+  { id: 'dahua-vth5341g', layout: VTH_LAYOUT, restore: dahuaVth5341g.backup.restore, idPrefix: dahuaVth5341g.backup.idPrefix },
+];
+
+interface InstallerJson {
+  flows?: Record<string, { steps?: { transport?: string }[] }>;
+  words?: { help?: { undo?: string; undoCli?: string } };
+}
+
+function readInstaller(id: string): InstallerJson | undefined {
+  const p = join(REPO, 'frames', id, 'design', 'installer.json');
+  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) as InstallerJson : undefined;
+}
+
+/** GitHub heading slug (matches tools/check-doc-links.py). */
+function slug(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\w\- ]/g, '')
+    .replace(/ /g, '-');
+}
+
+/** Every heading slug and explicit <a id/name="..."> anchor outside fenced code blocks. */
+function markdownAnchors(path: string): Set<string> {
+  const seen = new Map<string, number>();
+  const out = new Set<string>();
+  let fenced = false;
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    if (/^\s*(?:```|~~~)/.test(line)) { fenced = !fenced; continue; }
+    if (fenced) continue;
+    for (const m of line.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)) out.add(m[1]!.toLowerCase());
+    const h = line.match(/^#{1,6}\s+(.*?)\s*#*\s*$/);
+    if (h) {
+      const s = slug(h[1]!);
+      const n = seen.get(s) ?? 0;
+      seen.set(s, n + 1);
+      out.add(n === 0 ? s : `${s}-${n}`);
+    }
+  }
+  return out;
+}
+
+/** Expected LBA, sector count, and exact byte size for one partition in `backup.restore`. */
+function expectedPart(layout: RockUsbLayout | RockUsbDirectLayout, part: string): { part: string; file: string; startLba: number; sectors: number; bytes: number } {
+  if ('loader' in layout && part === copyAName(layout)) {
+    const loader = layout.parts[layout.loader.part];
+    if (!loader) throw new Error(`missing loader partition ${layout.loader.part}`);
+    const sectors = layout.loader.copyBytes / SECTOR_BYTES;
+    return { part, file: `${part}.img`, startLba: loader.startLba, sectors, bytes: layout.loader.copyBytes };
+  }
+  const p = layout.parts[part];
+  if (!p) throw new Error(`missing partition ${part}`);
+  return { part, file: `${part}.img`, startLba: p.startLba, sectors: p.sectors, bytes: p.sectors * SECTOR_BYTES };
+}
+
+/** Extracts one panel's section from docs/restore-rockusb.md (between its `<a id="<id>"></a>` / `## ` heading and the next `## ` heading). */
+function panelSection(guide: string, id: string): string {
+  const lines = guide.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.includes(`id="${id}"`) || (/^##\s+/.test(l) && slug(l.replace(/^##\s+/, '')) === id));
+  if (start < 0) throw new Error(`${GUIDE_REL} has no section for ${id}`);
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i]!) && i > start + 1) { end = i; break; }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
+/** Parses `rkdeveloptool wl <lba> <file>` calls from a block of text (supports decimal or 0x hex LBA). */
+function parseWriteCommands(text: string): { lba: number; file: string }[] {
+  return [...text.matchAll(/\brkdeveloptool\s+wl\s+(0x[0-9a-f]+|\d+)\s+([A-Za-z0-9._-]+\.img)\b/gi)].map((m) => ({
+    lba: Number.parseInt(m[1]!, m[1]!.toLowerCase().startsWith('0x') ? 16 : 10),
+    file: m[2]!,
+  }));
+}
+
+/** Parses `rkdeveloptool rl <lba> <sectors> <file>` calls from a block of text (supports decimal or 0x hex). */
+function parseReadCommands(text: string): { lba: number; sectors: number; file: string }[] {
+  const num = (s: string) => Number.parseInt(s, s.toLowerCase().startsWith('0x') ? 16 : 10);
+  return [...text.matchAll(/\brkdeveloptool\s+rl\s+(0x[0-9a-f]+|\d+)\s+(0x[0-9a-f]+|\d+)\s+([A-Za-z0-9._-]+)\b/gi)].map((m) => ({
+    lba: num(m[1]!),
+    sectors: num(m[2]!),
+    file: m[3]!,
+  }));
+}
+
+/** Parses rows of the first Markdown table in a panel section: Part | File | Start LBA | Sectors | Size. */
+function parseRestoreTable(section: string): { part: string; file: string; lbaDec: number; lbaHex: number; sectors: number; bytes: number }[] {
+  const lines = section.split(/\r?\n/);
+  const rows: { part: string; file: string; lbaDec: number; lbaHex: number; sectors: number; bytes: number }[] = [];
+  let inTable = false;
+  for (const line of lines) {
+    if (line.trim().startsWith('|')) {
+      const cells = line.trim().slice(1, -1).split('|').map((c) => c.trim());
+      if (!inTable) { inTable = true; continue; } // header row
+      if (cells.every((c) => /^:?-{3,}:?$/.test(c))) continue; // separator row
+      const part = cells[0]!.replace(/`/g, '').trim();
+      const file = cells[1]!.replace(/`/g, '').trim();
+      const decMatch = cells[2]!.match(/\b(\d+)\b/);
+      const hexMatch = cells[2]!.match(/\b(0x[0-9a-f]+)\b/i);
+      const secMatch = cells[3]!.replace(/[,`]/g, '').match(/\b(\d+)\b/);
+      const bytesMatch = cells[4]!.replace(/[,`]/g, '').match(/\b(\d+)\s*bytes\b/i);
+      rows.push({
+        part,
+        file,
+        lbaDec: decMatch ? Number.parseInt(decMatch[1]!, 10) : Number.NaN,
+        lbaHex: hexMatch ? Number.parseInt(hexMatch[1]!, 16) : Number.NaN,
+        sectors: secMatch ? Number.parseInt(secMatch[1]!, 10) : Number.NaN,
+        bytes: bytesMatch ? Number.parseInt(bytesMatch[1]!, 10) : Number.NaN,
+      });
+    } else if (inTable) {
+      break;
+    }
+  }
+  return rows;
+}
+
+describe('manual restore guide and installer.json undo links', () => {
+  const allFrames = readdirSync(join(REPO, 'frames'), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+
+  it('every frame words.help.undo link into this repo resolves to an existing file and anchor', () => {
+    const checked: string[] = [];
+    for (const id of allFrames) {
+      const undo = readInstaller(id)?.words?.help?.undo;
+      if (!undo || !undo.startsWith(BLOB_PREFIX)) continue;
+      checked.push(id);
+      const relWithAnchor = undo.slice(BLOB_PREFIX.length);
+      const [rel, anchor] = relWithAnchor.split('#');
+      const target = join(REPO, rel!);
+      expect(existsSync(target), `${id}: words.help.undo target ${rel} does not exist`).toBe(true);
+      if (anchor) {
+        expect(markdownAnchors(target).has(anchor.toLowerCase()), `${id}: words.help.undo anchor #${anchor} missing in ${rel}`).toBe(true);
+      }
+    }
+    expect(checked.length).toBeGreaterThanOrEqual(ROCKUSB_FRAMES.length);
+  });
+
+  it('covers every RockUSB frame declared in frames/*/design/installer.json', () => {
+    const declared = allFrames.filter((id) => {
+      const steps = readInstaller(id)?.flows?.install?.steps ?? [];
+      return steps.some((s) => s.transport === 'rockusb');
+    });
+    expect(declared).toEqual(ROCKUSB_FRAMES.map((f) => f.id).sort());
+  });
+
+  it.each(ROCKUSB_FRAMES)('$id: words.help.undo points to its section in docs/restore-rockusb.md', ({ id }) => {
+    const undo = readInstaller(id)?.words?.help?.undo;
+    expect(undo).toBe(`${BLOB_PREFIX}${GUIDE_REL}#${id}`);
+  });
+
+  it.each(ROCKUSB_FRAMES)('$id: guide table, write commands, backup prefix, and undoCli match the recipe and layout', ({ id, layout, restore, idPrefix }) => {
+    expect(existsSync(GUIDE_PATH), `${GUIDE_REL} does not exist`).toBe(true);
+    const guide = readFileSync(GUIDE_PATH, 'utf8');
+    const section = panelSection(guide, id);
+    const expected = restore.map((p) => expectedPart(layout, p));
+
+    // Backup folder prefix matches recipe.backup.idPrefix
+    expect(section, `${id}: backup prefix ${idPrefix}`).toContain(`\`${idPrefix}-\``);
+
+    // Table rows match recipe.backup.restore in exact order, LBA (dec + hex), sectors, and exact bytes
+    const rows = parseRestoreTable(section);
+    expect(rows.map((r) => r.part), `${id}: restore parts order`).toEqual(expected.map((e) => e.part));
+    for (let i = 0; i < expected.length; i++) {
+      const want = expected[i]!;
+      const got = rows[i]!;
+      expect(got.file, `${id} ${want.part} file`).toBe(want.file);
+      expect(got.lbaDec, `${id} ${want.part} decimal LBA`).toBe(want.startLba);
+      expect(got.lbaHex, `${id} ${want.part} hex LBA`).toBe(want.startLba);
+      expect(got.sectors, `${id} ${want.part} sectors`).toBe(want.sectors);
+      expect(got.bytes, `${id} ${want.part} bytes`).toBe(want.bytes);
+    }
+
+    // Write commands in the panel section match exact restore order, LBAs, and filenames
+    const guideWrites = parseWriteCommands(section);
+    expect(guideWrites, `${id}: guide rkdeveloptool wl commands`).toEqual(
+      expected.map((e) => ({ lba: e.startLba, file: e.file })),
+    );
+
+    // Read-back commands match the layout's LBAs and sector counts
+    const guideReads = parseReadCommands(section);
+    const boot = expected.find((e) => e.part === 'boot')!;
+    expect(guideReads, `${id}: full boot read-back`).toContainEqual({ lba: boot.startLba, sectors: boot.sectors, file: 'check_boot.img' });
+    if ('loader' in layout) {
+      const uboot = expected.find((e) => e.part === copyAName(layout))!;
+      expect(guideReads, `${id}: 32 MiB read-wall probe`).toContainEqual({
+        lba: layout.readWall.lba,
+        sectors: layout.readWall.sectors,
+        file: 'probe_over32m.bin',
+      });
+      if (boot.startLba < layout.readWall.lba) {
+        expect(guideReads, `${id}: boot head read-back below 32 MiB wall`).toContainEqual({
+          lba: boot.startLba,
+          sectors: layout.readWall.lba - boot.startLba,
+          file: 'check_boot_head.img',
+        });
+      }
+      expect(guideReads, `${id}: Copy A read-back`).toContainEqual({ lba: uboot.startLba, sectors: uboot.sectors, file: 'check_uboot_a.img' });
+      expect(guideReads, `${id}: Copy B read-back`).toContainEqual({ lba: uboot.startLba + uboot.sectors, sectors: uboot.sectors, file: 'check_uboot_b.img' });
+    }
+
+    // installer.json words.help.undoCli matches the exact same write commands
+    const undoCli = readInstaller(id)?.words?.help?.undoCli ?? '';
+    expect(parseWriteCommands(undoCli), `${id}: words.help.undoCli`).toEqual(
+      expected.map((e) => ({ lba: e.startLba, file: e.file })),
+    );
+  });
+});
