@@ -279,14 +279,12 @@ class TileActionFeaturesTest {
 
     @Test fun signOutDropsThePendingForm() = userDuringLookup("owner", null, false)
 
-    @Test fun presentButEmptyDataSuppressesDefaultsEvenAfterRemovingOldKeys() {
-        var empty = 0
-        session.scriptForms.open = { _, values -> if (JSONObject(values.take()!!).length() == 0) empty++ }
+    @Test fun dataWithNothingTheScriptStillTakesOpensTheOrdinaryFormWithItsDefaults() {
+        session.scriptForms.open = { _, _ -> error("nothing to fill in") }
         val fields = """{"room":{"required":true}}"""
-        assertTrue(script("empty", ""","data":{}""", fields).isEmpty())
-        assertTrue(script("removed", ""","data":{"old":true}""", fields).isEmpty())
-        assertEquals(2, empty)
-        assertEquals(listOf("more info script.absent"), script("absent", "", fields))
+        for ((name, data) in listOf("absent" to "", "empty" to ""","data":{}""", "removed" to ""","data":{"old":true}""")) {
+            assertEquals(listOf("more info script.$name"), script(name, data, fields))
+        }
     }
 
     @Test

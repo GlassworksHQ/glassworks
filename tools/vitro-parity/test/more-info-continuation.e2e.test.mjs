@@ -151,10 +151,8 @@ for (const [release, fakeRelease, version, sha] of [
         await input.waitFor();
         assert.ok(await input.inputValue() === 'Default');
         await send(null, payload === undefined ? {} : { scriptFields: JSON.stringify(payload) });
-        assert.ok(await input.inputValue() === (payload === undefined ? 'Default' : ''));
-        assert.ok(await dialog.locator('ha-more-info-info').evaluate((el, absent) =>
-          absent ? el.data == null : el.data != null && !('message' in el.data) && !('removed' in el.data),
-          payload === undefined));
+        assert.equal(await input.inputValue(), 'Default');
+        assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => el.data == null));
         assert.equal(calls.length, 0);
       });
     }

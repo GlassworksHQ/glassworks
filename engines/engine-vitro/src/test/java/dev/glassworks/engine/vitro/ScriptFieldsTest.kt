@@ -34,6 +34,14 @@ class ScriptFieldsTest {
         assertTrue(copy.take() == null)
     }
 
+    @Test fun nothingLeftToFillInIsNoPrefill() {
+        val live = JSONObject("""{"flag":{}}""")
+        for (data in listOf("{}", """{"old":4}""")) {
+            val copy = capture(JSONObject(data))!!
+            assertTrue(data, copy.declared(live) == null && copy.take() == null)
+        }
+    }
+
     @Test fun malformedOrOverBudgetMeansNoPrefillEvenForTheOtherKeys() {
         fun accepts(value: Any) = capture(JSONObject().put("ok", 1).put("also", value)) != null
         for (key in listOf("__proto__", "constructor", "prototype")) assertTrue(!accepts(JSONObject().put(key, true)))
