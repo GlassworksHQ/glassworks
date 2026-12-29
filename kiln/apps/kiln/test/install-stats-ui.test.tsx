@@ -12,12 +12,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('offers the opt-out up front, remembers it on remount and follows other tabs without a request', () => {
+it('offers the opt-out, remembers it on remount and follows other tabs without a request', () => {
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev' });
   const network = vi.fn();
   vi.stubGlobal('fetch', network);
   const control = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats' });
-  render(<StatsChoice upfront />);
+  render(<StatsChoice />);
   expect(control().checked).toBe(true);
   fireEvent.click(screen.getByText('What’s shared?'));
   const dialog = screen.getByRole('dialog');
