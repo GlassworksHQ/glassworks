@@ -186,10 +186,15 @@ class ThemeDefaultsTest {
     fun everyIndirectColorReadHasAKnownSource() {
         // Count by file and receiver so even another call through the same helper needs its names checked below.
         val indirect = Regex("""(?:\b(\w+)\s*)?\.\s*color\s*\((?!\s*"[a-z0-9_-]+"\s*[,)])""")
+        val forwarded = Regex("""(?<!fun VitroCardContext\.)\bliveColor\s*\((?!\s*"[a-z0-9_-]+"\s*\))""")
         val calls = sources().flatMap { file ->
-            indirect.findAll(file.readText()).map { file.name + "/" + it.groupValues[1] }
+            val source = file.readText()
+            assertTrue("Pass a literal name to liveColor in ${file.name}", !forwarded.containsMatchIn(source))
+            indirect.findAll(source).map { file.name + "/" + it.groupValues[1] }
         }.groupingBy { it }.eachCount()
         val known = mapOf(
+            // The single forwarding call, with its arguments checked above and collected below.
+            "LiveColors.kt/theme" to 1,
             "CameraStreamInfo.kt/theme" to 1, "CardSurfaceStyling.kt/theme" to 1, "ErrorCard.kt/theme" to 1,
             "HaButton.kt/theme" to 1, "HaHistory.kt/theme" to 1, "HaSwitchView.kt/theme" to 1,
             "EnergyChart.kt/theme" to 1, "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
@@ -208,7 +213,7 @@ class ThemeDefaultsTest {
         // `color()` through a variable (#3093): HaSwitchView's `pick(var, token)`, HaButton's `v(name)`, the history
         // card's `ModeConfig` colors, the energy charts' `EnergyColor` and their sources' colors, the admin cards' `Kind` and the error card's `HaErrorSeverity` colors.
         val reads = listOf(
-            Regex("""\.\s*color\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
+            Regex("""(?:\.\s*color|\bliveColor)\s*\(\s*"([a-z0-9_-]+)"\s*[,)]"""),
             Regex("""\bcolorOf\("([a-z0-9_-]+)"\)"""),
             Regex("""\bpick\("[a-z0-9_-]+",\s*"([a-z0-9_-]+)"\)"""),
             Regex("""\bModeConfig\("[^"]*",\s*"[^"]*",\s*"([a-z0-9_-]+)""""),
