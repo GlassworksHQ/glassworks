@@ -35,6 +35,17 @@ import dev.glassworks.engine.vitro.ui.rtlByHand
  * Android's.
  */
 internal class TodoText(context: Context) : CssWrapText(context) {
+    /** An alert lets Android break words except where the text has only its fractional minimum width. */
+    enum class Wrap { WORDS, ALERT, ALERT_MINIMUM }
+    var wrap = Wrap.WORDS
+        set(value) {
+            if (field == value) return
+            field = value
+            // The margin can change without changing the rounded width of the view.
+            madeBox = -1
+            forceLayout()
+        }
+
     /** The most lines it shows (`-webkit-line-clamp`). */
     var clampLines = Int.MAX_VALUE
         set(v) { if (field != v) { field = v; again() } }
@@ -102,10 +113,19 @@ internal class TodoText(context: Context) : CssWrapText(context) {
         val indent = (whole as? Spanned)?.getSpans(0, 1, LeadingMarginSpan::class.java)?.sumOf { it.getLeadingMargin(true) } ?: 0
         val room = GeckoTextCut.toAppUnits((box - indent).coerceAtLeast(0).toFloat(), au)
         val own = !pageRtl(this) && !GeckoWrap.breaksBetweenChars(whole)
-        val words = if (own) overflowing(room, au) else null
+        val words = if (!own) null else when (wrap) {
+            Wrap.WORDS -> overflowing(room, au)
+            Wrap.ALERT -> null
+            Wrap.ALERT_MINIMUM -> alertLines(room, au)
+        }
         // Lines of its own never wrap again, and the view's edge clips what's too wide.
         val lines = words?.let {
             SpannableStringBuilder(whole).apply { for (i in it.lastIndex downTo 1) replace(it[i - 1].end, it[i].start, "\n") }
+        }
+        if (wrap != Wrap.WORDS) {
+            show(lines)
+            setHorizontallyScrolling(lines != null)
+            return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
         val laid = laidOut(lines ?: whole, if (lines == null) box else WIDE)
         isCut = laid.lineCount > clampLines || moreFollows
@@ -133,6 +153,19 @@ internal class TodoText(context: Context) : CssWrapText(context) {
         end = from + minOf(keep, end - from)
         while (end > from && text[end - 1].isWhitespace()) end--
         return SpannableStringBuilder(text).apply { replace(end, length, GeckoTextCut.ELLIPSIS) }
+    }
+
+    /**
+     * ha-alert's `.main-content` can break anywhere. At its minimum width the widest glyph gets exactly
+     * its advance, even though [HaAlert] must give the view a whole number of pixels. At 1× "w" needs
+     * 9.02 px. "Fi" would fit in the view's 10 px and a 9 px layout puts the space after "w" on a line
+     * of its own (#5032). Leave wider lines to Android as before.
+     */
+    private fun alertLines(room: Long, au: Int): List<GeckoWrap.Line>? {
+        val adv = advances(whole, 0, whole.length, au)
+        val widest = adv.maxOrNull()?.toLong() ?: return null
+        if (room < widest) return null
+        return GeckoWrap.breakLines(whole, adv, widest, preLine = true, nowrap = false, breakWord = true)
     }
 
     /** The lines of [whole] in [room] app units when one of its words is wider than that, else null: Android's are right. */

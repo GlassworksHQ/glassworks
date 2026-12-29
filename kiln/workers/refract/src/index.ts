@@ -99,6 +99,9 @@ const MAX_RELEASE_BYTES = 256 * 1024 * 1024;
 const MAX_SUM_BYTES = 1024;
 /** A tag or asset name in a release path: no slash, no percent-encoding, no leading dot. */
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** SemVer core version without leading zeros, and an optional `-beta.N` (N >= 1, no leading zeros). */
+const CORE_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+const BETA_SUFFIX = /-beta\.([1-9]\d*)$/;
 const SUM = /^[0-9a-f]{64}(\s|$)/i;
 /** The largest repository file Refract serves: it reads the whole file to check it. */
 const REPO_FILE_MAX = 64 * 1024;
@@ -172,8 +175,9 @@ export default {
 };
 
 /**
- * `<prefix>/<tag>/<name>` when releases.json admits it: a line whose tag pattern matches the tag, and the name one of
- * that line's assets for the tag's version, or such an APK's .sha256. Undefined for anything else.
+ * `<prefix>/<tag>/<name>` when releases.json admits it: a line whose tag pattern matches the tag (with an optional
+ * `-beta.N` pre-release suffix, N >= 1 without leading zeros), and the name one of that line's assets for the tag's
+ * version, or such an APK's .sha256. Undefined for anything else.
  */
 function releaseFile(id: string): { tag: string; name: string; sum: boolean } | undefined {
   const parts = id.split('/');
@@ -182,9 +186,13 @@ function releaseFile(id: string): { tag: string; name: string; sum: boolean } | 
   if (!SEGMENT.test(tag) || !SEGMENT.test(name)) return undefined;
   const sum = name.endsWith('.apk.sha256');
   const file = sum ? name.slice(0, -'.sha256'.length) : name;
+  const beta = BETA_SUFFIX.exec(tag);
+  const baseTag = beta ? tag.slice(0, beta.index) : tag;
   for (const l of LINES) {
-    const version = l.re.exec(tag)?.[1];
-    if (version !== undefined && l.assets.some((a) => a.replaceAll('{version}', version) === file)) return { tag, name, sum };
+    const core = l.re.exec(baseTag)?.[1];
+    if (core === undefined || !CORE_VERSION.test(core)) continue;
+    const version = beta ? `${core}${beta[0]}` : core;
+    if (l.assets.some((a) => a.replaceAll('{version}', version) === file)) return { tag, name, sum };
   }
   return undefined;
 }

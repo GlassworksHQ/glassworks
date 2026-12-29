@@ -146,6 +146,25 @@ class AbsoluteQueryLinkTest {
         idle()
     }
 
+    @Test fun backFromBrowseMediaReturnsToTheDashboardViewThatOpenedIt() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, living)
+        val path = "/media-browser/media_player.lounge"
+        tapNavigate(page, path)
+        awaitMain("media browser") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        assertEquals(base + path, fp.loads.last())
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange(base + path)
+        connectHelper(fpHost, base + path).says("ready")
+        assertFallback(page, fp)
+        assertTrue(page.canGoBack)
+        page.goBack()
+        awaitMain("back to the original dashboard") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+    }
+
     /** A link in Home Assistant's own dialog, on a panel with its sidebar: the page stays, as any page of its does (#4302). */
     @Test fun aLinkInHomeAssistantsDialogStaysOpenWithItsSidebarAndTheUsualWaysLeadBack() {
         val device = "$base/config/devices/device/a"

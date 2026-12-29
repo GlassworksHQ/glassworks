@@ -36,6 +36,7 @@ import { Foot, TroubleReport } from '../components/Nav';
 import { registry, type Entry } from '../wizard/registry';
 import { keptDevice } from './activity';
 import { ReleaseApk, TestOnly } from './ReleaseApk';
+import { isBetaRelease } from '../release/apk';
 import { AppSession, deviceMode, deviceOpen, type ApkFrom, type AppState } from './appSession';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import type { ImageState } from './imageSession';
@@ -429,6 +430,7 @@ function Pick({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFr
         <p className="lede">{f.words['app.pick.local']}</p>
       </>}
       <Inputs s={s} session={session} />
+      {isBetaRelease(s.release) && <p className="small">{t('release.beta')}</p>}
       <BuiltOn credits={stepCredits(f.id, f.credits)} />
       <p className="small">{frameRich(f.words['app.connectHelp'])}{s.changed ? ` ${t('app.pick.changed', { the: f.the })}` : ''}</p>
       {s.connecting && <p className="status work" role="status">{tx(pickingThenAllow(f))}</p>}

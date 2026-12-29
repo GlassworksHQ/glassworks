@@ -100,7 +100,7 @@ class VitroView(
         clipToPadding = false
     }
     private val statusLabel = TextView(context).apply {
-        textSize = 14f
+        setPanelTextSize(14f)
         setTextColor(0xFFA1A1AA.toInt())
         gravity = Gravity.CENTER
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)

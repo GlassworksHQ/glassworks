@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -425,7 +426,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val sp = ctx.scaledSp(mod.fontSizeSp ?: 14f)
         val face = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, sp)
         for (v in arrayOf(tempValue, lowValue, highValue)) {
-            v.textSize = sp
+            v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
             v.cssTypeface = face
         }
     }

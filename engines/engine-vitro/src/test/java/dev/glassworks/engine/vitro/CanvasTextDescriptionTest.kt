@@ -97,12 +97,12 @@ class CanvasTextDescriptionTest {
         store.putLocal(EntityState("light.desk", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"), "friendly_name" to "Desk")))
         val card = LightCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}""")))
         val described = { all(card).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() } }
-        assertEquals(true, "Brightness 50%" in described())
+        assertEquals(true, "Desk, Brightness 50%" in described())
         // HA's brightness line is hidden (opacity 0) but while a drag shows it: no "50%" under the dial.
         assertEquals(false, all(card).filterIsInstance<android.widget.TextView>().any { it.text.toString().contains("%") && it.visibility == View.VISIBLE })
         store.putLocal(EntityState("light.desk", "off", mapOf("supported_color_modes" to listOf("brightness"), "friendly_name" to "Desk")))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        assertEquals(true, "Off" in described())
+        assertEquals(true, "Desk, Off" in described())
         // HA's light card spans the section.
         assertEquals(12, dev.glassworks.engine.vitro.ui.HaGridSize.of(LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}"""))).columns)
     }
@@ -112,8 +112,8 @@ class CanvasTextDescriptionTest {
         // TalkBack and a keyboard click the dial: it toggles the light, as a tap on its icon does.
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"))))
-        val card = LightCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}""")))
-        val dial = all(card).single { it.contentDescription?.toString() == "Brightness 50%" }
+        val card = LightCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk", "name": "Desk lamp"}""")))
+        val dial = all(card).single { it.contentDescription == "Desk lamp, Brightness 50%" }
         assertEquals(true, dial.isClickable)
         dial.performClick()
         assertEquals(1, calls.size)

@@ -15,7 +15,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.SystemClock
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceHolder
@@ -38,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.setPanelTextSize
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.theme.Themes
@@ -385,7 +385,7 @@ internal class HandoffVeil(context: Context, look: HandoffLook, onCancel: () -> 
     }
 
     private fun line(sizeSp: Float, color: Int, topDp: Float) = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setPanelTextSize(sizeSp)
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, sizeSp)
         includeFontPadding = false
