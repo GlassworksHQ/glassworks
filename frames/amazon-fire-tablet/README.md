@@ -126,6 +126,7 @@ adb shell pm enable com.amazon.firelauncher
 | Bluetooth proxy | Beta | Bluetooth 5.0–5.3 LE; keyed on ESPHome MAC without root |
 | Diagnostics | Beta | Standard Generic Android diagnostics |
 | Zigbee / Thread radio | Not supported | No built-in radio |
+| Time zone | Not supported | Aqara S1 Plus only |
 | Wall base | Not supported | S1 only |
 | Relay | Not supported | No built-in relay |
 
