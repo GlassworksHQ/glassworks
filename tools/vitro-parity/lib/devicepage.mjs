@@ -3709,6 +3709,7 @@ export function probeSource(topLevelViewCards) {
     if (opts?.cardZoom) r.cardZoomPending = (${cardZoomSettle})(!!opts.moreInfo);
     if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
+    if (window.__gwPanelRebuild) r.panelRebuild = window.__gwPanelRebuild;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
     r.masonryPending = m.pending;
