@@ -196,6 +196,16 @@ class SweepTest(unittest.TestCase):
                     self.assertIsNone(case["card"][key])
                     self.assertEqual([{"field": key, "arm": "null"}], case["branches"])
 
+    def test_area_and_markdown_keep_explicit_null_options(self):
+        # #1880: area and content replace the base fixture's required values.
+        fields = {
+            "area": ("area", "aspect_ratio", "color", "display_type", "features_position", "name", "navigation_path"),
+            "markdown": ("content", "entity_ids", "title"),
+        }
+        for card, options in fields.items():
+            for field in options:
+                self.assert_null_option(card, field)
+
     def test_picture_cards_keep_explicit_null_options(self):
         # #1880: a blank image key must reach the card, even if the base fixture supplies an image.
         shared = ("entity", "camera_image", "aspect_ratio", "fit_mode")
