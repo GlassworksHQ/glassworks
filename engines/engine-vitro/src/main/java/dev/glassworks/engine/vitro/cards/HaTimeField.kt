@@ -105,10 +105,24 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     init {
         setWillNotDraw(false)
         HaInputLook.parksFocus(this)
-        inputs.forEach { addView(it) }
+        inputs.forEachIndexed { i, input ->
+            addView(input)
+            input.setOnFocusChangeListener { _, focused ->
+                if (!focused) leave.lostFocus()
+                labels[i].setTextColor(if (focused) look.active else ctx.secondaryInk)
+                invalidate()
+            }
+        }
         labels.forEach { addView(it) }
         addView(separator)
         half?.let { addView(it) }
+        ctx.onColors(this) {
+            look.updateColors()
+            separator.setTextColor(look.separator)
+            inputs.forEach { it.setTextColor(ctx.inputInk()) }
+            labels.forEachIndexed { i, label -> label.setTextColor(if (inputs[i].isFocused) look.active else ctx.secondaryInk) }
+            invalidate()
+        }
     }
 
     private fun input(name: String, action: Int) = look.value(TypingField(ctx.context)).apply {
@@ -119,10 +133,6 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         setSelectAllOnFocus(true)
         filters = arrayOf(InputFilter.LengthFilter(2))
         tag = name
-        setOnFocusChangeListener { _, focused ->
-            if (!focused) leave.lostFocus()
-            this@HaTimeField.invalidate()
-        }
         setOnEditorActionListener { v, act, _ ->
             changed()
             if (act == EditorInfo.IME_ACTION_DONE) HaInputLook.blur(v as EditText, this@HaTimeField)
@@ -226,14 +236,18 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
 
     /** `ha-select` of AM and PM, the last 3 px of its end behind the field's (`overflow: hidden`). */
     private inner class Half : ViewGroup(ctx.context) {
-        val text = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
+        val text = cssText(ctx, 14f, ctx.selectInk())
+        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         var shown = "AM"
             private set
 
         init {
             addView(text)
             addView(arrow)
+            ctx.onColors(this) {
+                text.setTextColor(ctx.selectInk())
+                arrow.tintColor = ctx.secondaryInk
+            }
             applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             setGuardedClickListener { if (!disabled) popup.options(this, ctx.theme, listOf("AM" to "AM", "PM" to "PM"), shown) { changed(picked = it) } }
         }

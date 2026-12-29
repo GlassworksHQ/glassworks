@@ -57,11 +57,6 @@ internal fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
 internal fun rowBadgeTint(ctx: VitroCardContext, s: EntityState?): Int =
     stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
 
-internal fun VitroCardContext.followRowField(value: TextView, arrow: MdiIconView) = onColors(value) {
-    value.setTextColor(primaryInk)
-    arrow.tintColor = secondaryInk
-}
-
 internal inline fun VitroCardContext.followRow(row: EntityRowView, paint: TextPaint, crossinline tint: () -> Int) = onColors(row) {
     paint.color = cardInk
     row.recolor(paint.color, tint())

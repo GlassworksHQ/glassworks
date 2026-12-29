@@ -65,6 +65,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The outlined button takes a dedicated outline variable. Before, its own host sets the Material outline. */
     OUTLINED_ICON_BUTTON_COLOR(2026, 11),
 
+    /** ha-combo-box-item switches from a Material list to a separate headline color. */
+    COMBO_BOX_HEADLINE_COLOR(2026, 11),
+
     /** More Info's dial labels and PendingValueSync for target changes. */
     MORE_INFO_DIAL_SYNC(2026, 11),
 

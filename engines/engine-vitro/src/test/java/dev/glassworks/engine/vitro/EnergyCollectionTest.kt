@@ -580,6 +580,7 @@ class EnergyCollectionTest {
     private var cameLate: (() -> Unit)? = null
     private var waitsEnded = 0
     private var gasDevices = "[]"
+    private var omitComparedGas = false
     private var waiting: (() -> Unit)? = null
     private var awaited: Set<String> = emptySet()
 
@@ -596,7 +597,11 @@ class EnergyCollectionTest {
                 "recorder/statistics_during_period" -> {
                     val ids = msg.getJSONArray("statistic_ids")
                     val unit = msg.getJSONObject("units").optString("energy")
-                    done(true, JSONObject().apply { for (i in 0 until ids.length()) put(ids.getString(i), JSONArray("""[{"start": 1, "end": 2, "change": ${if (unit == "MJ") 36 else 10}}]""")) }, null)
+                    val rows = JSONObject()
+                    if (!omitComparedGas || !msg.comparedGas()) {
+                        for (i in 0 until ids.length()) rows.put(ids.getString(i), JSONArray("""[{"start": 1, "end": 2, "change": ${if (unit == "MJ") 36 else 10}}]"""))
+                    }
+                    done(true, rows, null)
                 }
                 else -> answer(msg, done)
             }
@@ -753,6 +758,53 @@ class EnergyCollectionTest {
         assertEquals(d, b.single())
         assertEquals("the gas in its own unit replaces it in kWh", 36.0, d.stats.getValue("sensor.gas").single().change!!, 0.0)
         assertEquals(listOf("gal", "MJ", "sensor.co2_share", 0.75), listOf(d.waterUnit, d.gasUnit, d.co2SignalEntity, d.fossilEnergyConsumption!!.values.sum()))
+    }
+
+    private fun JSONObject.comparedGas() = compares() && optJSONObject("units")?.optString("energy") == "MJ"
+
+    private fun gasComparison(): List<EnergyData> {
+        val c = fullHome()
+        c.setCompare(CompareMode.PREVIOUS)
+        val seen = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.GAS, EnergyPart.COMPARE)) { seen += it }
+        runDue()
+        waiting!!()
+        runDue()
+        return seen
+    }
+
+    @Test fun aMissingGasRowNeverShowsTheKwhReadingAsMegajoules() {
+        omitComparedGas = true
+        val data = gasComparison().single()
+        assertEquals("MJ", data.gasUnit)
+        assertEquals(36.0, data.stats.getValue("sensor.gas").single().change!!, 0.0)
+        val previous = data.statsCompare!!
+        assertTrue("sensor.grid_in" in previous)
+        assertFalse("sensor.gas" in previous)
+    }
+
+    @Test fun aRefusedGasComparisonRetriesOnlyTheReadInMegajoules() {
+        refuse = { it.comparedGas() }
+        val seen = gasComparison()
+        assertNull(seen.single().statsCompare)
+        val asked = calls.size
+        refuse = { false }
+        secondsOn(30)
+        assertTrue(calls.drop(asked).single().comparedGas())
+        assertEquals(36.0, seen.last().statsCompare!!.getValue("sensor.gas").single().change!!, 0.0)
+    }
+
+    @Test fun anUnansweredGasComparisonRecoversOnReconnect() {
+        refuse = { it.comparedGas() }
+        refusal = null
+        val seen = gasComparison()
+        assertNull(seen.single().statsCompare)
+        refuse = { false }
+        onConnection!!.invoke(true)
+        runDue()
+        waiting!!()
+        runDue()
+        assertEquals(36.0, seen.last().statsCompare!!.getValue("sensor.gas").single().change!!, 0.0)
     }
 
     @Test fun aGasDevicesUnitIsWaitedForToo() {
