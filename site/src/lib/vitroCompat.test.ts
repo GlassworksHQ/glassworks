@@ -16,7 +16,8 @@ import {
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
 import { cssPaint } from "./vitroCssPaint";
-import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
+import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
+import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes, gridNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -86,7 +87,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toHaveLength(69);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
-    expect(published.nativeHacsTypes).toHaveLength(33);
+    expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -168,7 +169,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string; templates?: unknown };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown; nativePopUp?: string };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -182,6 +183,7 @@ describe("the strict compat rule, case for case with the engine", () => {
     const [route, reason] = routeOf(input);
     expect(route, `${c.what}: ${reason}`).toBe(c.route);
     if (c.reason !== undefined) expect(reason, c.what).toBe(c.reason);
+    if (c.nativePopUp) expect(auditDashboard(JSON.stringify(input)).warnings, c.what).toEqual([]);
   };
 
   it("routes every card case as the engine does", () => {
@@ -1170,9 +1172,21 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
-  it("names both reasons of a Bubble card's sub-buttons", () => {
+  it("checks only visible standalone menus and keeps a fixed footer with the whole view", () => {
+    const main = [{ entity: "select.mode", content_layout: "icon-top" }];
+    const card = { type: "custom:bubble-card", card_type: "sub-buttons", sub_button: { main, bottom: [{ entity: "scene.movie" }] } };
+    native(card);
+    native({ ...card, sub_button: main });
+    native({ ...card, sub_button: { bottom: main } });
+    island({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } }, "sliders");
+    const footer = { ...card, footer_mode: true };
+    frontend(footer, "footer");
+    frontend({ type: "vertical-stack", cards: [footer] }, "footer");
+    frontend({ type: "custom:auto-entities", card: footer, filter: {} }, "footer");
+  });
+
+  it("keeps a stacked menu in a short two-row layout with HA", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
-    island(card, "squeezes the arrow");
     island(card, "too short for both");
   });
 
@@ -1205,7 +1219,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {
-      frontend({ type: "markdown", content }, "Markdown checkboxes");
+      native({ type: "markdown", content });
     }
     for (const content of [
       "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
@@ -1481,5 +1495,103 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       "font-weight",
     );
     island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
+
+  it("sends Horizon Card --hc-* card_mod overrides and null defaults to the island", () => {
+    native({ type: "custom:horizon-card" });
+    native({ type: "custom:horizon-card", language: "sv" });
+    native({ type: "custom:horizon-card", language: null });
+    island({ type: "custom:horizon-card", moon: null }, "`moon`");
+    island({ type: "custom:horizon-card", now: null }, "`now`");
+    island({ type: "custom:horizon-card", title: null }, "`title`");
+    island({ type: "custom:horizon-card", time_zone: null }, "`time_zone`");
+    island(
+      { type: "custom:horizon-card", card_mod: { style: "ha-card { --hc-card-padding: 0; --hc-day-color: red; }" } },
+      "--hc-card-padding",
+    );
+  });
+
+  it("matches CSS var() case-insensitively and ignores strings, comments, and url() payloads", () => {
+    expect(hasCssVar("VAR(--accent)")).toBe(true);
+    expect(hasCssVar("Var(--accent, red)")).toBe(true);
+    expect(hasCssVar("my-var(--accent)")).toBe(false);
+    expect(hasCssVar('url("var(--bg)")')).toBe(false);
+    expect(hasCssVar("url(var(--bg))")).toBe(false);
+    expect(hasCssVar("/* var(--bg) */ red")).toBe(false);
+    expect(hasCssVar("url(/local/a(1.png); color: VAR(--x)")).toBe(true);
+    expect(cssVarNames("VAR(--Foo, Var(--bar))")).toEqual(["Foo", "bar"]);
+    expect(cssVarNames("var(--my\\.color, red)")).toEqual(["my.color"]);
+    const escaped = "var(--a\\,b, red)";
+    const close = findCssVarClose(escaped, 4);
+    const comma = findCssVarComma(escaped, 4, close);
+    expect(close).toBe(escaped.length - 1);
+    expect(comma).toBe(escaped.indexOf(", red"));
+    expect(cssCustomPropertyName(escaped, 4, comma)).toBe("a,b");
+
+    // Escaped quotes/parens, backslash+CRLF in strings & hex escapes, and Unicode >= U+0080 identifiers
+    const escapedQuote = "var(--a\\'b, red)";
+    expect(findCssVarClose(escapedQuote, 4)).toBe(escapedQuote.length - 1);
+    expect(cssCustomPropertyName(escapedQuote, 4, findCssVarComma(escapedQuote, 4, escapedQuote.length - 1))).toBe("a'b");
+    const crlfQuoted = '"hello\\\r\nvar(--x)"';
+    expect(hasCssVar(crlfQuoted)).toBe(false);
+    expect(cssVarNames(`${crlfQuoted} var(--after)`)).toEqual(["after"]);
+    expect(cssCustomPropertyName("--a\\62\r\nc")).toBe("abc");
+    expect(cssCustomPropertyName("--a\\62\nc")).toBe("abc");
+    expect(cssCustomPropertyName("--a\u1680b")).toBe("a\u1680b");
+    expect(cssCustomPropertyName("--a\u00a0b")).toBe("a\u00a0b");
+
+    // mini-graph-card: uppercase/mixed-case var() and case-sensitive custom property matching
+    const miniReasons = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers.flatMap((t) => t.reasons);
+    };
+    for (const c of ["VAR(--p1-color)", "Var(--x, red)", "VAR( --x , Var(--y, #fff) )", "rgb(VAR(--rgb-x))", "rgba(Var(--rgb-x), 0.5)", "VAR(--my\\2d color)"]) {
+      expect(miniReasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
+    }
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--x, notacolor)" })).toEqual([
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
+    ]);
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--foo)", card_mod: { style: "ha-card { --\\66 oo: red; }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    expect(miniReasons({ entities: ["sensor.a"], line_color: "VAR(--Mine)", card_mod: { style: "ha-card { --mine: red }" } })).toEqual([]);
+
+    // card_mod: url("var(--bg)") isn't treated as a var() call, while VAR(--bg) is
+    const urlCardMod = auditDashboard(
+      JSON.stringify({
+        views: [{ cards: [{ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: 'ha-card { background: url("var(--bg)"); }' } }] }],
+      }),
+    );
+    expect(urlCardMod.triggers).toHaveLength(1);
+    expect(urlCardMod.triggers[0].reasons.join()).toContain("background images");
+    native({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: "ha-card { background: VAR(--bg); }" } });
+
+    // analog clock face background: url("var(--bg)") still triggers, VAR(--bg) stays native
+    const clockUrl = auditDashboard(
+      JSON.stringify({
+        views: [{ cards: [{ type: "clock", clock_style: "analog", card_mod: { style: 'ha-card { --ha-clock-card-analog-face-background: url("var(--bg)"); }' } }] }],
+      }),
+    );
+    expect(clockUrl.triggers).toHaveLength(1);
+    native({ type: "clock", clock_style: "analog", card_mod: { style: "ha-card { --ha-clock-card-analog-face-background: VAR(--bg); }" } });
+
+    // custom:button-card: url("var(--bg)") on icon still triggers, VAR(--c) stays native
+    island(
+      { type: "custom:button-card", entity: "light.a", styles: { icon: [{ background: 'url("var(--bg)")' }] } },
+      "background",
+    );
+    native({ type: "custom:button-card", entity: "light.a", styles: { card: [{ color: "VAR(--my-color)" }] } });
+
+    // cssPaint / box-shadow / layout-card grid-gap with uppercase VAR(
+    expect(cssPaint("rgba(VAR(--rgb-x), 0.5)", "color", new Set())).toBe(true);
+    expect(shadowKind("0 2px 4px VAR(--shadow-color)")).toBe("read");
+    expect(shadowKind("0px 2px 6px red /* var( */")).toBe("read");
+    expect(shadowKind("0 2px 4px my-var(--shadow-color)")).toBe("invalid");
+    expect(gridNotes(VITRO_COMPAT.nativeOptions as never, { "grid-gap": "VAR(--g)" }, [])).toEqual([GRID_GAP_NOTE]);
+    expect(gridNotes(VITRO_COMPAT.nativeOptions as never, { "grid-gap": 'url("var(--g)")' }, [])).toEqual([]);
   });
 });

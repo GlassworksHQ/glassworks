@@ -2,10 +2,12 @@ export { Assets, STALL_MS, type AssetEntry, type Manifest } from './assets';
 export { webUsbDevices } from './devices';
 export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBody, retryAfterMs, type ResumeOptions } from './download';
 export {
-  BackupStore, backupFile, backupId, backupZip, namedBackupZip, readBackupZip, readNamedBackupZip, sha256sums, toHex, type BackupFile, type BackupMeta, type NamedPart,
+  BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
+  isBackupIdTaken, namedBackupZip, parseBackupDate, readBackupZip, readFirmwareVersion, readNamedBackupZip,
+  sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, InstallFlow, checkRestorable, fmtSize, restoreFromBackup,
+  BackupRefused, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
   type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
 } from './flow';
 export type { BackupPlan, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
@@ -13,7 +15,11 @@ export {
   BUNDLE_CHANNELS, SAFETY_STEPS, STEP_LIBRARY, adbKeyStep, assertImages, defaultImage, imageFromLink, plan, sourceFile, systemKeyStep, validateImage, wifiStep, writtenAsIs,
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,
 } from './images';
-export { RockUsbInstaller, RockUsbLoader, checkRockUsbLayout, webRockUsb, copyAName, copyAState, type CopyAState, type LoaderRead, type MakeLoader, type RockUsbLayout } from './rockusb';
+export {
+  RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
+  checkRockUsbDirectLayout, checkRockUsbLayout, webRockUsb, webRockUsbMaskrom, copyAName, copyAState,
+  type CopyAState, type LoaderRead, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
+} from './rockusb';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
 export { BCB_BYTES, WipeFailed, WipeRefused, checkWipe, queueWipe, wipeMessage } from './wipe';
 export { RestoreRefused, checkRestorePoint, deviceFileState, recordRestoreFiles, restoreFileRecord, type DeviceFileState, type RestoreCheckInput, type RestoreFileRecord, type RestoredFile } from './restore';
@@ -34,5 +40,5 @@ export {
 export {
   OwnFrameRefused, Refused,
   type BrowserFacts, type OnDevice, type OnDeviceRole, type OwnFrame, type UsbOnDevice, type UsbApp, type UsbDebugSteps, type UsbDeviceFacts, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstallOptions, type UsbInstalled,
-  type UsbEntry, type UsbPhase, type UsbPlace, type UsbPlan, type UsbSilentUpdates, type UsbSim,
+  type UsbEntry, type UsbPhase, type UsbPlace, type UsbPlan, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft, type UsbUndoResult,
 } from './usb';

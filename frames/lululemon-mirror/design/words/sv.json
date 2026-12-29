@@ -55,8 +55,8 @@
       "body": "Anslut den till den här datorn via micro-USB medan Glassworks körs."
     },
     "drivers": {
-      "win": "Försök hitta Mirror först: klicka på Anslut och leta efter Android. Om den inte syns (eller inte går att öppna) ger du USB-id 18d1:d00d WinUSB-drivrutinen en gång med Zadig och kopplar sedan ur och ansluter kabeln igen.",
-      "linux": "Försök hitta Mirror först: klicka på Anslut och leta efter Android. Om den inte syns (eller inte går att öppna) lägger du till en udev-regel en gång för USB-id 18d1:d00d och kopplar sedan ur och ansluter kabeln igen."
+      "win": "Om Android inte dyker upp eller inte går att öppna, använd Zadig för att ge USB-ID 18d1:d00d WinUSB-drivrutinen en gång, koppla sedan ur din Mirror och koppla in den igen.",
+      "linux": "Om Android inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för USB-ID 18d1:d00d, koppla sedan ur din Mirror och koppla in den igen."
     },
     "words": {
       "firstStart.note": "Skärmen förblir mörk tills den är klar. Det är normalt.",
@@ -81,27 +81,27 @@
       "adb.firstStart": "Första starten tar några minuter, och skärmen förblir mörk tills den är klar. Klicka på Anslut nu: Kiln väntar och fortsätter av sig själv.",
       "done.noTouch": "Eftersom Mirror inte har pekskärm döljer du den andra startskärmen igen eller ansluter en USB-mus för att välja Glassworks och sedan Alltid.",
       "done.noHomeFix": "Installera ett Glassworks-bygge för Android 6 via USB.",
-      "error.noFill": "Om skrivningen misslyckades på en sparse-del kan du prova kompatibelt skrivläge nedan — det överför cirka 200 MB mer, vilket kringgår problem i äldre bootloaders.",
+      "error.noFill": "Om skrivningen stannade halvvägs, prova kompatibilitetsläget nedan — det skickar cirka 200 MB extra för att komma runt äldre bootloaders.",
       "keep.steps": "Anslut Mirrors micro-USB-kabel till den här datorn medan Glassworks körs.",
       "community.ifVendor": "Om Mirror fortfarande kör lululemons programvara kan den ursprungliga programvaran inte återställas efteråt.",
       "app.pick.release": "Kiln installerar den senaste Glassworks-versionen via USB och ställer in den som Mirrors enda startskärm.",
       "app.pick.local": "Välj det äldre Glassworks-bygget för Android. Kiln ställer in det som Mirrors enda startskärm.",
-      "app.connectHelp": "Anslut Mirror till den här datorn, klicka på Anslut och välj den i listan. Välj sedan **Tillåt** på Mirror med en USB-mus.",
+      "app.connectHelp": "Koppla in din Mirror i den här datorn, klicka på Anslut och välj den i listan. Välj sedan **Tillåt** på din Mirror med en USB-mus.",
       "app.toImage": "Kör Mirror fortfarande lululemons programvara?",
       "fastboot.notLetIn": "Mirror tillät inte den här webbläsaren att ansluta — den kanske fortfarande kör lululemons programvara, eller så installerades Glassworks från en annan webbläsare. Sätt den i fastboot-läge med stegen ovan.",
       "inPlace.stage.lede": "Kiln behåller lululemons system och ändrar bara de delar som Glassworks behöver. Innan något i det ändras sparar du en återställningspunkt att gå tillbaka till.",
-      "inPlace.receive.lede": "Mirror startar om i en liten konfigurationshjälp. Android optimerar sina appar vid den här starten, så det tar 5–7 minuter innan dess wifi syns, och skärmen kan förbli mörk. Låt den vara ansluten med bakstycket fortfarande av.",
+      "inPlace.receive.lede": "Din Mirror startar om i en liten installationshjälpare. Android ställer in sina appar vid den här första starten, så det tar 5–7 minuter innan dess Wi-Fi dyker upp och skärmen kan förbli mörk. Låt den vara inkopplad med baksidan avtagen.",
       "inPlace.receive.waiting": "Väntar på att Mirror startar sin konfigurationshjälp",
       "inPlace.receive.lan": "Kopierar via ditt lokala nätverk",
       "inPlace.receive.ble": "Kopierar via Bluetooth. Det tar ungefär fem minuter, så håll den här datorn nära Mirror.",
       "inPlace.receive.file": "Öppna Mirrors nedladdningssida, spara filen och välj den sedan här.",
       "inPlace.restorePoint.lede": "Innan Kiln ändrar något i systemet sparar den exakt de delar den ska ändra, från din Mirrors egen kopia. De sparas i den här webbläsaren, och du behåller också en kopia.",
-      "inPlace.confirm.lede": "Kiln lägger till en liten konfigurationshjälp i Mirrors applagring. lululemons system rörs inte än, och inget i det ändras förrän du har sparat en återställningspunkt.",
+      "inPlace.confirm.lede": "Kiln raderar appdata på Mirror för att installera ett litet hjälpprogram. Du sparar en återställningspunkt innan Kiln ändrar lululemons system.",
       "inPlace.appInstall.lede": "Sedan installerar Kiln Glassworks, döljer lululemons appar och låter Glassworks installera sina egna uppdateringar.",
       "inPlace.wayBack": "Kiln skriver återställningspunkten över de delar som ändrades, vilket återställer lululemons system som det var. Mirrors appdata börjar om från början i båda fallen.",
       "inPlace.fastboot.again": "**Stäng av Mirror** med vippbrytaren.\n**Håll in VOL− (SW3)** på det lilla gröna kortet.\n**Fortsätt hålla in den medan du slår på Mirror**, och i ungefär 5 sekunder till. Skärmen förblir mörk.",
       "inPlace.coverNote": "Du behöver VOL− en gång till, när Kiln har kopierat det som behövs. Låt bakstycket vara av tills installationen är klar.",
-      "inPlace.changes": "Mirrors appdata börjar om från början, medan lululemons system finns kvar. Bara de delar som Kiln sparade i återställningspunkten ändras, så du kan alltid gå tillbaka.",
+      "inPlace.changes": "Spara den första återställningspunkten. Den innehåller de systemfiler som Kiln ändrar. Om du ångrar installationen raderas appdata på Mirror igen.",
       "inPlace.startOver": "Kiln lägger till konfigurationshjälpen igen, och Mirrors appdata börjar om från början igen. lululemons system förblir som det är."
     },
     "silent": {
@@ -119,7 +119,7 @@
       },
       "unknown": {
         "word": "Inte bekräftat",
-        "line": "Kiln kunde inte läsa tillbaka det här. Kontrollera statusen under Inställningar → Enhet på Mirror."
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din Mirror."
       }
     },
     "appRows": {
@@ -161,6 +161,6 @@
       "En micro-USB-datakabel",
       "Vid en första installation från lululemons programvara: en skruvmejsel till bakstycket"
     ],
-    "wayBack": "Mirrors bootloader kan inte läsa tillbaka sin programvara, så Glassworks-avbilden har ingen säkerhetskopia, och Kiln kan alltid installera den rena Lemon Glass Panes-avbilden i stället. Installationen på originalprogramvaran behåller lululemons system och sparar först en återställningspunkt."
+    "wayBack": "Installationen på lululemons system raderar appdata och sparar sedan en återställningspunkt för systemet. Den fullständiga systemavbildningen ersätter lululemons system permanent."
   }
 }

@@ -1,4 +1,5 @@
 {
+  "assist.muted": "Micrófono silenciado",
   "panel.close": "Cerrar",
   "panel.relays.one": "Relé",
   "panel.relays.title": "Relés",
@@ -21,6 +22,7 @@
   "panel.service.notification": "Toca para abrir los ajustes del panel · pantalla, sensores y servicio del panel activos",
   "panel.service.panel_settings": "Ajustes del panel",
   "panel.no_wifi_settings": "No hay ajustes de Wi-Fi en este dispositivo",
+  "panel.wifi_settings_forget": "Si abrieras los ajustes de Wi-Fi del dispositivo, el panel olvidaría las redes guardadas. Para usar otra red, envía sus datos por Bluetooth o con Kiln.",
   "panel.find.preview": "Vista previa: no se ha guardado nada.",
   "panel.find.starting": "Glassworks aún se está iniciando. Inténtalo de nuevo en un momento.",
   "panel.find.none": "Home Assistant no ha respondido ahí. Comprueba la dirección y vuelve a intentarlo.",

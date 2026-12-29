@@ -64,6 +64,11 @@ fun testSession(
         { ids, hours, _, done -> fetchHistory(ids, hours, done) },
     fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit = { _, _ -> {} },
+    subscribeTemplateWithError: (
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ) -> () -> Unit = { template, onRendered, _ -> subscribeTemplate(template, onRendered) },
     islandServer: VitroIslandServer? = null,
     openIslandPage: ((url: String) -> Page?)? = null,
     cameraPlayers: CameraPlayers? = null,
@@ -107,6 +112,10 @@ fun testSession(
     showToast: (HaToast) -> Unit = {},
     navigateReplace: (path: String) -> Unit = navigate,
     callServiceWithError: ((String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit)? = null,
+    callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, Any?, (ServiceCallOutcome) -> Unit) -> Unit =
+        { domain, service, data, target, _, done ->
+            callServiceThen(domain, service, data, target) { ok -> done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED) }
+        },
 ): VitroSession = VitroSession(
     haBase = haBase,
     store = store,
@@ -114,6 +123,7 @@ fun testSession(
     haConfig = haConfig,
     callService = callService,
     callServiceThen = callServiceThen,
+    callServiceWithOutcome = callServiceWithOutcome,
     callWs = callWs,
     connection = connection,
     navigate = navigate,
@@ -122,6 +132,7 @@ fun testSession(
     fetchHistoryUntil = fetchHistoryUntil,
     fetchStateHistory = fetchStateHistory,
     subscribeTemplate = subscribeTemplate,
+    subscribeTemplateWithError = subscribeTemplateWithError,
     islandServer = islandServer,
     openIslandPage = openIslandPage,
     subscribeForecast = subscribeForecast,
@@ -197,6 +208,11 @@ fun VitroView.useTestSession(
         { ids, hours, _, done -> fetchHistory(ids, hours, done) },
     fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit = { _, _ -> {} },
+    subscribeTemplateWithError: (
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ) -> () -> Unit = { template, onRendered, _ -> subscribeTemplate(template, onRendered) },
     now: () -> Long = VitroClock::now,
     islandServer: VitroIslandServer? = null,
     openIslandPage: ((url: String) -> Page?)? = null,
@@ -216,6 +232,7 @@ fun VitroView.useTestSession(
         fetchHistoryUntil = fetchHistoryUntil,
         fetchStateHistory = fetchStateHistory,
         subscribeTemplate = subscribeTemplate,
+    subscribeTemplateWithError = subscribeTemplateWithError,
         now = now,
         islandServer = islandServer,
         openIslandPage = openIslandPage,

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -33,15 +34,19 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.coverPadding
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
+import dev.glassworks.engine.vitro.ui.DashboardCamera
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.findVitroView
+import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -63,11 +68,12 @@ import dev.glassworks.engine.vitro.ui.displayLongerPx
  * every [LiveCameraFeed.SNAPSHOT_MS], as HA's `hui-image` does.
  * A `picture-glance` with `entities` gets HA's row of tappable entity icons on the right of its caption bar.
  */
-class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutInDefiniteHeight {
+class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutInDefiniteHeight, DashboardCamera {
     private val fitMode: String? =
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
     private val img: ImageView = PhotoView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
+    private var footer: View? = null
     private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
     private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE
     private val glanceOff = ctx.cssVarColor("ha-picture-icon-button-color") ?: GLANCE_INACTIVE
@@ -81,7 +87,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val caption = GeckoCutText(ctx.context).apply {
         pageParagraph = true
         val scaled = ctx.scaledSp(13f)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(barText)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         includeFontPadding = false
@@ -134,6 +140,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             still = img,
         ) { bmp -> showBitmap(bmp) }
     }
+
+    /** Whether this card runs a live camera stream (`camera_view: live`). */
+    internal val hasLiveCamera: Boolean get() = stream
 
     /** Its camera's feed, or null. Tests. */
     internal val feedForTests: LiveCameraFeed? get() = feed
@@ -274,7 +283,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" && (showName || showState)) {
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
-            caption.textSize = ctx.scaledSp(largeCss)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(largeCss))
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(largeCss))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = if (showName && showState) {
@@ -290,13 +299,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             bar.setBackgroundColor(barFill)
             bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            footer = bar
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type == "picture-glance") {
             // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, as tall as what's in it (48 px with icons,
             // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
             // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
             // `justify-content: space-between` does.
-            caption.textSize = ctx.scaledSp(largeCss)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(largeCss))
             caption.cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(largeCss))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val cardShowState = config.raw.opt("show_state") == true
@@ -312,6 +322,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
+            footer = bar
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
@@ -372,10 +383,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         /** Shows [pic] (the source's `entity_picture`): only the newest request may land, and none clears the image. */
         fun showPicture(pic: String?) {
             val generation = ++pictureGeneration
+            val had = !latestPicture.isNullOrBlank()
             latestPicture = pic
             broken?.asked(pic)
             // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
-            if (isLive || cameraUnavailable) return
+            if (isLive || cameraUnavailable) {
+                if (isLive && !cameraUnavailable && !had && !pic.isNullOrBlank()) feed?.pictureAvailable()
+                return
+            }
             if (pic == null) {
                 sized.clear()
                 filtered.show(null)
@@ -518,7 +533,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 GeckoCutText(ctx.context).apply {
                     pageParagraph = true
                     val scaled = ctx.scaledSp(12f)
-                    textSize = scaled
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                     setTextColor(barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                     includeFontPadding = false
@@ -554,8 +569,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
                 target.isClickable = true
                 target.isFocusable = true
-                val name = s?.friendlyName ?: entry.entity
-                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
+                val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
+                target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
                 val tint = if (s != null && HaStateActive.of(s)) glanceOn else glanceOff
@@ -590,6 +605,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     override var changesInDefiniteHeight = false
         private set
+
+    // .footer and .box have left, right and bottom zero. Only the image stays in the content box.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        footer?.let { coverPadding(it) }
+    }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)
@@ -631,6 +651,12 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
+    override fun setCoveredBySheet(covered: Boolean) {
+        feed?.setCovered(covered)
+    }
+
+    override fun recheckVisibility() = followOnScreen(scrolled = false)
+
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         captionsOnTheirLine(ctx.dp, caption, stateCaption)
@@ -639,6 +665,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
             else if (v !== broken?.view || slotAspect != null || configuredAspect == null) pictureEnd?.let(v::endAt)
         }
+        if (feed != null && isAttachedToWindow) followOnScreen(scrolled = false)
     }
 
     /** Where a picture that ends above its card's bottom does, px in the card, from its exact shape and place (#4104); null with no exact width. */
@@ -654,12 +681,12 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // Android calls onWindowVisibilityChanged on attach only when the window isn't GONE: read it here, so a card
         // attached to a hidden window starts nothing, and one attached to a visible window starts now.
         windowVisible = windowVisibility == VISIBLE
-        followShown()
         if (feed != null) {
+            feed.setCovered(findVitroView()?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
-            followOnScreen()
         }
+        followShown()
     }
 
     override fun onDetachedFromWindow() {
@@ -667,37 +694,32 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
         }
+        earlyStarted = false
         // The card went: its players close (it starts afresh if it comes back).
         feed?.stop()
         super.onDetachedFromWindow()
     }
 
     private val visibleRect = android.graphics.Rect()
-    private val onScrolled = android.view.ViewTreeObserver.OnScrollChangedListener { followOnScreen() }
-    private val onLaidOut = android.view.ViewTreeObserver.OnGlobalLayoutListener { followOnScreen() }
+    private val onScrolled = android.view.ViewTreeObserver.OnScrollChangedListener { followOnScreen(scrolled = true) }
+    private val onLaidOut = android.view.ViewTreeObserver.OnGlobalLayoutListener { followOnScreen(scrolled = false) }
+    private var earlyStarted = false
 
-    /**
-     * Whether any of the card is inside the window (a scrolled view clips the rest): a camera scrolled out of sight
-     * stops drawing, and its slot goes to one on screen ([LiveCameraFeed.setOnScreen]). A hidden card counts as on
-     * screen here: [followShown] pauses it.
-     */
-    private fun followOnScreen() {
+    private fun followOnScreen(scrolled: Boolean) {
         val f = feed ?: return
-        if (!isAttachedToWindow) return
-        val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        guarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
+        guarded("camera") {
+            CameraRest.followView(
+                this, f, stream, cameraUnavailable, windowVisible, visibleRect, scrolled,
+                earlyStarted, clearEarly = { earlyStarted = false }, markEarly = { earlyStarted = true },
+            )
+        }
     }
 
-    /**
-     * A cached view that is hidden (another view shown, HA's own page in front) stays attached: its players pause
-     * until it shows again, and a card that was never on screen opens none.
-     */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (isAttachedToWindow) followShown()
     }
 
-    /** Whether the window shows: false while it's gone (the panel's screen off, the app in the background). */
     private var windowVisible = false
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -706,18 +728,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (isAttachedToWindow) followShown()
     }
 
-    /** Plays (starting if it hasn't) while the card and its window show, and pauses otherwise. */
     private fun followShown() {
         val f = feed ?: return
-        if (cameraUnavailable) return
-        guarded("camera") {
-            if (isShown && windowVisible) {
-                f.start()
-                f.setActive(true)
-            } else {
-                f.setActive(false)
-            }
-        }
+        guarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowVisible) { followOnScreen(scrolled = false) } }
     }
 
     /**
@@ -729,8 +742,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     internal fun startEarly() {
         val f = feed ?: return
         if (isAttachedToWindow || !f.capabilitiesKnown || cameraUnavailable) return
+        earlyStarted = true
         guarded("camera") { f.start() }
-        ctx.main.post { if (!isAttachedToWindow) guarded("camera") { f.stop() } }
+        ctx.main.post {
+            if (!isAttachedToWindow) {
+                earlyStarted = false
+                guarded("camera") { f.stop() }
+            }
+        }
     }
 
     override fun onCardFailed() {

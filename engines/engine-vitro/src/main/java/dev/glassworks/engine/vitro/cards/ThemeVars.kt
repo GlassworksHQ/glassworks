@@ -12,6 +12,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
+import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -31,7 +33,7 @@ internal fun VitroCardContext.cssVar(name: String): String? = cssVar(name, null)
 /** [cssVar], with what a template answered for it since the card was built, if it did. */
 internal fun VitroCardContext.cssVar(name: String, answered: String?): String? {
     val set = answered ?: cardVars[name] ?: theme.vars[name] ?: return null
-    val value = if ("var(" in set) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
+    val value = if (CssVarCalls.contains(set)) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }
 
@@ -43,13 +45,15 @@ internal fun VitroCardContext.cssVarColor(name: String, answered: String? = null
  * around it. The dashboard's font scale is only in HA's own `--ha-font-size-*`, so it's taken out here: texts add it.
  * `0px` is a size too: the text takes no room.
  */
-internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f, answered: String? = null): Float? {
+internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f, answered: String? = null): Float? =
+    fontPx(name, parent * theme.fontScale, answered)?.let { it / theme.fontScale }
+
+private fun VitroCardContext.fontPx(name: String, em: Float, answered: String?): Float? {
     val value = cssVar(name, answered) ?: return null
-    val em = parent * theme.fontScale
     // HA's own sizes are a calc() themselves, so one in a theme's calc() is nested: there it's only parentheses.
     val px = if (value.startsWith("calc(", ignoreCase = true)) MdCascade.length("calc" + value.replace("calc(", "(", ignoreCase = true), em, em)
     else CssLength.parse(value)?.toDp(em, em)
-    return px?.takeIf { it >= 0f && it.isFinite() }?.let { it / theme.fontScale }
+    return px?.takeIf { it >= 0f && it.isFinite() }
 }
 
 /**
@@ -62,6 +66,7 @@ internal class TileInfoStyle(
     private val ctx: VitroCardContext,
     private val own: Boolean = true,
     mushroom: MushroomSizes? = null,
+    plainTile: Boolean = false,
 ) {
     /** [ha]: the line's height is HA's own for its size, which is what a card's places are worked out with. */
     class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int, val ha: Boolean = true) {
@@ -70,8 +75,21 @@ internal class TileInfoStyle(
             GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
-    val primary = mushroom?.primary ?: line("ha-tile-info-primary", PageSize.M, PageWeight.MEDIUM, "ha-line-height-normal", if (own) 22.4f else 20f, 0.1f)
-    val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", PageSize.S, PageWeight.NORMAL, "ha-line-height-condensed", if (own) 14.4f else 16f, 0.4f)
+    class Lines(val theme: ResolvedTheme, val primary: Line, val secondary: Line)
+
+    val primary: Line
+    val secondary: Line
+
+    init {
+        // A local color can follow a live template, or inherit the surrounding card's ink.
+        val build = ctx.scope.build.takeIf { plainTile && ctx.cardVars.isEmpty() && ctx.scope.colors == null && ctx.scope.hostInk == null }
+        val cached = build?.tileLines?.takeIf { it.theme === ctx.theme }
+        primary = cached?.primary ?: mushroom?.primary
+            ?: line("ha-tile-info-primary", PageSize.M, PageWeight.MEDIUM, "ha-line-height-normal", if (own) 22.4f else 20f, 0.1f)
+        secondary = cached?.secondary ?: mushroom?.secondary
+            ?: line("ha-tile-info-secondary", PageSize.S, PageWeight.NORMAL, "ha-line-height-condensed", if (own) 14.4f else 16f, 0.4f)
+        if (build != null && cached == null) build.tileLines = Lines(ctx.theme, primary, secondary)
+    }
 
     fun follow(first: TextView, second: TextView) {
         if (!own) return
@@ -101,17 +119,42 @@ internal class TileInfoStyle(
  * asks as it's built, not as it lays out.
  */
 internal enum class PageSize(val variable: String, val css: Float) {
-    S("ha-font-size-s", 12f), M("ha-font-size-m", 14f), L("ha-font-size-l", 16f),
+    XS("ha-font-size-xs", 10f),
+    S("ha-font-size-s", 12f),
+    M("ha-font-size-m", 14f),
+    L("ha-font-size-l", 16f),
+    XL("ha-font-size-xl", 20f),
+    XXL("ha-font-size-2xl", 24f),
+    XXXL("ha-font-size-3xl", 28f),
+    XXXXL("ha-font-size-4xl", 32f),
+    XXXXXL("ha-font-size-5xl", 40f),
 }
 internal enum class PageWeight(val variable: String, val css: Int) {
     NORMAL("ha-font-weight-normal", Inter.REGULAR), MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD),
 }
 
-/** [size] in CSS px before the dashboard's font scale, as the card or the theme sets it, else Home Assistant's. No larger than [LARGEST]. */
-internal fun VitroCardContext.pageSize(size: PageSize): Float {
-    val px = cssVarFontSize(size.variable)?.coerceAtMost(LARGEST) ?: return size.css
-    // The scale is taken out of HA's own size again, which leaves it a hair off.
-    return if (kotlin.math.abs(px - size.css) < 0.001f) size.css else px
+/**
+ * HA computes each default from its own size and the page's --ha-font-size-scale.
+ * An explicit length replaces that calculation. Relative page sizes use the 14 px root.
+ * The separate Vitro multiplier applies once to either result.
+ */
+internal fun VitroCardContext.pageCssPx(size: PageSize, answered: String? = null): Float {
+    val px = fontPx(size.variable, 14f, answered) ?: (size.css * theme.haFontScale)
+    return (px * theme.vitroFontScale).coerceAtMost(LARGEST)
+}
+
+/** Callers using scaledSp or cssText still apply the legacy multiplier themselves. */
+internal fun VitroCardContext.pageSize(size: PageSize): Float =
+    beforeScale(pageCssPx(size), size.css)
+
+/** Fixed px and rem lengths follow Vitro's multiplier alone. */
+internal fun VitroCardContext.fixedTextSize(cssPx: Float): Float =
+    beforeScale(cssPx * theme.vitroFontScale, cssPx)
+
+private fun VitroCardContext.beforeScale(px: Float, base: Float): Float {
+    val size = px / theme.fontScale
+    // Preserve exact default metrics when multiplying and dividing by the same scale.
+    return if (kotlin.math.abs(size - base) < 0.001f) base else size
 }
 
 /** [weight] as the card or the theme sets it, else Home Assistant's. */
@@ -167,9 +210,9 @@ internal fun VitroCardContext.titleSize(): Float {
     val now = scope.title.vars
     if (scope.title.sizeOf?.let { it.first === cardVars && it.second === now } != true) {
         scope.title.sizeOf = cardVars to now
-        val size = (cssVarFontSize(HEADER_SIZE, answered = now[HEADER_SIZE]) ?: cssVarFontSize(LARGE_SIZE, answered = now[LARGE_SIZE]) ?: TITLE_SIZE).coerceAtMost(LARGEST)
-        // The scale is taken out of HA's own size again, which leaves it a hair off.
-        scope.title.sizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+        val px = fontPx(HEADER_SIZE, 14f * theme.fontScale, now[HEADER_SIZE])?.coerceAtMost(LARGEST)
+            ?: pageCssPx(PageSize.XXL, now[LARGE_SIZE])
+        scope.title.sizeCss = beforeScale(px, TITLE_SIZE)
     }
     return scope.title.sizeCss
 }
@@ -210,7 +253,10 @@ internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>
             v.setTextColor(ctx.titleColor(ctx.scope.title.colorBefore ?: v.currentTextColor.also { ctx.scope.title.colorBefore = it }))
             val newFace = v.tag === CARD_TITLE && v.typeface !== face
             if (newFace) v.cssTypeface = face
-            if (size != old) if (old > 0f) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, v.textSize * size / old) else v.textSize = ctx.scaledSp(size)
+            if (size != old) {
+                val px = if (old > 0f) v.textSize * size / old else ctx.scaledSp(size) * ctx.dp
+                v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            }
             if (newFace || size != old) {
                 changed = true
                 // The line box is made from the font's own measures.

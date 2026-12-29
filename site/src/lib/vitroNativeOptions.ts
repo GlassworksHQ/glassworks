@@ -6,6 +6,7 @@
 // keys HA's code reads for each built-in card and a view, and a top-level key a spec doesn't list and HA doesn't read
 // isn't checked.
 
+import { hasCssVar } from "./vitroCss";
 import { cssPaint } from "./vitroCssPaint";
 import { cssSheet } from "./vitroCssSheet";
 import { dataImageProblem, isDataUri } from "./vitroDataImages";
@@ -113,8 +114,15 @@ export class Walk {
     const named = (what: string, text: string) => (/^[.:]?[A-Za-z0-9_-]{1,64}$/.test(text) ? `the ${what} \`${text}\`` : `a ${what} Vitro doesn't list`);
     for (const { selectors, declarations } of rules) {
       for (const selector of selectors) {
-        if (!has(lists, selector)) return named("selector", selector);
-        const properties = (this.resolve(lists[selector]) as Obj).keys as Obj;
+        const entry = selector === ".bubble-sub-button-*"
+          ? undefined
+          : has(lists, selector)
+            ? lists[selector]
+            : /^\.bubble-sub-button-[1-9][0-9]{0,3}$/.test(selector) && has(lists, ".bubble-sub-button-*")
+              ? lists[".bubble-sub-button-*"]
+              : undefined;
+        if (entry === undefined) return named("selector", selector);
+        const properties = (this.resolve(entry) as Obj).keys as Obj;
         for (const [name, given] of declarations) {
           if (!has(properties, name)) return named("property", name);
           const walk = new Walk(this.schema, this.subject, null);
@@ -393,7 +401,7 @@ export function gridNotes(schema: NativeOptionsSchema, layout: unknown, cards: u
     const read = Object.entries(over).filter(([k]) => k.startsWith("grid") || k === "place-items" || k === "place-content");
     return autoGridColumnReason(schema, "", { ...layout, ...Object.fromEntries(read) }, cards) !== null;
   });
-  const gap = [layout, ...queries].some((l) => typeof l["grid-gap"] === "string" && l["grid-gap"].includes("var("));
+  const gap = [layout, ...queries].some((l) => typeof l["grid-gap"] === "string" && hasCssVar(l["grid-gap"]));
   return [...(sends ? [GRID_QUERY_NOTE] : []), ...(gap ? [GRID_GAP_NOTE] : [])];
 }
 

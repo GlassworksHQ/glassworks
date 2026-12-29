@@ -58,7 +58,7 @@ internal object MoreInfoUpdatePresenter : MoreInfoPresenter {
     }
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
-        val view = MoreInfoUpdateView(host.ctx, entityId) { url ->
+        val view = MoreInfoUpdateView(host.ctx, entityId, wide = !host.bottomSheet) { url ->
             // The release announcement: HA opens it in a new tab; the page goes there, as a `url` action does.
             host.dismiss()
             host.ctx.navigate(url)
@@ -81,6 +81,7 @@ internal object MoreInfoUpdatePresenter : MoreInfoPresenter {
 internal class MoreInfoUpdateView(
     private val ctx: VitroCardContext,
     private val entityId: String,
+    wide: Boolean,
     private val onLink: (String) -> Unit,
 ) : LinearLayout(ctx.context) {
     private val row = MoreInfoStateRow(ctx, entityId)
@@ -108,7 +109,7 @@ internal class MoreInfoUpdateView(
     val footer = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        background = GradientDrawable().apply { setColor(dialogSurface(ctx.theme)) }
+        background = GradientDrawable().apply { setColor(dialogSurface(ctx.theme, wide)) }
     }
     private val installError = HaAlert(ctx)
     private val skip = HaButton(ctx, accent = false)
@@ -189,7 +190,7 @@ internal class MoreInfoUpdateView(
     }
 
     /** Again with each text: one with Hebrew in it stands on a taller line. */
-    private fun normalLines() = listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLineBox)
+    internal fun normalLines() = listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLineBox)
 
     private fun keyValue(key: TextView, value: TextView) = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL

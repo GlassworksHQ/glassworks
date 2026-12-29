@@ -7,7 +7,7 @@
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
-import { splitTopLevel, stripCssComments } from "./vitroCss";
+import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
@@ -694,7 +694,8 @@ const drawsNothing = (card: Obj): boolean => isPopUp(card) || isOldStack(card);
 
 /** A Bubble card's sub-buttons, in groups or not. */
 function subButtons(card: Obj): Obj[] {
-  const given = card.sub_button;
+  const sub = card.sub_button;
+  const given = card.card_type === "sub-buttons" ? (isObj(sub) ? sub.bottom : []) : sub;
   const items: unknown[] = Array.isArray(given) ? given : isObj(given) ? [given.main, given.bottom].flatMap((s) => (Array.isArray(s) ? s : [])) : [];
   return items.flatMap((b) => (isObj(b) && Array.isArray(b.group) ? (b.group as unknown[]) : [b])).filter(isObj);
 }
@@ -710,7 +711,7 @@ function bubbleSubReasons(card: Obj): string[] {
   const menus = buttons.filter((b) => (b.sub_button_type == null ? /^(input_)?select$/.test(domain(b)) || Boolean(b.select_attribute) : b.sub_button_type === "select"));
   const lists: Record<string, string[] | undefined> = NATIVE_OPTIONS.bubbleMenus;
   const unknown = menus.some((b) => !lists[domain(b)]?.includes(String(b.select_attribute || "")));
-  const menu = unknown ? "bubbleSubMenu" : menus.some(stacked) && "bubbleMenuStack";
+  const menu = unknown && "bubbleSubMenu";
   const short = card.card_layout === "large-2-rows" && buttons.some(stacked);
   return [menu, short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }
@@ -722,7 +723,15 @@ function opensItself(card: Obj): boolean {
   return popUps.some(({ trigger, trigger_entity, trigger_state }) => (Array.isArray(trigger) ? trigger.length > 0 : trigger ? true : !!trigger_entity && !!trigger_state));
 }
 
-const buildsOneThatOpensItself = (card: Obj): boolean => (drawsNothing(card) ? opensItself(card) : producedCards(card, true).some(([, c]) => buildsOneThatOpensItself(c)));
+function bubbleFrontendReason(card: Obj): string | null {
+  if (drawsNothing(card)) return opensItself(card) ? "a Bubble Card pop-up that opens itself (`trigger`)" : null;
+  if (card.type === BUBBLE && card.card_type === "sub-buttons" && card.footer_mode) return "a fixed Bubble Card footer needs the whole dashboard";
+  for (const [, child] of producedCards(card, true)) {
+    const why = bubbleFrontendReason(child);
+    if (why) return why;
+  }
+  return null;
+}
 
 /** The hashes of the pop-ups in a card, or in any card it builds, that a link can open. */
 function popUpHashes(card: Obj): string[] {
@@ -851,9 +860,11 @@ function verdict(card: Obj): Verdict {
     reasons.add(`\`${type}\` is a custom card with no native renderer`);
     return { native: false, reasons: [...reasons], notes: [...notes] };
   }
-  const opens: Verdict = { native: false, frontend: true, reasons: ["a Bubble Card pop-up that opens itself (`trigger`)"], notes: [] };
+  if (drawsNothing(card) || type === BUBBLE) {
+    const why = bubbleFrontendReason(card);
+    if (why) return { native: false, frontend: true, reasons: [why], notes: [] };
+  }
   if (drawsNothing(card)) {
-    if (opensItself(card)) return opens;
     const why = popUpReason(card);
     return { native: true, reasons: [], notes: why ? [`the pop-up opens in Home Assistant's frontend: ${why}`] : [] };
   }
@@ -889,9 +900,12 @@ function verdict(card: Obj): Verdict {
     for (const r of reasons) notes.add(`would fall back for ${r}, but ${why}`);
     return { native: true, reasons: [], notes: [...notes] };
   }
-  if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
+  if (reasons.size > 0) {
+    const why = bubbleFrontendReason(card);
+    if (why) return { native: false, frontend: true, reasons: [why], notes: [] };
+  }
   // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
-  if (reasons.size === 0 && type === BUBBLE && optString(card, "styles", "").toLowerCase().includes("var(")) notes.add("colors from your theme: check on the panel");
+  if (reasons.size === 0 && type === BUBBLE && hasCssVar(optString(card, "styles", ""))) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 
@@ -1214,14 +1228,26 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const drawable = (raw: string): boolean => {
         const v = kotlinTrim(raw);
         if (v.toLowerCase() === "currentcolor" || isPlainCssColor(v)) return true;
-        if (!v.includes("var(") || v.length > 200) return false;
+        if (!hasCssVar(v) || v.length > 200) return false;
         if (MINI_GRAPH_OF_VARIABLES.test(v)) return true;
-        const m = MINI_GRAPH_VARIABLE.exec(v);
-        return m !== null && (kotlinTrim(m[1] ?? "") === "" || drawable(m[1]));
+        if (!startsWithCssVar(v) || findCssVarClose(v, 4) !== v.length - 1) return false;
+        const comma = findCssVarComma(v, 4, v.length - 1);
+        if (cssCustomPropertyName(v, 4, comma >= 0 ? comma : v.length - 1) === null) return false;
+        if (comma < 0) return true;
+        const fallback = v.slice(comma + 1, v.length - 1);
+        return kotlinTrim(fallback) === "" || drawable(fallback);
       };
       if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
-      const own = [card.card_mod, card.style].map((v) => (v == null ? "" : coerce(v))).join(" ");
-      if (colors.some((c) => [...c.matchAll(/var\([ \t\r\n]*(--[A-Za-z0-9_-]+)/g)].some((m) => own.includes(m[1])))) {
+      const ownCss: string[] = [];
+      const collectStrings = (v: unknown) => {
+        if (typeof v === "string") ownCss.push(v);
+        else if (Array.isArray(v)) for (const item of v) collectStrings(item);
+        else if (isObj(v)) for (const item of Object.values(v)) collectStrings(item);
+      };
+      collectStrings(card.card_mod);
+      collectStrings(card.style);
+      const ownNames = new Set(ownCss.flatMap(cssDeclaredVarNames));
+      if (ownNames.size > 0 && colors.some((c) => cssVarNames(c).some((name) => ownNames.has(name)))) {
         reasons.add("mini-graph-card color from a variable its own card_mod sets");
       }
       break;
@@ -1229,8 +1255,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
   }
 }
 
-/** MiniGraphCompat's patterns of the same names. */
-const MINI_GRAPH_VARIABLE = /^var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*(?:,(.+))?\)$/;
+/** MiniGraphCompat's pattern of the same name. */
 const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
 
 /**
@@ -1408,23 +1433,6 @@ function isCssColor4Function(s: string): boolean {
   return false;
 }
 
-/** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
-function isKotlinWhitespace(c: number): boolean {
-  return (
-    c === 0x20 ||
-    (c >= 0x09 && c <= 0x0d) ||
-    (c >= 0x1c && c <= 0x1f) ||
-    c === 0xa0 ||
-    c === 0x1680 ||
-    (c >= 0x2000 && c <= 0x200a) ||
-    c === 0x2028 ||
-    c === 0x2029 ||
-    c === 0x202f ||
-    c === 0x205f ||
-    c === 0x3000
-  );
-}
-
 function kotlinTrim(s: string): string {
   let a = 0;
   let b = s.length;
@@ -1457,30 +1465,23 @@ function parseHexDouble(m: RegExpExecArray): number {
 
 function resolveVarFallback(raw: string): string {
   let s = raw;
-  for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
+  for (let depth = 0; depth < 8 && hasCssVar(s); depth++) {
     let out = "";
     let i = 0;
     while (i < s.length) {
-      const at = s.indexOf("var(", i);
+      const at = indexOfCssVar(s, i);
       if (at < 0) { out += s.slice(i); break; }
       out += s.slice(i, at);
-      let d = 1;
-      let j = at + 4;
-      let comma = -1;
-      while (j < s.length && d > 0) {
-        if (s[j] === "(") d++;
-        else if (s[j] === ")") d--;
-        else if (s[j] === "," && d === 1 && comma < 0) comma = j;
-        if (d > 0) j++;
-      }
-      if (d !== 0) { out += s.slice(at); break; }
-      const name = kotlinTrim(s.slice(at + 4, comma >= 0 ? comma : j));
-      if (!name.startsWith("--")) {
-        out += s.slice(at, j + 1);
+      const close = findCssVarClose(s, at + 4);
+      if (close < 0) { out += s.slice(at); break; }
+      const comma = findCssVarComma(s, at + 4, close);
+      const name = cssCustomPropertyName(s, at + 4, comma >= 0 ? comma : close);
+      if (name === null) {
+        out += s.slice(at, close + 1);
       } else {
-        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, j)) : "";
+        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, close)) : "";
       }
-      i = j + 1;
+      i = close + 1;
     }
     if (out === s) break;
     s = out;
@@ -1504,71 +1505,7 @@ function markdownReasons(content: string): string[] {
     const tag = m[1].toLowerCase();
     if (has(UNDRAWN_MARKDOWN_TAGS, tag)) reasons.add(`Markdown \`<${tag}>\` (${UNDRAWN_MARKDOWN_TAGS[tag]}) isn't drawn natively`);
   }
-  for (const reason of markdownFormReasons(content)) reasons.add(reason);
   return [...reasons];
-}
-
-const MD_ITEM = /^( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|$)/;
-const MD_FENCE = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/;
-const MD_HEADING = /^ {0,3}#{1,6}(?: |$)/;
-
-/** A rule across the card: three or more of one mark. */
-const isRule = (s: string) => /^ {0,3}[-*_]/.test(s) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(s.replace(/ /g, ""));
-
-/** Whether [rest] ends the paragraph above it. */
-const startsBlock = (rest: string) =>
-  /^ {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])/.test(rest) || MD_HEADING.test(rest) || MD_FENCE.test(rest) || isRule(rest);
-
-/** Task lists outside code blocks, as in MarkdownForms and the audit script's markdown_form_reasons. */
-function markdownFormReasons(content: string): string[] {
-  let task = false;
-  let paragraph = false;
-  let fence: { mark: string; depth: number } | null = null;
-  const boxes: number[] = []; // A quote has width 0, an item its marker and spacing.
-  for (const raw of content.split("\n")) {
-    let rest = raw.replace(/\t/g, "    ").trimEnd();
-    const spaces = () => rest.length - rest.trimStart().length;
-    let inside = 0;
-    for (; inside < boxes.length; inside++) {
-      const width = boxes[inside];
-      const quote = width === 0 ? /^ {0,3}> ?/.exec(rest) : null;
-      if (width === 0 ? !quote : rest !== "" && spaces() < width) break;
-      rest = rest.slice(quote ? quote[0].length : width);
-    }
-    if (fence && inside < fence.depth) fence = null;
-    if (fence) {
-      const code = rest.trimStart();
-      if (spaces() < 4 && code.length >= fence.mark.length && code === fence.mark[0].repeat(code.length)) fence = null;
-      continue;
-    }
-    if (inside < boxes.length) {
-      // A paragraph goes on without its quote's or item's marks.
-      if (paragraph && rest !== "" && !startsBlock(rest) && !MD_ITEM.test(rest)) continue;
-      boxes.length = inside;
-      paragraph = false;
-    }
-    while (rest !== "") {
-      const quote = /^ {0,3}> ?/.exec(rest);
-      const item = quote || isRule(rest) || (paragraph && !startsBlock(rest)) ? null : MD_ITEM.exec(rest);
-      if (!quote && !item) break;
-      paragraph = false;
-      const spacing = item?.[2].length ?? 0;
-      const width = item ? item[1].length + (spacing > 4 || spacing === 0 ? 1 : spacing) : 0;
-      boxes.push(width);
-      rest = rest.slice(quote ? quote[0].length : width);
-      if (item && /^ {0,3}\[[ xX]\] +[^ ]/.test(rest)) task = true;
-    }
-    if (rest === "") {
-      paragraph = false;
-      continue;
-    }
-    const open = MD_FENCE.exec(rest);
-    if (open) {
-      fence = { mark: open[1] ?? open[2], depth: boxes.length };
-    }
-    paragraph = !open && !isRule(rest) && !MD_HEADING.test(rest) && (paragraph || spaces() < 4);
-  }
-  return task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : [];
 }
 
 // ---- card_mod ----
@@ -2209,8 +2146,12 @@ function checkDeclarations(
     // On the card itself only the placement that wins the cascade counts.
     if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
-    const checkable = !value.includes(TPL) && !value.includes("var(");
+    const checkable = !value.includes(TPL) && !hasCssVar(rawValue);
     if (name.startsWith("--")) {
+      if (type === "custom:horizon-card" && name.startsWith("--hc-")) {
+        reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);
+        continue;
+      }
       if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
         const problem = value.includes("url(") || value.includes("image-set(")
           ? "isn't drawn natively (background images)"
@@ -2518,7 +2459,7 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
   }
   if (!last) return false;
   const lower = last.toLowerCase();
-  if (lower.includes("var(")) return false;
+  if (hasCssVar(last)) return false;
   if (lower.includes("url(") || lower.includes("image-set(") || lower.includes("conic-gradient") || lower.includes("repeating-")) return true;
   return lower.includes("gradient(") && !isSupportedStrictGradient(last);
 }

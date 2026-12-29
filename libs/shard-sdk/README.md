@@ -5,9 +5,8 @@
   The interfaces a shard implements, and the ones a Glassworks panel gives it.
 </p>
 
-> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> Panels on the 1.2 line install and run shards from the Manage page. The SDK can still change before 1.2 ships, and
-> nothing is on Maven Central yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); panels on the 1.2 line
+> install and run shards from the Manage page, and `dev.glassworks:shard-sdk:0.1.0` is live on Maven Central.
 
 A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
 inside Glassworks and adds a feature Glassworks doesn't have, such as an intercom or a photo screensaver. This is the
@@ -83,7 +82,9 @@ What a shard gets, from `ShardContext`:
 | `overlays` | Views over the dashboard, below voice, timers and setup |
 | `settings` | A settings section on the panel and the Manage page: switches, text, choices, numbers, sign-ins, buttons, entity pickers, text lists, colors and times of day, some shown only when another setting says so; each of the first four optionally a `CONFIG` entity. `progress` and `finished` put a button's work on its row |
 | `status` | One status line under the shard's name on the Shards page (`ShardStatus`: `OK`, `WORKING`, `PROBLEM`), at most 80 characters, cleared when it stops |
+| `diagnostics` | Structured, redacted diagnostics (`ShardDiagnostics.Snapshot`) contributed to the panel's Manage API (`apiVersion` 2), bounded and cleared when it stops |
 | `panel` | The panel's own UI: `listen` for its screen, presence, voice, keys, dashboard view, player and touch gestures, and wake the screen, show a dashboard view or start a voice turn |
+| `panel.roomLight` | Latest `lux` and `ageMillis` (`apiVersion` 2, in this checkout). No sensor returns null. A sensor awaiting a reading has two null fields. Zero lux means darkness. |
 
 The panel tells a shard what happens through `ShardEvent`s: the speaker or the microphone held by something else
 (`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected; and, for the kinds a shard
@@ -93,9 +94,9 @@ are open, and later SDKs add subclasses, so keep an `else` branch in every `when
 
 ## API versions
 
-`ShardSdk.API_VERSION` is 2. Glassworks 1.2 has 1. Version 2 added touch gestures, `fullScreen` and `mediaPlayers`; a shard that uses none
-of them sets `apiVersion = 1` in `shard { }` and runs on 1.2 too. Each SDK release that adds API raises it, and a shard's manifest names the one it needs.
-It isn't a constant: read at run time, it's the panel's, as `ShardContext.apiVersion` is.
+`ShardSdk.API_VERSION` is 2. Glassworks 1.2 has 1. Version 2 adds touch gestures, `fullScreen`, `mediaPlayers`,
+`diagnostics` and `panel.roomLight`. Set `apiVersion` in `shard { }` to the lowest version your shard needs.
+At run time, both `ShardSdk.API_VERSION` and `ShardContext.apiVersion` report the panel's version.
 A panel with an older SDK refuses to install a shard that needs a newer one, with a clear message, instead of crashing.
 
 The SDK only ever adds:

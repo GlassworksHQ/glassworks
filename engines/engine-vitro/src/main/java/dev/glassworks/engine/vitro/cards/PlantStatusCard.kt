@@ -11,12 +11,14 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ErrorCardRow
@@ -27,8 +29,13 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -52,6 +59,11 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     /** The sensors followed now, with their handles: dropped on detach, made again for the current ones on attach. */
     private val sensorHandles = HashMap<String, () -> Unit>()
+    private var pictureSized: SizedPicture? = null
+
+    /** Currently shown banner bitmap (tests). */
+    internal var shownPictureForTests: android.graphics.Bitmap? = null
+        private set
 
     /**
      * HA's hui-warning, drawn in place of the whole card while its plant is missing. Declared before [init]: the first
@@ -73,6 +85,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // The sensors are followed from the build: a view dropped without ever being attached ends them then.
         endOnDrop(::dropSensors)
+        ctx.onColors(this) { ctx.store[entityId]?.let(::fillValues) }
         observe(entityId, ::render)
     }
 
@@ -110,7 +123,11 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     /** HA's error card is in: the sensors are followed no more. */
-    override fun onCardFailed() = dropSensors()
+    override fun onCardFailed() {
+        pictureSized?.clear()
+        pictureSized = null
+        dropSensors()
+    }
 
     private fun dropSensors() {
         sensorHandles.values.forEach { it() }
@@ -135,6 +152,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         val k = key(s)
         if (k == builtFor) { if (s != null) { followSensors(s); fillValues(s) }; return }
         builtFor = k
+        pictureSized?.clear()
+        pictureSized = null
+        shownPictureForTests = null
         root.removeAllViews()
         values.clear()
         missingWarning?.let { removeView(it) }
@@ -161,8 +181,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         // lineBox applies the font scale. The picture's 16 CSS px stay fixed even when the name wraps.
         val headerLine = if (hasPicture) 16f / ctx.theme.fontScale else 1.6f * headerSize
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
-        val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
+        val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.cardInk,
             if (hasPicture) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR).apply {
+            if (!hasPicture) ctx.onColors(this) { setTextColor(ctx.cardInk) }
             text = name
             lineBox(ctx, this, headerLine, 1f, cumulative = true)
             gravity = Gravity.CENTER_VERTICAL
@@ -189,12 +210,22 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 }
             }
             // A new picture view per build: the last one stays in the band that was just dropped.
-            val picture = android.widget.ImageView(ctx.context).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+            val picture = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             band.addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             band.addView(strip, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             banner.addView(band, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // A CSS background in HA's card: fetched with no bearer, as the browser fetches it.
-            ctx.loadImage(s.entityPicture!!, owner = picture, public = true) { bmp -> if (bmp != null) picture.setImageBitmap(bmp) }
+            // A CSS background in HA's card: fetched with no bearer, sized to the banner within BigPictures (#4153).
+            val sized = SizedPicture(ctx, picture, public = true) {
+                if (picture.width <= 0 || picture.height <= 0) null
+                else PictureBox(picture.width, picture.height, fills = true, most = max(resources.displayWidthPx, resources.displayHeightPx), maxPixels = BigPictures.MAX_CARD_PIXELS)
+            }
+            pictureSized = sized
+            sized.load(s.entityPicture!!) { bmp ->
+                if (bmp != null && !bmp.isRecycled) {
+                    shownPictureForTests = bmp
+                    picture.setImageBitmap(bmp)
+                }
+            }
         } else {
             banner.setPadding(0, ctx.px(12f), 0, 0)
             banner.addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(16f) else WRAP_CONTENT))
@@ -226,12 +257,13 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val problem = problems.contains(item)
             // `.attributes div { text-align: center }`: the value and the unit wrap where CSS breaks a line, each line
             // centered in the reading's column.
-            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.theme.primaryTextColor, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
+            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.cardInk, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
             }
+            ctx.onColors(value) { value.setTextColor(if (problem) errorColor() else ctx.cardInk) }
             cell.addView(value, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            val uom = smallText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            val uom = smallText(ctx, 14f, ctx.secondaryInk).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
                 (this as? GeckoCutText)?.pageParagraph = true
@@ -240,6 +272,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 if (text.isEmpty()) visibility = View.GONE
                 lineBox(ctx, this, 14f, 1.6f, cumulative = true)
             }
+            ctx.onColors(uom) { uom.setTextColor(ctx.secondaryInk) }
             cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             values += Triple(item, icon, value)
             content.addView(cell, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -251,7 +284,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         followSensors(s)
     }
 
-    private fun errorColor(): Int = ctx.theme.color("error-color")
+    private fun errorColor(): Int = ctx.componentInk("error-color") ?: ctx.theme.color("error-color")
 
     private fun sensorOf(s: EntityState?, item: String): String? = (s?.attributes?.get("sensors") as? Map<*, *>)?.get(item) as? String
 
@@ -262,9 +295,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 val color = level?.toString()?.toDoubleOrNull()?.let { v ->
                     HaStateColor.property(ctx, when { v >= 70 -> "state-sensor-battery-high-color"; v >= 30 -> "state-sensor-battery-medium-color"; else -> "state-sensor-battery-low-color" })
                 }
-                icon.setIcon(batteryLevelIcon(level), color ?: ctx.theme.stateIconColor)
+                icon.setIcon(batteryLevelIcon(level), color ?: ctx.iconInk)
             } else {
-                icon.setIcon(ICONS.getValue(item), ctx.theme.stateIconColor)
+                icon.setIcon(ICONS.getValue(item), ctx.iconInk)
             }
             val sensor = sensorOf(s, item)?.let { ctx.store[it] }
             val text = if (sensor != null) EntityCardView.valueAndUnit(JSONObject(), sensor).first

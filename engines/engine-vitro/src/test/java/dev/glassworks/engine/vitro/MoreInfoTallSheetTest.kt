@@ -56,11 +56,11 @@ class MoreInfoTallSheetTest {
     private val store = EntityStore()
     private val dp: Float get() = activity.resources.displayMetrics.density
 
-    private fun sheet(state: EntityState, vararg more: EntityState): MoreInfoSheet {
+    private fun sheet(state: EntityState, vararg more: EntityState, version: String? = null): MoreInfoSheet {
         store.putLocal(state)
         more.forEach { store.putLocal(it) }
         val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
+            context = activity, haBase = FakeHaServer.BASE, store = store, haConfig = { org.json.JSONObject().put("version", version) },
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -83,6 +83,41 @@ class MoreInfoTallSheetTest {
     private fun MoreInfoSheet.resize(w: Int, h: Int) {
         measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         layout(0, 0, w, h)
+    }
+
+    private fun MoreInfoSheet.tapHeading(): Boolean {
+        val title = all(headerChromeView).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Ceiling" }
+        return (title.parent as View).performClick()
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp-land-mdpi")
+    fun theHeadingWidensTheDialogAcrossHistoryAndResizeAndRestoresItsWidth() {
+        val light = EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling"))
+        val dialog = sheet(light)
+        assertEquals(580, dialog.surface.width)
+        assertTrue(dialog.tapHeading())
+        dialog.resize(1200, 800)
+        assertEquals(1140, dialog.surface.width)
+        assertEquals(30, dialog.surface.left)
+        dialog.historyTabButton.performClick()
+        assertTrue(dialog.isShowingHistory)
+        dialog.resize(1000, 700)
+        assertEquals(950, dialog.surface.width)
+        assertTrue(dialog.tapHeading())
+        dialog.resize(1000, 700)
+        assertEquals(580, dialog.surface.width)
+        dialog.tapHeading()
+        dialog.show(light.entityId)
+        dialog.resize(1000, 700)
+        assertEquals(580, dialog.surface.width)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h700dp-port-mdpi")
+    fun theHeadingLeavesABottomSheetAlone() {
+        val dialog = sheet(EntityState("light.ceiling", "on", mapOf("friendly_name" to "Ceiling")))
+        assertTrue(!dialog.tapHeading())
+        dialog.resize(480, 700)
+        assertEquals(480, dialog.surface.width)
     }
 
     private fun resizedLight(width: Int, height: Int): MoreInfoSheet {
@@ -389,17 +424,17 @@ class MoreInfoTallSheetTest {
 
     @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
     fun aCompactResizeAlsoRecomputesThePillAndControlGapsWithoutChangingSheetMode() {
-        val s = sheet(EntityState("humidifier.office", "on", emptyMap()))
+        val s = sheet(EntityState("cover.office", "open", mapOf("current_position" to 35)), version = "2026.11.1")
         fun check(w: Int, h: Int, width: Int, height: Int, gap: Int) {
             s.resize(w, h)
             val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
             assertEquals(w, panel.width)
             assertEquals(48, panel.top)
             assertNotNull(panel.handleBounds())
-            val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalTogglePillView>()
+            val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalCoverSliderView>()
             assertEquals(width, pill.width)
             assertEquals(height, pill.height)
-            assertEquals(gap, (pill.layoutParams as LinearLayout.LayoutParams).topMargin)
+            assertEquals(gap, ((pill.parent as View).layoutParams as LinearLayout.LayoutParams).topMargin)
         }
         check(480, 800, 132, 276, 24)
         check(900, 480, 116, 196, 10)

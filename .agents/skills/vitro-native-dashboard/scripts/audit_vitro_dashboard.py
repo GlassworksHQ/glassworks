@@ -17,6 +17,7 @@ at-rules, border images and animations only. The site checker and panel report c
 import argparse
 import json
 import math
+import os
 import re
 import string
 import sys
@@ -112,6 +113,7 @@ NATIVE_HACS_TYPES = {
     "custom:bubble-card",
     "custom:mini-graph-card",
     "custom:clock-weather-card",
+    "custom:horizon-card",
     "custom:modern-circular-gauge",
     "custom:bar-card",
     "custom:mushroom-media-player-card",
@@ -136,12 +138,18 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-NATIVE_OPTIONS_FILE = (Path(__file__).resolve().parents[4]
-                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json")
+_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+NATIVE_OPTIONS_FILE = (
+    (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
+)
 NATIVE_OPTIONS = json.loads(NATIVE_OPTIONS_FILE.read_text(encoding="utf-8"))
 # What HA's code reads from each built-in card's config and a view's: a key HA never reads passes, as HA ignores it.
-HA_READS = json.loads((Path(__file__).resolve().parents[4]
-                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").read_text(encoding="utf-8"))
+HA_READS_FILE = (
+    (_COMPAT_DIR / "ha-reads.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json"
+)
+HA_READS = json.loads(HA_READS_FILE.read_text(encoding="utf-8"))
 
 # Values a reason may name: a key, a type, an enum value. Never a path, a URL or an entity id.
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
@@ -739,9 +747,12 @@ class _Walk:
             return problem
         for selectors, declarations in rules:
             for selector in selectors:
-                if selector not in lists:
+                entry = None if selector == ".bubble-sub-button-*" else lists.get(selector)
+                if entry is None and re.fullmatch(r"\.bubble-sub-button-[1-9][0-9]{0,3}", selector):
+                    entry = lists.get(".bubble-sub-button-*")
+                if entry is None:
                     return _named("selector", selector)
-                properties = self.resolve(lists[selector])["keys"]
+                properties = self.resolve(entry)["keys"]
                 for name, given in declarations:
                     if name not in properties:
                         return _named("property", name)
@@ -1278,6 +1289,8 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     its icon over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
+    if card.get("card_type") == "sub-buttons":
+        sections = sections[1:]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]
@@ -1294,7 +1307,7 @@ def bubble_sub_reasons(card: dict) -> list[str]:
     menus = [b for b in buttons if is_menu(b)]
     stacked = [b for b in buttons if b.get("content_layout") in ("icon-top", "icon-bottom")]
     unknown = any(str(b.get("select_attribute") or "") not in lists.get(domain(b), []) for b in menus)
-    gaps = ["bubbleSubMenu"] if unknown else ["bubbleMenuStack"] if any(b in menus for b in stacked) else []
+    gaps = ["bubbleSubMenu"] if unknown else []
     if card.get("card_layout") == "large-2-rows" and stacked:
         gaps.append("bubbleShortStack")
     return [gap_reason("custom:bubble-card", "sub_button", name) for name in gaps]
@@ -1843,7 +1856,11 @@ def css_parts(css: str, delimiters: str = "{};"):
 
 # The site tests verify this manifest against VitroSupport.kt. A mod-card draws side
 # borders, has no Markdown cascade and only takes card fonts if listed in fontSizeTypes.
-COMPAT = json.loads((Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json").read_text(encoding="utf-8"))
+COMPAT_FILE = (
+    (_COMPAT_DIR / "vitro-compat.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json"
+)
+COMPAT = json.loads(COMPAT_FILE.read_text(encoding="utf-8"))
 MOD_PROPERTIES = set(COMPAT["cardProperties"]) | set(COMPAT["cardSideBorderProperties"])
 if "custom:mod-card" in COMPAT["fontSizeTypes"]:
     MOD_PROPERTIES.update(COMPAT["cardFontProperties"])
@@ -2237,7 +2254,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
-                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)):
+                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
+                  or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
     return mod and unsupported_mod_placement(placement)
 
@@ -2868,15 +2886,21 @@ def pop_ups_of(card: dict) -> list[dict]:
     return [c for c in cards if is_old_pop_up(c)] if card_type_of(card) in POP_UP_STACKS and isinstance(cards, list) else []
 
 
-def opens_itself(card: dict) -> bool:
-    """A pop-up with a `trigger` (or the older `trigger_entity`), which needs Bubble's own script, in this card or any it builds."""
+def bubble_frontend_reason(card: dict) -> str | None:
+    """A triggered pop-up or fixed footer in this card or one it builds needs HA's whole view."""
     pop_ups = pop_ups_of(card)
     if pop_ups:
-        return any(
+        opens = any(
             bool(p.get("trigger_entity") and p.get("trigger_state")) if p.get("trigger") in (None, False, "") else p["trigger"] != []
             for p in pop_ups
         )
-    return any(opens_itself(c) for _, _, c in produced_cards(card, card_type_of(card), True))
+        return "a Bubble Card pop-up that opens itself (`trigger`)" if opens else None
+    if card_type_of(card) == "custom:bubble-card" and card.get("card_type") == "sub-buttons" and js_truthy(card.get("footer_mode")):
+        return "a fixed Bubble Card footer needs the whole dashboard"
+    for _, _, child in produced_cards(card, card_type_of(card), True):
+        if reason := bubble_frontend_reason(child):
+            return reason
+    return None
 
 
 def pop_up_hashes(card: dict) -> set[str]:
@@ -2934,89 +2958,6 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
-MD_QUOTE = re.compile(r" {0,3}> ?")
-MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
-MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
-MD_HEADING = re.compile(r" {0,3}#{1,6}(?: |\Z)")
-
-
-def _md_rule(rest):
-    """A rule across the card: three or more of one mark."""
-    marks = rest.replace(" ", "")
-    return re.match(r" {0,3}[-*_]", rest) is not None and len(marks) >= 3 and marks == marks[0] * len(marks)
-
-
-def _md_starts_block(rest):
-    """Whether `rest` ends the paragraph above it."""
-    return bool(re.match(r" {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])", rest) or MD_HEADING.match(rest) or MD_FENCE.match(rest) or _md_rule(rest))
-
-
-def _md_spaces(rest):
-    return len(rest) - len(rest.lstrip(" "))
-
-
-def _md_enter(boxes, rest):
-    """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
-    for inside, width in enumerate(boxes):
-        quote = MD_QUOTE.match(rest) if width == 0 else None
-        if quote is None and (width == 0 or (rest and _md_spaces(rest) < width)):
-            return inside, rest
-        rest = rest[quote.end() if quote else width:]
-    return len(boxes), rest
-
-
-def _md_open(boxes, rest, paragraph):
-    """Opens the quotes and list items `rest` starts: what's left of it, whether the paragraph goes on, whether one is a task."""
-    task = False
-    while rest:
-        quote = MD_QUOTE.match(rest)
-        item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
-        if not quote and not item:
-            break
-        paragraph = False
-        width = 0
-        if item:
-            spacing = len(item.group(2))
-            width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
-        boxes.append(width)
-        rest = rest[quote.end() if quote else width:]
-        if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
-            task = True
-    return rest, paragraph, task
-
-
-def markdown_form_reasons(content):
-    """Task lists outside code blocks, as in MarkdownForms and the site's markdownFormReasons."""
-    task = paragraph = False
-    fence = None
-    boxes = []  # A quote has width 0, an item its marker and spacing.
-    for raw in content.split("\n"):
-        inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
-        if fence and inside < fence["depth"]:
-            fence = None
-        if fence:
-            code = rest.lstrip(" ")
-            if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
-                fence = None
-            continue
-        if inside < len(boxes):
-            # A paragraph goes on without its quote's or item's marks.
-            if paragraph and rest and not _md_starts_block(rest) and not MD_ITEM.match(rest):
-                continue
-            del boxes[inside:]
-            paragraph = False
-        rest, paragraph, ticked = _md_open(boxes, rest, paragraph)
-        task = task or ticked
-        if not rest:
-            paragraph = False
-            continue
-        opened = MD_FENCE.match(rest)
-        if opened:
-            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes)}
-        paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
-    return ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else []
-
-
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -3024,17 +2965,20 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if card.get("type") in (None, ""):
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
 
-    trigger = f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a Bubble Card pop-up that opens itself (`trigger`)"
-    if pop_ups_of(card):
-        if opens_itself(card):
+    pop_ups = pop_ups_of(card)
+    if pop_ups or ctype == "custom:bubble-card":
+        if reason := bubble_frontend_reason(card):
             counts["tier3"] += 1
-            triggers.append(trigger)
+            triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {reason}")
             return
+    if pop_ups:
         # What a closed pop-up holds isn't part of its view.
         counts["tier2"] += 1
         why = pop_up_reason(card)
         if why:
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
+        elif any("var(" in str(p.get("styles") or "").lower() for p in pop_ups):
+            warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
         return
 
     # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
@@ -3059,7 +3003,6 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
-            frontend += markdown_form_reasons(str(card.get("content") or ""))
         if ctype == "clock" and card.get("clock_style") == "analog" and _has_unsupported_analog_face_background(card):
             frontend.append("a gradient or image on the analog clock face")
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
@@ -3108,12 +3051,14 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             warnings.append(f"  WARN  {loc}: {r} (stays native: the island can't draw built-in cards)")
     elif reasons:
         counts["tier3"] += 1
-        triggers.append(trigger if opens_itself(card) else f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
+        reason = bubble_frontend_reason(card)
+        triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': {reason}" if reason else
+                        f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
     if ctype == "entities":
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
-    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+    if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
     # The engine expands a button-card's templates before it looks.
     if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):

@@ -48,7 +48,6 @@ import dev.glassworks.update.ReleaseLine
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.SilentUpdatesStep
 import dev.glassworks.update.UpdateManager
-import dev.glassworks.assist.OrbBakes
 
 /**
  * The [Glassworks] an app runs: what its components hand each other while the process runs. The app owns
@@ -91,8 +90,6 @@ class GlassworksRuntime(
     ).also { screen -> presence.onArrival = screen::arrived }
 
     private var definitions: List<PaneDefinition>? = null
-
-    override val orbs = OrbBakes()
 
     private var masterVolume: dev.glassworks.audio.MasterVolume? = null
 

@@ -12,12 +12,13 @@ Guides for setting up and using Glassworks every day on any supported panel.
 | [The Manage page](manage.md) | Managing your panel from a browser at `http://<panel>:8099/`: settings, logs, diagnostics, network setup, and managing multiple panels |
 | [Voice and timers](voice-and-timers.md) | Using Home Assistant Assist, on-device wake words, on-screen voice timers, announcements, and troubleshooting |
 | [Music Assistant (Sendspin)](sendspin.md) | Setting up the native synchronized Music Assistant player |
-| [AirPlay](airplay.md) | Using the panel as an AirPlay 1 audio speaker with the optional What's playing halo |
+| [AirPlay](airplay.md) | Using the panel as an AirPlay 1 audio speaker with the optional What's playing card |
 | [Notifications](notifications.md) | Sending alerts from Home Assistant with camera pictures, action buttons, sounds, Do not disturb, and full-screen or half-screen views |
-| [Video](video.md) | Playing a video or audio link from Home Assistant on the panel, full screen or as a glow along the bottom edge, and casting to it from a phone |
+| [Video](video.md) | Playing a video or audio link from Home Assistant on the panel, with full-screen video or a compact audio card, and casting to it from a phone |
 | [ESPHome entities](esphome.md) | Complete reference for every sensor, switch, control, and action your panel exposes to Home Assistant |
 | [Blueprints](blueprints.md) | Ready-made Home Assistant automations for night mode, doorbells, interactive questions, and motion-triggered lights |
 | [Updates and restoring stock software](updates.md) | Updating Glassworks from Home Assistant, silent updates, beta channels, and returning to stock firmware |
+| [Restore a Rockchip panel by hand](restore-rockusb.md) | Command-line `rkdeveloptool` restore steps, partition addresses, and verification checks when Kiln cannot run |
 | [Clarity performance grades](clarity.md) | What Clarity A+ to E grades mean, what gets tested, and how to read a device's grade |
 | [Try Vitro](vitro.md) | Choose Vitro (Beta) during setup, check compatibility and report a card that looks wrong |
 

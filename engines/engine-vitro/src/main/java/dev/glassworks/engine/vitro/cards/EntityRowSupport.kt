@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,13 +16,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.CssLength
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -275,7 +272,7 @@ internal object EntityRowSupport {
             RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.FAN, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
             RowMode.ATTRIBUTE -> attributeRowDisplay(rowCfg, s, nowMs, haConfig)
             RowMode.PLAIN_STATE, RowMode.STATIC_TOGGLE, RowMode.EVENT -> {
-                val isSensorTs = s.domain == "sensor" && s.deviceClass in setOf("timestamp", "uptime")
+                val isSensorTs = s.domain == "sensor" && (s.deviceClass == "timestamp" || s.deviceClass == "uptime")
                 val isDomainTs = s.domain in HaStateActive.TIMESTAMP_STATE_DOMAINS
                 if ((isSensorTs || isDomainTs) && !s.isUnavailable) {
                     val fmt = rowCfg.timeFormat ?: if (s.deviceClass == "uptime") "total" else "relative"
@@ -305,17 +302,19 @@ internal object EntityRowSupport {
      * `hui-generic-entity-row`'s CSS flex-shrink width for a wrapping end box: 40 px badge + 24 px `.info` padding +
      * `30%` flex-basis + [full] end width; shrinks proportionally down to [widest] even when [full] > [content].
      */
-    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int {
-        var width = minOf(full, content)
-        if (widest < full) {
-            val basis = 0.3f * content
-            val over = 40f * dp + 24f * dp + basis + full - content
-            if (over > 0f) {
-                val shrunk = full - over * full / (basis + full)
-                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceIn(0, minOf(full, content))
-            }
-        }
-        return width
+    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int =
+        shrinkEndWidth(content, dp, full) { widest }
+
+    /** The minimum only constrains shrinkage. Use the measured full width before shaping individual words. */
+    inline fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: () -> Int): Int {
+        val width = minOf(full, content)
+        val basis = 0.3f * content
+        val over = 40f * dp + 24f * dp + basis + full - content
+        if (over <= 0f) return width
+        val minimum = widest()
+        if (minimum >= full) return width
+        val shrunk = full - over * full / (basis + full)
+        return ceil(max(shrunk, minimum.toFloat()).toDouble()).toInt().coerceIn(0, width)
     }
 
     /** Whether an end [full] px wide has to shrink in a row of [content] px, or would but for the px it's rounded up ([shrinkEndWidth]). */
@@ -347,7 +346,7 @@ internal object EntityRowSupport {
     }
 
     /** Applies CSS flex-shrink wrapping bounds to a multi-view row's end view (`valueView` or `EventEndBox`). */
-    fun applyEndWrap(endView: View, content: Int, dp: Float, fontScale: Float = 1f) {
+    fun applyEndWrap(endView: View, content: Int, dp: Float, bodyCssPx: Float = PageSize.M.css) {
         if (endView.visibility == View.GONE || content <= 0) return
         when (endView) {
             is TextView -> {
@@ -356,9 +355,9 @@ internal object EntityRowSupport {
                 val target = if (tight(content, dp, full) && !pageRtl(endView)) RowTextWidth.wrapWidth(shrunk, widest, content, dp, listOf(endView)) else shrunk
                 val wraps = widest < full && target < full
                 endView.capTo(if (wraps) target else Int.MAX_VALUE, lines = if (wraps) Int.MAX_VALUE else 1)
-                // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
+                // Lines of 1.6 × --ha-font-size-m (22.4 px at 14 px) whatever font draws them: a Chinese one would grow its own (#4086).
                 if (wraps) endView.wrapsAsCss()
-                val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
+                val add = if (wraps) (1.6f * bodyCssPx * dp - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 if (endView.lineSpacingExtra != add) endView.setLineSpacing(add, 1f)
                 (endView as? GeckoUnderlineText)?.let { AttributeLink.wrap(it, if (wraps) target else 0) }
             }
@@ -376,23 +375,24 @@ internal object EntityRowSupport {
     }
 
     /** Exact CSS line-box height for a wrapping end view (`EventEndBox` or wrapped `TextView`), or 0f if single-line. */
-    fun endExactHeight(endView: View?, dp: Float, fontScale: Float): Float {
+    fun endExactHeight(endView: View?, dp: Float, bodyCssPx: Float): Float {
         if (endView == null || endView.visibility == View.GONE) return 0f
         return when (endView) {
             is EventEndBox -> endView.exactHeight()
             is TextView -> {
                 val lines = if (endView.maxLines == 1) 1 else (endView.layout?.lineCount ?: 1)
-                if (lines > 1) lines * 22.4f * dp * fontScale else 0f
+                if (lines > 1) lines * 1.6f * bodyCssPx * dp else 0f
             }
             else -> 0f
         }
     }
 
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
+        val body = ctx.pageSize(PageSize.M)
         val tv = if (link) {
-            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.primaryInk, Inter.REGULAR) }
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, body, ctx.cardInk, Inter.REGULAR) }
         } else if (alignStart) {
-            textView(ctx, 14f, ctx.primaryInk, Inter.REGULAR)
+            textView(ctx, body, ctx.cardInk, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
             // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
@@ -403,9 +403,9 @@ internal object EntityRowSupport {
                     gravity = if (pageRtl(this)) Gravity.LEFT else Gravity.END
                 }
             }.apply {
-                val scaled = ctx.scaledSp(14f)
-                textSize = scaled
-                setTextColor(ctx.primaryInk)
+                val scaled = ctx.scaledSp(body)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
+                setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
             }
@@ -513,8 +513,8 @@ internal object EntityRowSupport {
         val inputRow = isInputRowDomain(rowCfg.entity)
         val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
         val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
-        val valView = textView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1 }
-        ctx.onColors(valView) { valView.setTextColor(ctx.primaryInk) }
+        val valView = textView(ctx, ctx.pageSize(PageSize.M), ctx.cardInk, Inter.REGULAR).apply { maxLines = 1 }
+        ctx.onColors(valView) { valView.setTextColor(ctx.cardInk) }
         val spacePx = valView.paint.measureText(" ").roundToInt()
         val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
         val ticker: (EntityState, Long) -> String? = { st, nowMs ->
@@ -540,32 +540,7 @@ internal object EntityRowSupport {
     // ---- state-badge entity_picture ----
 
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
-    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) badgePictureUrl(s) else null
-
-    fun badgePictureUrl(s: EntityState?): String? {
-        if (s == null) return null
-        val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
-        // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
-        return if (s.domain == "camera") "$url&width=80&height=80" else url
-    }
-
-    private val BRAND_URL = Regex("(https?://[^/]+)?/api/brands/.*|https://brands\\.home-assistant\\.io/.*")
-    private val BRAND_IMAGE = Regex("/(?=(icon|logo)(@2x)?\\.png($|[?#]))")
-
-    /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
-    fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
-
-    /** state-badge.ts getClass: cameras moved from media to ordinary pictures when those stopped being circles. */
-    fun badgeCorners(ctx: VitroCardContext, entityId: String): Float {
-        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(40f)?.coerceIn(0f, 20f)
-        val domain = entityId.substringBefore('.')
-        val modern = HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())
-        return when {
-            domain == "update" -> radius("ha-border-radius-square") ?: 0f
-            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: 3.2f
-            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else 20f
-        }
-    }
+    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) StateBadgeImage.badgePictureUrl(s) else null
 
     // ---- hui-section-row ----
 
@@ -578,31 +553,26 @@ internal object EntityRowSupport {
      *   first without header), `margin-bottom: 8px`.
      */
     fun buildSectionRow(ctx: VitroCardContext, label: String?, isFirstWithoutHeader: Boolean): View {
-        val dividerColor = ThemeResolver.parseColor(
-            ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: ctx.theme.dividerColor
         val labelColor = ctx.componentInk("section-header-text-color") ?: ctx.primaryInk
 
-        return SectionRowView(ctx, label, isFirstWithoutHeader, dividerColor, labelColor)
+        return SectionRowView(ctx, label, isFirstWithoutHeader, labelColor)
     }
 
     private class SectionRowView(
         private val ctx: VitroCardContext,
         label: String?,
         private val firstWithoutHeader: Boolean,
-        dividerColor: Int,
         labelColor: Int,
     ) : LinearLayout(ctx.context), FractionalHeight {
-        private val divider = View(ctx.context).apply {
-            setBackgroundColor(dividerColor)
+        private val divider = ctx.rowDivider().apply {
             visibility = if (firstWithoutHeader) GONE else VISIBLE
         }
+        private val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
-            textView(ctx, 14f, labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+            textView(ctx, ctx.pageSize(PageSize.M), labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
                 ctx.onColors(this) { setTextColor(ctx.componentInk("section-header-text-color") ?: ctx.primaryInk) }
-                // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
-                val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+                // HA's .label inherits ha-card's 1.6 line-height (22.4 px at 14 px) and does NOT nowrap/ellipsize.
                 val natural = paint.getFontMetricsInt(null)
                 if (linePx > natural) setLineSpacing(linePx - natural, 1f)
             }
@@ -627,8 +597,8 @@ internal object EntityRowSupport {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val tv = labelView ?: return
-            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 22.4 px.
-            val cssH = (tv.lineCount.coerceAtLeast(1) * 22.4f * ctx.dp * ctx.theme.fontScale).roundToInt()
+            // Android's setLineSpacing omits trailing leading on the last line; size the label box to exact CSS lines * 1.6 * M.
+            val cssH = (tv.lineCount.coerceAtLeast(1) * linePx).roundToInt()
             if (tv.measuredHeight != cssH) {
                 tv.measure(
                     MeasureSpec.makeMeasureSpec(tv.measuredWidth, MeasureSpec.EXACTLY),
@@ -645,7 +615,7 @@ internal object EntityRowSupport {
             labelView?.let { tv ->
                 val top = if (firstWithoutHeader) 0f else 16f * ctx.dp
                 val lines = tv.lineCount.coerceAtLeast(1)
-                h += top + lines * 22.4f * ctx.dp * ctx.theme.fontScale + 8f * ctx.dp
+                h += top + lines * linePx + 8f * ctx.dp
             }
             return h
         }
@@ -669,15 +639,16 @@ internal object EntityRowSupport {
      * over `.what` (formatted `event_type` attribute in secondary color, omitted when unavailable/unknown).
      */
     fun buildEventControl(ctx: VitroCardContext, rowCfg: EntityRowConfig): EntityRowControls.Control {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-        fun eventText(color: Int) = textView(ctx, 14f, color, Inter.REGULAR).apply {
+        val body = ctx.pageSize(PageSize.M)
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
+        fun eventText(color: Int) = textView(ctx, body, color, Inter.REGULAR).apply {
             gravity = Gravity.END
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val whenView = eventText(ctx.primaryInk)
+        val whenView = eventText(ctx.cardInk)
         val whatView = eventText(ctx.secondaryInk)
-        ctx.onColors(whenView) { whenView.setTextColor(ctx.primaryInk) }
+        ctx.onColors(whenView) { whenView.setTextColor(ctx.cardInk) }
         ctx.onColors(whatView) { whatView.setTextColor(ctx.secondaryInk) }
         val box = EventEndBox(ctx, whenView, whatView)
         val relativeWhen: (EntityState, Long) -> String? = { st, nowMs ->

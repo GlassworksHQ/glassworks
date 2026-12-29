@@ -1,34 +1,36 @@
 # Updates and restoring stock software
 
-Glassworks updates right from Home Assistant, just like any other smart home device. On rooted panels and modern Android tablets, updates install completely hands-free, and every supported device has a way back. On the Aqara S1 Plus and on Android tablets and phones, that means the device's original software. On the lululemon Studio Mirror, whose bootloader can't read lululemon's software back for a backup, it means the community Lemon Glass Panes image after the image install, or lululemon's own system from a restore point after the install on the stock software.
+You can start a Glassworks update from Home Assistant. Whether you need to tap the panel depends on how you installed the app. If you want to [undo an installation](#undoing-and-restoring-stock-software), check the steps for your device first.
 
 ## Updating Glassworks from Home Assistant
 
-Every panel checks GitHub Releases automatically—30 seconds after startup, whenever Wi-Fi reconnects, and once every 24 hours. When a new version is available for your device, it appears in Home Assistant under **Settings → Updates** (via the panel's **App update** entity).
+**Google Play installs** — In Home Assistant, go to **Settings → Updates** and choose **Install**. Google Play opens on the panel. Tap **Update** there. Glassworks checks for stable releases only. Play manages testing tracks, and you don’t need to allow unknown apps.
+
+**APK installs** — The panel checks GitHub Releases after startup and once a day. If it was offline, it tries again when Wi-Fi reconnects. Available updates appear in Home Assistant under **Settings → Updates**.
 
 1. Open **Settings → Updates** in Home Assistant and select the Glassworks update.
 2. Click **Install**.
-3. The panel downloads the APK over HTTPS, verifies its SHA-256 checksum against both the release checksum file and GitHub's asset digest, and checks that the package ID and signing certificate match the installed app.
+3. The panel downloads the APK over HTTPS, verifies its SHA-256 checksum against the release checksum file and, when available, GitHub's asset digest, and checks that the package ID and signing certificate match the installed app.
 4. Once verified, the panel installs the update in place and restarts the app. Your settings, Home Assistant sign-in, and dashboard configuration stay intact.
 
 You can also trigger an update check manually from the **Overview** page of the [Manage page](manage.md) (*Check for updates*) or by calling `homeassistant.update_entity` in Home Assistant.
 
 ### Stable and Beta channels
 
-By default, panels only offer **Stable** releases. To test upcoming features early, switch **Update channel** to **Beta** on the panel's Device settings page or on the [Manage page](manage.md).
+By default, APK installs only offer **Stable** releases. To test upcoming features early, switch **Update channel** to **Beta** on the panel's Device settings page or on the [Manage page](manage.md).
 
 If you switch back from Beta to Stable, Glassworks never downgrades your app—it simply waits until a stable release with a higher version number is published.
 
 ## Automatic (silent) updates vs. confirming on screen
 
-Whether an update installs silently or asks for a confirmation tap on the panel's screen depends on your device and Android version. You can check your panel's current status anytime via the **Silent updates** diagnostic sensor in Home Assistant, or on the panel's Device page (and Manage page), which also explains how to enable silent updates if they are currently off.
+For APK installs, check **Silent updates** in Home Assistant or on the **Device** page on the panel or in Manage. It tells you whether Android needs a tap to confirm each update. The Google Play version doesn’t have this sensor.
 
 | Device / setup | Installs silently? | What is needed |
 |---|---|---|
 | **Aqara S1 Plus** (installed with Kiln) | Yes | Handled automatically by the boot image's root update service. |
 | **lululemon Studio Mirror** (installed with Kiln) | Yes | On the Glassworks image, Kiln installs Glassworks as a privileged system app in `/system/priv-app`. On the stock software, Kiln makes Glassworks the device owner. |
-| **Generic Android (Android 12 or newer)** | Yes | Allow **Install unknown apps** for Glassworks (*Settings → Apps → Glassworks → Install unknown apps*). Kiln enables this automatically during USB install. |
-| **Generic Android (Android 8–11)** | Only as device owner | By default, Android asks for a tap on the screen to confirm each update. To enable hands-free updates, make Glassworks the device owner over adb (requires a device with no accounts, such as right after a factory reset). See [Device owner](../frames/generic-android/README.md#device-owner). |
+| **Generic Android (Android 12 or newer)** | Yes if Glassworks is the [device owner](../frames/generic-android/README.md#device-owner) or qualifies for self-updates | As device owner, Glassworks needs no extra permission. Otherwise, the APK must meet Android’s target SDK requirement and you must allow **Install unknown apps** for Glassworks (*Settings → Apps → Glassworks → Install unknown apps*). Kiln can request this during USB install. Check **Silent updates** to confirm. |
+| **Generic Android (Android 6–11)** | Only as device owner | By default, Android asks for a tap on the screen to confirm each update. To enable hands-free updates, make Glassworks the device owner over adb (requires a device with no accounts, such as right after a factory reset). See [Device owner](../frames/generic-android/README.md#device-owner). |
 
 While an update is running, the **Update status** diagnostic sensor shows whether it is installing hands-free (*"Installing 1.2.3 without a tap"*) or waiting for confirmation (*"Installing 1.2.3: waiting for a tap on the screen"*).
 
@@ -57,24 +59,28 @@ In addition to the Glassworks app itself, dedicated frames like the **Aqara S1 P
 
 Android only allows in-place updates when the new APK is signed with the same key as the installed app. If you previously installed a local debug build from the command line and want to move to official releases, the app must be replaced once.
 
-Both Kiln (**Finish setting up**) and the command-line installer detect this automatically, explain what will happen before making any changes, and prompt you to confirm. On a standard install without adb root, replacing the app resets app settings and requires signing in to Home Assistant again; on a development install with adb root, the installer preserves your settings, Home Assistant sign-in, and encryption key. See [Switching a development build to a release](../frames/aqara-s1-plus/docs/install.md#switching-a-development-build-to-a-release) for full details.
+On the Aqara S1 Plus, Kiln (**Finish setting up**) and the command-line installer ask you to confirm the switch. On a standard install without adb root, replacing the app resets app settings and requires signing in to Home Assistant again. With adb root, the S1 installer can copy settings. Check the confirmation screen to see whether it can transfer your Home Assistant sign-in and ESPHome encryption key. Be ready to sign in and pair again. Set the camera stream password and pair Music Assistant again if you use them. See [Switching a development build to a release](../frames/aqara-s1-plus/docs/install.md#switching-a-development-build-to-a-release) for full details.
 
 ## Undoing and restoring stock software
 
-Every Glassworks install has a way back. On most devices that's the software it came with; on the lululemon Studio Mirror it's the community Lemon Glass Panes image, or lululemon's system if you installed on the stock software, as explained [below](#lululemon-studio-mirror).
+Keep the backup or restore point made before Glassworks was installed on your device's current firmware. Your recovery options depend on the device and how you installed Glassworks. On the [original Mirror](#lululemon-studio-mirror), a full image install permanently replaces lululemon’s software.
 
 ### Aqara S1 Plus
 
-To return an Aqara S1 Plus to Aqara's stock software, open [Kiln's Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge with the backup `.zip` from your **first** install (Kiln also keeps a copy in your browser unless you cleared site data):
+To return an Aqara S1 Plus to Aqara's stock software, open [Kiln's Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge with the backup `.zip` made before Glassworks was installed on your panel's current firmware (Kiln also keeps a copy in your browser unless you cleared site data):
 
 - **Keep your settings** (the default): Re-enables Aqara's apps, launcher, keyboard, and radio services over USB while keeping your Wi-Fi configuration, removes or disables Glassworks, and restores the original partitions.
 - **Reset to Aqara factory settings:** Does the same when the panel's Android is running, restores your original `boot`, `vbmeta`, and boot splash partitions over USB recovery mode (FEL), verifying each write, and then has the panel erase itself on its next start. It comes back to Aqara's out-of-the-box setup on its own, and this works even if Android no longer starts.
 
 For full step-by-step instructions and command-line undo commands, see [Undo in the Aqara S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md#undo).
 
+### Rockchip panels (Shelly Wall Display, SONOFF NSPanel Pro, Dahua VTH5341G-W)
+
+Open your panel's **Undo** page in [Kiln](https://kiln.glassworks.dev) with the backup `.zip` made before Glassworks was installed on your panel's current firmware. If Kiln cannot run or you need to restore partitions directly with `rkdeveloptool`, see [Restore a Rockchip panel by hand](restore-rockusb.md).
+
 ### Generic Android tablets and phones
 
-- **With Kiln:** Plug the tablet in over USB and choose **Undo** in Kiln. Kiln clears the home screen assignment, deactivates device admin, and uninstalls Glassworks cleanly.
+- **With Kiln:** Plug the tablet in over USB and choose **Undo** in Kiln. Kiln tries to deactivate device admin and removes both the standard and legacy APKs if installed. Uninstall the Google Play version separately in Android.
 - **Directly on the device:** Search Android's Settings for **Device admin apps** and turn off Glassworks first (Android blocks uninstalling an active device admin). If you set Glassworks as the device owner, release device owner over adb first as described in [Device owner](../frames/generic-android/README.md#device-owner). Once deactivated, uninstall Glassworks like any normal Android app.
 
 ### lululemon Studio Mirror
@@ -83,9 +89,11 @@ The Mirror has two ways to install Glassworks, and each has its own way back.
 
 Installing the Glassworks image over fastboot replaces lululemon's software for good. The Mirror's bootloader can't read its partitions back, so Kiln can't make a backup to restore later, and it asks you to confirm before it writes anything. The way back is the community [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) image:
 
-- **After a full install:** Open [Kiln's Mirror page](https://kiln.glassworks.dev/lululemon-mirror) and choose **Install Lemon Glass Panes instead** (Kiln also offers it on the Done screen). Kiln flashes Lemon Glass Panes' own release, with all of its apps and its kiosk app as the home screen, and lets only your computer connect to the Mirror over USB ([details](../frames/lululemon-mirror/README.md#returning-to-plain-lemon-glass-panes)).
+- **After a full install:** Open [Kiln's Mirror page](https://kiln.glassworks.dev/lululemon-mirror) and choose **Install Lemon Glass Panes instead** (Kiln also offers it on the Done screen). Kiln flashes Lemon Glass Panes' own release, with all of its apps and its kiosk app as the home screen, and sets up USB debugging with this browser’s ADB key. Keep any exported copy private. Anyone with that key can connect over ADB ([details](../frames/lululemon-mirror/README.md#returning-to-plain-lemon-glass-panes)).
 - **After an app-only install** on a Mirror that already ran Lemon Glass Panes: choose **Undo** in Kiln. It removes Glassworks and brings back your previous launcher.
 
 Going back to lululemon's own software isn't possible after the image install.
 
-The install on the stock software keeps lululemon's system instead. Before it writes to the system, Kiln saves a restore point of the exact parts it changes, from your Mirror's own copy. To go back, choose **Restore the original system** on Kiln's Done screen or open [Kiln's Mirror undo page](https://kiln.glassworks.dev/lululemon-mirror/undo). Kiln writes the restore point back, which puts lululemon's system back as it was, and resets the Mirror's app data ([details](../frames/lululemon-mirror/README.md#keeping-lululemons-system)). If you installed this way more than once, keep and use the restore point from the first install: a later one saves the system with Glassworks' changes already in it.
+**Installing on lululemon’s system** erases app data first. Kiln then saves a restore point for the system files it will change. Keep and use the restore point from your **first** install. A later one may already include Glassworks’ changes.
+
+To go back, choose **Restore the original system** on Kiln's Done screen or open [Kiln's Mirror undo page](https://kiln.glassworks.dev/lululemon-mirror/undo). Kiln checks the restore point before writing it and resets the Mirror's app data again. It can’t read the partitions back afterward, so look for lululemon’s original start screen to confirm the restore ([details](../frames/lululemon-mirror/README.md#keeping-lululemons-system)).

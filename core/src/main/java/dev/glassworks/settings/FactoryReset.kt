@@ -7,7 +7,7 @@ package dev.glassworks.settings
 /**
  * Factory reset (#33, decided by the maintainer 2026-11-17): the app forgets its settings and its Home Assistant
  * sign-in, then starts again in setup. Not an Android wipe. The same steps from the panel's menu and from the Manage
- * page, which asks for the panel's code first. What it keeps is [dev.glassworks.KioskPrefs.RESET_KEEPS].
+ * page (which re-checks HA admin status, or asks offline code sessions for a panel code). What it keeps is [dev.glassworks.KioskPrefs.RESET_KEEPS].
  *
  * The sign-in goes first: a reset that couldn't remove it stops there, with the settings as they were, and says so.
  * Then every browser on the Manage page: one that couldn't be signed out for good would come back after the restart,

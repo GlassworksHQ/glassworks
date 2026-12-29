@@ -97,7 +97,7 @@ internal class HaDropdown(
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
     private val itemInset = px(if (sourceUnit == null) size else 10f)
     private val itemRadius = (styled?.rowRadius ?: if (sourceUnit == null) 4f else 6f) * dp
-    private val shadow = DialogShadow(theme.dark, dp, radius, fill, medium = true)
+    private val shadow = DialogShadow(theme.dark, dp, radius, medium = true)
     private val rows = OptionList(context).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
@@ -389,7 +389,7 @@ internal class HaDropdown(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         ellipsize = TextUtils.TruncateAt.END
         this.text = text
-        if (sourceUnit == null) textSize = size else setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         weigh(this, weight)
         setTextColor(color)
         // Gecko centers the CSS line box before snapping the baseline.

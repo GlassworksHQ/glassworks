@@ -257,7 +257,7 @@ class IdleBlockTest {
         val details = dev.glassworks.engine.vitro.cards.LogbookDetails(ctx)
         details.show(dev.glassworks.engine.vitro.cards.LogbookEntry("light.desk", "Desk", null, "on", 1_794_499_680.0), dev.glassworks.engine.vitro.cards.HaLogbook.Users.NONE)
         later(1_000)
-        assertEquals(emptyList<JSONObject>(), server.commands("call_service"))
+        assertEquals(emptyList<JSONObject>(), server.callsSent(main) { later(20) })
         assertEquals("told it didn't happen", listOf(false, false), answers)
         assertNull(main.openSheet)
         assertNull("no window of its own", details.shown)

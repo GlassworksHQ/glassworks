@@ -9,7 +9,7 @@ import { useDisplayFrame } from '../i18n/frameNames';
 import { UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
-import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
+import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
@@ -27,8 +27,11 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { DeviceStage, StackStage, UplightStageFrame } from '../components/UplightStage';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
-import { Foot } from '../components/Nav';
+import { Foot, NavContext } from '../components/Nav';
+import { FilePick } from '../components/FilePick';
+import { usbStageTruth } from '../wizard/truth';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { FRAMES, MEASURED, RENDERS } from '../frames/catalog';
@@ -44,7 +47,7 @@ import { StarOnGitHub } from '../components/StarOnGitHub';
 import { usbPrefill } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
-import type { ApkFrom } from '../release/apk';
+import { isBetaRelease, type ApkFrom } from '../release/apk';
 import { cap, useLanguage, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
@@ -163,10 +166,12 @@ function ApkField({ s, session }: { s: UsbState; session: UsbSession }) {
     <div className="well">
       <div className="grow">
         <span className="row"><span className="pill soon">{t('usb.testOnly')}</span><span className="small">{t('usb.apk.choose')}</span></span>
-        <label className="field"><span>{t('app.apkFile')}</span>
-          <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-        </label>
+        <FilePick
+          label={t('app.apkFile')}
+          accept=".apk,application/vnd.android.package-archive"
+          fileName={s.apk?.name}
+          onFile={(f) => { void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }}
+        />
         {s.apk?.sha256 && <>
           <span className="small">{s.apk.name} · {s.apk.package ?? t('app.noPackage')} · {fmtSize(s.apk.size)}</span>
           <span className="small">SHA-256 <code className="sha" title={s.apk.sha256}>{s.apk.sha256.slice(0, 12)}…{s.apk.sha256.slice(-12)}</code></span>
@@ -186,13 +191,15 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
+  const { uplight } = useContext(NavContext);
   const apk = onDeviceHref(dev, base);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
       <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
-      <UsbGuide />
+      {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
+      {s.flow === 'install' && isBetaRelease(s.release) && <p className="small">{t('release.beta')}</p>}
       {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
       {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
       <div className="usb-options">
@@ -483,6 +490,24 @@ function Working({ s }: { s: UsbState }) {
   );
 }
 
+function UndoLeftNote({ left }: { left: readonly UsbUndoLeft[] }) {
+  const t = useKilnT();
+  const dev = useDevice();
+  const unknown = left.filter((x) => x.why === 'unknown');
+  const unconfirmed = left.filter((x) => x.why === 'unconfirmed');
+  const lines: string[] = [];
+  if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
+  else if (unknown.length > 1) lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
+  if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
+  else if (unconfirmed.length > 1) lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+  if (lines.length === 0) return null;
+  return (
+    <Note tone="info">
+      {lines.map((line, i) => <span key={i}>{i > 0 && ' '}{line}</span>)}
+    </Note>
+  );
+}
+
 function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();
   const tx = useText();
@@ -493,6 +518,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <section className="card" aria-labelledby="h">
         <Outcome>{r.removed.length ? t('app.undo.off', { the: dev.the }) : t('app.undo.wasntOn', { the: dev.the })}</Outcome>
         <p className="lede">{r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing')} {t('usb.undo.unplug')}</p>
+        {r.left && r.left.length > 0 && <UndoLeftNote left={r.left} />}
         <Foot back={null}><Link className="btn ghost" href="/">{t('done.backToKiln')}</Link></Foot>
         <Log s={s} />
       </section>
@@ -608,9 +634,20 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const turn = rail(s).some((x) => x.mark === 'turn');
   useEffect(() => { document.title = turn ? t('wizard.title.ask', { name: dev.name }) : t('wizard.title', { name: dev.name }); }, [turn, dev, t]);
   const p = { s, session };
+  const usbSpec = usbStageTruth(s);
+  const stageFrameId = frameOf(s.identified)?.id ?? dev.id;
+  const stage = chip?.kind === 'bad'
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
+    : s.screen === 'find'
+      ? (
+        <UplightStageFrame lamp={usbSpec.kind === 'device' && usbSpec.off ? { off: true } : { height: 0.72 }}>
+          <UsbGuide />
+        </UplightStageFrame>
+      )
+      : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />

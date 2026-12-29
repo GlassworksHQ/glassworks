@@ -151,7 +151,9 @@ internal object WebIslandPage {
             when {
                 inlineJs != null -> "<script type=\"module\">\n${inlineJs.replace(SCRIPT_END, "<\\\\/$1")}\n</script>"
                 r.type == "css" -> """<link rel="stylesheet" href=${htmlAttr(src)}>"""
-                r.type == "module" -> """<script type="module" src=${htmlAttr(src)}></script>"""
+                // `async` matches HA's `load_resource.ts` (`script.async = true`) and `import(...)` on `/`:
+                // a slow or failing module must never block other modules or the island bridge module.
+                r.type == "module" -> """<script type="module" async src=${htmlAttr(src)}></script>"""
                 else -> """<script src=${htmlAttr(src)}></script>"""
             }
         }
@@ -189,6 +191,7 @@ internal object WebIslandPage {
                     "layout" to (if (grid != null) "'grid'" else "null"),
                     "slotFixed" to (grid?.heightCss != null).toString(),
                     "fillViewport" to fillViewport.toString(),
+                    "hasCardMod" to IslandScripts.of(ctx.resources).cardMod.toString(),
                     "cardModStyle" to (cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"),
                     "slotId" to JSONObject.quote(slotId),
                     "overflowJs" to ISLAND_OVERFLOW_JS,
@@ -610,6 +613,42 @@ ${bridgeJs}</script>
     /** The view's background when it is one opaque color, which an inline island paints under its card; else null. */
     internal fun viewBackdrop(ctx: VitroCardContext): Int? =
         (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
+
+    /** A flat compositor clear is visible over a picture or gradient even after first paint. */
+    internal fun surfaceColor(card: WebIslandCardView, backdrop: Backdrop, fillViewport: Boolean): Int? {
+        if (fillViewport) return card.cardTheme.backgroundColor
+        val under = backdrop.color ?: return null
+        return if (card.seamless) under else coldColor(card, under)
+    }
+
+    /** With a picture or gradient below the card, leave the fill translucent over the actual dashboard. */
+    internal fun coldColor(card: WebIslandCardView, under: Int): Int {
+        val theme = card.cardTheme
+        fun composite(color: Int, base: Int) = ThemeResolver.over(color, base) ?: base
+        val mod = card.activeCardMod
+        val layers = mod.backgroundLayers ?: if (mod.backgroundColor == null && mod.backgroundGradient == null) theme.cardBackgroundLayers else null
+        // A shorthand with no color explicitly sets transparent. A lone background-image keeps its base.
+        val base = theme.cardBackgroundLayers?.let { it.color ?: 0 } ?: theme.cardBackgroundColor
+        val solid = composite(mod.backgroundColor ?: base, under)
+        if (layers != null) return layers.layers.asReversed().fold(solid) { below, layer ->
+            layer.stops.firstOrNull()?.let { composite(it.color, below) } ?: below
+        }
+        return mod.backgroundGradient?.colors?.firstOrNull()?.let { composite(it, solid) } ?: solid
+    }
+
+    /** The bridge message that restyles the island to [ctx]'s theme and optional stack-in-card rules. */
+    internal fun themeMessage(
+        ctx: VitroCardContext,
+        fillViewport: Boolean,
+        inheritedVars: Map<String, String>,
+        backdrop: Backdrop,
+        stackKeep: JSONObject?,
+    ): JSONObject = JSONObject()
+        .put("type", "theme")
+        .put("css", themeCss(ctx, fillViewport, inheritedVars, backdrop))
+        .put("dark", ctx.theme.dark)
+        .put("name", ctx.theme.name)
+        .put("stack", stackKeep ?: JSONObject.NULL)
 
     /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
     internal fun over(top: Int, under: Int): Int {

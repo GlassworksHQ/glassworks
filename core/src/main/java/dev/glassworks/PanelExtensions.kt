@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.device.HomeAssistantLink
@@ -25,6 +26,9 @@ interface PanelExtensions {
      * device reads from Home Assistant over ESPHome.
      */
     fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?, homeAssistant: HomeAssistantLink): List<Pane>
+    /** Window bounds already occupied above ordinary cards. */
+    fun keepClear(column: RectF?, dock: RectF?, live: RectF?) {}
+
     fun forget(stopped: List<Pane>)
     fun screensavers(): List<Pair<String, String>>
     fun settings(): List<SettingsSection>
@@ -95,6 +99,9 @@ interface PanelExtensions {
 
     /** What the voice assistant does now changed ([Glassworks.voiceState]'s words). Any thread. */
     fun voiceChanged(state: String) {}
+
+    /** Installed/running shards and their redacted structured diagnostics for the Manage API (#4812). */
+    fun diagnostics(context: Context): List<dev.glassworks.manage.ShardDiagnostic> = emptyList()
 
     /** The dashboard, as the activity shows it. Main thread. */
     interface Page {

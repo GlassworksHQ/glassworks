@@ -44,6 +44,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.HomeConnection
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
@@ -51,6 +52,7 @@ import dev.glassworks.pocket.PocketParts
 import dev.glassworks.welcome.WelcomeSeen
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Uplight
 import dev.glassworks.update.ReleaseLine
 import dev.glassworks.update.UpdateInstallReceiver
 import org.json.JSONObject
@@ -161,7 +163,16 @@ class SetupFlowTest {
 
     private val http = object : HttpPoster {
         override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
-        override fun postForm(url: String, body: String): Pair<Int, String> {
+        override fun postForm(url: String, body: String): Pair<Int, String> = error("unbound setup request")
+        override fun on(connection: HomeConnection) = object : HttpPoster {
+            override fun get(url: String, maxBytes: Int) = error("no probe")
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                connection.checkHttp(url)
+                return answer(url, body)
+            }
+        }
+
+        private fun answer(url: String, body: String): Pair<Int, String> {
             val base = url.removeSuffix("/auth/token")
             if ("grant_type=authorization_code" !in body) refreshed += base
             if ("grant_type=authorization_code" !in body) return 200 to """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}"""
@@ -178,7 +189,10 @@ class SetupFlowTest {
         "get_panels" to JSONObject().apply { dashboards.forEach { put(it, JSONObject().put("title", it).put("component_name", "lovelace")) } },
     ))
 
+    private val bakeOn = Uplight.bakeOn
+
     @Before fun setUp() {
+        Uplight.bakeOn = { it.run() }
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
@@ -198,8 +212,14 @@ class SetupFlowTest {
         PocketSetupActivity.exit = { ends++ }
         WelcomeSeen.seen(app) // but for the tests about it
         PocketSetupActivity.http = { http }
-        PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
-        SetupHome.revoke = { ended += it }
+        PocketSetupActivity.connect = { url, connection ->
+            connection.checkSocket(url)
+            if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy")
+        }
+        SetupHome.revoke = { auth, connection ->
+            connection.checkHttp("${auth.haBase}/auth/revoke")
+            ended += auth
+        }
         animated = false
         HomeNetwork.read = { net }
     }
@@ -225,6 +245,7 @@ class SetupFlowTest {
         PocketSetupActivity.connect = realConnect
         SetupHome.revoke = realRevoke
         haAuth.end()
+        Uplight.bakeOn = bakeOn
     }
 
     // ---- hands
@@ -335,6 +356,38 @@ class SetupFlowTest {
         assertTrue(texts().toString(), "Where's your home?" in texts() && texts().any { it.startsWith("You're not on Wi-Fi.") })
     }
 
+    @Test fun typingAnAddressHidesTheLampUntilTheKeyboardCloses() = typeWithKeyboard(motion = false)
+    @Test fun theLineFadesOutAndBackInWithTheKeyboard() = typeWithKeyboard(motion = true)
+
+    private fun typeWithKeyboard(motion: Boolean) {
+        animated = motion
+        wifi(false)
+        firstStart()
+        tap("Glassworks Pocket")
+        if (motion) idle(1_200)
+        val field = views(activity.window.decorView).filterIsInstance<EditText>().single { it.isShown }
+        assertTrue(field.requestFocus())
+        field.setText("homeassistant.local")
+        fun keyboard(height: Int) {
+            val insets = android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, height)).build()
+            stage.dispatchApplyWindowInsets(insets)
+            idle(80)
+            if (motion) {
+                val line = stage.sky.lamp.shows
+                assertTrue("the line is fading at keyboard height $height", line > 0f && line < 1f)
+                idle(if (height > 0) 220 else 1_000)
+            }
+            assertTrue(field.isFocused)
+            assertEquals("homeassistant.local", field.text.toString())
+        }
+        assertEquals(1f, stage.sky.lamp.shows, 0f)
+        keyboard(500)
+        assertEquals(0f, stage.sky.lamp.shows, 0f)
+        keyboard(0)
+        assertEquals(1f, stage.sky.lamp.shows, 0f)
+    }
+
     @Test fun pocketAlreadyPickedGoesStraightFromWelcomeToTheAddressWithoutWiFi() {
         wifi(false)
         unseen()
@@ -386,7 +439,9 @@ class SetupFlowTest {
         assertEquals(emptyList<View>(), views(activity.window.decorView).filterIsInstance<dev.glassworks.welcome.WelcomeScene>())
         assertEquals(listOf(title), scenes.map { it.title })
         assertEquals(1f, scenes.single().alpha, 0f)
-        assertEquals("a pane with a title, for TalkBack", View.IMPORTANT_FOR_ACCESSIBILITY_YES, scenes.single().importantForAccessibility)
+        // Android 11 and 12 can keep AUTO on a titled pane. Check what it exposes to accessibility.
+        assertTrue("TalkBack can reach the pane", scenes.single().isImportantForAccessibility)
+        assertEquals(title, scenes.single().accessibilityPaneTitle)
         assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, scenes.single().descendantFocusability)
         assertEquals(1f, plates.alpha, 0f)
         assertTrue("its plates are lit", plates.plates.all { it.look.empty > 0f || it.look.glass > 0f })
@@ -402,7 +457,8 @@ class SetupFlowTest {
         controller.setup()
         return views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.StackView>().single()
     }
-    private val lights get() = views(activity.window.decorView).filterIsInstance<SetupSky>().single().lights
+    private val stage get() = views(activity.window.decorView).filterIsInstance<SetupStage>().single()
+    private val lights get() = stage.sky.lights
 
     /** Android's launch picture is the mark in the middle of the window, 200 dp for its box, on the plain night. */
     @Test fun theFirstPictureIsTheLaunchPicture() {
@@ -428,6 +484,10 @@ class SetupFlowTest {
         welcome.onBehind?.invoke()
         assertNull(mark.parent)
         assertEquals(1f, lights, 0f)
+        assertEquals("only the wash until the plates land", 0f, stage.sky.lamp.shows, 0f)
+        welcome.onLamp?.invoke(true)
+        idle(50)
+        assertEquals(1f, stage.sky.lamp.shows, 0f)
     }
 
     @Test fun theWelcomeWaitsWhileTheAppIsOutOfSight() {
@@ -440,6 +500,7 @@ class SetupFlowTest {
         controller.restart().start().resume()
         until("its words", ms = 100) { button.alpha == 1f }
         assertEquals(1f, lights, 0f)
+        assertEquals("after early sleep the lamp is on at once", 1f, stage.sky.lamp.shows, 0f)
         tap("Get started")
         until("the question", ms = 50) { !welcomes() }
         idle(600)
@@ -542,7 +603,7 @@ class SetupFlowTest {
     }
 
     /** "Get started" is about where the question has its last answer, which is for good. */
-    @Test fun aSecondTapOnGetStartedAnswersNothing() {
+    @Test @Config(sdk = [30, 34]) fun aSecondTapOnGetStartedAnswersNothing() {
         animated = true
         unseen()
         firstStart()
@@ -565,33 +626,64 @@ class SetupFlowTest {
         assertTrue("still a fresh install", FirstRun.open(app))
         assertEquals(emptyList<String?>(), started())
         until("the question", ms = 50) { !welcomes() }
-        assertEquals("TalkBack reads it now", View.IMPORTANT_FOR_ACCESSIBILITY_YES, scene.importantForAccessibility)
+        assertTrue("TalkBack reads it now", scene.isImportantForAccessibility)
+        assertEquals(scene.title, scene.accessibilityPaneTitle)
         touch()
         assertEquals("and a finger reaches it", listOf(dev.glassworks.MainActivity::class.java.name), started())
     }
 
+    private fun turnPhone() {
+        val decor = activity.window.decorView
+        val (w, h) = decor.height to decor.width
+        decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, w, h)
+    }
+
+    @Test fun afterWelcomeTheLampIsWithThePlatesOnTheFirstFrameOfATurn() {
+        leaving()
+        until("the question") { !welcomes() }
+        idle(1_200)
+        val lamp = stage.sky.lamp
+        fun together() {
+            assertEquals(1f, lamp.shows, 0f)
+            assertEquals(plates.plates.first().pose.v[4], lamp.x, 1f)
+            assertTrue(lamp.y in 1f..stage.height.toFloat())
+        }
+        together()
+        turnPhone()
+        assertTrue(stage.beside)
+        together()
+        stage.screen(false)
+        together()
+        stage.screen(true)
+        turnPhone()
+        assertFalse(stage.beside)
+        together()
+        idle(1_200)
+        together()
+    }
+
     /** Turned as the mark is on its way, and before that. */
-    @Test fun aTurnedPhoneLaysItOutAgain() {
+    @Test @Config(sdk = [30, 34]) fun aTurnedPhoneLaysItOutAgain() {
         animated = true
         unseen()
         firstStart()
         val decor = activity.window.decorView
-        fun turn() {
-            val (w, h) = decor.height to decor.width
-            decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-            decor.layout(0, 0, w, h)
-        }
-        turn(); idle(100)
+        turnPhone(); idle(100)
         val scene = views(decor).filterIsInstance<dev.glassworks.welcome.WelcomeScene>().single()
         assertEquals(listOf(decor.width, decor.height), listOf(scene.width, scene.height))
         until("its words", ms = 100) { views(decor).filterIsInstance<TextView>().any { it.text.toString() == "Get started" && it.alpha == 1f } }
         tap("Get started")
         // A phone's bars change sides with it, which moves the plates there: by then they stand there already.
         decor.dispatchApplyWindowInsets(android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 60, 96, 0)).build())
-        turn(); idle(100)
+        turnPhone(); idle(100)
         assertFalse(welcomes())
         fun stand() = plates.plates.map { it.pose.v.toList() }
         val there = stand()
+        val lamp = stage.sky.lamp
+        assertEquals("the line is there on the turned phone", 1f, lamp.shows, 0f)
+        assertEquals("lamp stays with the turned stack", there.first()[4], lamp.x, 1f)
+        assertTrue(lamp.y in 1f..stage.height.toFloat())
         assertFalse("nothing moves", plates.plates.any { it.moving })
         idle(2_000)
         assertEquals(there, stand())
@@ -632,6 +724,15 @@ class SetupFlowTest {
         assertEquals(listOf(PocketActivity::class.java.name), started())
         assertTrue(PocketMode.on(app))
         assertEquals("$three/main", KioskPrefs(app).url)
+    }
+
+    @Test fun evenAnHttpsLoginMustStartAgainAfterTheNetworkChanges() {
+        open(); type(away)
+        net = cafe
+        logIn(away)
+        see("That sign-in didn't work.")
+        assertFalse(exchanged.containsKey(away))
+        assertNull(KioskPrefs(app).auth)
     }
 
     @Test fun theSameCallbackTwiceIsOneSignIn() {
@@ -1209,7 +1310,7 @@ class SetupFlowTest {
     @Test fun tryAgainSavesAlsoWithoutAnAnswer() {
         pocket()
         val first = homes.current!!.id
-        PocketSetupActivity.connect = { throw java.io.IOException("nobody") }
+        PocketSetupActivity.connect = { _, _ -> throw java.io.IOException("nobody") }
         add(); type(away); logIn(away)
         see("Home Assistant didn't answer")
         val file = app.getSharedPreferences("homes", 0)

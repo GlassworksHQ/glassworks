@@ -25,12 +25,14 @@ import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.steppedSliderValue
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -71,6 +73,7 @@ class TileCoreFeaturesSlice4Test {
     private var registryDefaultCode: Map<String, JSONObject> = emptyMap()
     private var holdWsCallbacks = false
     private val pendingWs = ArrayList<() -> Unit>()
+    private val islandCalls = ArrayList<JSONObject>()
 
     @After
     fun tearDown() {
@@ -95,6 +98,7 @@ class TileCoreFeaturesSlice4Test {
         fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
         callWs = { req, cb ->
+            if (req.opt("type") == "call_service") islandCalls += req
             val run = {
                 if (req.optString("type") == "config/entity_registry/get") {
                     val eid = req.optString("entity_id")
@@ -132,7 +136,6 @@ class TileCoreFeaturesSlice4Test {
     private fun View.all(): List<View> =
         if (this is ViewGroup) listOf(this) + (0 until childCount).flatMap { getChildAt(it).all() } else listOf(this)
 
-    private fun View.shownIcons(): List<MdiIconView> = all().filterIsInstance<MdiIconView>().filter { it.isShown }
     private fun View.shownWith(label: String): View? = all().firstOrNull { it.isShown && it.contentDescription?.toString() == label }
 
     private fun View.shownSelectOptions(): List<View> =
@@ -822,6 +825,36 @@ class TileCoreFeaturesSlice4Test {
         ShadowLooper.idleMainLooper()
         assertEquals("alarm_control_panel.alarm_arm_home", calls.single().let { "${it.domain}.${it.service}" })
         assertEquals("Admin", alarmStore2["alarm_control_panel.home"]!!.attributes["changed_by"])
+    }
+
+    @Test
+    fun islandLockSupersedesThePendingNativeUnlock() {
+        holdWsCallbacks = true
+        registryDefaultCode = mapOf("lock.front_door" to JSONObject("""{"options":{"lock":{"default_code":"configured"}}}"""))
+        val tileJson = """{"type":"tile","entity":"lock.front_door","features":[{"type":"lock-commands"}]}"""
+        val native = routedActionCard(tileJson, CardTier.NATIVE_CORE)
+        val (tile, store) = buildTile(native.raw.toString(), lock("locked", codeFormat = "text"))
+        val button = routedActionCard(
+            """{"type":"custom:button-card","entity":"lock.front_door","icon_tap_action":{
+                "action":"perform-action","perform_action":"lock.lock","target":{"entity_id":"lock.front_door"}}}""",
+            CardTier.WEB_ISLAND,
+        )
+        val island = WebIslandCardView(context(store), button)
+        val action = button.raw.getJSONObject("icon_tap_action")
+        val service = action.getString("perform_action")
+        tile.shownWith("Unlock")!!.performClick()
+        assertEquals(1, pendingWs.size)
+        val registryReply = pendingWs[0]
+        // The call_service that island-hass.test.mjs checks for this icon tap.
+        val call = JSONObject().put("type", "call_service").put("domain", service.substringBefore('.'))
+            .put("service", service.substringAfter('.')).put("service_data", JSONObject()).put("target", action.getJSONObject("target"))
+        island.handleIslandMessage(JSONObject().put("type", "callWs").put("id", 1).put("msg", call)) {}
+        assertEquals("lock", islandCalls.single().getString("domain"))
+        assertEquals("lock", islandCalls.single().getString("service"))
+        assertEquals("lock.front_door", islandCalls.single().getJSONObject("target").getString("entity_id"))
+        registryReply()
+        ShadowLooper.idleMainLooper()
+        assertTrue("late registry response must not unlock: $calls", calls.isEmpty())
     }
 
     @Test

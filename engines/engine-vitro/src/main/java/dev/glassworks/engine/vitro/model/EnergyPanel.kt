@@ -4,13 +4,19 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.engine.vitro.MAX_RUNTIME_ENTITIES
+import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyRequests
+import dev.glassworks.engine.vitro.energy.EnergyStatIds
+import dev.glassworks.engine.vitro.energy.EnergyTotals
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** HA frontend 20261125.5, panels/energy/strategies. Decide every tab before claiming the panel. */
 internal object EnergyPanel {
     const val PANEL = "energy"
+    const val NOW = "energy_dashboard_now"
     const val DATED = "energy_dashboard"
 
     /** The catalog keys are also HA's hidden_cards tokens, including the graph keys for device-only summaries. */
@@ -23,13 +29,8 @@ internal object EnergyPanel {
         private val distribution = grid || solar || has("battery")
         private val usage = grid || has("battery") || has("home")
         private val electricity = distribution || usage
-        private val power = sources.any {
-            when (it.type) {
-                "grid" -> it.raw.optJSONObject("power_config") != null || !it.stat("stat_rate").isNullOrEmpty()
-                "battery", "solar", "home" -> !it.stat("stat_rate").isNullOrEmpty()
-                else -> false
-            }
-        }
+        // HA Core resolves grid and battery power_config to a source stat_rate when saving preferences.
+        val power = sources.any { it.type in EnergyTotals.POWER && !it.stat("stat_rate").isNullOrEmpty() }
         private val devices = prefs.deviceConsumption
         private val gas = has("gas") || prefs.deviceConsumptionGas.isNotEmpty()
         private val water = has("water") || prefs.deviceConsumptionWater.isNotEmpty()
@@ -87,13 +88,81 @@ internal object EnergyPanel {
         }
     }
 
-    /** Null gives the entire page to HA, including setup, unimplemented tabs and missing translations. */
-    fun dashboard(prefs: EnergyPrefs, hidden: Set<String>, text: (String) -> String): JSONObject? {
-        val tabs = Catalog(prefs, hidden).views
+    private val ENTITY_ID = Regex("[a-z0-9_]+\\.[a-z0-9_]+")
+
+    /** All known meter IDs for the generated page, including any cost sensors HA has assigned. */
+    fun runtimeEntities(prefs: EnergyPrefs, co2Entities: Collection<String>, info: EnergyInfo): Set<String> {
+        val ids = LinkedHashSet<String>()
+        fun add(id: String?) { if (id != null && ENTITY_ID.matches(id)) ids += id }
+        EnergyRequests.metadataIds(prefs, info).forEach(::add)
+        for (source in prefs.sources) if (source.type == "battery") {
+            EnergyStatIds.batteryFlowPowerIds(source)?.values?.forEach(::add)
+            add(source.stat("stat_soc"))
+            add(source.stat("entity_capacity"))
+        }
+        co2Entities.forEach(::add)
+        return ids
+    }
+
+    /** Upper bound on runtime entity subscriptions this Energy setup needs. */
+    fun runtimeEntityCount(prefs: EnergyPrefs, co2Entities: Collection<String> = emptyList()): Int {
+        // Reserve space even for generated cost sensors HA might not create. A partial panel would lose live updates.
+        var generatedCosts = 0
+        fun hasPrice(raw: JSONObject, entityKey: String, numberKey: String) =
+            !(raw.opt(entityKey) as? String).isNullOrEmpty() || (raw.opt(numberKey) as? Number) != null
+        for (source in prefs.sources) {
+            when (source.type) {
+                "grid" -> {
+                    if (!source.stat("stat_energy_from").isNullOrEmpty() && source.stat("stat_cost").isNullOrEmpty() &&
+                        hasPrice(source.raw, "entity_energy_price", "number_energy_price")) generatedCosts++
+                    if (!source.stat("stat_energy_to").isNullOrEmpty() && source.stat("stat_compensation").isNullOrEmpty() &&
+                        hasPrice(source.raw, "entity_energy_price_export", "number_energy_price_export")) generatedCosts++
+                }
+                "gas", "water" -> {
+                    if (!source.stat("stat_energy_from").isNullOrEmpty() && source.stat("stat_cost").isNullOrEmpty() &&
+                        hasPrice(source.raw, "entity_energy_price", "number_energy_price")) generatedCosts++
+                }
+            }
+        }
+        return runtimeEntities(prefs, co2Entities, EnergyInfo.EMPTY).size + generatedCosts
+    }
+
+    /** Reject malformed source or device entries so they never turn into a smaller setup. */
+    fun supported(prefs: EnergyPrefs): Boolean {
+        if (listOf(prefs.deviceConsumption, prefs.deviceConsumptionGas, prefs.deviceConsumptionWater)
+                .any { group -> group.any { it.statConsumption.isNullOrEmpty() } }) return false
+        return prefs.sources.all {
+            when (it.type) {
+                "grid" -> !it.stat("stat_energy_from").isNullOrEmpty() || !it.stat("stat_energy_to").isNullOrEmpty() ||
+                    !it.stat("stat_rate").isNullOrEmpty()
+                "battery" -> EnergyStatIds.isBatteryDirections(it) ||
+                    (!it.stat("stat_energy_to").isNullOrEmpty() && !it.stat("stat_energy_from").isNullOrEmpty())
+                "home" -> !it.stat("stat_energy_to").isNullOrEmpty()
+                "solar", "gas", "water" -> !it.stat("stat_energy_from").isNullOrEmpty()
+                else -> false
+            }
+        }
+    }
+
+    /** Null gives the entire page to HA, including setup, unimplemented tabs, over-limit live sensors and missing translations. */
+    fun dashboard(
+        prefs: EnergyPrefs,
+        hidden: Set<String>,
+        areaOf: (String) -> String?,
+        co2Entities: Collection<String> = emptyList(),
+        text: (String) -> String,
+    ): JSONObject? {
+        if (!supported(prefs) || runtimeEntityCount(prefs, co2Entities) > MAX_RUNTIME_ENTITIES) return null
+        val catalog = Catalog(prefs, hidden)
+        val tabs = catalog.views
         val views = JSONArray()
         for ((path, cards) in tabs) {
             val view = when (path) {
-                "electricity" -> electricity(prefs, cards, text)
+                "overview" -> EnergyPowerViews.summary(prefs, cards, text)
+                "electricity" -> ElectricityView.generate(prefs, cards, areaOf, text)
+                "gas" -> EnergyPowerViews.utility("gas", prefs, cards, areaOf, text)
+                "water" -> EnergyPowerViews.utility("water", prefs, cards, areaOf, text)
+                "now" -> EnergyPowerViews.now(prefs, catalog.power, cards, areaOf, text)
                 else -> null
             } ?: return null
             views.put(view.put("path", path))
@@ -101,40 +170,20 @@ internal object EnergyPanel {
         return if (views.length() == 0) null else JSONObject().put("views", views)
     }
 
-    private fun card(type: String) = JSONObject().put("type", type).put("collection_key", DATED)
-    private fun grid(cards: JSONArray, span: Int) = JSONObject().put("type", "grid").put("cards", cards).put("column_span", span)
-    private fun columns(bound: String, count: Int) = JSONArray().put(JSONObject().put("condition", "view_columns").put(bound, count))
-
-    private fun electricity(prefs: EnergyPrefs, cards: List<String>, text: (String) -> String): JSONObject? {
-        val source = prefs.sources.singleOrNull() ?: return null
-        if (source.type != "grid" || source.stat("stat_energy_from").isNullOrEmpty() || !source.stat("stat_energy_to").isNullOrEmpty() ||
-            prefs.deviceConsumption.isNotEmpty() || prefs.deviceConsumptionWater.isNotEmpty() || prefs.deviceConsumptionGas.isNotEmpty()) return null
-        val title = text("ui.panel.energy.title.electricity").ifEmpty { return null }
-        val sections = JSONArray()
-        val side = JSONArray()
-        val main = JSONArray()
-        val wide = JSONObject().put("columns", 36)
-        main.put(card("energy-compare").put("grid_options", wide))
-        for (type in cards) {
-            val item = card(type)
-            val key = when (type) {
-                "energy-distribution" -> "ui.panel.energy.cards.energy_distribution_title"
-                "energy-usage-graph" -> "ui.panel.energy.cards.energy_usage_graph_title"
-                "energy-sources-table" -> "ui.panel.energy.cards.energy_sources_table_title"
-                "energy-carbon-consumed-gauge" -> null
-                else -> return null
-            }
-            if (key != null) item.put("title", text(key).ifEmpty { return null })
-            if (type == "energy-sources-table") item.put("types", JSONArray(listOf("grid", "solar", "battery", "home")))
-            if (type == "energy-distribution" || type == "energy-carbon-consumed-gauge") {
-                val group = JSONArray().put(item)
-                side.put(if (type == "energy-distribution") item else JSONObject().put("type", "grid").put("columns", 1).put("cards", group))
-                sections.put(grid(group, 1).put("visibility", columns("max", 1)))
-            } else main.put(item.put("grid_options", wide))
+    /** HA's shouldShowFloorsAndAreas keeps nested devices together unless both rooms are known and differ. */
+    fun groupDevices(
+        devices: List<EnergyPrefs.DeviceConsumption>,
+        areaOf: (String) -> String?,
+        entity: (EnergyPrefs.DeviceConsumption) -> String?,
+    ): Boolean {
+        val meters = devices.associateBy { it.statConsumption }
+        for (device in devices) {
+            val parent = (device.raw.opt("included_in_stat") as? String)?.takeIf { it.isNotEmpty() } ?: continue
+            val meter = meters[parent] ?: continue
+            val childArea = areaOf(entity(device) ?: continue) ?: continue
+            val parentArea = areaOf(entity(meter) ?: continue) ?: continue
+            if (childArea != parentArea) return false
         }
-        val sidebar = JSONObject().put("sections", JSONArray().put(JSONObject().put("cards", side))).put("visibility", columns("min", 2))
-        val picker = card("energy-date-selection").put("opening_direction", "right").put("vertical_opening_direction", "up")
-        return JSONObject().put("title", title).put("type", "sections").put("sections", sections.put(grid(main, 3)))
-            .put("sidebar", sidebar).put("footer", JSONObject().put("card", picker))
+        return true
     }
 }

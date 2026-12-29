@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.TypedValue
 import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
@@ -36,16 +37,13 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
             plus = mushroomButton("mdi:plus", "Increase") { step(+1) }.also { addCell(row, it) }
         } else {
             val s = HaHorizontalSliderView(ctx, color) { frac ->
-                val st = eid?.let { ctx.store[it] }
-                val (min, max, stepSize) = bounds(st)
-                setValue(snap(min + frac * (max - min), min, max, stepSize))
+                setValue(sliderValue(eid?.let { ctx.store[it] }, frac))
             }
             s.mushroom = true
             s.slideAfter = { mushroomSlideAfter(ctx, config.raw) }
             s.inactiveColor = mushroomDisabled
             s.showWhileSliding({ eid?.let { ctx.store[it] } }, { st, at ->
-                val (min, max, stepSize) = bounds(st)
-                st.copy(state = clean(snap(min + at * (max - min), min, max, stepSize)).toString())
+                st.copy(state = clean(sliderValue(st, at)).toString())
             }) { setSecondary(it.formattedState()) }
             slider = s
             addCell(row, s, fill = true)
@@ -58,6 +56,12 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         val max = (s?.attributes?.get("max") as? Number)?.toDouble() ?: 100.0
         val st = (s?.attributes?.get("step") as? Number)?.toDouble()?.takeIf { it > 0 } ?: 1.0
         return Triple(min, if (max > min) max else min + st, st)
+    }
+
+    /** shared/slider.ts rounds the absolute value for both current-change and change. */
+    private fun sliderValue(s: EntityState?, fraction: Float): Double {
+        val (min, max, step) = bounds(s)
+        return (Math.round((min + fraction * (max - min)) / step) * step).coerceIn(min, max)
     }
 
     private fun snap(v: Double, min: Double, max: Double, step: Double): Double =
@@ -139,7 +143,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         if (!buttons) return
         val sp = ctx.scaledSp(mod.fontSizeSp ?: 14f)
-        valueLabel.textSize = sp
+        valueLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
         valueLabel.cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, sp)
     }
 }

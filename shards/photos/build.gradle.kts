@@ -22,7 +22,7 @@ android {
 
 shard {
     id = "photos"
-    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
+    apiVersion = 1  // RoomLight looks up the optional API 2 reading at run time.
     name = "Photos"
     uses = listOf("network")
     version = "1.2.0"
@@ -50,6 +50,7 @@ dependencies {
 
 // The package test reads the .gwp, so the package comes first.
 tasks.withType<Test>().configureEach {
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     dependsOn("packageShard")
     val gwp = layout.buildDirectory.file("outputs/shard/photos-1.2.0.gwp")

@@ -190,6 +190,124 @@ class BubbleMarqueeTest {
         assertFalse("the name is drawn", a.sameAs(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888)))
     }
 
+    // ---- How fast it goes: Bubble's `flush`, `writeText` and `formatDuration` (text-scrolling.js, v3.4.3)
+
+    private val dp get() = activity.resources.displayMetrics.density
+
+    /** The separator with its margins, px. */
+    private fun BubbleTextLine.separator() = overflowWidth() / 2 + 0.5f - naturalWidth()
+
+    private fun BubbleTextLine.drawn(): Float {
+        draw(Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)))
+        return drawnX(0)!! + 0.5f
+    }
+
+    private fun BubbleTextLine.widen(px: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        layout(left, top, left + px, bottom)
+    }
+
+    /** Where Bubble has the text [ms] into an animation whose loop was timed by [timedBy] px of content. */
+    private fun BubbleTextLine.bubble(ms: Long, timedBy: Float): Float {
+        val duration = java.math.BigDecimal(maxOf(1.0, timedBy / dp / 16.0)).setScale(2, java.math.RoundingMode.HALF_UP).toDouble() * 1000
+        return (-(ms % duration) / duration * (paint.measureText(text.toString()) + separator())).toFloat()
+    }
+
+    private fun pass(ms: Long) = android.os.SystemClock.sleep(ms)
+
+    @Test
+    fun theFirstLoopIsTimedByTheTextAlone() {
+        val (_, line) = nameAt(150)
+        assertEquals(0f, line.drawn(), 0f)
+        pass(2000)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+        assertTrue("faster than 16 CSS px a second", line.drawn() < -2 * 16 * dp * 1.05f)
+        // Laid out and drawn again as it is, it stays that way.
+        line.widen(line.width)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aNewTextIsTimedWithItsSeparatorOnTheSameClock() {
+        val (_, line) = nameAt(150)
+        line.drawn()
+        pass(9000)
+        line.setLine("Kitchen Pendant over the island")
+        assertEquals(line.bubble(9000, line.naturalWidth() + line.separator()), line.drawn(), 0.05f)
+        pass(1000)
+        assertEquals(line.bubble(10000, line.naturalWidth() + line.separator()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aNewWidthIsTimedWithTheSeparatorAndJumpsAsBubbleDoes() {
+        val (_, line) = nameAt(150)
+        line.drawn()
+        pass(4000)
+        val before = line.drawn()
+        line.widen(line.width - 6)
+        assertEquals(line.bubble(4000, line.naturalWidth() + line.separator()), line.drawn(), 0.05f)
+        assertTrue("back a little: the clock runs on in a longer loop", line.drawn() > before + 1f)
+    }
+
+    @Test
+    fun aTextChangedBeforeItsFirstFrameIsStillTheFirstLoop() {
+        val (_, line) = nameAt(150)
+        line.setLine("Kitchen Pendant over the island")
+        line.drawn()
+        pass(3000)
+        assertEquals(line.bubble(3000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aScrollingLineStopsOnceItsTextAndSeparatorFit() {
+        val (_, line) = nameAt(150)
+        val between = (line.naturalWidth() + line.separator() / 2).toInt()
+        line.drawn()
+        line.widen(between)
+        assertTrue("the text alone would fit, with the separator it doesn't", line.clipRightPx != null)
+        line.widen((line.naturalWidth() + line.separator()).toInt() + 1)
+        assertNull(line.clipRightPx)
+        line.widen(between)
+        assertNull("standing still, it goes by its text alone", line.clipRightPx)
+        // Too narrow again, it starts over, with a first loop.
+        line.widen(100)
+        assertEquals(0f, line.drawn(), 0f)
+        pass(2000)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aHiddenLineStartsOverWhenItsBack() {
+        val (_, line) = nameAt(150)
+        line.drawn()
+        line.widen(line.width - 6)
+        pass(2000)
+        line.drawn()
+        line.shown = false
+        line.shown = true
+        assertEquals(0f, line.drawn(), 0f)
+        pass(2000)
+        assertEquals(line.bubble(2000, line.naturalWidth()), line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun aShortTextTakesAtLeastASecond() {
+        val (_, line) = nameAt(150, "Hi")
+        line.widen(6)
+        line.drawn()
+        pass(500)
+        assertEquals(-(line.paint.measureText("Hi") + line.separator()) / 2, line.drawn(), 0.05f)
+    }
+
+    @Test
+    fun heldPartwayItReportsWhereItDraws() {
+        val (_, line) = nameAt(150)
+        (line as HoldsStill).holdStillAt(12900)
+        val x = line.drawn()
+        assertEquals(line.bubble(12900, line.naturalWidth()), x, 0.05f)
+        assertEquals(x - 0.5f, line.midScrollPieces()!!.first().originX, 0.001f)
+    }
+
     /** A canvas that records each text it is asked to draw, and each run drawn on its own. */
     private class RecordingCanvas(bitmap: Bitmap) : Canvas(bitmap) {
         val texts = mutableListOf<String>()

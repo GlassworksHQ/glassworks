@@ -68,6 +68,7 @@ interface ShardContext
 - `val screensaver: ScreensaverHost`: Offer an idle screen. The owner chooses whether to use it.
 - `val settings: SettingsHost`: The shard's section in the panel's settings and on the Manage page.
 - `val status: ShardStatus`: The shard's one status line on the Shards page, on the panel and on Manage. Cleared when the shard stops.
+- `val diagnostics: ShardDiagnostics`: Structured, redacted diagnostics this shard contributes to the Manage API (`ShardDiagnostics`). Since `apiVersion` 2.
 - `fun objectId(name: String): String`: An entity object id in this shard's namespace: `shard_<id>_<name>`. `name` is lowercase letters, digits and underscores.
 - `fun entitiesChanged()`: The shard's `Shard.entities` changed: the panel reads them again and tells Home Assistant. Any thread.
 - `fun publishStates()`: Some entity's state changed: the panel sends the states that did to Home Assistant. Any thread.
@@ -661,6 +662,12 @@ enum class SettingEntity
 Call on the main thread. Supply your own view, or let the panel draw text. The panel owns placement,
 the shard name, close control and timing. A new overlay replaces this shard's previous one. A refusal
 (rate limit or no screen) returns a dismissed handle.
+Ordinary views and all text messages sit at the top right, clear of timers, live activities and
+notifications when space allows. Allow 324 dp of content in a 360 dp card, less on narrow screens.
+Up to 520 dp in both dimensions the card fills the width with 12 dp margins and 14 dp inner padding.
+Prefer a flexible width and wrapping text. Tall content scrolls. A wider fixed-width child
+in the Android view hierarchy makes the card scroll sideways. Handle overflow inside Compose
+yourself because the host sees only the Compose root. Urgent custom views use the full screen.
 The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
 
 ```kotlin
@@ -668,7 +675,7 @@ interface OverlayHost
 ```
 
 - `fun show(view: View, options: OverlayOptions): Overlay`: Shows `view` above the dashboard and below voice, timers and setup.
-- `fun showText(title: String, message: String, options: OverlayOptions): Overlay`: Shows a title and message in the panel's style. Always includes Close.
+- `fun showText(title: String, message: String, options: OverlayOptions): Overlay`: Shows a title and message in the panel's style. Always includes a close control on touch panels.
 
 ### OverlayOptions
 
@@ -695,7 +702,7 @@ One overlay. Main thread.
 interface Overlay
 ```
 
-- `val isShowing: Boolean`: Whether the panel is showing it now. False while waiting for Do not disturb to end.
+- `val isShowing: Boolean`: Whether the panel is showing it now. False while waiting for Do not disturb to end or for room on the screen.
 - `fun update(view: View, options: OverlayOptions)`: Replaces content and options without extending a running deadline. Does nothing after dismissal.
 - `fun dismiss()`: Takes it down. Does nothing once it's dismissed.
 
@@ -821,6 +828,41 @@ enum class State
 - `WORKING`: It's busy connecting, loading or retrying: shown as in progress.
 - `PROBLEM`: Something's wrong that the owner may fix (a password, an address): shown as a problem.
 
+### ShardDiagnostics
+
+Structured, redacted diagnostics a running shard contributes to the panel's diagnostics and Manage API
+(`ShardContext.diagnostics`). The panel and shard-sdk-testing implement it; later SDKs may add members, abstract
+ones included.
+
+Keep snapshots small, machine-readable, and free of secrets or private content: never include passwords, tokens,
+audio, images, raw SDP, or caller/user credentials. The panel also redacts and bounds every field before exposing
+it, and clears the snapshot when the shard stops. Since `apiVersion` 2.
+
+```kotlin
+interface ShardDiagnostics
+```
+
+- `fun publish(snapshot: Snapshot)`: Replaces the shard's current diagnostic snapshot. Safe from any thread.
+- `fun clear()`: Clears the shard's diagnostic snapshot. Safe from any thread.
+- `const val MAX_SUMMARY_LENGTH: Int`: Maximum length of `Snapshot.summary`, in characters.
+- `const val MAX_FIELDS: Int`: Maximum number of entries in `Snapshot.fields`.
+- `const val MAX_KEY_LENGTH: Int`: Maximum length of each key in `Snapshot.fields`, in characters.
+- `const val MAX_VALUE_LENGTH: Int`: Maximum length of each value in `Snapshot.fields`, in characters.
+
+#### ShardDiagnostics.Snapshot
+
+A shard's current diagnostic snapshot.
+
+```kotlin
+class Snapshot(val schemaVersion: Int, val state: ShardStatus.State, val summary: String, fields: Map<String, String>)
+```
+
+- `schemaVersion`: The shard's own schema version for `fields`, 1 or greater.
+- `state`: Whether the shard is healthy (`ShardStatus.State.OK`), busy (`ShardStatus.State.WORKING`), or has a problem worth inspecting (`ShardStatus.State.PROBLEM`).
+- `summary`: A short machine-readable status code or summary (for example `"registered"` or `"video_no_packets"`), at most `MAX_SUMMARY_LENGTH` characters.
+- `fields`: Flat key-value diagnostic fields (at most `MAX_FIELDS` entries). Keys use lowercase letters, digits, underscores, dots, or hyphens; values are short scalar strings.
+- `val fields: Map<String, String>`: Immutable copy of the diagnostic fields.
+
 ### PanelControls
 
 The panel's own UI, for a shard: what it does (`listen` for the `ShardEvent`s it raises) and a few things a shard
@@ -837,11 +879,23 @@ A control that answers a person's gesture (`ShardEvent.GestureMade`) doesn't cou
 interface PanelControls
 ```
 
+- `val roomLight: PanelLight?`: The panel's latest room light, or null without a light sensor. Reading it starts no listener. Use `context.panel.roomLight?.lux` for a screensaver's first frame. Since `apiVersion` 2.
 - `fun listen(kinds: Set<PanelEventKind>)`: Asks for the panel's events of these `kinds`: from now on `Shard.onEvent` hears them, and the current value of each that has one right away (all but `PanelEventKind.KEYS` and `PanelEventKind.GESTURES`). Replaces the kinds asked for before; an empty set stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
 - `fun wakeScreen(): Boolean`: Wakes the screen as a touch would, and keeps it on until `letScreenSleep`, until the shard stops, or for ten minutes, whichever comes first. False when a touch wouldn't wake it now either (Home Assistant turned the screen off), or when the panel says no. At most six a minute.
 - `fun letScreenSleep()`: Lets go of `wakeScreen`: the screen sleeps when the panel's own idle timeout says so. It never turns it off.
 - `fun showView(path: String): Boolean`: Shows a view of one of the dashboards in the panel's own Home Assistant, in place, like tapping a link to it: `path` is the dashboard and the view, such as `/lovelace/kitchen` or `/dashboard-hall/0`. Only dashboards: anything else (Home Assistant's settings, its developer tools, another site), a query, a fragment, `..` or an escaped character is refused. The panel's dashboard setting doesn't change: a reload shows it again. At most six a minute.
 - `fun startVoiceTurn(): Boolean`: Starts a voice turn, as tapping the microphone does: Assist listens and the person sees it. False when voice is off or busy, the microphone is muted or held (by a shard too, this one included), or the panel says no. At most two a minute.
+
+### PanelLight
+
+One snapshot from the current run of the panel's light sensor. Both values are null before its first reading.
+
+```kotlin
+class PanelLight(val lux: Float?, val ageMillis: Long?)
+```
+
+- `lux`: Ambient light in lux. Zero means darkness.
+- `ageMillis`: Milliseconds since the panel received the reading, including time asleep. A sensor that reports only changes can keep the same reading for hours in steady light.
 
 ## Sound, microphone and camera
 

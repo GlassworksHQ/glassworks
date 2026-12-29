@@ -26,12 +26,12 @@
     "photoAlt": "Płytka S1 Plus bez tylnej obudowy. Przycisk odzyskiwania jest zakreślony: na prawo od wycięcia w osłonie, pod okrągłym oknem czujnika.",
     "asks": {
       "fastboot": {
-        "title": "Jedno kliknięcie, aby kontynuować",
-        "body": "Panel uruchomił się ponownie w tymczasowym instalatorze Kiln."
+        "title": "Jeszcze jedno kliknięcie",
+        "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie",
-        "body": "Panel uruchamia nowe oprogramowanie. Nie dotykaj ekranu, dopóki nie skończy się uruchamiać."
+        "title": "Ostatnie kliknięcie i gotowe",
+        "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
       },
       "connect": {
         "title": "Połącz z panelem",
@@ -48,13 +48,13 @@
       "**Odłącz panel od zasilania**, aby był wyłączony.",
       "**Wykręć 9 śrub** w tylnej obudowie.",
       "**Zdejmij tylną obudowę.**",
-      "**Znajdź przycisk odzyskiwania** na płytce, na prawo od wycięcia w metalowej osłonie i pod okrągłym oknem czujnika. To nie jest przycisk resetu na obudowie.",
+      "**Znajdź przycisk odzyskiwania** na prawo od wycięcia w osłonie, tuż pod okrągłym oknem czujnika. To nie przycisk resetu na obudowie.",
       "**Przytrzymaj przycisk i podłącz kabel USB-C** z tego komputera.",
-      "**Puść po około 2 sekundach.** Ekran pozostanie czarny, co jest normalne."
+      "**Puść po 2 sekundach.** Ciemny ekran jest normalny."
     ],
     "drivers": {
-      "win": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj USB Device (1f3a:efe8). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo przypisz mu sterownik WinUSB za pomocą Zadig, a potem odłącz i podłącz kabel ponownie.",
-      "linux": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj USB Device (1f3a:efe8). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo dodaj regułę udev dla 1f3a:efe8 i 1f3a:1010, a potem odłącz i podłącz kabel ponownie."
+      "win": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i podłącz go z powrotem.",
+      "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i podłącz go z powrotem."
     },
     "undo": {
       "factory": {
@@ -68,7 +68,7 @@
         "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara."
       },
       "giveBack": {
-        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i włączy z powrotem aplikacje Aqara, zanim przywróci twoją kopię zapasową.",
+        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy aplikacje Aqara przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a aplikacje Aqara znów są włączone",
         "stillOn": "Aplikacje Aqara znów są włączone, ale Glassworks nadal działa"
@@ -81,11 +81,18 @@
       },
       "missing": {
         "word": "Za każdym razem",
-        "line": "Każda aktualizacja wymaga dotknięcia panelu. Uruchom Kiln ponownie w dowolnym momencie, aby włączyć automatyczne aktualizacje."
+        "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {
         "word": "Niepotwierdzone",
-        "line": "Kiln nie mógł tego odczytać. Stan sprawdzisz na panelu w Ustawieniach → Urządzenie."
+        "line": "Kiln nie mógł tego sprawdzić automatycznie — zajrzyj w Ustawienia → Urządzenie na swoim panelu."
+      }
+    },
+    "recoveryNote": {
+      "title": "Kiln może nie działać z partią 2023-W16",
+      "body": "Dwa chińskie panele S1 Plus (JYMKP01LM) oznaczone 1623 na płycie nie pojawiły się przez USB. Wszystkie inne dotychczas przetestowane partie działały.",
+      "link": {
+        "text": "Śledź zgłoszenie #971"
       }
     }
   },
@@ -94,6 +101,6 @@
       "Kabel USB-C do przesyłania danych, podłączony prosto do tego komputera",
       "Mały śrubokręt do tylnej obudowy"
     ],
-    "wayBack": "Kiln wykonuje kopię zapasową panelu, zanim cokolwiek zapisze, a Cofnij przywraca jego oryginalne oprogramowanie."
+    "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."
   }
 }

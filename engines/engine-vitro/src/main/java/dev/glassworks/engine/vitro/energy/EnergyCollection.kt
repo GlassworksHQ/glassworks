@@ -52,6 +52,8 @@ class EnergyCollection(
     savedCombine: Boolean? = null,
     /** False from a card that doesn't ask what's kept: the first that does tells it, and the period stays. */
     private var knowsSaved: Boolean = true,
+    /** HA's real-time Now tab starts the day before the first hourly statistic arrives. */
+    private val midnightRollover: Boolean = false,
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
@@ -77,6 +79,7 @@ class EnergyCollection(
      * is: here a new connection reads them again, and so does the first subscriber after a teardown.
      */
     private var prefsStale = false
+    private var prefsGeneration = 0
 
     /** The data last handed out. */
     var state: EnergyData? = null
@@ -175,7 +178,7 @@ class EnergyCollection(
         // doesn't know is today too, but doesn't follow it (`calcDateRange`'s last line).
         val z = zones()
         val preset = EnergyRanges.Preset.of(savedPreset) ?: EnergyRanges.Preset.TODAY
-        val first = if (followLiveDay && EnergyPeriod.shouldFallbackToYesterday(false, n, z)) EnergyRanges.Preset.YESTERDAY else preset
+        val first = if (followLiveDay && EnergyPeriod.shouldFallbackToYesterday(midnightRollover, n, z)) EnergyRanges.Preset.YESTERDAY else preset
         val r = EnergyRanges.wholeDays(EnergyRanges.preset(first, n, z, firstWeekday()), z)
         start = r.start
         end = r.end
@@ -259,6 +262,20 @@ class EnergyCollection(
         revision++
         selectionRevision++
         prefs = null
+    }
+
+    /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
+    fun applyPrefs(next: EnergyPrefs) {
+        // Even unchanged settings confirm the panel's answer over an older read on reconnect.
+        prefsGeneration++
+        prefsStale = false
+        val current = prefs
+        if (current != null && current.sameAs(next)) return
+        prefs = next
+        if (current == null && state == null && pendingRevision == revision) return
+        revision++
+        selectionRevision++
+        if (isActive) refresh()
     }
 
     /**
@@ -413,9 +430,14 @@ class EnergyCollection(
         }
         val known = prefs
         if (known != null && !prefsStale) return withPrefs(known, false)
+        val requestedPrefs = prefsGeneration
         callWs(EnergyRequests.prefs()) { ok, result, error ->
             scheduler.schedule(0) {
+                val latest = prefs
                 when {
+                    requestRevision != revision -> finish(null)
+                    // The first load still needs statistics. Continue with the settings the panel supplied.
+                    requestedPrefs != prefsGeneration && latest != null -> withPrefs(latest, false)
                     ok -> {
                         val p = EnergyPrefs.parse(result as? JSONObject)
                         // Preferences don't depend on the period.
@@ -504,7 +526,12 @@ class EnergyCollection(
     private enum class Read { NOW, COMPARED, HOURLY_POWER }
 
     /** One of them: the part it's read for, without which that part is missing. */
-    private class Reading(val part: EnergyPart, val into: Read, val msg: JSONObject)
+    private class Reading(
+        val part: EnergyPart,
+        val into: Read,
+        val msg: JSONObject,
+        val replaces: List<String> = emptyList(),
+    )
 
     /**
      * `getEnergyData`'s requests that go out together, and the data once every one of them has answered, without the parts
@@ -532,7 +559,7 @@ class EnergyCollection(
         val waterIds = if (EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
         fun energy(to: Read, range: Pair<Long, Long?>) {
             if (energyIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.ENERGY), to, changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS })))
-            if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)))
+            if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)), replaces = gasIds.filterNotNull())
         }
         fun water(to: Read, range: Pair<Long, Long?>) {
             if (waterIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.WATER), to, changes(range, waterIds, mapOf("volume" to waterUnit)))
@@ -563,7 +590,11 @@ class EnergyCollection(
         var left = 0
         fun answered(what: Read): Map<String, List<StatisticValue>> {
             val out = LinkedHashMap<String, List<StatisticValue>>()
-            for ((i, read) in reads.withIndex()) if (read.into == what) answers[i]?.let { out += it }
+            for ((i, read) in reads.withIndex()) if (read.into == what) {
+                // A missing gas row in MJ or MWh must never leave the earlier kWh value on the chart.
+                for (id in read.replaces) out.remove(id)
+                answers[i]?.let { out += it }
+            }
             return out
         }
         fun data(missing: Set<EnergyPart>) = EnergyData(
@@ -635,7 +666,7 @@ class EnergyCollection(
 
     /** HA's `applyLiveDayPeriod`: true when the live day moved the period. */
     private fun applyLiveDayPeriod(n: Long): Boolean {
-        val (liveStart, liveEnd) = EnergyPeriod.liveDayPeriod(false, n, zones(), start)
+        val (liveStart, liveEnd) = EnergyPeriod.liveDayPeriod(midnightRollover, n, zones(), start)
         val changed = start != liveStart || end != liveEnd
         if (changed) {
             revision++
@@ -655,7 +686,7 @@ class EnergyCollection(
     private fun scheduleUpdatePeriod() {
         clearUpdatePeriodTimeout()
         val at = now()
-        val next = EnergyPeriod.nextPeriodStart(false, at, zones(), start)
+        val next = EnergyPeriod.nextPeriodStart(midnightRollover, at, zones(), start)
         updatePeriodTimeout = scheduler.schedule(maxOf(0L, next - at)) {
             updatePeriodTimeout = null
             if (applyLiveDayPeriod(now())) refresh()

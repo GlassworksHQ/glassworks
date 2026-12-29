@@ -22,9 +22,12 @@ data class SetupLight(val a: Int, val middle: Int, val b: Int) {
          * A theme's `primary-color` and `accent-color` as a light, or null where they don't make one: a theme that says
          * neither, or colors too dark or too gray to glow on night.
          */
-        fun of(primary: String?, accent: String?): SetupLight? {
-            val p = color(primary)?.takeIf(::glows)
-            val q = color(accent)?.takeIf(::glows)
+        fun of(primary: String?, accent: String?): SetupLight? = fromColors(color(primary), color(accent))
+
+        /** Pocket has already resolved the colors of the signed-in person's theme. */
+        internal fun fromColors(primary: Int?, accent: Int?): SetupLight? {
+            val p = primary?.takeIf(::glows)
+            val q = accent?.takeIf(::glows)
             val a = p ?: q ?: return null
             val b = q ?: a
             return SetupLight(a, middle(a, b), b)
@@ -59,7 +62,7 @@ data class SetupLight(val a: Int, val middle: Int, val b: Int) {
             return Color.rgb(r.toInt().coerceAtMost(255), g.toInt().coerceAtMost(255), b.toInt().coerceAtMost(255))
         }
 
-        private fun glows(c: Int): Boolean {
+        internal fun glows(c: Int): Boolean {
             val top = max(Color.red(c), max(Color.green(c), Color.blue(c)))
             val low = minOf(Color.red(c), Color.green(c), Color.blue(c))
             return top >= 110 && top - low >= 40

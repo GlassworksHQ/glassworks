@@ -20,15 +20,20 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import java.util.Calendar
+
+private val T = Catalog("vitro")
 
 /**
  * What HA shows when an event is tapped (`dialog-calendar-event-detail.ts`): its title, when it is, how it repeats,
- * whether it's tentative, where, its description, and its calendar. Read-only: HA's Edit and Delete buttons, for a
- * calendar that allows them, aren't here. The card that opened it closes it when it goes ([close]).
+ * whether it's tentative, where, its description, and its calendar. Changes go through HA's Calendar page.
+ * The card that opened it closes it when it goes ([close]).
  */
 internal class CalendarEventDialog(private val ctx: VitroCardContext, private val event: CalendarEvent, private val color: Int) {
     private var dialog: Dialog? = null
@@ -41,12 +46,11 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             val v = Details(ctx.forDialog(), event, color, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
-            d.show()
+            d.showPanelDialog(ctx.context)
             v.playEnter()
             dialog = d
             view = v
@@ -79,14 +83,47 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         }
     }
 
-    /** In an [HaDialogView]: the calendar icon and the lines beside it, then the calendar's own row. Its footer is empty. */
     @SuppressLint("ViewConstructor")
     private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, onClose: () -> Unit) : HaDialogView(ctx, event.summary, 580f, onClose) {
         init {
-            fill(footer = null) {
+            val id = event.calendarId
+            val user = handoffUser(id)
+            fill(footer = user?.let { editButton(id, it, onClose) }) {
                 addView(details(event), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                calendar(event.calendarId, color)?.let { addView(it, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(40f)).apply { topMargin = ctx.px(24f) }) }
+                calendar(id, color)?.let { addView(it, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(40f)).apply { topMargin = ctx.px(24f) }) }
+                if (user != null) {
+                    val name = HaDisplay.registry[id]?.name ?: ctx.store[id]?.displayName ?: id
+                    addView(line(T("vitro.calendar.opens", "calendar" to name), theme.secondaryTextColor).apply {
+                        setPadding(0, ctx.px(12f), 0, 0)
+                    })
+                }
             }
+        }
+
+        // ha-full-calendar checks UPDATE and DELETE independently of CREATE. The current user API
+        // doesn't include per-calendar write rights. HA checks those when the user submits a change.
+        private fun handoffUser(id: String): String? {
+            val state = ctx.store[id] ?: return null
+            if (state.state == "unavailable" || HaDisplay.registry[id]?.hidden == true) return null
+            val features = (state.attributes["supported_features"] as? Number)?.toInt() ?: return null
+            val canUpdate = features and 4 != 0
+            val canDelete = features and 2 != 0
+            if (!canUpdate && !canDelete) return null
+            return (ctx.haUser().opt("id") as? String)?.takeIf { it.isNotBlank() }
+        }
+
+        private fun editButton(id: String, user: String, close: () -> Unit): View = MirrorLinearLayout(ctx.context).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
+            addView(HaButton(ctx, accent = true).apply {
+                setFooterLabel(T("vitro.calendar.edit"))
+                setGuardedClickListener {
+                    if (handoffUser(id) != user) return@setGuardedClickListener
+                    close()
+                    // HA's Calendar panel has no event, date or calendar selection in its URL.
+                    ctx.navigate("/calendar")
+                }
+            }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
         }
 
         /** `.field`: the icon, 40 px with 8 after it, and beside it each line HA breaks (`<br>`) or puts in a block. */

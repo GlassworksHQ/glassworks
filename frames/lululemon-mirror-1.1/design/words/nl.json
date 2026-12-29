@@ -13,15 +13,15 @@
   },
   "words": {
     "the": "de Mirror",
-    "photoAlt": "lululemon Studio Mirror 1.1 met Glassworks op zijn staande scherm van 1080×1920.",
+    "photoAlt": "Close-up van de printplaat van de lululemon Studio Mirror 1.1 met de 1,8 V A53_UART-header naast M4_UART, met GND, RX, TX en het ongebruikte vierkante 1,8 V-pad gelabeld.",
     "asks": {
       "fastboot": {
         "title": "Kies het USB-apparaat van de Mirror",
-        "body": "Kies eerst USB download gadget (Fastboot) om de hulp van Kiln in het werkgeheugen te laden, en daarna Mirror v1.1 (ADB) zodra hij klaar is met opstarten (~50 seconden)."
+        "body": "Kies eerst USB download gadget om de tijdelijke helper van Kiln in het geheugen te starten, en kies daarna Mirror v1.1 zodra hij klaar is met opstarten (~50 seconden)."
       },
       "adb": {
-        "title": "Nog één klik",
-        "body": "De Mirror start Glassworks met zijn aangepaste boot-image. Wacht tot de opstartanimatie van Glassworks klaar is en klik dan om te verbinden."
+        "title": "Nog één laatste klik",
+        "body": "Je spiegel start zijn nieuwe software op. Wacht tot het opstartscherm van Glassworks klaar is en klik dan om te verbinden."
       },
       "connect": {
         "title": "Verbind met je Mirror",
@@ -32,7 +32,7 @@
       "total": "ongeveer 10 minuten"
     },
     "recoveryNote": {
-      "title": "ALLEEN 1,8 V UART: gebruik nooit 3,3 V of 5 V",
+      "title": "Gebruik alleen 1,8 V UART — nooit 3,3 V of 5 V",
       "body": "De A53_UART-header op het NXP i.MX8M Mini-bord werkt strikt met 1,8 V-logica. Verbind TX, RX en GND met een 1,8 V USB-TTL-adapter, naast een USB-datakabel naar deze computer."
     },
     "recoverySteps": [
@@ -42,22 +42,22 @@
       "**Zet de Mirror aan**: Kiln stuurt Enter om de autoboot te onderbreken en `u-boot=>` op te vangen. (Start hij voorbij U-Boot, zet hem dan nog eens uit en aan, of vang `u-boot=>` op in een terminal en sluit die voordat je op Verbinden klikt.)"
     ],
     "drivers": {
-      "win": "Koppel in Windows eenmalig WinUSB met Zadig aan de interface ‘USB download gadget’ zodra Fastboot verbindt. ADB gebruikt het standaard WinUSB-stuurprogramma van Android.",
-      "linux": "Zorg in Linux dat je gebruiker in de groepen dialout/plugdev zit en voeg udev-regels toe voor NXP Fastboot en Mirror ADB."
+      "win": "Als USB download gadget niet verschijnt of niet opent wanneer Fastboot verbindt, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen. ADB gebruikt het standaard Android WinUSB-stuurprogramma.",
+      "linux": "Als je spiegel niet verschijnt of niet opent, controleer dan of je gebruiker in de groepen dialout en plugdev zit en voeg udev-regels toe voor NXP Fastboot en Mirror ADB."
     },
     "undo": {
       "factory": {
         "title": "Oorspronkelijke boot van de Mirror terugzetten",
-        "detail": "Zet je opgeslagen boot_b terug en wist de U-Boot-omgeving van 4 KiB op 0x400000, zodat de originele U-Boot weer de onaangeroerde boot_a start. (Om de fabrieks-userdata van vóór de installatie terug te zetten, zet je je volledige eMMC-back-up terug via ums 0 mmc 2.)",
-        "restored": "Je Mirror start opnieuw op in het originele Mirror OS via de onaangeroerde boot_a."
+        "detail": "Zet de opstartsoftware uit je back-up terug zodat de Mirror weer op zijn eigen systeem opstart. Je app-gegevens blijven staan tenzij je handmatig een volledige eMMC-back-up terugzet.",
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem."
       },
       "keep": {
         "title": "Mirror-apps weer inschakelen en boot terugzetten",
-        "detail": "Schakelt alle 8 originele Mirror-apps weer in, verwijdert Glassworks, zet boot_b terug en wist de U-Boot-omgeving van 4 KiB op 0x400000.",
-        "restored": "Je Mirror start opnieuw op in het originele Mirror OS met zijn originele apps ingeschakeld."
+        "detail": "Zet de eigen apps van de Mirror weer aan, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug.",
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem met zijn apps ingeschakeld."
       },
       "giveBack": {
-        "lede": "Laat de Mirror aanstaan en via USB aangesloten. Kiln schakelt de Mirror-apps weer in en verwijdert Glassworks voordat boot_b wordt teruggezet en de U-Boot-omgeving wordt gewist.",
+        "lede": "Laat je spiegel aan staan en aangesloten via USB. Kiln verwijdert Glassworks en zet de eigen apps van de Mirror weer aan voordat je back-up wordt teruggezet.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en de Mirror-apps zijn weer ingeschakeld",
         "stillOn": "De Mirror-apps zijn weer ingeschakeld, maar Glassworks is nog actief"
@@ -70,11 +70,11 @@
       },
       "missing": {
         "word": "Handmatig",
-        "line": "De root-updateservice is niet gevonden. Start Kiln op elk moment opnieuw om automatische updates in te schakelen."
+        "line": "Automatische updates zijn nog niet ingesteld. Start Kiln op elk moment opnieuw om ze aan te zetten."
       },
       "unknown": {
         "word": "Niet bevestigd",
-        "line": "Kiln kon dit niet teruglezen. Kijk op de Mirror bij Instellingen → Apparaat voor de status."
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je spiegel."
       }
     }
   },
@@ -83,6 +83,6 @@
       "Een seriële 1,8 V USB-TTL-adapter op A53_UART (achterkap open) plus een USB-datakabel",
       "De originele boot0, boot_a, vbmeta_a en super blijven onaangeroerd; userdata wordt één keer geformatteerd voor de software-Keymaster"
     ],
-    "wayBack": "Kiln maakt een back-up van boot_a, boot_b, dtbo_a, vbmeta_a, misc en de U-Boot-omgeving van 4 KiB voordat er iets wordt geschreven, en Ongedaan maken wist de U-Boot-omgeving om terug te gaan naar de originele boot_a."
+    "wayBack": "Kiln maakt een back-up van de opstartsoftware van je spiegel voordat er iets wordt geschreven, en Ongedaan maken zet die weer terug zodat de spiegel weer zijn originele systeem start."
   }
 }

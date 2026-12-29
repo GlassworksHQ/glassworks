@@ -303,6 +303,9 @@ test("a layout-card grid, a media player's speech row, a Bubble separator with s
   const timer = (feature) => ({ id: 't', card: { type: 'vertical-stack', cards: [{ type: 'tile', entity: 'timer.oven', features: [{ type: 'timer-actions' }, feature] }] } });
   assert.deepEqual(WIDTHS.map((w) => spillsRight(timer({ type: 'timer-presets' }), w.css)), WIDTHS.map((w) => w.css <= 324), 'a row of presets runs past 324 px');
   assert.ok(!spillsRight(timer({ type: 'timer-presets', style: 'dropdown' }), 150), 'a dropdown stays in its card');
+  assert.ok(spillsRight({ id: 'h-sv', card: { type: 'custom:horizon-card', language: 'sv' } }, 150), 'long translated horizon labels run past 150 px');
+  assert.ok(!spillsRight({ id: 'h-sv', card: { type: 'custom:horizon-card', language: 'sv' } }, 324));
+  assert.ok(!spillsRight({ id: 'h-en', card: { type: 'custom:horizon-card' } }, 150));
 });
 
 test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {
@@ -703,13 +706,18 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
   assert.ok(device.indexOf('buttonCardTemplates(cases)') < device.indexOf('await startFakeServer('), 'before the fake server starts');
 });
 
-test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most four switches per shard (#2122)', () => {
-  // All six viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'handset', 'narrow', 'phone', 'square', 'wide']);
+test('panel and bottom-sheet viewports fit inside the emulator skin and stay grouped by size (#2122)', () => {
+  // All viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'handset', 'narrow', 'phone', 'phone-tall', 'square', 'wide', 'wide-tall']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);
     assert.ok(vp.height <= CANVAS.height, `${vp.id} height ${vp.height} <= ${CANVAS.height}`);
+  }
+  for (const width of ['phone', 'wide']) {
+    const tall = VIEWPORTS[`${width}-tall`];
+    assert.equal(tall.width, VIEWPORTS[width].width);
+    assert.ok(tall.height > VIEWPORTS[width].height);
   }
   const narrowPanel = { id: 'history-panel-narrow', panel: '/history?entity_id=sensor.t', frames: ['mirror'], fixture: { states: {} } };
   const widePanel = { id: 'history-panel', panel: '/history?entity_id=sensor.t', frames: ['s1', 'tablet'], fixture: { states: {} } };
@@ -957,4 +965,20 @@ test('a case\'s own theme is its theme_vars over its named theme, for a card or 
   assert.deepEqual(caseTheme(viewCase, themes), { name: 'Parity case v', vars: rows });
   assert.equal(batchView('b0', [viewCase]).theme, 'Parity case v');
   assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card or view/);
+});
+
+test('panel cases with chrome skip chrome_dashboard while preserving panel and chrome', () => {
+  const energyDocked = {
+    id: 'energy-panel-sidebar-docked',
+    frames: [],
+    device_viewports: ['wide'],
+    panel: '/energy',
+    chrome: { sidebar: 'docked' },
+    fixture: { states: {} },
+  };
+  const [batch] = planBatches([energyDocked], { heightOf: () => 200, budget: 5400 });
+  assert.equal(batch.panel, '/energy');
+  assert.deepEqual(batch.chrome, { sidebar: 'docked' });
+  assert.equal(batch.chrome_dashboard, undefined);
+  assert.equal(batch.viewport, 'wide');
 });

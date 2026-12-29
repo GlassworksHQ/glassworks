@@ -21,7 +21,6 @@ class ShardPluginTest {
         project.pluginManager.apply("dev.glassworks.shard")
         val shard = project.extensions.getByType(ShardExtension::class.java)
         assertEquals(ShardManifest.API_VERSION, shard.apiVersion.get())
-        assertEquals("1.2.0", shard.minApp.get())
         assertEquals(emptyList<String>(), shard.uses.get())
         assertEquals(File(project.projectDir, "src/main/shard/icon.svg"), shard.icon.get().asFile)
         assertEquals(File(project.projectDir, "src/main/shard/words"), shard.words.get().asFile)
@@ -48,12 +47,6 @@ class ShardPluginTest {
         } catch (e: Exception) {
             val messages = generateSequence<Throwable>(e) { it.cause }.mapNotNull { it.message }.joinToString(" / ")
             assertTrue(messages, messages.contains("apply com.android.library"))
-        }
-    }
-
-    @Test fun `what the panel provides stays out of the dex`() {
-        for (m in listOf("dev.glassworks:shard-sdk", "dev.glassworks:esphome-api", "org.jetbrains.kotlin:kotlin-stdlib")) {
-            assertTrue(m, m in ShardPlugin.PROVIDED)
         }
     }
 }

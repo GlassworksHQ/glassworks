@@ -7,6 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 - **Home Assistant's states on the device.** `ApiServer.followHomeAssistantStates` follows any entity's state and attributes, as ESPHome's `homeassistant` sensors do. Values arrive at `onHomeAssistantState`, `requestHomeAssistantStates` asks for them again, and `onHomeAssistantStates` says when a connection starts and stops sending them. Only a client that holds the device's key is asked.
 - **Home Assistant's actions from the device.** `ApiServer.callHomeAssistant(HomeAssistantAction)` runs one and reports Home Assistant's answer. The owner has to allow the device to perform actions in its ESPHome options first.

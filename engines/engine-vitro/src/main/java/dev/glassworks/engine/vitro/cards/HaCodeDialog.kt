@@ -24,12 +24,15 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -106,7 +109,8 @@ internal object HaCodeDialog {
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
      * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
-     * ([OpenWindows.spot]), when something was looked up first.
+     * ([OpenWindows.spot]), when something was looked up first. By default a disconnect cancels entry.
+     * [manageDismissal] lets the alarm sheet keep the prompt through a reconnect and cancel it with the choice.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -115,6 +119,7 @@ internal object HaCodeDialog {
         submitText: String? = title,
         onCancel: () -> Unit = {},
         over: Any? = OpenWindows.spot(ctx.context),
+        manageDismissal: ((close: () -> Unit) -> Unit)? = null,
         onCode: (String) -> Unit,
     ) {
         if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
@@ -143,8 +148,7 @@ internal object HaCodeDialog {
             dialog.setOnDismissListener { content.forgetCode(); unwatch() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
-                val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
-                if (drawsBehindKeyboard && !content.numeric) content.avoidKeyboard()
+                if (w.drawsBehindKeyboard(ctx.context) && !content.numeric) content.avoidKeyboard()
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -154,11 +158,12 @@ internal object HaCodeDialog {
                         else WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
                 )
             }
-            dialog.show()
+            dialog.showPanelDialog(ctx.context)
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
             OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })
-            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
+            if (manageDismissal != null) manageDismissal { settle(null) }
+            else unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)
     }
@@ -182,7 +187,7 @@ internal class EnterCodeView(
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
     val wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
     val autofocus = !(screen.displayWidthDp <= 450 || screen.displayHeightDp <= 500)
@@ -245,7 +250,7 @@ internal class EnterCodeView(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 cornerRadii = if (wide) FloatArray(8) { radius } else floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
             clipToOutline = true
@@ -356,13 +361,18 @@ internal class EnterCodeView(
 
     /** Empties the field: the dialog was answered or closed, and the code lives only until then. */
     fun forgetCode() {
-        codeInput.text?.clear()
+        if (showing) {
+            showing = false
+            codeInput.inputType = codeInputType()
+            paintEye(eye.parent as View)
+        }
+        codeInput.setText("")
     }
 
     /** The keypad's digit: `_numberClick`, appended to what's in the field. */
     fun press(value: String) {
         when (value) {
-            "clear" -> codeInput.setText("")
+            "clear" -> forgetCode()
             "submit" -> onSubmit(code)
             else -> codeInput.append(value)
         }
@@ -402,13 +412,32 @@ internal class EnterCodeView(
             setSingleLine(true)
             takesOneLine()
             setTextColor(theme.primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(16f))
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(16f))
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             includeFontPadding = false
             setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSaveEnabled = false
+            Platform.noAutofill(this)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or IME_FLAG_NO_PERSONALIZED_LEARNING
             contentDescription = codeLabel
+            // The eye reveals the field visually. Its name and editing actions stay available without the code.
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isPassword = true
+                    info.text = null
+                }
+
+                override fun dispatchPopulateAccessibilityEvent(host: View, event: AccessibilityEvent): Boolean = true
+
+                override fun sendAccessibilityEventUnchecked(host: View, event: AccessibilityEvent) {
+                    event.isPassword = true
+                    event.beforeText = null
+                    event.text.clear()
+                    super.sendAccessibilityEventUnchecked(host, event)
+                }
+            }
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                 if (enter) onSubmit(code)
@@ -467,7 +496,7 @@ internal class EnterCodeView(
         if (raisedLabel == raised) return
         raisedLabel = raised
         val size = if (raised) 10f else 14f
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(size))
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(size))
         label.text = codeLabel
         // wa-input-mixin sets --ha-line-height-condensed on both label states.
         lineBox(ctx, label, size, 1.2f, gecko = true)
@@ -582,13 +611,15 @@ internal class EnterCodeView(
     private fun labelColor(): Int = theme.secondaryTextColor
 
     private fun cssText(sizeSp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sizeSp))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(sizeSp))
         cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(sizeSp))
         includeFontPadding = false
         setTextColor(color)
     }
 
     private companion object {
+        // EditorInfo names this flag from API 26. Earlier keyboards ignore it.
+        const val IME_FLAG_NO_PERSONALIZED_LEARNING = 0x1000000
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
 

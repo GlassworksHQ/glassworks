@@ -970,6 +970,35 @@ if (!customElements.get('ha-card')) {
     '{margin-top:calc(var(--ha-space-2,8px) * -1);padding-top:0}' +
     ':host ::slotted(.card-content){padding:var(--ha-space-4,16px)}' +
     ':host ::slotted(.card-actions){border-top:1px solid var(--divider-color,#e8e8e8);padding:var(--ha-space-2,8px)}';
+  const vitroPendingHaCards = new Set();
+  let vitroHaCardModArmed = false;
+  const vitroRunHaCardFirstUpdated = (el) => {
+    if (el._vitroFirstUpdated || typeof el.firstUpdated !== 'function') return false;
+    el._vitroFirstUpdated = true;
+    // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
+    const host = el.parentNode && el.parentNode.host;
+    if (host && host.__vitroIslandCard) return true;
+    try {
+      Promise.resolve(el.firstUpdated(new Map())).then(() => {
+        if (typeof window.__vitroAfterCardMod === 'function') window.__vitroAfterCardMod();
+      }, () => {});
+    } catch (e) {}
+    return true;
+  };
+  const vitroFlushHaCards = (attempt) => {
+    let remaining = 0;
+    for (const el of Array.from(vitroPendingHaCards)) {
+      if (!el.isConnected) { vitroPendingHaCards.delete(el); continue; }
+      if (vitroRunHaCardFirstUpdated(el)) vitroPendingHaCards.delete(el);
+      else remaining++;
+    }
+    if (remaining > 0 && attempt < 4) setTimeout(() => vitroFlushHaCards(attempt + 1), attempt === 0 ? 50 : 200);
+  };
+  const vitroArmHaCardMod = () => {
+    if (vitroHaCardModArmed) return;
+    vitroHaCardModArmed = true;
+    customElements.whenDefined('card-mod').then(() => setTimeout(() => vitroFlushHaCards(0), 0));
+  };
   customElements.define('ha-card', class extends HTMLElement {
     static get observedAttributes() { return ['header', 'raised']; }
     constructor() {
@@ -986,21 +1015,25 @@ if (!customElements.get('ha-card')) {
       // patches onto ha-card's class (patch/ha-card.ts): Lit calls it once, in a microtask after the first connect,
       // once the card that holds it has its config. This element calls it the same way, so card-mod (a Lovelace
       // resource like any other) styles a card a custom card makes inside the island (a stack's) as it does in HA.
-      // Without card-mod, there is none to call. Not the island's own card's ha-card: card-mod's patch returns at once
-      // for a card whose host sits in a hui-card, as every dashboard card does on HA's page, and its hui-card patch
-      // styles that card instead, from the card's own shadow root (vitroCardModHook). Styled from here, card-mod put its
-      // <card-mod> in ha-card itself, after the card's own children: mini-graph-card's last block (`ha-card >
-      // div:last-child { padding-bottom: 0 }`) kept 16 px of padding, and the island was 16 px taller than HA's card
-      // (device parity run, x-census-mini-graph-card-thresholds-extrema-style).
+      // Because resource modules load async, card-mod may arrive after an inner ha-card connects; keep unstyled
+      // ha-cards queued until card-mod defines and patches firstUpdated. Not the island's own card's ha-card:
+      // card-mod's patch returns at once for a card whose host sits in a hui-card, as every dashboard card does on
+      // HA's page, and its hui-card patch styles that card instead, from the card's own shadow root
+      // (vitroCardModHook). Styled from here, card-mod put its <card-mod> in ha-card itself, after the card's own
+      // children: mini-graph-card's last block (`ha-card > div:last-child { padding-bottom: 0 }`) kept 16 px of
+      // padding, and the island was 16 px taller than HA's card (device parity run,
+      // x-census-mini-graph-card-thresholds-extrema-style).
       if (this._vitroFirstUpdated) return;
-      this._vitroFirstUpdated = true;
       Promise.resolve().then(() => {
-        if (typeof this.firstUpdated !== 'function') return;
-        // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
-        const host = this.parentNode && this.parentNode.host;
-        if (host && host.__vitroIslandCard) return;
-        try { Promise.resolve(this.firstUpdated(new Map())).catch(() => {}); } catch (e) {}
+        if (!this.isConnected || this._vitroFirstUpdated) return;
+        if (!vitroRunHaCardFirstUpdated(this)) {
+          vitroPendingHaCards.add(this);
+          vitroArmHaCardMod();
+        }
       });
+    }
+    disconnectedCallback() {
+      vitroPendingHaCards.delete(this);
     }
     attributeChangedCallback(name, _old, v) { if (name === 'header') this.header = v; }
     // HA: the header, when set, as an h1 above the card's content; none without one.
@@ -2156,7 +2189,7 @@ function vitroFormatDuration(locale, duration, unit, precision, intl) {
 }
 
 </script>
-<script type="module" src="/__vitro/cap-golden/hacsfiles/acme/acme-card.js"></script>
+<script type="module" async src="/__vitro/cap-golden/hacsfiles/acme/acme-card.js"></script>
 <link rel="stylesheet" href="/__vitro/cap-golden/local/acme.css">
 <script src="https://cdn.example.com/old-card.js"></script>
 <script type="module">
@@ -2249,6 +2282,9 @@ const haUser = {"id":"made-up-user","name":"Wall","is_admin":true,"is_owner":fal
 const haLocale = {"language":"en","number_format":"language","time_format":"language","date_format":"language","first_weekday":"language","time_zone":"local"};
 let accessToken = "made-up-token";
 const wsPending = new Map();
+// A dialog can close without a reply when a page is kept for reuse. Bound the callbacks it can retain.
+const pendingDomActions = new Map();
+const MAX_PENDING_DOM_ACTIONS = 4;
 // Lines waiting for the bridge: { line, id } (id: the call's, when it is one).
 const outQueue = [];
 // A call that can't go out within this long is rejected and leaves the queue: never sent much later, when the
@@ -2833,6 +2869,10 @@ function vitroAttributeName(stateObj, attr) {
 }
 
 function vitroCallWS(msg) {
+  // Reads may wait for a new bridge. A service call could overtake a newer command from another card.
+  if (msg?.type === 'call_service' && sock?.readyState !== WebSocket.OPEN) {
+    return Promise.reject(new Error('Not connected'));
+  }
   return new Promise((resolve, reject) => {
     const id = wsId++;
     const entry = { resolve, reject, sent: false };
@@ -3246,6 +3286,7 @@ function connectBridge() {
         }
         // A user not known (yet) for this sign-in: the anonymous panel, never the previous account.
         const user = (m.user && typeof m.user === 'object') ? m.user : ANON_USER;
+        if (user.id !== hassBase.user.id) pendingDomActions.clear();
         if (JSON.stringify(user) !== JSON.stringify(hassBase.user)) {
           hassBase.user = user;
           changed = true;
@@ -3253,10 +3294,13 @@ function connectBridge() {
         if (changed && cardEl) feedCard();
         const waiter = typeof m.rid === 'number' ? tokenWaiters.get(m.rid) : undefined;
         if (waiter) { tokenWaiters.delete(m.rid); waiter(); }
+      } else if (m.type === 'frame') {
+        vitroWaitForFrame(m);
       } else if (m.type === 'conn') {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
         const epoch = typeof m.epoch === 'number' ? m.epoch : connEpoch;
+        if (!up || epoch !== connEpoch) pendingDomActions.clear();
         if (replayOnConn) {
           replayOnConn = false;
           // HA's connection changed while this page had no bridge: as HA's client, a subscription that started and
@@ -3452,6 +3496,14 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'discardActions') {
+        pendingDomActions.clear();
+      } else if (m.type === 'domConfirmation') {
+        const pending = pendingDomActions.get(m.id);
+        if (!pending) continue;
+        pendingDomActions.delete(m.id);
+        const { node } = pending;
+        if (m.ok === true && node.isConnected !== false) pending.run();
       } else if (m.type === 'wsReply') {
         const entry = wsPending.get(m.id);
         if (!entry) continue;
@@ -3462,6 +3514,7 @@ function connectBridge() {
     }
   };
   sock.onclose = () => {
+    pendingDomActions.clear();
     // A call that went out on this socket gets no answer now: reject it (never resend, HA may have run it).
     for (const [id, entry] of wsPending) {
       if (entry.sent) { wsPending.delete(id); entry.reject(new Error('Connection lost')); }
@@ -3592,6 +3645,12 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // How long the page waits for its states before it says so (it keeps waiting), and for HA's config.
 const STATES_NOTICE_MS = 8000;
 const CONFIG_WAIT_MS = 3000;
+const VITRO_HAS_CARD_MOD = "false" === "true";
+const CARD_MOD_WAIT_MS = 1000;
+const SCRIPT_LOAD_WAIT_MS = 4000;
+const scriptsSettled = () => (!document || !document.readyState || document.readyState === 'complete'
+  ? Promise.resolve()
+  : new Promise((done) => window.addEventListener('load', done, { once: true })));
 
 // An honest notice in the card's place while the panel's states don't reach it: never a blank card, never a card
 // drawn with no states. HA's own words for it when the page has them.
@@ -3607,8 +3666,15 @@ function showWaiting() {
 
 async function boot() {
   connectBridge();
+  const cardReady = customElements.whenDefined(tag);
+  // With async resource modules, boot() starts before scripts finish downloading: wait for the card's element,
+  // page load, or a bounded cap so a slow card bundle doesn't flash the missing-element error card prematurely
+  // while a hanging sibling module never blocks a missing card forever.
+  if (!customElements.get(tag) && document && document.readyState && document.readyState !== 'complete') {
+    try { await Promise.race([cardReady, scriptsSettled(), sleep(SCRIPT_LOAD_WAIT_MS)]); } catch (e) {}
+  }
   // The card's script, and HA's strings for its localize (a card reads them on its first render).
-  try { await Promise.race([Promise.all([customElements.whenDefined(tag), stringsReady]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
+  try { await Promise.race([Promise.all([cardReady, stringsReady]), new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
   // HA's createCardElement: a custom element that isn't defined in time, or a setConfig that throws, is HA's error
   // card ("Custom element doesn't exist: <tag>.", or what setConfig threw). The island says so, and its card becomes
   // that error card natively, instead of an empty page (#885: a card type its script no longer defines).
@@ -3632,6 +3698,19 @@ async function boot() {
     }
   }
   await Promise.race([untilConfig(), sleep(CONFIG_WAIT_MS)]);
+  // When card-mod is among the page's resources, give its async script a short window to define and patch
+  // ha-card before creating the card so nested ha-cards style on first connect; a missing or hanging card-mod
+  // never blocks the card, and a late arrival still styles existing ha-cards via island-shims.js.
+  if (VITRO_HAS_CARD_MOD && !customElements.get('card-mod')) {
+    try {
+      await Promise.race([customElements.whenDefined('card-mod'), sleep(CARD_MOD_WAIT_MS)]);
+      const HaCard = customElements.get('ha-card');
+      if (customElements.get('card-mod') && HaCard && typeof HaCard.prototype.firstUpdated !== 'function') {
+        await sleep(0);
+      }
+    } catch (e) {}
+  }
+  window.__vitroAfterCardMod = vitroAfterUpdate;
   const el = document.createElement(tag);
   try {
     if (typeof el.setConfig === 'function') el.setConfig(cfg);
@@ -3743,14 +3822,48 @@ function cleanAction(action) {
   return action;
 }
 
+function keepAction(id, node, run) {
+  pendingDomActions.set(id, { node, run });
+  if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
+    pendingDomActions.delete(pendingDomActions.keys().next().value);
+  }
+}
+
+function fireCustomAction(node, action) {
+  const event = new Event('ll-custom', { bubbles: true, composed: true });
+  event.detail = action;
+  node.dispatchEvent(event);
+}
+
 // HA's handleAction for a `hass-action` event: the card says which gesture, its config says what it does.
-function runAction(config, gesture) {
-  if (!config) return;
-  let action = config[(gesture || 'tap') + '_action'] || (gesture === 'tap' || !gesture ? { action: 'more-info' } : null);
+function runAction(config, gesture, node) {
+  if (!config || !['tap', 'hold', 'double_tap'].includes(gesture)) return;
+  let action = config[gesture + '_action'] || (gesture === 'tap' ? { action: 'more-info' } : null);
   if (!action) return;
-  const entity = action.entity || config.entity;
+  if (action.action === 'fire-dom-event') {
+    if (!node) return;
+    if (!action.confirmation) return fireCustomAction(node, action);
+    if (!haConnected) return;
+    const id = wsId++;
+    const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
+    if (sendIfOpen({ type: 'action', id, action: ask })) {
+      keepAction(id, node, () => fireCustomAction(node, action));
+    }
+    return;
+  }
+  if (action.action === 'toggle') {
+    // Only more-info can override the card's entity. Both toggle paths use the same state and domain rules.
+    if (typeof config.entity === 'string' && config.entity) {
+      sendIfOpen({ type: 'action', action: { action: 'toggle', confirmation: action.confirmation }, entity: config.entity });
+    }
+    return;
+  }
+  if (!['more-info', 'navigate', 'url', 'assist', 'call-service', 'perform-action'].includes(action.action)) return;
+  // A gesture has no caller to receive a rejection. Drop its confirmation request in the same gap.
+  if ((action.action === 'call-service' || action.action === 'perform-action') && sock?.readyState !== WebSocket.OPEN) return;
+  const entity = (action.action === 'more-info' && action.entity) || config.entity;
   // A confirmation is asked natively, as for native cards: Cancel sends nothing.
-  if (action.confirmation && action.action !== 'none') {
+  if (action.confirmation) {
     action = cleanAction(action);
     if (!action) return;
     sendBridge({ type: 'action', action, entity: entity || '' });
@@ -3759,7 +3872,6 @@ function runAction(config, gesture) {
   switch (action.action) {
     case 'more-info': moreInfo(entity); break;
     case 'navigate': navigateTo(action.navigation_path, action.navigation_replace === true); break;
-    case 'toggle': if (entity) hassBase.callService('homeassistant', 'toggle', { entity_id: entity }); break;
     case 'call-service':
     case 'perform-action': {
       const svc = String(action.perform_action || action.service || '');
@@ -3781,13 +3893,28 @@ function runAction(config, gesture) {
 
 function wireEvents() {
   // HA's fireEvent bubbles and is composed, so window hears what any card or nested card sends.
+  window.addEventListener('pagehide', () => pendingDomActions.clear());
+  // Mushroom menu-chip and back-chip use HA's drawer event and the dashboard window's history.
+  window.addEventListener('hass-toggle-menu', () => { sendIfOpen({ type: 'pageControl', control: 'menu' }); });
+  if (window.history) window.history.back = () => { sendIfOpen({ type: 'pageControl', control: 'back' }); };
+  window.addEventListener('hass-notification', (ev) => {
+    const { message, duration, dismissable, action } = ev.detail || {};
+    if (typeof message !== 'string') return;
+    const toast = { type: 'toast', message, duration, dismissable };
+    const node = ev.composedPath?.()[0] ?? ev.target;
+    if (node && typeof action?.text === 'string' && typeof action.action === 'function') {
+      toast.id = wsId++;
+      toast.button = action.text;
+    }
+    if (sendIfOpen(toast) && toast.id) keepAction(toast.id, node, () => action.action());
+  });
   window.addEventListener('hass-more-info', (ev) => {
     const id = ev && ev.detail && ev.detail.entityId;
     if (id) sendBridge({ type: 'moreInfo', entity_id: id });
   });
   window.addEventListener('hass-action', (ev) => {
     const d = (ev && ev.detail) || {};
-    runAction(d.config, d.action);
+    runAction(d.config, d.action, ev?.composedPath?.()[0] ?? ev?.target);
   });
   // HA's navigate() and Bubble Card's addHash(): history.pushState/replaceState, then `location-changed` on window.
   window.addEventListener('location-changed', (ev) => {
@@ -3912,6 +4039,35 @@ function vitroAfterUpdate() {
     vitroReportCover();
     if (cardUpdate !== seen) vitroAfterUpdate();
   }));
+}
+// Acknowledge a restored surface or late-script growth only after the visible document draws the requested frames at its size.
+let cancelFrameWait;
+function vitroWaitForFrame(m) {
+  if (cancelFrameWait) cancelFrameWait();
+  const dpr = window.devicePixelRatio || 1;
+  const tol = Math.max(1, dpr) + 0.01;
+  const need = m.frames === 1 ? 1 : 2;
+  const matches = () => document.visibilityState !== 'hidden' && (!m.height || Math.abs(window.innerHeight * dpr - m.height) <= tol);
+  const done = () => {
+    if (cancelFrameWait !== cancel || !matches()) return;
+    cancel();
+    sendIfOpen({ type: 'frame', id: m.id });
+  };
+  const check = () => {
+    if (!matches()) return;
+    if (need === 1) vitroNextFrame(done);
+    else vitroNextFrame(() => vitroNextFrame(done));
+  };
+  const cancel = cancelFrameWait = () => {
+    clearTimeout(timer);
+    window.removeEventListener('resize', check);
+    document.removeEventListener('visibilitychange', check);
+    cancelFrameWait = null;
+  };
+  const timer = setTimeout(cancel, 5000);
+  window.addEventListener('resize', check);
+  document.addEventListener('visibilitychange', check);
+  check();
 }
 function vitroNextFrame(fn) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());

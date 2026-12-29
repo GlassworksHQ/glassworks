@@ -16,11 +16,42 @@ _Static_assert(_Generic(&stream_rtp_sock, struct rtp_sock *(*)(const struct stre
 	"Check baresip's stream_rtp_sock API before upgrading (mode 0 receive size)");
 
 struct viddec_state {
+	struct le le;
 	const struct video *video;
 	struct sdp_format *format;
 	struct avc_rx *rx;
 	uint64_t generation;
+	uint64_t rx_packets;
+	uint64_t dropped_packets;
+	uint64_t last_stats_ms;
+	bool drop_reported;
 };
+
+static struct list decoders = LIST_INIT;
+
+static const char *call_id_for_video(const struct video *video)
+{
+	for (struct le *u = list_head(uag_list()); u; u = u->next) {
+		for (struct le *c = list_head(ua_calls(u->data)); c; c = c->next) {
+			struct call *call = c->data;
+			if (call_video(call) == video) return call_id(call);
+		}
+	}
+	return NULL;
+}
+
+static void report_stats(struct viddec_state *dec, bool force)
+{
+	if (!dec->rx_packets) return;
+	uint64_t now = tmr_jiffies();
+	bool first_drop = dec->dropped_packets > 0 && !dec->drop_reported;
+	if (!force && dec->rx_packets > 1 && !first_drop && now - dec->last_stats_ms < 1000) return;
+	const char *id = call_id_for_video(dec->video);
+	if (!id) return;
+	dec->last_stats_ms = now;
+	if (first_drop) dec->drop_reported = true;
+	intercom_video_stats(id, dec->rx_packets, dec->dropped_packets);
+}
 
 static struct vidisp *display;
 static const struct video *visible;
@@ -36,9 +67,20 @@ void intercom_display(const struct video *video, struct renderer *renderer)
 	++generation;
 }
 
+void intercom_video_flush(const struct video *video)
+{
+	if (!video) return;
+	for (struct le *le = list_head(&decoders); le; le = le->next) {
+		struct viddec_state *dec = le->data;
+		if (dec->video == video) report_stats(dec, true);
+	}
+}
+
 static void decoder_close(void *arg)
 {
 	struct viddec_state *dec = arg;
+	report_stats(dec, true);
+	list_unlink(&dec->le);
 	mem_deref(dec->format);
 	mem_deref(dec->rx);
 }
@@ -58,6 +100,7 @@ static int decoder_open(struct viddec_state **out, const struct vidcodec *vc,
 	struct viddec_state *dec = mem_zalloc(sizeof(*dec), decoder_close);
 	if (!dec) return ENOMEM;
 	dec->video = video;
+	list_append(&decoders, &dec->le, dec);
 	*out = dec;
 	return 0;
 }
@@ -65,11 +108,16 @@ static int decoder_open(struct viddec_state **out, const struct vidcodec *vc,
 static int decode(struct viddec_state *dec, struct vidframe *frame, struct viddec_packet *pkt)
 {
 	(void)frame; /* Android renders directly. No decoded pixels enter baresip. */
+	++dec->rx_packets;
 	/* Match the actual RTP payload, even when several H264 formats were
 	 * offered. A re-INVITE can replace the remote format under the same PT. */
 	struct sdp_format *fmt = sdp_media_format(stream_sdpmedia(video_strm(dec->video)),
 		false, NULL, pkt->hdr->pt, "H264", -1, -1);
-	if (!fmt || !fmt->sup || !fmt->data) return EPROTO;
+	if (!fmt || !fmt->sup || !fmt->data) {
+		++dec->dropped_packets;
+		report_stats(dec, false);
+		return EPROTO;
+	}
 	/* The same format, offered again: the pictures before it still count. */
 	if (dec->rx && dec->format != fmt && dec->format->data == fmt->data && !str_cmp(dec->format->params, fmt->params)) {
 		mem_deref(dec->format);
@@ -86,14 +134,18 @@ static int decode(struct viddec_state *dec, struct vidframe *frame, struct vidde
 	}
 	/* Keep in-band SPS/PPS that arrived before TextureView was ready. */
 	if (!screen || dec->video != visible) {
-		avc_receive(dec->rx, pkt, NULL, NULL);
+		if (avc_receive(dec->rx, pkt, NULL, NULL)) ++dec->dropped_packets;
+		report_stats(dec, false);
 		return 0;
 	}
 	if (dec->generation != generation) {
 		avc_reset(dec->rx);
 		dec->generation = generation;
 	}
-	return avc_receive(dec->rx, pkt, renderer_submit, screen);
+	int err = avc_receive(dec->rx, pkt, renderer_submit, screen);
+	if (err) ++dec->dropped_packets;
+	report_stats(dec, false);
+	return err;
 }
 
 /* RFC 6184 defaults to mode 0 and Constrained Baseline. Compare profile

@@ -131,7 +131,7 @@ internal class CardAsks(private val session: VitroSession, private val gate: Car
     /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
     val now: Boolean get() = gate?.isOpen != false
 
-    private fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
+    internal fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
 
     /** [onError] for a subscription Home Assistant refused, which it has ended itself: it isn't asked for again. Null only says there's no connection yet. */
     private fun refusable(onError: (JSONObject?) -> Unit, start: ((JSONObject?) -> Unit) -> (() -> Unit)): () -> Unit {
@@ -163,6 +163,13 @@ internal class CardAsks(private val session: VitroSession, private val gate: Car
 
     /** [VitroSession.subscribeTemplate]. */
     fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit = hold { session.subscribeTemplate(template, onRendered) }
+
+    /** Mushroom and modern-circular-gauge show the original field on refusal, without
+     * the variable definitions prepended to the request. A disconnected client keeps waiting. */
+    fun subscribeTemplate(template: String, fallback: String, onRendered: (String) -> Unit): () -> Unit =
+        refusable({ error -> if (error != null) onRendered(fallback) }) { failed ->
+            session.subscribeTemplateWithError(template, onRendered, failed)
+        }
 
     /** [VitroSession.subscribeForecast]. */
     fun subscribeForecast(entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit): () -> Unit =

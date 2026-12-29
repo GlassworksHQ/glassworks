@@ -171,10 +171,22 @@ class OAuthTest {
         val code = TokenResult.parse(400, """{"error":"invalid_request","error_description":"Invalid code"}""") as TokenResult.Error
         assertTrue(code.isInvalidCode)
         assertFalse(code.isRevoked)
+        assertTrue(code.isDenied)
+        val clientId = TokenResult.parse(400, """{"error":"invalid_request","error_description":"Invalid client_id"}""") as TokenResult.Error
+        assertFalse(clientId.isRevoked)
+        assertTrue(clientId.isDenied)
         val revoked = TokenResult.parse(400, """{"error":"invalid_grant"}""") as TokenResult.Error
         assertTrue(revoked.isRevoked)
+        assertFalse(revoked.isDenied)
+        val non400 = TokenResult.parse(500, """{"error":"invalid_grant"}""") as TokenResult.Error
+        assertFalse(non400.isRevoked)
         val denied = TokenResult.parse(403, """{"error":"access_denied","error_description":"User is not active"}""") as TokenResult.Error
-        assertTrue(denied.isRevoked)
+        assertFalse(denied.isRevoked)
+        assertTrue(denied.isDenied)
+        val banned = TokenResult.parse(403, "<html>403: Forbidden</html>") as TokenResult.Error
+        assertEquals("http_403", banned.code)
+        assertFalse(banned.isRevoked)
+        assertTrue(banned.isDenied)
         val net = TokenResult.parse(-1, "connect timed out") as TokenResult.Error
         assertEquals("network_error", net.code)
         assertEquals("http_502", (TokenResult.parse(502, "<html>") as TokenResult.Error).code)

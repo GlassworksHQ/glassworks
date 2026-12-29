@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -25,13 +26,20 @@ import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PictureSlot
+import dev.glassworks.engine.vitro.ui.SharpPictures
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -83,6 +91,12 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private var manager: EntityState? = null
     private var bitmap: Bitmap? = null
     private var artUrl: String? = null
+    private val compactArt = PictureSlot()
+    // Full-card artwork attaches to this card (art starts GONE until the first bitmap arrives, which would stall awaitShown).
+    private val sizedArt = if (c.artwork == "default") null else SizedPicture(ctx, this) {
+        if (width <= 0 || height <= 0) null
+        else PictureBox(width, height, fills = c.artwork != "full-cover-fit", most = max(resources.displayWidthPx, resources.displayHeightPx), maxPixels = BigPictures.MAX_CARD_PIXELS)
+    }
     private var input: MmpLayout.Input? = null
     private var result: MmpLayout.Result? = null
     private var ticking = false
@@ -125,6 +139,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     init {
         if (c.group) dropSurface()
+        clipToPadding = false // .mmp__bg and .mmp__container cover ha-card's padding.
         nameView.cssTypeface = VitroFonts.typeface(ctx.context, look.nameWeight, fontCss)
         art.backdropUrl = c.background
         addView(art)
@@ -457,12 +472,25 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     private val sourceMenu = HaDropdownPopup()
 
+    private fun clearArt(dropUrl: Boolean) {
+        if (dropUrl) {
+            compactArt.clear()
+            artUrl = null
+        }
+        bitmap = null
+        art.bitmap = null
+        thumb.bitmap = null
+        sizedArt?.let { SharpPictures.shows(it, null); if (dropUrl) it.clear() }
+    }
+
     private fun loadArt(url: String?) {
-        if (url == null || url == artUrl) return
+        if (url == null) { if (artUrl != null || bitmap != null) clearArt(dropUrl = true); return }
+        if (url == artUrl) return
         artUrl = url
-        // main.ts:366-376: the old art stays until the new one has loaded.
-        // Only the untinted background exposes the full gradient behind the text. Keep thumbnails compact.
-        ctx.loadImage(url, this, fullColor = c.artwork.isEmpty()) { bmp -> artArrived(url, bmp) }
+        // main.ts:366-376: old art stays until loaded; non-default covers use SizedPicture, default stays compact.
+        val sized = sizedArt
+        if (sized != null) sized.load(url, keepCover = bitmap != null) { bmp -> artArrived(url, bmp) }
+        else ctx.loadImage(url, this, slot = compactArt) { bmp -> artArrived(url, bmp) }
     }
 
     /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */
@@ -473,9 +501,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
      * previous track's art (main.ts:366-376 sets the new URL either way; the page's background then shows nothing).
      */
     internal fun onArtLoaded(url: String, bmp: Bitmap?) {
-        if (artUrl != url) return
-        if (bmp == null && bitmap == null) return
-        bitmap = bmp
+        if (artUrl != url || bmp?.isRecycled == true || (bmp == null && bitmap == null)) return
+        if (bmp == null) clearArt(dropUrl = false) else bitmap = bmp
         render(last)
     }
 
@@ -549,8 +576,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val css = (ExactOrigin.exactWidthOf(this) ?: return Float.NaN) / ctx.dp
             val i = input ?: return Float.NaN
             // The layout the measure made, when the cell is as wide as its whole px.
-            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: MmpLayout(unit, borderCss, c.group, measurer).layout(i.at(css))).height * ctx.dp
+            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: playerLayout().layout(i.at(css))).height * ctx.dp
         }
+
+    private fun playerLayout() = MmpLayout(unit, borderCss, c.group, measurer, activeCardMod.paddingInsets)
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
@@ -566,8 +595,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             render(last)
         }
         val i = input ?: return setMeasuredDimension(wPx, 0)
-        val layout = MmpLayout(unit, borderCss, c.group, measurer)
-        val r = layout.layout(i.at(widthCss))
+        val r = playerLayout().layout(i.at(widthCss))
         result = r
         val hPx = px(r.height)
         for (k in 0 until childCount) {
@@ -578,9 +606,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // draws the name itself, clipped at its box ("Re" in the 12 px info of a 150 px card).
             if (v === nameView) nameView.fitName(b.w)
             if (v === more) more?.placedAt(b.x, b.y)
-            // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
-            // The media line's box is its text's width when it fits, and so are the times': rounded down, a last glyph
-            // would go to an ellipsis or the next line.
+            // Round media and time widths up so the last glyph stays on the line without an ellipsis.
             val w = if (v === mediaView || v === elapsedView || v === remainingView || v === durationView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
             // A short line that fits reads as the page's spans do, each part its own text with the " - " between
             // ("Evening Tide", "The Placeholder Trio"); only a line its box cuts is one run, as Gecko cuts it.
@@ -676,8 +702,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
         val border = borderCss
+        art.playerPadding = activeCardMod.paddingInsets
         art.playerTop = (r.player.y - border) * ctx.dp
-        // The player's box ends where the card does (`align-self: flex-end`), a px down in a card a px taller too.
+        // The player follows the bottom of the content box (`align-self: flex-end`) if the card gains a pixel.
         art.playerBottom = (r.player.bottom - border) * ctx.dp + (bottom - top - measuredHeight).coerceAtLeast(0)
         progress.radiusPx = radius
     }

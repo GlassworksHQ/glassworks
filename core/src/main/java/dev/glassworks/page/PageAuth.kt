@@ -53,8 +53,18 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     @Volatile var home: String? = null
         private set
 
+    /** The sign-in number when the current page opened or loaded; stale messages from an earlier sign-in are ignored. */
+    @Volatile var signInNumber: Long = HaAuth.signInGeneration
+        private set
+
+    /** True while the user chose "Use another account" over a denied sign-in: keeps the old sign-in until the new one finishes, without redirecting `/auth/authorize` back to the dashboard. */
+    @Volatile var switchingAccount: Boolean = false
+
     /** A new page, for the home that's open now. */
-    fun pageOpened() { home = prefs.homeId; movedTo = null }
+    fun pageOpened() { home = prefs.homeId; signInNumber = HaAuth.signInGeneration; movedTo = null; loginOn = null; switchingAccount = false }
+
+    /** The page started loading under the current sign-in (panel reload or navigation after sign-in). */
+    fun pageLoaded() { signInNumber = HaAuth.signInGeneration }
 
     /** The page's home is still the open one: what it says may be kept. */
     val current: Boolean get() = home == null || home == prefs.homeId
@@ -66,14 +76,14 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     val redirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
     /** Home Assistant's login page in the app's own page, for a refresh token of the app's own (#633). */
-    private val signIn by lazy { PanelSignIn(HaTokenClient(HaAuth.http)) }
+    private val signIn by lazy { if (prefs.pocket) PanelSignIn.pocket(HaAuth.http) else PanelSignIn(HaTokenClient(HaAuth.http)) }
 
     /** [url] with `external_auth=1` when it's on the signed-in Home Assistant, else as it is. */
     fun externalize(url: String): String =
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
     /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
-    private class Moved(val url: String, val where: Where, val plain: Boolean, val on: HomeNetwork?)
+    private class Moved(val url: String, val where: Where, val plain: Boolean, val replace: String?)
     @Volatile private var movedTo: Moved? = null
 
     /** The Home Assistant whose login page may be up. */
@@ -83,13 +93,21 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     @Volatile private var loginOn: HomeNetwork? = null
 
     /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
-    fun loginPage(): String? { loginOn = HaAuth.here(); return loginBase?.let(signIn::start) }
+    fun loginPage(): String? = loginBase?.let(::startLogin)
+
+    private fun startLogin(url: String): String {
+        loginOn = HaAuth.here()
+        return signIn.start(url)
+    }
 
     /** [loginPage] at [url], [where], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
-    fun loginPageAt(url: String, where: Where, plain: Boolean): String { movedTo = Moved(url, where, plain, HaAuth.here()); return signIn.start(url) }
+    fun loginPageAt(url: String, where: Where, plain: Boolean, replace: String? = null): String {
+        movedTo = Moved(url, where, plain, replace)
+        return startLogin(url)
+    }
 
     /** The login page is at a plain http address, and the phone has left the network it came up on: whoever has that address here must not get the password. */
-    val lostLogin: Boolean get() = loginBase?.startsWith("http://") == true && !HaAuth.stillOn(movedTo?.on ?: loginOn)
+    val lostLogin: Boolean get() = loginBase?.startsWith("http://") == true && !HaAuth.stillOn(loginOn)
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
@@ -101,7 +119,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             finish(url)
             return "about:blank"
         }
-        if (!HaAuth.signedIn) return null
+        if (!HaAuth.signedIn || switchingAccount) return null
         val base = HaAuth.signedInBase
         return when {
             FrontendUrls.isAuthorizePage(url, base) -> {
@@ -128,22 +146,24 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     private fun finish(url: String) {
         val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
         val movedTo = movedTo
-        val on = HaAuth.here()
+        val on = loginOn
         host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo, on) }
     }
 
-    /** The sign-in is [home]'s, whichever is open by the time it's there. The page came back [on] that network, and its code goes out on no other. */
+    /** The sign-in is [home]'s, whichever is open by the time it's there. The code only goes out [on] the login page's network. */
     private fun trade(url: String, home: String?, movedTo: Moved?, on: HomeNetwork?) {
         host.signInFinishing(url)
         Thread({
-            val failed = if (url.startsWith("http://") && !HaAuth.stillOn(on)) "another_network" else when (val o = signIn.finish(url)) {
+            val connection = on?.let { HaAuth.loginConnection(url, it) }
+            val failed = if (!HaAuth.stillOn(on) || prefs.homes != null && connection == null) "another_network" else when (val o = signIn.finish(url, connection)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes
+                    val how = "Signed in on this panel"
                     when {
-                        homes == null || home == null -> { prefs.auth = o.auth; null }
-                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase, on); null }
-                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on) -> null
+                        homes == null || home == null -> { HaAuth.storeSignIn(o.auth, how); null }
+                        movedTo == null -> { HaAuth.storeSignIn(o.auth, how, home, on); null }
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on, notify = true, replace = movedTo.replace) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {
@@ -152,13 +172,12 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             }
             if (failed == null) {
                 Log.i(TAG, "Signed in on this panel (refresh token stored)")
-                if (home != null && home != prefs.homeId) return@Thread // kept for when that home opens
-                // Drops any access token cached for an earlier sign-in, and tells every screen.
-                HaAuth.signInStored("Signed in on this panel")
                 return@Thread
             }
             Log.w(TAG, "Sign-in on this panel failed: $failed")
-            host.post { if (host.alive && stillUp(home)) host.signInFailed(loginPage()) }
+            host.post {
+                if (host.alive && stillUp(home)) host.signInFailed(if (lostLogin) null else loginPage())
+            }
         }, "panel-signin").apply { isDaemon = true }.start()
     }
 

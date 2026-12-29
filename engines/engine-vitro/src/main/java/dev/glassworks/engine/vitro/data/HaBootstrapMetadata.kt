@@ -8,15 +8,12 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.CONFIG_NOT_F
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASHBOARD_PANEL
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
-import dev.glassworks.engine.vitro.model.LovelaceResource
-import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -102,20 +99,12 @@ internal class HaBootstrapMetadata(
         haVersion = authOk.optString("ha_version", "")
     }
 
-    /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
-    @Volatile var currentUser: JSONObject = JSONObject()
-        private set
-
-    /**
-     * True once `auth/current_user` has answered on this connection: with the user, or with an error, which leaves no
-     * user and so no administrator (as HA's frontend has `hass.user` undefined). Each connection asks again: the user
-     * may have changed since (another sign-in, a role changed in HA).
-     */
-    @Volatile private var userKnown = false
-
-    /** [currentUser]'s `id` from this connection's answer until the connection ends, else null (#3885). */
-    @Volatile var knownUserId: String? = null
-        private set
+    // This connection's confirmed auth/current_user answer (null while disconnected or pending).
+    @Volatile private var account: HomeAccess? = null
+    // Kept across short disconnects of the same sign-in so visible headers and views do not flicker; cleared on close().
+    @Volatile private var lastAccount: HomeAccess? = null
+    val currentUser: JSONObject get() = (account ?: lastAccount)?.user ?: JSONObject()
+    val knownUserId: String? get() = account?.userId
 
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
@@ -152,7 +141,7 @@ internal class HaBootstrapMetadata(
     /** Answers that wait for HA to say who the user is and which panels they have ([afterAccessKnown]). */
     private val heldForAccess = ArrayList<() -> Unit>()
 
-    private fun accessKnown(): Boolean = userKnown && panelsAnswered
+    private fun accessKnown(): Boolean = account != null && panelsAnswered
 
     /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
     fun accessKnownNow(): Boolean = accessLock.locked { accessKnown() }
@@ -190,7 +179,7 @@ internal class HaBootstrapMetadata(
      * and HA's frontend decides for any other.
      */
     fun mayOpen(urlPath: String?): Boolean {
-        if (currentUser.optBoolean("is_admin", false)) return true
+        if (account?.admin == true) return true
         val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
         return panel in known.components
@@ -244,22 +233,9 @@ internal class HaBootstrapMetadata(
         listener.onDashboardRefused(refused)
     }
 
-    private val resourceRevision = AtomicInteger()
+    fun fetchResources() = resources.fetchResources()
 
-    fun fetchResources() {
-        val revision = resourceRevision.incrementAndGet()
-        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
-            if (revision != resourceRevision.get() || isTransportError(res)) return@request
-            // A refusal releases the waiting view with no resources. A disconnect retries on reconnect.
-            val items = res.optJSONArray("result")?.takeIf { res.optBoolean("success") } ?: JSONArray()
-            val resources = (0 until items.length()).mapNotNull { i ->
-                val item = items.optJSONObject(i) ?: return@mapNotNull null
-                val url = item.optString("url", "").ifEmpty { return@mapNotNull null }
-                LovelaceResource(url, item.optString("type", "module"))
-            }
-            deliverResources(resources, revision)
-        }
-    }
+    fun seedExtraModules(urls: List<String>) = resources.seedExtraModules(urls)
 
     /** `lovelace/dashboards/list`, for the panel's Dashboard select: the user's dashboards, once their panels are known. */
     private fun fetchDashboardList() {
@@ -336,10 +312,10 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { currentUser }, { panels?.components }, { panelsAnswered }) { ready ->
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { account }, { panels?.components }, { panelsAnswered }, { ready ->
         ensureStrings()
         HaFrontend.afterRead(ready)
-    }
+    }) { listener.onEnergyPrefs(it) }
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -435,7 +411,7 @@ internal class HaBootstrapMetadata(
                 }
             }
         }
-        GeneratedDashboards.requestConfig(transport, urlPath, msg, answer)
+        DashboardConfigRead.requestConfig(transport, urlPath, msg, answer)
     }
 
     // ---- Registries for native cards and web islands ----
@@ -489,7 +465,7 @@ internal class HaBootstrapMetadata(
         if (registryWatchers.isEmpty() || !transport.isAuthenticated || registryGen == gen) return
         registryGen = gen
         val epoch = ++registryEpoch
-        registryParts.clear()
+        registryParts.clear(); registriesNow = null
         // The registries native cards draw with have their events on every connection, and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
         registrySubs = HassRegistries.Kind.values().filter { it !in DISPLAY_REGISTRIES }.map { kind ->
@@ -601,12 +577,8 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
-        knownUserId = null
-        registryLock.locked {
-            registryReads.connectionEnded()
-            displayCount.reset()
-            displayChanged.set(false)
-        }
+        clearConnectionAccess()
+        registryLock.locked { registryReads.connectionEnded(); displayCount.reset(); displayChanged.set(false); registriesNow = null }
         generated.connectionEnded()
     }
 
@@ -653,11 +625,24 @@ internal class HaBootstrapMetadata(
      */
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
 
+    /** Connection generation and `components` array from its initial `get_config`. */
+    @Volatile private var initialComponents: Pair<Int, JSONArray>? = null
+
     /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
-    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) { gen ->
-        // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
-        if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
-    }
+    private val requests = DisplayRequests(
+        transport,
+        displayCount,
+        { write -> applyDisplay(write) },
+        ::settleDisplay,
+        { gen ->
+            // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
+            if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
+        },
+        loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
+        onComponentsSettled = {
+            if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true)
+        },
+    )
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -706,11 +691,17 @@ internal class HaBootstrapMetadata(
     /** HA's own origin, where its frontend files are (`http(s)://host:port`). */
     private val origin: String? = runCatching { java.net.URL(haBase).let { "${it.protocol}://${it.authority}" } }.getOrNull()
 
+    /** Lovelace resources merged with HA start-page extra modules and Bubble Card module probes. */
+    private val resources = HaResources(haBase, origin, transport, listener, closed, fileProbe) {
+        ensureStrings(revalidate = true)
+    }
+
     /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
     private fun ensureStrings(revalidate: Boolean = false) {
         val o = origin ?: return
         val language = HaLocale.current.language
-        HaFrontend.ensure(requester, o, language, revalidate) {
+        val readEpoch = resources.currentStartPageEpoch()
+        HaFrontend.ensure(requester, o, language, revalidate, readEpoch) {
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
             localeChanged()
@@ -723,13 +714,15 @@ internal class HaBootstrapMetadata(
     }
 
     /** Before the client's first connection: the browser's language and formats, and HA's strings as cached. */
-    fun beforeFirstConnection() {
+    fun beforeFirstConnection(): Unit = storeWriteLock.locked {
+        // A start racing close must not reclaim the frontend after close released it.
+        if (closed.get()) return@locked
         // A new client may be another Home Assistant, or another user: back to the browser's language and formats
         // until this one's profile answers. A reconnect of this client keeps them, as HA's page does.
         HaLocale.reset()
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
-        origin?.let { HaFrontend.claim(requester, it) }
+        origin?.let { HaFrontend.claim(requester, it, resources::onStartPage) }
         origin?.let { o -> HaFrontend.ensureCached(requester, o, HaLocale.current.language) { if (!closed.get()) localeChanged() } }
     }
 
@@ -738,15 +731,8 @@ internal class HaBootstrapMetadata(
      * the client's startup). The client subscribes the entities (5) and then calls [onAuthenticatedAfterEntities].
      */
     fun onAuthenticatedBeforeEntities() {
-        // Who the user is and which panels they have are this connection's to say: nothing is handed on with the last
-        // one's answers. What a dropped connection held goes too: this one asks for it again, and decides afresh.
-        accessLock.locked {
-            heldForAccess.clear()
-            userKnown = false
-            knownUserId = null
-            panels = null
-            panelsAnswered = false
-        }
+        clearConnectionAccess()
+        resources.onConnectionReset()
         pathLock.locked { hasDelivered = false }
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -767,11 +753,15 @@ internal class HaBootstrapMetadata(
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
         // Core config and updates. A refusal also settles a generated panel waiting on this connection.
+        val configGen = transport.generation
+        initialComponents = null
         core.follow(transport) { config ->
             if (config != null) {
+                if (initialComponents?.first != configGen) config.optJSONArray("components")?.let { initialComponents = configGen to it }
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }
+            if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
         }
         // 1. Themes
@@ -807,19 +797,22 @@ internal class HaBootstrapMetadata(
      */
     fun onAuthenticatedAfterEntities() {
         // 6. The signed-in user and the theme they picked in their HA profile (kept after the steps above)
-        transport.request(JSONObject().put("type", "auth/current_user")) { res ->
-            // A dropped connection asks again on the reconnect.
+        // HA's ws-user.ts uses getUser on subscribe and on ready. It has no event subscription.
+        val connection = transport.generation
+        transport.request(JSONObject().put("type", "auth/current_user"), connection) { res ->
             if (isTransportError(res)) return@request
-            // A refusal leaves no user, not the last one: no administrator.
-            if (!res.optBoolean("success", false) || res.optJSONObject("result") == null) currentUser = JSONObject()
-            if (res.optBoolean("success", false)) {
-                res.optJSONObject("result")?.let {
-                    currentUser = it
-                    listener.onCurrentUser(it)
-                }
+            val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
+            val confirmed = HomeAccess(user ?: JSONObject(), connection)
+            val roleChanged = accessLock.locked {
+                // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
+                if (closed.get() || connection != transport.generation) return@request
+                val prev = lastAccount
+                account = confirmed
+                lastAccount = confirmed
+                prev != null && !prev.sameRole(confirmed.user)
             }
-            knownUserId = currentUser.optString("id", "").ifEmpty { null }
-            userKnown = true
+            if (roleChanged) generated.userChanged()
+            listener.onCurrentUser(confirmed.user)
             releaseHeldForAccess()
         }
         // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object
@@ -872,56 +865,24 @@ internal class HaBootstrapMetadata(
         registryLock.locked { startRegistries() }
     }
 
-    /**
-     * Hands [resources] to the listener, with whether Bubble Card modules may restyle Bubble cards here
-     * ([BubbleModules]), which only matters, and is only asked, when a resource loads Bubble Card. The three sources are
-     * asked in turn, and the first that may hold modules answers.
-     */
-    private fun deliverResources(resources: List<LovelaceResource>, revision: Int) {
-        if (!BubbleModules.loaded(resources)) {
-            listener.onResources(LovelaceResourceList(resources, bubbleModules = false))
-            return
-        }
-        val answered = AtomicBoolean(false)
-        // A later reload or reconnect supersedes an outstanding Bubble Card probe.
-        val gen = transport.generation
-        fun answer(modules: Boolean) {
-            if (!closed.get() && gen == transport.generation && revision == resourceRevision.get() && answered.compareAndSet(false, true)) {
-                listener.onResources(LovelaceResourceList(resources, modules))
-            }
-        }
-        fun legacyFile() {
-            val url = (origin ?: haBase.trimEnd('/')) + BubbleModules.LEGACY_FILE
-            try {
-                bubbleProbeExecutor.execute { answer(BubbleModules.fileAnswer(fileProbe(url))) }
-            } catch (_: RejectedExecutionException) {
-                answer(true)
-            }
-        }
-        fun sensor() {
-            var subId = -1
-            val gotFirst = AtomicBoolean(false)
-            subId = transport.subscribeWithId(
-                JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().put(BubbleModules.SENSOR)),
-                onError = { answer(true) },
-            ) { id, ev ->
-                if (!gotFirst.compareAndSet(false, true)) return@subscribeWithId
-                transport.unsubscribe(id)
-                if (BubbleModules.sensorAnswer(ev)) answer(true) else legacyFile()
-            }
-            if (subId < 0) answer(true)
-        }
-        val sent = transport.request(JSONObject().put("type", BubbleModules.TOOLS_COMMAND)) { res ->
-            if (BubbleModules.toolsAnswer(res)) answer(true) else sensor()
-        }
-        if (sent < 0) answer(true)
+    /** Drops this connection's confirmation while keeping the last confirmed user and panels on screen. */
+    private fun clearConnectionAccess() = accessLock.locked {
+        account = null
+        panelsAnswered = false
+        heldForAccess.clear()
     }
 
-    private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
-
-    /** The client closed: the Bubble Card probe stops. */
+    /** The client closed: no user, role or panel list carries over, and the Bubble Card probe stops. */
     fun close() {
-        bubbleProbeExecutor.shutdownNow()
+        HaFrontend.release(requester)
+        accessLock.locked {
+            account = null
+            lastAccount = null
+            panels = null
+            panelsAnswered = false
+            heldForAccess.clear()
+        }
+        resources.close()
     }
 
     private companion object {

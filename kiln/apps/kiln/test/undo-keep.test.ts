@@ -37,7 +37,7 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
       note: {
-        kind: 'err', title: 'This backup can\'t undo the install', sub: expect.stringMatching(/^This backup is missing .+\. Your panel is safe and nothing was changed\.$/),
+        kind: 'err', title: 'This backup can\'t undo the install', sub: expect.stringMatching(/^This backup is missing .+\. Nothing was changed on your panel\.$/),
         link: { href: s1PlusUi.help.undo, text: 'Manual restore guide' }, // frames/aqara-s1-plus/docs/install.md#undo: the way on
       },
     });
@@ -61,8 +61,8 @@ describe('Undo, keeping the settings', () => {
     await session.undoContinue();
     expect(panel.run).not.toHaveBeenCalled();
     const note = session.store.state.undo.note!;
-    expect(note).toMatchObject({ kind: 'err', title: 'Couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
-    expect(note.sub).toMatch(/not-backed-up.*Your panel is safe and nothing was changed\.$/);
+    expect(note).toMatchObject({ kind: 'err', title: 'Kiln couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
+    expect(note.sub).toMatch(/not-backed-up.*Nothing was changed on your panel\.$/);
     expect(note.title).not.toMatch(/adb/);
   });
 
@@ -81,7 +81,7 @@ describe('Undo, keeping the settings', () => {
     expect(session.store.state.screen).toBe('undo-remove');
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
-      locked: true,
+      tried: true,
       note: { kind: 'err', title: 'Aqara\'s apps are back on, but Glassworks is still active', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*switch to a factory reset/) },
     });
     expect(panel.close).toHaveBeenCalledTimes(1); // "Try again" picks the panel afresh

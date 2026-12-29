@@ -57,6 +57,7 @@ class SliderScrollTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = ArrayList<String>()
+    private var version = "2026.12.0"
 
     @After fun forget() = HaDisplay.reset()
 
@@ -65,6 +66,7 @@ class SliderScrollTest {
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
+            haConfig = { JSONObject().put("version", version) },
             callService = { d, s, data, _ -> calls += "$d.$s ${JSONObject(data.toString()).apply { remove("entity_id") }}" },
             navigate = {}, openMoreInfo = { calls += "more-info" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
@@ -240,6 +242,47 @@ class SliderScrollTest {
     }
 
     // ---- In what holds them
+
+    private fun tileBrightness(brightness: Int?): HaHorizontalSliderView {
+        store.putLocal(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to brightness)))
+        val tile = TileCardView(ctx, card("""{"type":"tile","entity":"light.desk","features":[{"type":"light-brightness"}]}"""))
+        // Android populates the view's name in the accessibility node once the tile is attached.
+        activity.setContentView(tile)
+        idle()
+        return all(tile).filterIsInstance<HaHorizontalSliderView>().single()
+    }
+
+    @Test fun talkBackGetsBrightnessInPercentAndCanSetAnExactValue() {
+        val slider = tileBrightness(64)
+        val node = slider.createAccessibilityNodeInfo()
+        assertEquals("Brightness", node.contentDescription?.toString())
+        assertEquals("25%", node.stateDescription.toString())
+        assertEquals(1f, node.rangeInfo.min, 0f)
+        assertEquals(100f, node.rangeInfo.max, 0f)
+        assertEquals(25f, node.rangeInfo.current, 0f)
+        val args = android.os.Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 50f) }
+        assertTrue(slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, args))
+        assertEquals(listOf("""light.turn_on {"brightness_pct":50}"""), calls)
+    }
+
+    @Test fun leftFromFiftyOnePercentSetsFiftyPercent() {
+        val slider = tileBrightness(130)
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(calls.isEmpty())
+        slider.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
+        assertEquals(listOf("""light.turn_on {"brightness_pct":50}"""), calls)
+    }
+
+    @Test fun theLowestBrightnessIsOneAndMissingBrightnessIsUnknown() {
+        assertEquals("1%", tileBrightness(0).createAccessibilityNodeInfo().stateDescription.toString())
+        assertEquals("Unknown", tileBrightness(null).createAccessibilityNodeInfo().stateDescription.toString())
+        version = "2026.11.3"
+        assertEquals("1%", tileBrightness(null).createAccessibilityNodeInfo().stateDescription.toString())
+    }
+
+    @Test @Config(sdk = [28]) fun olderAndroidReadsTheBrightnessAfterTheName() {
+        assertEquals("Brightness, 25%", tileBrightness(64).createAccessibilityNodeInfo().contentDescription.toString())
+    }
 
     private fun mushroomLight(): MushroomLightCardView {
         store.putLocal(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 255)))

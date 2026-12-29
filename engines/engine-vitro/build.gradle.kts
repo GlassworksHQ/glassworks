@@ -62,12 +62,15 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
+    // DashboardTextUnitsTest distinguishes TextView's SP setter from Paint's pixel setter.
+    testImplementation("org.ow2.asm:asm:9.10.1")
     // The HLS player's tests run ExoPlayer on fake renderers and a fake MediaSource.
     testImplementation("androidx.media3:media3-test-utils:1.11.1")
     testImplementation("androidx.media3:media3-test-utils-robolectric:1.11.1")
 
     // The device parity run (DeviceParityRun): HA's frontend in the Gecko engine panels run, next to Vitro.
     androidTestImplementation(project(":engine-gecko"))
+    androidTestImplementation(project(":ha-webrtc"))
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("junit:junit:4.13.2")
@@ -95,10 +98,12 @@ tasks.withType<Test>().configureEach {
         exclude { element ->
             if (element.isDirectory || !element.path.endsWith(".class")) return@exclude false
             val name = element.path.replace('/', '.').removeSuffix(".class").substringBefore('$')
-            val shard = if (name.endsWith(".IslandEndToEndTest")) {
-                0
-            } else {
-                (CRC32().apply { update(name.toByteArray(Charsets.UTF_8)) }.value % total).toInt()
+            val shard = when {
+                name.endsWith(".IslandEndToEndTest") -> 0
+                // All three fuzz classes hash to 1 of 2. Moving the first (145 s of the 272 s gap)
+                // balances the two runners without changing the partition for other shard counts.
+                total == 2 && name.endsWith(".HostileConfigFuzz1Test") -> 0
+                else -> (CRC32().apply { update(name.toByteArray(Charsets.UTF_8)) }.value % total).toInt()
             }
             shard != index
         }

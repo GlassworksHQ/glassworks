@@ -53,7 +53,7 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None
     if mode == "unsupported":
         fmtp = "packetization-mode=2;profile-level-id=64001f"
     to = f"To: <{target}>"
-    directions = directions or ["sendrecv" if camera or not mode else "sendonly"]
+    directions = directions or ["sendrecv" if camera or not mode or mode == "no-fmtp" else "sendonly"]
     if mode == "reinvite":
         directions = [None, "sendonly", "inactive", "sendonly"]
     for seq, direction in enumerate(directions, 1):
@@ -66,8 +66,10 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None
             lines += [
                 f"m=video {rtp if direction != 'off' else 0} RTP/AVP {payloads}", "a=rtpmap:100 H264/90000",
                 "a=inactive" if direction == "off" else f"a={direction}",
-                f"a=rtcp:{rtcp}", f"a=fmtp:100 {fmtp}", "a=rtcp-fb:* nack pli",
+                f"a=rtcp:{rtcp}", "a=rtcp-fb:* nack pli",
             ]
+            if mode != "no-fmtp":
+                lines.append(f"a=fmtp:100 {fmtp}")
             if mode == "switch":
                 lines += ["a=rtpmap:101 H264/90000", "a=fmtp:101 packetization-mode=1;profile-level-id=42e01f"]
         send("INVITE", to, seq, "\r\n".join(lines + [""]))
@@ -91,14 +93,21 @@ def negotiate(sip, peer, mode, sets, audio, rtp, rtcp, camera=False, answer=None
         assert video.split()[2:4] == ["101", "100"]
     elif mode in (0, 1):
         assert f"packetization-mode={mode}" in video
+    elif mode == "no-fmtp":
+        assert "packetization-mode=0" in video
     return int(video.split()[0])
 
 
 def packets(mode, sps, pps, idr):
-    if not mode:
+    if mode in (0, "switch"):
         yield True, idr
         return
-    yield False, b"\x78" + b"".join(struct.pack("!H", len(p)) + p for p in (sps, pps))
+    if mode == "no-fmtp":
+        # A villa station sends unaggregated parameter sets, then FU-A slices despite omitting fmtp.
+        yield False, sps
+        yield False, pps
+    else:
+        yield False, b"\x78" + b"".join(struct.pack("!H", len(p)) + p for p in (sps, pps))
     for i in range(1, len(idr), 1200):
         last = i + 1200 >= len(idr)
         flags = (128 if i == 1 else 0) | (64 if last else 0)
@@ -314,7 +323,7 @@ def flooded():
 
 
 def test(mode, sps, pps, idr):
-    kind = "video" if mode in (0, 1, "switch") else mode
+    kind = "video" if mode in (0, 1, "switch", "no-fmtp") else mode
     with (closing(udp()) as sip, closing(udp()) as audio, closing(udp()) as rtp,
           closing(udp()) as rtcp, receiver(kind) as (panel, port)):
         video = negotiate(sip, port, mode, [sps, pps], audio.getsockname()[1],
@@ -332,14 +341,13 @@ def test(mode, sps, pps, idr):
             header = struct.pack("!BBHII", 128, 228, 0, 87000, 1)
             rtp.sendto(header + b"\x7c\x45\x01", (HOST, video))
             wait_for_pli(rtcp)
-        fragmented = mode in (1, "reinvite")
-        for seq, (marker, payload) in enumerate(packets(fragmented, sps, pps, idr), 1):
+        for seq, (marker, payload) in enumerate(packets(mode, sps, pps, idr), 1):
             header = struct.pack("!BBHII", 128, 100 | (128 if marker else 0), seq, 90000, 1)
             rtp.sendto(header + payload, (HOST, video))
         data, _ = panel.communicate(timeout=10)
         assert panel.returncode == 0
         expected = START + sps + START + pps
-        assert data == expected + (expected if fragmented else b"") + START + idr
+        assert data == expected + (b"" if mode in (0, "switch") else expected) + START + idr
         print(f"OK mode {mode}, recvonly, 720p, {len(idr)}-byte IDR")
 
 
@@ -350,7 +358,7 @@ if __name__ == "__main__":
     frame = picture()
     Path("picture.h264").write_bytes(b"".join(START + nal for nal in frame))
     # Each case has its own ports and processes, so they run side by side.
-    cases = [(outgoing,), *((test, m, *frame) for m in (0, 1, "switch", "reinvite", "audio", "unsupported")),
+    cases = [(outgoing,), *((test, m, *frame) for m in (0, 1, "no-fmtp", "switch", "reinvite", "audio", "unsupported")),
              (camera, 0, *frame), (camera, 1, *frame), (panels, "peer"), (panels, "old"),
              (strangers, "a stranger's keys, from a change that was refused, don't fit", "swapped"),
              (strangers, "an early answer hears nothing, and the real one doesn't vouch for it", "calls"),

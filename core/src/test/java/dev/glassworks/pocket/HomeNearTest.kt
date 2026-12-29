@@ -13,7 +13,7 @@ import org.junit.Test
 
 /** Which home the phone is at, and how long what someone chose counts. */
 class HomeNearTest {
-    private fun home(id: String, vararg networks: String, haId: String? = null) = Home(id, addresses = listOf(HomeAddress("http://homeassistant.local:8123", "manual")), networks = networks.toList(), haId = haId)
+    private fun home(id: String, vararg networks: String, haId: String? = null) = Home(id, address = HomeAddress("http://homeassistant.local:8123", "manual"), networks = networks.toList(), haId = haId)
     private fun wifi(look: String?, which: Long = 1) = HomeNetwork(any = true, local = true, look = look, which = which)
     private val mobile = HomeNetwork(any = true, which = 9)
     private val minute = 60_000L
@@ -21,8 +21,18 @@ class HomeNearTest {
     private val away = HomeAddress("https://outside.example", "manual", checked = true)
     private fun here(homes: List<Home>, net: HomeNetwork, current: String? = null, vararg heard: String) = HomeNear.here(homes, homes.firstOrNull { it.id == current }, net, heard.toSet())?.let { it.home.id to it.open }
 
+    @Test fun aLocalNameUsesTheSameRoutedIpAsTheDashboard() {
+        val h = home("house", "one").copy(vpnHome = true)
+        val other = home("cabin", "two")
+        val vpn = wifi("one").copy(vpn = true, routes = listOf(HomeNetwork.Route("192.0.2.0", 24)))
+        assertFalse(HomeNear.here(listOf(h), null, vpn, emptySet())!!.open)
+        val address = "http://192.0.2.10:8123"
+        assertTrue(HomeNear.here(listOf(h), null, vpn, emptySet()) { address }!!.open)
+        assertNull(HomeNear.here(listOf(h, other), h, vpn, setOf(other.id)) { address })
+    }
+
     @Test fun theHomeWhoseNetworkThisIs() {
-        val homes = listOf(home("a", "one"), home("b", "two", "both"), home("c", "both")).map { it.copy(other = away) }
+        val homes = listOf(home("a", "one"), home("b", "two", "both"), home("c", "both")).map { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, away))) }
         assertEquals("a" to true, here(homes, wifi("one")))
         assertEquals("two on one network: the one open last", "b" to true, here(homes, wifi("both")))
         assertNull("which stays", here(homes, wifi("both"), "b"))
@@ -37,9 +47,9 @@ class HomeNearTest {
         assertEquals("someone has to say so", "a" to false, here(listOf(plain), wifi("one")))
         assertEquals("or its own id", "a" to true, here(listOf(plain), wifi("one"), null, "a"))
         assertEquals("sure on this connection", "a" to true, here(listOf(plain.copy(sure = 1)), wifi("one")))
-        assertEquals("with an address for outside it starts there", "a" to true, here(listOf(plain.copy(other = away)), wifi("one")))
-        assertEquals("one that isn't checked yet is none", "a" to false, here(listOf(plain.copy(other = away.copy(checked = false))), wifi("one")))
-        val https = Home("a", addresses = listOf(HomeAddress("https://ha.example", "manual")), baseAt = Where.AT_HOME, networks = listOf("one"))
+        assertEquals("with an address for outside it starts there", "a" to true, here(listOf(plain.copy(alternatives = listOf(HomeRoute(Where.AWAY, away)))), wifi("one")))
+        assertEquals("one that isn't checked yet is none", "a" to false, here(listOf(plain.copy(alternatives = listOf(HomeRoute(Where.AWAY, away.copy(checked = false))))), wifi("one")))
+        val https = Home("a", address = HomeAddress("https://ha.example", "manual"), baseAt = Where.AT_HOME, networks = listOf("one"))
         assertEquals("https proves itself", "a" to true, here(listOf(https), wifi("one")))
     }
 
@@ -47,13 +57,13 @@ class HomeNearTest {
     @Test fun withNoWayInNothingOpensByItself() {
         val portal = wifi("one").copy(portal = true)
         val plain = home("a", "one")
-        for (h in listOf(plain, plain.copy(other = away))) assertEquals("$h", "a" to false, here(listOf(h), portal))
+        for (h in listOf(plain, plain.copy(alternatives = listOf(HomeRoute(Where.AWAY, away))))) assertEquals("$h", "a" to false, here(listOf(h), portal))
         assertEquals("nor when it's heard", "a" to false, here(listOf(plain), portal, null, "a"))
         assertEquals("sure on this connection, that page counts for nothing", "a" to true, here(listOf(plain.copy(sure = 1)), portal))
         assertEquals("heard where it has never been, with no address for outside", "a" to false, here(listOf(plain), wifi("cafe"), null, "a"))
         val stranger = plain.copy(stranger = 1)
         assertEquals("someone else has its address here", "a" to false, here(listOf(stranger), wifi("one"), null, "a"))
-        assertEquals("which https doesn't mind", "a" to true, here(listOf(stranger.copy(other = away)), wifi("one"), null, "a"))
+        assertEquals("which https doesn't mind", "a" to true, here(listOf(stranger.copy(alternatives = listOf(HomeRoute(Where.AWAY, away)))), wifi("one"), null, "a"))
     }
 
     /** Two houses with the same router: what's announced there says which one it is. */
@@ -66,7 +76,7 @@ class HomeNearTest {
     }
 
     @Test fun theHomeWhoseHomeAssistantIsAnnounced() {
-        val found = home("b", "two").copy(addresses = listOf(HomeAddress("http://192.0.2.10:8123", "mdns", id = "panels")))
+        val found = home("b", "two").copy(address = HomeAddress("http://192.0.2.10:8123", "mdns", id = "panels"))
         val homes = listOf(home("a", "one", haId = "ours"), found)
         fun said(id: String?) = HomeNear.announced(homes, HaService(id, "Harbour House", listOf("http://192.0.2.66:8123")))?.id
         assertEquals("a", said("ours"))
@@ -81,7 +91,7 @@ class HomeNearTest {
         val old = home("a", haId = "ours").copy(used = true)
         assertNull(said(old))
         assertEquals("a", said(old.copy(networks = listOf("one")))?.id)
-        assertEquals("nothing goes out over http from this one", "a", said(old.copy(addresses = listOf(HomeAddress("https://harbour.example", "manual"))))?.id)
+        assertEquals("nothing goes out over http from this one", "a", said(old.copy(address = HomeAddress("https://harbour.example", "manual")))?.id)
     }
 
     @Test fun whatSomeoneChoseCountsUntilTheyreOnAnotherWifi() {

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.os.SystemClock
 import android.text.Spanned
 import android.text.style.UnderlineSpan
@@ -16,7 +17,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.MdCheckboxSpan
+import dev.glassworks.engine.vitro.cards.MdImageSpan
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
+import dev.glassworks.engine.vitro.cards.MdTableView
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -71,15 +75,78 @@ class TodoDescriptionTest {
     private fun blocks(md: String) = TodoMarkdown(ctx("2026.12.0")).blocks(md).let { (b, last) -> b.map { it.text.toString() to it.gapCss } to last }
 
     @Test
-    fun theTextPartsAreKeptAndTheRestIsLeftOut() {
+    fun paragraphsListsAndRulesHaveTheirOwnSpacing() {
         assertEquals(listOf("Ask for the F7 ones, see the sheet" to 0f) to 0f, blocks("Ask for the **F7** ones,\nsee the [sheet](https://example.com)"))
         assertEquals("a list has a line's margin around it", listOf("Bring" to 0f, "Towels" to 12f, "Games" to 0f, "Then go" to 12f) to 0f, blocks("Bring\n\n- Towels\n- *Games*\n\nThen go"))
         assertEquals(listOf("One" to 12f, "Two" to 0f) to 12f, blocks("1. One\n2. Two"))
-        assertEquals("a table is left out", listOf("Shops" to 0f, "North first" to 0f) to 0f, blocks("# Shops\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nNorth first"))
-        assertEquals("a picture too", listOf("the blue one" to 0f) to 0f, blocks("![tile](/local/tile.png) the blue one"))
         assertEquals("a rule too", listOf("One" to 0f, "Two" to 0f) to 0f, blocks("One\n\n---\n\nTwo"))
         assertEquals("nothing but a rule", emptyList<Pair<String, Float>>() to 0f, blocks("---"))
-        assertEquals("nothing to show", emptyList<Pair<String, Float>>() to 0f, blocks("![tile](/local/tile.png)"))
+    }
+
+    @Test
+    fun descriptionTablesKeepCellsAndDoNotSpendTextLines() {
+        val table = "| Part | Count |\n|:-----|------:|\n| Bulbs | 12 |\n| Fuses | 6 |"
+        for (version in listOf("2026.11.0", "2026.12.0")) {
+            val mixed = card("First note\n\n$table\n\nLast note", version)
+            val grid = all(mixed).filterIsInstance<MdTableView>().single()
+            val cells = all(grid).filterIsInstance<TextView>().map { it.text.toString() }
+            assertEquals(version, listOf("Part", "Count", "Bulbs", "12", "Fuses", "6"), cells)
+            assertTrue("text below the table stays visible", shown(mixed).contains("Last note"))
+            val afterThree = card("One\n\nTwo\n\nThree\n\n$table", version)
+            assertTrue(version, all(afterThree).filterIsInstance<MdTableView>().single().isShown)
+            assertEquals("the last line is whole", "Three", shown(afterThree)[2])
+        }
+    }
+
+    @Test
+    fun descriptionImagesKeepTheirPlaceAmongWordsAndLinks() {
+        val c = card("""Take <img width="24" height="18" src="/local/brand.png"> [outside](/lovelace/yard).""")
+        val tv = all(c).filterIsInstance<TextView>().single { it.text.contains("outside") }
+        val text = tv.text as Spanned
+        val span = text.getSpans(0, text.length, MdImageSpan::class.java).single()
+        assertEquals("/local/brand.png", span.src)
+        assertEquals(36, span.w)
+        assertEquals(27, span.h)
+        assertEquals("Take ", text.toString().substring(0, text.getSpanStart(span)))
+        assertEquals(" outside.", text.toString().substring(text.getSpanEnd(span)))
+        assertEquals(1, text.getSpans(0, text.length, MdLinkSpan::class.java).size)
+        val rejected = card("![outside](data:image/png,not-base64)")
+        assertEquals(listOf("outside"), shown(rejected))
+        assertTrue(all(rejected).filterIsInstance<TextView>().none { v ->
+            val s = v.text as? Spanned
+            s != null && s.getSpans(0, s.length, MdImageSpan::class.java).isNotEmpty()
+        })
+    }
+
+    @Test
+    fun rtlDirectionMarkKeepsTheTallPictureOnItsOwnLine() {
+        val original = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val c = card("""Hello<br><img width="100" height="200" src="/local/x.png">""")
+            val layout = all(c).filterIsInstance<TodoText>().single { it.text.startsWith("Hello") }.layout
+            assertEquals(2, layout.lineCount)
+            assertTrue("page direction mark", layout.text.startsWith("\u200F"))
+            assertTrue("Hello is one ordinary line, got ${layout.getLineBottom(0)}", layout.getLineBottom(0) < 40)
+            assertTrue("the picture gets 200 CSS px", layout.getLineBottom(1) - layout.getLineTop(1) >= 300)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(original, notify = false)
+        }
+    }
+
+    @Test
+    fun tablePicturesAnnounceAlternativeTextBesideTheWords() {
+        val grid = all(card("| Part |\n|---|\n| Take ![Filter](/local/x.png) outside |")).filterIsInstance<MdTableView>().single()
+        val cell = all(grid).filterIsInstance<TextView>().single { it.text.contains("Take") }
+        assertEquals("Take Filter outside", cell.contentDescription?.toString())
+    }
+
+    @Test
+    fun aPictureOnTheThirdLineStaysBeforeTheEllipsis() {
+        val c = card("""One<br>Two<br>Take <img width="24" height="18" src="/local/brand.png"> outside<br>Four""")
+        val text = all(c).filterIsInstance<TodoText>().single { it.text.startsWith("One") }.layout.text as Spanned
+        assertEquals("One\nTwo\nTake \uFFFC outside…", text.toString())
+        assertEquals(1, text.getSpans(0, text.length, MdImageSpan::class.java).size)
     }
 
     @Test
@@ -93,7 +160,10 @@ class TodoDescriptionTest {
         for (version in listOf("2026.12.0", "2026.11.0")) {
             assertEquals(version, listOf("One", "Two", "Three…"), shown(card("One\n\nTwo\n\nThree\n\nFour", version)))
             assertEquals(version, listOf("One", "Two", "Three"), shown(card("One\n\nTwo\n\nThree", version)))
-            assertEquals("$version: nothing but a picture", emptyList<String>(), shown(card("![x](/local/x.png)", version)))
+            val picture = card("![Doorbell](/local/x.png)", version)
+            val tv = all(picture).filterIsInstance<TodoText>().single { it.contentDescription == "Doorbell" }
+            val body = tv.text as Spanned
+            assertEquals("$version: a picture alone", "/local/x.png", body.getSpans(0, body.length, MdImageSpan::class.java).single().src)
         }
         val long = "word ".repeat(120)
         val both = card("First\n\n$long\n\nLast")
@@ -343,6 +413,26 @@ class TodoDescriptionTest {
         tap(card, text, "me@example.com")
         assertEquals("mailto tap never navigates", emptyList<String>(), navigated)
         assertNotNull("tap on email opens the item", card.editDialog)
+    }
+
+    @Test fun taskCheckboxesSitOnTheContentEdgeInBothStates() {
+        // Gecko's native 14 CSS px square exports a baseline at its lower content edge,
+        // one CSS px inside its border. Paint both states against the same text baseline.
+        val baseline = 64
+        for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            for (checked in listOf(false, true)) {
+                val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+                val span = MdCheckboxSpan(checked, dp, dark = true)
+                span.draw(Canvas(bitmap), " ", 0, 1, 0f, 0, baseline, bitmap.height, Paint())
+                val x = span.getSize(Paint(), " ", 0, 1, null) / 2
+                val rows = (0 until bitmap.height).filter { bitmap.getPixel(x, it) != 0 }
+                val tag = "dp=$dp checked=$checked"
+                assertEquals("top $tag", baseline - 13f * dp, rows.first().toFloat(), 1f)
+                assertEquals("bottom $tag", baseline + dp, rows.last() + 1f, 1f)
+                assertEquals("height $tag", 14f * dp, rows.size.toFloat(), 1f)
+                assertEquals("browser margins $tag", 21f * dp, span.getSize(Paint(), " ", 0, 1, null).toFloat(), 0.5f)
+            }
+        }
     }
 
     @Test

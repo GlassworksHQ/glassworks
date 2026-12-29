@@ -61,7 +61,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val titleView = cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
         tag = CARD_TITLE
-        if (!modern) textSize = ctx.titleSize()
+        if (!modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.titleSize())
     }
     private val activeMenu = HaDropdownPopup()
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items")) { anchor ->
@@ -155,8 +155,12 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         input.apply {
             hint = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
-            textSize = 14f
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+            // ha-input uses the same condensed M line for the value and its placeholder on all three releases.
+            val size = ctx.pageCssPx(PageSize.M)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            includeFontPadding = false
+            setLineSpacing((1.2f * textSize).roundToInt() - paint.getFontMetricsInt(null).toFloat(), 1f)
             setTextColor(ctx.theme.primaryTextColor)
             setHintTextColor(ctx.theme.secondaryTextColor)
             isSingleLine = true
@@ -182,6 +186,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
         }
+        val fieldHeight = (56f * ctx.dp).roundToInt()
         val field = FrameLayout(ctx.context).apply {
             // ha-input: a filled field with 4 px top corners and a 1 px indicator line along the bottom.
             background = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -190,13 +195,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     setColor(if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
                 },
                 GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
-            )).apply { setLayerInsetTop(1, ctx.px(55f)) }
+            )).apply { setLayerInsetTop(1, fieldHeight - ctx.px(1f).coerceAtLeast(1)) }
             addView(input, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             addView(plus, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER_VERTICAL or Gravity.END).apply {
                 marginEnd = ctx.px(16f)
             })
         }
-        addRow.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(56f)))
+        addRow.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, fieldHeight))
         col.addView(addRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // The list starts 24 px under the field (measured: 8 px under the add row, then 16 to the first header).
@@ -227,7 +232,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
     private fun headerCss(h: LinearLayout): Float {
         // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
-        val em = if (h is TodoHeaderRow) 14f * ctx.theme.fontScale else 14f
+        val em = if (h is TodoHeaderRow) ctx.pageCssPx(PageSize.M) else 14f
         val margin = (0.83f * em * 60f).roundToInt() / 60f
         val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
         return if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, title) else title
@@ -258,7 +263,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Made while [rows] may not be yet (the headers are the card's first fields). */
     private fun sectionTitle(): TextView = if (modern) {
-        extLabel(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale) }
+        cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
     } else {
         // Its longest word stays whole beside the menu, as a flex item's does.
         cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
@@ -472,8 +477,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             eid,
             item,
             features,
-            onSaved = { updated ->
-                items = items.map { if (it.uid == updated.uid) updated else it }
+            onSaved = { patch ->
+                items = items.map { if (it.uid == patch.uid) patch.apply(it) else it }
                 fetchGeneration++
                 renderItems()
             },
@@ -501,7 +506,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun addItem() {
         val eid = config.entity ?: return
         if (unavailable) return
-        val text = input.text?.toString()?.trim().orEmpty()
+        val text = input.text?.toString().orEmpty()
         if (text.isEmpty()) return
         input.setText("")
         val local = TodoItem(uid = "$LOCAL_UID${System.nanoTime()}", summary = text, completed = false, pending = true)
@@ -642,10 +647,12 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         activeRowsCss = fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)
         doneRowsCss = fill(completedBox, done)
+        rows.releaseRemovedRows()
         // A row that was kept says when it's due as of then.
         if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {
-            activeBox.addView(rows.todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
+            val emptySize = if (modern) ctx.pageSize(PageSize.M) else 14f
+            activeBox.addView(rows.todoLabel(emptySize, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
         }
         fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
         show(activeHeader, active.isNotEmpty())

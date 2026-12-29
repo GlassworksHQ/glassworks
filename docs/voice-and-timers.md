@@ -10,7 +10,7 @@ When you say the wake word:
 
 1. The panel plays a soft wake chime (if **Wake sound** is enabled) and wakes the screen.
 2. Any music playing on the panel pauses automatically, and Music Assistant (Sendspin) mutes locally while staying synchronized with your speaker group.
-3. If **Voice overlay** is enabled, light runs along the edge of the screen and swells with your voice, with a small caption of what you said and the assistant's reply, while your dashboard stays in view. If you prefer a full-screen overlay with a reactive orb, pick **Orb** under **Assist** on the **Appearance** page. Tap anywhere on the screen to cancel the run at any time. The colors come from the theme you pick on the **Appearance** page, in the panel's settings or on the Manage page: five themes, each light or dark, or a Custom theme in your own colors. Turn on **Follow Home Assistant's dark mode** there and the glow or orb switches between light and dark along with your dashboard. Or pick the **Home Assistant** theme, which uses your dashboard's own colors.
+3. If **Voice overlay** is enabled, Assist fades in over your dashboard with a light along the bottom edge that moves with your voice (or a thin accent line on light themes), showing what you said and the assistant's reply. Tap anywhere on the screen to cancel or close at any time. Overlays use your Home Assistant dashboard's colors by default; you can pick another theme (light or dark, or a Custom theme in your own colors) on the **Appearance** page, in the panel's settings or on the Manage page. Turn on **Follow Home Assistant's dark mode** there and a picked theme switches between light and dark along with your dashboard.
 4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker.
 5. If your pipeline asks a follow-up question, the panel keeps listening for your answer without requiring the wake word again.
 6. Once the reply finishes, your music resumes automatically.
@@ -77,15 +77,14 @@ Things to know:
 
 Voice timers are managed by Home Assistant and displayed automatically on the panel whenever the Voice pane is active. There is no separate setup required—just ask your assistant to set, pause, cancel, or add time to a timer (for example, *"Set a 10-minute pasta timer"* or *"Pause the pasta timer"*).
 
-Timers take both your picked **Theme** (light or dark, including **Home Assistant** and **Custom**) and your **Assist** look (**Edge glow** or **Orb**) from the **Appearance** page:
+Timers use Home Assistant's colors unless you pick another **Theme** (light or dark, including **Custom**) on the **Appearance** page:
 
-- **Edge glow (default):** Running timers start at the top center of the screen, with a soft countdown beam in your theme's two colors hugging the docked edge and draining toward the center (or corner when docked there), paired with compact theme-tinted glass pills showing each timer's name, remaining time, and progress bar. Paused timers dim their beam and progress bar. When **Edge glow** is active, the dashboard stays in view throughout.
-- **Final countdown:** During the last 10 seconds, the edge glow breaks out around all four sides of the screen in amber with a gentle pulse each second, and the countdown switches to larger amber digits.
-- **Three or more timers:** Gather into a single theme-tinted glass board that lists up to five timers soonest first (with `+N more` underneath), a row progress bar for each timer, and a **Hide** control on touch screens.
-- **Moving and hiding timers:** Drag the timers to any corner or edge center—they snap into place, move the edge beam with them, and remember your spot. Tap a timer and choose **Hide timers** to tuck the pills away, leaving only the quiet countdown beam and a compact edge chip you can tap to expand. Hidden timers reappear automatically for their last 10 seconds or when a new timer starts.
+- **Running and paused timers:** Running timers appear at the top center of the screen as quiet tinted glass pills showing each timer's name, remaining time, and a thin progress line in your home's colors. Paused timers dim their digits and progress line. The dashboard stays in view throughout.
+- **Final countdown:** During the last 10 seconds, the pill enlarges with bigger digits in the same calm colors so the countdown is easy to read from across the room without flashing the screen edges.
+- **Three or more timers:** Gather into a single quiet tinted glass board that lists up to five timers soonest first (with `+N more` underneath), a thin progress line for each timer, and a **Hide** control on touch screens.
+- **Moving and hiding timers:** Drag the timers to any corner or edge center—they snap into place and remember your spot. Tap a timer and choose **Hide timers** to tuck the pills away into a compact edge chip you can tap to expand. Hidden timers reappear automatically for their last 10 seconds or when a new timer starts.
 - **Screensaver:** Running timers stay on screen over it, and you can tap or drag them there without closing it. The same goes for the badges of [live activities](notifications.md#live-activities). Touching anywhere else brings the dashboard back, and so does a timer that finishes.
-- **When a timer finishes:** The screen wakes up, lights up all four edges in your theme's colors with a floating glass caption showing the timer's name, length, and any timers still running, and plays a chime three times about 3 seconds apart (further apart for [your own sound](#using-your-own-sounds) if it is longer than 2 seconds), unless **Timer sound** is off. Tap anywhere to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
-- **Orb look:** If you pick **Orb** under **Assist** on the **Appearance** page, running timers use circular glass rings (tucking into a half-orb when hidden), the 3+ timer board uses mini rings, and finished timers show the full-screen orb stage. All surfaces still tint from your active theme.
+- **When a timer finishes:** The screen wakes up and fades in over your dashboard with a soft light along the bottom edge (or a thin accent line on light themes), showing the timer's name, length, any timers still running, and a **Stop** button, while playing a chime three times about 3 seconds apart (further apart for [your own sound](#using-your-own-sounds) if it is longer than 2 seconds), unless **Timer sound** is off. Tap **Stop** (or anywhere on the screen) to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
 
 ## Announcements across panels
 
@@ -99,7 +98,7 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 
 | Entity | Enabled by default | What it does |
 |---|---|---|
-| **Mute microphone** (`switch`) | Yes | Completely releases the microphone for privacy or when using another voice input. |
+| **Mute microphone** (`switch`) | Yes | Stops Assist and blocks Vitro’s Assist dialog and camera talk. Intercom calls and trusted pages in Browser can still use the microphone. |
 | **Voice status** (`sensor`) | Yes | Reports `Ready`, `Getting ready`, or a specific error if the wake word cannot start. |
 | **Voice** (`switch`) | No | Turns the Voice pane (and timers) on or off. |
 | **Wake sound** (`switch`) | No | Plays a soft chime when the wake word triggers (on by default). |

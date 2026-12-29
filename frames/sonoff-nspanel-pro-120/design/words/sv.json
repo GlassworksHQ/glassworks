@@ -20,12 +20,12 @@
     "photoAlt": "Kretskortet i NSPanel Pro 120 V1.2 med UBOOT och GND inringade på var sida om RST och det interna micro-USB-uttaget markerat.",
     "asks": {
       "fastboot": {
-        "title": "Ett klick för att fortsätta",
+        "title": "Ett snabbt klick för att fortsätta",
         "body": "Panelen startade om i Kilns tillfälliga installationsprogram med svart skärm. Om Rockchip Loader inte visas kopplar du ur micro-USB-kabeln, byglar UBOOT och GND, ansluter kabeln igen och tar bort bygeln efter 3–5 sekunder."
       },
       "adb": {
-        "title": "Ett sista klick",
-        "body": "Panelen startar sin nya programvara. Rör inte skärmen en stund medan den startar klart."
+        "title": "Ett sista klick så är vi inne",
+        "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {
         "title": "Anslut till din panel",
@@ -53,9 +53,9 @@
       "**Ta bort bygeln efter 3–5 sekunder.** Skärmen förblir svart i RockUSB Loader."
     ],
     "drivers": {
-      "win": "Försök först hitta panelen: klicka på Anslut och leta efter Rockchip Loader (2207:330d). Om den inte visas (eller inte går att öppna) ger du den WinUSB-drivrutinen en gång med Zadig, drar sedan (med den bakre strömdosan bortkopplad) ur micro-USB och byglar UBOOT och GND när du ansluter igen. Det ersätter Rockchips drivrutin, så RKDevTool ser inte panelen förrän du återställer den.",
+      "win": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, använd Zadig för att ge den WinUSB-drivrutinen en gång, koppla sedan (med bakre strömmodulen borttagen) ur micro-USB och bygla UBOOT och GND när du kopplar in den igen. Det ersätter Rockchips drivrutin, så RKDevTool ser inte panelen förrän du återställer den.",
       "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 330D, väljer WinUSB och klickar på Install Driver (eller Replace Driver). Dra sedan (med den bakre strömdosan bortkopplad) ur micro-USB och bygla UBOOT och GND när du ansluter igen. Det ersätter Rockchips drivrutin, så RKDevTool ser inte panelen förrän du återställer den.",
-      "linux": "Försök först hitta panelen: klicka på Anslut och leta efter Rockchip Loader (2207:330d). Om den inte visas (eller inte går att öppna) lägger du till en udev-regel för 2207:330d en gång, drar sedan (med den bakre strömdosan bortkopplad) ur micro-USB och byglar UBOOT och GND när du ansluter igen."
+      "linux": "Om Rockchip Loader (2207:330d) inte dyker upp eller inte går att öppna, lägg till en udev-regel en gång för 2207:330d, koppla sedan (med bakre strömmodulen borttagen) ur micro-USB och bygla UBOOT och GND när du kopplar in den igen."
     },
     "undo": {
       "factory": {
@@ -69,7 +69,7 @@
         "restored": "Din panel startar om med SONOFFs ursprungliga programvara och eWeLink som hemskärm. Dina data och inställningar har behållits."
       },
       "giveBack": {
-        "lede": "Låt panelen vara påslagen och ansluten. Kiln tar bort Glassworks och ger eWeLink hemskärmen tillbaka innan din säkerhetskopia återställs.",
+        "lede": "Låt panelen vara på och inkopplad så att Kiln kan återställa Zigbee-radion och ge tillbaka startskärmen till eWeLink. Om du hoppar över det här steget återställer Kiln bara startprogramvaran. Kiln gör inga fler ändringar i Glassworks eller radion. Ett tidigare försök kan redan ha tagit bort appen eller återställt radion.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och eWeLink är tillbaka",
         "stillOn": "eWeLink är tillbaka, men Glassworks är fortfarande aktivt"
@@ -82,11 +82,11 @@
       },
       "missing": {
         "word": "Ett tryck varje gång",
-        "line": "Varje uppdatering kräver ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
+        "line": "Varje uppdatering ber om ett tryck på panelen. Kör Kiln igen när du vill för att slå på automatiska uppdateringar."
       },
       "unknown": {
         "word": "Inte bekräftat",
-        "line": "Kiln kunde inte läsa tillbaka det här. Kontrollera statusen under Inställningar → Enhet på panelen."
+        "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
       }
     }
   },
@@ -97,6 +97,6 @@
       "En liten bit naken metall, till exempel ett uppvikt gem, för att bygla UBOOT och GND",
       "Nätström frånkopplad: driv det öppna kortet bara via USB"
     ],
-    "wayBack": "Kiln säkerhetskopierar startavbilden, båda U-Boot-kopiorna och recovery innan något skrivs, och Ångra återställer dem."
+    "wayBack": "Kiln sparar en säkerhetskopia av panelens startprogramvara innan något skrivs, och Ångra lägger tillbaka den."
   }
 }

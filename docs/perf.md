@@ -230,7 +230,7 @@ broadcast and says so. It doesn't try `su`, since an `su` such as Magisk's can p
 and 11 and falls back to the broadcast the same way, so on those frames a grade measures the compile an update leaves.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
-each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
+each with its ISA, status and reason (`reason` is `null` on Android 8, which prints none), whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
 answer (`profile_installer_result`, 1 when it wrote the profile) or `profile_by: "profman"` with what profman said
 (`profman_said`), what the compile said (`compile_said`), the
 compiled code's size before and after (`odex_bytes_before`, `odex_bytes`: `base.odex` beside the APK, when adb's shell
@@ -241,8 +241,8 @@ with that as the reason. `--no-compile` grades the app exactly as installed, and
 "Compiled" can say more than the code does. `speed-profile` compiles only what the app's profile names: on the S1
 (2026-12-04) the broadcast and the compile left a 564 KB `base.odex`, because profman merged the 5,982-byte current
 profile into an 854-byte reference profile. When ProfileInstaller answers anything but 1, the report and stderr say
-so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 10 to 14 print
-it; an Android that prints another form (Android 7 and 8 do) leaves the state unknown, with a warning, and not
+so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 8 to 14 print
+it; an Android that prints another form (Android 7 does) leaves the state unknown, with a warning, and not
 provisional. Android 6 has neither step and compiles an app in full when it installs it, so nothing is done there.
 
 ### Other Glassworks apps, and Android 6
@@ -395,8 +395,10 @@ can scroll away. If the group cannot fit, the live check still rejects the measu
 Protocol 1's 30-second camera window still runs alongside updates and taps when each player
 intersects that viewport. Only when that would time an off-screen player does the harness wait
 until after taps, scroll to the camera group and time playback there (`separate: true` on the
-stream). Live updates keep running. Both paths time the first picture from navigation and start
-swipes at the top. The harness checks each video, including each grid child, throughout the window.
+stream). Live updates keep running. On-screen cameras time the first picture from navigation; on
+Vitro, cameras deferred off screen at navigation time `first_frame_ms` from the scroll that woke
+them and also report `deferred: true` and `first_frame_from_nav_ms`. Swipes always start at the
+top. The harness checks each video, including each grid child, throughout the window.
 A video that goes off screen invalidates the window (`occluded`), including on the HLS copies.
 A visible stall still counts. Older results lack visibility evidence. Re-run a suspect off-screen
 sample with the updated harness, including an updated APK for Vitro. The report names each
@@ -2568,7 +2570,7 @@ counted that got no frame in time; then `inp_ms` is `null`). Their `camera` line
 `transport` (the kind the camera showed at the window's end: `web_rtc`, `hls` or `mjpeg`), `errors`,
 `first_frame_since_start_ms` (the stream's own time from its start; a WebRTC stream's includes its player's set-up,
 libwebrtc's shared parts and the renderer, since #989, so compare `first_frame_ms` and `started_ms` across that
-change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `sessions` (its streams on the path) and, on
+change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `deferred` and `first_frame_from_nav_ms` (for cameras deferred off screen at navigation, whose graded `first_frame_ms` counts from the scroll that woke them), `sessions` (its streams on the path) and, on
 WebRTC, `freezes`; `gaps_source` is `vitro-frames (freeze rule)` or `vitro-frames (gaps over 500 ms)`, and
 `others` lists `mjpeg` too. A build whose cameras don't report logs no `camera` line. They go to logcat with the tag
 `Glassworks.Clarity`. Vitro also logs a `vitro-build` line once each view has settled ([Why a view opens

@@ -18,13 +18,16 @@ import android.widget.FrameLayout
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.SetupStage as PanelStage
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
+import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.StackView
 import dev.glassworks.welcome.WelcomeMotion
 import dev.glassworks.welcome.WelcomeScene
 import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
@@ -68,8 +71,17 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     private val areaW get() = width - safe.left - safe.right
     private val areaH get() = height - safe.top - safe.bottom
 
+    /** When the home answers, its colors light the plates as well as the space behind them. */
+    fun theme(look: HomeLook?) {
+        val colors = SetupLight.fromColors(look?.primary, look?.accent) ?: SetupLight.BRAND
+        if (colors == sky.lamp.colors) return
+        plates.setColors(colors.a, colors.middle, colors.b)
+        sky.lamp.lamp(colors, if (isLaidOut && Motion.animatorsOn(context)) 1_600L else 0L)
+    }
+
     /** Low and wide, a phone on its side: the plates on one half, the words on the other. */
-    val beside: Boolean get() = areaW > areaH && areaH < 480 * dp
+    val beside: Boolean get() = beside(areaW, areaH)
+    private fun beside(w: Int, h: Int) = w > h && h < 480 * dp
 
     /** A tall window has room to spare above and below what a phone shows. */
     private val spare get() = if (beside) 0f else maxOf(0f, (areaH - 790 * dp) / 2)
@@ -81,6 +93,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
     /** "Welcome to Glassworks" over all of this, until it has handed its mark to the plates ([handOver]). */
     private var welcome: WelcomeScene? = null
+    private var welcomeLit = false
 
     /** What TalkBack makes of the next scene once it's there: its title, as a pane's. */
     private var heard = IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -103,7 +116,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
      * same one. The sky's lights come when the welcome brings its own, or as it begins without a background.
      */
     fun welcome(over: WelcomeScene) {
+        stopWarm()
         welcome = over
+        welcomeLit = false
         plates.alpha = 0f
         sky.lights = 0f
         val still = !Motion.animatorsOn(context)
@@ -119,6 +134,10 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         addView(over, underSheet, fill())
         // The glass turns transparent before its words are ready. Let it reveal the sky, never a second mark.
         over.onBehind = { dropLaunch(); sky.lights = 1f }
+        over.onLamp = { still ->
+            welcomeLit = true
+            lightWelcome(still)
+        }
         over.onPlain = { plain(false) }
         over.show(button = true, boot = { WelcomeScene.Boot(launched) })
         if (!over.drawsAll) plain(still)
@@ -139,9 +158,41 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         removeView(mark)
     }
 
+    private fun lightWelcome(still: Boolean) {
+        val over = welcome ?: return
+        if (welcomeLit && scene == null) sky.welcome(over, height - safe.bottom.toFloat(), still)
+    }
+
     private val underSheet get() = sheet?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
 
-    fun screen(on: Boolean) { welcome?.screen(on) }
+    fun screen(on: Boolean) {
+        sky.screen(on)
+        welcome?.screen(on)
+        if (on) scheduleWarm() else stopWarm()
+    }
+
+    private val warmLamp = Runnable {
+        if (welcome == null && sky.lamp.awake && isAttachedToWindow && pose != Pose.LAUNCH &&
+            AppWindow.movingShaders && Motion.animatorsOn(context)) {
+            sky.lamp.warmSpread()
+        }
+    }
+
+    private fun stopWarm() {
+        removeCallbacks(warmLamp)
+        sky.lamp.cancelWarm()
+    }
+
+    /** Schedules early linking of the light spread's GPU programs once Pocket setup has opened and settled. */
+    private fun scheduleWarm() {
+        if (welcome != null || !sky.lamp.awake || pose == Pose.LAUNCH ||
+            !AppWindow.movingShaders || !Motion.animatorsOn(context)) {
+            stopWarm()
+            return
+        }
+        removeCallbacks(warmLamp)
+        postDelayed(warmLamp, (WARM_DELAY_MS * Motion.durationScale(context).coerceAtLeast(1f)).roundToLong())
+    }
 
     fun dropWelcome() {
         val over = welcome ?: return
@@ -163,6 +214,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
      * whose glass covers what's under it until it's nearly gone. Where there's no room for the plates the mark flies nowhere.
      */
     private fun handOver(over: WelcomeScene, next: SetupScene, to: Pose) {
+        if (to == Pose.LAUNCH) stopWarm()
         scene = next
         pose = to
         next.alpha = 0f
@@ -172,7 +224,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         addView(next, indexOfChild(over) + 1, LayoutParams(0, 0))
         next.onceLaidOut {
             if (welcome !== over || scene !== next) return@onceLaidOut
-            stand(to)
+            stand(to, leaving = true)
             var came = false
             fun comes() {
                 if (came) return
@@ -191,6 +243,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                 comes()
                 follow(next)
                 if (pose == to) seek(to == Pose.FIND)
+                scheduleWarm()
             }
         }
     }
@@ -202,8 +255,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean = welcome != null && scene != null || super.onInterceptTouchEvent(e)
 
     /** The plates stand where [to] has them, at once: a move they were in is over. */
-    private fun stand(to: Pose) {
+    private fun stand(to: Pose, leaving: Boolean = false) {
         at = place(to)
+        light(to, if (leaving) 800L else 0L)
         rings.translationX = at.left + 60 * at.unit - rings.width / 2f
         rings.translationY = at.top + 41 * at.unit - rings.height / 2f
         plates.plates.forEachIndexed { i, plate -> plate.to(plates.stacked(i, at), look(i, to), ms = 0) }
@@ -240,12 +294,14 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         }
         val first = pose == null
         pose = to
+        if (to == Pose.LAUNCH) stopWarm()
         rings.going = to == Pose.FIND
         seek(false)
         next.onceLaidOut {
             if (scene !== next) return@onceLaidOut
             move(first)
             follow(next)
+            scheduleWarm()
         }
     }
 
@@ -263,9 +319,12 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         // A phone's own place in the 690 dp the drawing was made on, moved with the height there is.
         var y = spare + to.y * dp * minOf(1f, areaH / (690 * dp))
         val words = scene?.contentTop?.toFloat() ?: areaH.toFloat()
-        if (to != Pose.PICK && to != Pose.SIGN && to != Pose.LAUNCH && y + BOTTOM * u > words - 14 * dp) {
-            y = minOf(y, 18 * dp)
-            u = minOf(u, (words - 14 * dp - y) / BOTTOM)
+        if (to != Pose.PICK && to != Pose.SIGN && to != Pose.LAUNCH) {
+            // Keep the line between the plates and the words. Give up the line before giving up the plates.
+            val gap = if (keyboard == 0 && words >= (18 + BOTTOM * LEAST + 38) * dp) 38f else 14f
+            val bottom = words - gap * dp
+            y = minOf(y, maxOf(18 * dp, bottom - BOTTOM * u))
+            u = minOf(u, (bottom - y).coerceAtLeast(0f) / BOTTOM)
         }
         return PlateStack.Place(safe.left + areaW / 2f - 60 * u, safe.top + y, u)
     }
@@ -274,16 +333,34 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         val n = 3 - i // from the bottom up, as they light
         when {
             to == Pose.PICK || at.unit < LEAST * dp -> Unit // no room for them, or no part to play
+            to == Pose.HELLO && n <= to.lit -> {
+                // The two plates catch the same light as the panel's, with some of the glow coming through.
+                glass = .78f
+                lit = if (n == 2) .8f else .62f
+                sheen = .9f
+                flash = .2f
+                rim = if (n == 2) .7f else .55f
+            }
             n <= to.lit -> when (n) { 3 -> glassAt(1f); 2 -> { glass = 1f; lit = 0.42f; rim = 0.7f }; else -> { glass = 1f; lit = 0.3f; rim = 0.55f } }
             to == Pose.LAUNCH -> Unit // the dashboard itself is the third
             else -> empty = WelcomeMotion.EMPTY
         }
     }
 
+    private fun light(to: Pose, ms: Long) {
+        val foot = height - safe.bottom.toFloat()
+        val words = safe.top + (scene?.contentTop ?: areaH)
+        val top = if (to == Pose.SIGN) sheet?.top ?: words else words
+        val visible = keyboard == 0 && at.unit >= LEAST * dp && to != Pose.PICK
+        val level = PanelStage.LEVELS[if (to == Pose.LAUNCH) 3 else to.lit]
+        sky.under(at.left + 60 * at.unit, at.top + BOTTOM * at.unit, top.toFloat(), foot, level, visible, ms)
+    }
+
     private fun move(first: Boolean) {
         val to = pose ?: return
         val before = at.unit
         at = place(to)
+        light(to, if (first) 800L else 900L)
         rings.translationX = at.left + 60 * at.unit - rings.width / 2f
         rings.translationY = at.top + 41 * at.unit - rings.height / 2f
         plates.plates.forEachIndexed { i, plate ->
@@ -337,6 +414,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        stopWarm()
         seek(false)
         super.onDetachedFromWindow()
     }
@@ -360,7 +438,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         setMeasuredDimension(w, h)
         val areaW = w - safe.left - safe.right
         val areaH = h - safe.top - safe.bottom
-        val low = areaW > areaH && areaH < 480 * dp
+        val low = beside(areaW, areaH)
+        welcome?.pocketLampBelowButton = low
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             val lp = child.layoutParams as LayoutParams
@@ -391,11 +470,13 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         v.measure(MeasureSpec.makeMeasureSpec(w.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h.coerceAtLeast(0), MeasureSpec.EXACTLY))
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        var resized = false
         for (i in 0 until childCount) {
             val child = getChildAt(i)
             val w = child.measuredWidth
             val h = child.measuredHeight
             when (child) {
+                sky -> { sky.layout(0, 0, w, h); resized = sky.room(beside) }
                 sheet -> { val x = safe.left + (areaW - w) / 2; val y = height - h - if (keyboard > 0) keyboard + safe.bottom else 0; child.layout(x, y, x + w, y + h) }
                 is SetupScene -> { val x = if (beside) width - safe.right - w else safe.left + (areaW - w) / 2; child.layout(x, safe.top, x + w, safe.top + h) }
                 aside -> { val y = safe.top + (areaH - h) / 2; child.layout(safe.left, y, safe.left + w, y + h); child.clipBounds = Rect(0, -h, w, 2 * h) }
@@ -404,6 +485,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                 else -> child.layout(0, 0, w, h)
             }
         }
+        if (resized && welcome == null) pose?.let { stand(it); seek(it == Pose.FIND) }
+        lightWelcome(still = true)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -418,7 +501,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
             next.alpha = 1f
             follow(next)
             pose?.let { stand(it); rings.going = it == Pose.FIND; seek(it == Pose.FIND) }
-        } else post { move(false) }
+        }
     }
 
     private companion object {
@@ -429,6 +512,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
         /** Smaller than this they say nothing, and leave. */
         const val LEAST = 0.5f
+
+        /** Still pause after Pocket setup has opened and its plates have settled before pre-linking spread programs. */
+        private const val WARM_DELAY_MS = 1_100L
     }
 }
 

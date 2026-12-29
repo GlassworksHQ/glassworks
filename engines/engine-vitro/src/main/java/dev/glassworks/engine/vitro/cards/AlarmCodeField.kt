@@ -10,7 +10,6 @@ import android.graphics.drawable.LayerDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
@@ -44,6 +43,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     // Android draws the insertion path in the text color when the style supplies no cursor drawable.
     val input = TypingField(ContextThemeWrapper(ctx.context, R.style.VitroAlarmInputTheme)).apply {
         look.value(this) // setSingleLine after the password type would remove its dots.
+        isSaveEnabled = false
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         takesOneLine()
@@ -104,7 +104,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val active = input.visibility == VISIBLE && input.isFocused
         raised = active || input.length() > 0
         label.setTextColor(if (active) primary else secondary)
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(if (raised) 10f else 14f))
+        label.pageTextSize(ctx, if (raised) 10f else 14f)
     }
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {

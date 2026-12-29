@@ -63,6 +63,7 @@ internal class FloorplanLayout(
         val takesTouch: Boolean = true,
         /** True for an element-level error card (e.g. an unfinished `conditional` element), sized by [FloorplanGeom.errorCardWidthPx]. */
         val errorCard: Boolean = false,
+        val opacity: Float? = null,
     ) : FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
         constructor(xFrac: Float, yFrac: Float) : this(
             offsets = ElementOffsets(left = ElementOffset.Percent(xFrac), top = ElementOffset.Percent(yFrac)),
@@ -160,7 +161,10 @@ internal class FloorplanLayout(
             val tr = p.transform
             if (tr?.none == true && p.heightSize == null && p.offsets.bottom == null && p.offsets.top != null &&
                 placeLabel(c, cx, p.offsets.top, originY, dp)
-            ) continue
+            ) {
+                placeOpacity(c, p.opacity)
+                continue
+            }
             if (tr == null) {
                 val l = (cx - c.measuredWidth / 2f).roundToInt()
                 val t = ExactOrigin.snap(originY, (cy - c.measuredHeight / 2f).toDouble())
@@ -176,6 +180,7 @@ internal class FloorplanLayout(
                 c.scaleY = r.scaleY
                 c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
             }
+            placeOpacity(c, p.opacity)
         }
     }
 
@@ -313,25 +318,33 @@ internal class FloorplanLayout(
         }
     }
 
-    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        // Android's View.draw(canvas, parent, t) creates a saveLayerAlpha clipped to child's own bounds when alpha < 1.
-        // Only when an unclipped element actually overflows (oversized state-icon, nameless state-badge pill, wrapped
-        // button, narrow label, non-clickable image) draw it in a tight layer covering the element plus its overflow.
-        val a = child.alpha
-        if (a >= 1f || (child is ViewGroup && child.clipChildren)) return super.drawChild(canvas, child, drawingTime)
-        if (a <= 0f || child.visibility != VISIBLE) return false
+    // Android clips a translucent child to its own box. For an overflowing element,
+    // apply opacity once around the whole group and keep its own RenderNode opaque.
+    private fun placeOpacity(child: View, opacity: Float?) {
+        if (opacity == null) return
+        val spills = opacity > 0f && opacity < 1f && (child !is ViewGroup || !child.clipChildren) && overflowBounds(child)
+        child.alpha = if (spills) 1f else opacity
+    }
+
+    private fun overflowBounds(child: View): Boolean {
         layerRect.set(0f, 0f, child.width.toFloat(), child.height.toFloat())
         collectOverflow(child, 0f, 0f, layerRect)
-        val overflows = layerRect.left < 0f || layerRect.top < 0f || layerRect.right > child.width || layerRect.bottom > child.height
-        if (!overflows) return super.drawChild(canvas, child, drawingTime)
+        return layerRect.left < 0f || layerRect.top < 0f || layerRect.right > child.width || layerRect.bottom > child.height
+    }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        val opacity = (child.layoutParams as? Params)?.opacity ?: 1f
+        if (opacity >= 1f || child.alpha != 1f) return super.drawChild(canvas, child, drawingTime)
+        overflowBounds(child)
         if (!child.matrix.isIdentity) child.matrix.mapRect(layerRect)
         layerRect.offset(child.left.toFloat(), child.top.toFloat())
         if (!layerRect.intersect(0f, 0f, width.toFloat(), height.toFloat())) return false
-        val layer = canvas.saveLayerAlpha(layerRect, (a * 255f).roundToInt().coerceIn(0, 255))
-        canvas.translate(child.left.toFloat(), child.top.toFloat())
-        if (!child.matrix.isIdentity) canvas.concat(child.matrix)
-        child.draw(canvas)
-        canvas.restoreToCount(layer)
-        return false
+        val layer = canvas.saveLayerAlpha(layerRect, (opacity * 255f).roundToInt().coerceIn(0, 255))
+        try {
+            // Keep the live display list. Inlining child.draw here froze a late badge picture until layout.
+            return super.drawChild(canvas, child, drawingTime)
+        } finally {
+            canvas.restoreToCount(layer)
+        }
     }
 }

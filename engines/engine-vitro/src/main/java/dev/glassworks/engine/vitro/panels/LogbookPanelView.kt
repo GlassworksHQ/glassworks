@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.LogbookCardView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
@@ -45,7 +46,9 @@ internal class LogbookPanelView(
     private val details = LogbookDetails(ctx)
     private val rows = LogbookRows(ctx, { users.users },
         if (wide) LogbookRows.Layout.TIMELINE else LogbookRows.Layout.LIST, showCause = true, details = details)
-    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA })
+    // The virtual list starts below two 56px bars. Carry the unsnapped remainder into its first item.
+    private val listOrigin = 2 * RecorderPanelView.HEADER * 60 / GeckoSnap.perPx(ctx.dp) - ctx.recorderPx(2 * RecorderPanelView.HEADER)
+    private val timeline = LogbookTimeline(ctx, rows, { HaLogbook.NameDetail.AREA }, origin = if (wide) ({ listOrigin }) else null)
     override val insetScroller: android.view.ViewGroup get() = timeline.list
 
     override fun onDetachedFromWindow() {

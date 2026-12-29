@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -232,7 +233,7 @@ class BubbleCardTest {
         for ((json, why) in listOf(
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "sub_button_type",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "always_visible",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
@@ -388,6 +389,55 @@ class BubbleCardTest {
         assertNull(n.buttonTarget)
         assertNull(n.iconTarget)
         assertEquals(listOf("Scenes"), n.texts())
+    }
+
+    @Test
+    fun aBubbleBackgroundCanNameItsOwnEntity() {
+        for (options in listOf(
+            """"card_type":"button", "entity":"light.desk"""",
+            """"card_type":"button", "button_type":"slider", "entity":"light.desk"""",
+            """"card_type":"media-player", "entity":"media_player.room"""",
+            """"card_type":"pop-up", "hash":"#room", "entity":"light.desk"""",
+        )) {
+            val json = """{"type":"custom:bubble-card", $options, "button_action":{"entity":"light.side", "tap_action":{"action":"toggle"}}}"""
+            assertEquals(json, CardRoute.NATIVE, route(json).route)
+        }
+    }
+
+    @Test
+    fun bubbleButtonEntityOverridesTheCardOnlyOnTheBackground() {
+        val st = store(entity("lock.front", "locked"), entity("lock.side", "locked"))
+        val b = bubble(
+            st,
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "lock.front",
+               "button_action": {"entity": "lock.side", "tap_action": {"action": "perform-action",
+               "perform_action": "lock.unlock", "target": {"entity_id": "entity"}},
+               "hold_action": {"action": "toggle"}}}""",
+        )
+        assertTrue(b.buttonTarget!!.performClick())
+        assertEquals("lock.side", calls.single().target!!.getString("entity_id"))
+        assertTrue(b.buttonTarget!!.performLongClick())
+        assertEquals("lock.side", calls.last().entityId)
+        assertTrue(b.iconTarget!!.performClick())
+        assertEquals(listOf("more-info:lock.front"), actions)
+        assertEquals(2, calls.size)
+    }
+
+    @Test
+    fun aDoubleTapOnTheMediaBackgroundOpensItsOwnEntity() {
+        val st = store(entity("media_player.room", "idle"), entity("light.side", "on"))
+        val b = bubble(st, """{"type":"custom:bubble-card", "card_type":"media-player", "entity":"media_player.room",
+            "button_action":{"entity":"light.side", "double_tap_action":{"action":"more-info"}}}""")
+        val target = b.buttonTarget!!
+        repeat(2) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val now = android.os.SystemClock.uptimeMillis()
+                MotionEvent.obtain(now, now, action, 8f, 8f, 0).let { target.dispatchTouchEvent(it); it.recycle() }
+            }
+            ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        assertEquals(listOf("more-info:light.side"), actions)
+        assertTrue(calls.isEmpty())
     }
 
     @Test

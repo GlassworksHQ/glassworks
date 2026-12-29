@@ -4,11 +4,9 @@
 
 package dev.glassworks.assist
 
-import dev.glassworks.assist.VoiceTexts.assistText
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import android.widget.Toast
 import dev.glassworks.voice.CustomWords
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
@@ -102,7 +100,7 @@ class AssistPane(
 
     override fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean {
         if (prefs.micMuted || cameraTalk.held) {
-            Toast.makeText(activity, assistText("assist.muted"), Toast.LENGTH_SHORT).show()
+            AssistLauncher.showMuted(activity)
             return true
         }
         val current = controller ?: return false

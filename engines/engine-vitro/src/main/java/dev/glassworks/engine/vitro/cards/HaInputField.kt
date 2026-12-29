@@ -22,13 +22,13 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.A11yRole
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -41,6 +41,26 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+internal fun VitroCardContext.formFill(disabled: Boolean) = if (disabled) {
+    colorOverride("ha-color-form-background-disabled") ?: theme.color("ha-color-form-background-disabled")
+} else colorOverride("ha-color-form-background") ?: theme.color("ha-color-form-background")
+
+internal fun VitroCardContext.formLine() =
+    colorOverride("ha-color-border-neutral-loud") ?: theme.color("ha-color-border-neutral-loud")
+
+internal fun VitroCardContext.formSecondary() =
+    colorOverride("ha-color-text-secondary") ?: theme.color("ha-color-text-secondary")
+
+// wa.globals.ts computes the input value from primary text at the root. A picker reads its headline at the field.
+internal fun VitroCardContext.inputInk() = componentInk("wa-form-control-value-color") ?: theme.primaryTextColor
+
+internal fun VitroCardContext.selectInk(): Int {
+    if (HaRelease.has(HaChange.COMBO_BOX_HEADLINE_COLOR, haConfig())) {
+        componentInk("ha-combo-box-item-headline-color")?.let { return it }
+    }
+    return primaryInk
+}
+
 /** How an `ha-input` (`appearance="material"`, frontend 20261125.5) looks, for the fields that draw one. */
 internal class HaInputLook(private val ctx: VitroCardContext) {
     private val fill = GradientDrawable().apply {
@@ -48,16 +68,29 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
         cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
     }
     private val line = Paint().apply { style = Paint.Style.FILL }
-    private val quiet = ctx.theme.color("ha-color-border-neutral-loud")
-    private val background = ctx.theme.color("ha-color-form-background")
-    private val disabledBackground = ctx.theme.color("ha-color-form-background-disabled")
+    private var quiet = 0
+    private var background = 0
+    private var disabledBackground = 0
+    private var danger = 0
+    var active = 0
+        private set
+
+    init { updateColors() }
+
+    fun updateColors() {
+        quiet = ctx.formLine()
+        background = ctx.formFill(false)
+        disabledBackground = ctx.formFill(true)
+        danger = ctx.colorOverride("ha-color-border-danger-normal") ?: ctx.theme.color("ha-color-border-danger-normal")
+        active = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+    }
 
     /** `wa-input:disabled`: the base, with its line, at half opacity. */
     var disabled = false
-    private fun faded(color: Int) = if (disabled) CardSurface.withAlpha(color, android.graphics.Color.alpha(color) / 255f * DISABLED) else color
+    private fun faded(color: Int) = if (disabled) inkOpacity(color, DISABLED) else color
 
     /** `--ha-color-text-secondary`: a time's ":". */
-    val separator = ctx.theme.color("ha-color-text-secondary")
+    val separator get() = ctx.formSecondary()
 
     /** A card's own `--ha-color-form-background` ([HaInputField.colors]). */
     var form: Int? = null
@@ -73,8 +106,8 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     fun drawLine(canvas: Canvas, left: Int, right: Int, focused: Boolean = false, invalid: Boolean = false, heightPx: Int = ctx.px(HEIGHT)) {
         line.color = when {
             disabled -> faded(quiet)
-            invalid -> ctx.theme.color("ha-color-border-danger-normal")
-            focused -> ctx.theme.primaryColor
+            invalid -> danger
+            focused -> active
             else -> quiet
         }
         val bottom = heightPx.toFloat()
@@ -91,7 +124,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     }
 
     /** The label, 10 px over a value and 14 px in an empty field, in `--secondary-text-color`. */
-    fun label(text: String): TextView = cssText(ctx, 10f, ctx.theme.secondaryTextColor).apply { this.text = text }
+    fun label(text: String): TextView = cssText(ctx, 10f, ctx.secondaryInk).apply { this.text = text }
 
     /** Wrap between the two 16 px insets, keeping the longest word whole even in a narrower field. */
     fun measureLabel(label: TextView, width: Int) {
@@ -108,9 +141,9 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
         background = null
         setPadding(0, 0, 0, 0)
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
-        setTextColor(ctx.theme.primaryTextColor)
+        setTextColor(ctx.inputInk())
         setSingleLine(true)
     }
 
@@ -227,14 +260,19 @@ internal class HaInputField(
     private val label = look.label("")
     private val typed: EditText? = if (icon == null) TypingField(ctx.context) else null
     private val shown: TextView = look.value(typed ?: InputValueText(ctx.context))
-    private val glyph: MdiIconView? = icon?.let { MdiIconView(ctx.context).apply { setIcon(it, ctx.theme.secondaryTextColor) } }
+    private val glyph: MdiIconView? = icon?.let { MdiIconView(ctx.context).apply { setIcon(it, ctx.secondaryInk) } }
+    private var ownValueColor: Int? = null
     private var labelText = ""
     private var disabled = false
     private var rules = Rules()
     private var invalid = false
 
-    /** The value last shown: a field that still holds it hasn't changed. */
+    /** The value last confirmed by [bind]. */
     private var bound = ""
+
+    /** The value last sent by [commit] while waiting for [bind] or [settled]. */
+    private var pending: String? = null
+    private var settle: Runnable? = null
 
     /** The user typed since the field last showed [bound]: only then does leaving it send a value. */
     private var edited = false
@@ -260,6 +298,14 @@ internal class HaInputField(
         clipChildren = false
         addView(shown)
         addView(label)
+        ctx.onColors(this) {
+            look.updateColors()
+            shown.setTextColor(ownValueColor ?: ctx.inputInk())
+            typed?.setHintTextColor(hintColor())
+            glyph?.tintColor = ctx.secondaryInk
+            label.setTextColor(labelColor())
+            invalidate()
+        }
         glyph?.let { addView(it) }
         VitroAccess.notAControl(label)
         val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
@@ -277,7 +323,7 @@ internal class HaInputField(
             isClickable = true // the 8 px under it aren't the row's to tap (`hui-generic-entity-row`'s slot stops clicks)
             VitroAccess.notAControl(this)
             HaInputLook.parksFocus(this)
-            typed.setHintTextColor(ctx.theme.color("ha-color-neutral-60"))
+            typed.setHintTextColor(hintColor())
             typed.imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             typed.setOnFocusChangeListener { _, focused ->
                 if (!focused) leave.lostFocus()
@@ -319,7 +365,7 @@ internal class HaInputField(
             t.minLines = 2
             t.maxLines = 6
         }
-        t.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f) // a password's input type sets a face of its own
+        t.pageFont(ctx, Inter.REGULAR) // a password's input type sets a face of its own
         t.filters = listOfNotNull(rules.max?.let { InputFilter.LengthFilter(it) }).toTypedArray()
         if (!multiline) t.takesOneLine()
     }
@@ -337,9 +383,11 @@ internal class HaInputField(
         labelText = label
         this.disabled = disabled
         typed?.hint = hint
-        // What's being typed stays; a state that comes meanwhile shows once the field is left unchanged.
+        // What's being typed or waiting for HA stays across metadata-only rebinds; a new confirmed value (or becoming
+        // unavailable) clears any pending write and shows once the field is left unchanged.
+        if (value != bound || value == pending || disabled) clearPending()
         bound = value
-        if (typed?.isFocused != true && !leave.waiting) showBound()
+        if (typed?.isFocused != true && !leave.waiting && pending == null) showBound()
         isEnabled = !disabled
         shown.isEnabled = !disabled
         if (typed != null) typed.contentDescription = name
@@ -370,8 +418,43 @@ internal class HaInputField(
     /** What's in the field now, sent or not. */
     val typedText: String get() = shown.text.toString()
 
+    private fun cancelSettle() {
+        settle?.let { ctx.main.removeCallbacks(it) }
+        settle = null
+    }
+
+    private fun clearPending() {
+        cancelSettle()
+        pending = null
+    }
+
+    /** Called on the main thread when HA answers the [onChange] write for [sent]. */
+    fun settled(sent: String, ok: Boolean) {
+        if (pending != sent) return
+        cancelSettle()
+        fun revert() {
+            pending = null
+            if (!edited && typed?.isFocused != true) {
+                showBound()
+                invalid = !rules.allows(bound)
+                refresh()
+            }
+        }
+        if (!ok) {
+            revert()
+            return
+        }
+        val timer = Runnable {
+            settle = null
+            if (pending == sent) revert()
+        }
+        settle = timer
+        ctx.main.postDelayed(timer, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+    }
+
     /** Empties the field and leaves it, its keyboard closed: what was in it isn't sent ([onChange]). */
     fun clear() {
+        clearPending()
         bound = ""
         showBound()
         typed?.takeIf { it.isFocused }?.let { HaInputLook.blur(it, this) }
@@ -381,7 +464,8 @@ internal class HaInputField(
     /** The field's own `--ha-color-form-background` and value color where its card sets them; null: the theme's. */
     fun colors(form: Int?, value: Int?) {
         look.form = form
-        shown.setTextColor(value ?: ctx.theme.primaryTextColor)
+        ownValueColor = value
+        shown.setTextColor(value ?: ctx.inputInk())
         invalidate()
     }
 
@@ -399,22 +483,27 @@ internal class HaInputField(
         if (!edited) {
             // Left as it was, or already sent (Done, then the focus goes): the entity's value, checked all the same
             // (`autoValidate` on every blur).
-            if (typed.text.toString() != bound) showBound()
+            if (typed.text.toString() != (pending ?: bound)) showBound()
             invalid = !rules.allows(typed.text.toString())
             return refresh()
         }
         val text = typed.text.toString()
         edited = false
         invalid = !rules.allows(text)
-        if (text == bound) return
-        if (rejectUnknown && (text == "unavailable" || text == "unknown")) return showBound()
-        bound = text
+        if (text == (pending ?: bound)) return
+        if (rejectUnknown && (text == "unavailable" || text == "unknown")) {
+            clearPending()
+            return showBound()
+        }
+        cancelSettle()
+        pending = text
         onChange?.invoke(text)
     }
 
     /** What was typed goes with a field that goes: it shows the entity's value again if it comes back. */
     private fun drop() {
         invalid = false
+        clearPending()
         if (typed == null) return
         val same = shown.text.toString() == bound
         if (same) edited = false else showBound()
@@ -423,7 +512,16 @@ internal class HaInputField(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        cancelSettle()
         leave.detached()
+    }
+
+    private fun hintColor() = ctx.colorOverride("ha-color-neutral-60") ?: ctx.theme.color("ha-color-neutral-60")
+
+    private fun labelColor() = when {
+        invalid -> ctx.colorOverride("ha-color-fill-danger-loud-resting") ?: ctx.theme.color("ha-color-fill-danger-loud-resting")
+        typed?.isFocused == true -> look.active
+        else -> ctx.secondaryInk
     }
 
     private fun refresh() {
@@ -432,16 +530,10 @@ internal class HaInputField(
         if (invalid && rules.allows(shown.text.toString())) invalid = false
         val raised = focused || shown.text.isNotEmpty() || (labeled && !typed?.hint.isNullOrEmpty())
         label.visibility = if (labeled) VISIBLE else GONE
-        label.setTextColor(
-            when {
-                invalid -> ctx.theme.color("ha-color-fill-danger-loud-resting")
-                focused -> ctx.theme.primaryColor
-                else -> ctx.theme.secondaryTextColor
-            },
-        )
+        label.setTextColor(labelColor())
         val size = if (raised) 10f else 14f
         label.tag = raised
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
+        label.pageTextSize(ctx, size)
         label.text = labelText
         lineBox(ctx, label, size, 1.2f, gecko = true)
         val fade = if (disabled) HaInputLook.DISABLED else 1f

@@ -242,7 +242,7 @@ class KotlinTest(unittest.TestCase):
             listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
         self.assertEqual({name for _, name in specs}, listed)
         self.assertEqual(len(set(specs.values())), len(specs))
-        self.assertEqual(len(specs), 106)
+        self.assertEqual(len(specs), 107)
 
     def climb(self, *changed, m=None):
         m = m or module()
@@ -293,10 +293,12 @@ class KotlinTest(unittest.TestCase):
     # whoever names them, so a new user (a card drawing with HaCodeDialog's KeypadGrid) must be a decision: it fails here.
     TAP_ONLY_USERS = {
         ("HaCodeDialog.kt", "HaCodeDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                               "AlarmModes.kt:AlarmModeRequests",
                                                "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
                                                "TileCardModeFeatures.kt:protectedLock", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
+                                                     "IslandActions.kt:confirm",
                                                      "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                      "TileButtonFeatures.kt:buildButtonFeature",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
@@ -637,6 +639,10 @@ class ChooseTest(unittest.TestCase):
             p = A.plan(self.choose(oracle), self.cases)
             self.assertEqual((p["mode"], p["cases"]), ("selected", list(A.SMOKE)), oracle)
 
+    def test_the_element_theme_generator_is_host_only(self):
+        p = A.plan(self.choose("tools/vitro-parity/ha-element-vars.mjs"), self.cases)
+        self.assertEqual((p["mode"], p["cases"]), ("selected", list(A.SMOKE)))
+
     def test_a_host_only_harness_change_runs_the_smoke_set(self):
         p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
         self.assertEqual((p["mode"], p["cases"], p["affected"]), ("selected", list(A.SMOKE), 0))
@@ -887,6 +893,46 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("count=2\nbig=false", result)
             _, result = await run("schedule", json.dumps({"sizes": [2] * 10, "seconds": [40] * 10}))
             self.assertIn("count=10\nbig=true", result)
+
+    async def test_a_failed_selection_fails_a_pull_request_without_the_full_label(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stubs, out, calls = (os.path.join(tmp, n) for n in ("stubs.bash", "out", "calls"))
+            with open(stubs, "w", encoding="utf-8") as f:
+                f.write(
+                    'gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || return 1; }\n'
+                    'python3() {\n'
+                    '  printf "%s\\n" "$*" >> "$CALLS"\n'
+                    '  [[ " $* " == *" --full "* ]] || return 1\n'
+                    '  printf "mode=full\\n" >> "$RUNNER_TEMP/select.out"\n'
+                    '  printf \'{"mode":"full","cases":[]}\'\n'
+                    '}\n'
+                    'timeout() { cat >/dev/null; echo \'{"sizes":[4,4],"seconds":[40,40]}\'; }\n'
+                )
+            env = dict(os.environ, BASH_ENV=stubs, REPO="o/r", PR="1", LABELS="", BEFORE="", BRANCH="exp/vitro",
+                       DISPATCH_BASE="main", CALLS=calls, GITHUB_OUTPUT=out,
+                       GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
+
+            async def run(event, now=""):
+                for p in (out, calls):
+                    open(p, "w").close()
+                proc = await asyncio.create_subprocess_exec(
+                    "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT, env=dict(env, EVENT=event, NOW=now),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
+                return proc.returncode, stdout.decode() + stderr.decode(), open(out, encoding="utf-8").read(), open(calls, encoding="utf-8").read()
+
+            code, log, result, ran = await run("pull_request", now="")
+            self.assertEqual(code, 1, log)
+            self.assertIn("::error title=Device parity::", log)
+            self.assertEqual(result, "")
+            self.assertNotIn("--full ", ran)
+
+            for event, now in [("pull_request", "device-full\n"), ("schedule", ""), ("push", ""), ("workflow_dispatch", "")]:
+                with self.subTest(event=event, now=now):
+                    code, log, result, ran = await run(event, now=now)
+                    self.assertEqual(code, 0, log)
+                    self.assertIn("mode=full", result)
+                    self.assertIn("--full", ran)
 
     async def test_the_labels_as_they_are_now_beat_the_events(self):
         with tempfile.TemporaryDirectory() as tmp:

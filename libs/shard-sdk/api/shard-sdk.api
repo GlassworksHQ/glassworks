@@ -163,6 +163,7 @@ public final class dev/glassworks/shard/OverlayOptions {
 }
 
 public abstract interface class dev/glassworks/shard/PanelControls {
+	public fun getRoomLight ()Ldev/glassworks/shard/PanelLight;
 	public abstract fun letScreenSleep ()V
 	public abstract fun listen (Ljava/util/Set;)V
 	public abstract fun showView (Ljava/lang/String;)Z
@@ -181,6 +182,12 @@ public final class dev/glassworks/shard/PanelEventKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/PanelEventKind;
 	public static fun values ()[Ldev/glassworks/shard/PanelEventKind;
+}
+
+public final class dev/glassworks/shard/PanelLight {
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Long;)V
+	public final fun getAgeMillis ()Ljava/lang/Long;
+	public final fun getLux ()Ljava/lang/Float;
 }
 
 public abstract interface class dev/glassworks/shard/PanelVolume {
@@ -396,6 +403,7 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getAssets ()Ldev/glassworks/shard/ShardAssets;
 	public abstract fun getCamera ()Ldev/glassworks/shard/ShardCamera;
 	public abstract fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
+	public abstract fun getDiagnostics ()Ldev/glassworks/shard/ShardDiagnostics;
 	public abstract fun getFiles ()Ljava/io/File;
 	public abstract fun getFullScreen ()Ldev/glassworks/shard/FullScreenHost;
 	public abstract fun getId ()Ljava/lang/String;
@@ -416,6 +424,35 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public fun objectId (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun publishStates ()V
 	public abstract fun sendEvent (Ldev/glassworks/esphome/EventEntity;Ljava/lang/String;)V
+}
+
+public abstract interface class dev/glassworks/shard/ShardDiagnostics {
+	public static final field Companion Ldev/glassworks/shard/ShardDiagnostics$Companion;
+	public static final field MAX_FIELDS I
+	public static final field MAX_KEY_LENGTH I
+	public static final field MAX_SUMMARY_LENGTH I
+	public static final field MAX_VALUE_LENGTH I
+	public abstract fun clear ()V
+	public abstract fun publish (Ldev/glassworks/shard/ShardDiagnostics$Snapshot;)V
+}
+
+public final class dev/glassworks/shard/ShardDiagnostics$Companion {
+	public static final field MAX_FIELDS I
+	public static final field MAX_KEY_LENGTH I
+	public static final field MAX_SUMMARY_LENGTH I
+	public static final field MAX_VALUE_LENGTH I
+}
+
+public final class dev/glassworks/shard/ShardDiagnostics$Snapshot {
+	public fun <init> (ILdev/glassworks/shard/ShardStatus$State;Ljava/lang/String;)V
+	public fun <init> (ILdev/glassworks/shard/ShardStatus$State;Ljava/lang/String;Ljava/util/Map;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFields ()Ljava/util/Map;
+	public final fun getSchemaVersion ()I
+	public final fun getState ()Ldev/glassworks/shard/ShardStatus$State;
+	public final fun getSummary ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class dev/glassworks/shard/ShardEvent {

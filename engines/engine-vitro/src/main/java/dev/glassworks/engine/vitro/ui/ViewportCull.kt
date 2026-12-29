@@ -13,6 +13,8 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
+import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 
 /**
@@ -51,7 +53,8 @@ internal interface CullableContainer {
  * A sections view's grid sections are culled card by card; the sections grid round them isn't (a section is most of a
  * screen tall), and neither are the view's badges, which sit above the grid.
  *
- * The band is the viewport and [MARGIN_PERCENT] of its height above and below. It's checked as the view scrolls and
+ * Cards leave at [MARGIN_PERCENT]% of a screen beyond the viewport. They come back an eighth
+ * of a screen farther in, so reversing a small scroll doesn't keep toggling the same cards. It's checked as the view scrolls and
  * after each layout; a column records itself again only when a card crosses the band's edge, so a view at rest costs
  * nothing.
  */
@@ -62,6 +65,12 @@ internal class ViewportCull(private val scroll: ScrollView) {
      */
     internal class Scroller(context: android.content.Context) : ReachingScrollView(context) {
         var cull: ViewportCull? = null
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // An idle view can be laid out while GONE. Its preparer handles culling on completion.
+            if (isShown) cull?.beforeDraw()
+        }
     }
 
     /** Null until the child first leaves the band. KEEP means a camera, island or surface must always draw. */
@@ -69,7 +78,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
     private var columns: List<Column>? = null
 
-    private val updateTask = Runnable { update() }
+    private val updateTask = Runnable { updatePosted = false; update() }
     private var updatePosted = false
 
     /** Whether the column leaves [child] out of its drawing. */
@@ -84,11 +93,24 @@ internal class ViewportCull(private val scroll: ScrollView) {
         columns = null
         if (updatePosted) return
         updatePosted = true
+        // Posting lets Android record some cards before we skip them. Moving that work to the
+        // first scroll made its slowest draw longer in 30 of 32 paired runs (#4651).
         scroll.post(updateTask)
     }
 
-    fun update() {
-        updatePosted = false
+    /**
+     * A batch landed. The scroller has placed all its children and restored its scroll position.
+     * Keep an extra screen ready for the first fling (#4651), but don't record the whole page
+     * while waiting for the posted update. Cards moved into view must also wake up in this frame.
+     */
+    private fun beforeDraw() {
+        columns = null
+        update(warm = true)
+    }
+
+    fun update() = update(warm = false)
+
+    private fun update(warm: Boolean) {
         val content = scroll.getChildAt(0) ?: return
         val h = scroll.height
         if (h <= 0 || !scroll.isAttachedToWindow) return
@@ -101,7 +123,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
             for (i in found.indices) {
                 val col = found[i]
                 val y = offsetIn(col.view, content)
-                if (y != DETACHED) col.update(top - y, bandHeight)
+                if (y != DETACHED) col.update(top - y, bandHeight, if (warm) h else 0)
             }
         } finally {
             android.os.Trace.endSection()
@@ -136,20 +158,22 @@ internal class ViewportCull(private val scroll: ScrollView) {
             onLayout()
         }
 
-        fun update(top: Int, bandHeight: Int) {
-            if (height == bandHeight && top in first..last && !view.isLayoutRequested) return
+        fun update(top: Int, bandHeight: Int, extra: Int) {
+            if (extra == 0 && height == bandHeight && top in first..last && !view.isLayoutRequested) return
             height = bandHeight
             first = Int.MIN_VALUE
             last = Int.MAX_VALUE
             var changed = false
             var all = true
+            val returnInset = owner.scroll.height / 8
             for (i in 0 until view.childCount) {
                 val child = view.getChildAt(i)
-                val outside = child.visibility != View.GONE && outside(child, top, bandHeight)
                 val before = child.getTag(R.id.vitro_cull_state) as? Drawing
+                val inset = if (before == Drawing.SKIP) returnInset else -extra
+                val outside = child.visibility != View.GONE && outside(child, top, bandHeight, inset)
                 val after = when {
                     !outside -> if (before == Drawing.SKIP) Drawing.DRAW else before
-                    before == Drawing.KEEP || (before == null && owner.mustDraw(child)) -> Drawing.KEEP
+                    before == Drawing.KEEP || (before == null && mustDraw(child)) -> Drawing.KEEP
                     else -> Drawing.SKIP
                 }
                 if (after != Drawing.SKIP) all = false
@@ -160,6 +184,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
                 }
             }
             allSkipped = all && height != 0
+            if (extra != 0) height = 0 // The posted pass uses the normal band.
             if (changed) {
                 android.os.Trace.beginSection("Vitro cull column")
                 view.invalidate()
@@ -167,10 +192,11 @@ internal class ViewportCull(private val scroll: ScrollView) {
             }
         }
 
-        /** A child intersects the band for child.top - height < top < child.bottom. */
-        private fun outside(child: View, top: Int, bandHeight: Int): Boolean {
-            val enter = child.top - bandHeight
-            val leave = child.bottom
+        /** Cache the interval in the same coordinates for both bands. After a switch it is
+         * conservative: the reverse crossing is farther away than the boundary we just passed. */
+        private fun outside(child: View, top: Int, bandHeight: Int, inset: Int): Boolean {
+            val enter = child.top - bandHeight + inset
+            val leave = child.bottom - inset
             if (top <= enter) last = minOf(last, enter)
             else if (top >= leave) first = maxOf(first, leave)
             else {
@@ -266,15 +292,9 @@ internal class ViewportCull(private val scroll: ScrollView) {
         return if (p === content) y else DETACHED
     }
 
-    private fun mustDraw(v: View): Boolean {
-        if (v is AreaCamera && v.hasLiveCamera) return true // The player surface can arrive after this decision is cached.
-        if (v is SurfaceView || v is TextureView || v is PictureCardView || v is WebIslandCardView || v is IframeCardView) return true
-        if (v is ViewGroup) for (i in 0 until v.childCount) if (mustDraw(v.getChildAt(i))) return true
-        return false
-    }
-
     private fun setCulled(v: View, culled: Boolean) {
         if (v is CardSurface) v.setCulled(culled)
+        if (v is SwipeCardView) v.setOuterPagerHidden(scroll, culled)
         if (v is ViewGroup) for (i in 0 until v.childCount) setCulled(v.getChildAt(i), culled)
     }
 
@@ -283,12 +303,24 @@ internal class ViewportCull(private val scroll: ScrollView) {
     companion object {
         private const val DETACHED = Int.MIN_VALUE
 
+        /** True when [v] or a descendant holds a live surface, camera, web island or iframe that must always draw. */
+        internal fun mustDraw(v: View): Boolean {
+            if (v is AreaCamera && v.hasLiveCamera) return true // The player surface can arrive after this decision is cached.
+            if (v is PictureCardView && v.hasLiveCamera) return true
+            if (v is PictureImageElement && v.hasLiveCamera) return true
+            if (v is SurfaceView || v is TextureView || v is WebIslandCardView || v is IframeCardView) return true
+            if (v is ViewGroup) for (i in 0 until v.childCount) if (mustDraw(v.getChildAt(i))) return true
+            return false
+        }
+
         /**
-         * [card] replaced its content ([contentChanged]): tells the culling of the view it's in, if any. Main thread.
+         * [card] replaced its content ([contentChanged]): tells any enclosing swipe pager and the culling of the view
+         * it's in, if any. Main thread.
          */
         fun contentChanged(card: View) {
             var p = card.parent
             while (p is View) {
+                if (p is SwipeCardView) p.syncHiddenSlide(card)
                 if (p is CullableContainer && p.cullsChildren) {
                     p.cull?.owner?.contentChanged(card)
                     return

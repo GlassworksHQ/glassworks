@@ -24,8 +24,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -57,6 +55,10 @@ internal interface TodoRowHost {
 internal class TodoRows(private val ctx: VitroCardContext, private val modern: Boolean, private val toggles: Boolean, private val host: TodoRowHost) {
     /** hui-todo-list-card's `showDelete`: the list deletes items and can't change them. */
     private val deletes: Boolean get() = host.features and (TodoFeature.DELETE or TodoFeature.UPDATE) == TodoFeature.DELETE
+    private val primarySize = if (modern) ctx.pageSize(PageSize.M) else 14f
+    private val secondarySize = if (modern) ctx.pageSize(PageSize.S) else 12f
+    private val primaryCss = if (modern) ctx.pageCssPx(PageSize.M) else 14f
+    private val secondaryCss = if (modern) ctx.pageCssPx(PageSize.S) else 12f
 
     /** A due line on screen, with what it says, for [TodoDueClock]. */
     internal class DueLine(val item: TodoItem, val time: TextView, var label: String, var overdue: Boolean) {
@@ -108,7 +110,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     private var parsed = HashMap<String, Pair<List<TodoTextBlock>, Float>>()
 
     /** [markdown]'s blocks, parsed once while an item has it: every change to the list builds all its rows again. */
-    private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx).blocks(markdown) }
+    private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx, secondaryCss).blocks(markdown) }
 
     private fun dueColor(item: TodoItem, overdue: Boolean): Int =
         if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
@@ -120,7 +122,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             if (label != line.label) {
                 line.label = label
                 line.time.text = label
-                if (modern) lineBox(ctx, line.time, 12f, 1.6f, cumulative = true)
+                if (modern) lineBox(ctx, line.time, secondarySize, 1.6f, cumulative = true)
             }
             if (overdue != line.overdue) {
                 line.overdue = overdue
@@ -168,15 +170,13 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        extLabel(ctx, size, color, weight, cut).apply {
-            if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-        }
+        if (modern) cssLabel(ctx, size, color, weight, cut) else extLabel(ctx, size, color, weight, cut)
 
     /** A text that wraps between words, as [todoLabel] is drawn. */
     private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
-        if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (modern) size * ctx.theme.fontScale else size)
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         todoSpacing(modern, size)
         cssWrap()
@@ -240,8 +240,8 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val clipped = !isMultiline(item)
         // From HA 2026.12 a multiline row's summary wraps ([TodoText]).
         val wraps = modern && !clipped
-        val text = (if (wraps) wrapLabel(14f, ctx.theme.primaryTextColor) else todoLabel(14f, ctx.theme.primaryTextColor, cut = clipped)).apply {
-            todoSpacing(modern, 14f)
+        val text = (if (wraps) wrapLabel(primarySize, ctx.theme.primaryTextColor) else todoLabel(primarySize, ctx.theme.primaryTextColor, cut = clipped)).apply {
+            todoSpacing(modern, primarySize)
             this.text = item.summary
             if (!wraps) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             gravity = Gravity.CENTER_VERTICAL
@@ -260,7 +260,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         // due line wrap on the row's 1.6 line height, and the description shows up to 3 lines (`-webkit-line-clamp: 3`),
         // so in a narrow card the row is as tall as its lines ([wrapRows]).
         if (wraps) {
-            lineBox(ctx, text, 14f, 1.6f, cumulative = true)
+            lineBox(ctx, text, primarySize, 1.6f, cumulative = true)
         } else {
             // Before 2026.12, mwc's text box is `white-space: nowrap` for every line of the row: the summary is one line,
             // cut at the column's edge with no "…" (#2936). The same label and line box as before, so where it fits it
@@ -273,7 +273,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         column.addView(text, lineLp())
         // The description wraps in both (`white-space: initial`), its lines 21 px before 2026.12.
-        val description = item.description?.let { description(it) }
+        val description = item.description?.let { description(it, row) }
         description?.views?.forEachIndexed { i, v ->
             column.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(description.gapCss(i)) })
         }
@@ -283,10 +283,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             // the item is done: `.completed .due.overdue` is the secondary color again). A flex row centered on its
             // items: the clock stays in the middle of a time that wraps.
             val color = dueColor(item, overdue)
-            val time = todoLabel(12f, color).apply {
-                todoSpacing(modern, 12f)
+            val time = todoLabel(secondarySize, color).apply {
+                todoSpacing(modern, secondarySize)
                 this.text = label
-                if (wraps) lineBox(ctx, this, 12f, 1.6f, cumulative = true) else {
+                if (wraps) lineBox(ctx, this, secondarySize, 1.6f, cumulative = true) else {
                     // Before 2026.12, mwc's `white-space: nowrap`: the time is one line, cut at the column's edge (#2936).
                     maxLines = 1
                     setHorizontallyScrolling(true)
@@ -318,24 +318,46 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         return row
     }
 
-    private fun description(markdown: String): TodoDescription? {
+    private val renderers = HashMap<View, MarkdownRenderer>()
+
+    /** Reordering and scrolling can detach a live row. Release only rows missing from the rebuilt list. */
+    fun releaseRemovedRows() {
+        val it = renderers.iterator()
+        while (it.hasNext()) {
+            val (row, renderer) = it.next()
+            if (row !in built) {
+                renderer.clearPictures()
+                it.remove()
+            }
+        }
+    }
+
+    private fun description(markdown: String, row: View): TodoDescription? {
+        fun renderer() = renderers.getOrPut(row) { MarkdownRenderer(ctx) }
         val (blocks, last) = blocks(markdown)
         if (blocks.isEmpty()) return null
-        val line = if (modern) 12f * 1.6f else 21f
-        val size = wrapLabel(12f, ctx.theme.secondaryTextColor).paint
-        val linePx = line / 12f * size.textSize
+        val lineRatio = if (modern) 1.6f else 21f / 12f
+        val line = if (modern) secondaryCss * 1.6f else 21f
+        val size = wrapLabel(secondarySize, ctx.theme.secondaryTextColor).paint
+        val linePx = lineRatio * size.textSize
         val above = CssLineBoxSpan.geckoAbove(-size.fontMetrics.ascent, size.fontMetrics.descent, size.textSize, linePx)
         val bullet = (MdListSymbol.markerRun(size.textSize, linePx).above - above).coerceAtLeast(0f) / ctx.dp
         return TodoDescription(
             blocks, last, line, bullet, ctx.dp,
-            make = { wrapLabel(12f, ctx.theme.secondaryTextColor) },
+            make = { wrapLabel(secondarySize, ctx.theme.secondaryTextColor) },
+            makeTable = { node ->
+                ctx.descriptionStyle(node, size.textSize, linePx)
+                renderer().table(node)
+            },
             makeAlert = { type, body ->
                 HaAlert(ctx, type).apply {
-                    bindDescription(body, 12f, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f)
+                    bindDescription(body, secondarySize, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f, ::renderer)
                 }
             },
         ).apply {
-            for (v in views) if (v is TodoText) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
+            for (v in views) if (v is TodoText && !v.bindTodoImages(ctx, v.text, linePx, above, ::renderer)) {
+                lineBox(ctx, v, secondarySize, lineRatio, cumulative = true)
+            }
         }
     }
 
@@ -350,9 +372,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun clamp(row: View): Boolean {
         val d = built[row]?.description ?: return false
         var changed = d.clamp()
-        // The last block's margin, for a row that [TodoItemRow] doesn't place line by line.
+        // TodoItemRow centers the block including its last margin. Measure the column with
+        // that same margin or its top edge clips the summary above a Markdown list.
         val last = d.visible.lastOrNull()
-        if (!modern) d.views.forEachIndexed { i, v ->
+        d.views.forEachIndexed { i, v ->
             val lp = v.layoutParams as LinearLayout.LayoutParams
             val under = if (i == last) ctx.px(d.bottomCss) else 0
             if (lp.bottomMargin != under) { lp.bottomMargin = under; v.layoutParams = lp; changed = true }
@@ -368,7 +391,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun wrappedHeightCss(row: View): Float? {
         val b = built[row] ?: return null
         fun lines(tv: TextView?): Int = if (tv == null) 0 else (tv.layout?.lineCount ?: 1).coerceAtLeast(1)
-        val text = b.description?.heightCss(if (modern) ctx.theme.fontScale else 1f) ?: 0f
+        val text = b.description?.heightCss(1f) ?: 0f
         return text + if (modern) multilineHeight(lines(b.summary), lines(b.due)) else 16f + 21f * (1 + if (b.due != null) 1 else 0)
     }
 
@@ -384,13 +407,13 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
         // The delete button is 48 px in the same padding, the drag handle 24.
         val end = if (host.reorder != null && !item.completed) TodoReorder.ICON else if (deletes) TODO_DELETE else 20f
-        if (!isMultiline(item)) return 24f + maxOf(end, 14f * 1.6f * ctx.theme.fontScale)
+        if (!isMultiline(item)) return 24f + maxOf(end, primaryCss * 1.6f)
         return multilineHeight(1, extra)
     }
 
     // The column keeps its padding even when a supplied date has no displayable time.
     fun multilineHeight(summaryLines: Int, extraLines: Int): Float =
-        40f + (14f * summaryLines + 12f * extraLines) * 1.6f * ctx.theme.fontScale
+        40f + (primaryCss * summaryLines + secondaryCss * extraLines) * 1.6f
 
     private companion object {
         /** HA's checked checkbox: its brand fill (#009ac7, measured). */

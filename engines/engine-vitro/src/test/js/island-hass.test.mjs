@@ -18,6 +18,10 @@ const SOURCE = readFileSync(process.env.ISLAND_MODULE, 'utf8');
 const SOURCE_NO_CONFIG = process.env.ISLAND_MODULE_NO_CONFIG ? readFileSync(process.env.ISLAND_MODULE_NO_CONFIG, 'utf8') : null;
 // The same page in a sections grid slot 504 CSS px tall (8 rows), which its card may run past.
 const SOURCE_GRID = process.env.ISLAND_MODULE_GRID ? readFileSync(process.env.ISLAND_MODULE_GRID, 'utf8') : null;
+// The same page with card-mod in its resources.
+const SOURCE_CARD_MOD = process.env.ISLAND_MODULE_CARD_MOD ? readFileSync(process.env.ISLAND_MODULE_CARD_MOD, 'utf8') : null;
+// HA's custom-element shims (island-shims.js), for testing ha-card's late card-mod behavior under node.
+const SHIMS = readFileSync(new URL('../../main/resources/dev/glassworks/engine/vitro/island/island-shims.js', import.meta.url), 'utf8');
 // The states the panel's bridge sends when it opens (its snapshot), unless a test says otherwise.
 const LAMP = { 'light.lounge': { entity_id: 'light.lounge', state: 'on', attributes: { friendly_name: 'Lounge' } } };
 // The page's own plain script that the module reads durations with (inlined before it, as the page has it).
@@ -117,7 +121,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     replaceState(st, _title, url) { this.state = st; applyState(url); },
   };
   const sandbox = {
-    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError,
+    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError, Event,
     setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
     location: loc,
     history,
@@ -137,6 +141,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
       dir,
       get visibilityState() { return docHidden ? 'hidden' : 'visible'; },
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+      removeEventListener(type, fn) { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
       getElementById: (id) => (id === 'mount' ? mount : mount.children.find((c) => c.id === id) || null),
       createElement: (t) => {
         const el = {
@@ -153,6 +158,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     // frontend-watch.js's watcher: [watchFrontend] gets its report callback (a test calls it as the watcher would).
     vitroWatchFrontend(el, opts) { return watchFrontend ? watchFrontend(opts.report) : () => {}; },
   };
+  sandbox.removeEventListener = (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   const ws = () => sockets[sockets.length - 1];
@@ -285,7 +291,6 @@ test('localize is HA\'s strings, with placeholders, plurals and selects, and "" 
   assert.equal(localize('ui.components.calendar.event.count', { count: 1200 }), '1,200 events');
   assert.equal(localize('ui.common.greeting', { name: 'Ana', day: 'sat' }), "Hello Ana, it's the weekend");
   assert.equal(localize('component.weather.entity_component._.state.partlycloudy'), '', 'a miss is empty, so the card falls back');
-  assert.equal(localize('component.weather.entity_component._.state.partlycloudy') || 'Partly cloudy', 'Partly cloudy');
   assert.equal(localize(''), '');
   // ICU's quotes: a quoted brace or # is text.
   assert.equal(localize('ui.test.quoted', { name: 'Ada' }), 'Use {name} for Ada');
@@ -1067,6 +1072,272 @@ test('a url action opens as a native card\'s does, never in the card\'s own page
   assert.deepEqual(page.sent('action'), [{ type: 'action', action, entity: 'light.lounge' }]);
 });
 
+function hassAction(page, config, gesture, node) {
+  for (const fn of page.listeners['hass-action']) {
+    fn({ detail: { config, action: gesture }, composedPath: () => [node], target: page.card() });
+  }
+}
+
+test('a disconnected island never replays service calls or gestures after a later Lock', async () => {
+  const page = await openPage({ card: plainCard });
+  const hass = page.hass();
+  const target = { entity_id: 'lock.front_door' };
+  const unlock = { type: 'call_service', domain: 'lock', service: 'unlock', target };
+  page.ws().drop();
+  const read = hass.callWS({ type: 'get_states' });
+  const failures = [
+    hass.callService('lock', 'unlock', {}, target),
+    hass.callWS(unlock),
+    hass.connection.sendMessagePromise(unlock),
+  ].map((p) => p.then(() => false, (err) => err.message));
+  hass.sendWS(unlock);
+  hass.connection.sendMessage(unlock);
+  for (const action of [
+    { action: 'perform-action', perform_action: 'lock.unlock', target },
+    { action: 'call-service', service: 'lock.unlock', target },
+    { action: 'toggle' },
+  ]) {
+    for (const confirmation of [false, true]) {
+      hassAction(page, { entity: target.entity_id, tap_action: { ...action, confirmation } }, 'tap');
+    }
+  }
+  // A native Lock could have run before this island got its socket back.
+  await tick(80);
+  await settle();
+  assert.equal(page.sockets.length, 2);
+  const sent = page.sent('callWs');
+  assert.deepEqual(sent.map((m) => m.msg.type), ['get_states']);
+  assert.deepEqual(page.sent('action'), []);
+  page.ws().push({ type: 'wsReply', id: sent[0].id, ok: true, result: [] });
+  assert.deepEqual(await read, []);
+  assert.deepEqual(await Promise.all(failures), Array(3).fill('Not connected'));
+
+  const tap_action = { action: 'perform-action', perform_action: 'lock.lock', target };
+  hassAction(page, { tap_action }, 'tap');
+  assert.deepEqual(page.sent('callWs').at(-1).msg, {
+    type: 'call_service', domain: 'lock', service: 'lock', service_data: {}, target,
+  });
+});
+
+test('a toggle always uses the card entity, even with confirmation and a different action entity', async () => {
+  const page = await openPage({ card: plainCard });
+  for (const [gesture, confirmation] of [['tap', true], ['hold', false], ['double_tap', { text: 'Open?' }]]) {
+    const action = { action: 'toggle', entity: 'lock.other', confirmation };
+    hassAction(page, { entity: 'lock.front', [gesture + '_action']: action }, gesture);
+    assert.deepEqual(page.sent('action').at(-1), {
+      type: 'action', action: { action: 'toggle', confirmation }, entity: 'lock.front',
+    });
+  }
+  hassAction(page, { tap_action: { action: 'toggle', entity: 'lock.other', confirmation: true } }, 'tap');
+  assert.equal(page.sent('action').length, 3);
+  assert.deepEqual(page.sent('callWs'), []);
+  hassAction(page, { entity: 'lock.front', tap_action: { action: 'more-info', entity: 'lock.other' } }, 'tap');
+  assert.deepEqual(page.sent('moreInfo'), [{ type: 'moreInfo', entity_id: 'lock.other' }]);
+});
+
+test('a button-card with a label template uses the domain toggle handler even without confirmation', async () => {
+  const page = await openPage({ card: plainCard });
+  for (const entity of ['light.desk', 'button.bell']) {
+    const action = { action: 'toggle' };
+    hassAction(page, { entity, name: '[[[ return entity.attributes.friendly_name ]]]', tap_action: action }, 'tap');
+    assert.deepEqual(page.sent('action').at(-1), { type: 'action', action, entity });
+  }
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+test('Mushroom Menu and Back use panel controls and never queue a navigation on reconnect', async () => {
+  const page = await openPage({ card: plainCard });
+  const menu = () => page.listeners['hass-toggle-menu'].forEach((fn) => fn({}));
+  menu();
+  page.sandbox.history.back();
+  page.ws().readyState = 3;
+  menu();
+  page.sandbox.history.back();
+  assert.deepEqual(page.sent('pageControl'), [
+    { type: 'pageControl', control: 'menu' }, { type: 'pageControl', control: 'back' },
+  ]);
+  assert.deepEqual(page.sent('navigate'), []);
+});
+
+test('button-card toast reaches the panel only after confirmation and keeps the callback local', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  node.addEventListener('ll-custom', (ev) => ev.detail.buttonCardCustomAction.callback());
+  const detail = { message: 'Light on', duration: 5000, dismissable: true };
+  const callback = () => page.listeners['hass-notification']?.forEach((fn) => fn({ detail }));
+  const action = { action: 'fire-dom-event', confirmation: true, buttonCardCustomAction: { type: 'toast', callback } };
+  hassAction(page, { tap_action: action }, 'tap', node);
+  const [{ id }] = page.sent('action');
+  assert.deepEqual(page.sent('toast'), []);
+  page.ws().push({ type: 'domConfirmation', id, ok: true });
+  page.ws().push({ type: 'domConfirmation', id, ok: true });
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', ...detail }]);
+});
+
+test('a toast button stays in the island and fires once when pressed on the panel', async () => {
+  const page = await openPage({ card: plainCard });
+  const target = new EventTarget();
+  let tapped = 0;
+  const detail = { message: 'Light on', action: { text: 'Undo', action: () => tapped++ } };
+  for (const fn of page.listeners['hass-notification']) fn({ target, detail });
+  const [toast] = page.sent('toast');
+  assert.deepEqual(toast, { type: 'toast', message: 'Light on', id: toast.id, button: 'Undo' });
+  assert.equal(tapped, 0);
+  for (let i = 0; i < 2; i++) page.ws().push({ type: 'domConfirmation', id: toast.id, ok: true });
+  assert.equal(tapped, 1);
+});
+
+test('custom confirmations die when a kept island leaves the panel or page', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  let fired = 0;
+  node.addEventListener('ll-custom', () => fired++);
+  for (const leave of [
+    () => page.ws().push({ type: 'discardActions' }),
+    () => page.listeners.pagehide.forEach((fn) => fn({ persisted: true })),
+  ]) {
+    hassAction(page, { tap_action: { action: 'fire-dom-event', confirmation: true } }, 'tap', node);
+    const { id } = page.sent('action').at(-1);
+    leave();
+    page.ws().push({ type: 'domConfirmation', id, ok: true });
+    assert.equal(fired, 0);
+  }
+});
+
+for (const type of ['javascript', 'multi-actions']) {
+  test(`button-card ${type} reaches the original node as ll-custom with the callback intact`, async () => {
+    const page = await openPage({ card: plainCard });
+    const node = new EventTarget();
+    const events = [];
+    node.addEventListener('ll-custom', (ev) => ev.detail.buttonCardCustomAction.callback(ev));
+    // button-card normalizes even a hold to a tap before firing hass-action.
+    const action = { action: 'fire-dom-event', buttonCardCustomAction: { type, callback: (ev) => events.push(ev) } };
+    hassAction(page, { tap_action: action }, 'tap', node);
+    assert.equal(events.length, 1);
+    const ev = events.pop();
+    assert.equal(ev.detail, action);
+    assert.ok(ev.bubbles && ev.composed && !ev.cancelable);
+    assert.deepEqual(page.sent('action'), []);
+    assert.deepEqual(page.sent('callWs'), []);
+  });
+}
+
+test('only an affirmative reply to this custom action fires it, once, on the original page', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail));
+  const confirmation = { text: 'Continue?', exemptions: [{ user: 'wall' }] };
+  const action = { action: 'fire-dom-event', confirmation, buttonCardCustomAction: { callback() {} } };
+  const hold = () => hassAction(page, { hold_action: action }, 'hold', node);
+  const reply = (id, ok) => page.ws().push({ type: 'domConfirmation', id, ok });
+  hold();
+  const first = page.sent('action')[0];
+  assert.deepEqual(first.action, { action: 'fire-dom-event', confirmation });
+  assert.ok(Number.isInteger(first.id));
+  assert.deepEqual(events, []);
+  reply(first.id, false);
+  hold();
+  const next = page.sent('action')[1];
+  reply(first.id, true);
+  assert.deepEqual(events, []);
+  reply(next.id, true);
+  reply(next.id, true);
+  assert.equal(events.length, 1);
+  assert.equal(events[0], action);
+  hold();
+  const last = page.sent('action')[2];
+  page.ws().drop();
+  reply(last.id, true);
+  assert.equal(events.length, 1);
+});
+
+async function customConfirmations() {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail.name));
+  const ask = (name) => {
+    const action = { action: 'fire-dom-event', confirmation: true, name };
+    hassAction(page, { tap_action: action }, 'tap', node);
+  };
+  const reply = (index, ok) => {
+    const { id } = page.sent('action')[index];
+    page.ws().push({ type: 'domConfirmation', id, ok });
+  };
+  return { page, events, ask, reply };
+}
+
+test('an unanswered custom confirmation does not block the next tap on a reused page', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('old');
+  // Native teardown can close a dialog without sending a reply to the kept island.
+  ask('new');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, true);
+  reply(1, true);
+  assert.deepEqual(events, ['new']);
+});
+
+test('a refused second custom confirmation leaves the first callback intact', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('first');
+  ask('second');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, false);
+  reply(0, true);
+  reply(0, true);
+  assert.deepEqual(events, ['first']);
+});
+
+test('a kept page drops the oldest unanswered custom confirmation after four requests', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  for (let i = 0; i < 5; i++) ask(i);
+  assert.equal(page.sent('action').length, 5);
+  reply(0, true);
+  reply(1, true);
+  reply(4, true);
+  assert.deepEqual(events, [1, 4]);
+});
+
+test('a custom confirmation cannot follow a change of account, connection or card', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const action = { action: 'fire-dom-event', confirmation: true };
+  let fired = false;
+  node.addEventListener('ll-custom', () => { fired = true; });
+  for (const change of [
+    () => page.ws().push({ type: 'auth', token: '', user: { id: 'other' } }),
+    () => page.ws().push({ type: 'conn', connected: true, epoch: 2 }),
+    () => { node.isConnected = false; },
+  ]) {
+    hassAction(page, { double_tap_action: action }, 'double_tap', node);
+    const { id } = page.sent('action').at(-1);
+    assert.ok(Number.isInteger(id));
+    change();
+    page.ws().push({ type: 'domConfirmation', id, ok: true });
+    assert.equal(fired, false);
+  }
+  assert.equal(page.sent('action').length, 3);
+});
+
+test('unknown gestures and actions never run the tap or interpret a service or callback', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  let fired = false;
+  node.addEventListener('ll-custom', () => { fired = true; });
+  const tap = { action: 'toggle' };
+  for (const gesture of [undefined, '', 'other']) {
+    hassAction(page, { entity: 'lock.front', tap_action: tap, other_action: tap }, gesture, node);
+  }
+  for (const action of ['javascript', 'multi-actions', 'none', 'unrecognized', undefined, ['toggle']]) {
+    hassAction(page, { entity: 'lock.front', tap_action: { action, confirmation: true, service: 'lock.unlock' } }, 'tap', node);
+  }
+  assert.deepEqual(page.sent('action'), []);
+  assert.deepEqual(page.sent('callWs'), []);
+  assert.equal(fired, false);
+});
+
 test('an assist action opens Vitro\'s Assist, on a tap, a hold and a double tap', async () => {
   const page = await openPage({ card: plainCard });
   const actions = {
@@ -1740,4 +2011,282 @@ test('icons-only patch updates __vitroStateIcons, refreshes only changed state r
   // Capability is re-announced on reconnect.
   await reconnect(page);
   assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'caps'), [{ type: 'caps', icons: true }]);
+});
+
+test('frame handshake handles latest size, 420 dpi rounding, restore (height 0), and hidden-to-visible resume', async () => {
+  const page = await openPage({ card: () => {} });
+  const frames = [];
+  Object.assign(page.sandbox, { innerHeight: 1, devicePixelRatio: 1.5, requestAnimationFrame: (f) => frames.push(f) });
+  const resize = (h) => { page.sandbox.innerHeight = h; for (const fn of page.listeners.resize || []) fn(); };
+  const ask = (id, height) => page.ws().push({ type: 'frame', id, height });
+  const draw = () => frames.splice(0).forEach((f) => f());
+
+  // Supersede an older size with a newer one; acknowledge only the newest after two frames.
+  ask(1, 84);
+  resize(56);
+  draw();
+  ask(2, 265);
+  draw();
+  assert.equal(page.sent('frame').length, 0);
+  resize(177);
+  draw();
+  assert.equal(page.sent('frame').length, 0);
+  draw();
+  assert.deepEqual(page.sent('frame'), [{ type: 'frame', id: 2 }]);
+  assert.equal((page.listeners.resize || []).length, 0);
+
+  // 420 dpi (60/23 = 2.608695652173913): integer CSS height rounding must not stall for 5 s.
+  page.sandbox.devicePixelRatio = 60 / 23;
+  resize(115); // 115 * 60/23 = 300.0; target 302 (or 114 -> 297.3913 vs 300)
+  ask(3, 302);
+  draw(); draw();
+  assert.equal(page.sent('frame').at(-1).id, 3);
+  resize(114); // diff = 2.60869565... (> dpr/2, <= dpr + 0.01)
+  ask(4, 300);
+  draw(); draw();
+  assert.equal(page.sent('frame').at(-1).id, 4);
+
+  // Surface restore (height 0) while document is hidden waits until visibilitychange -> visible, then two frames by default.
+  page.setHidden(true);
+  ask(5, 0);
+  draw(); draw();
+  assert.equal(page.sent('frame').at(-1).id, 4);
+  page.setHidden(false);
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 4);
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 5);
+  // Restored surface with frames: 1 acknowledges after a single visible frame.
+  page.ws().push({ type: 'frame', id: 6, height: 0, frames: 1 });
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 6);
+  assert.equal((page.listeners.resize || []).length, 0);
+});
+
+test('async card-mod waits briefly before creating card and styles existing nested ha-cards when late (#4793)', async () => {
+  assert.ok(SOURCE_CARD_MOD, 'ISLAND_MODULE_CARD_MOD must be supplied');
+  function makeCardModSandbox({ defineCardModAtMs }) {
+    const registry = new Map();
+    const waiters = new Map();
+    const customElements = {
+      define(name, cls) {
+        registry.set(name, cls);
+        const list = waiters.get(name);
+        if (list) { waiters.delete(name); for (const r of list) r(cls); }
+      },
+      get: (name) => registry.get(name),
+      whenDefined(name) {
+        if (registry.has(name)) return Promise.resolve(registry.get(name));
+        return new Promise((r) => {
+          const list = waiters.get(name) || [];
+          list.push(r);
+          waiters.set(name, list);
+        });
+      },
+    };
+    class FakeHTMLElement {
+      constructor() { this.style = {}; this.attributes = {}; this.children = []; this.isConnected = false; this.parentNode = null; }
+      attachShadow() { this.shadowRoot = { host: this, children: [], innerHTML: '', appendChild(c) { this.children.push(c); c.parentNode = this; } }; return this.shadowRoot; }
+      setAttribute(k, v) { this.attributes[k] = String(v); }
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k) ? this.attributes[k] : null; }
+      hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k); }
+      removeAttribute(k) { delete this.attributes[k]; }
+      appendChild(c) { this.children.push(c); c.parentNode = this; return c; }
+      getBoundingClientRect() { return { height: 40, width: 150 }; }
+    }
+    const mount = {
+      children: [],
+      style: { setProperty() {}, removeProperty() {} },
+      appendChild(c) { this.children.push(c); c.isConnected = true; if (c.connectedCallback) c.connectedCallback(); },
+      getBoundingClientRect() { return { height: 40, width: 150 }; },
+      clientWidth: 150, scrollWidth: 150, clientHeight: 40, scrollHeight: 40,
+    };
+    let createdAt = -1;
+    let nestedHaCard = null;
+    let topHaCard = null;
+    const styled = [];
+    const loc = { protocol: 'http:', host: '127.0.0.1:5', origin: 'http://127.0.0.1:5', pathname: '/', search: '', hash: '', href: 'http://127.0.0.1:5/' };
+    const listeners = {};
+    const sockets = [];
+    class FakeSocket {
+      static OPEN = 1;
+      constructor() {
+        this.readyState = 0; this.sent = []; sockets.push(this);
+        setTimeout(() => {
+          this.readyState = 1;
+          if (this.onopen) this.onopen();
+          this.onmessage({ data: JSON.stringify({ type: 'conn', connected: true, epoch: 1 }) + '\n' });
+          this.onmessage({ data: JSON.stringify({ type: 'snapshot', states: LAMP }) + '\n' });
+        }, 0);
+      }
+      send(line) { for (const l of String(line).split('\n').filter(Boolean)) this.sent.push(JSON.parse(l)); }
+    }
+    const started = Date.now();
+    const sandbox = {
+      console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError,
+      setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
+      HTMLElement: FakeHTMLElement,
+      location: loc,
+      history: { state: null, pushState() {}, replaceState() {} },
+      WebSocket: FakeSocket,
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => '' }),
+      customElements,
+      document: {
+        dir: 'ltr',
+        readyState: 'complete',
+        visibilityState: 'visible',
+        body: { appendChild() {} },
+        querySelector: () => null,
+        addEventListener() {},
+        removeEventListener() {},
+        getElementById: (id) => (id === 'mount' ? mount : null),
+        createElement(t) {
+          if (t === TAG) {
+            createdAt = Date.now() - started;
+            const el = new FakeHTMLElement();
+            el.localName = TAG;
+            el.setConfig = () => {};
+            Object.defineProperty(el, 'hass', { set() { el.drawn = true; } });
+            el.connectedCallback = () => {
+              // Top-level island card's own ha-card (must be left to vitroCardModHook)
+              const HaCard = customElements.get('ha-card');
+              const topRoot = el.attachShadow({ mode: 'open' });
+              topHaCard = new HaCard();
+              topHaCard.parentNode = topRoot;
+              topHaCard.isConnected = true;
+              topHaCard.connectedCallback();
+              // Nested inner card inside the stack (its shadow root host is NOT __vitroIslandCard)
+              const innerHost = new FakeHTMLElement();
+              const innerRoot = innerHost.attachShadow({ mode: 'open' });
+              nestedHaCard = new HaCard();
+              nestedHaCard.parentNode = innerRoot;
+              nestedHaCard.isConnected = true;
+              nestedHaCard.connectedCallback();
+            };
+            return el;
+          }
+          const Cls = customElements.get(t);
+          if (Cls) return new Cls();
+          const el = new FakeHTMLElement();
+          el.localName = t;
+          return el;
+        },
+      },
+      addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+      removeEventListener() {},
+      vitroWatchFrontend: () => () => {},
+    };
+    sandbox.window = sandbox;
+    vm.createContext(sandbox);
+    // Load only the ha-card + hc-main shims via real island-shims.js
+    vm.runInContext(SHIMS.slice(0, SHIMS.indexOf("if (!customElements.get('ha-svg-icon'))")), sandbox, { filename: 'island-shims.js' });
+    vm.runInContext(DURATION, sandbox, { filename: 'format-duration.js' });
+    // Card defines BEFORE card-mod (the async race).
+    customElements.define(TAG, class extends FakeHTMLElement {});
+    if (defineCardModAtMs !== null) {
+      setTimeout(() => {
+        const HaCard = customElements.get('ha-card');
+        HaCard.prototype.firstUpdated = function () { styled.push(this); };
+        class FakeCardMod extends FakeHTMLElement {}
+        FakeCardMod.applyToElement = (el) => { styled.push(el); return Promise.resolve(); };
+        customElements.define('card-mod', FakeCardMod);
+      }, defineCardModAtMs);
+    }
+    vm.runInContext(SOURCE_CARD_MOD, sandbox, { filename: 'island-module-card-mod.js' });
+    return {
+      get createdAt() { return createdAt; },
+      get nestedHaCard() { return nestedHaCard; },
+      get topHaCard() { return topHaCard; },
+      styled,
+    };
+  }
+
+  // Case 1: card-mod arrives within the short wait (120 ms) -> boot waits, nested ha-card styled on connect.
+  const fast = makeCardModSandbox({ defineCardModAtMs: 120 });
+  await tick(300);
+  assert.ok(fast.createdAt >= 100, `boot should wait for card-mod (created at ${fast.createdAt} ms)`);
+  assert.ok(fast.styled.includes(fast.nestedHaCard), 'nested ha-card must be styled via firstUpdated');
+  assert.ok(!fast.styled.includes(fast.topHaCard), 'island top-level ha-card stays left to vitroCardModHook');
+
+  // Case 2: card-mod arrives AFTER the 1000 ms cap (1250 ms) -> card is not blocked AND nested ha-card still gets styled when card-mod lands.
+  const late = makeCardModSandbox({ defineCardModAtMs: 1250 });
+  await tick(1120);
+  assert.ok(late.createdAt >= 0 && late.createdAt < 1200, `card must not be blocked past cap (created at ${late.createdAt} ms)`);
+  assert.ok(!late.styled.includes(late.nestedHaCard), 'nested ha-card not styled before card-mod arrives');
+  await tick(350);
+  assert.ok(late.styled.includes(late.nestedHaCard), 'already-connected nested ha-card must be styled once late card-mod defines');
+  assert.ok(!late.styled.includes(late.topHaCard), 'island top-level ha-card must still be skipped by ha-card shim');
+
+  // Case 3: card-mod missing / hanging -> card still renders after short cap without hanging.
+  const missing = makeCardModSandbox({ defineCardModAtMs: null });
+  await tick(1200);
+  assert.ok(missing.createdAt >= 0, 'missing or hanging card-mod must not block the card');
+});
+
+test('slow async bundle does not flash missing-element error before scripts settle (#4793)', async () => {
+  // Simulate document.readyState = 'interactive' while an async bundle is still downloading past 4 s.
+  const page = await openPage({ card: plainCard, defineLater: true });
+  // Directly test with a dedicated interactive-document sandbox so load-wait kicks in before the 4 s timer.
+  const listeners = {};
+  const sockets = [];
+  let defined = false;
+  let define = () => {};
+  const definedPromise = new Promise((r) => { define = () => { defined = true; r(); }; });
+  let readyState = 'interactive';
+  const mount = { children: [], style: { setProperty() {}, removeProperty() {} }, appendChild(c) { this.children.push(c); }, getBoundingClientRect: () => ({ height: 40, width: 150 }), clientWidth: 150, scrollWidth: 150, clientHeight: 40, scrollHeight: 40 };
+  class FakeSocket {
+    static OPEN = 1;
+    constructor() {
+      this.readyState = 0; this.sent = []; sockets.push(this);
+      setTimeout(() => {
+        this.readyState = 1;
+        if (this.onopen) this.onopen();
+        this.onmessage({ data: JSON.stringify({ type: 'conn', connected: true, epoch: 1 }) + '\n' });
+        this.onmessage({ data: JSON.stringify({ type: 'snapshot', states: LAMP }) + '\n' });
+      }, 0);
+    }
+    send(line) { for (const l of String(line).split('\n').filter(Boolean)) this.sent.push(JSON.parse(l)); }
+  }
+  const sandbox = {
+    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError,
+    setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
+    location: { protocol: 'http:', host: '127.0.0.1:5', origin: 'http://127.0.0.1:5', pathname: '/', search: '', hash: '', href: 'http://127.0.0.1:5/' },
+    history: { state: null, pushState() {}, replaceState() {} },
+    WebSocket: FakeSocket,
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => '' }),
+    customElements: {
+      get: (t) => (t === TAG && defined ? function () {} : undefined),
+      whenDefined: (t) => (t === TAG ? definedPromise : new Promise(() => {})),
+    },
+    document: {
+      dir: 'ltr',
+      get readyState() { return readyState; },
+      visibilityState: 'visible',
+      addEventListener() {},
+      removeEventListener() {},
+      getElementById: (id) => (id === 'mount' ? mount : null),
+      createElement(t) {
+        const el = { localName: t, style: {}, attributes: {}, setAttribute() {}, remove() {}, getBoundingClientRect: () => ({ height: 40, width: 150 }) };
+        if (t === TAG) plainCard(el);
+        return el;
+      },
+    },
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    removeEventListener() {},
+    vitroWatchFrontend: () => () => {},
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(DURATION, sandbox, { filename: 'format-duration.js' });
+  vm.runInContext(SOURCE, sandbox, { filename: 'island-module.js' });
+  // At 4.3 s the slow script finishes downloading and defines the element: no cardError should have fired.
+  await tick(4300);
+  assert.equal(sockets.flatMap((s) => s.sent).filter((m) => m.type === 'cardError').length, 0,
+    'slow bundle still downloading must not flash cardError at 4 s');
+  readyState = 'complete';
+  define();
+  for (const fn of listeners.load || []) fn();
+  await settle();
+  assert.equal(sockets.flatMap((s) => s.sent).filter((m) => m.type === 'cardError').length, 0);
+  assert.ok(page);
 });

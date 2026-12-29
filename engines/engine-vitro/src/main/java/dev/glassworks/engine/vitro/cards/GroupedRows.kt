@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 
@@ -43,10 +44,19 @@ internal interface GroupedRows {
     /** [row], padded [padBlock] above and below what's tallest in it, and at least [minHeight]. [holder] is what stands in the list for it. */
     fun FractionalColumn.row(row: LinearLayout, minHeight: Float, padBlock: Float, holder: View = row) {
         addView(holder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        exactHeight(holder) {
-            val tallest = (0 until row.childCount).maxOf { i -> row.getChildAt(i).let { (it as? FractionalColumn)?.exactHeight ?: it.measuredHeight.toFloat() } }
-            max(minHeight * ctx.dp, 2 * padBlock * ctx.dp + tallest)
+        exactHeight(holder) { rowHeight(row, minHeight, padBlock, this is DialogColumn) }
+    }
+
+    private fun rowHeight(row: LinearLayout, minHeight: Float, padBlock: Float, exactLines: Boolean): Float {
+        val tallest = (0 until row.childCount).maxOf { i ->
+            val child = row.getChildAt(i)
+            when {
+                child is FractionalColumn -> child.exactHeight
+                exactLines && child is TextView -> child.textSize * LINE * child.lineCount
+                else -> child.measuredHeight.toFloat()
+            }
         }
+        return max(minHeight * ctx.dp, 2 * padBlock * ctx.dp + tallest)
     }
 
     fun text(size: Float, color: Int, weight: Int, words: String, cut: Boolean = false, end: Boolean = false, view: GeckoCutText = GeckoCutText(ctx.context)): TextView = cssText(ctx, size, color, weight, exactEllipsis = cut, view = view).apply {
@@ -59,7 +69,7 @@ internal interface GroupedRows {
     }
 
     /** `ha-grouped-list`'s `.base`: a 1 px border around the rows, its corners the cards'. */
-    fun frame() = FractionalColumn(ctx.context).apply {
+    fun frame(column: FractionalColumn = FractionalColumn(ctx.context)) = column.apply {
         val corner = (ctx.theme.vars["ha-card-border-radius"]?.removeSuffix("px")?.toFloatOrNull() ?: 12f) * ctx.dp
         background = GradientDrawable().apply { cornerRadius = corner; setStroke(line, ctx.theme.dividerColor); setColor(Color.TRANSPARENT) }
         clipToOutline = true
@@ -75,6 +85,7 @@ internal interface GroupedRows {
      */
     fun FractionalColumn.fact(label: String, value: View, first: Boolean = false, icon: View? = null): LinearLayout {
         if (!first) addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }, LinearLayout.LayoutParams(MATCH_PARENT, line))
+        val anchored = this is DialogColumn
         val row = object : MirrorLinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - (if (icon == null) 0 else ctx.px(20f) + ctx.px(12f))
@@ -85,9 +96,18 @@ internal interface GroupedRows {
         }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = ctx.px(40f)
-            setPadding(ctx.px(12f), ctx.px(8f), ctx.px(12f), ctx.px(8f))
-            addView(text(14f, ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = ctx.px(if (icon == null) 16f else 12f) })
+            val gap = if (icon == null) 16f else 12f
+            if (anchored) {
+                val pad = ctx.span(24f, 36f)
+                minimumHeight = ctx.span(0f, 40f)
+                setPadding(pad, ctx.span(0f, 8f), pad, ctx.span(8f, 16f))
+            } else {
+                minimumHeight = ctx.px(40f)
+                setPadding(ctx.px(12f), ctx.px(8f), ctx.px(12f), ctx.px(8f))
+            }
+            addView(text(ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                rightMargin = if (anchored) ctx.span(0f, gap) else ctx.px(gap)
+            })
             addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             icon?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { leftMargin = ctx.px(12f) }) }
         }
@@ -97,14 +117,21 @@ internal interface GroupedRows {
 
     /** The list's name over it, [on] whose page it is. [normal]: its line is the font's own (`line-height: normal`). */
     fun FractionalColumn.heading(words: String, on: View, top: Float, normal: Boolean = false) {
-        val tv = text(14f, ctx.theme.secondaryTextColor, Inter.MEDIUM, words)
+        val body = ctx.pageSize(PageSize.M)
+        val tv = text(body, ctx.theme.secondaryTextColor, Inter.MEDIUM, words)
+        val anchored = this is DialogColumn
         val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             topMargin = ctx.px(top)
             // `margin-inline-start`: from the page's own side.
-            if (pageRtl(on)) rightMargin = ctx.px(13f) else leftMargin = ctx.px(13f)
-            bottomMargin = ctx.px(4f)
+            val inset = if (anchored) ctx.span(24f, 37f) else ctx.px(13f)
+            if (pageRtl(on)) rightMargin = inset else leftMargin = inset
+            if (!anchored) bottomMargin = ctx.px(4f)
         }
-        if (!normal) return line(14f, tv, lp)
+        if (!normal) {
+            line(body, tv, lp)
+            if (anchored) cssMarginAbove(ctx, tv, top)
+            return
+        }
         tv.text = words
         normalLineBox(tv)
         addView(tv, lp)

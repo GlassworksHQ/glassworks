@@ -53,9 +53,13 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
  */
 internal val ResolvedTheme.plainCardColor: Int get() = solidCardColor ?: color("card-background-color")
 
+internal fun CardModStyle.stylesSurface() = backgroundGradient != null || backgroundLayers != null || backgroundColor != null ||
+    borderColor != null || borderWidthDp != null || borderRadiusDp != null || borderRadiusCss != null || borderSides != null
+
 /** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
     (backgroundGradient == null || backgroundLayers != null) && (backgroundGradient == null) == (other.backgroundGradient == null) &&
+        textColorInherits == other.textColorInherits &&
         copy(backgroundGradient = null) == other.copy(backgroundGradient = null)
 
 /** The border `ha-card` draws where no property sets one: its variable's width, or what the browser makes of one that isn't a length. */
@@ -136,6 +140,14 @@ internal val CardSurface.borderSurface: HaCardDrawable?
         else -> null
     }
 
+/** An absolutely positioned child of ha-card extends through the padding up to the inside of the border. */
+internal fun CardSurface.coverPadding(child: View) {
+    val b = contentInsets
+    val lp = child.layoutParams as FrameLayout.LayoutParams
+    lp.setMargins(b[0] - paddingLeft, b[1] - paddingTop, b[2] - paddingRight, b[3] - paddingBottom)
+    clipToPadding = false
+}
+
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
@@ -156,9 +168,13 @@ internal class StackMarginFrame(context: android.content.Context, inner: View, p
     }
 }
 
+/** These stack hosts have `height: 100%` in a section. Their padding and borders add to that height. */
+internal fun sectionStack(type: String, ctx: VitroCardContext) =
+    ctx.cardLayout == "grid" && (type == "vertical-stack" || type == "horizontal-stack" || type == "grid")
+
 /** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
 internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
-    if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return MarginCardFrame(context, inner)
+    if (!sectionStack(card.type, ctx)) return MarginCardFrame(context, inner)
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
     val border = stackBorders(mod, ctx)
     return StackMarginFrame(context, inner, pad + border[1] + border[3])

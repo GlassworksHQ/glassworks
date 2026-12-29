@@ -2,7 +2,6 @@ package dev.glassworks.s1
 
 import android.content.Intent
 import android.os.Looper
-import android.view.View
 import dev.glassworks.KioskPrefs
 import dev.glassworks.notifications.NotificationCenter
 import dev.glassworks.notifications.NotificationOutputs
@@ -47,26 +46,32 @@ import dev.glassworks.glassworks
 )
 class PaneOverlaysTest {
     @Test fun theS1sLayersSitUnderTheMenusAndTheCameraDotAboveThem() = GeckoPinHarness().use { h ->
+        assertTrue("settings is not built before first use", h.rootChildren().filterIsInstance<KioskSettingsOverlay>().isEmpty())
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.idle()
         val kids = h.rootChildren()
         fun at(c: Class<*>) = kids.indexOfFirst { c.isInstance(it) }.also { assertTrue("${c.simpleName} is in the activity", it >= 0) }
         val order = listOf(TimerOverlay::class.java, NotificationOverlay::class.java, VoiceOverlay::class.java, KioskSettingsOverlay::class.java).map(::at)
         assertEquals("timers, notifications, voice, then the settings menu", order.sorted(), order)
         assertTrue("the camera's privacy dot comes after the menus, so they never cover it", at(CameraDot::class.java) > at(ThreadJoinOverlay::class.java))
+        val menu = kids.filterIsInstance<KioskSettingsOverlay>().single()
+        val threadJoin = kids.filterIsInstance<ThreadJoinOverlay>().single()
+        val cameraDot = kids.filterIsInstance<CameraDot>().single()
+        assertTrue("settings sits below Thread join by elevation", menu.elevation < threadJoin.elevation)
+        assertTrue("Thread join sits below the camera dot by elevation", threadJoin.elevation < cameraDot.elevation)
     }
 
-    /** #4655: a new panel has voice on with the edge glow. Its start prepares no orb for voice or timers, only the critical alert's. */
+    /** #4655: at startup, the three shared stages hold zero lamp bytes. */
     @Test fun theStartPreparesOnlyWhatThisPanelCanShow() {
         ShadowBuild.setHardware(AqaraS1Plus.HARDWARE) // Robolectric's generic frame has no microphone.
-        fun baked(v: View) = v.javaClass.getDeclaredField("baked").apply { isAccessible = true }.getBoolean(v)
-        for (look in listOf(KioskPrefs.ASSIST_GLOW, KioskPrefs.ASSIST_ORB)) GeckoPinHarness(prefs = { it.assistLook = look }).use { h ->
+        GeckoPinHarness().use { h ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
             val kids = h.rootChildren()
             val timers = kids.filterIsInstance<TimerOverlay>().single()
-            val stage = (0 until timers.childCount).map(timers::getChildAt).single { it is dev.glassworks.timers.TimerDoneView }
-            val orb = look == KioskPrefs.ASSIST_ORB
-            assertEquals("$look: voice", orb, baked(kids.filterIsInstance<VoiceOverlay>().single()))
-            assertEquals("$look: timers", orb, baked(stage))
-            assertTrue("$look: the critical alert", baked(kids.filterIsInstance<NotificationOverlay>().single().criticalOrb))
+            val stage = (0 until timers.childCount).map(timers::getChildAt).filterIsInstance<dev.glassworks.timers.TimerDoneView>().single()
+            assertEquals("voice idle lamp memory", 0, kids.filterIsInstance<VoiceOverlay>().single().lampBytes)
+            assertEquals("timers idle lamp memory", 0, stage.lampBytes)
+            assertEquals("critical alert idle lamp memory", 0, kids.filterIsInstance<NotificationOverlay>().single().criticalLampBytes)
         }
     }
 

@@ -62,6 +62,9 @@ class KioskPrefs(
     /** The open home's id: what a page, a token and an answer belong to in Pocket. Null on a wall panel, and with no home. */
     val homeId: String? get() = homes?.current?.id
 
+    /** A panel keeps the storage of the home it borrowed. A panel that never ran Pocket uses the app's default. */
+    val homeSpace: String get() = if (pocket) homes?.current?.space.orEmpty() else homesFile.lent?.space.orEmpty()
+
     fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
         sp.registerOnSharedPreferenceChangeListener(l)
 
@@ -131,7 +134,7 @@ class KioskPrefs(
      * at all. It's for the panel's own settings, so nothing in Pocket.
      */
     fun setHaUrl(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
-        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source, id, chosen)) + it.addresses.drop(1)) } }
+        homes?.run { changeCurrent(start = true) { it.copy(address = HomeAddress(url, source, id, chosen)) } }
             ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
 
     /**
@@ -382,9 +385,11 @@ class KioskPrefs(
             .putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
 
-    /** Whether the panel still has to say that Vitro was turned off ([turnVitroOffAfterCrashes]), cleared as it's read. */
+    /** Stays pending until the panel draws its notice or Pocket takes it for its toast. */
+    val vitroOffNoticePending: Boolean get() = sp.getBoolean(KEY_VITRO_OFF_NOTICE, false)
+
     fun takeVitroOffNotice(): Boolean {
-        val pending = sp.getBoolean(KEY_VITRO_OFF_NOTICE, false)
+        val pending = vitroOffNoticePending
         if (pending) sp.edit().remove(KEY_VITRO_OFF_NOTICE).commit()
         return pending
     }
@@ -479,14 +484,22 @@ class KioskPrefs(
 
     // ---- Home Assistant sign-in (QR + OAuth, see auth/HaAuth.kt). Never log these values.
 
-    var auth: StoredAuth?
-        get() {
-            homes?.let { h -> return h.current?.let(h::signInNow) }
-            val rt = authSp.getString("refresh_token", null) ?: return null
-            val base = authSp.getString("ha_base", null) ?: return null
-            val cid = authSp.getString("client_id", null) ?: return null
-            return StoredAuth(base, cid, rt)
+    /** One atomic read of the stored sign-in: never splits decryption across two Keystore lookups. */
+    fun authState(): dev.glassworks.auth.AuthRead {
+        homes?.let { h -> return h.current?.let(h::signInState) ?: dev.glassworks.auth.AuthRead.Absent }
+        return when (val s = authSp.secret("refresh_token")) {
+            SecretPrefs.Secret.Unavailable -> dev.glassworks.auth.AuthRead.Unavailable
+            SecretPrefs.Secret.Absent -> dev.glassworks.auth.AuthRead.Absent
+            is SecretPrefs.Secret.Value -> {
+                val base = authSp.getString("ha_base", null) ?: return dev.glassworks.auth.AuthRead.Absent
+                val cid = authSp.getString("client_id", null) ?: return dev.glassworks.auth.AuthRead.Absent
+                dev.glassworks.auth.AuthRead.Present(StoredAuth(base, cid, s.text))
+            }
         }
+    }
+
+    var auth: StoredAuth?
+        get() = (authState() as? dev.glassworks.auth.AuthRead.Present)?.auth
         /**
          * Writes the three keys (never `clear()`, which would drop a sealed token the key store can't read
          * now). Throws [SignInNotStored] when it wasn't stored: a sign-in during a key store outage fails
@@ -505,10 +518,21 @@ class KioskPrefs(
             if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
 
-    val hasAuth: Boolean get() = homes?.let { auth != null } ?: authSp.contains("refresh_token")
+    /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
+    val hasAuth: Boolean get() = authState() !is dev.glassworks.auth.AuthRead.Absent
+
+    /** True while a stored sign-in exists but Android Keystore cannot currently decrypt it. */
+    val authUnavailable: Boolean get() = authState() is dev.glassworks.auth.AuthRead.Unavailable
 
     /** Where the stored sign-in is for, on a panel also while the key store can't open its token; null without one. */
-    val signedInAt: String? get() = homes.let { h -> if (h != null) auth?.haBase else if (hasAuth) authSp.getString("ha_base", null) else null }
+    val signedInAt: String? get() = homes.let { h ->
+        if (h != null) auth?.haBase
+        else when (val s = authState()) {
+            is dev.glassworks.auth.AuthRead.Present -> s.auth.haBase
+            dev.glassworks.auth.AuthRead.Unavailable -> authSp.getString("ha_base", null)
+            dev.glassworks.auth.AuthRead.Absent -> null
+        }
+    }
 
     /**
      * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),
@@ -564,14 +588,15 @@ class KioskPrefs(
         set(v) = sp.edit().putBoolean("hide_header", v).apply()
 
     /**
-     * The overlays' theme (#691): a [dev.glassworks.theme.Themes] pick id, `glassworks/dark` when none is saved. An id
-     * this build doesn't know reads as the default. A factory reset clears it, as the other settings.
+     * The overlays' theme (#691): a [dev.glassworks.theme.Themes] pick id, [dev.glassworks.theme.Themes.HA_PICK]
+     * when none is saved. An id this build doesn't know reads as [dev.glassworks.theme.Themes.DEFAULT]. A factory
+     * reset clears it, as the other settings.
      */
     var overlayTheme: String
-        get() = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme).id
+        get() = savedOverlayPick().id
         set(v) {
-            val old = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme)
-            val pick = dev.glassworks.theme.Themes.pick(v, customTheme, haTheme)
+            val old = savedOverlayPick()
+            val pick = dev.glassworks.theme.Themes.pick(v, customTheme, overlayHaTheme)
             sp.edit().apply {
                 putString("overlay_theme", pick.id)
                 // Home Assistant's theme has no variant to save: the last one chosen is kept for the theme after it.
@@ -582,9 +607,13 @@ class KioskPrefs(
     /** Whether light or dark was chosen last, whatever [overlayPick] shows while Home Assistant decides. */
     val overlayDark: Boolean
         get() {
-            val saved = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme)
-            return if (saved.theme.id == dev.glassworks.theme.Themes.HA) sp.getBoolean("overlay_dark", saved.dark) else saved.dark
+            val raw = sp.getString("overlay_theme", null)
+            val saved = savedOverlayPick()
+            return if (raw != null && saved.theme.id == dev.glassworks.theme.Themes.HA) sp.getBoolean("overlay_dark", saved.dark) else saved.dark
         }
+
+    private fun savedOverlayPick(): dev.glassworks.theme.Themes.Pick =
+        dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null) ?: dev.glassworks.theme.Themes.HA_PICK, customTheme, overlayHaTheme)
 
     /**
      * The custom theme's palettes (#691's "Custom themes"), or null while none are saved: then `custom/…` reads as the
@@ -595,24 +624,27 @@ class KioskPrefs(
         set(v) = sp.edit().apply { if (v == null) remove("overlay_custom") else putString("overlay_custom", dev.glassworks.theme.Themes.encode(v)) }.apply()
 
     /**
-     * How a voice run shows (#691): `glow`, Spark's edge glow with the dashboard in view (the default), or `orb`, the
-     * glass orb over a dimmed dashboard. Anything else, or nothing saved, reads as the edge glow.
-     */
-    var assistLook: String
-        get() = sp.getString(KEY_ASSIST_LOOK, null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
-        set(v) = sp.edit().putString(KEY_ASSIST_LOOK, if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
-
-    /**
      * What the overlays draw with now: the saved pick, the custom theme's palettes for `custom/…`. While
      * [followHaDark] is on and Home Assistant has said which it is ([haDark]), the picked theme in HA's variant.
      */
     val overlayPick: dev.glassworks.theme.Themes.Pick
         get() {
-            val saved = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme)
+            val saved = savedOverlayPick()
             // Home Assistant's own theme is already in HA's variant.
             if (saved.theme.id == dev.glassworks.theme.Themes.HA) return saved
             val dark = haDark?.takeIf { followHaDark } ?: return saved
             return dev.glassworks.theme.Themes.Pick(saved.theme, dark)
+        }
+
+    /**
+     * The theme for Glassworks' own screens (offline, settings, Manage): the one picked, or Glassworks' sky and violet
+     * while that's Home Assistant's. Its colors are for what shows over its dashboard, so picking it again after
+     * another theme looks as it did before anyone picked, and a backup or an Undo needn't tell the two apart.
+     */
+    val ownTheme: dev.glassworks.theme.Themes.Theme
+        get() {
+            val picked = savedOverlayPick().theme
+            return if (picked.id == dev.glassworks.theme.Themes.HA) dev.glassworks.theme.Themes.GLASSWORKS else picked
         }
 
     /**
@@ -631,8 +663,10 @@ class KioskPrefs(
         get() = dev.glassworks.theme.Themes.decodePalette(homes.let { h -> if (h != null) h.current?.colors else sp.getString(KEY_HA_COLORS, null) })
         set(v) = homes?.run { changeCurrent { it.copy(colors = v?.let(dev.glassworks.theme.Themes::encode)) }; Unit } ?: sp.edit().apply { if (v == null) remove(KEY_HA_COLORS) else putString(KEY_HA_COLORS, dev.glassworks.theme.Themes.encode(v)) }.apply()
 
-    /** [haColors] as a theme to pick, or null while the dashboard hasn't shown its colors. */
-    val haTheme: dev.glassworks.theme.Themes.Theme? get() = haColors?.let(dev.glassworks.theme.Themes::ha)
+    /** Home Assistant's theme for overlays: its harmonized dashboard colors once known, or neutral gray in HA's dark mode until then. */
+    val overlayHaTheme: dev.glassworks.theme.Themes.Theme
+        get() = haColors?.let { dev.glassworks.theme.Themes.ha(dev.glassworks.ui.LampLight.harmonizeOverlay(it)) }
+            ?: dev.glassworks.theme.Themes.haNeutral(haDark != false)
 
     /**
      * Whether Home Assistant's frontend is in dark mode, as the dashboard last said (`hass.themes.darkMode`, read by the
@@ -864,13 +898,25 @@ class KioskPrefs(
      * the microphone stays with [secureHosts].
      */
     fun engineHosts(): List<String> = homes?.let { h ->
-        (secureHosts() + h.all.flatMap { listOfNotNull(it.host, h.reach(it)?.let(Uri::parse)?.host, it.other?.url?.let(Uri::parse)?.host) }.filter { it.isNotEmpty() }).distinct()
+        val known = h.all.flatMap { home ->
+            listOfNotNull(home.host, h.reach(home)?.let(Uri::parse)?.host)
+        }
+        // Gecko grants this exception to an entire host. A saved suggestion needs none, nor does HTTPS.
+        // Only include an alternate for the HTTP page we're opening, while this network still allows it.
+        val current = h.current
+        val page = url
+        val origin = OAuth.origin(page)
+        val includePage = current == null || origin == null || current.alternatives.none { it.url == origin } ||
+            origin.startsWith("http://") && HomeReach.allowed(appContext, h, current, origin)
+        (secureHosts(page.takeIf { includePage }) + known.filter { it.isNotEmpty() }).distinct()
     } ?: secureHosts()
 
     /** Hosts that Gecko should treat as a secure context, so getUserMedia/AudioWorklet work over http. */
-    fun secureHosts(): List<String> {
+    fun secureHosts(): List<String> = secureHosts(url)
+
+    private fun secureHosts(page: String?): List<String> {
         val hosts = mutableListOf<String>()
-        Uri.parse(url).host?.let { hosts += it }
+        page?.let(Uri::parse)?.host?.let { hosts += it }
         extraSecureHosts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { hosts += it }
         return hosts.distinct()
     }
@@ -904,11 +950,6 @@ class KioskPrefs(
          * a reset mustn't take down the Zigbee or Thread network devices depend on (turning the radio off is its own
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
-        /** The Assist looks ([assistLook]). */
-        const val KEY_ASSIST_LOOK = "assist_look"
-        const val ASSIST_ORB = "orb"
-        const val ASSIST_GLOW = "glow"
-
         const val KEY_FOLLOW_HA_DARK = "overlay_follow_ha_dark"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.device.openTestPath
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
@@ -353,6 +354,69 @@ class VitroIslandServerTest {
         island = VitroIslandServer(session = { haBase to token }, renewSession = { _ -> }, renewTimeoutMs = 200)
         assertEquals(401, getOn(island, "/api/expiring").code)
         assertEquals(1, haSeen.count { it.target == "/api/expiring" })
+    }
+
+    @Test
+    fun proxiedPost401AfterSignOutAndNewUserNeverRetriesAsUserB() {
+        island.stop()
+        val inFlight = java.util.concurrent.CountDownLatch(1)
+        val releaseA = java.util.concurrent.CountDownLatch(1)
+        val seenAuths = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val backend = HttpServer(0, { req ->
+            seenAuths += req.headers["authorization"]
+            if (req.headers["authorization"] == "Bearer token-A") {
+                inFlight.countDown()
+                releaseA.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                HttpResponse.text(401, "401: Unauthorized")
+            } else {
+                HttpResponse.text(200, """{"ok":true}""")
+            }
+        }, InetAddress.getLoopbackAddress()).also { it.start() }
+        try {
+            val base = "http://127.0.0.1:${backend.localPort}"
+            var curToken: String? = "token-A"
+            var curSignIn: Long? = 1L
+            val renewals = java.util.concurrent.atomic.AtomicInteger(0)
+            island = VitroIslandServer(
+                session = { base to curToken },
+                sessionId = { Triple(base, curToken, curSignIn) },
+                renewSessionId = { done -> renewals.incrementAndGet(); done(Triple(base, curToken, curSignIn)) },
+            )
+            val url = island.ensureStarted() + island.capPath + "/api/services/lock/unlock"
+            val result = java.util.concurrent.CompletableFuture<Reply>()
+            Thread { result.complete(get(url, method = "POST", body = """{"entity_id":"lock.front"}""", capability = false)) }.start()
+            assertTrue("user A POST reached HA", inFlight.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // User A signs out, then User B signs in with a new sign-in generation while A's POST is pending.
+            curToken = null; curSignIn = null
+            curToken = "token-B"; curSignIn = 2L
+            releaseA.countDown()
+            val reply = result.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("user A's POST receives the 401 instead of replaying as B", 401, reply.code)
+            assertEquals("no token was sent as user B", listOf("Bearer token-A"), seenAuths.toList())
+            assertEquals("renewSession was not invoked across sign-ins", 0, renewals.get())
+
+            // Same sign-in generation (user B refreshing B's own token) still retries once as expected.
+            seenAuths.clear()
+            curToken = "token-B-old"; curSignIn = 2L
+            val sameUserServer = VitroIslandServer(
+                session = { base to curToken },
+                sessionId = { Triple(base, curToken, curSignIn) },
+                renewSessionId = { done -> curToken = "token-B-fresh"; done(Triple(base, curToken, 2L)) },
+            )
+            try {
+                // Force first request with token-A on signIn=2 so backend returns 401, then renew keeps signIn=2.
+                curToken = "token-A"
+                val sameUrl = sameUserServer.ensureStarted() + sameUserServer.capPath + "/api/services/light/turn_on"
+                val sameReply = get(sameUrl, method = "POST", body = """{"entity_id":"light.lamp"}""", capability = false)
+                assertEquals(200, sameReply.code)
+                assertEquals(listOf("Bearer token-A", "Bearer token-B-fresh"), seenAuths.toList())
+            } finally {
+                sameUserServer.stop()
+            }
+        } finally {
+            releaseA.countDown()
+            backend.stop()
+        }
     }
 
     @Test
@@ -1066,7 +1130,6 @@ class VitroIslandServerTest {
         }
         // It can start again (on a new port), with no slots left.
         val again = island.ensureStarted()
-        assertNotNull(again)
         assertFalse(get("$again/__vitro/island/$id").code == 200)
     }
 
@@ -1569,5 +1632,400 @@ class VitroIslandServerTest {
         val base = island.ensureStarted()
         assertEquals(307, get("$base/api/hassio_ingress/fake-ingress-token/x", capability = false).code)
         assertNotNull("started again with its owner", island.ingressOrigin)
+    }
+
+    /**
+     * A queued island POST accepted during user A's sign-in must never execute with user B's token after
+     * a sign-in replacement while all workers were busy (#4789).
+     */
+    @Test
+    fun aQueuedIslandPostNeverRunsAsTheReplacementUser() {
+        val slowEntered = CountDownLatch(1)
+        val releaseSlow = CountDownLatch(1)
+        val postSeen = CopyOnWriteArrayList<String?>()
+        val fakeHa = HttpServer(0, { req ->
+            when {
+                req.path == "/api/slow" -> {
+                    slowEntered.countDown()
+                    releaseSlow.await(10, TimeUnit.SECONDS)
+                    HttpResponse.text(200, "ok")
+                }
+                req.path == "/api/services/lock/unlock" -> {
+                    postSeen += req.headers["authorization"]
+                    HttpResponse.text(200, "[]")
+                }
+                else -> HttpResponse.text(404, "not found")
+            }
+        }, bindAddress = loopback, workers = 2)
+        fakeHa.start()
+        val origin = "http://127.0.0.1:${fakeHa.localPort}"
+        val sessionRef = java.util.concurrent.atomic.AtomicReference(Triple<String?, String?, Long?>(origin, "tok-A", 1L))
+        val acceptedCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val postAccepted = CountDownLatch(1)
+        val oneWorker = VitroIslandServer(
+            session = { sessionRef.get().let { it.first to it.second } },
+            sessionId = {
+                val s = sessionRef.get()
+                if (acceptedCount.incrementAndGet() >= 3) postAccepted.countDown()
+                s
+            },
+            workers = 1,
+        )
+        try {
+            val base = oneWorker.ensureStarted()
+            // 1. Occupy the single worker with a slow GET for user A.
+            val slowDone = CountDownLatch(1)
+            val tSlow = Thread {
+                val r = get("$base${oneWorker.capPath}/api/slow", capability = false)
+                assertEquals(200, r.code)
+                slowDone.countDown()
+            }.apply { isDaemon = true; start() }
+            assertTrue("slow GET entered HA", slowEntered.await(5, TimeUnit.SECONDS))
+
+            // 2. While the single worker is busy, user A sends a POST: HttpServer accepts it with acceptedTag = 1L and queues it.
+            val postCode = java.util.concurrent.atomic.AtomicInteger(-1)
+            val postDone = CountDownLatch(1)
+            val tPost = Thread {
+                val r = get("$base${oneWorker.capPath}/api/services/lock/unlock", method = "POST", body = "{}", capability = false)
+                postCode.set(r.code)
+                postDone.countDown()
+            }.apply { isDaemon = true; start() }
+            assertTrue("POST was accepted under user A's sign-in", postAccepted.await(5, TimeUnit.SECONDS))
+
+            // 3. Before the worker picks up A's queued POST, user B replaces user A.
+            sessionRef.set(Triple(origin, "tok-B", 2L))
+            releaseSlow.countDown()
+
+            assertTrue(slowDone.await(5, TimeUnit.SECONDS))
+            assertTrue(postDone.await(5, TimeUnit.SECONDS))
+            tSlow.join(2_000); tPost.join(2_000)
+            assertEquals("queued POST from A must be rejected with 401 after switch to B", 401, postCode.get())
+            assertTrue("queued POST must never reach HA with B's token: $postSeen", postSeen.isEmpty())
+        } finally {
+            releaseSlow.countDown()
+            oneWorker.stop()
+            fakeHa.stop()
+        }
+    }
+
+    @Test
+    fun rangeAndIfRangeHeadersReturn206And416WithoutLeakingExtraHeaders() {
+        val seenHeaders = CopyOnWriteArrayList<Map<String, String>>()
+        val mediaHa = HttpServer(0, { req ->
+            seenHeaders += req.headers
+            val data = "0123456789".toByteArray(Charsets.US_ASCII)
+            when (req.headers["range"]) {
+                "bytes=2-5" -> HttpResponse(
+                    206,
+                    mapOf(
+                        "Content-Type" to "video/mp4",
+                        "Content-Range" to "bytes 2-5/10",
+                        "Accept-Ranges" to "bytes",
+                        "Set-Cookie" to "secret=1",
+                        "X-Upstream-Secret" to "leak",
+                    ),
+                    data.copyOfRange(2, 6),
+                )
+                "bytes=99-120" -> HttpResponse(
+                    416,
+                    mapOf(
+                        "Content-Type" to "text/plain",
+                        "Content-Range" to "bytes */10",
+                        "Set-Cookie" to "secret=2",
+                    ),
+                    ByteArray(0),
+                )
+                else -> HttpResponse(200, mapOf("Content-Type" to "video/mp4", "Accept-Ranges" to "bytes"), data)
+            }
+        }, bindAddress = loopback, workers = 2)
+        mediaHa.start()
+        val mediaServer = VitroIslandServer(haBase = { "http://127.0.0.1:${mediaHa.localPort}" }, accessToken = { "fake-tok" })
+        try {
+            val base = mediaServer.ensureStarted()
+            val c206 = mediaServer.openTestPath("/api/media/clip.mp4").apply {
+                setRequestProperty("Range", "bytes=2-5")
+                setRequestProperty("If-Range", "\"v1\"")
+            }
+            try {
+                assertEquals(206, c206.responseCode)
+                assertEquals("2345", String(c206.inputStream.readBytes(), Charsets.US_ASCII))
+                assertEquals("bytes 2-5/10", c206.getHeaderField("Content-Range"))
+                assertEquals("bytes", c206.getHeaderField("Accept-Ranges"))
+                assertEquals("no-store", c206.getHeaderField("Cache-Control"))
+                assertEquals("same-origin", c206.getHeaderField("Referrer-Policy"))
+                assertNull("must not forward Set-Cookie", c206.getHeaderField("Set-Cookie"))
+                assertNull("must not forward arbitrary upstream headers", c206.getHeaderField("X-Upstream-Secret"))
+                assertNull("must not echo Authorization", c206.getHeaderField("Authorization"))
+            } finally {
+                c206.disconnect()
+            }
+            assertEquals("bytes=2-5", seenHeaders.last()["range"])
+            assertEquals("\"v1\"", seenHeaders.last()["if-range"])
+            assertEquals("Bearer fake-tok", seenHeaders.last()["authorization"])
+
+            val full = get("$base${mediaServer.capPath}/api/media/clip.mp4", capability = false,
+                headers = mapOf("Range" to "bytes=1-", "If-Range" to "\"old\""))
+            assertEquals("a stale If-Range returns the whole file", 200, full.code)
+            assertEquals("0123456789", String(full.body, Charsets.US_ASCII))
+
+            get("$base${mediaServer.capPath}/api/media/clip.mp4", method = "HEAD", capability = false,
+                headers = mapOf("Range" to "bytes=2-5", "If-Range" to "\"v1\""))
+            assertNull(seenHeaders.last()["range"])
+            assertNull(seenHeaders.last()["if-range"])
+
+            val c416 = mediaServer.openTestPath("/api/media/clip.mp4").apply {
+                setRequestProperty("Range", "bytes=99-120")
+            }
+            try {
+                assertEquals(416, c416.responseCode)
+                assertEquals("bytes */10", c416.getHeaderField("Content-Range"))
+                assertNull(c416.getHeaderField("Set-Cookie"))
+            } finally {
+                c416.disconnect()
+            }
+        } finally {
+            mediaServer.stop()
+            mediaHa.stop()
+        }
+    }
+
+    @Test
+    fun openEndedRangeLargerThanTheProxyBudgetStreamsWithItsLength() {
+        val block = ByteArray(64 * 1024) { 42 }
+        val blocks = VitroIslandServer.MAX_PROXY_BODY * 2 / block.size + 1
+        val length = block.size * blocks
+        val media = HttpServer(0, { req ->
+            val partial = req.headers["range"] == "bytes=1-" && req.headers["if-range"] == null
+            // A stale If-Range must also work when HA doesn't identify the file as video.
+            val type = if ("if-range" in req.headers) "application/octet-stream" else "video/mp4"
+            val headers = mutableMapOf("Content-Type" to type, "Connection" to "close")
+            headers["Content-Length"] = (if (partial) length else length + 1).toString()
+            if (partial) headers["Content-Range"] = "bytes 1-$length/${length + 1}"
+            HttpResponse(if (partial) 206 else 200, headers, ByteArray(0), HttpResponse.Upgrade(0) { _, out ->
+                if (!partial) out.write(0)
+                repeat(blocks) { out.write(block) }
+            })
+        }, bindAddress = loopback)
+        media.start()
+        haBase = "http://127.0.0.1:${media.localPort}"
+        fun checkVideo(range: Boolean, stale: Boolean, status: Int, size: Int) {
+            val c = island.openTestPath("/api/media/movie")
+            try {
+                c.readTimeout = 10_000
+                if (range) c.setRequestProperty("Range", "bytes=1-")
+                if (stale) c.setRequestProperty("If-Range", "\"old\"")
+                assertEquals(status, c.responseCode)
+                assertEquals(size, c.contentLength)
+                assertEquals(if (status == 206) "bytes 1-$length/${length + 1}" else null, c.getHeaderField("Content-Range"))
+                c.inputStream.use { input ->
+                    var received = 0
+                    val buffer = ByteArray(block.size)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n == -1) break
+                        received += n
+                    }
+                    assertEquals(size, received)
+                }
+            } finally {
+                c.disconnect()
+            }
+        }
+        try {
+            checkVideo(range = true, stale = false, status = 206, size = length)
+            checkVideo(range = true, stale = true, status = 200, size = length + 1)
+            checkVideo(range = false, stale = false, status = 200, size = length + 1)
+        } finally {
+            media.stop()
+        }
+    }
+
+    @Test
+    fun audioWithoutALengthReachesThePageBeforeUpstreamFinishes() {
+        val finish = CountDownLatch(1)
+        val media = HttpServer(0, {
+            HttpResponse(200, mapOf("Content-Type" to "audio/ogg", "Connection" to "close"),
+                ByteArray(0), HttpResponse.Upgrade(0) { _, out ->
+                    out.write(42)
+                    out.flush()
+                    finish.await(10, TimeUnit.SECONDS)
+                })
+        }, bindAddress = loopback)
+        media.start()
+        haBase = "http://127.0.0.1:${media.localPort}"
+        val c = island.openTestPath("/api/media/live")
+        try {
+            c.readTimeout = 3_000
+            assertEquals(200, c.responseCode)
+            assertEquals(-1, c.contentLength)
+            assertEquals(42, c.inputStream.read())
+        } finally {
+            finish.countDown()
+            c.disconnect()
+            media.stop()
+        }
+    }
+
+    @Test
+    fun mjpegStreamDeliversFramesWithoutBufferingSurvivesSlowTimeoutsAndClosesUpstreamOnClientClose() {
+        val sendFrame2 = CountDownLatch(1)
+        val upstreamClosed = CountDownLatch(1)
+        val streamHa = HttpServer(0, { req ->
+            if (req.path != "/api/camera_proxy_stream/cam") return@HttpServer HttpResponse.text(404, "no")
+            HttpResponse(
+                200,
+                mapOf(
+                    "Content-Type" to "multipart/x-mixed-replace; boundary=frame",
+                    "Set-Cookie" to "secret=1",
+                    "X-Secret" to "nope",
+                    "Connection" to "close",
+                ),
+                ByteArray(0),
+                HttpResponse.Upgrade(0) { inp, out ->
+                    try {
+                        out.write("--frame\r\nContent-Type: image/jpeg\r\n\r\nFRAME1\r\n".toByteArray(Charsets.US_ASCII))
+                        out.flush()
+                        assertTrue("client read frame 1 before frame 2 was sent", sendFrame2.await(5, TimeUnit.SECONDS))
+                        // Pause longer than the server's proxy readTimeout (120 ms) to verify slow alive streams stay open.
+                        Thread.sleep(360)
+                        out.write("--frame\r\nContent-Type: image/jpeg\r\n\r\nFRAME2\r\n".toByteArray(Charsets.US_ASCII))
+                        out.flush()
+                        // Stay silent until the proxy disconnects upstream when the client closes.
+                        while (inp.read() >= 0) {}
+                    } catch (_: IOException) {
+                    } finally {
+                        upstreamClosed.countDown()
+                    }
+                },
+            )
+        }, bindAddress = loopback, workers = 2, upgradeThreads = 4)
+        streamHa.start()
+        val srv = VitroIslandServer(
+            session = { "http://127.0.0.1:${streamHa.localPort}" to "fake-tok" },
+            proxyReadTimeoutMs = 120,
+        )
+        try {
+            val conn = srv.openTestPath("/api/camera_proxy_stream/cam")
+            assertEquals(200, conn.responseCode)
+            assertEquals("multipart/x-mixed-replace; boundary=frame", conn.contentType)
+            assertEquals("no-store", conn.getHeaderField("Cache-Control"))
+            assertEquals("same-origin", conn.getHeaderField("Referrer-Policy"))
+            assertNull("must not forward Set-Cookie", conn.getHeaderField("Set-Cookie"))
+            assertNull("must not forward extra headers", conn.getHeaderField("X-Secret"))
+            assertEquals("stream must not buffer with Content-Length", -1, conn.contentLength)
+
+            val reader = conn.inputStream.bufferedReader(Charsets.US_ASCII)
+            val firstLines = buildString {
+                repeat(4) { append(reader.readLine()).append('\n') }
+            }
+            assertTrue("frame 1 arrived immediately while stream is still open: $firstLines", "FRAME1" in firstLines)
+            sendFrame2.countDown()
+
+            val secondLines = buildString {
+                repeat(4) { append(reader.readLine()).append('\n') }
+            }
+            assertTrue("frame 2 arrived after >3x readTimeout pause: $secondLines", "FRAME2" in secondLines)
+
+            // Client closes while upstream is completely silent -> upstream must be disconnected promptly.
+            conn.disconnect()
+            assertTrue("upstream closed promptly after client closed", upstreamClosed.await(3, TimeUnit.SECONDS))
+        } finally {
+            sendFrame2.countDown()
+            srv.stop()
+            streamHa.stop()
+        }
+    }
+
+    @Test
+    fun mjpegStreamCapsConcurrencyAndClosesUpstreamOnSignOutAndStop() {
+        val activeUpstreams = java.util.concurrent.atomic.AtomicInteger(0)
+        val cameraRequests = java.util.concurrent.atomic.AtomicInteger()
+        val allClosedAfterSignOut = CountDownLatch(8)
+        val stopClosed = CountDownLatch(1)
+        val phase = java.util.concurrent.atomic.AtomicInteger(0)
+        val streamHa = HttpServer(0, { req ->
+            when (req.path) {
+                "/api/states" -> HttpResponse.text(200, "[]")
+                "/hacsfiles/card.js" -> HttpResponse(
+                    200, mapOf("Content-Type" to "application/javascript", "Connection" to "close"), ByteArray(0),
+                    HttpResponse.Upgrade(0) { _, out -> out.write("export default 42".toByteArray()) },
+                )
+                "/api/camera_proxy_stream/away" -> HttpResponse(302, mapOf("Location" to "http://192.0.2.99:9999/stream"), ByteArray(0))
+                "/api/camera_proxy_stream/cam" -> HttpResponse(
+                    200,
+                    mapOf("Content-Type" to "multipart/x-mixed-replace; boundary=f", "Connection" to "close"),
+                    ByteArray(0),
+                    HttpResponse.Upgrade(0) { inp, out ->
+                        cameraRequests.incrementAndGet()
+                        activeUpstreams.incrementAndGet()
+                        try {
+                            out.write("--f\r\n\r\nOK\r\n".toByteArray(Charsets.US_ASCII))
+                            out.flush()
+                            while (inp.read() >= 0) {}
+                        } catch (_: IOException) {
+                        } finally {
+                            activeUpstreams.decrementAndGet()
+                            if (phase.get() == 0) allClosedAfterSignOut.countDown() else stopClosed.countDown()
+                        }
+                    },
+                )
+                else -> HttpResponse.text(404, "no")
+            }
+        }, bindAddress = loopback, workers = 4, upgradeThreads = 16)
+        streamHa.start()
+        val origin = "http://127.0.0.1:${streamHa.localPort}"
+        val srv = VitroIslandServer(haBase = { origin }, accessToken = { "tok-1" })
+        val openConns = ArrayList<HttpURLConnection>()
+        try {
+            val base = srv.ensureStarted()
+            // Cross-origin redirect to a stream is still refused with 502.
+            assertEquals(502, get("$base${srv.capPath}/api/camera_proxy_stream/away", capability = false).code)
+
+            // Open MAX_STREAMS concurrent streams.
+            repeat(8) {
+                val c = srv.openTestPath("/api/camera_proxy_stream/cam")
+                assertEquals(200, c.responseCode)
+                assertEquals("--f", c.inputStream.bufferedReader(Charsets.US_ASCII).readLine())
+                openConns += c
+            }
+
+            // Next concurrent stream is rejected with 503 immediately.
+            val over = srv.openTestPath("/api/camera_proxy_stream/cam").apply { readTimeout = 3_000 }
+            try {
+                assertEquals(503, over.responseCode)
+            } finally {
+                over.disconnect()
+            }
+
+            assertEquals("ordinary requests still work", 200, get("$base${srv.capPath}/api/states", capability = false).code)
+
+            // Android strips Content-Length when it transparently decompresses a script.
+            val script = get("$base${srv.capPath}/hacsfiles/card.js", capability = false)
+            assertEquals("a script without Content-Length must not use a stream slot", 200, script.code)
+            assertEquals("export default 42", script.text)
+            assertEquals(script.body.size.toString(), script.all["content-length"])
+
+            assertEquals("camera nine never starts upstream", 8, cameraRequests.get())
+            // Keep the same session and a 15 s read timeout: only explicit cancellation can close the streams.
+            srv.closeStreams()
+            assertTrue("all upstreams closed on sign-out", allClosedAfterSignOut.await(3, TimeUnit.SECONDS))
+            assertEquals(0, activeUpstreams.get())
+            openConns.forEach { it.disconnect() }
+            openConns.clear()
+
+            // A fresh stream succeeds after slots are freed, and stop() closes its upstream.
+            phase.set(1)
+            val after = srv.openTestPath("/api/camera_proxy_stream/cam")
+            openConns += after
+            assertEquals(200, after.responseCode)
+            assertEquals("--f", after.inputStream.bufferedReader(Charsets.US_ASCII).readLine())
+            srv.stop()
+            assertTrue("active upstream closed on stop()", stopClosed.await(3, TimeUnit.SECONDS))
+            assertEquals(0, activeUpstreams.get())
+        } finally {
+            openConns.forEach { runCatching { it.disconnect() } }
+            srv.stop()
+            streamHa.stop()
+        }
     }
 }

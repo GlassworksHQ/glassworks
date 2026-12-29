@@ -3,12 +3,15 @@
 package dev.glassworks.shard.intercom
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.Overlay
@@ -21,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference
  * its own way to end the call (Decline or Hang up), so Core shows no Close ([OverlayOptions.ownDismiss]); Back still
  * declines or hangs up ([onClosed]). Urgent, so a call gets through Do not disturb, and it wakes the screen.
  *
- * The call's pictures ([CallPicture]) sit between the caller and the controls. Each button's command runs on [commands],
+ * The call's pictures ([CallPicture]) sit beside or above the controls. Each button's command runs on [commands],
  * off the main thread because [Calls] waits for its own thread. During a call, − and + step the panel's volume
  * ([CallVolume]). Mute mic affects only the microphone, Start and Stop video only this panel's camera.
  */
@@ -40,7 +43,7 @@ class OverlayCallScreen(
     private var card = 0
     private var timer: Runnable? = null
     /** The in-call card's volume read-out, while it shows. */
-    private var levelView: TextView? = null
+    private var levelView: VolumeRow? = null
     /** The in-call card while it's up. A change to the call updates it: a new one would lose the decoder's surface. */
     private class InCallCard(
         val peer: String, val sinceMs: Long, val video: CallVideo?, val picture: CallPicture?, val mute: TextView, val film: TextView?,
@@ -56,11 +59,11 @@ class OverlayCallScreen(
     private val words get() = shard.words
     private val ctx: Context get() = shard.appContext
 
-    override fun incoming(caller: String, camera: Boolean) = main.post {
+    override fun incoming(caller: String, camera: Boolean, action: CallAction?) = main.post {
         present(words("intercom.incoming.title"), caller, listOf(
+            button(words("intercom.decline"), ButtonKind.QUIET) { calls().hangUp() },
             button(words("intercom.answer"), ButtonKind.POSITIVE) { calls().answer(here = true) },
-            button(words("intercom.decline"), ButtonKind.NEGATIVE) { calls().hangUp() },
-        ), note = seen(camera))
+        ), note = seen(camera), action = action)
     }.let {}
 
     override fun calling(target: String, camera: Boolean) = main.post {
@@ -70,11 +73,11 @@ class OverlayCallScreen(
     /** Nobody is shown without knowing it: the card says so before the call is on. */
     private fun seen(camera: Boolean) = if (camera) words("intercom.camera.will_show") else null
 
-    override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?, camera: CameraButton?) = main.post {
+    override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?, camera: CameraButton?, action: CallAction?) = main.post {
         val up = inCall?.takeIf {
             overlay?.isShowing == true && it.peer == peer && it.sinceMs == sinceMs && it.video === video && (it.film == null) == (camera == null)
         }
-        val card = up ?: inCallCard(peer, sinceMs, video, camera != null)
+        val card = up ?: inCallCard(peer, sinceMs, video, camera != null, action)
         set(card.mute, words(if (muted) "intercom.unmute" else "intercom.mute")) { calls().mute(!muted) }
         card.film?.let { b ->
             val on = camera?.on == true
@@ -99,18 +102,22 @@ class OverlayCallScreen(
         button.setOnClickListener { commands.execute { run() } }
     }
 
-    private fun inCallCard(peer: String, sinceMs: Long, video: CallVideo?, camera: Boolean): InCallCard {
-        val line = body("")
+    private fun inCallCard(peer: String, sinceMs: Long, video: CallVideo?, camera: Boolean, action: CallAction?): InCallCard {
+        val line = shard.theme.title(ctx, "").apply {
+            textSize = 26f
+            fontFeatureSettings = "tnum"
+            gravity = Gravity.CENTER
+        }
         val mute = shard.theme.button(ctx, "", ButtonKind.QUIET)
         val film = if (camera) shard.theme.button(ctx, "", ButtonKind.QUIET) else null
         val picture = if (video != null || camera) CallPicture(ctx, shard.theme, video) else null
-        present(peer, "", listOfNotNull(mute, film, hangUp()), line, volumeRow = true, picture = picture)
+        present(words("intercom.in_call"), peer, listOfNotNull(mute, film, hangUp()), line, picture = picture, action = action)
         val elapsedAtStart = System.currentTimeMillis() - sinceMs
         val startedAt = SystemClock.elapsedRealtime() - elapsedAtStart
         val tick = object : Runnable {
             override fun run() {
                 val s = ((SystemClock.elapsedRealtime() - startedAt) / 1000).coerceAtLeast(0)
-                line.text = words("intercom.in_call", "time" to "%d:%02d".format(s / 60, s % 60))
+                line.text = "%d:%02d".format(s / 60, s % 60)
                 main.postDelayed(this, 1000)
             }
         }
@@ -119,11 +126,10 @@ class OverlayCallScreen(
         return InCallCard(peer, sinceMs, video, picture, mute, film).also { inCall = it }
     }
 
-    override fun volume(level: Float) = main.post { levelView?.let { showLevel(it) } }.let {}
+    override fun volume(level: Float) = main.post { levelView?.refresh() }.let {}
 
     override fun dismiss() = main.post {
         stopTimer()
-        levelView = null
         val o = overlay ?: return@post
         overlay = null
         cards.dismissedByUs()
@@ -136,13 +142,13 @@ class OverlayCallScreen(
      */
     override fun failed(name: String, message: String) = main.post {
         stopTimer()
-        levelView = null
         overlay?.let { cards.dismissedByUs(); it.dismiss() }
         overlay = null
         shard.overlays.showText(name, message, OverlayOptions(timeoutMs = FAILED_MS))
     }.let {}
 
     private fun stopTimer() {
+        levelView = null
         inCall = null
         filming = false
         timer?.let(main::removeCallbacks)
@@ -153,23 +159,52 @@ class OverlayCallScreen(
 
     /** On the main thread: shows the call, or updates the overlay already up. */
     private fun present(
-        title: String, line: String, buttons: List<TextView>, lineView: TextView = body(line),
-        volumeRow: Boolean = false, picture: CallPicture? = null, note: String? = null,
+        status: String, peer: String, buttons: List<TextView>, elapsed: TextView? = null,
+        picture: CallPicture? = null, note: String? = null,
+        action: CallAction? = null,
     ) {
         stopTimer()
-        levelView = null
         val theme = shard.theme
-        val view = LinearLayout(ctx).apply {
+        val heading = body(status).apply {
+            textSize = 17f
+            typeface = theme.medium
+            val dot = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(theme.positive)
+                setBounds(0, 0, px(7f), px(7f))
+            }
+            setCompoundDrawablesRelative(dot, null, null, null)
+            compoundDrawablePadding = px(8f)
+            accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+            // Set the live text once attached, including when the same person calls again.
+            post { if (isAttachedToWindow) contentDescription = listOfNotNull(status, peer, note).joinToString(". ") }
+        }
+        val name = theme.title(ctx, peer).apply {
+            gravity = Gravity.CENTER
+            typeface = theme.bold
+            importantForAccessibility = TextView.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(theme.title(ctx, title).apply { gravity = Gravity.CENTER; maxLines = 2 }, -1, -2)
-            addView(lineView.apply { text = line }, -1, -2)
-            if (note != null) addView(body(note), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-            // Only the picture can shrink. Reserve both rows of controls on short landscape panels.
-            if (picture != null) addView(picture, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(16f) })
-            if (volumeRow) addView(volumeRow(), -1, -2)
-            addView(CallButtons(ctx, buttons, theme.buttonHeightPx, px(12f)).apply { setPadding(px(6f), px(20f), px(6f), 0) }, -1, -2)
+            addView(heading, -2, -2)
+            addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
+            if (note != null) addView(body(note).apply {
+                importantForAccessibility = TextView.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
+            if (elapsed != null) {
+                addView(elapsed, -1, -2)
+                addView(VolumeRow().also { levelView = it }, -2, -2)
+            }
+            val rowHeight = maxOf(theme.buttonHeightPx, px(if (elapsed == null) 56f else 48f))
+            addView(CallButtons(ctx, buttons, rowHeight, px(10f)).apply {
+                setPadding(0, px(if (elapsed == null) 22f else 12f), 0, 0)
+            }, -1, -2)
+            if (action != null) addView(actionButton(action), LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = px(10f)
+            })
         }
+        val view = CallLayout(ctx, picture, column, name)
         val o = overlay
         val updating = o != null && o.isShowing
         val n = if (updating) card else cards.shown().also { card = it }
@@ -181,39 +216,83 @@ class OverlayCallScreen(
                 onClosed()
             }
         })
-        if (updating) o!!.update(view, options) else overlay = shard.overlays.show(view, options)
+        if (updating) o.update(view, options) else overlay = shard.overlays.show(view, options)
+    }
+
+    /** A separate row keeps the action away from Answer and Hang up. Only its text changes during the pause. */
+    private fun actionButton(action: CallAction) = shard.theme.button(ctx, action.config.label, ButtonKind.PRIMARY).apply {
+        accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE
+        fun refresh() {
+            val wait = action.remainingMs
+            isEnabled = wait == 0L
+            text = if (isEnabled) action.config.label else words("intercom.action.requested")
+            if (!isEnabled) postDelayed({ refresh() }, wait)
+        }
+        setOnClickListener {
+            if (isShown && isEnabled) {
+                action.press()
+                refresh()
+            }
+        }
+        refresh()
     }
 
     /** − , the level, + : the panel's volume, for everyone (it's the master, so the Sound page moves too). */
-    private fun volumeRow() = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        setPadding(0, px(16f), 0, 0)
-        val level = body("").also { it.maxLines = 1; showLevel(it) }
-        levelView = level
-        val h = shard.theme.buttonHeightPx
-        addView(step("−", words("intercom.volume_down"), up = false), LinearLayout.LayoutParams(px(64f), h))
-        addView(level, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(16f); marginEnd = px(16f) })
-        addView(step("+", words("intercom.volume_up"), up = true), LinearLayout.LayoutParams(px(64f), h))
-    }
+    private inner class VolumeRow : LinearLayout(ctx) {
+        private val level = body("").apply { textSize = 15f }
+        private val bar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+            id = android.R.id.progress
+            isIndeterminate = false
+            max = 100
+            progressTintList = ColorStateList.valueOf(shard.theme.accent)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
 
-    private fun showLevel(t: TextView) {
-        t.text = words("intercom.volume", "level" to volume.percent)
+        init {
+            gravity = Gravity.CENTER
+            setPadding(0, px(8f), 0, 0)
+            val h = maxOf(px(48f), shard.theme.buttonHeightPx)
+            addView(step("−", words("intercom.volume_down"), false), h, h)
+            addView(LinearLayout(ctx).apply {
+                orientation = VERTICAL
+                setPadding(px(8f), 0, px(8f), 0)
+                addView(level, -1, -2)
+                addView(bar, LayoutParams(-1, px(6f)).apply { topMargin = px(6f) })
+            }, LayoutParams(0, -2, 1f))
+            addView(step("+", words("intercom.volume_up"), true), h, h)
+            refresh()
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = minOf(px(268f), MeasureSpec.getSize(widthMeasureSpec))
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+        }
+
+        fun refresh() {
+            level.text = words("intercom.volume", "level" to volume.percent)
+            bar.progress = volume.percent
+            requestLayout()
+        }
     }
 
     private fun step(sign: String, label: String, up: Boolean) = shard.theme.button(ctx, sign, ButtonKind.QUIET).apply {
         contentDescription = label
+        setPadding(0, 0, 0, 0)
+        textSize = 22f
         setOnClickListener { commands.execute { volume.step(up) } }
     }
 
     private fun button(label: String, kind: ButtonKind, run: () -> Calls.Problem?) =
         shard.theme.button(ctx, label, kind).apply {
             contentDescription = label
+            val icon = Handset(this, kind == ButtonKind.POSITIVE).apply { setBounds(0, 0, px(20f), px(20f)) }
+            setCompoundDrawablesRelative(icon, null, null, null)
+            compoundDrawablePadding = px(8f)
             setOnClickListener { commands.execute { run() } }
         }
 
     /** The theme's supporting text, centred on the card. */
-    private fun body(s: String) = shard.theme.body(ctx, s).apply { gravity = Gravity.CENTER; maxLines = 2 }
+    private fun body(s: String) = shard.theme.body(ctx, s).apply { gravity = Gravity.CENTER }
 
     private fun px(dp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, ctx.resources.displayMetrics).toInt()
 

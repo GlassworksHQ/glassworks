@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -59,6 +60,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
@@ -351,6 +353,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     init {
+        if (ctx.scope.ownColors) ctx.scope.colors?.hasHaCard = true
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop {
             unsubs.forEach { runCatching { it() } }
@@ -362,7 +365,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
-        val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
+        val vars = ctx.styleVars()
         val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars, ctx.theme)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
@@ -382,7 +385,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
         val own = if (isSubtitle) "ha-heading-card-subtitle" else "ha-heading-card-title"
-        fun colorVar(name: String): Int? = if (ctx.scope.colors != null) ctx.componentInk(name) else (cardModVar(config.raw, vars, name) ?: ctx.cardVars[name])
+        fun colorVar(name: String): Int? = if (ctx.scope.colors != null) ctx.componentInk(name) else (cardModVar(config.raw, vars, name) ?: vars[name])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
             ?: ctx.cssVarColor(name)
         val textColor = ctx.componentInk("$own-color") ?: colorVar(textVar)
@@ -538,11 +541,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             addView(state, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         // ha-heading-badge's type: a button only with an action.
-        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
-            item.isClickable = true
-            if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, eid) }
-            if (hold.action != "none") item.bindHoldAction(ctx, hold, eid)
-            item.bindDoubleTapAction(ctx, doubleTap, eid)
+        val actionable = tap.action != "none" || hold.action != "none" || doubleTap != null
+        if (actionable) {
+            if (tap.action != "none") item.setGuardedClickListener { if (item.isEnabled) ctx.performAction(tap, eid) }
+            if (hold.action != "none") item.bindHoldAction(ctx, hold, eid) { item.isEnabled }
+            item.bindDoubleTapAction(ctx, doubleTap, eid) { item.isEnabled }
         }
         fun iconColor(s: EntityState): Int? = when {
             colorSpec == null || colorSpec == "none" -> null
@@ -561,12 +564,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             else HaStateDisplay.of(s, content, now, ctx.haConfig(), dashUnavailable = true, name = nameOf(s))
                 .takeIf { it.tickMs != null }?.text
         }
+        fun missingTint() = HaStateColor.property(ctx, "red-color") ?: ctx.theme.color("red-color")
         fun render(s: EntityState?) {
-            if (s == null && ctx.store.isMissing(eid)) {
+            val missing = s == null && ctx.store.isMissing(eid)
+            item.isEnabled = !missing
+            item.isClickable = !missing && actionable
+            item.isLongClickable = !missing && hold.action != "none"
+            if (missing) {
+                item.contentDescription = eid
                 icon.visibility = VISIBLE
                 state.visibility = VISIBLE
                 state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = ctx.px(3f) }
-                icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: ctx.theme.color("red-color"))
+                icon.setIcon("mdi:alert-circle", missingTint())
                 ctx.showRelativeOr(state, null, "-", ticking)
                 return
             }
@@ -584,7 +593,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         ctx.onColors(state) {
             state.setTextColor(badgeColor)
             val s = ctx.store[eid]
-            if (s != null || !ctx.store.isMissing(eid)) icon.tintColor = s?.let(::iconColor) ?: badgeColor
+            icon.tintColor = if (s == null && ctx.store.isMissing(eid)) missingTint() else s?.let(::iconColor) ?: badgeColor
         }
         render(ctx.store[eid])
         bind { ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } } }
@@ -602,14 +611,23 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
      */
     private fun buildButtonBadge(cfg: JSONObject): View {
         // `config.color ? computeCssColor(…)`, `config.text ?`, `config.icon ?`: truthy, a JSON null none.
-        val color = HaStateColor.cssColor(ctx, cfg.truthyText("color"))
+        val colorSpec = cfg.truthyText("color")
+        val color = HaStateColor.cssColor(ctx, colorSpec)
+        val ink = color ?: ctx.primaryInk
         val text = cfg.truthyText("text")
         val iconName = cfg.truthyText("icon")
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
-        val disabled = disabledColor(ctx)
+        fun fill(tint: Int?): Int {
+            val base = tint ?: ctx.colorOverride("disabled-color") ?: disabledColor(ctx)
+            return inkOpacity(base, 0.2f)
+        }
         val size = ctx.px(26f)
         val radius = (ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"])
             .let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, 9999f) * ctx.dp }
+        val surface = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(fill(color))
+        }
         // A flex row: from the right in a right-to-left page (#3027).
         val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
@@ -618,25 +636,27 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             layoutParams = LayoutParams(WRAP_CONTENT, size)
             if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             clipChildren = false
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = radius
-                // `--control-button-background-opacity: 0.2` over the color: its own alpha kept (a transparent color, none).
-                val base = color ?: disabled
-                setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(base, 0.2f * android.graphics.Color.alpha(base) / 255f))
-            }
+            background = surface
         }
-        iconName?.let {
-            item.addView(MdiIconView(ctx.context).apply { setIcon(it, color ?: ctx.theme.primaryTextColor) }, LayoutParams(ctx.px(16f), ctx.px(16f)))
-        }
-        text?.let {
-            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+        val glyph = iconName?.let { MdiIconView(ctx.context).apply { setIcon(it, ink) } }
+        if (glyph != null) item.addView(glyph, LayoutParams(ctx.px(16f), ctx.px(16f)))
+        val label = text?.let {
+            cssText(ctx, 12f, ink, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 // The button badge's text takes the page's direction too (#3027).
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                 openLineBox(ctx, this, 12f, 1f)
-            }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }
+        }
+        if (label != null) item.addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        ctx.onColors(item) {
+            val tint = HaStateColor.cssColor(ctx, colorSpec)
+            val next = tint ?: ctx.primaryInk
+            label?.setTextColor(next)
+            glyph?.tintColor = next
+            surface.setColor(fill(tint))
         }
         val tap = ActionConfig.parse(cfg.actionOf("tap_action"), "none")
         val hold = ActionConfig.parse(cfg.actionOf("hold_action"), "none")
@@ -646,7 +666,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, null) }
             if (hold.action != "none") item.bindHoldAction(ctx, hold, null)
             item.bindDoubleTapAction(ctx, doubleTap, null)
-            applyCardRipple(item, radius, ctx.theme.dark) { cardRipple(color ?: ctx.theme.secondaryTextColor) }
+            applyCardRipple(item, radius, ctx.theme.dark) { cardRipple(HaStateColor.cssColor(ctx, colorSpec) ?: ctx.secondaryInk) }
             VitroAccess.role(item, A11yRole.BUTTON)
         }
         // `.label=${config.label ?? config.text}`: a label of "" is no name, not the text.

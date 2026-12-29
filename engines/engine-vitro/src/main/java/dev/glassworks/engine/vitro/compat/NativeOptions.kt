@@ -164,7 +164,7 @@ object NativeOptions {
 
     /** What a reason about a view's own config is about. */
     private const val VIEW = "the view"
-    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
+    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""", RegexOption.IGNORE_CASE)
 
     /**
      * Why a layout-card grid of [cards] (a view's own for a null [type]) isn't drawn natively in the window [layout] is for
@@ -278,7 +278,7 @@ object NativeOptions {
                     else check(value, image.get("otherwise"), path, extra)
                 }
                 spec.has("pattern") -> {
-                    if (value !is String || !Regex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
+                    if (value !is String || !patternRegex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
                 spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
                 spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
@@ -378,7 +378,9 @@ object NativeOptions {
             val read = CssSheet.parse(value)
             for (rule in read.sheet?.rules ?: return read.problem) {
                 for (selector in rule.selectors) {
-                    val properties = (resolve(lists.opt(selector) ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
+                    val entry = if (selector == SUB_BUTTON_PATTERN) null
+                        else lists.opt(selector) ?: if (SUB_BUTTON_INDEX.matches(selector)) lists.opt(SUB_BUTTON_PATTERN) else null
+                    val properties = (resolve(entry ?: return otherSelector(selector)) as JSONObject).getJSONObject("keys")
                     for (d in rule.declarations) {
                         val spec = properties.opt(d.property) ?: return otherProperty(d.property)
                         if (Walk(subject).also { it.check(d.value, spec, "", null) }.reasons.isNotEmpty()) return T("vitro.styles.value", "name" to d.property)
@@ -407,7 +409,22 @@ object NativeOptions {
         }
     }
 
-    private val colorFunction by lazy { Regex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
+    /** Compiled schema regexes (`"pattern"` entries from `native-options.json` only, never user text). */
+    private val patterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    /** How many `"pattern"` regexes have been compiled (tests and benchmarks). */
+    @Volatile internal var compiledPatterns = 0
+        private set
+
+    private fun patternRegex(pattern: String): Regex {
+        patterns[pattern]?.let { return it }
+        val compiled = Regex(pattern)
+        val existing = patterns.putIfAbsent(pattern, compiled)
+        if (existing == null) compiledPatterns++
+        return existing ?: compiled
+    }
+
+    private val colorFunction by lazy { patternRegex(defs.getJSONObject("cssColorFunction").getString("pattern")) }
 
     /** A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`). */
     private val INTEGER = Regex("""[+-]?[0-9]+""")
@@ -418,6 +435,8 @@ object NativeOptions {
     private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
+    private const val SUB_BUTTON_PATTERN = ".bubble-sub-button-*"
+    private val SUB_BUTTON_INDEX = Regex("""\.bubble-sub-button-[1-9][0-9]{0,3}""")
 
     private fun shown(value: Any?): String? = when (value) {
         is Boolean -> value.toString()

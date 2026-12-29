@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,12 +21,18 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.onKeyboardCovers
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
+import dev.glassworks.engine.vitro.ui.BackdropFilter
+import dev.glassworks.engine.vitro.ui.BoxShadow
+import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.span
@@ -37,6 +44,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -120,37 +128,43 @@ internal class StateCardRow(context: Context, private val badge: View, private v
 }
 
 /**
- * What every dialog's window needs: the panel's immersive mode, and its input counted as the page's
- * ([asksForInput]), so the screen stays on while somebody uses it. True when the dialog must account for the keyboard itself.
+ * What every Vitro dialog needs: its input counted as the page's ([asksForInput]), tracked in [OpenDialogs],
+ * and shown through [Dialog.showForPanel] so Android's bars follow the owning activity's policy without flashing
+ * (#4800) and the window root is guarded against Android 11's missing-autofill crash (#4660).
+ * True when the dialog draws behind the soft keyboard and must pad its content itself ([avoidKeyboard]).
  */
-@Suppress("DEPRECATION")
-internal fun Window.keepPanelFullscreen(context: Context): Boolean {
-    var host = context
-    while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-    asksForInput(context)
-    dev.glassworks.engine.vitro.ui.OpenDialogs.add(this)
-    val owner = (host as? android.app.Activity)?.window ?: return false
-    if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
-        return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)
+internal fun Dialog.showPanelDialog(context: Context): Boolean {
+    window?.let { w ->
+        w.asksForInput(context)
+        dev.glassworks.engine.vitro.ui.OpenDialogs.add(w)
     }
-    setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-    decorView.systemUiVisibility = owner.decorView.systemUiVisibility
-    return attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
+    return showForPanel(context)
 }
 
 /**
- * Keeps a fullscreen dialog's content above the soft keyboard when [Window.keepPanelFullscreen] returned true
- * (fullscreen windows ignore `adjustResize` and may pan the focused field while leaving actions behind the keyboard).
+ * Keeps a fullscreen dialog's content above the soft keyboard when [Dialog.showPanelDialog] or
+ * [dev.glassworks.engine.drawsBehindKeyboard] is true (fullscreen windows ignore `adjustResize` and may pan the
+ * focused field while leaving actions behind the keyboard).
  */
 internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 
-/**
- * HA's dialog surface: `--ha-dialog-surface-background`, else `--card-background-color` (never `--ha-card-background`).
- */
-internal fun dialogSurface(theme: ResolvedTheme): Int =
-    ThemeResolver.parseColor(theme.vars["ha-dialog-surface-background"])
-        ?: ThemeResolver.parseColor(theme.vars["card-background-color"])
+/** Keep dashboard text from showing through a surface that HA would blur (#4648). */
+internal fun dialogSurface(theme: ResolvedTheme, wide: Boolean, unfiltered: Int? = null): Int {
+    val vars = theme.vars
+    val dialog = ThemeResolver.parseColor(vars["ha-dialog-surface-background"])
+        ?: ThemeResolver.parseColor(vars["card-background-color"])
         ?: theme.plainCardColor
+    val sheetBlur = if (wide) null else BackdropFilter.hasBlur(vars["ha-bottom-sheet-surface-backdrop-filter"])
+    if ((sheetBlur ?: BackdropFilter.hasBlur(vars["ha-dialog-surface-backdrop-filter"])) != true) return unfiltered ?: dialog
+    val surface = if (wide) dialog else ThemeResolver.parseColor(vars["ha-bottom-sheet-surface-background"]) ?: dialog
+    if (Color.alpha(surface) == 255) return surface
+
+    // A picture or gradient has the theme's page color underneath. Even that color can be transparent.
+    val base = ThemeDefaults.color("primary-background-color", theme.dark)!!
+    val primary = ThemeResolver.over(theme.color("primary-background-color"), base)
+    val page = (theme.background as? ThemeBackground.Solid)?.takeIf { theme.backgroundCss != null }
+    return ThemeResolver.over(surface, if (page == null) primary else ThemeResolver.over(page.color, primary))!!
+}
 
 /**
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px
@@ -172,7 +186,7 @@ internal class DialogSurface(
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
         background = GradientDrawable().apply {
-            setColor(dialogSurface(theme))
+            setColor(dialogSurface(theme, wide))
             // A single radius gives a round-rect outline that clips sticky footers even before Android 13.
             if (wide) cornerRadius = radius
             else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
@@ -228,65 +242,80 @@ internal class DialogSurface(
     }
 }
 
+/** A view that draws straight to its own surface or browser can go black or stop drawing on a transient hardware layer. */
+internal fun hasLayerUnsafeChild(view: View): Boolean = when (view) {
+    is android.view.SurfaceView, is android.view.TextureView, is android.webkit.WebView -> true
+    is android.view.ViewGroup -> (0 until view.childCount).any { hasLayerUnsafeChild(view.getChildAt(it)) }
+    else -> false
+}
+
 /**
  * HA's dialog shadow under a centred dialog's surface (`box-shadow: var(--wa-shadow-l)`, `--ha-box-shadow-l`): `0 6px
- * 12px -3px` and `0 16px 32px -6px`, black at 12 % and 20 % (40 % and 55 % in a dark theme), each a shadow layer on
- * the surface inset by its spread. As CSS draws an outer shadow, only outside the dialog's own rounded rect: nothing
- * under the dialog, so a fading dialog shows no card of its own color. It follows [panel] as it moves, scales and
- * fades. Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
+ * 12px -3px` and `0 16px 32px -6px`, black at 12 % and 20 % (40 % and 55 % in a dark theme), and `--ha-box-shadow-m`
+ * when [medium] is true. As CSS draws an outer shadow, only outside the dialog's own rounded rect: nothing under the
+ * dialog, so a fading dialog shows no card of its own color. Backed by [BoxShadows]' cached tile so every frame copies
+ * the tile instead of clipping and blurring on the fly. It follows [panel] as it moves, scales and fades. Android 9 and
+ * later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
  */
 internal class DialogShadow(
     private val dark: Boolean,
     private val dp: Float,
     private val radiusPx: Float,
-    private val surface: Int,
     private val medium: Boolean = false,
 ) {
     class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
 
     companion object {
+        @Volatile private var warmed: DialogShadow? = null
+
         /** Both ha-dialog and ha-bottom-sheet use Web Awesome's --wa-shadow-l. */
         fun largeLayers(dark: Boolean) = if (dark) {
             listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
         } else {
             listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
         }
+
+        private fun mediumLayers(dark: Boolean) = if (dark) {
+            listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
+        } else {
+            listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
+        }
+
+        /** Pre-builds and retains one shared large-dialog shadow tile so opening a dialog never blurs on frame 1. */
+        fun prewarm(dark: Boolean, dp: Float, radiusPx: Float) {
+            if (!dev.glassworks.platform.Platform.hasHardwareShapeShadows) return
+            val existing = warmed
+            if (existing != null && existing.dark == dark && existing.dp == dp && existing.radiusPx == radiusPx && existing.shadows.hasTile(radiusPx)) return
+            DialogShadow(dark, dp, radiusPx).also { it.warmUp(); warmed = it }
+        }
     }
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val outside = Path()
-    private val layers = when {
-        medium && dark -> listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
-        medium -> listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
-        else -> largeLayers(dark)
-    }
+    private val radii = FloatArray(8) { radiusPx }
+    private val shadows = BoxShadows(
+        (if (medium) mediumLayers(dark) else largeLayers(dark)).map { l ->
+            BoxShadow(0f, l.dy, l.blur, l.spread, Color.argb((l.alpha * 255).roundToInt().coerceIn(0, 255), 0, 0, 0))
+        },
+        dp,
+        radiusPx,
+        keep = true,
+    )
+
+    /** Pre-builds the shared shadow tile for this dialog's corner radius before animation starts. */
+    fun warmUp() = shadows.warmUp(radiusPx)
 
     fun draw(canvas: Canvas, panel: View) {
-        if (panel.width <= 0 || panel.alpha <= 0f) return
+        if (panel.width <= 0 || panel.height <= 0 || panel.alpha <= 0f) return
         if (canvas.isHardwareAccelerated && !dev.glassworks.platform.Platform.hasHardwareShapeShadows) return
+        val tx = panel.left + panel.translationX
+        val ty = panel.top + panel.translationY
+        val scaled = panel.scaleX != 1f || panel.scaleY != 1f
+        val fractional = tx != floor(tx) || ty != floor(ty)
         canvas.save()
-        canvas.translate(panel.left + panel.translationX, panel.top + panel.translationY)
-        canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
-        // Everything but the dialog's own rounded rect: the shadow shows around it, never under it.
-        outside.reset()
+        canvas.translate(tx, ty)
+        if (scaled) canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
         rect.set(0f, 0f, panel.width.toFloat(), panel.height.toFloat())
-        outside.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
-        outside.fillType = Path.FillType.INVERSE_WINDING
-        canvas.clipPath(outside)
-        for (l in layers) {
-            // A CSS blur radius is twice the deviation; Android's shadow radius r is a deviation of 0.57735 r + 0.5.
-            val sigma = l.blur / 2f * dp
-            val r = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
-            val a = (l.alpha * panel.alpha * 255).roundToInt().coerceIn(0, 255)
-            paint.color = surface
-            paint.setShadowLayer(r, 0f, l.dy * dp, Color.argb(a, 0, 0, 0))
-            val inset = -l.spread * dp
-            rect.set(inset, inset, panel.width - inset, panel.height - inset)
-            val corner = (radiusPx - inset).coerceAtLeast(0f)
-            canvas.drawRoundRect(rect, corner, corner, paint)
-        }
-        paint.clearShadowLayer()
+        shadows.draw(canvas, rect, radii, alpha = panel.alpha, filter = scaled || fractional)
         canvas.restore()
     }
 }
@@ -294,11 +323,11 @@ internal class DialogShadow(
 /**
  * The weight of More Info's breadcrumb (the area and device over the entity's name) for [user] (`auth/current_user`):
  * HA's dialog makes an admin's a `<button>` that opens the device, whose UA font resets the weight to 400, and anyone
- * else's a `<p>`, which inherits the header title's 500 (`.header-title`, ha-dialog-header.ts; ha-more-info-dialog.ts).
+ * else's a `<p>`, which inherits the header title's medium weight (`.header-title`, ha-dialog-header.ts; ha-more-info-dialog.ts).
  * Device parity run: the update cases' user isn't an admin, and HA's "Hallway Display" read 19.7 % heavier.
  */
-internal fun moreInfoBreadcrumbWeight(user: JSONObject?): Int =
-    if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else Inter.MEDIUM
+internal fun moreInfoBreadcrumbWeight(user: JSONObject?, titleWeight: Int = Inter.MEDIUM): Int =
+    if (user?.optBoolean("is_admin", false) == true) Inter.REGULAR else titleWeight
 
 /**
  * HA's big vertical slider (light brightness, fan speed, cover position): a 36 dp rounded pill whose

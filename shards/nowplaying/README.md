@@ -1,9 +1,39 @@
-# Now Playing
+<p align="center">
+  <a href="https://www.glassworks.dev/shards/nowplaying">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-shard-nowplaying-on-dark.svg">
+      <img alt="Now Playing, a Glassworks shard" src="https://www.glassworks.dev/brand/banner-shard-nowplaying-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
+<h1 align="center">Now Playing</h1>
+
+<p align="center">
+  <b>Full-screen media player artwork, playback controls, and synced lyrics</b>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/shards">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-shard-on-dark.svg">
+      <img alt="Glassworks Shard" src="https://www.glassworks.dev/brand/badge-shard-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="../../LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-license-mit-on-dark.svg">
+      <img alt="License: MIT" src="https://www.glassworks.dev/brand/badge-license-mit-on-light.svg" height="30">
+    </picture>
+  </a>
+</p>
+
+---
 
 Now Playing is a shard for Glassworks on Android 8 and later. It shows what a Home Assistant media player is playing, full
 screen, with the album artwork, playback controls and, if you like, lyrics that follow the song. It opens by itself when
 music starts. When the music stops, the panel goes back to your dashboard, or to the screensaver if nobody has touched it
-for a while.
+for a while. It needs a Glassworks version with shard SDK `apiVersion` 2, so 1.2 can't install it.
 
 It works with any media player in Home Assistant: a speaker, a receiver, Music Assistant, or the panel itself.
 

@@ -348,3 +348,28 @@ internal fun looseEquals(a: Any?, b: Any?): Boolean {
     val ny = VisibilityCondition.jsToNumber(py) ?: return false
     return nx == ny
 }
+
+/** Merges live (or static) card-mod variables into [out], dropping keys masked with `initial`. */
+internal fun applyButtonCardVars(ctx: dev.glassworks.engine.vitro.ui.VitroCardContext, out: MutableMap<String, String>) {
+    val live = ctx.scope.colors?.current()
+    if (live != null) {
+        for ((k, v) in live) out[k] = v
+        for (k in out.keys.toList()) if (live.local(k)?.equals("initial", true) == true) out.remove(k)
+    } else {
+        for ((k, v) in ctx.cardVars) if (v.equals("initial", true)) out.remove(k) else out[k] = v
+    }
+}
+
+/** Page variable scope for `styles.card` `var()` lookups, respecting live or static `initial` masks. */
+internal fun buttonCardPageVars(ctx: dev.glassworks.engine.vitro.ui.VitroCardContext, cardVars: Map<String, String>): Map<String, String> {
+    val live = ctx.scope.colors?.current()
+    val base = dev.glassworks.engine.vitro.theme.CssVariables.page(cardVars, ctx.theme)
+    val masked = if (live != null) {
+        ctx.theme.elementInputs.keys.filter { it !in cardVars && live.local(it)?.equals("initial", true) == true }.associateWith { "initial" }
+    } else if (ctx.cardVars.isEmpty() || ctx.cardVars.values.none { it.equals("initial", true) }) {
+        emptyMap()
+    } else {
+        ctx.cardVars.filter { (k, v) -> v.equals("initial", true) && k !in cardVars }
+    }
+    return if (masked.isEmpty()) base else dev.glassworks.engine.vitro.theme.CssVariables(base, masked)
+}

@@ -67,4 +67,58 @@ class DashboardCompatibilityTest {
         checks.results((1..100).map { Dashboard("dashboard-$it", "Room $it") })
         assertEquals(16, requests.single().size)
     }
+
+    @Test fun resultsAndClearNeverDeadlockWithAHomeLockInEitherOrder() {
+        val fakeHomeLock = Any()
+        val list = listOf(Dashboard("work-room", "Room"))
+
+        // Order 1: results() calls request() -> fakeHomeLock while another thread holds fakeHomeLock and calls clear().
+        val inRequest = java.util.concurrent.CountDownLatch(1)
+        val clearEntering = java.util.concurrent.CountDownLatch(1)
+        val checks1 = CompatibilityChecks({ first }) { _, _, _, _ ->
+            inRequest.countDown()
+            assertTrue(clearEntering.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            synchronized(fakeHomeLock) {}
+        }
+        val t1Done = java.util.concurrent.CountDownLatch(1)
+        val t2Done = java.util.concurrent.CountDownLatch(1)
+        val t1 = Thread { checks1.results(list); t1Done.countDown() }.apply { isDaemon = true; start() }
+        val t2 = Thread {
+            assertTrue(inRequest.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            synchronized(fakeHomeLock) {
+                clearEntering.countDown()
+                checks1.clear()
+            }
+            t2Done.countDown()
+        }.apply { isDaemon = true; start() }
+        assertTrue("results() -> homeLock must not deadlock with homeLock -> clear()", t1Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("homeLock -> clear() must finish", t2Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        t1.join(2_000); t2.join(2_000)
+
+        // Order 2: clear() runs after releasing fakeHomeLock while another thread runs results() -> request() -> fakeHomeLock.
+        val holdingHome = java.util.concurrent.CountDownLatch(1)
+        val requestWaiting = java.util.concurrent.CountDownLatch(1)
+        val checks2 = CompatibilityChecks({ first }) { _, _, _, _ ->
+            requestWaiting.countDown()
+            synchronized(fakeHomeLock) {}
+        }
+        val t3Done = java.util.concurrent.CountDownLatch(1)
+        val t4Done = java.util.concurrent.CountDownLatch(1)
+        val t3 = Thread {
+            synchronized(fakeHomeLock) {
+                holdingHome.countDown()
+                assertTrue(requestWaiting.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            }
+            checks2.clear()
+            t3Done.countDown()
+        }.apply { isDaemon = true; start() }
+        val t4 = Thread {
+            assertTrue(holdingHome.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            checks2.results(list)
+            t4Done.countDown()
+        }.apply { isDaemon = true; start() }
+        assertTrue("releasing homeLock before clear() must not deadlock with results()", t3Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("results() must finish once homeLock is released", t4Done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        t3.join(2_000); t4.join(2_000)
+    }
 }

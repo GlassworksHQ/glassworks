@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -136,6 +137,8 @@ class HaDashboardClient(
      * thread. A test passes a clock it moves itself.
      */
     scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this client was created for; null when untracked. */
+    val signIn: Long? = null,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
@@ -148,6 +151,8 @@ class HaDashboardClient(
         fun onResources(resources: List<LovelaceResource>) {}
         fun onThemes(catalog: ThemeCatalog) {}
         fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {}
+        /** Fresh Energy preferences read while the Energy panel is active. */
+        fun onEnergyPrefs(prefs: EnergyPrefs) {}
 
         /**
          * Home Assistant answered `lovelace/config` for [urlPath] with an error ([code]): [CONFIG_NOT_FOUND] for a path
@@ -267,11 +272,10 @@ class HaDashboardClient(
         displayIds = { entities.displayIds() },
     )
 
-    /**
-     * The entity states ([HaEntitySync]): which entities the page follows, their `subscribe_entities`, and the
-     * snapshots and diffs written to [store]. A first snapshot loads its entities' display data
-     * ([HaBootstrapMetadata.loadDisplayFor]).
-     */
+    /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
+    @Volatile internal var onEntitySnapshotsSettled: (() -> Unit)? = null
+
+    /** The entity states ([HaEntitySync]): followed ids, `subscribe_entities`, and snapshots written to [store]. */
     private val entities: HaEntitySync = HaEntitySync(
         store = store,
         transport = transport,
@@ -279,6 +283,7 @@ class HaDashboardClient(
         storeWriteLock = storeWriteLock,
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
+        onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
     )
 
     /**
@@ -296,7 +301,7 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
-    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last one's record. */
+    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last confirmed record. */
     val knownUserId: String? get() = metadata.knownUserId
 
     /**
@@ -305,6 +310,7 @@ class HaDashboardClient(
      */
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
     internal fun fetchResources() = metadata.fetchResources()
+    internal fun seedExtraModules(urls: List<String>) = metadata.seedExtraModules(urls)
     internal fun panels() = metadata.panels
 
     /**
@@ -400,6 +406,11 @@ class HaDashboardClient(
     fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
 
+    /** Current entity-scope checks and pending-snapshot status ([HaEntitySync]). */
+    internal fun coversEntity(id: String): Boolean = entities.coversEntity(id)
+    internal fun coversAny(ids: Set<String>): Boolean = entities.coversAny(ids)
+    internal fun hasPendingEntitySnapshots(): Boolean = entities.hasPendingSnapshots()
+
     /**
      * The page shows [urlPath] again without asking: an answer still on its way for another path is dropped, and
      * whether the user may still open it is checked again ([HaBootstrapMetadata.claimDashboard]).
@@ -431,7 +442,8 @@ class HaDashboardClient(
 
     /** [callServiceWithOutcome] with HA's error object beside a refusal, for a dialog that shows it in place. */
     internal fun callServiceWithError(
-        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit,
+        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, expectedGen: Int? = null,
+        done: (ServiceCallOutcome, JSONObject?) -> Unit,
     ) {
         val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
@@ -448,7 +460,7 @@ class HaDashboardClient(
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.
-        if (transport.request(msg) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
+        if (transport.request(msg, expectedGen = expectedGen) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
     }
 
     /**
@@ -647,7 +659,15 @@ class HaDashboardClient(
     fun watchRegistries(onChange: (JSONObject) -> Unit): () -> Unit = metadata.watchRegistries(onChange)
 
     /** Subscribes to HA's server-side Jinja2 `render_template` (for markdown & mushroom-template-card). */
-    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit {
+    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit =
+        subscribeTemplate(template, onRendered) {}
+
+    /** Like [subscribeTemplate], calling [onError] once if Home Assistant refuses the template. */
+    internal fun subscribeTemplate(
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ): () -> Unit {
         val msg = JSONObject()
             .put("type", "render_template")
             .put("template", template)
@@ -655,7 +675,7 @@ class HaDashboardClient(
         return hold({ JSONObject(msg.toString()) }, { ev, _ ->
             val rendered = ev.opt("result")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
             onRendered(rendered)
-        }, {})
+        }, onError)
     }
 
     /**

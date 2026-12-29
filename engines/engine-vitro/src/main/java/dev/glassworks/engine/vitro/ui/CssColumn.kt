@@ -110,7 +110,7 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
     private fun View.takesTheRest() = (layoutParams as LayoutParams).weight > 0f
 
     /** What all of the column's sizes lost to whole px, less [except]'s height. */
-    private fun lostPx(except: View? = null): Double {
+    protected fun lostPx(except: View? = null): Double {
         var px = (lostTopPx + lostBottomPx + lostAroundPx).toDouble()
         for (i in 0 until childCount) {
             val c = getChildAt(i)

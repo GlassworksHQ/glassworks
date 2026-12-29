@@ -20,11 +20,11 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
-import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -43,7 +43,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.StateDraws
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 
@@ -155,7 +154,7 @@ class EntitiesCardView(
 
     private fun build(config: CardConfig) {
         // hui-entities-card: a 20 / 16 / 24 header (24 px title) whose content is pulled up 8 px, then 40 px rows
-        // 8 px apart in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their
+        // 8 px apart by default in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their
         // unrounded heights ([FractionalColumn]): the header's 64.8 px, a divider's 1 px, a two-line row's 44.8 and an
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
@@ -207,27 +206,7 @@ class EntitiesCardView(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.span(0f, 16f), ctx.px(20f), ctx.span(0f, 16f), ctx.px(16f))
             }
-            // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
-            // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
-            // `letter-spacing: -0.012em` (ha-card.ts:39-51; `font: inherit` keeps the spacing). Cut where GeckoView
-            // cuts it ([GeckoCutText]): "Living…" at 150 px, where the title without its spacing, 2.5 px wider, kept "Livin…".
-            if (headerIcon != null) {
-                // `.icon { padding: 0px 18px 0px 8px }` around the 24 px `ha-icon`, in the title's color
-                // (`fill: currentcolor`), centered on the line (`vertical-align: middle`).
-                header.addView(MdiIconView(ctx.context).apply { tag = CARD_TITLE; setIcon(headerIcon, ctx.titleColor()) },
-                    LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply { marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, 66f) })
-            }
-            val name = cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
-                tag = CARD_TITLE
-                text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
-                (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setCssLetterSpacing(-0.012f)
-                // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
-                ownFontLineHeight()
-            }
-            header.addView(name, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f))
+            val name = addEntitiesTitle(ctx, header, title, headerIcon, nameLine)
             // The `.name`'s line, px: an icon taller than the title's makes it as tall as itself.
             fun iconLine() = TitleIconLine(name.paint, 24f * ctx.dp)
             fun nameLinePx() = if (headerIcon != null) iconLine().height else 1.2f * name.textSize
@@ -242,14 +221,24 @@ class EntitiesCardView(
                     // bottom padding gives the pixel back, so the header keeps its height.
                     header.setPadding(header.paddingLeft, header.paddingTop, header.paddingRight, (header.minimumHeight - header.paddingTop - ceil(nameLinePx() - 0.01f).toInt()).coerceAtLeast(0))
                 }
-                // Beside an icon taller than its line a small title sits above the middle, where the row puts it.
-                if (headerIcon != null) (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
-                    iconLine().let { ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
+                if (headerIcon != null) {
+                    val line = iconLine()
+                    (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
+                        ((line.height - line.line) / 2f - line.textDown).roundToInt().coerceAtLeast(0)
+                    // At 1x use the inline middle of the title's font even for an icon alone. Centering in
+                    // the rounded header instead loses the distance between the x-height and the line's middle.
+                    if (ctx.dp == 1f) {
+                        val icon = header.getChildAt(0).layoutParams as LinearLayout.LayoutParams
+                        icon.gravity = Gravity.TOP
+                        icon.topMargin = line.iconDown.roundToInt()
+                    }
+                }
             }
             fitTitle()
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
-                masterSwitch.contentDescription = "Toggle entities"
+                // The switch asks for card.entities.toggle, but HA ships this phrase under editor.card in all three releases.
+                masterSwitch.contentDescription = HaText.ui("ui.panel.lovelace.editor.card.entities.toggle").removeSuffix(".").ifEmpty { "Toggle entities" }
                 masterSwitch.setGuardedClickListener {
                     val ids = headerToggleIds()
                     if (ids.isEmpty()) return@setGuardedClickListener
@@ -313,12 +302,13 @@ class EntitiesCardView(
         // One paint for every row this card draws as one view ([EntityRowView]).
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
         val badgeInset by lazy(LazyThreadSafetyMode.NONE) { SpecialRows.badgeIconInsetAu(rowPaint, ctx.dp) }
-        // The rows (entity or special) that take the 8 px gap after another row.
+        // The rows (entity or special) that take the gap after another row.
         val gapRows = HashSet<View>()
         // The divider lines among them, which take the gap after anything that shows, a section heading included.
         val dividerRows = HashSet<View>()
         val rowVisible = ArrayList<Boolean>()
-        // HA's `#states` is a flex column with an 8 px gap: between two rows that show, none around a hidden one.
+        // HA's #states is a flex column. Apply its gap once after building and whenever a row shows or hides.
+        val rowGap = ctx.cssVarSize("entities-card-row-gap") ?: ctx.cssVarSize("card-row-gap") ?: 8f
         fun fixGaps() {
             var prevRow = false
             var prevAny = false
@@ -328,7 +318,7 @@ class EntitiesCardView(
                 val after = prevAny
                 prevAny = true
                 if (child in gapRows) {
-                    col.cssMarginAbove(ctx, child, if (prevRow || (after && child in dividerRows)) 8f else 0f)
+                    col.cssMarginAbove(ctx, child, if (prevRow || (after && child in dividerRows)) rowGap else 0f)
                     prevRow = true
                 } else {
                     prevRow = false
@@ -424,7 +414,7 @@ class EntitiesCardView(
             return { s ->
                 val wanted = EntityRowSupport.nestedGroupIds(ctx.store, s)
                 for (old in watched.toList()) if (old !in wanted) { watched -= old; handles.remove(old)?.let { runCatching { it() } } }
-                for (gid in wanted) { watched += gid; sub(gid) }
+                for (gid in wanted) { if (watched.add(gid)) ctx.watchEntity(gid); sub(gid) } // no config names it: HA is asked now
             }
         }
 
@@ -528,7 +518,7 @@ class EntitiesCardView(
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.span(0f, 8f), ctx.theme.fontScale, badgeInset).apply {
+            val row = EntityRowLayout(ctx.context, ctx.span(0f, 8f), ctx.pageCssPx(PageSize.M), badgeInset).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)
@@ -537,7 +527,7 @@ class EntitiesCardView(
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             val iconView = MdiIconView(ctx.context)
-            val nameView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val nameView = cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
@@ -556,7 +546,7 @@ class EntitiesCardView(
             rowViews += shell
             rowVisible += (rowFilter == null)
             val secondaryView = if (control?.hideName != true && (hasSecondary || control?.secondary != null)) {
-                cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply {
+                cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -657,7 +647,7 @@ class EntitiesCardView(
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
-                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.primaryInk) }
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.cardInk) }
                         }
                         if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
@@ -729,51 +719,37 @@ class EntitiesCardView(
             return holder
         }
 
-        var prevWasDivider = false
-        var prevWasRow = false
         for (rowCfg in rows) {
             if (rowCfg.rowType == "divider") {
                 // hui-divider-row is a 1 px line and nothing else: what keeps it from its neighbours is the card's
-                // 8 px row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
+                // row gap, so it takes the gap as a row does, and none at the card's top or bottom (parity case
                 // s-row-divider-base, #1056).
                 // Its 1 px is 1.5 device px at 1.5: Gecko draws it over the 2 px its edges snap to, and the rows under
                 // it start half a px lower (the device run's `entities`, a px high at every width as a whole 1 px line).
                 val line = dividerLine(ctx)
                 col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                    if (col.childCount > (if (headerView?.parent === col) 1 else 0)) topMargin = ctx.px(8f)
                 })
                 col.exactHeight(line) { ctx.dp }
                 gapRows += line
                 dividerRows += line
-                prevWasDivider = true
-                prevWasRow = true
                 continue
             }
             if (rowCfg.rowType == "section") {
                 val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0
                 val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
-                val gapAbove = prevWasRow
-                prevWasDivider = false
-                prevWasRow = true
                 gapRows += sec
-                col.addView(sec, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
+                col.addView(sec, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 continue
             }
             if (!rowCfg.isEntity) {
                 val built = specialRow(rowCfg) ?: continue
-                prevWasDivider = false
-                val gapAbove = prevWasRow
-                prevWasRow = true
                 gapRows += built
                 if (rowCfg.inner?.rowType == "divider") dividerRows += built
-                col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
+                col.addView(built, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 continue
             }
-            prevWasDivider = false
-            val gapAbove = prevWasRow
-            prevWasRow = true
-            col.addView(entityRow(rowCfg), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (gapAbove) topMargin = ctx.px(8f) })
+            col.addView(entityRow(rowCfg), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             if (rowCfg.countsForHeaderToggle()) {
                 val idx = rowViews.lastIndex
                 toggleRows += rowCfg.entity to { rowVisible[idx] }
@@ -795,6 +771,6 @@ class EntitiesCardView(
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
             (isEntity || rowType == "button" || rowType in EntityRowConfig.CARD_ROWS) && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
 
-        fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+        fun dividerLine(ctx: VitroCardContext): View = ctx.rowDivider()
     }
 }

@@ -135,7 +135,7 @@ class SetupShardsInAppTest {
 
     @Test fun anOrdinaryStartStillShowsTheBootScreen() = setUpPanel(false).use { h ->
         assertTrue(h.loading.isShowing)
-        assertFalse(h.overlay().isShowing)
+        assertTrue(h.rootChildren().none { it is SetupOverlay })
     }
 
     @Test fun aNamedDashboardComesBackByTheSameNameAfterOneRestart() = atTheShards { h, _ ->

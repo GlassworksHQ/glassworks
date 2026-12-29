@@ -288,6 +288,7 @@ open class KioskService : Service() {
         ImprovSerialServer.stop()
         ImprovController.shutdown()
         runtime.device = null
+        glassworks.screen.intercom.stop()
         device?.stop()
         device = null
         discovery?.stop()

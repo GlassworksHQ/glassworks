@@ -15,19 +15,23 @@ import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RecorderHeading
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +52,7 @@ class MoreInfoActivityTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */
-    private val now = 1_794_499_680_000L
+    private var now = 1_794_499_680_000L
     private val nowSec = now / 1000.0
 
     private class Sub(val message: () -> JSONObject, val onEvent: (JSONObject, Boolean) -> Unit, val onError: (JSONObject?) -> Unit) {
@@ -65,9 +69,10 @@ class MoreInfoActivityTest {
 
     private fun context(
         store: EntityStore, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+        vars: Map<String, String> = emptyMap(),
     ) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale, vars = vars),
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = { navigated += it }, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         haConfig = { if (components == null) JSONObject() else JSONObject().put("components", JSONArray(components)) },
@@ -121,7 +126,82 @@ class MoreInfoActivityTest {
 
     private fun MoreInfoSheet.activityView() = all(this).filterIsInstance<MoreInfoLogbookView>().single()
 
+    @Test fun removalDropsOnlyActivityAndRestoringTheStateRestartsIt() {
+        val states = store(door())
+        val sheet = open(states, DOOR)
+        val history = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+        val feed = logbook()
+        states.putLocal(door("unavailable"))
+        idle()
+        assertTrue(sheet.activityView().isShown && !feed.closed)
+        states.clear()
+        states.markSnapshot(emptySet())
+        idle()
+        assertTrue("the old stream stops", feed.closed)
+        assertFalse("Activity" in texts(sheet))
+        assertTrue(history.isShown)
+        states.putLocal(door("on"))
+        idle()
+        assertTrue(sheet.activityView().isShown)
+        assertTrue(history === all(sheet).filterIsInstance<MoreInfoHistoryView>().single())
+        val live = subs.single { !it.closed && it.message().getString("type") == "logbook/event_stream" }
+        feed.onEvent(message(row(DOOR, "off", 120.0)), true)
+        live.onEvent(message(row(DOOR, "on", 60.0)), true)
+        idle()
+        assertEquals("on", sheet.activityView().rows.single().second.state)
+    }
+
     // ---- Where it shows ----
+
+    @Test
+    fun incompleteRecorderHeadingsKeepTheirMeasuredHeight() {
+        val heading = RecorderHeading(context(store(door())))
+        val width = View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY)
+        fun layout() {
+            heading.measure(width, View.MeasureSpec.UNSPECIFIED)
+            heading.layout(0, 0, heading.measuredWidth, heading.measuredHeight)
+            assertEquals(heading.measuredHeight.toFloat(), heading.exactHeightPx, 0f)
+        }
+        layout()
+        heading.addView(TextView(activity), 200, 40)
+        layout()
+        heading.addView(View(activity), 100, 48)
+        layout()
+        heading.removeAllViews()
+        heading.addView(View(activity), 200, 36)
+        heading.addView(TextView(activity), 100, 32)
+        layout()
+    }
+
+    @Test
+    fun activityUsesSeparateHeadingBodyAndTimeSizes() {
+        val vars = mapOf(
+            "ha-font-size-m" to "20px", "ha-font-size-xl" to "23px", "ha-font-size-s" to "13px",
+            "ha-font-weight-medium" to "700", "ha-font-weight-normal" to "300",
+        )
+        val ctx = context(store(door()), fontScale = 20f / 14f, vars = vars)
+        val sheet = MoreInfoSheet(ctx) {}
+        activity.setContentView(sheet)
+        sheet.show(DOOR)
+        idle()
+        logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+        idle()
+        val view = sheet.activityView()
+        val labels = all(view).filterIsInstance<TextView>()
+        fun size(text: String) = labels.single { it.text.toString() == text }.textSize / ctx.dp
+        assertEquals(23f, size("Activity"), 0.01f)
+        assertEquals(20f, size("Show more"), 0.01f)
+        assertEquals(20f, size("Open"), 0.01f)
+        assertEquals(13f, size(LogbookCardView.timeText(now - 60_000)), 0.01f)
+        val date = labels.single { it is ExactHeight }
+        assertSame(VitroFonts.system(700), date.typeface)
+        assertSame(VitroFonts.system(700), labels.single { it.text.toString() == "Activity" }.typeface)
+        for (text in listOf("Show more", "Open", LogbookCardView.timeText(now - 60_000))) {
+            assertSame(text, VitroFonts.system(300), labels.single { it.text.toString() == text }.typeface)
+        }
+        assertEquals(20f, date.textSize / ctx.dp, 0.01f)
+        assertEquals(48f * ctx.dp, (date as ExactHeight).exactHeightPx, 0.01f)
+    }
 
     @Test
     fun aBinarySensorsDefaultDialogHasTheActivitySectionAfterItsHistory() {
@@ -236,6 +316,31 @@ class MoreInfoActivityTest {
         idle()
         assertTrue(texts(sheet).containsAll(listOf("History", "Activity")))
         assertEquals("light.desk", logbook().message().getJSONArray("entity_ids").getString(0))
+    }
+
+    @Test
+    fun historyAddsActivityOnTheFirstStateWithoutRestartingTheChart() {
+        val store = store()
+        val id = "light.desk"
+        val sheet = open(store, id, components = listOf("history", "logbook"))
+        sheet.historyTabButton.performClick()
+        idle()
+        val history = subs.single { it.message().getString("type") == "history/stream" }
+        assertFalse("Activity" in texts(sheet))
+        val light = EntityState(id, "on", mapOf("supported_color_modes" to listOf("onoff")))
+        store.putLocal(light)
+        idle()
+        assertTrue("Activity" in texts(sheet))
+        val activity = logbook()
+        assertEquals(id, activity.message().getJSONArray("entity_ids").getString(0))
+        store.putLocal(light.copy(state = "off"))
+        idle()
+        assertTrue(sheet.isShowingHistory)
+        assertEquals(history, subs.single { it.message().getString("type") == "history/stream" })
+        assertFalse(history.closed)
+        assertEquals(activity, logbook())
+        sheet.dismiss()
+        assertTrue(activity.closed)
     }
 
     @Test
@@ -567,6 +672,35 @@ class MoreInfoActivityTest {
     fun timeChipMinimumTracksASmallerTheme() = checkTimeChip("12", 0.75f, 6f)
 
     @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anEnlargedTimeKeepsItsSixEmAndTheInlineValueWraps() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = "12"), notify = false)
+            val ctx = context(store(door()), vars = mapOf("ha-font-size-s" to "20px"))
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(DOOR)
+            idle()
+            logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+            idle()
+            val entry = sheet.activityView().rows.single().first
+            entry.measure(View.MeasureSpec.makeMeasureSpec(Math.round(264f * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            entry.layout(0, 0, entry.measuredWidth, entry.measuredHeight)
+            val labels = all(entry).filterIsInstance<TextView>()
+            val value = labels.single { it.text.toString() == "Open" }
+            val time = labels.single { it.text.toString() == LogbookCardView.timeText(now - 60_000) }
+            assertEquals(1, time.lineCount)
+            assertTrue(time.width >= Math.round(6f * time.textSize))
+            assertTrue(value.width > 0 && value.lineCount > 1)
+            assertTrue(entry.height >= Math.round(value.lineCount * value.textSize * 1.6f))
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "384dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun activityCentersTheTimeAboveTheDividerExceptOnTheLastRow() = checkActivityRows(2)
@@ -618,7 +752,8 @@ class MoreInfoActivityTest {
 
     @Test
     fun aRowsTapOpensItsDetailOverTheSheet() {
-        val sheet = open(store(door()), DOOR)
+        val states = store(door())
+        val sheet = open(states, DOOR)
         logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
         idle()
         val (row, _) = sheet.activityView().rows.single()
@@ -630,6 +765,11 @@ class MoreInfoActivityTest {
         val detail = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertTrue(detail.isShowing)
         assertTrue(handedOff.isEmpty())
+        states.clear()
+        states.markSnapshot(emptySet())
+        idle()
+        assertFalse("Activity" in texts(sheet))
+        assertTrue("the selected entry stays open after the entity disappears", detail.isShowing)
         // The sheet closed from elsewhere takes the detail along: no window of it stays over the dashboard.
         sheet.dismiss()
         ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
@@ -665,6 +805,18 @@ class MoreInfoActivityTest {
         check(720, 500)
         check(720, 501)
         check(450, 800)
+    }
+
+    @Test fun showMoreKeepsTheRangeFromWhenTheSectionOpened() {
+        for (history in listOf(true, false)) {
+            val sheet = open(store(door()), DOOR)
+            val section = if (history) all(sheet).filterIsInstance<MoreInfoHistoryView>().single() else sheet.activityView()
+            val link = all(section).filterIsInstance<TextView>().single { it.text.toString() == "Show more" }
+            val href = if (history) MoreInfoHistoryView.showMoreHref(DOOR, now) else MoreInfoLogbookView.showMoreHref(DOOR, now)
+            now += 86_400_000L
+            link.performClick()
+            assertEquals(href, navigated.last())
+        }
     }
 
     @Test

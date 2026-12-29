@@ -47,6 +47,7 @@ class HaCardDrawable : GradientDrawable {
 
     private var fill = Color.TRANSPARENT
     private var solidFill = true
+    internal val solidColor: Int? get() = fill.takeIf { solidFill }
     private var strokeWidth = 0
     private var stroke = Color.TRANSPARENT
     private var solidStroke = true
@@ -288,7 +289,7 @@ class HaCardDrawable : GradientDrawable {
         val (w, h) = box.width().toInt() to box.height().toInt()
         if (bounds.width() != w || bounds.height() != h) setBounds(0, 0, w, h + bottomInset)
         if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, alpha, settle)
+        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, alpha, settle = settle)
     }
 
     /** The radius of all four corners as drawn, px, or null when they differ. */

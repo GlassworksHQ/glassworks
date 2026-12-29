@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -57,6 +58,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.min
 
+/** Patch of only the fields edited in [TodoItemEditDialog], merged onto the live item after HA confirms. */
+internal class TodoItemPatch(val uid: String, val apply: (TodoItem) -> TodoItem)
+
 /**
  * HA's to-do item editor (`dialog-todo-item-editor`, frontend 20261125.1): opens when an item is tapped under the
  * default `item_tap_action: edit`. Edits completion status, summary, optional description (`SET_DESCRIPTION_ON_ITEM`),
@@ -69,7 +73,7 @@ internal class TodoItemEditDialog(
     private val entityId: String,
     private val item: TodoItem,
     private val features: Int,
-    private val onSaved: (TodoItem) -> Unit,
+    private val onSaved: (TodoItemPatch) -> Unit,
     private val onDeleted: (TodoItem) -> Unit,
     private val onClosed: () -> Unit = {},
 ) {
@@ -129,8 +133,7 @@ internal class TodoItemEditDialog(
         d.setCancelable(false)
         d.setCanceledOnTouchOutside(false)
         d.window?.let { w ->
-            val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
-            if (drawsBehindKeyboard) v.avoidKeyboard()
+            if (w.drawsBehindKeyboard(ctx.context)) v.avoidKeyboard()
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -139,7 +142,7 @@ internal class TodoItemEditDialog(
                     WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
             )
         }
-        d.show()
+        d.showPanelDialog(ctx.context)
         dialog = d
         view = v
         v.playEnter()
@@ -195,12 +198,13 @@ internal class TodoItemEditDialog(
                 else null
             }
         }
+        val sendStatus = statusChanged || item.noStatus
         val data = JSONObject()
             .put("entity_id", entityId)
             .put("item", item.uid)
         if (summaryChanged) data.put("rename", summary)
         // HA sends the status with every save, so an item without one becomes active or done.
-        if (statusChanged || item.noStatus) data.put("status", if (checked) "completed" else "needs_action")
+        if (sendStatus) data.put("status", if (checked) "completed" else "needs_action")
         if (descriptionChanged) {
             data.put("description", if (description.isNotEmpty()) description else JSONObject.NULL)
         }
@@ -213,18 +217,23 @@ internal class TodoItemEditDialog(
                 data.put("due_datetime", JSONObject.NULL)
             }
         }
-        val updated = item.copy(
-            summary = if (summaryChanged) summary else item.summary,
-            completed = if (statusChanged) checked else item.completed,
-            noStatus = false,
-            description = if (descriptionChanged) description.ifEmpty { null } else item.description,
-            due = dueWire,
-        )
+        val nextSummary = summary
+        val nextChecked = checked
+        val nextDescription = description.ifEmpty { null }
+        val patch = TodoItemPatch(item.uid) { current ->
+            current.copy(
+                summary = if (summaryChanged) nextSummary else current.summary,
+                completed = if (sendStatus) nextChecked else current.completed,
+                noStatus = if (sendStatus) false else current.noStatus,
+                description = if (descriptionChanged) nextDescription else current.description,
+                due = if (dueChanged) dueWire else current.due,
+            )
+        }
         callTodo("update_item", data) { ok, err ->
             if (dialog == null) return@callTodo
             submitting = false
             if (ok) {
-                onSaved(updated)
+                onSaved(patch)
                 close()
             } else {
                 error = err
@@ -294,7 +303,7 @@ internal class TodoItemEditDialog(
         private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
         private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
-        private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
+        private val shadow = DialogShadow(theme.dark, ctx.dp, radius)
         private var fade: android.animation.ValueAnimator? = null
 
         /** Whether the keyboard is open, as the last measure found it. */
@@ -345,7 +354,7 @@ internal class TodoItemEditDialog(
                 isClickable = true
                 VitroAccess.notAControl(this)
                 background = GradientDrawable().apply {
-                    setColor(dialogSurface(theme))
+                    setColor(dialogSurface(theme, wide = true))
                     cornerRadius = radius
                 }
                 clipToOutline = true

@@ -112,8 +112,10 @@ internal class MoreInfoStateHeader(
     override var exactHeightPx = Float.NaN
         private set
 
-    private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
-    private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
+    private val timeSize = ctx.pageSize(PageSize.L)
+    private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
+    private val timeText = cssLine(ctx, timeSize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        .apply { setCssLetterSpacing(ctx.spacingEm(0.1f, timeSize)) }
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
@@ -123,8 +125,8 @@ internal class MoreInfoStateHeader(
     init {
         orientation = VERTICAL
         addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 36f, 1.2f)))
-        // .last-changed: a 25.6 px line with 4 px above and below.
-        timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, 16f, 1.6f) + ctx.px(8f), Gravity.CENTER))
+        // .last-changed: a 1.6× --ha-font-size-l line with 4 px above and below.
+        timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, timeSize, 1.6f) + ctx.px(8f), Gravity.CENTER))
         if (centerRuns) timeText.gravity = Gravity.START or Gravity.CENTER_VERTICAL
         timeText.isClickable = true
         timeText.setOnGuardedClick {
@@ -337,8 +339,11 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         setCssLetterSpacing(0.25f / 14f)
     }
     private var options: List<Pair<String, String>> = emptyList()
+    private var optionIcon: ((String) -> String?)? = null
     private var selected: String? = null
     private var hasValue = false
+    // .select-no-value .label inherits the button's 10pt font (40/3 CSS px), not the host's 14px body text.
+    private val labelSizeCss get() = if (hasValue) 12f else 40f / 3f
     private var rtl = false
     var onPick: ((String) -> Unit)? = null
 
@@ -464,7 +469,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     fun setLabel(label: String) {
         labelText.text = label
         contentDescription = label
-        if (rtl) applyNormalLine(labelText as GeckoCutText, label, if (hasValue) 12f else 14f) else fitLine(labelText)
+        if (rtl) applyNormalLine(labelText as GeckoCutText, label, labelSizeCss) else fitLine(labelText)
     }
 
     /**
@@ -472,31 +477,44 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
      * container's own width for it where it sets one ([SelectFlow]: 140 px, or at most 140).
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // SelectFlow offers a wrap-content menu an unspecified height. LinearLayout would
+        // ignore the MATCH_PARENT text column when choosing its own height from the icon.
+        // At default text size, keep HA's 48 px anchor height unless the lines alone exceed it;
+        // at larger font scales, include vertical padding so scaled lines never clip.
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            val lines = labelText.layoutParams.height + if (hasValue) valueText.layoutParams.height else 0
+            val needed = if (ctx.theme.fontScale > 1f) lines + paddingTop + paddingBottom else lines
+            MeasureSpec.makeMeasureSpec(maxOf(minimumHeight, needed), MeasureSpec.EXACTLY)
+        } else heightMeasureSpec
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, h)
         val cap = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) minOf(ctx.px(160f), MeasureSpec.getSize(widthMeasureSpec)) else ctx.px(160f)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), h)
         val w = measuredWidth.coerceIn(minOf(ctx.px(120f), cap), cap)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), h)
+    }
+
+    internal fun fitLines() {
+        if (rtl) {
+            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", labelSizeCss)
+            applyNormalLine(valueText as GeckoCutText, valueText.text, 14f)
+        } else {
+            fitLine(labelText)
+            fitLine(valueText)
+        }
     }
 
     /** The options as (value, label), and the one selected. Without a match, the label alone (`.select-no-value`). */
-    fun bind(options: List<Pair<String, String>>, value: String?, enabled: Boolean) {
+    fun bind(options: List<Pair<String, String>>, value: String?, enabled: Boolean, icon: ((String) -> String?)? = null) {
         this.options = options
+        optionIcon = icon
         selected = value
         val label = options.firstOrNull { it.first == value }?.second
         hasValue = label != null
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
-        // No value: the label inherits both size and tracking from the anchor (`.select-no-value .label`).
-        labelText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, (if (label == null) 14f else 12f) * ctx.theme.fontScale)
-        labelText.setCssLetterSpacing(if (label == null) 0.25f / 14f else 0.4f / 12f)
-        if (rtl) {
-            applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", if (label == null) 14f else 12f)
-            applyNormalLine(valueText as GeckoCutText, label.orEmpty(), 14f)
-        } else {
-            fitLine(labelText)
-            fitLine(valueText)
-        }
+        labelText.pageTextSize(ctx, labelSizeCss)
+        labelText.setCssLetterSpacing((if (hasValue) 0.4f else 0.25f) / labelSizeCss)
+        fitLines()
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else disabledColor(ctx)
         labelText.setTextColor(color)
@@ -508,7 +526,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         if (!isEnabled) return
         // The options as the menu shows them: a pick means what the user saw, even if a bind changes them meanwhile.
         // The menu is a window of its own: its pick runs outside the sheet's touch dispatch.
-        showOptions(ctx.theme, options.toList(), selected) { v -> sheetGuarded("action") { onPick?.invoke(v) } }
+        showOptions(ctx.theme, options.toList(), selected, optionIcon) { v -> sheetGuarded("action") { onPick?.invoke(v) } }
     }
 }
 

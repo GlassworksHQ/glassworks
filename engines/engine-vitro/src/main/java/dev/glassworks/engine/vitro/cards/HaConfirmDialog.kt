@@ -249,12 +249,11 @@ internal object HaConfirmDialog {
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             dialog.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
-            dialog.show()
+            dialog.showPanelDialog(ctx.context)
             view.playEnter()
             shown = java.lang.ref.WeakReference(dialog)
             shownView = java.lang.ref.WeakReference(view)
@@ -431,7 +430,7 @@ internal class ConfirmView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp)
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -481,7 +480,7 @@ internal class ConfirmView(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide = true))
                 cornerRadius = DialogCorners.dialog(theme) * ctx.dp
             }
             clipToOutline = true
@@ -498,7 +497,7 @@ internal class ConfirmView(
         val header = FrameLayout(ctx.context).apply {
             dialogHeader(ctx, ctx.span(0f, 24f))
             addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
-                topMargin = ctx.dialogTitleInset()
+                topMargin = ctx.dialogTitleInset(titleView)
             })
         }
         headerChromeView = header

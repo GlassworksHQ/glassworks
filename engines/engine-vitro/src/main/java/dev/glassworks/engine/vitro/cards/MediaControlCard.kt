@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.TypedValue
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.data.HaChange
@@ -44,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.PictureSlot
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -80,7 +82,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
     private val titleView = label(16.8f, Inter.REGULAR, cut = true)
     private val descriptionView = label(14f, Inter.REGULAR, cut = true)
-    private val nameRow = MediaNameRow(ctx.context, ctx.dp)
+    private val nameRow = MediaNameRow(nameView, ctx.dp)
     private val mediaInfo = MediaInfoColumn(nameRow, descriptionView, ctx.dp)
     private val start = GeckoCenterRow(ctx.context)
     private val end = GeckoCenterRow(ctx.context)
@@ -96,7 +98,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The card's exact height ([ExactHeight], #3007): [mediaControlExactHeightPx]. */
     override val exactHeightPx: Float
-        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx,
+        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx, nameRow.exactLinePx,
             lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp,
             descriptionView.visibility == VISIBLE) + nameRow.insetRemainderPx
 
@@ -104,6 +106,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private var narrow = false
     private var veryNarrow = false
     private var imageUrl: String? = null
+    private val artwork = PictureSlot()
     private var colors: ArtworkColors.Result? = null
     private var placeholder: Bitmap? = null
     private var ticking = false
@@ -126,7 +129,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
             addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            // The row is at least 24.167 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
+            // The row holds at least one 22.4 px name line in a 24 px icon's line box. The name's div has no
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
         }
@@ -206,7 +209,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
     private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else CssWrapText(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -288,7 +291,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 }
                 val icon = MdiIconView(ctx.context).apply { setIcon(b.icon, fg) }
                 start.addView(button(icon, size, iconSize).apply {
-                    contentDescription = ACTION_LABELS[b.action]
+                    contentDescription = mediaControlLabel(b.action).ifEmpty { ACTION_LABELS[b.action] }
                     setGuardedClickListener { call(b.action) }
                 }, LinearLayout.LayoutParams(ctx.px(size), ctx.px(size)))
             }
@@ -296,8 +299,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (features and BROWSE_MEDIA != 0) {
                 end.addView(button(MdiIconView(ctx.context).apply { setIcon("mdi:play-box-multiple", fg) }, endSize, 24f).apply {
                     contentDescription = HaText.ui("ui.card.media_player.browse_media")
-                    // Vitro has no media browser: More info is the nearest place to pick media.
-                    setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
+                    // HA's media panel takes the player in its path and plays the selection on that player.
+                    setGuardedClickListener { ctx.navigate("/media-browser/${s.entityId}") }
                 }, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
             if (features and GROUPING != 0) {
@@ -368,19 +371,26 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun loadArtwork(url: String?) {
         if (url == imageUrl) return
         imageUrl = url
+        colors = null
         if (url == null) {
-            colors = null
+            artwork.clear()
             return
         }
-        ctx.loadImage(url, this, fullColor = true) { bmp ->
+        val hidden = !isShown
+        ctx.loadImage(url, this, fullColor = true, slot = artwork) { bmp ->
             if (bmp == null || imageUrl != url) return@loadImage
+            // On reveal a cached cover can draw this frame, before the worker has its palette.
+            if (hidden) {
+                colors = ArtworkColors.Result(url, bmp, ctx.theme.primaryColor, TEXT_PRIMARY)
+                background.preview(bmp)
+            }
             pendingColorExtractions.incrementAndGet()
             EXTRACTOR.execute {
                 val result = runCatching { ArtworkColors.extract(bmp) }.getOrNull()
                 val posted = ctx.main.post {
                     try {
                         if (imageUrl != url) return@post
-                        colors = result?.let { ArtworkColors.Result(url, bmp, it.first, it.second) }
+                        if (result != null) colors = ArtworkColors.Result(url, bmp, result.first, result.second)
                         render(last)
                     } finally {
                         pendingColorExtractions.decrementAndGet()
@@ -469,6 +479,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         private var gradientLeft = Float.NaN
         private var gradientRight = Float.NaN
         private var gradientColor = 0
+
+        fun preview(bitmap: Bitmap) {
+            if (!gray) apply(color, bitmap, showPlaceholder = false, gray = false)
+        }
 
         fun apply(color: Int, artwork: Bitmap?, showPlaceholder: Boolean, gray: Boolean) {
             if (color == this.color && artwork === this.artwork && showPlaceholder == this.showPlaceholder && gray == this.gray) return

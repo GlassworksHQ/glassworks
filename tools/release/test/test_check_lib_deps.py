@@ -70,9 +70,19 @@ class CheckLibDeps(unittest.TestCase):
         self.git("tag", "libs/esphome-api/v0.2.0")
         self.git("tag", "libs/zip-listing/v0.1.0")
 
-    def run_check(self):
-        return subprocess.run([sys.executable, str(SCRIPT), str(self.pom), "--repo", str(self.repo)],
+    def run_check(self, *extra):
+        return subprocess.run([sys.executable, str(SCRIPT), str(self.pom), "--repo", str(self.repo), *extra],
                               capture_output=True, text=True)
+
+    def test_dependencies_in_the_same_batch_pass_while_others_still_fail(self):
+        # Neither esphome-api nor zip-listing is tagged yet: including only esphome-api still fails on zip-listing.
+        r = self.run_check("--in-batch", "esphome-api")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("zip-listing 0.1.0: no tag libs/zip-listing/v0.1.0", r.stderr)
+        self.assertNotIn("esphome-api", r.stderr)
+        # Including both lets the whole bundle pass together.
+        r = self.run_check("--in-batch", "esphome-api", "zip-listing")
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_what_the_plugin_runs_must_be_released_too(self):
         self.release_both()

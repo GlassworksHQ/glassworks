@@ -24,6 +24,8 @@ internal class SliderScale(
     val value: Double?,
     /** `round-value`: read as a whole number, whatever its steps are (a fan's of 33.33 %). */
     private val whole: Boolean = false,
+    /** Most controls count steps from zero. Brightness exposes its actual 1–100 percentages to Android. */
+    val firstIndex: Int = 0,
     val set: (Double) -> Unit,
 ) {
     /** The decimals its values are kept to, enough for its step, its value and where the range starts. */
@@ -61,6 +63,9 @@ internal class SliderScale(
 
     /** [value] within the range. */
     fun bounded(value: Double): Double = value.coerceIn(min, maxOf(min, max))
+
+    /** The same snapping as a drop, before rounding for display (notably a fan's fractional speeds). */
+    fun dragText(fraction: Float): String = text(min + fraction * (max - min))
 
     /** `aria-valuetext`: the value on its step (`steppedValue`: a multiple of it, wherever the range starts) with its unit, or HA's "Unknown" for none. */
     fun text(value: Double?): String {

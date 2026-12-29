@@ -63,10 +63,10 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
             host.pad(MoreInfoPadding.CONTROL)
             return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
         }
-        val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", EDITS_FAVORITES) }
+        val view = MoreInfoCoverView(ctx, entityId, wide = !host.bottomSheet) { host.inFrontend(entityId, "info", EDITS_FAVORITES) }
         MoreInfoFlex.mount(host, view)
         host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
-        return MoreInfoBinding(view::update)
+        return LateStateBinding(view::update)
     }
 }
 
@@ -82,11 +82,12 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
 internal class MoreInfoCoverView(
     private val ctx: VitroCardContext,
     private val entityId: String,
+    wide: Boolean,
     /** Opens HA's own dialog for this entity (its favorites' edit mode). */
     private val openInFrontend: () -> Unit = {},
 ) : LinearLayout(ctx.context) {
     private val header = MoreInfoStateHeader(ctx)
-    private val control = CoverControlView(ctx)
+    private val control = CoverControlView(ctx, wide)
     private val modes = CoverModeGroup(ctx)
     private val mainControl = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
@@ -390,7 +391,7 @@ internal class MoreInfoCoverView(
  */
 private const val COVER_OVERFLOW = 8.0
 
-internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.context) {
+internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean) : View(ctx.context) {
     var onCommand: ((CoverCommand) -> Unit)? = null
     var onDragChanged: ((CoverDrag?) -> Unit)? = null
 
@@ -414,7 +415,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private var lastFrameMs = 0L
     private var hintStartMs = SystemClock.uptimeMillis()
 
-    private val palette = CoverPalette(ctx.theme.dark, frameColor())
+    private val palette = CoverPalette(ctx.theme.dark, frameColor(wide))
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = ctx.theme.primaryColor
@@ -458,9 +459,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     internal val drawingSize: Int get() = width - 2 * inset
 
     /** `--cover-drawing-frame`: the disabled color mixed 20 % into the dialog's surface. */
-    private fun frameColor(): Int {
+    private fun frameColor(wide: Boolean): Int {
         val a = disabledColor(ctx)
-        val b = dialogSurface(ctx.theme)
+        val b = dialogSurface(ctx.theme, wide)
         fun mix(sa: Int, sb: Int) = Math.round(sa * 0.2f + sb * 0.8f)
         return Color.argb(mix(Color.alpha(a), Color.alpha(b)), mix(Color.red(a), Color.red(b)), mix(Color.green(a), Color.green(b)), mix(Color.blue(a), Color.blue(b)))
     }

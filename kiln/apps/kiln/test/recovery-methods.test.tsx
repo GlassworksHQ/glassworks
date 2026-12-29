@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Multi-method Connect screen (FrameWords `recoveryMethods` + `action: 'adb-loader'`): lets a frame offer
-// selectable ways into recovery mode (e.g. X2i pre-2.8.6 USB ADB restart vs. 240 kΩ bridge animation) while
+// selectable ways into recovery mode (e.g. X2i pre-2.8.6 USB ADB restart vs. 220 kΩ bridge animation) while
 // preserving the one-ember-button rule and synchronous WebUSB picker semantics.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -67,14 +67,14 @@ describe('Connect screen recovery methods (Shelly Wall Display X2i)', () => {
     expect(screen.getByRole('button', { name: 'Already in Loader' })).toBeTruthy();
   });
 
-  it('switches to the 240 kΩ resistor method, shows the bridge animation, and makes Connect the one ember button', async () => {
+  it('switches to the 220 kΩ resistor method, shows the bridge animation, and makes Connect the one ember button', async () => {
     const s = makeSession();
     render(<Wizard session={s} frame={x2iFrame} base="/shelly-wall-display-x2i" />);
     await act(async () => {});
 
     fireEvent.click(screen.getByRole('radio', { name: /Any firmware version/i }));
     expect(document.querySelector('.recview')).not.toBeNull();
-    expect(document.body.textContent).toContain('240 kΩ resistor');
+    expect(document.body.textContent).toContain('220 kΩ resistor');
     expect(embers()).toEqual(['Connect']);
   });
 
@@ -119,7 +119,7 @@ describe('Connect screen recovery methods (Shelly Wall Display X2i)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Restart into Loader' }));
     });
 
-    expect(document.body.textContent).toContain("Couldn't restart into recovery mode");
+    expect(document.body.textContent).toContain("Kiln couldn't restart your panel into recovery mode");
     expect(document.body.textContent).toContain('ADB refused reboot:loader');
     expect(embers()).toEqual(['Restart into Loader']);
   });

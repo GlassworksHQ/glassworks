@@ -33,7 +33,7 @@
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
 import { cardTap, cardZoom } from './cardtap.mjs';
-import { beforeAsTransition, caseStorage, energyCompare } from './casekeys.mjs';
+import { beforeAsTransition, caseStorage, energyCompare, marqueeMs } from './casekeys.mjs';
 import { within } from './localestrings.mjs';
 import { oracleStamp } from './args.mjs';
 
@@ -42,16 +42,27 @@ import { oracleStamp } from './args.mjs';
  * columns, their gaps and the view's padding (1068 px, and some slack); the height is the batch budget: 8100 px, as
  * tall as the emulator's GPU emulation draws a window (a 12000 px one came out black, a 6000 px one drew).
  */
-export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
+export const CANVAS = { width: 1080, height: 5400, density: densityOf(process.env.DEVICE_DENSITY) };
+
+/**
+ * The run's density: 1.5, or DEVICE_DENSITY from 1 up to that (docs/ci.md, "The 1x draw"). The canvas keeps its CSS size,
+ * so past 1.5 it's larger than the emulator's display.
+ */
+export function densityOf(v) {
+  if (!v) return 1.5;
+  if (!/^1(\.\d+)?$/.test(v) || +v > 1.5) throw new Error(`DEVICE_DENSITY ${v}: from 1 to 1.5`);
+  return +v;
+}
 
 /**
  * Panel-agnostic viewport profiles for native panels, pickers and bottom sheets (#2122). They all share [CANVAS]'s
- * density (1.5, 240 dpi) and fit inside the emulator's 1620x8100 skin so switching viewports needs only `wm size`:
+ * density and fit inside the emulator's 1620x8100 skin so switching viewports needs only `wm size`:
  *   - handset (360x780): <= 450 wide, a real phone (Glassworks Pocket), where HA's dialogs change their header and fill the screen;
  *   - phone (480x1280): <= 500 wide, a small panel such as a 480 px NSPanel, for views whose styles change there (#3567);
  *   - narrow (720x1280): <= 870 wide, narrow panel layout and tall bottom sheets;
  *   - compact (960x480): > 870 wide and <= 500 tall, wide panel with bottom-sheet pickers and compact bottom sheets;
  *   - wide (1080x720): > 870 wide and > 500 tall, wide panel with popover pickers and centered dialogs.
+ *   - phone-tall and wide-tall: the same widths for a whole scrolling panel, down to its last row.
  */
 export const VIEWPORTS = {
   phone: { id: 'phone', width: 480, height: 1280, density: CANVAS.density },
@@ -60,6 +71,8 @@ export const VIEWPORTS = {
   narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
   compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
   wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
+  'phone-tall': { id: 'phone-tall', width: 480, height: 2400, density: CANVAS.density },
+  'wide-tall': { id: 'wide-tall', width: 1080, height: 1600, density: CANVAS.density },
 };
 
 /**
@@ -72,10 +85,12 @@ export function zoomOf(c) {
   if (typeof zoom !== 'number' || !(zoom >= 0.5 && zoom <= 4) || c.frames?.length !== 0) {
     throw new Error(`${c.id}: \`zoom\` is a number from 0.5 to 4, with \`"frames": []\`: the host harness has no such setting`);
   }
-  // The card screens' six columns need the canvas's width: past its own density they no longer fit.
-  if (zoom > CANVAS.density && !c.view_config && !c.panel) throw new Error(`${c.id}: \`zoom\` above ${CANVAS.density} needs a \`view_config\` or a \`panel\``);
+  if (zoom > 1.5 && zoomTooFar(c)) throw new Error(`${c.id}: \`zoom\` above 1.5 needs a \`view_config\` or a \`panel\``);
   return zoom;
 }
+
+/** Whether [c]'s zoom leaves the card screens' six columns too little of the canvas's width: past the run's density they no longer fit. */
+const zoomTooFar = (c) => c.zoom > CANVAS.density && !c.view_config && !c.panel;
 
 /** The screen of [viewport] (null for [CANVAS]) at [zoom]: as many device pixels, of `zoom` to a CSS px. */
 export function canvasFor(viewport, zoom = 0) {
@@ -85,7 +100,7 @@ export function canvasFor(viewport, zoom = 0) {
   return { ...base, width: base.width * scale, height: base.height * scale, density: zoom };
 }
 
-const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone', 'handset'];
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone', 'handset', 'wide-tall', 'phone-tall'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
@@ -160,7 +175,7 @@ export function caseViewports(c) {
 
 /**
  * Groups a shard's batches by viewport ([VIEWPORT_ORDER]), preserving order within each group, so the emulator
- * performs at most four `wm size` switches per shard. The zoomed ones come last, by their zoom: GeckoView takes it as its
+ * changes `wm size` once per profile. The zoomed ones come last, by their zoom: GeckoView takes it as its
  * process starts, so each needs an app start of its own.
  */
 export function sortByViewport(batches) {
@@ -324,6 +339,7 @@ export function skipReason(c) {
   if (c.compare === 'route') return 'compared by route only';
   // A view the host judges and the device can't yet: its whole-view ink and SSIM add up sub-pixel text offsets (#1687).
   if (c.device === false) return `judged on the host: ${c.device_reason}`;
+  if (zoomTooFar(c)) return `its zoom of ${c.zoom} needs more than this run's ${CANVAS.density}x: the 1.5x run draws it`;
   return null;
 }
 
@@ -389,6 +405,7 @@ export function batchKey(c) {
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
     // Asked of the page's energy collections, and kept in its storage: every card on the screen would follow.
     ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(marqueeMs(c) ? { marquee_ms: marqueeMs(c) } : {}),
     ...(caseStorage(c) ? { storage: c.storage } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
     ...(fx.components ? { components: fx.components } : {}),
@@ -716,7 +733,7 @@ export function planBatches(cases, {
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     const vp = b.viewport || null;
     const zoom = zoomOf(first);
-    const chromeDashboard = first.chrome ? {
+    const chromeDashboard = first.chrome && !first.panel ? {
       title: first.chrome.title || 'Home Assistant',
       ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
       views: (Array.isArray(first.chrome.views) && first.chrome.views.length ? first.chrome.views : [first.view_config])
@@ -783,6 +800,7 @@ export function screenExtras(c) {
     ...(cardZoom(c) ? { card_zoom: true } : {}),
     // What the cards' energy period is compared with, once they have drawn (#4229), and what HA's page has kept before it loads.
     ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(marqueeMs(c) ? { marquee_ms: marqueeMs(c) } : {}),
     ...(caseStorage(c) ? { storage: c.storage } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
@@ -822,6 +840,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.card_tap ? { card_tap: batch.card_tap } : {}),
     ...(batch.card_zoom ? { card_zoom: true } : {}),
     ...(batch.energy_compare ? { energy_compare: batch.energy_compare } : {}),
+    ...(batch.marquee_ms ? { marquee_ms: batch.marquee_ms } : {}),
     ...(batch.storage ? { storage: batch.storage } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
@@ -889,6 +908,7 @@ export function spillsRight(c, width) {
       if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2 && (width <= single || o.layout?.mediaquery)) spills = true;
       if (width === narrow && o.type === 'custom:mini-media-player' && o.tts) spills = true;
       if (width === narrow && o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
+      if (width === narrow && o.type === 'custom:horizon-card' && o.language) spills = true;
       if (width <= single && o.type === 'timer-presets' && o.style !== 'dropdown') spills = true;
       Object.values(o).forEach(walk);
     }

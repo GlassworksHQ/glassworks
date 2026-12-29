@@ -7,11 +7,16 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.ViewConfig
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -261,6 +266,46 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         /** It was expected to report its exact height ([ExactHeight.expected]) and didn't, as of its last measure. */
         internal var notExact = false
 
+        /** One measure through its layout only. A same-height remeasure can change either fraction. */
+        private var measuredChild: View? = null
+        private var exactAt = -1
+        private var mainAt = -1
+        private var exact = Double.NaN
+        private var main = 0
+
+        fun forgetHeights() {
+            measuredChild = null
+            exactAt = -1
+            mainAt = -1
+        }
+
+        /** Two children can have the very same layout params and whole-pixel height. */
+        private fun forChild(child: View) {
+            if (measuredChild === child) return
+            forgetHeights()
+            measuredChild = child
+        }
+
+        fun exactHeight(child: View): Double {
+            forChild(child)
+            val h = child.measuredHeight
+            if (exactAt != h) {
+                exact = ExactHeight.of(child, h)
+                exactAt = h
+            }
+            return exact
+        }
+
+        fun mainHeight(child: View): Int {
+            forChild(child)
+            val h = child.measuredHeight
+            if (mainAt != h) {
+                main = ExactHeight.mainOf(child, h)
+                mainAt = h
+            }
+            return main
+        }
+
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
     }
@@ -288,6 +333,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         if (settlingY) {
             if (lp == null || !lp.remeasureY) return
             lp.remeasureY = false
+            lp.forgetHeights()
         } else if (fractionOnly && !readsFractionInMeasure(child)) {
             if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
             return
@@ -297,7 +343,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         val expected = exactRun && ExactHeight.expected(child)
         if (lp != null && tells) placeFirst(child, lp, exact = expected && !lp.notExact)
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
-        val exact = if (expected) ExactHeight.of(child, child.measuredHeight) else Double.NaN
+        val exact = if (expected) lp?.exactHeight(child) ?: ExactHeight.of(child, child.measuredHeight) else Double.NaN
         if (expected) lp?.notExact = exact.isNaN()
         if (exact.isNaN()) exactRun = false else exactExtra += exact - child.measuredHeight
     }
@@ -325,6 +371,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
+        (child.layoutParams as? CardParams)?.forgetHeights()
         cull?.removed(child)
     }
 
@@ -340,6 +387,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as? MarginLayoutParams ?: continue
+            (lp as? CardParams)?.forgetHeights()
             val want = if (first) firstTopPx else restTopPx
             if (lp.topMargin != want) lp.topMargin = want
             first = false
@@ -384,4 +432,48 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
         layOutAgainY.clear()
     }
+}
+
+/** `:host { padding-top: 4px }` and `margin: 0 4px` round the columns, or the theme's `--masonry-view-padding`. */
+internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
+    val own = (ctx.theme.vars["masonry-view-padding"] ?: ctx.theme.vars["vitro-view-padding"])?.let { px(ctx.theme.viewPaddingDp) }
+    if (own != null) v.setPadding(own, own, own, own) else v.setPadding(px(4f), px(4f), px(4f), 0)
+}
+
+/** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
+internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
+    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
+        ctx.theme.vars["masonry-view-card-margin"],
+        allowNegative = true,
+        allowPercent = false,
+    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        ?: floatArrayOf(4f, 4f, 8f, 4f)
+
+/**
+ * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the
+ * collapsed gap (the larger of the bottom and top margins).
+ */
+internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
+    val m = cardMargin(ctx)
+    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
+    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
+}
+
+/**
+ * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
+ * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
+ */
+internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
+    val m = cardMargin(ctx)
+    return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
+    }
+}
+
+/** A layout-card view as the card [LayoutCardView] draws: its `type` as `layout_type`, its `layout` and cards. */
+internal fun VitroView.layoutViewCard(view: ViewConfig): CardConfig {
+    val raw = JSONObject().put("type", "custom:layout-card").put("layout_type", view.type)
+    view.raw.optJSONObject("layout")?.let { raw.put("layout", it) }
+    raw.put("cards", view.raw.optJSONArray("cards") ?: JSONArray())
+    return CardConfig(type = "custom:layout-card", raw = raw, childCards = view.cards)
 }

@@ -95,6 +95,10 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     if (f.uart) {
       expect(inside(f.uart.at)).toBe(true);
       expect([...f.uart.pins].sort()).toEqual(['GND', 'RX', 'TX']);
+      if (f.uart.square !== undefined) {
+        expect(['supply', 'TX', 'RX', 'GND']).toContain(f.uart.square);
+        if (f.uart.square === 'supply') expect(f.uart.supply).toBeDefined();
+      }
       expect(f.uart.label).toMatch(/\S/);
       expect(f.uart.what).toMatch(/\S/);
       expect(f.uart.voltage).toBeGreaterThan(0);
@@ -132,8 +136,9 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
   it('keeps "keep holding" up for a hold over 2 s, in real time, before it says let go', () => {
     const tl = timeline(f);
     const seconds = f.ready?.seconds ?? 0;
-    const powered = tl.flip ?? tl.plug; // the move that powers it on
+    const powered = [tl.flip, tl.cordIn, tl.plug].filter((s): s is NonNullable<typeof s> => Boolean(s)).sort((a, b) => a.end - b.end).at(-1);
     if (!tl.ready || !powered || !tl.hold || seconds <= 2) return;
+    expect(tl.hold.end).toBeGreaterThan(tl.hold.start);
     expect(tl.ready.start - powered.end).toBeGreaterThanOrEqual(seconds - 1e-9);
     expect(tl.hold.end).toBe(tl.ready.start);
   });
@@ -148,6 +153,16 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     expect(svg.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
     expect(Math.max(...beats), 'every step plays').toBe(f.steps.length - 1);
   }, 15_000);
+});
+
+it('Dahua VTH5341G-W: plug USB first, bridge TP1-TP2, then apply PoE cord power before Ready', () => {
+  const f = data('dahua-vth5341g');
+  expect(f.steps).toEqual(['screws', 'cover', 'plug', 'hold', 'cord']);
+  const tl = timeline(f);
+  expect(tl.hold!.start).toBeGreaterThan(tl.plug!.end);
+  expect(tl.cordIn!.start).toBeGreaterThan(tl.hold!.start);
+  expect(tl.ready!.start).toBeGreaterThanOrEqual(tl.cordIn!.end + f.ready!.seconds - 1e-9);
+  expect(tl.hold!.end).toBe(tl.ready!.start);
 });
 
 it('the NSPanel Pro 120: remove four screws, unclip the cover, then bridge just the outer pads through USB insertion', () => {
@@ -266,7 +281,7 @@ it('Mirror 1.1 keeps the enclosure and uses A53_UART before USB and power, with 
   const f = data('lululemon-mirror-1.1');
   for (const key of ['body', 'cover', 'stand', 'port', 'power'] as const) expect(f[key]).toEqual(original[key]);
   expect(f.steps).toEqual(['screws', 'cover', 'uart', 'plug', 'power']);
-  expect(f.uart).toMatchObject({ label: 'A53_UART', voltage: 1.8, pins: ['TX', 'RX', 'GND'], supply: 'before' });
+  expect(f.uart).toMatchObject({ label: 'A53_UART', voltage: 1.8, pins: ['TX', 'RX', 'GND'], supply: 'before', square: 'supply' });
   expect(f.button).toBeUndefined();
   const tl = timeline(f);
   expect(tl.hold).toBeUndefined();
@@ -283,6 +298,9 @@ it('seats three jumpers in sequence, keeps them connected through power and rese
   const { start, end } = timeline(f).uart!;
   const leads = [...svg.querySelectorAll('[id^="kr-lead"]')];
   const seated = () => leads.filter((lead) => lead.getAttribute('transform') === 'translate(0 0)');
+  // Pin 1 (VCC) on both A53_UART and M4_UART is drawn as a square brass polygon matching the real PCB.
+  const squarePads = [...svg.querySelectorAll('polygon[fill="#e6bb73"]')];
+  expect(squarePads).toHaveLength(2);
   const note = svg.querySelector('#kr-uartNote')!;
   expect(note.textContent).toContain('A53_UART · 1.8 V');
   expect(note.textContent).toContain('RX → TX · TX → RX · GND → GND');

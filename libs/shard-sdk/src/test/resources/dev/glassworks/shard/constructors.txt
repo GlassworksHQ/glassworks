@@ -3,6 +3,7 @@ dev/glassworks/shard/HomeAssistantImage (Ljava/lang/String;Ljava/lang/String;)V
 dev/glassworks/shard/OverlayOptions ()V
 dev/glassworks/shard/OverlayOptions (Ljava/lang/Long;ZZZLkotlin/jvm/functions/Function0;)V
 dev/glassworks/shard/OverlayOptions (Ljava/lang/Long;ZZZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+dev/glassworks/shard/PanelLight (Ljava/lang/Float;Ljava/lang/Long;)V
 dev/glassworks/shard/Peer (Ljava/lang/String;)V
 dev/glassworks/shard/Setting$Button (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 dev/glassworks/shard/Setting$Choice (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ldev/glassworks/shard/SettingEntity;)V
@@ -38,3 +39,5 @@ dev/glassworks/shard/TouchGesture$CornerSequence (Ljava/util/List;)V
 dev/glassworks/shard/TouchGesture$CornerTaps (Ldev/glassworks/shard/ScreenCorner;I)V
 dev/glassworks/shard/TouchGesture$FingerHold (I)V
 dev/glassworks/shard/TouchGesture$TwoFingerSwipe (Ldev/glassworks/shard/SwipeDirection;)V
+dev/glassworks/shard/ShardDiagnostics$Snapshot (ILdev/glassworks/shard/ShardStatus$State;Ljava/lang/String;)V
+dev/glassworks/shard/ShardDiagnostics$Snapshot (ILdev/glassworks/shard/ShardStatus$State;Ljava/lang/String;Ljava/util/Map;)V

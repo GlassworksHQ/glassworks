@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
+import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -34,6 +35,19 @@ internal class ButtonChip(private val ctx: VitroCardContext, private val icon: M
         clipToPadding = false
         icon?.let(::addView)
         addView(label)
+    }
+
+    private var picture: RowBadgePicture? = null
+
+    fun setPicture(url: String?, entityId: String) {
+        if (url == null && picture == null) return
+        (picture ?: RowBadgePicture(this, sizeCss = 18f).also { picture = it }).bind(ctx, url, entityId)
+    }
+
+    // The glyph stays available until a picture arrives and whenever one fails to load.
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child === icon && picture?.draw(canvas, child.left, child.top, child.width) == true) return false
+        return super.drawChild(canvas, child, drawingTime)
     }
 
     private val textPx: Double
@@ -77,7 +91,7 @@ internal class ButtonChip(private val ctx: VitroCardContext, private val icon: M
  */
 @SuppressLint("ViewConstructor")
 internal class ChipLines(
-    ctx: VitroCardContext, private val chips: List<ButtonChip>, private val wraps: Boolean,
+    ctx: VitroCardContext, private val chips: List<ButtonChip>, var wraps: Boolean,
     private val side: Float = 0f, private val top: Float = 0f, private val bottom: Float = 0f,
 ) : ViewGroup(ctx.context) {
     private val dp = ctx.dp.toDouble()
@@ -91,6 +105,10 @@ internal class ChipLines(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)
+        // In one line the padding belongs outside the scroller.
+        val side = if (wraps) this.side else 0f
+        val top = if (wraps) this.top else 0f
+        val bottom = if (wraps) this.bottom else 0f
         val bounded = wraps && mode != MeasureSpec.UNSPECIFIED
         val origin = ExactOrigin.of(this)
         val room = if (bounded) (MeasureSpec.getSize(widthMeasureSpec) - 2 * side * dp).coerceAtLeast(0.0) else Double.MAX_VALUE

@@ -171,6 +171,18 @@ class MoreInfoRtlMirrorTest {
         }
     }
 
+    @Test fun historyIsALocalizedNavigationButton() {
+        val context = ctx("fr")
+        HaText.install("fr", mapOf("ui.dialogs.more_info_control.history" to "Historique"))
+        val header = MoreInfoSheetHeader(context, true, { false }, {}, {})
+        activity.setContentView(header.bar)
+        showWindow(activity.window.decorView)
+        val node = header.historyButton.createAccessibilityNodeInfo()
+        assertEquals("Historique", node.contentDescription)
+        assertEquals("android.widget.Button", node.className.toString())
+        assertTrue(!node.isCheckable)
+    }
+
     @Test fun headerMirrorsCloseAndHistoryInRtlWithoutSupportsRtl() {
         val rtl = MoreInfoSheetHeader(ctx("he"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})
         assertEquals(View.LAYOUT_DIRECTION_LTR, rtl.bar.layoutDirection)
@@ -291,13 +303,13 @@ class MoreInfoRtlMirrorTest {
         )
         store.putLocal(s)
 
-        val rtlCover = MoreInfoCoverView(ctx("he"), s.entityId).apply { update(s) }
+        val rtlCover = MoreInfoCoverView(ctx("he"), s.entityId, wide = true).apply { update(s) }
         layout(rtlCover, 870, 1000)
         val rtlOpen = all(rtlCover).first { it.contentDescription == HaText.ui("ui.card.cover.open_cover") }
         val rtlClose = all(rtlCover).first { it.contentDescription == HaText.ui("ui.card.cover.close_cover") }
         assertTrue("Open must sit right of Close in RTL", leftIn(rtlOpen, rtlCover) > leftIn(rtlClose, rtlCover))
 
-        val ltrCover = MoreInfoCoverView(ctx("en"), s.entityId).apply { update(s) }
+        val ltrCover = MoreInfoCoverView(ctx("en"), s.entityId, wide = true).apply { update(s) }
         layout(ltrCover, 870, 1000)
         val ltrOpen = all(ltrCover).first { it.contentDescription == HaText.ui("ui.card.cover.open_cover") }
         val ltrClose = all(ltrCover).first { it.contentDescription == HaText.ui("ui.card.cover.close_cover") }
@@ -443,7 +455,7 @@ class MoreInfoRtlMirrorTest {
         }
     }
 
-    @Test fun setLabelAfterUnmatchedValueKeeps14pxLabelHeightInRtl() {
+    @Test fun setLabelAfterUnmatchedValueKeepsButtonFontInRtl() {
         val c = ctx("he")
         val menu = HaControlSelectMenu(c, "mdi:thermostat", "מצב")
         menu.bind(listOf("cool" to "קירור"), "unmatched", true)
@@ -453,8 +465,9 @@ class MoreInfoRtlMirrorTest {
         activity.setContentView(host)
         layout(host, c.px(120f), c.px(48f))
         val labelText = all(menu).filterIsInstance<GeckoCutText>()[0]
-        // At 1.5x, unmatched value puts label at 14 CSS px (Noto Sans Hebrew height 30 px, not 12 CSS px / 26 px).
-        assertEquals(30, labelText.height)
+        // Gecko's button font is 10 pt. At 1.5x that's 20 device px, with 22 above and 6 below in Noto Sans Hebrew.
+        assertEquals(20f, labelText.textSize, 0.01f)
+        assertEquals(28, labelText.height)
     }
 
     @Test fun nonHebrewRtlTextUsesFallbackLineSpacingInsteadOfHebrewMetrics() {

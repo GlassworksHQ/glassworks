@@ -21,7 +21,7 @@ A built-in card Vitro draws natively never goes to an island, because the island
 |---|---|
 | HA's older auto-generated Overview, saved as `strategy: {type: original-states}` on the dashboard or a view | Generates the same cards HA does and draws them. A card or option Vitro doesn't draw (`map`) sends that view to HA's frontend |
 | A dashboard with no saved config | Draws HA's default: one sections view with one section headed "New section". The exception is the default dashboard when HA has no dashboard called `lovelace`: HA's frontend sends that one to its Home panel (`/home`, the route replaced), and so does Vitro, which draws the Home panel as below |
-| HA's Home panel (`/home`) | Draws the overview and Media players, plus area views and Other devices for non-admins, when all their cards are native. Admins open areas and Other devices in HA for its Edit area and Assign area dialogs. Recovery mode opens in HA. |
+| HA's Home panel (`/home`) | Draws the overview, Media players and area views, plus Other devices for non-admins, when all their cards are native. Admins open Edit area and Other devices in HA. Recovery mode opens in HA. |
 | Any other strategy (Areas, Map, a custom strategy) | Opens in HA's frontend |
 
 So before rewriting a dashboard the user never customized, check it on the panel first (step 5): it may already have no Tier 3 views. The auditor and the site checker can't see generated cards. They refuse a dashboard-level `strategy:`, and they report a view-level `strategy:` as `TIER 3 [HA FRONTEND]`, also for `original-states`, which the engine generates. Only the panel's report is right for these.
@@ -30,21 +30,62 @@ Use this workflow to rewrite an existing dashboard into a **Vitro-native** dashb
 
 Sometimes those goals conflict. A custom JS panel can do something no native card does (a drawn animation, its own interactions, a layout no grid reproduces). When no supported card can faithfully replace part of it, say so to the user: name what would be lost and let them choose between dropping that behavior and keeping that one card as a Tier 3 island. Don't remove the island silently and don't claim the rewrite is faithful.
 
+## Bundled Zero-ADB Tools (`scripts/`)
+
+Everything needed to inspect a house, audit against the panel's exact Vitro commit, preview/test interactions safely in a browser at exact panel dimensions, and verify live on the wall panel over LAN HTTP is bundled inside this skill's `scripts/` folder—**no `adb`, no Android SDK, no Gradle, and no Android emulator required**:
+
+- `scripts/panel_manage.py` — talks to the panel's local Manage HTTP API (`http://<panel-ip>:8099/manage/api/`): reads `display` (`width × height`), `git_commit`, and structured Vitro `engine` per-view verdicts (`info`), audits against the panel's exact `git_commit` by fetching only that commit's static JSON compat manifests and running the local trusted auditor (`audit`), reloads the panel (`reload`), captures live JPEG screenshots (`screen`), and enrolls a scoped `gwc_...` client token (`enroll`). *(If the panel runs Glassworks' MCP Server shard, `panel_capabilities`, `panel_diagnostics`, and `panel_health` expose the exact same `git_commit`, `display`, and `engine` payloads directly.)*
+- `scripts/ha_snapshot.py` — read-only Home Assistant inspector (supports both HA MCP HTTP webhooks and HA REST API): exports a sanitized `states.json` snapshot (tokens scrubbed) and a Markdown inventory of rooms, lights, offline entities, and recent usage.
+- `scripts/audit_vitro_dashboard.py` — static Vitro compatibility auditor (zero Tier 3 triggers = exit `0`).
+- `scripts/vitro_sim.py` — local `127.0.0.1` Home Assistant Lovelace sandbox that serves any custom `--dashboard` + `--states` + `--theme` + `--local-dir` through HA's real pinned Lovelace frontend, with `/sim/status`, `/sim/calls`, `/sim/state`, and `/sim/reset` endpoints so you can visually preview and test taps/day-night/offline states in a browser without ever touching real devices.
+
 ## Workflow
 
-### 1. Back up and audit the current dashboard
+### 0. Check the target panel over LAN HTTP (zero `adb`)
 
-Never overwrite a user's active dashboard without preserving a backup or writing to a new dashboard slug first (for example, `home-vitro` alongside `home`).
-
-Run the bundled auditor on the dashboard YAML or storage JSON:
+If a Glassworks panel is reachable on the LAN, inspect it first via Manage API (or via the MCP shard's `panel_capabilities` / `panel_diagnostics` tools):
 
 ```sh
+# Optional one-time scoped client enrollment (approve in Manage -> Security):
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py enroll \
+  --panel http://192.0.2.40:8099 --token-out ~/.config/glassworks/panel.token
+
+# Read exact screen pixels, build git_commit, and current Vitro engine state:
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py info \
+  --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token
+```
+
+Note the panel's `display` (`width × height` and `density`) so you design and preview at its exact aspect ratio, and its `git_commit` so step 4 audits against the exact Vitro rules running on that panel (not just `main`).
+
+### 1. Back up, snapshot the house, and audit the current dashboard
+
+Never overwrite a user's active dashboard without preserving a backup or writing to a new dashboard slug first (for example, `home-vitro` alongside `home`, and switching only the panel's `select.*_dashboard` entity).
+
+Pull a read-only sanitized entity snapshot (via HA MCP webhook or HA REST) so you can design from real entities and simulate offline safely:
+
+```sh
+# Via HA MCP webhook (store URL in a secret file):
+python3 .agents/skills/vitro-native-dashboard/scripts/ha_snapshot.py \
+  --mcp-url-file /path/to/ha-mcp-url.txt --out states.json --summary entities.md
+
+# Or via HA REST API:
+python3 .agents/skills/vitro-native-dashboard/scripts/ha_snapshot.py \
+  --ha-url http://homeassistant.local:8123 --token-file /path/to/ha.token \
+  --out states.json --summary entities.md
+```
+
+Run the auditor on the existing dashboard YAML or storage JSON (using `panel_manage.py audit` when you have the panel's `git_commit` so it uses that exact commit's rules):
+
+```sh
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py audit \
+  --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token path/to/dashboard.yaml
+# Or offline with the bundled auditor (or --commit <sha>):
 python3 .agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py path/to/dashboard.yaml
 ```
 
 The auditor routes cards the way the engine does and prints every view with its counts, each `TIER 3 [GECKOVIEW]` card and `TIER 3 [HA FRONTEND]` view with the reason, and a `WARN` line for each card-mod part Vitro leaves out. It exits `0` only when it finds **zero Tier 3 triggers**.
 
-On `custom:mod-card`, the auditor checks the card’s own CSS properties against Vitro’s published lists. It may flag complex selectors and placement that depends on classes or templates. On other cards it checks selectors, sheet paths, at-rules, border images and animations. An unused keyframes definition is fine. For a property-level verdict on other cards, paste the dashboard into the site's checker at <https://www.glassworks.dev/blueprints#vitro-check> (it runs in the browser and uses the engine's full rules), or read the panel's own report. With Vitro on, **Settings → Home Assistant & dashboard → Vitro details** on the panel (or **Vitro details** on its Manage page) shows who draws the view on screen and each view's verdict (**Native**, a count of browser views, or **Home Assistant's frontend**) with the reason, and logcat's `Glassworks.Vitro` tag logs one `Island <where>: <why>` line per fallback.
+On `custom:mod-card`, the auditor checks the card’s own CSS properties against Vitro’s published lists. It may flag complex selectors and placement that depends on classes or templates. On other cards it checks selectors, sheet paths, at-rules, border images and animations. An unused keyframes definition is fine. For a property-level verdict on other cards, paste the dashboard into the site's checker at <https://www.glassworks.dev/blueprints#vitro-check> (it runs in the browser and uses the engine's full rules), or read the panel's own report (`panel_manage.py info`, MCP `panel_diagnostics`, or **Vitro details** on Manage / panel settings).
 
 ### 2. Inspect any custom JS cards being replaced
 
@@ -54,7 +95,7 @@ If the dashboard uses a custom JS panel card (for example a `.js` file under `/c
    - **Visual style:** background color (often `#000000` on a two-way mirror), card fill (`rgba(...)` glass, solid, or transparent), border color/width/radius, shadows, typography hierarchy, and accent colors.
    - **Dynamic behavior:** presence-triggered fading or hiding, conditional sections, entity counts, formatted templates, and tap/hold actions.
    - **Layout structure:** column counts, full-width vs half-width cards, portrait vs 2:1 landscape fit.
-2. Check [references/card-migration-map.md](./references/card-migration-map.md) for the exact Tier 1 and Tier 2 native equivalents.
+2. Check [references/card-migration-map.md](./references/card-migration-map.md) for the exact Tier 1 and Tier 2 native equivalents, and [references/picture-elements-and-assets.md](./references/picture-elements-and-assets.md) if building an illustrated `picture-elements` floorplan/house view.
 
 ### 3. Rewrite layout, cards, and theme natively
 
@@ -70,22 +111,42 @@ Follow these rules strictly to keep every card off GeckoView:
 - **Fonts carry over.** A theme's `--ha-font-family-body`, a card-mod `font-family` and fonts from a `type: css` Lovelace resource (`@font-face`, Google Fonts) all draw natively. WOFF2-only faces don't: list a WOFF or TTF too.
 - **Keep entity IDs, names, and actions intact.** Preserve every `tap_action`, `hold_action`, `navigate`, `call-service`, and `more-info` behavior from the original dashboard.
 
-### 4. Validate zero Tier 3 triggers
+### 4. Audit against the panel's commit & simulate safely in a browser
 
-Re-run the auditor on the rewritten dashboard:
+Re-run the auditor against the panel's exact `git_commit` (or the bundled auditor offline), then launch the local `127.0.0.1` sandbox with your sanitized `states.json`:
 
 ```sh
-python3 .agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py path/to/rewritten-dashboard.yaml
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py audit \
+  --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token path/to/rewritten-dashboard.yaml
+
+python3 .agents/skills/vitro-native-dashboard/scripts/vitro_sim.py \
+  --dashboard path/to/rewritten-dashboard.yaml --states states.json --audit --port 8091
 ```
 
 Confirm:
-1. Exit code is `0` (**0 Tier 3 cards** across every view).
-2. No deep `card-mod` warnings remain that would break layout readability.
-3. No real secrets, tokens, or personal credentials were written into shared repo files.
+1. Audit exit code is `0` (**0 Tier 3 cards** across every view) and no deep `card-mod` warnings remain.
+2. Open `http://127.0.0.1:8091/<slug>/<view>` in a browser sized to the panel's exact `display.width × display.height` (`1024×600`, `1440×720`, etc.) to verify layout, typography, and touch targets.
+3. Test dynamic states and sensitive controls (lights, locks, gates, dimmers) safely in memory without touching real devices:
+   - Flip day/night or offline entities via `POST http://127.0.0.1:8091/sim/state` (e.g. `{"entity_id": "sun.sun", "state": "below_horizon"}` or `{"entity_id": "light.living", "state": "unavailable"}`).
+   - Tap controls in the browser and verify recorded calls via `GET http://127.0.0.1:8091/sim/calls` and `GET http://127.0.0.1:8091/sim/status`.
+   - Reset anytime with `POST http://127.0.0.1:8091/sim/reset`.
+4. No real secrets, tokens, or personal credentials were written into shared repo files.
 
-### 5. Visually verify
+### 5. Verify live on the panel over LAN HTTP (zero `adb`)
 
-If a device or emulator is available, open the rewritten dashboard in Glassworks with Vitro enabled and check it. Turn Vitro on under `Settings → Home Assistant & dashboard → Vitro (Beta)` (on the panel or on its Manage page) and tap **Restart now**, or start the app with the developer extra `--ez vitro true`, which restarts it at once. Then check:
-- Visual parity against the original dashboard at the target frame's real aspect ratio (portrait for mirrors, 2:1 `1440×720` for S1 Plus, 16:10 for docked tablets).
-- **Settings → Home Assistant & dashboard → Vitro details** says **Native** for every view (or the Manage page's **Engine** tile says **All native** for the view on screen). Vitro details lists subviews and views hidden from the panel's user only while they're on screen, so open each of those too.
-- `adb shell ps -A | grep -E 'sh\.edm\.s1kiosk|dev\.glassworks\.(generic_android|shelly_xl)'` (the S1 app's id, the generic app's, which its legacy build extends with `.legacy`, or the Shelly Wall Display XL app's) shows the app's main process first; then read the rest: **no GeckoView content process (`:sandboxed_tab…`, or `:tab<n>` on the legacy build) and no `:gpu` process** may be running. On Android 6 and 7, use plain `ps`.
+Save the new dashboard under its own slug in Home Assistant, make sure Vitro is turned on (**Settings → Home Assistant & dashboard → Vitro (Beta)**), reload the panel, and verify directly through the Manage API (or MCP `panel_diagnostics` + `panel_screen`):
+
+```sh
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py reload \
+  --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token
+
+# Fails with exit code 2 if any view has a GeckoView island or HA frontend fallback:
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py info --require-native \
+  --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token
+
+# Capture a live JPEG screenshot from the panel over LAN HTTP:
+python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py screen \
+  --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token --out live-panel.jpg
+```
+
+Open every view (including subviews) and confirm `engine.views` reports `mode: "native"` and `island_count: 0` on all of them. *(For Glassworks engine developers testing unreleased local builds on an Android emulator or USB device, `adb logcat -d Glassworks.Vitro:I` and `adb shell ps -A` remain available as an optional developer fallback, confirming no `:sandboxed_tab…` / `:gpu` GeckoView process starts.)*

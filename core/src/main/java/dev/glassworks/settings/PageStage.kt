@@ -187,6 +187,12 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     val value: Float get() = handle?.value ?: 0f
     fun level(v: Float): Float = set?.let { (v / it.slider.max).coerceIn(0f, 1f) } ?: 1f
 
+    // The corner aligns with the first line, even when the name wraps below it.
+    private inline fun titleRow(place: (height: Int, titleTop: Int) -> Unit) {
+        val row = maxOf(corner.measuredHeight, title.lineHeight, g.px(if (shape.narrow) 34f else 40f))
+        place(row, (row - title.lineHeight) / 2)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -199,11 +205,16 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         light = null
         if (!lit) {
             fit(beside, 2, big)
-            setMeasuredDimension(w, maxOf(title.measuredHeight, corner.measuredHeight, g.px(48f)))
+            titleRow { _, top ->
+                val bottom = title.measuredHeight + if (title.lineCount > 1) top else 0
+                setMeasuredDimension(w, maxOf(bottom, corner.measuredHeight, g.px(48f)))
+            }
             return
         }
         lamps?.let { return measureThemes(it, w, beside, high, big) }
-        val middle: Int
+        // The title must stay still as the dial moves or a network reading changes.
+        val room: Int
+        val artHeight: Int
         val top: Int
         val h = handle
         if (h != null) {
@@ -211,40 +222,59 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             number.setTextSize(TypedValue.COMPLEX_UNIT_PX, (shape.height * 0.35f + 6f).coerceIn(76f, 130f) * g.dp)
             number.measure(free, free)
             for (b in listOf(lower, higher)) exactly(b, g.px(ROUND), g.px(ROUND))
-            top = (g.px(shape.height * AT_DIAL - shape.above) - (label.measuredHeight + number.measuredHeight) / 2).coerceAtLeast(0)
-            exactly(h, g.px(HANDLE), high - top)
-            // The highest number's width, whatever it says now: the name keeps its size while it's dragged.
-            val widest = number.paint.measureText(shown(set!!.slider.max)).roundToInt()
-            middle = maxOf(label.measuredWidth, number.measuredWidth, widest)
+            artHeight = label.measuredHeight + number.measuredHeight
+            top = g.px(shape.height * AT_DIAL - shape.above) - artHeight / 2
+            // Leave room for both captions and the maximum, even while showing a single digit.
+            val dial = set!!
+            val caption = maxOf(label.paint.measureText(dial.slider.title), label.paint.measureText(dial.alternate))
+            val widest = maxOf(number.paint.measureText(shown(dial.slider.max)).roundToInt(),
+                kotlin.math.ceil(caption).toInt().coerceAtMost(w / 2))
+            room = (w - widest) / 2 - g.px(18f)
         } else if (said != null) {
             label.measure(MeasureSpec.makeMeasureSpec(w * 3 / 5, MeasureSpec.AT_MOST), free)
-            word(if (shape.narrow) 64f else (shape.height * 0.3f).coerceIn(60f, 100f), w)
-            top = (g.px(shape.height * AT_DIAL - shape.above) - (label.measuredHeight + number.measuredHeight) / 2).coerceAtLeast(0)
-            // A word this large can reach further than what's over it, but not up to the name.
-            middle = if (top + label.measuredHeight < title.lineHeight) maxOf(label.measuredWidth, number.measuredWidth) else label.measuredWidth
+            // Use the unscaled word's height and the label's width limit even for a short reading.
+            artHeight = label.measuredHeight + word(if (shape.narrow) 64f else (shape.height * 0.3f).coerceIn(60f, 100f), w)
+            top = g.px(shape.height * AT_DIAL - shape.above) - artHeight / 2
+            room = w / 5 - g.px(6f)
         } else {
-            val size = g.px((shape.height * 0.43f).coerceIn(80f, 190f))
-            exactly(picture!!, size, size)
-            top = g.px(shape.height * (if (shape.narrow) AT_NARROW else AT_ICON) - shape.above) - size / 2
-            middle = size
+            artHeight = g.px((shape.height * 0.43f).coerceIn(80f, 190f))
+            exactly(picture!!, artHeight, artHeight)
+            top = g.px(shape.height * (if (shape.narrow) AT_NARROW else AT_ICON) - shape.above) - artHeight / 2
+            room = (w - artHeight) / 2 - g.px(18f)
         }
         artTop = top.coerceAtLeast(0)
-        // The name keeps clear of what's over the lamp: above it, or beside it.
+        val gap = g.px(6f)
         fit(beside, 1, big)
-        if (top < title.measuredHeight + g.px(6f)) fit(minOf(beside, (w - middle) / 2 - g.px(18f)), if (h != null) 1 else 2, big)
-        setMeasuredDimension(w, high)
+        // A centered caption narrower than its limit can pass just below the name.
+        val above = title.measuredHeight + if (said != null) 0 else gap
+        if (top < above && !fit(minOf(beside, room), if (picture == null) 1 else 2, big)) {
+            fit(beside, 1, big)
+            titleRow { _, y -> artTop = y + title.measuredHeight + gap }
+            if (picture == null) label.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), free)
+        }
+        // Use the air above the slit first. Only the missing space moves the lamp and the rows below.
+        val height = maxOf(high, artTop + artHeight + gap + g.px(LitPage.FOOT_DP))
+        // With no caption (offline), keep the lone word centered at its usual height.
+        if (said != null && label.text.isEmpty()) {
+            val centred = g.px(shape.height * AT_DIAL - shape.above) - (label.measuredHeight + number.measuredHeight) / 2
+            artTop = maxOf(centred, title.measuredHeight + gap - label.measuredHeight)
+        }
+        if (h != null) exactly(h, g.px(HANDLE), height - artTop)
+        setMeasuredDimension(w, height)
     }
 
     private var artTop = 0
 
     /** The word over the lamp, [size] dp large or as large as [room] px allows. */
-    private fun word(size: Float, room: Int) {
+    private fun word(size: Float, room: Int): Int {
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         number.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * g.dp)
         number.measure(free, free)
-        if (number.measuredWidth <= room) return
+        val full = number.measuredHeight
+        if (number.measuredWidth <= room) return full
         number.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * g.dp * room / number.measuredWidth * 0.98f)
         number.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), free)
+        return full
     }
 
     private fun measureThemes(row: ThemeLamps, w: Int, beside: Int, high: Int, big: Float) {
@@ -277,7 +307,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     private fun exactly(v: View, w: Int, h: Int) = v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
 
     /** The name as large as it goes in [w] px and [lines] lines, from [big] sp down, without breaking a word. */
-    private fun fit(w: Int, lines: Int, big: Float) {
+    private fun fit(w: Int, lines: Int, big: Float): Boolean {
         val room = w.coerceAtLeast(g.px(60f))
         if (title.maxLines != lines) title.maxLines = lines
         val words = title.text.split(' ')
@@ -289,7 +319,8 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             }
             title.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val whole = title.layout?.let { l -> l.lineCount <= lines && (0 until l.lineCount).none { l.getEllipsisCount(it) > 0 } } ?: true
-            if (sp <= LEAST || whole && words.all { title.paint.measureText(it) <= room }) return
+            if (whole && title.measuredWidth <= w && words.all { title.paint.measureText(it) <= w }) return true
+            if (sp <= LEAST) return false
             sp -= 1f
         }
     }
@@ -298,9 +329,10 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         val w = r - l
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         fun put(v: View, x: Int, y: Int) = v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
-        val row = maxOf(corner.measuredHeight, title.lineHeight, g.px(if (shape.narrow) 34f else 40f))
-        put(title, if (rtl) w - title.measuredWidth else 0, ((row - title.lineHeight) / 2).coerceAtLeast(0))
-        put(corner, if (rtl) 0 else w - corner.measuredWidth, (row - corner.measuredHeight) / 2)
+        titleRow { row, top ->
+            put(title, if (rtl) w - title.measuredWidth else 0, top)
+            put(corner, if (rtl) 0 else w - corner.measuredWidth, (row - corner.measuredHeight) / 2)
+        }
         picture?.let { put(it, (w - it.measuredWidth) / 2, artTop) }
         lamps?.let { put(it, 0, lampsTop); if (it.grid) put(number, (w - number.measuredWidth) / 2, artTop) }
         if (said != null) {

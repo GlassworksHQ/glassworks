@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "Shelly Wall Display X2i",
   "brand": "Shelly",
-  "status": "alpha",
+  "status": "stable",
   "summary": "A 6.95-inch 1440×720 wall panel with 2 GB RAM, accelerometer auto-rotate, an interchangeable 1- or 2-relay power base, wired wall switch input, and Wi-Fi 6. Installs in Chrome or Edge over USB without opening the case.",
   "tagline": "6.95-inch wide panel, 2 GB RAM, auto-rotate.",
   "kiln": "/shelly-wall-display-x2i",
@@ -130,17 +130,17 @@
     }
   },
   "install": {
-    "compatibility": "Alpha: verified on shipping Shelly 2.7.4 via adb reboot loader (later versions through 2.8.5 with USB debugging are reported/untested). Cold recovery without ADB via a ~240 kΩ resistor between the rear connector's DOWN and GND pins is disassembly-verified but untested on hardware.",
-    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via Kiln's ADB restart (pre-2.8.6) or a 240 kΩ resistor across DOWN and GND, and Kiln backs up your stock software first and installs Glassworks. Note: cold-boot recovery from a non-booting image (via the rear DOWN resistor) is disassembly-verified but not yet bench-tested."
+    "compatibility": "Tested over USB on Shelly 2.7.4 and on 2.8.4–2.8.5 with USB debugging. For 2.8.6 and later, use the hardware recovery method below. Kiln checks the bootloader and partition layout before installing.",
+    "how": "Automatic browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, and enter recovery via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor across DOWN and GND (2.8.6+). Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {
     "difficulty": {
-      "value": "easy",
-      "detail": "Browser install over USB on shipping 2.7.4 via adb reboot loader (cold ~240 kΩ DOWN-pin recovery is untested)"
+      "value": "medium",
+      "detail": "Automatic browser install in Chrome or Edge over USB; Shelly 2.8.6+ needs a 220 kΩ resistor across two rear pins"
     },
     "reversible": {
       "value": "yes",
-      "detail": "Kiln Undo removes Glassworks, re-enables Shelly, reboots gracefully into Loader, and restores stock boot and U-Boot with Shelly Cloud provisioning intact (verified end-to-end on real X2i)"
+      "detail": "Use your first backup and a USB connection to restore the original Shelly software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",
@@ -152,7 +152,7 @@
     },
     "opensDevice": {
       "value": "no",
-      "detail": "Unclip the display from the power base; no screws or glued-glass disassembly"
+      "detail": "Unclip the display from the power base; no screws or disassembly"
     },
     "vendorApps": {
       "value": "disabled",
@@ -169,7 +169,6 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Alpha: 2 GB RAM (+ 1 GB zram) on Android 11 runs the full web dashboard comfortably, with Vitro (beta) available in Settings → Labs. Unlike X1i and XL, pinhole G is hardware reset rather than a Loader button: enter Loader via adb reboot loader (out of the box 2.7.4 through 2.8.5) or the rear connector's DOWN pin (~240 kΩ to GND).",
   "credits": [
     {
       "id": "magisk",

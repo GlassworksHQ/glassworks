@@ -4,21 +4,16 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import android.graphics.Canvas
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
-/**
- * `.icon-name`'s height in GeckoView: an off player is 57.5 CSS px, its 16 px padding twice and its 1 px borders each
- * one device px (0.667 CSS px at 1.5x) around a 24.167 px row (1450 app units), on the device run (#3007).
- */
-private const val NAME_ROW_GECKO_CSS = 1450f / 60f
 internal const val PLAYER_PADDING_CSS = 16f
 
 /** `.media-info` in GeckoView, app units (1/60 CSS px): the marquee's 20.16 px line (1210), 4 px, the 22.4 px line (1344). */
@@ -28,10 +23,12 @@ private fun mediaTitleHeightCss(artist: Boolean): Float {
     return (marquee + description) / 60f
 }
 
-/** A single name line is 36.25 device px at 1.5x. Longer names can still wrap past this minimum. */
-internal class MediaNameRow(context: Context, dp: Float) : MirrorLinearLayout(context), MeasuresFromOriginY {
+/** The name's 14 px strut reaches above the icon by 0.25 device px at 1.5x, but fits inside it at 1x.
+ * Measure it once for both the row and the exact height passed to the next card. */
+internal class MediaNameRow(name: TextView, dp: Float) : MirrorLinearLayout(name.context), MeasuresFromOriginY {
+    val exactLinePx = SpecialRows.haIconLinePx(name.paint, dp)
     private val inset = PLAYER_PADDING_CSS.toDouble() * dp
-    private val nameEnd = inset + NAME_ROW_GECKO_CSS * dp
+    private val nameEnd = inset + exactLinePx
     private val titleStart = nameEnd + inset
     var lineHeightPx = 0
         private set
@@ -97,15 +94,15 @@ internal class MediaInfoColumn(
 
 /**
  * A media control card's exact height, device px ([dev.glassworks.engine.vitro.ui.ExactHeight], #3007): its [measured]
- * height less what its whole-px rows round. The name row ([nameRow], at least [nameRowMin]) is GeckoView's 24.167 CSS
- * px, 36.25 device px at 1.5x. The title block ([mediaInfo], when [titleShown]) is 69.85 px with the artist
+ * height less what its whole-px rows round. The name row ([nameRow], at least [nameRowMin]) is [exactLinePx]
+ * before snapping. At 1.5x the title block ([mediaInfo], when [titleShown]) is 69.85 px with the artist
  * and 36.25 without. HA's paused player is 240.1 px tall, an off one 86.25 (#2203). NaN with a wrapped name.
  */
 internal fun mediaControlExactHeightPx(
-    measured: Int, nameRow: Int, nameRowMin: Int, titleShown: Boolean, mediaInfo: Int, dp: Float, artist: Boolean = true,
+    measured: Int, nameRow: Int, nameRowMin: Int, exactLinePx: Float, titleShown: Boolean, mediaInfo: Int, dp: Float, artist: Boolean = true,
 ): Float {
     if (nameRow != nameRowMin) return Float.NaN
-    var h = measured - nameRow + NAME_ROW_GECKO_CSS * dp
+    var h = measured - nameRow + exactLinePx
     if (titleShown) {
         h += mediaTitleHeightCss(artist) * dp - mediaInfo
     }

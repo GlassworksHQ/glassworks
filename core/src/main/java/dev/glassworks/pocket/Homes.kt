@@ -11,6 +11,7 @@ import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SecretFiles
 import dev.glassworks.SignInNotStored
+import dev.glassworks.auth.AuthRead
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
@@ -29,10 +30,13 @@ import org.json.JSONObject
 
 private val T = Catalog("auth")
 
-/** Where one of a home's two addresses leads to it: on its own network, or from anywhere. */
-enum class Where { AT_HOME, AWAY }
+/** Where an address leads to a home: on its own network, or from anywhere. */
+enum class Where {
+    AT_HOME, AWAY;
+    internal val opposite get() = if (this == AT_HOME) AWAY else AT_HOME
+}
 
-/** Where a [Home] is reached. A home has one for now. The list is for the local and the remote one later. */
+/** Where a [Home] is reached. Kept with its provenance when its priority changes. */
 data class HomeAddress(
     /** Its origin, `http://homeassistant.local:8123`. */
     val url: String,
@@ -44,7 +48,7 @@ data class HomeAddress(
     val chosen: Boolean = false,
     /** The home's own Home Assistant answered there, asked over a connection that works (`HaAuth.checkAddress`). */
     val checked: Boolean = false,
-    /** Someone typed the "http://" of it. For an address out on the internet nothing less will do: whoever is on the way can read what's sent. */
+    /** Someone typed "http://" or explicitly approved a saved HTTP address for use away from home. */
     val plain: Boolean = false,
 )
 
@@ -56,11 +60,18 @@ data class Home(
     val name: String? = null,
     /** The dashboard it opens with, as [KioskPrefs.urlSetting]: a URL, or [KioskPrefs.AUTO] for Home Assistant's default. */
     val dashboard: String = KioskPrefs.AUTO,
-    val addresses: List<HomeAddress> = emptyList(),
-    /** The same Home Assistant's other address, beside [base]: see [atHome] and [away]. Null while none is known. */
-    val other: HomeAddress? = null,
-    /** Which of the two [base] is: kept, and not worked out again, since a name says nothing certain. Null before it's saved. */
+    /** Discovery metadata for the sign-in address. A dashboard can name a different host (a .local name). */
+    val address: HomeAddress? = null,
+    /** Every other address, in preference order. [routes] inserts the sign-in address without moving the sign-in. */
+    val alternatives: List<HomeRoute> = emptyList(),
+    /** Where [base] works. Remember the choice because a name alone can't tell us. */
     val baseAt: Where? = null,
+    /** Where [base] fits among the other addresses, before automatic grouping. */
+    val baseIndex: Int = 0,
+    /** A deliberate reorder overrides automatic grouping and the usual network preference. */
+    val customOrder: Boolean = false,
+    /** If someone removes a suggested address, don't restore it on the next automatic check. */
+    val hiddenSuggestions: Set<Where> = emptySet(),
     /** The networks it was reached on at home ([HomeNetwork.look]), the last one first. */
     val networks: List<String> = emptyList(),
     /**
@@ -93,9 +104,12 @@ data class Home(
     val used: Boolean = false,
     /** Someone signed in to it in Pocket's setup, and it hasn't been opened yet: the setup goes on with it, or lets it go. */
     val adding: Boolean = false,
+    /** Home Assistant says this account is restricted to the home network. */
+    val localOnly: Boolean = false,
+    /** Only a signed link identified this connection. It may have been relayed, so it can't authorize an http fallback. */
+    val byLink: Boolean = false,
 ) {
     internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
-    internal val address: HomeAddress? get() = addresses.firstOrNull()
 
     /** Its Home Assistant's origin as it was entered or found, or null while there's none. */
     val base: String? get() = (if (isAuto) null else OAuth.origin(dashboard)) ?: address?.url?.takeIf { it.isNotEmpty() }
@@ -103,14 +117,19 @@ data class Home(
     /** [base]'s host, as someone would type it. */
     val host: String get() = base?.substringAfter("://")?.let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }.orEmpty()
 
-    /** Which one [base] is; [other] is the other one. */
     internal val where: Where get() = baseAt ?: if (TypedAddress.atHome(host)) Where.AT_HOME else Where.AWAY
 
-    /** Its address on the home's own network, and the one from anywhere else. Null while that isn't known. */
-    val atHome: String? get() = at(Where.AT_HOME)
-    val away: String? get() = at(Where.AWAY)
+    /** In display order. Changing an address's priority never changes the identity of this home. */
+    val routes: List<HomeRoute> get() {
+        val url = base ?: return emptyList()
+        val main = HomeRoute(where, address?.copy(url = url) ?: HomeAddress(url, ""))
+        val rest = alternatives.filterNot { it.url == url }.distinctBy { it.url }.toMutableList()
+        rest.add(baseIndex.coerceIn(0, rest.size), main)
+        return if (customOrder) rest else rest.sortedBy { it.where }
+    }
 
-    internal fun at(which: Where): String? = base?.let { if (which == where) it else other?.url }
+    val atHome: String? get() = routes.firstOrNull { it.where == Where.AT_HOME }?.url
+    val away: String? get() = routes.firstOrNull { it.where == Where.AWAY }?.url
 
     /** To be saved: [where] is settled from here on. */
     internal fun placed() = if (baseAt == null && base != null) copy(baseAt = where) else this
@@ -185,7 +204,10 @@ class Homes internal constructor(
     fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null, adding: Boolean = false, plain: Boolean = false, on: HomeNetwork? = null): Home? = synchronized(lock) {
         val s = state()
         val id = UUID.randomUUID().toString()
-        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source, plain = plain)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding).placed().let { if (signIn == null) it else HomeReach.signedIn(it, on) }
+        val home = Home(
+            id, name, dashboard, address.takeIf { it.isNotEmpty() }?.let { HomeAddress(it, source, plain = plain) },
+            space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding,
+        ).placed().let { if (signIn == null) it else HomeReach.signedIn(it, on) }
         val kept = if (signIn == null) null else (signIns() ?: return null) + (id to signIn)
         // Never open by itself, so last in line. The very first one is the current one: there's no other.
         home.takeIf { save(s.with(homes = s.homes + home, recent = s.recent + id), kept, taken = space) }
@@ -197,7 +219,10 @@ class Homes internal constructor(
         val home = s.home(id) ?: return false
         var next = edit(home).copy(id = home.id, space = home.space)
         // Set to another Home Assistant, a panel's or by adb: what was known of the last address says nothing of this one.
-        if (next.base != home.base && home.base != null) next = next.copy(baseAt = null, other = next.other?.copy(checked = false), stranger = null)
+        if (next.base != home.base && home.base != null) {
+            // A promoted address's position only belongs to that address. Keep any order chosen by the user.
+            next = next.copy(baseAt = null, baseIndex = if (next.customOrder) next.baseIndex else 0, stranger = null).unverified()
+        }
         next = next.placed()
         next == home || save(s.with(homes = s.homes.map { if (it.id == id) next else it }))
     }
@@ -217,28 +242,46 @@ class Homes internal constructor(
         val kept = signIns()
         val home = s.home(id)
         val saved = kept != null && home != null && when {
-            // Another sign-in may be another Home Assistant's: the second address has to prove itself to that one.
-            auth != null -> save(s.with(homes = s.homes.map { if (it.id == id) home.copy(used = true, other = home.other?.let { o -> if (kept[id]?.refreshToken == auth.refreshToken) o else o.copy(checked = false) }) else it }), kept + (id to auth))
+            // Another sign-in may be another Home Assistant's: every alternate has to prove itself again.
+            auth != null -> {
+                val same = kept[id]?.refreshToken == auth.refreshToken
+                // A fresh login can come from a backup that was in use when someone switched accounts.
+                // Only the address that received the new login is trusted for that account.
+                val there = home.alternatives.firstOrNull { it.url == auth.haBase && it.url != reach(home) }
+                val signed = when {
+                    same -> home
+                    there != null -> home.movedTo(there, signedIn = true, replaced = null)
+                    else -> home.unverified().copy(localOnly = false)
+                }.copy(used = true)
+                save(s.with(homes = s.homes.map { if (it.id == id) signed else it }), kept + (id to auth))
+            }
             id in kept -> save(s, kept - id)
             else -> true
         }
         if (!saved) throw SignInNotStored(if (auth == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
     }
 
-    /**
-     * The home [id]'s Home Assistant is at [url] now, and not at [Home.base]: its dashboard and its sign-in go with it, in one
-     * step, or [signIn] replaces it: one that was made there. [where]: which of the two it is, if not [Home.base]'s. Only for `HaAuth.moveHome`. False when it couldn't be saved.
-     */
-    internal fun move(id: String, url: String, source: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false): Boolean = synchronized(lock) {
+    /** Moves the dashboard and sign-in atomically. Reordering alone never calls this. */
+    internal fun move(
+        id: String, url: String, source: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false,
+        replace: String? = null, promote: Boolean = false,
+    ): Boolean = synchronized(lock) {
         val s = state()
         val home = s.home(id) ?: return false
         val kept = signIns() ?: return false
-        val next = if (signIn == null || where == null || where == home.where) home.copy(dashboard = if (home.isAuto) home.dashboard else moved(home.dashboard, url), addresses = listOf(HomeAddress(url, source, checked = signIn == null, plain = plain)) + home.addresses.drop(1),
-            baseAt = home.where, stranger = null, other = if (signIn == null) home.other else home.other?.copy(checked = false), used = home.used || signIn != null)
-        // Signed in at the other one: that's what the home goes by now, and the one it had has to prove itself.
-        else home.copy(dashboard = if (home.isAuto) home.dashboard else moved(home.dashboard, url), addresses = listOf(HomeAddress(url, source, plain = plain)),
-            baseAt = where, stranger = null, other = home.base?.let { HomeAddress(it, source, plain = home.address?.plain == true) }, used = true)
-        save(s.with(homes = s.homes.map { if (it.id == id) next else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
+        // A panel can store a discovered IP alongside a .local dashboard. Only keep metadata for the same address.
+        val saved = home.address
+        if (!promote && signIn == null && url == home.base && url == saved?.url) return change(id) {
+            it.copy(address = saved.copy(plain = plain))
+        }
+        val destination = if (promote) {
+            if (kept[id]?.let { HomeFacts.boundTo(it.clientId) } != null) return false
+            home.alternatives.firstOrNull { it.url == url && home.canUseAlternate(it) } ?: return false
+        } else HomeRoute(where ?: home.where, HomeAddress(url, source, checked = signIn == null, plain = plain))
+        val replaced = replace ?: home.base.takeIf { signIn == null || where == null }
+        val next = home.movedTo(destination, signIn != null, replaced)
+        val moved = if (promote) next.copy(hiddenSuggestions = home.hiddenSuggestions + home.where) else next
+        save(s.with(homes = s.homes.map { if (it.id == id) moved else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
     }
 
     /** The homes someone is signed in to, by when they were last open, the current one first. */
@@ -286,14 +329,32 @@ class Homes internal constructor(
     /** How [home]'s Home Assistant is reached at the address in use ([HomeReach]). */
     fun way(home: Home): HomeReach.Way = HomeReach.inUse(app, this, home)
 
+    /** Includes the IP address Android may use for the sign-in address's .local name. */
+    internal fun owns(home: Home, url: String) =
+        FrontendUrls.sameOrigin(url, reach(home)) || home.routes.any { FrontendUrls.sameOrigin(url, it.url) }
+
     /** [home]'s sign-in as it's used now: for the address in use, whichever of the home's it was made at. Null as [signIn]. */
-    fun signInNow(home: Home): StoredAuth? = signInAt(home, (way(home) as? HomeReach.Way.At)?.url)
+    fun signInNow(home: Home): StoredAuth? = (signInState(home) as? AuthRead.Present)?.auth
+
+    /** One atomic Keystore read of [home]'s sign-in for its address in use (present, absent, or Keystore unavailable). */
+    internal fun signInState(home: Home, at: String? = (way(home) as? HomeReach.Way.At)?.url): AuthRead =
+        when (val s = sp.secret(KEY_SIGN_INS)) {
+            SecretPrefs.Secret.Unavailable -> AuthRead.Unavailable
+            SecretPrefs.Secret.Absent -> AuthRead.Absent
+            is SecretPrefs.Secret.Value -> {
+                val o = JSONObject(s.text).optJSONObject(home.id) ?: return AuthRead.Absent
+                val auth = StoredAuth(o.getString("ha_base"), o.getString("client_id"), o.getString("refresh_token"))
+                val to = at ?: reach(home) ?: return AuthRead.Present(auth)
+                val own = owns(home, auth.haBase)
+                AuthRead.Present(if (own) auth.copy(haBase = to) else auth)
+            }
+        }
 
     /** As [signInNow], for [at], one of its addresses. Home Assistant takes one sign-in at each of them. */
     internal fun signInAt(home: Home, at: String?): StoredAuth? {
         val auth = signIn(home.id) ?: return null
         val to = at ?: reach(home) ?: return auth
-        val own = listOf(home.base, reach(home), home.other?.url).any { FrontendUrls.sameOrigin(auth.haBase, it) }
+        val own = owns(home, auth.haBase)
         return if (own) auth.copy(haBase = to) else auth
     }
 
@@ -334,7 +395,7 @@ class Homes internal constructor(
 
     private fun asSetUp(home: Home): Home {
         val (look, plain) = firstRun ?: return home
-        val h = home.copy(addresses = home.addresses.map { it.copy(plain = plain) })
+        val h = home.copy(address = home.address?.copy(plain = plain))
         return if (h.base == null || HomeReach.inside(h) != h.base) h else HomeReach.known(if (look == null) h else h.copy(networks = listOf(look)))
     }
 
@@ -445,13 +506,22 @@ class Homes internal constructor(
         private fun encode(s: State): String = JSONObject()
             .put("homes", JSONArray(s.homes.map { h ->
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
-                    .put("addresses", JSONArray(h.addresses.map(::encode)))
+                    .put("addresses", JSONArray(listOfNotNull(h.address?.let(::encode))))
+                    // An older build reads just one address, implicitly on the opposite side.
+                    .putOpt("other", h.alternatives.firstOrNull { it.where == h.where.opposite && h.canUseAlternate(it) }?.address?.let(::encode))
+                    .put("alternatives", JSONArray(h.alternatives.map { encode(it.address).put("where", it.where.name.lowercase()) }))
+                    .putOpt("base_index", h.baseIndex.takeIf { h.customOrder })
+                    .putOpt("grouped_index", h.baseIndex.takeIf { !h.customOrder && it > 0 })
+                    .putOpt("hidden_suggestions", h.hiddenSuggestions.takeIf { it.isNotEmpty() }?.map { it.name.lowercase() }?.let(::JSONArray))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
-                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
+                    .putOpt("local_only", h.localOnly.takeIf { it }).putOpt("by_link", h.byLink.takeIf { it })
+                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
                     .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray)).putOpt("ha_id", h.haId).putOpt("stranger", h.stranger)
             }))
             .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken)
             .putOpt("picked", s.picked?.let { JSONObject().putOpt("look", it.look).put("which", it.which).put("seen", it.seen) }).putOpt("moved_on", s.movedOn).toString()
+
+        private fun place(name: String) = Where.entries.firstOrNull { it.name.lowercase() == name }
 
         private fun decode(text: String): State = JSONObject(text).let { o ->
             State(
@@ -459,12 +529,30 @@ class Homes internal constructor(
                     val id = h.getString("id")
                     Home(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
-                        addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
-                        baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
+                        address = h.optJSONArray("addresses")?.optJSONObject(0)?.let(::address),
+                        alternatives = h.optJSONArray("alternatives").list(JSONArray::getJSONObject).mapNotNull { row ->
+                            place(row.optString("where"))?.let { HomeRoute(it, address(row)) }
+                        },
+                        baseAt = place(h.optString("base_at")),
+                        baseIndex = h.optInt("base_index", h.optInt("grouped_index")),
+                        customOrder = h.has("base_index"),
+                        hiddenSuggestions = h.optJSONArray("hidden_suggestions").list(JSONArray::getString).mapNotNull(::place).toSet(),
+                        localOnly = h.optBoolean("local_only"), byLink = h.optBoolean("by_link"),
                         networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String, stranger = if (h.has("stranger")) h.getLong("stranger") else null,
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
-                    )
+                    ).let { home ->
+                        // Older Pocket kept a single alternate implicitly on the opposite side of the network.
+                        val old = h.optJSONObject("other")?.takeUnless { h.has("alternatives") }?.let(::address)
+                        if (old == null) home else {
+                            val where = home.where.opposite
+                            // In the two-slot UI, typing an address replaced suggestions for that slot.
+                            home.copy(
+                                alternatives = listOf(HomeRoute(where, old)),
+                                hiddenSuggestions = if (old.source == HomeFacts.SOURCE) emptySet() else setOf(where),
+                            )
+                        }
+                    }
                 },
                 recent = o.optJSONArray("recent").list(JSONArray::getString),
                 lent = o.opt("lent") as? String,

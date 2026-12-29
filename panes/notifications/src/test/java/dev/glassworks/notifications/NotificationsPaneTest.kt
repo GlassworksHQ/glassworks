@@ -153,6 +153,45 @@ class NotificationsPaneTest {
     }
 
     @Test
+    fun aCriticalAlertWakesAgainDuringAnOlderHold() {
+        pane.start()
+        notify("Garage open", data = """{"priority":"high"}""")
+        // Home Assistant can switch the display off while this card still holds it.
+        holdDone = true
+        notify("Water leak", data = """{"priority":"critical"}""")
+        assertEquals(listOf("hold", "hold"), screen)
+        assertEquals(Sound.ALERT, played.last())
+        assertEquals(1, up)
+        hub.dismiss(hub.state.cards.single { it.notification.priority == Priority.CRITICAL }.id)
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals("the garage card still holds the screen", listOf("hold", "hold"), screen)
+        hub.clearAll()
+        assertEquals(listOf("hold", "hold", "release"), screen)
+        assertFalse(timers.any(::live))
+    }
+
+    @Test
+    fun anOldHoldTimeoutCannotReleaseANewerAlert() {
+        pane.start()
+        notify("Garage open", data = """{"priority":"high","tag":"garage"}""")
+        val old = timers.single { it.first == NotificationsPane.HOLD_MAX_MS }
+        t = NotificationsPane.HOLD_MAX_MS - 1
+        holdDone = true
+        notify("Smoke", data = """{"priority":"critical","tag":"garage","timeout":10}""")
+        t++
+        old.second() // already waiting for the lock when the new hold canceled it
+        assertFalse("the alert still holds the screen", "release" in screen)
+        t += 10_000
+        timers.single { it.first == 10_000L && live(it) }.second()
+        assertTrue(hub.state.cards.isEmpty())
+        assertEquals(1, screen.count { it == "release" })
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals(listOf(true, false, true, false), claims)
+    }
+
+    @Test
     fun theCriticalAlertRepeatsUntilAnswered() {
         pane.start()
         notify("Water leak", data = """{"priority":"critical"}""")
@@ -190,6 +229,84 @@ class NotificationsPaneTest {
         runCatching { notify("Water leak", data = """{"priority":"critical"}""") }
         assertEquals(1, raised.size)
         assertEquals(0, up)
+    }
+
+    @Test
+    fun aSecondCriticalAlertSoundsEvenAtTheEndOfTheFirst() {
+        pane.start()
+        notify("Water leak", data = """{"priority":"critical","tag":"water"}""")
+        val interval = NotificationsPane.ALERT_REPEAT_MS
+        while (t + interval < NotificationsPane.ALERT_MAX_MS) {
+            t += interval
+            timers.last { it.first == interval }.second()
+        }
+        val stale = timers.last { it.first == interval }.second
+        t = NotificationsPane.ALERT_MAX_MS - 1
+        played.clear()
+        notify("Smoke", data = """{"priority":"critical","tag":"smoke"}""")
+        t++
+        stale()
+        assertEquals(listOf(Sound.ALERT), played)
+        t += interval - 1
+        timers.last { it.first == interval }.second()
+        assertEquals(listOf(Sound.ALERT, Sound.ALERT), played)
+        hub.dismiss(hub.state.cards.first().id)
+        assertFalse("the old alert's two minutes are over", live(timers.last { it.first == interval }))
+    }
+
+    @Test
+    fun aSilentReplacementStopsThePreviousCriticalSound() {
+        pane.start()
+        holdDone = true
+        notify("Water leak", data = """{"priority":"critical","tag":"water"}""")
+        val repeat = timers.single { it.first == NotificationsPane.ALERT_REPEAT_MS }
+        notify("Acknowledged", data = """{"priority":"critical","tag":"water","sound":"none"}""")
+        assertEquals(1, hub.state.cards.size)
+        assertFalse(live(repeat))
+        repeat.second()
+        assertEquals(listOf(Sound.ALERT), played)
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals(listOf(true, false), claims)
+    }
+
+    @Test
+    fun anAlertThatExpiresHandsBackOnlyTheOlderAlertsRemainingTime() {
+        pane.start()
+        notify("Water leak", data = """{"priority":"critical","sound":"doorbell"}""")
+        t = NotificationsPane.ALERT_MAX_MS - 3_000
+        notify("Smoke", data = """{"priority":"critical","timeout":2}""")
+        t += 2_000
+        timers.single { it.first == 2_000L && live(it) }.second()
+        assertEquals(listOf(Sound.DOORBELL, Sound.ALERT, Sound.DOORBELL), played)
+        t += NotificationsPane.ALERT_REPEAT_MS
+        timers.last { it.first == NotificationsPane.ALERT_REPEAT_MS }.second()
+        assertEquals(3, played.size)
+    }
+
+    @Test
+    fun anOrdinaryChimeCannotInterruptAnAlertButCanReplaceIt() {
+        pane.start()
+        holdDone = true
+        notify("Smoke", data = """{"priority":"critical","tag":"smoke"}""")
+        notify("Washer done")
+        assertEquals(listOf(Sound.ALERT), played)
+        notify("All clear", data = """{"tag":"smoke"}""")
+        assertEquals(listOf(Sound.ALERT, Sound.CHIME), played)
+        assertEquals(0, up)
+        pending.first()()
+        assertEquals("a late alert callback leaves the chime alone", true, claims.last())
+        pending.last()()
+        assertFalse(claims.last())
+    }
+
+    @Test
+    fun aRepeatDueAtExpiryDoesNotRingEvenBeforeTheCardIsRemoved() {
+        pane.start()
+        notify("Water leak", data = """{"priority":"critical","timeout":4}""")
+        t = NotificationsPane.ALERT_REPEAT_MS
+        timers.first { it.first == t }.second()
+        assertEquals(listOf(Sound.ALERT), played)
     }
 
     @Test
@@ -529,6 +646,18 @@ class NotificationsPaneTest {
             assertEquals("clearing while asleep keeps blackout", 0f, window, 0f)
             policy.wake("home assistant")
             assertEquals("wakes back at 5%", 0.05f, window, 0f)
+
+            // Second alert arriving while the first is up keeps 10% until the last urgent alert leaves.
+            send("Leak 1", """{"priority":"critical","tag":"leak1"}""")
+            send("Leak 2", """{"priority":"critical","tag":"leak2"}""")
+            assertEquals(0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.first { it.notification.message == "Leak 1" }.id)
+            assertEquals("second alert still up keeps 10%", 0.1f, window, 0f)
+            localTimers.last { it.first == NotificationsPane.HOLD_MAX_MS && live(it) }.second()
+            assertFalse("second alert ten-minute hold ended", policy.held)
+            assertEquals("second alert past ten minutes still stays at 10%", 0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.first { it.notification.message == "Leak 2" }.id)
+            assertEquals("last alert dismissed: back to 5%", 0.05f, window, 0f)
 
             // Pane stopped/removed while alert is visible: returns to 5%.
             send("Alarm", """{"priority":"critical"}""")

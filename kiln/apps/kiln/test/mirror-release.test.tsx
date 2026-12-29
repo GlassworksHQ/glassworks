@@ -233,10 +233,10 @@ describe('the page', () => {
   };
   const toImage = async () => {
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     expect(screen.queryByText('Test only')).toBeNull(); // stable (frame.json): open to everyone, not a test page
-    fireEvent.click(screen.getByRole('radio', { name: 'Glassworks' })); // the full image, not the recommended in-place way
-    fireEvent.click(screen.getByRole('button', { name: 'Continue with Glassworks' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' })); // the full image, not the recommended in-place way
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByText('Install Glassworks on the Mirror');
   };
 
@@ -255,8 +255,8 @@ describe('the page', () => {
     vi.stubGlobal('fetch', fakeReleaseRoute('none', APK));
     history.replaceState(null, '', '/lululemon-mirror?apk=release');
     await toImage();
-    await screen.findByText('No compatible Glassworks for the Mirror release yet');
-    expect(screen.getByRole('alert').textContent).toMatch(/No compatible release package for this device is available on GitHub yet\. Nothing was written to the Mirror/);
+    await screen.findByText('No download for Glassworks for the Mirror yet');
+    expect(screen.getByRole('alert').textContent).toMatch(/There isn't a download for this device on GitHub yet\. Nothing was written to the Mirror/);
     expect(document.querySelector('input[type=file]')).toBeNull();
   });
 
@@ -305,10 +305,10 @@ describe('the page', () => {
       cleanup();
       history.replaceState(null, '', `/lululemon-mirror?apk=${q}`);
       render(<StrictMode><DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} /></StrictMode>);
-      await until(() => !!screen.queryByText('Choose what to install on the Mirror') || !!screen.queryByText('Install Glassworks on the Mirror'));
+      await until(() => !!screen.queryByText('How would you like to set up the Mirror?') || !!screen.queryByText('Install Glassworks on the Mirror'));
       if (!screen.queryByText('Install Glassworks on the Mirror')) {
-        fireEvent.click(screen.getByRole('radio', { name: 'Glassworks' })); // the full image, not the recommended in-place way
-        fireEvent.click(screen.getByRole('button', { name: 'Continue with Glassworks' }));
+        fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' })); // the full image, not the recommended in-place way
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
       }
       await screen.findByText('Install Glassworks on the Mirror');
     };
@@ -331,7 +331,7 @@ describe('the page', () => {
     vi.stubGlobal('fetch', fakeReleaseRoute('out', APK));
     history.replaceState(null, '', '/lululemon-mirror?apk=release');
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     expect(kept().sessions.app.from).toBe('release');
     kept().sessions.image.state = { ...kept().sessions.image.state, screen: 'working' };
     expect(kept().running()).toBe('/lululemon-mirror?apk=release');
@@ -341,7 +341,7 @@ describe('the page', () => {
     vi.stubGlobal('fetch', fakeReleaseRoute('out', APK));
     history.replaceState(null, '', '/lululemon-mirror?apk=local');
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     const first = kept();
     await act(() => first.sessions.app.pickApk('local.apk', APK));
     cleanup();
@@ -358,7 +358,7 @@ describe('the page', () => {
     vi.stubGlobal('fetch', fakeReleaseRoute('out', APK));
     history.replaceState(null, '', '/lululemon-mirror?apk=local');
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     const first = kept();
     await act(() => first.sessions.app.pickApk('local.apk', APK));
     first.sessions.image.state = { ...first.sessions.image.state, screen: 'done' };
@@ -375,7 +375,7 @@ describe('the page', () => {
     vi.stubGlobal('fetch', fakeReleaseRoute('out', APK));
     history.replaceState(null, '', '/lululemon-mirror?apk=local');
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await screen.findByText('Choose what to install on the Mirror');
+    await screen.findByText('How would you like to set up the Mirror?');
     const first = kept();
     await act(() => first.sessions.app.pickApk('local.apk', APK));
     first.sessions.image.state = { ...first.sessions.image.state, screen: 'fastboot' };

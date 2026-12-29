@@ -1,6 +1,7 @@
 {
   "play.shards.description.gestures": "Gestos táctiles que avisan a Home Assistant, cambian de vista o inician Assist.",
-  "play.shards.description.intercom": "Convierte el panel en un intercomunicador: los paneles se llaman entre sí sin configurar ningún servidor, y un portero SIP también puede llamarlo.",
+  "play.shards.description.intercom": "Llamadas de voz y vídeo entre paneles y un botón opcional de Home Assistant en las llamadas del portero SIP.",
+  "play.shards.description.mcp": "Servidor MCP local para diagnosticar y gestionar el panel mediante la API Manage de Core, según los permisos concedidos.",
   "play.shards.description.nowplaying": "Muestra a pantalla completa lo que suena en un reproductor multimedia, con portada, controles y letra.",
   "play.shards.description.photos": "Tus fotos y los vídeos de Immich como salvapantallas del panel, con reloj y modo nocturno, o solo un reloj grande.",
   "play.shards.from": "De Glassworks · integrado en esta app",

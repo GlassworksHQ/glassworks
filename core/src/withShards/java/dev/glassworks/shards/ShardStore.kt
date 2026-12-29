@@ -35,7 +35,7 @@ class ShardStore(
     private val root: File,
     /** What the store records: installed ids, versions, pinned keys, on or off. */
     private val state: SharedPreferences,
-    /** What this panel offers a shard: its SDK, Glassworks and Android versions and its process's ABI. */
+    /** What this panel offers a shard: its SDK and Android versions and its process's ABI. */
     private val panel: ShardPanel,
     /**
      * Deletes shard [id]'s own preferences and secrets files ([ShardContext.prefs], [ShardContext.secrets]), on [remove]

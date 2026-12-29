@@ -14,8 +14,8 @@ import kotlin.math.sqrt
 
 /**
  * The light a lamp at the bottom of the glass throws up it: a pale core, [LampLight.a] at the lamp, [LampLight.b] as it
- * climbs, with the first leaning left and the second right as in the brand's 135° light. Computed in float and dithered,
- * like the backdrop ([dev.glassworks.setup.BackdropMath]): on this dark ground a plain gradient draws rings. Pure JVM.
+ * climbs, with the first leaning left and the second right as in the brand's 135° light. Computed in float and dithered
+ * ([Dither]): on this dark ground 8 bits have too few steps for a plain gradient, which draws rings. Pure JVM.
  */
 class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
     /** An ellipse centred at [cx] of the width, just under the bottom edge; radii as shares of the width and the height. */
@@ -23,13 +23,15 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
 
     private fun between(k: Float) = Themes.mix(light.a, light.b, k)
 
+    private val g = light.gain.coerceIn(0f, 1f)
+
     /** Bottom layer first. */
     private val glows = listOf(
-        Glow(0.55f, 0.45f, 0.98f, Stop.rgb(0f, between(0.65f), 0.62f), Stop.rgb(0.28f, between(0.75f), 0.40f), Stop.rgb(0.54f, between(0.87f), 0.20f),
-            Stop.rgb(0.78f, light.b, 0.07f), Stop.rgb(1f, light.b, 0f)),
-        Glow(0.46f, 0.43f, 0.66f, Stop.rgb(0f, light.a, 0.74f), Stop.rgb(0.25f, light.a, 0.50f), Stop.rgb(0.52f, between(0.16f), 0.25f),
-            Stop.rgb(0.77f, between(0.30f), 0.08f), Stop.rgb(1f, between(0.40f), 0f)),
-        Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f),
+        Glow(0.55f, 0.45f, 0.98f, Stop.rgb(0f, between(0.65f), 0.62f * g), Stop.rgb(0.28f, between(0.75f), 0.40f * g), Stop.rgb(0.54f, between(0.87f), 0.20f * g),
+            Stop.rgb(0.78f, light.b, 0.07f * g), Stop.rgb(1f, light.b, 0f)),
+        Glow(0.46f, 0.43f, 0.66f, Stop.rgb(0f, light.a, 0.74f * g), Stop.rgb(0.25f, light.a, 0.50f * g), Stop.rgb(0.52f, between(0.16f), 0.25f * g),
+            Stop.rgb(0.77f, between(0.30f), 0.08f * g), Stop.rgb(1f, between(0.40f), 0f)),
+        Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f * g), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f * g), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f * g),
             Stop.rgb(1f, light.paleA(0.35f), 0f)),
     )
 

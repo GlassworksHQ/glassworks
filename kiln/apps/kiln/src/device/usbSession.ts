@@ -11,7 +11,7 @@
 // frame's ABIs (frame.json `abis`) gets that build from the same release, before anything is written (issue 700).
 import type { PanelShell } from '@glassworks/adb';
 import { apkPackage } from '@glassworks/app-adb';
-import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates } from '@glassworks/kiln-core';
+import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
@@ -37,7 +37,7 @@ export interface PickedApk { name: string; size: number; sha256: string; package
 /** What WebUSB says about a device that has no adb yet. */
 export interface UsbFacts { vendorId: number; productName?: string }
 
-export type UsbResult = { flow: 'install'; installed: UsbInstalled } | { flow: 'undo'; removed: UsbApp[] };
+export type UsbResult = { flow: 'install'; installed: UsbInstalled } | { flow: 'undo'; removed: UsbApp[]; left?: UsbUndoLeft[] };
 
 export interface UsbState {
   screen: UsbScreen;
@@ -286,19 +286,24 @@ export class UsbSession {
     await (this.state.flow === 'undo' ? this.undo() : this.install());
   }
 
+  private async checkedDevice(): Promise<Device> {
+    const device = this.device;
+    if (!device) throw new Error(t('usb.error.noPanel'));
+    const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
+    if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+    if (wrong) {
+      const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
+      throw new OwnFrameRefused(
+        { frame: wrong.id, name: wrong.name, route, hardware: '' },
+        /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
+      );
+    }
+    return device;
+  }
+
   private async install(): Promise<void> {
     await this.work(async () => {
-      const device = this.device;
-      if (!device) throw new Error(t('usb.error.noPanel'));
-      const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
-      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
-      if (wrong) {
-        const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
-        throw new OwnFrameRefused(
-          { frame: wrong.id, name: wrong.name, route, hardware: '' },
-          /^[aeiou]/i.test(wrong.name) ? t('usb.error.ownFrameAn', { name: wrong.name, route }) : t('usb.error.ownFrame', { name: wrong.name, route }),
-        );
-      }
+      const device = await this.checkedDevice();
       if (this.d.release) await this.releaseFor(device);
       const apk = this.apk;
       if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
@@ -344,7 +349,10 @@ export class UsbSession {
   }
 
   private async undo(): Promise<void> {
-    await this.work(async () => ({ flow: 'undo', removed: (await this.d.frame.undo(this.device!, { onStep: this.log, sleep: this.d.sleep })).removed }));
+    await this.work(async () => {
+      const { removed, left } = await this.d.frame.undo(await this.checkedDevice(), { onStep: this.log, sleep: this.d.sleep });
+      return { flow: 'undo', removed, ...(left && left.length > 0 ? { left } : {}) };
+    });
   }
 
   private async work(run: () => Promise<UsbResult>): Promise<void> {

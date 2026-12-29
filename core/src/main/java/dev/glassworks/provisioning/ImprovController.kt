@@ -40,7 +40,7 @@ private val T = Catalog("provisioning")
  *
  * Runs only for a limited window ([WINDOW_MS]):
  *  - automatically when the panel has had no network [BOOT_GRACE_MS] after KioskService started
- *    (boot), unless `improv_auto` is off;
+ *    (boot), unless `improv_auto` is off or a test's dashboard is up (ScreenPolicy.testDashboard, #5003);
  *  - on demand: `--ez improv true` (ImprovActivity / KioskService intent) or the ESPHome button.
  * Starts in AUTHORIZATION_REQUIRED; tapping "Allow" on the on-screen card (or, optionally, a
  * proximity approach) authorizes for 2 minutes. On a screen that takes no tap it starts authorized for 5 minutes
@@ -266,11 +266,25 @@ object ImprovController {
         if (state == ImprovState.AUTHORIZATION_REQUIRED || state == ImprovState.AUTHORIZED) stop("setup-closed")
     }
 
+    /** Whether a person, Home Assistant or adb asked for the session, at its start or while it ran. */
+    private var asked = false
+
+    /** A test's dashboard is up from now on (#5003): a session that only started by itself ends, but not a join under way. */
+    fun testDashboardStarted() {
+        val state = session?.state ?: return
+        if (!asked && (state == ImprovState.AUTHORIZATION_REQUIRED || state == ImprovState.AUTHORIZED)) stop("test-dashboard")
+    }
+
     fun start(why: String, isAuto: Boolean, quietly: Boolean = false) {
         if (!initialized) return
+        if (isAuto && app.glassworks.screen.testDashboard != null) {
+            Log.i(TAG, "a test's dashboard is up: Improv doesn't start by itself ($why)")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val selfAuth = ImprovSelfAuth.atStart(input, hasNetwork())
         if (active) {
+            asked = asked || !isAuto
             quiet = quiet && quietly
             windowEndsAt = now + WINDOW_MS
             Log.i(TAG, "already running; window extended ($why)")
@@ -281,6 +295,7 @@ object ImprovController {
         val server = ble ?: ImprovBleServer(app, main, bleListener).also { ble = it }
         val s = ImprovSelfAuth.session(effects, input)
         session = s
+        asked = !isAuto
         quiet = quietly
         reason = why; auto = isAuto; failure = null; failureRestored = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
         startError = null; didntStart = false; expired = false; advertising = false; clients.clear()
@@ -314,6 +329,7 @@ object ImprovController {
         if (s.state == ImprovState.PROVISIONING && !installerJoining) wifi.cancel()
         s.stop()
         session = null
+        asked = false
         ble?.stop()
         unwatchNetwork()
         main.removeCallbacks(tick)
@@ -326,8 +342,9 @@ object ImprovController {
         notifyHost()
     }
 
-    fun authorize(source: String) {
+    fun authorize(source: String, byUser: Boolean = false) {
         val s = session ?: return
+        if (byUser) asked = true
         Log.i(TAG, "authorized by $source")
         failure = null
         failureRestored = null
@@ -741,7 +758,7 @@ object ImprovController {
                 label = T("provisioning.improv.label"),
                 title = T("provisioning.improv.ask.title"),
                 body = if (auto) T("provisioning.improv.ask.body_offline") else T("provisioning.improv.ask.body"),
-                primary = T("provisioning.improv.allow") to { authorize("button") },
+                primary = T("provisioning.improv.allow") to { authorize("button", byUser = true) },
                 secondary = T("provisioning.improv.not_now") to { stop("dismissed on panel") },
             )
             ImprovState.AUTHORIZED -> {

@@ -99,12 +99,12 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }
         val shards = layers.getValue("ShardLayer")
-        for (name in listOf("SetupOverlay", "TimerOverlay", "VoiceOverlay")) {
+        for (name in listOf("TimerOverlay", "VoiceOverlay")) {
             assertTrue(name, shards.elevation < layers.getValue(name).elevation)
         }
         assertEquals(-1, views[0].layoutParams.width)
@@ -521,7 +521,13 @@ class GeckoBehaviourPinTest {
     @Test
     fun `Settings keeps its keyboard when setup leaves behind it`() = harness(prefs = {}).use { h ->
         val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
+        h.newIntent(Intent().putExtra(dev.glassworks.settings.SettingsMenu.EXTRA, true))
+        h.idle()
         val menu = h.rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
+        menu.overview = null
+        menu.reload = null
+        menu.hide()
+        h.advance(300)
         val name = SettingsItem.Text("Panel name", "", SettingsItem.TextKind.PLAIN, { "" }) { _, done -> done(null) }
         menu.show(KioskSettingsOverlay.Model(listOf(SettingsSection("panel", "Panel", listOf(name))), "1.0.0", setOf("panel")))
         h.advance(300)
@@ -660,6 +666,8 @@ class GeckoBehaviourPinTest {
     @Test
     fun `the panel login loads Home Assistant's login page for the panel's own sign-in wherever the page is`() = harness().use { h ->
         // #633: from the dashboard (a session the page had) it loaded the dashboard, and nothing was stored.
+        h.newIntent(Intent().putExtra("show_signin", true))
+        h.newIntent(Intent().putExtra("show_setup", false))
         val setup = h.rootChildren().filterIsInstance<dev.glassworks.setup.SetupOverlay>().single()
         val login = "s1.load $base/auth/authorize?response_type=code&client_id=" + java.net.URLEncoder.encode("$base/glassworks/", "UTF-8")
         for (at in listOf("$base/auth/authorize?client_id=x", dash)) {
@@ -1195,7 +1203,7 @@ class GeckoBehaviourPinTest {
         val frame = h.connect(dash, topLevel = false)
         h.send(frame, org.json.JSONObject().put("type", "dashboards").put("json", json), replies = 0)
         assertNull(Dashboards.latest)
-        assertTrue(h.logs("Glassworks").contains("dashboard list from $dash ignored (not the Home Assistant in use)"))
+        assertTrue(h.logs("Glassworks").contains("dashboard list from $base ignored (not the Home Assistant in use)"))
         val top = h.connect(dash)
         assertEquals(emptyList<org.json.JSONObject>(), h.send(top, org.json.JSONObject().put("type", "dashboards").put("json", json), replies = 0))
         assertEquals(listOf(Dashboard("lovelace-x", "X")), Dashboards.latest)
@@ -1222,7 +1230,7 @@ class GeckoBehaviourPinTest {
         val frame = h.connect(dash, topLevel = false)
         h.send(frame, org.json.JSONObject().put("type", "haTheme").put("dark", true), replies = 0)
         assertNull(prefs.haDark)
-        assertTrue(h.logs("Glassworks").contains("theme from $dash ignored (not the Home Assistant in use)"))
+        assertTrue(h.logs("Glassworks").contains("theme from $base ignored (not the Home Assistant in use)"))
         val top = h.connect(dash)
         assertEquals(emptyList<org.json.JSONObject>(), h.send(top, org.json.JSONObject().put("type", "haTheme").put("dark", true), replies = 0))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

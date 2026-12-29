@@ -48,6 +48,8 @@ class HttpRequest(
     val bodyStream: InputStream? = null,
     /** The body's length as `Content-Length` gives it. */
     val bodyLength: Long = body.size.toLong(),
+    /** Snapshot captured when [HttpServer] accepted the connection (e.g. sign-in generation). */
+    val acceptedTag: Long = 0L,
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -95,12 +97,13 @@ class HttpResponse(
 
         /** `303 See Other`: after a form, the browser GETs [location]. */
         fun seeOther(location: String, extra: Map<String, String> = emptyMap()) =
-            HttpResponse(303, mapOf("Location" to location, "Cache-Control" to "no-store", "Content-Type" to "text/plain; charset=utf-8") + extra,
-                ByteArray(0))
+            text(303, "").with(mapOf("Location" to location) + extra)
+
+        private const val UPGRADE = "Upgrade"
 
         /** `101 Switching Protocols` to a WebSocket: [run] gets the connection as [WebSocketStreams]. */
         fun webSocket(key: String, idleMs: Int, run: (WebSocketStreams) -> Unit) = HttpResponse(
-            101, mapOf("Upgrade" to "websocket", "Connection" to "Upgrade", "Sec-WebSocket-Accept" to WebSocketStreams.accept(key)),
+            101, mapOf(UPGRADE to "websocket", "Connection" to UPGRADE, "Sec-WebSocket-Accept" to WebSocketStreams.accept(key)),
             ByteArray(0), Upgrade(idleMs) { i, o -> run(WebSocketStreams(i, o)) },
         )
     }
@@ -139,6 +142,8 @@ class HttpServer(
      */
     private val streamed: (HttpRequest) -> Boolean = { false },
     private val streamIdleMs: Int = 30_000,
+    /** Captured right after `accept()`, before the socket waits for a worker thread. */
+    private val acceptTag: (() -> Long)? = null,
 ) {
     private val upgradeSlots: java.util.concurrent.Semaphore? =
         upgradeThreads.takeIf { it > 0 }?.let { java.util.concurrent.Semaphore(it) }
@@ -179,9 +184,10 @@ class HttpServer(
         acceptThread = Thread({
             while (running) {
                 val s = try { ss.accept() } catch (e: IOException) { if (running) log("accept failed: ${e.message}"); break }
+                val tag = acceptTag?.invoke() ?: 0L
                 open += s
                 try {
-                    pool.execute { serve(s) }
+                    pool.execute { serve(s, tag) }
                 } catch (_: RejectedExecutionException) {
                     busy(s)
                 }
@@ -211,11 +217,11 @@ class HttpServer(
         open.clear()
     }
 
-    private fun serve(s: Socket) {
+    private fun serve(s: Socket, acceptedTag: Long) {
         val id = ids.incrementAndGet()
         var handedOff = false
         try {
-            handedOff = serveOn(s, id)
+            handedOff = serveOn(s, id, acceptedTag)
         } finally {
             if (!handedOff) {
                 try { s.close() } catch (_: IOException) {}
@@ -225,12 +231,12 @@ class HttpServer(
     }
 
     /** Serves one request on [sock]; true when an upgrade thread now owns the connection (and closes it). */
-    private fun serveOn(sock: Socket, id: Int): Boolean {
+    private fun serveOn(sock: Socket, id: Int, acceptedTag: Long): Boolean {
         var slot = false
         try {
             val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
             val input = BufferedInputStream(deadline)
-            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed) } catch (e: TooLarge) {
+            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed, acceptedTag) } catch (e: TooLarge) {
                 write(sock.getOutputStream(), HttpResponse.text(413, T("panel.http.too_large")), head = false); return false
             } catch (e: BadRequest) {
                 log("[$id] refused: ${e.message}")
@@ -392,15 +398,16 @@ class HttpServer(
         private const val BUSY_QUEUED = 8
 
         private val REASONS = mapOf(
-            101 to "Switching Protocols", 200 to "OK", 202 to "Accepted", 204 to "No Content", 302 to "Found", 303 to "See Other", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden",
-            404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict", 413 to "Payload Too Large",
+            101 to "Switching Protocols", 200 to "OK", 202 to "Accepted", 204 to "No Content", 206 to "Partial Content",
+            302 to "Found", 303 to "See Other", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden",
+            404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict", 413 to "Payload Too Large", 416 to "Range Not Satisfiable",
             422 to "Unprocessable Content", 429 to "Too Many Requests", 500 to "Internal Server Error", 502 to "Bad Gateway", 503 to "Service Unavailable",
         )
 
         fun reason(status: Int) = REASONS[status] ?: "Status"
 
         /** Reads one request, or null when the connection closed first. Public for tests. */
-        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }): HttpRequest? {
+        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }, acceptedTag: Long = 0L): HttpRequest? {
             val head = ByteArrayOutputStream()
             var matched = 0
             val end = "\r\n\r\n".toByteArray()
@@ -436,9 +443,9 @@ class HttpServer(
             if (declared < 0) throw TooLarge()
             val uri = try { URI(parts[1]) } catch (_: Exception) { null }
             if (uri != null && declared > 0) {
-                val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1])
+                val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1], acceptedTag = acceptedTag)
                 if (streamed(head)) {
-                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared)
+                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared, acceptedTag)
                 }
             }
             if (declared > maxBody) throw TooLarge()
@@ -450,8 +457,8 @@ class HttpServer(
                 if (n < 0) return null
                 got += n
             }
-            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1]) }
-            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1])
+            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1], acceptedTag = acceptedTag) }
+            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1], acceptedTag = acceptedTag)
         }
 
         /**

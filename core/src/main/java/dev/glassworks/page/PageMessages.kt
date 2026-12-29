@@ -15,6 +15,7 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.PagePort
 import dev.glassworks.theme.Themes
 import dev.glassworks.web.HaPageStorage
+import dev.glassworks.web.LocalName
 import org.json.JSONObject
 
 /**
@@ -75,10 +76,15 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         }
         val id = m.optInt("id", -1)
         if (id < 0) return
+        val pageSignIn = auth.signInNumber
         fun reply(o: JSONObject?) {
-            val out = o ?: JSONObject().put("success", false)
-            out.put("type", "reply").put("id", id)
-            host.post { runCatching { port.post(out) } }
+            host.post {
+                // The account can change at the same address while the main thread is busy.
+                val stale = o?.has("access_token") == true && pageSignIn != HaAuth.signInGeneration
+                val out = if (o == null || stale) JSONObject().put("success", false) else o
+                out.put("type", "reply").put("id", id)
+                runCatching { port.post(out) }
+            }
         }
         when (m.optString("type")) {
             "config" -> reply(JSONObject().put("config", host.config()))
@@ -101,7 +107,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
     }
 
     /** For the log: which page said it, but on a phone no address. */
-    private fun from(sender: PagePort) = if (prefs.pocket) "" else " from ${sender.url}"
+    private fun from(sender: PagePort) = if (prefs.pocket) "" else " from ${sender.url?.let(LocalName::forLog) ?: "no page"}"
 
     /**
      * `{type: "dashboards", json: "[{url_path,title}]"}` from the HA frontend (content.js, the page's
@@ -113,9 +119,12 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
             Log.w(TAG, "dashboard list${from(sender)} ignored (not the Home Assistant in use)")
             return
         }
+        val page = auth.home
+        val pageSignIn = auth.signInNumber
+        if (!auth.stillUp(page) || pageSignIn != HaAuth.signInGeneration) return
         val list = DashboardOptions.parse(m.optString("json")) ?: return
         Log.d(TAG, "${list.size} dashboard(s) from the frontend")
-        Dashboards.report(list)
+        if (pageSignIn == HaAuth.signInGeneration) Dashboards.report(list)
     }
 
     /**

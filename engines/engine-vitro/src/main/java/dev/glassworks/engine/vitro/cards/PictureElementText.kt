@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.util.TypedValue
 import android.view.Gravity
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -35,7 +36,7 @@ internal class ElementTextStyle(ctx: VitroCardContext, style: JSONObject?) {
         else -> v.toIntOrNull() ?: Inter.REGULAR
     }
     val italic: Boolean = isItalic(style)
-    val color: Int = HaStateColor.rawCssColor(ctx, style?.text("color")) ?: ctx.primaryInk
+    val color: Int = HaStateColor.rawCssColor(ctx, style?.text("color")) ?: ctx.cardInk
 
     /** `direction`: true from right to left; null: the page's. It turns the text alone: `left` stays the left. */
     val rtl: Boolean? = style?.text("direction")?.trim()?.lowercase(Locale.ROOT)?.let { it == "rtl" }
@@ -144,7 +145,7 @@ internal class ElementLabel(ctx: VitroCardContext, style: ElementTextStyle) : Te
     override val shadow = style.shadow
 
     init {
-        textSize = style.size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, style.size)
         setTextColor(style.color)
         cssTypeface = VitroFonts.typeface(ctx.context, style.weight, style.size, italic = style.italic, fontFamily = style.family)
         includeFontPadding = false

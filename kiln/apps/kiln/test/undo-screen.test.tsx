@@ -46,7 +46,7 @@ describe('the Undo screens', () => {
   it('turns "Choose another file" off while a file is checked', async () => {
     const s = await undo('connect'); // no backup in this browser
     await act(() => s.openUndo());
-    expect(link(/Choose a backup file/).disabled).toBe(false);
+    expect(link(/Choose file/).disabled).toBe(false);
     pick('mine.zip');
     expect(link(/Choose another file/).disabled).toBe(true);
     await vi.waitFor(() => expect(s.store.state.undo.checking).toBe(false));
@@ -75,18 +75,18 @@ describe('the Undo screens', () => {
 
   it('Step 1 (Backup): says when this browser\'s backup can\'t be read without duplicating the message', async () => {
     const s = await undo('undo-unreadable');
-    expect(screen.getByText('Couldn\'t open the browser backup')).toBeTruthy();
+    expect(screen.getByText('Kiln couldn\'t open the saved backup')).toBeTruthy();
     expect(screen.queryByText(/No backup saved in this browser/)).toBeNull();
-    expect(link(/Choose a backup file/).disabled).toBe(false);
+    expect(link(/Choose file/).disabled).toBe(false);
     expect(link(/^Continue$/).disabled).toBe(true);
     s.close();
   });
 
   it('Step 1 (Backup): turns the backup links off while an action runs', async () => {
     const s = await undo('undo');
-    expect(link(/Choose a backup file/).disabled).toBe(false);
+    expect(link(/Choose file/).disabled).toBe(false);
     act(() => s.store.dispatch({ type: 'busy', busy: 'undo-continue' }));
-    expect(link(/Choose a backup file/).disabled).toBe(true);
+    expect(link(/Choose file/).disabled).toBe(true);
     s.close();
   });
 
@@ -101,7 +101,7 @@ describe('the Undo screens', () => {
     cleanup();
 
     const f = await undo('undo-remove-factory');
-    expect(link(/Panel won’t start\? Skip/).disabled).toBe(false);
+    expect(link(/Panel won't start\? Skip this/).disabled).toBe(false);
     expect(link(/^Remove Glassworks$/).disabled).toBe(false);
     f.close();
   });
@@ -110,42 +110,43 @@ describe('the Undo screens', () => {
     const s = await undo('undo-still-on');
     expect(screen.getByText(s1PlusUi.undo.giveBack.stillOn)).toBeTruthy();
     expect(screen.getByText(/would not turn Glassworks off/)).toBeTruthy();
-    expect(link(/^Switch to factory reset$/).disabled).toBe(false);
+    expect(link(/^Use factory reset$/).disabled).toBe(false);
     expect(link(/^Try again$/).disabled).toBe(false);
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): in factory mode when USB wasn\'t reached, offers Try again and Continue to recovery mode', async () => {
+  it('Step 2 (Remove Glassworks): in factory mode when USB wasn\'t reached, offers Try again and Go to recovery', async () => {
     const s = await undo('undo-reset-no-usb');
-    expect(screen.getByText('Couldn\'t reach the panel over USB')).toBeTruthy();
+    expect(screen.getByText('Kiln can\'t see your panel')).toBeTruthy();
     expect(screen.getByText(/The factory reset will remove Glassworks instead/)).toBeTruthy();
     expect(link(/^Try again$/).disabled).toBe(false);
-    expect(link(/^Continue to recovery mode$/).disabled).toBe(false);
-    fireEvent.click(link(/^Continue to recovery mode$/));
+    expect(link(/^Go to recovery$/).disabled).toBe(false);
+    fireEvent.click(link(/^Go to recovery$/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     s.close();
   });
 
-  it('Step 3 (Recovery): confirms Glassworks is removed, and hides backup file pickers if returning to Backup', async () => {
+  it('Step 3 (Recovery): confirms Glassworks is removed, and still allows picking another backup if returning to Backup', async () => {
     const s = await undo('undo-apps-back');
-    expect(screen.getByRole('heading', { name: 'Put the panel in recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Let\'s put your panel in recovery mode' })).toBeTruthy();
     expect(screen.getByText(s1PlusUi.undo.giveBack.back)).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     fireEvent.click(link(/^Back$/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('undo'));
-    expect(screen.getByText('Backup for this restore')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Choose a backup file/ })).toBeNull();
+    expect(screen.getByText('App step done')).toBeTruthy();
+    expect(await screen.findByText('Backup saved in this browser')).toBeTruthy();
+    expect(link(/Choose file/).disabled).toBe(false);
     s.close();
   });
 
-  it('Step 3 (Recovery): says the panel restarts into recovery mode by itself only when the give-back did that', async () => {
+  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that', async () => {
     const s = await undo('undo-apps-back');
-    const note = /is restarting into recovery mode by itself/;
+    const note = /is restarting into recovery mode on its own/;
     expect(screen.queryByText(note)).toBeNull(); // the S1's give-back doesn't restart it: the steps stay the way
     act(() => s.store.dispatch({ type: 'undo', patch: { inRecovery: true } }));
-    expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode by itself');
-    expect(screen.getByText(/No need to open it this time/)).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Recovery mode, by hand' })).toBeTruthy(); // the fallback steps stay on the screen
+    expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode on its own');
+    expect(screen.getByText(/No need to open the case this time/)).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy(); // the fallback steps stay on the screen
     expect(link(/^Connect$/).disabled).toBe(false);
     s.close();
   });
@@ -155,7 +156,7 @@ describe('the Undo screens', () => {
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
     act(() => s.store.dispatch({ type: 'undo', patch: { skipped: false } }));
     expect(screen.queryByText('Skipped removing Glassworks')).toBeNull();
-    expect(screen.getByText('Couldn’t remove Glassworks first')).toBeTruthy();
+    expect(screen.getByText('Kiln couldn’t remove Glassworks first')).toBeTruthy();
     s.close();
   });
 
@@ -188,23 +189,24 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): offers a boot-only rescue skip that explains app data is left intact', async () => {
+  it('Step 2 (Remove Glassworks): Skip explains what recovery leaves alone and what a previous attempt may have removed', async () => {
     const s = await undoXl('undo-remove');
-    expect(screen.getByText(/restore the boot image alone/i)).toBeTruthy();
-    expect(screen.getByText(/App data is left as it is/i)).toBeTruthy();
-    fireEvent.click(link(/Panel won’t start\? Restore boot only/));
+    expect(screen.getByText(/skip this step and restore the system software anyway/i)).toBeTruthy();
+    expect(screen.getByText(/The restore won’t touch app data or remove Glassworks/i)).toBeTruthy();
+    fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
     expect(screen.getByText(/without touching app data/i)).toBeTruthy();
+    expect(screen.getByText(/An earlier attempt may already have removed Glassworks from the panel/i)).toBeTruthy();
     s.close();
   });
 
   it('Step 2 (Remove Glassworks): when Glassworks stayed active, never offers Switch to factory reset', async () => {
     const s = await undoXl('undo-still-on');
-    expect(screen.queryByRole('button', { name: /Switch to factory reset/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Use factory reset|Switch to factory reset/ })).toBeNull();
     expect(screen.queryByText(/switch to a factory reset/i)).toBeNull();
-    expect(link(/^Restore boot only$/).disabled).toBe(false);
+    expect(link(/^Skip and restore$/).disabled).toBe(false);
     expect(link(/^Try again$/).disabled).toBe(false);
     s.close();
   });

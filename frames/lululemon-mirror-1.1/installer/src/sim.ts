@@ -65,7 +65,7 @@ export const kilnSim: FrameSim = {
     'boot_b flashed and verified byte-for-byte',
     'uboot_env (4 KiB at 0x400000) flashed and verified',
   ],
-  backupInfo: `6 partitions · 137 MiB (stock uboot_env ${UBOOT_ENV_SIZE} B blank: ${blankUbootEnv().byteLength} B)`,
+  backupInfo: `6 files · 137 MiB (stock uboot_env ${UBOOT_ENV_SIZE} B blank: ${blankUbootEnv().byteLength} B)`,
   panes: [
     { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
     { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },

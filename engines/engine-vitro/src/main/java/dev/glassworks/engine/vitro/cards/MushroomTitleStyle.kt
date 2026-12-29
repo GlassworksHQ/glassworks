@@ -8,6 +8,8 @@ import android.graphics.Typeface
 import dev.glassworks.engine.vitro.compat.MushroomTitleCss
 import dev.glassworks.engine.vitro.compat.MushroomTitleCss.Part
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
@@ -26,7 +28,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
     private val decls = css?.let { MushroomTitleCss.split(ThemeResolver.stripCssComments(it)).first.filterNot(MushroomTitleCss::loses) }.orEmpty()
         .withIndex().sortedWith(compareBy({ it.value.important }, { it.value.weight }, { it.index })).map { it.value }
     private val vars = if (decls.isEmpty()) emptyMap() else ctx.styleVars().let {
-        ThemeResolver.withPageVars(css.orEmpty(), it + ThemeResolver.parseCardMod(css.orEmpty(), it, ctx.theme).customProperties, ctx.theme)
+        CssVariables(CssVariables.page(it, ctx.theme), ThemeResolver.parseCardMod(css.orEmpty(), it, ctx.theme).declarations)
     }
     private val lengths = PageLengths { ctx.viewport }
 
@@ -37,10 +39,10 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
 
     /** [d]'s value with its variables filled in; null when one doesn't exist. */
     private fun value(d: MushroomTitleCss.Decl): String? =
-        ThemeResolver.resolveValue(d.value, vars, 0).takeIf { it.isNotEmpty() && "var(" !in it }?.let(::product)
+        ThemeResolver.resolveValue(d.value, vars, 0).takeIf { it.isNotEmpty() && !CssVarCalls.contains(it) }?.let(::product)
 
     /** A length times a number worked out, as Home Assistant's own sizes are written: `calc(20px * var(--ha-font-size-scale))`. */
-    private fun product(value: String): String = if ("calc(" !in value) value else PRODUCT.replace(value) { m ->
+    private fun product(value: String): String = if (!value.contains("calc(", ignoreCase = true)) value else PRODUCT.replace(value) { m ->
         val (a, unit, b, unit2) = m.destructured
         val product = (a.toFloatOrNull() ?: Float.NaN) * (b.toFloatOrNull() ?: Float.NaN)
         if (product.isNaN() || unit.isNotEmpty() && unit2.isNotEmpty()) m.value else "$product$unit$unit2"
@@ -88,7 +90,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
         /** What the texts inherit: Home Assistant's 14 px on 1.6. */
         private const val FONT = 14f
         private const val LINE = 1.6f
-        private val PRODUCT = Regex("""calc\(\s*([\d.+-]+)([a-z]*)\s*\*\s*([\d.+-]+)([a-z]*)\s*\)""")
+        private val PRODUCT = Regex("""calc\(\s*([\d.+-]+)([a-z]*)\s*\*\s*([\d.+-]+)([a-z]*)\s*\)""", RegexOption.IGNORE_CASE)
         private val SIDES = listOf("top", "right", "bottom", "left")
 
         fun weight(raw: String): Int? = when (raw.trim().lowercase(Locale.ROOT)) {

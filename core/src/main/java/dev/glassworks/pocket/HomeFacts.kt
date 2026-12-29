@@ -21,35 +21,41 @@ data class HomeFacts(
     /** Home Assistant is still starting, or its cloud integration didn't answer: [cloud] may be there all the same. */
     val cloudUnsure: Boolean = false,
 ) {
-    /**
-     * The address to keep beside [base], where that one is [at] home, or away. From away only one over https: whoever is on
-     * the way could read the token over plain http, and nobody chose that here. None for an account that only works at home.
-     */
-    fun other(base: String, at: Where): String? =
-        (if (at == Where.AWAY) internal?.let(OAuth::origin)
-        else if (localOnly) null
-        else listOf(external, cloud).firstNotNullOfOrNull { it?.let(OAuth::origin)?.takeIf { url -> url != base && url.startsWith("https://") && !TypedAddress.atHome(host(url)) } })
-            ?.takeIf { it != base }
+    /** Home Assistant can advertise its own external address and a Cloud address at the same time. */
+    private fun reported(base: String, at: Where): List<HomeRoute> = buildList {
+        fun add(url: String, where: Where) {
+            if (url != base && none { it.url == url }) add(HomeRoute(where, HomeAddress(url, SOURCE)))
+        }
+        if (at == Where.AWAY) internal?.let(OAuth::origin)?.let { add(it, Where.AT_HOME) }
+        if (!localOnly) for (url in listOfNotNull(external, cloud).mapNotNull(OAuth::origin)) {
+            if (url.startsWith("https://") && !TypedAddress.atHome(host(url))) add(url, Where.AWAY)
+        }
+    }
 
     /**
-     * [home] with what's new here. An address someone typed stays, whatever Home Assistant says. A name out on the internet
-     * that only the home's own network knows looks like any other: Home Assistant says it is its internal one.
+     * Reconcile by origin. Keep the position and verification of an unchanged address, including one
+     * the user moved above the sign-in address. A new origin always starts unchecked.
      */
     fun learntBy(home: Home): Home {
         val base = home.base ?: return home
-        val typed = home.other != null && home.other.source != SOURCE
-        val inside = !typed && internal?.let(OAuth::origin) == base && listOf(external, cloud).none { it?.let(OAuth::origin) == base }
+        val typed = home.alternatives.filter { it.address.source != SOURCE }
+        val inside = typed.isEmpty() && internal?.let(OAuth::origin) == base && listOf(external, cloud).none { it?.let(OAuth::origin) == base }
         val at = if (inside) Where.AT_HOME else home.where
-        val said = other(base, at)
-        return home.copy(
-            name = name ?: home.name, baseAt = at,
-            other = when {
-                typed -> home.other
-                said == null -> home.other?.takeIf { cloudUnsure && at == home.where && !localOnly }
-                said == home.other?.url -> home.other
-                else -> HomeAddress(said, SOURCE)
-            },
-        )
+        val current = home.copy(name = name ?: home.name, baseAt = at, localOnly = localOnly)
+        val reported = reported(base, at)
+        val kept = current.routes.mapNotNull { route ->
+            when {
+                route.url == base -> route
+                route.address.source != SOURCE -> if (localOnly && route.where == Where.AWAY) route.checked(false) else route
+                reported.any { it.url == route.url && it.where == route.where } -> route
+                cloudUnsure && !localOnly && route.where == Where.AWAY -> route
+                else -> null
+            }
+        }
+        val added = reported.filter { next ->
+            next.where !in home.hiddenSuggestions && kept.none { it.url == next.url }
+        }
+        return current.withRoutes(kept + added)
     }
 
     companion object {

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -21,8 +22,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -35,9 +34,7 @@ internal object MoreInfoFanPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoFanView(host, entityId)
         MoreInfoFlex.mount(host, view)
-        return object : MoreInfoBinding {
-            override fun bind(state: EntityState?) = view.bind(state)
-        }
+        return LateStateBinding(view::bind)
     }
 }
 
@@ -344,8 +341,8 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
             val icon = FanSpeeds.icon(speed, list)?.let { MdiIconView(ctx.context) }
             val label = TextView(ctx.context).apply {
                 text = if (numbered) HaFormat.formatNumber(speed) else FanSpeeds.label(s, speed)
-                textSize = ctx.scaledSp(14f)
-                cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
+                pageFont(ctx, Inter.MEDIUM)
                 includeFontPadding = false
                 gravity = Gravity.CENTER
             }

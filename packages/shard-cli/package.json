@@ -1,6 +1,6 @@
 {
   "name": "@glassworks/shard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Make a Glassworks shard: start a project, run it on a simulated panel, check it, install it and submit it to the marketplace.",
   "keywords": ["glassworks", "shard", "home-assistant", "cli"],

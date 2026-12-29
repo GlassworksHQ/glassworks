@@ -36,6 +36,14 @@ import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 
+// Both number rows and display rows inherit the body size and ellipsize at the inline end.
+internal fun stateInfoLabel(ctx: VitroCardContext, color: Int) = cssText(ctx, ctx.pageSize(PageSize.M), color, ctx.pageWeight(PageWeight.NORMAL)).apply {
+    if (this is GeckoCutText) pageParagraph = true
+    maxLines = 1
+    ellipsize = TextUtils.TruncateAt.END
+    gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
+}
+
 /**
  * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261125.1) for
  * every domain the sheet draws there but a number's ([StateCardRow]): the row `stateCardType` picks, built again when
@@ -58,6 +66,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     private var type: String? = null
     private var update: (EntityState?) -> Unit = {}
     private val theme get() = ctx.theme
+    private val bodySize = ctx.pageSize(PageSize.M)
+    private val bodyWeight = ctx.pageWeight(PageWeight.NORMAL)
 
     /** Shows [s], first building the row its type needs when that changed. */
     fun bind(s: EntityState?) {
@@ -87,18 +97,10 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     private inner class StateInfo {
         val badge = MoreInfoBadge(ctx, entityId)
-        private val name = label(theme.primaryTextColor)
-        private val time = label(theme.secondaryTextColor)
+        private val name = stateInfoLabel(ctx, theme.primaryTextColor)
+        private val time = stateInfoLabel(ctx, theme.secondaryTextColor)
         val labels = StateInfoLabels(ctx, name, time, inputNumber = false)
         private val times = StateTimesTip(ctx, time)
-
-        // state-info's name and time inherit the page direction and ellipsize at the inline end.
-        private fun label(color: Int) = cssText(ctx, 14f, color).apply {
-            if (this is GeckoCutText) pageParagraph = true
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
-        }
 
         /** The badge alone ([withLabels] false: a select's row) or with the name and the time. */
         fun bind(s: EntityState?, withLabels: Boolean = true) {
@@ -136,18 +138,22 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, exactHeightPx.roundToInt()))
     }
 
-    private fun stateText(): TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
+    private fun stateText(): TextView = cssText(ctx, bodySize, theme.primaryTextColor, bodyWeight).apply {
         if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
     }
+
+    // Both .state flex items center the inherited line. A larger body font can exceed
+    // the badge's 40px even though the row already has room in the name/time stack.
+    private fun stateHeight(value: TextView) = maxOf(ctx.px(40f), (1.6f * value.textSize).roundToInt())
 
     // ---- state-card-display ----
 
     private fun buildDisplay(): (EntityState?) -> Unit {
         val info = StateInfo()
         val value = stateText()
-        infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 8f)
+        infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, stateHeight(value)), 8f)
         return { s ->
             info.bind(s)
             // state-card-display.ts sets direction:ltr only on .state.has-unit_of_measurement.
@@ -183,7 +189,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         val value = stateText()
         end.addView(toggle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         end.addView(value, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.END))
-        infoRow(info, end, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 16f)
+        infoRow(info, end, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, stateHeight(value)), 16f)
         var shown: EntityState? = null
         toggle.setOnGuardedClick {
             val s = shown ?: return@setOnGuardedClick
@@ -220,7 +226,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
         }
-        val line = EVENT_LINE * theme.fontScale
+        val line = 1.6f * ctx.pageCssPx(PageSize.M)
         val time = stateText()
         val type = stateText().apply { setTextColor(theme.secondaryTextColor) }
         column.addView(time, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.span(0f, line)))
@@ -444,9 +450,6 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         /** `ha-action-result`'s `RESULT_DURATION`. */
         const val RESULT_MS = 2000L
 
-        /** haStyle's body line (14 px × 1.6): a `state-card-event` line. */
-        const val EVENT_LINE = 22.4f
-
         /**
          * HA's `stateCardType` for [entityId] in state [s], among the rows this view draws: an unavailable (or missing)
          * entity's row is `display`; select, input_select, button, input_button, alert, event and scene have their own, and an automation its toggle.
@@ -486,19 +489,30 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
  */
 @SuppressLint("ViewConstructor")
 internal class StateInfoLabels(
-    ctx: VitroCardContext, private val name: TextView, private val time: TextView, inputNumber: Boolean,
+    ctx: VitroCardContext, private val name: TextView, private val time: TextView, private val inputNumber: Boolean,
 ) : LinearLayout(ctx.context) {
-    private val normal = if (inputNumber) time.paint.fontMetrics.let {
-        CssLineBoxSpan.normalLine(-it.ascent, it.descent, time.textSize, time.typeface)
-    } else null
-    private val nameHeight = 1.2f * name.textSize
-    private val timeHeight = normal?.get(0) ?: (1.6f * time.textSize)
-    val stackHeightPx = nameHeight + timeHeight
+    private var normal: FloatArray? = null
+    private val nameHeight get() = 1.2f * name.textSize
+    private val timeHeight get() = normal?.get(0) ?: (1.6f * time.textSize)
+    val stackHeightPx get() = nameHeight + timeHeight
 
     init {
         orientation = VERTICAL
-        addView(name, LayoutParams(LayoutParams.MATCH_PARENT, nameHeight.roundToInt()))
-        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, stackHeightPx.roundToInt() - nameHeight.roundToInt()))
+        addView(name, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        addView(time, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        fitLines()
+    }
+
+    /** The parent calls [snap] with the new height and both new paints on the next layout. */
+    fun fitLines() {
+        if (inputNumber) {
+            val fm = time.paint.fontMetrics
+            normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, time.textSize, time.typeface)
+        }
+        val first = nameHeight.roundToInt()
+        name.layoutParams.height = first
+        time.layoutParams.height = stackHeightPx.roundToInt() - first
+        requestLayout()
     }
 
     fun snap(rowHeight: Int) {

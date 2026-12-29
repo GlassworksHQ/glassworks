@@ -179,7 +179,7 @@ The nodes, addresses and read-from-firmware details behind every row are in
 | Diagnostics | Stable | System and app health sensors |
 | Bluetooth proxy | Stable | Runs on the built-in AIC8800 Bluetooth LE adapter |
 | Notifications | Stable | Rich alerts, snapshots, buttons and dashboard views |
-| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a small pill you can tap for controls; off by default |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
 | Relay | Stable | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
@@ -258,6 +258,7 @@ Engineering notes for the Wall Display XL ([see all research notes](../../docs/r
   limit in Shelly's boot loader, and the non-bricking patch that removes it
 - [hardware-interfaces.md](research/hardware-interfaces.md): The relay, backlight, buttons, radar,
   sensors, audio and radio nodes, the boot image and `vbmeta`, read from the firmware and the device tree
+- [room-light.md](research/room-light.md) covers the first light reading in a dark or steady room.
 - [rsce-splash.md](research/rsce-splash.md): Where the power-on logo lives (Rockchip's resource container
   in the boot image), its format, and how Glassworks replaces it
 

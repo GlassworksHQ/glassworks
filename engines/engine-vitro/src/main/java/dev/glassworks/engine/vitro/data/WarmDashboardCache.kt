@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.data
 import android.util.Log
 import dev.glassworks.web.HaPageData
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -56,14 +57,9 @@ internal class WarmDashboardCache(
         override fun hashCode() = 31 * digest.hashCode() + epoch
         override fun toString() = "Key(${digest.take(8)}…)"
 
-        /** Require both role flags and the authenticated identity on the current connection. */
-        fun home(client: HaDashboardClient): Key? {
-            val id = client.knownUserId ?: return null
-            val user = client.currentUser
-            if (id != user.opt("id")) return null
-            val admin = user.opt("is_admin") as? Boolean ?: return null
-            val owner = user.opt("is_owner") as? Boolean ?: return null
-            return home(id, admin, owner, client.haVersion)
+        fun home(client: HaDashboardClient, account: HomeAccess): Key? {
+            if (!account.matches(client.currentUser, client.connection)) return null
+            return home(account.userId ?: return null, account.isAdmin ?: return null, account.isOwner ?: return null, client.haVersion)
         }
 
         /** Home's layout depends on the live user, their role and the HA release, even on the same sign-in. */
@@ -119,7 +115,11 @@ internal class WarmDashboardCache(
                 val o = arr.optJSONObject(i) ?: continue
                 items += LovelaceResource(o.optString("url"), o.optString("type", "module"))
             }
-            LovelaceResourceList(items, r.optBoolean("bubble_modules", false))
+            val extraArr = r.optJSONArray("extra_modules")
+            val extra = if (extraArr == null) emptyList() else (0 until extraArr.length()).mapNotNull { i ->
+                extraArr.optString(i, "").takeIf { it.isNotEmpty() }
+            }
+            LovelaceResourceList(items, r.optBoolean("bubble_modules", false), extra)
         }
         // Home needs the live user's key. Never use a legacy copy written under the sign-in alone.
         val config = if (path == HomeDashboardStrategy.PANEL) null else config(key, path)
@@ -152,7 +152,11 @@ internal class WarmDashboardCache(
     fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key, "resources") {
         val items = JSONArray()
         resources.forEach { items.put(JSONObject().put("url", it.url).put("type", it.type)) }
-        JSONObject().put("items", items).put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true)
+        val extra = (resources as? LovelaceResourceList)?.extraModules.orEmpty()
+        JSONObject()
+            .put("items", items)
+            .put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true)
+            .apply { if (extra.isNotEmpty()) put("extra_modules", JSONArray(extra)) }
     }
 
     /**

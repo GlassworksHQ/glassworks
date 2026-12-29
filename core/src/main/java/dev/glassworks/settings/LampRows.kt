@@ -11,10 +11,18 @@ import dev.glassworks.ui.LampLight
 internal sealed interface OverLamp
 
 /**
- * A number: what [slider] sets, from 0 to its top, the lamp as high as it says and out while it isn't [lit]. [label]: what it is,
- * or who set it.
+ * A number: what [slider] sets, from 0 to its top, the lamp as high as it says and out while it isn't [lit]. Over it stands
+ * the slider's title, or [alternate] while [showAlternate] (muted, or set by the room). Both are given up front so the page
+ * can leave room for the longer one.
  */
-internal class LampDial(val slider: SettingsItem.Slider, val label: () -> String, val lit: () -> Boolean = { true }) : OverLamp
+internal class LampDial(
+    val slider: SettingsItem.Slider,
+    val alternate: String,
+    private val showAlternate: () -> Boolean,
+    val lit: () -> Boolean = { true },
+) : OverLamp {
+    fun label() = if (showAlternate()) alternate else slider.title
+}
 
 /** A word about how things stand [now], the lamp as high as it means. */
 internal class LampSays(val now: () -> Said) : OverLamp {
@@ -37,9 +45,17 @@ internal class LampThemes(
 
     /**
      * Every theme, and the picked one's place among them ([at], or -1), in its [dark] variant or its light one. [chosen] is
-     * the variant that was picked here, which Home Assistant's answer covers while it decides ([fixed]).
+     * the variant that was picked here, which Home Assistant's answer covers while it decides ([fixed]). [auto] is true when
+     * the picked theme itself decides light or dark (Home Assistant).
      */
-    data class Shown(val themes: List<Theme>, val at: Int, val dark: Boolean, val fixed: Boolean, val chosen: Boolean = dark) {
+    data class Shown(
+        val themes: List<Theme>,
+        val at: Int,
+        val dark: Boolean,
+        val fixed: Boolean,
+        val chosen: Boolean = dark,
+        val auto: Boolean = false,
+    ) {
         val picked: Theme? get() = themes.getOrNull(at)
 
         /** What picking [t] saves: the chosen variant stays, also while another one shows. */
@@ -57,10 +73,16 @@ internal class LampThemes(
             // The panel's screens are always night: the dark one's lights, whichever variant is picked.
             val dark = variants.firstOrNull { it.second.dark } ?: variants.first()
             val pale = variants.firstOrNull { !it.second.dark } ?: dark
-            Theme(name, said(dark.second), LampLight.of(dark.second.a, dark.second.b), dark.first, pale.first)
+            val light = if (dark.second.auto) {
+                LampLight.forOverlay(dev.glassworks.theme.Themes.Palette(dark.second.a, dark.second.b, dev.glassworks.theme.Themes.GLASSWORKS.dark.ground))
+            } else {
+                LampLight.of(dark.second.a, dark.second.b)
+            }
+            Theme(name, said(dark.second), light, dark.first, pale.first)
         }
         val picked = all.firstOrNull { it.first == value }?.second
-        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, picked?.auto == true || decided(), chosen())
+        val auto = picked?.auto == true
+        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, auto || decided(), chosen(), auto)
     }
 }
 

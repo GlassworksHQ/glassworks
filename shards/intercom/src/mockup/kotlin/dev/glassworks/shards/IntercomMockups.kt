@@ -2,6 +2,7 @@
 
 package dev.glassworks.shards
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -9,12 +10,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.TextureView
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.TextView
 import dev.glassworks.i18n.Language
 import dev.glassworks.shard.Claim
 import dev.glassworks.esphome.DeviceIdentity
@@ -26,6 +30,7 @@ import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.Words
 import dev.glassworks.shard.format.ShardWords
+import dev.glassworks.shard.intercom.CallAction
 import dev.glassworks.shard.intercom.CallVolume
 import dev.glassworks.shard.intercom.CallPicture
 import dev.glassworks.shard.intercom.CallVideo
@@ -34,12 +39,18 @@ import dev.glassworks.shard.intercom.OverlayCallScreen
 import dev.glassworks.shard.intercom.Pairing
 import dev.glassworks.shard.intercom.PairingCards
 import dev.glassworks.shard.intercom.SelfView
+import dev.glassworks.KioskPrefs
+import dev.glassworks.testing.FreshFrames
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Uplight
+import org.junit.Rule
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -59,25 +70,43 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class IntercomMockups {
+    @get:Rule val frames = FreshFrames()
     private val app get() = RuntimeEnvironment.getApplication()
     private val dir: String? = System.getProperty("s1.mockupDir")
     private val lang = System.getProperty("s1.mockupLang")?.takeIf { it.isNotBlank() } ?: "en"
     private val repo = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "shards/intercom").isDirectory }
 
+    private val bakeOn = Uplight.bakeOn
+    private val pictureFactory = Uplight.picture
+
     @Before fun setUp() {
+        Uplight.bakeOn = { it.run() }
+        if (pictureFactory(1, 1, byteArrayOf(-1, 0, 0, -1)).getPixel(0, 0) == Color.BLUE) {
+            Uplight.picture = { w, h, rgba ->
+                for (i in rgba.indices step 4) {
+                    val r = rgba[i]; rgba[i] = rgba[i + 2]; rgba[i + 2] = r
+                }
+                pictureFactory(w, h, rgba)
+            }
+        }
         val font = File(repo, "core/src/main/res/font/inter.ttf")
         Inter.load = { font.readBytes() }
         Language.setProfile(lang)
     }
 
-    @After fun reset() = Language.reset()
+    @After fun reset() {
+        Uplight.bakeOn = bakeOn
+        Uplight.picture = pictureFactory
+        Language.reset()
+    }
 
     /** A dark layer standing in for the dashboard, with Core's overlays on it and one shard's host. */
     private inner class Panel {
         val layer = FrameLayout(app).apply { setBackgroundColor(Color.rgb(0x1B, 0x1F, 0x24)) }
         val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
         val host = overlays.Host("intercom", "Intercom") { it() }
-        val screen = OverlayCallScreen(Context(host), { it.run() }, { error("no calls in a mock-up") }, CallVolume(Level, apply = {}), {})
+        var commands = 0
+        val screen = OverlayCallScreen(Context(host), { commands++ }, { error("no calls in a mock-up") }, CallVolume(Level, apply = {}), {})
         val pairing = PairingCards(Context(host)) {}
     }
 
@@ -110,12 +139,18 @@ class IntercomMockups {
         override val microphone: Claim get() = error("unused")
         override val camera: dev.glassworks.shard.ShardCamera get() = error("unused")
         override val overlays: OverlayHost get() = host
+        override val fullScreen: dev.glassworks.shard.FullScreenHost get() = error("unused")
+        override val mediaPlayers: dev.glassworks.shard.MediaPlayers get() = error("unused")
         override val volume: PanelVolume get() = Level
         override val panel: dev.glassworks.shard.PanelControls get() = NoPanel
         override val peers: dev.glassworks.shard.PeerDirectory = NoPeers("intercom-peer/")
         override val settings: SettingsHost get() = error("unused")
         override val status: dev.glassworks.shard.ShardStatus = object : dev.glassworks.shard.ShardStatus {
             override fun show(text: String, state: dev.glassworks.shard.ShardStatus.State) {}
+            override fun clear() {}
+        }
+        override val diagnostics: dev.glassworks.shard.ShardDiagnostics = object : dev.glassworks.shard.ShardDiagnostics {
+            override fun publish(snapshot: dev.glassworks.shard.ShardDiagnostics.Snapshot) {}
             override fun clear() {}
         }
         override val screensaver: dev.glassworks.shard.ScreensaverHost get() = error("unused")
@@ -133,7 +168,8 @@ class IntercomMockups {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
         val out = File(dir!!).apply { mkdirs() }
-        File(out, "$name-$lang.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val language = if (name.startsWith("stage-1440-")) "de" else lang
+        File(out, "$name-$language.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun states(width: String, w: Int, h: Int) {
@@ -175,6 +211,60 @@ class IntercomMockups {
         else -> null
     }
 
+    private fun View.findText(label: String): TextView? = when (this) {
+        is TextView -> takeIf { text.toString() == label }
+        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).findText(label) }
+        else -> null
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
+    fun callButton() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        val p = Panel()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        activity.get().setContentView(p.layer)
+        var presses = 0
+        val label = words("intercom.action.default")
+        val action = CallAction(CallAction.Config(label), android.os.SystemClock::elapsedRealtime) { presses++ }
+        fun tap(text: String) = checkNotNull(p.layer.findText(text)) { text }.performClick()
+        fun shot(name: String) {
+            idle()
+            save("intercom-action-$name", p.layer, 1024, 600)
+        }
+        p.screen.incoming("8001", camera = false)
+        shot("before")
+        check(p.layer.findText(label) == null)
+        p.screen.incoming("8001", camera = false, action)
+        shot("incoming")
+        tap(label)
+        check(presses == 1)
+        val stream = CallVideo {}
+        val start = System.currentTimeMillis() - 42_000
+        p.screen.inCall("8001", start, false, stream, action = action)
+        idle()
+        check(p.layer.findText(label) == null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        val picture = checkNotNull(p.layer.picture())
+        picture.removeViewAt(0)
+        picture.addView(ImageView(app).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+        }, 0, FrameLayout.LayoutParams(-1, -1))
+        shot("video")
+        val button = checkNotNull(p.layer.findText(label))
+        button.performClick()
+        button.performClick()
+        shot("requested")
+        check(presses == 2 && p.layer.picture() === picture && picture.height > 0)
+        check(!button.isEnabled)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        check(button.isEnabled && button.text == label)
+        p.screen.dismiss()
+        idle()
+        p.overlays.detach(p.layer)
+        activity.pause().stop().destroy()
+    }
+
     private fun calls(w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
         val p = Panel()
@@ -205,6 +295,11 @@ class IntercomMockups {
         p.screen.dismiss()
         idle()
         twoWay(p, start, w, h)
+        p.screen.inCall("8001", start, muted = false, video = stream,
+            action = CallAction(CallAction.Config(words("intercom.action.default")), android.os.SystemClock::elapsedRealtime) {})
+        idle()
+        save("intercom-button-$w", p.layer, w, h)
+        check(checkNotNull(p.layer.picture()).height > 0)
         idle()
         p.overlays.detach(p.layer)
     }
@@ -245,6 +340,65 @@ class IntercomMockups {
         val b = Bitmap.createScaledBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/$name").path), w, h, true)
         return SelfView(w, h, IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) })
     }
+
+    private fun stage(w: Int, h: Int, palette: Themes.Palette, caller: String) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        KioskPrefs(app).haColors = palette
+        val p = Panel()
+        p.layer.setBackgroundColor(palette.ground)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        activity.get().setContentView(p.layer)
+        fun shot(state: String) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            save("stage-$w-$state", p.layer, w, h)
+        }
+        p.screen.incoming(caller, camera = false)
+        shot("incoming")
+        p.screen.incoming(caller, camera = true)
+        shot("camera")
+        val answer = checkNotNull(p.layer.findText(words("intercom.answer")))
+        check(answer.isFocusable && answer.lineCount == 1 && answer.height > 0)
+        val bounds = Rect(0, 0, answer.width, answer.height)
+        p.layer.offsetDescendantRectToMyCoords(answer, bounds)
+        check(Rect(0, 0, w, h).contains(bounds))
+        val now = android.os.SystemClock.uptimeMillis()
+        for (event in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val tap = MotionEvent.obtain(now, now, event, bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            p.layer.dispatchTouchEvent(tap)
+            tap.recycle()
+        }
+        idle()
+        check(p.commands == 1)
+        val start = System.currentTimeMillis() - 42_000
+        p.screen.inCall(caller, start, muted = false)
+        shot("audio")
+        p.screen.inCall(caller, start, muted = false, video = CallVideo {}, camera = CameraButton(on = true))
+        p.screen.selfView(photo("driveway.jpg", 320, 180))
+        idle()
+        val picture = checkNotNull(p.layer.picture())
+        picture.removeViewAt(0)
+        picture.addView(ImageView(app).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+        }, 0, FrameLayout.LayoutParams(-1, -1))
+        shot("video")
+        p.screen.dismiss()
+        idle()
+        p.overlays.detach(p.layer)
+        activity.pause().stop().destroy()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun stageWide() {
+        Language.setProfile("de")
+        stage(1440, 720, Themes.Palette(0xff03a9f4.toInt(), 0xff966cff.toInt(), 0xff13151a.toInt()), "Haustür")
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun stageSquare() = stage(480, 480, Themes.Palette(0xff03a9f4.toInt(), 0xff966cff.toInt(), 0xfffafafa.toInt()), "Front door")
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    fun stagePortrait() = stage(800, 1280, Themes.Palette(0xff6af6cb.toInt(), 0xff628cff.toInt(), 0xff092626.toInt()), "Kitchen")
 
     @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
     fun call360() = calls(360, 800)

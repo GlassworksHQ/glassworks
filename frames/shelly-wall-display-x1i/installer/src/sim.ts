@@ -71,7 +71,7 @@ export const kilnSim: FrameSim = {
     'backup shelly-x1i-backup-20261220-182659 stored in this browser', 'patched boot 8c85…5979 (from cb3b…7ad5)',
     'boot flashed and verified', 'uboot Copy B read back: stock', 'uboot_a flashed and verified',
   ],
-  backupInfo: '5 partitions · 146 MiB',
+  backupInfo: '5 files · 146 MiB',
   panes: [
     { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
     { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },

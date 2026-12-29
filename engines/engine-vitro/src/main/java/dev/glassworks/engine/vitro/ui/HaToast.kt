@@ -21,6 +21,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -45,6 +46,11 @@ class HaToast(
     class Action(val text: String, val run: () -> Unit)
 
     companion object {
+        internal fun serviceFailure(message: String) = HaToast(message, durationMs = ServiceCallFailure.TOAST_MS)
+
+        internal fun serviceUnavailable(domain: String, service: String) =
+            serviceFailure(ServiceCallFailure.message(domain, service, null, null))
+
         // App copy follows the HA profile language. HA's own catalogs supply the menu label.
         private val notices by lazy {
             val path = "/dev/glassworks/engine/vitro/strings/not-supported.json"
@@ -220,7 +226,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         var onClose: (() -> Unit)? = null
         private val messageView = TextView(context)
         /** `--wa-shadow-l`, which is `--ha-box-shadow-l`, as under a dialog. */
-        var shadow = DialogShadow(theme().dark, dp, 0f, Color.BLACK)
+        var shadow = DialogShadow(theme().dark, dp, 0f)
             private set
         private val actions = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -233,6 +239,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             minimumHeight = px(48f)
             setPadding(px(16f), px(12f), px(16f), px(12f))
             isClickable = true // its own taps stay on it
+            VitroAccess.notAControl(this)
             val t = theme()
             messageView.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
@@ -261,7 +268,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             background = GradientDrawable().apply {
                 setColor(t.color("ha-color-neutral-10"))
                 cornerRadius = radius
-                shadow = DialogShadow(t.dark, dp, radius, t.color("ha-color-neutral-10"))
+                shadow = DialogShadow(t.dark, dp, radius)
             }
             messageView.text = lines(toast.message)
             actions.removeAllViews()

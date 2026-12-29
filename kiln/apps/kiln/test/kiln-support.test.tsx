@@ -81,7 +81,7 @@ it.each(['claim', 'busy', 'command'])('rechecks %s before sending anything to An
   const { shell, state, approve } = await setup({ refuse: why === 'claim', command: why === 'command' ? 'uptime; reboot' : undefined });
   if (why === 'busy') state.busy = 'install';
   fireEvent.click(approve);
-  await waitFor(() => expect(screen.getByText(/Could not confirm/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/Couldn't confirm/)).toBeTruthy());
   expect(shell.run).not.toHaveBeenCalled();
 });
 

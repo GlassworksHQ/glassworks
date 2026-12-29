@@ -144,6 +144,12 @@ interface Page {
      */
     fun restart()
 
+    /** The panel signed out of Home Assistant: drop the live session, views, overlays and back history at once. */
+    fun onSignedOut() {}
+
+    /** The panel's sign-in changed (e.g. replaced via Manage): if this page holds an older sign-in, drop it at once. */
+    fun onSignInChanged() {}
+
     /** Sends [message] to every connected [PagePort]. A port that fails is skipped. */
     fun post(message: JSONObject)
 
@@ -175,6 +181,9 @@ interface Page {
      * inside an activity that stays in front, not to show a page behind another app. Does nothing after [close].
      */
     fun setActive(active: Boolean) {}
+
+    /** Clear to this opaque color, or null for the original background. Never cover painted content. Main thread. */
+    fun setSurfaceColor(color: Int?) {}
 
     /**
      * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
@@ -288,7 +297,13 @@ interface PageHost {
 
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
+
+    /** The live dashboard lost or recovered its connection after opening. Main thread. */
+    fun onDashboardConnection(connected: Boolean) {}
     fun onFirstPaint()
+
+    /** The compositor produced a frame after starting or restoring its surface. Main thread. */
+    fun onFirstComposite() {}
     fun onLocationChange(url: String?)
 
     /** A top-level load in the page's own window. Return a URL to load instead, or null to let it load. */

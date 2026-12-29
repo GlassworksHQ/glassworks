@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -45,6 +46,7 @@ internal class HaSwitchView(
     private val full: Boolean = false,
     /** `hui-entities-toggle`'s, in a card's header: as large as a row's, and not a theme's to size. */
     header: Boolean = false,
+    private val snappedTrack: Boolean = false,
 ) : View(ctx.context) {
     private val sized = !full && !header
 
@@ -102,6 +104,10 @@ internal class HaSwitchView(
         // A switch is always a control: focusable from the start, so one built disabled (an unavailable entity) still
         // takes keyboard focus once it's enabled, when no layout pass runs VitroAccess's defaults again.
         isFocusable = true
+        ctx.onColors(this) {
+            colorsCache = null
+            invalidate()
+        }
     }
 
     /** ha-switch disabled (an unavailable entity): the control at `--ha-switch-disabled-opacity`, 0.3. */
@@ -159,7 +165,8 @@ internal class HaSwitchView(
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val h = minOf(height, ctx.px(heightCss)).toFloat()
+        // A full switch has no oversized thumb. Its row may have snapped the two edges independently.
+        val h = if (snappedTrack) height.toFloat() else minOf(height, ctx.px(heightCss)).toFloat()
         val trackTop = floor((height - h) / 2f)
         val p = progress
         val c = colors()
@@ -259,8 +266,8 @@ internal class HaSwitchView(
     private fun castShadows(): List<Cast> {
         val r = thumbCss / 2f
         val css = ctx.cssVar(SHADOW)
-        val own = css?.takeUnless { "var(" in it }?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor, em = Float.NaN) }
-        if (own == null && css != null && "var(" !in css) UnreadCss.note(SHADOW, css)
+        val own = css?.takeUnless(CssVarCalls::contains)?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor, em = Float.NaN) }
+        if (own == null && css != null && !CssVarCalls.contains(css)) UnreadCss.note(SHADOW, css)
         if (own != null) return own.asReversed().map { Cast(it.dx, it.dy, (r + it.spread).coerceAtLeast(0f), it.blur / 2f, it.color, Color.alpha(it.color) / 255f, ctx.dp) }
         return (if (ctx.theme.dark) SHADOW_DARK else SHADOW_LIGHT).map { (blur, alpha) -> Cast(0f, 1f, r, blur / 2f, Color.BLACK, alpha, ctx.dp) }
     }
@@ -314,11 +321,12 @@ internal class HaSwitchView(
     private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
     private var colorsCache: Colors? = null
 
-    /** The colors for the card's theme, read once per theme. */
+    /** Resolve once per theme or template answer, never on each frame of a slide. */
     private fun colors(): Colors {
         val theme = ctx.theme
         colorsCache?.takeIf { colorsFor === theme }?.let { return it }
-        fun pick(switchVar: String, token: String): Int = ctx.cssVarColor(switchVar) ?: theme.color(token)
+        fun pick(switchVar: String, token: String): Int =
+            ctx.componentInk(switchVar) ?: ctx.colorOverride(token) ?: theme.color(token)
         return Colors(
             offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting"),
             offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal"),

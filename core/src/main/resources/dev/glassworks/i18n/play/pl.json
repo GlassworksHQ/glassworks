@@ -1,6 +1,7 @@
 {
   "play.shards.description.gestures": "Gesty dotykowe, które powiadamiają Home Assistant, zmieniają widok lub uruchamiają Assist.",
-  "play.shards.description.intercom": "Zmienia panel w domofon: panele dzwonią do siebie bez konfigurowania serwera, a stacja drzwiowa SIP też może do niego dzwonić.",
+  "play.shards.description.intercom": "Połączenia głosowe i wideo między panelami oraz opcjonalny przycisk Home Assistant podczas połączeń z domofonu SIP.",
+  "play.shards.description.mcp": "Lokalny serwer MCP do diagnostyki panelu i zarządzania nim przez Manage API modułu Core w ramach przyznanych uprawnień.",
   "play.shards.description.nowplaying": "Pokazuje na pełnym ekranie, co gra odtwarzacz multimedialny, z okładką, sterowaniem i tekstem utworu.",
   "play.shards.description.photos": "Twoje zdjęcia, a także filmy z Immich, jako wygaszacz ekranu panelu, z zegarem i trybem nocnym, albo tylko duży zegar.",
   "play.shards.from": "Od Glassworks · wbudowany w tę aplikację",

@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "Zasięg czujnika się nie zmienił: aplikacja potrzebuje uprawnienia do zapisu ustawień bezpiecznych (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "Zasięg czujnika się nie zmienił: Android nie zapisał ustawienia. Spróbuj ponownie.",
   "s1.settings_app": "Ustawienia Aqara",
+  "s1.settings_app.note": "Nie otwieraj tam strony WLAN. Panel zapomni pozostałe zapisane sieci Wi-Fi. Jeśli pomylisz się przy wpisywaniu hasła, na panelu może nie zostać żadna zapisana sieć. Zamiast tego wybierz tutaj „Sieć”.",
   "s1.boot.starting": "Uruchamianie",
   "s1.manage.thread_link": "Udostępnij sieć Thread z Home Assistant (najpierw uruchom to na panelu)",
   "s1.manage.licence": "MIT, rdzeń Glassworks na MPL-2.0",

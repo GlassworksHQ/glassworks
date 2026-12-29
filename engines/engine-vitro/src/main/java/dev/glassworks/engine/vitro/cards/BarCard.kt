@@ -19,7 +19,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.HaRootVars
+import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -34,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * Native `custom:bar-card` 3.2.0, drawn from its source (`src/bar-card.ts` and `src/styles.ts` at the 3.2.0 tag): an
@@ -76,7 +78,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private val rowViews = ArrayList<Pair<android.view.ViewGroup, List<Row>>>()
     // The page's variables as HA declares them (HA's own, the theme's, the card's): not Vitro's stand-in defaults, as
     // HA 2026.12 declares no `--ha-card-border-radius`, so bar-card's `var(--ha-card-border-radius)` is unset there.
-    private val vars: Map<String, String> = HaRootVars.of(ctx.theme.dark) + ctx.theme.themeDeclared + ctx.cardVars
+    private val vars: Map<String, String> = CssVariables.page(ctx.styleVars(), ctx.theme)
     private val textColor = ctx.theme.primaryTextColor
     private val radiusPx: Float = css("var(--bar-card-border-radius, var(--ha-card-border-radius))")
         ?.let { ThemeResolver.parseDimensionDp(it, 0f) * ctx.dp } ?: 0f
@@ -211,7 +213,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         }
     }
 
-    private fun css(raw: String): String? = ThemeResolver.resolveValue(raw, vars, 0).trim().takeIf { it.isNotEmpty() && "var(" !in it }
+    private fun css(raw: String): String? = ThemeResolver.resolveValue(raw, vars, 0).trim().takeIf { it.isNotEmpty() && !CssVarCalls.contains(it) }
 
     /**
      * The page's 14 px text. Roboto's optional "ff"/"ffi" ligatures stay off, as GeckoView sets these runs ("Office" is

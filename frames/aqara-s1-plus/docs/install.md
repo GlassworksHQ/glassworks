@@ -65,7 +65,7 @@ The left navigation rail tracks your progress through **Panel → Connect → In
 | `/aqara-s1-plus/set-up/wifi` | Update Wi-Fi only on an installed panel |
 | `/aqara-s1-plus/set-up/home-assistant` | Configure Home Assistant sign-in only |
 | `/aqara-s1-plus/set-up/radio` | Change the Zigbee/Thread radio role only |
-| `/aqara-s1-plus/undo` | **Undo an install** and restore Aqara's original software |
+| `/aqara-s1-plus/undo` | **Undo install** and restore Aqara's original software |
 
 Legacy hash URLs from the original S1 installer (`#/resume`, `#/wifi`, `#/home-assistant`, `#/radio`, `#/undo`, `#/install`) automatically redirect to the corresponding Kiln step.
 
@@ -187,7 +187,7 @@ You can skip Wi-Fi, Home Assistant, or Radio during Kiln setup (*Skip, do it on 
 
 *Click **Download** and store your backup `.zip` somewhere safe.*
 
-**Keep the backup from your first install.** That `.zip` file (containing your original partitions and a `SHA256SUMS` manifest) is the only copy of your panel's factory software. Although Kiln also stores a copy inside your browser, clearing browser site data will erase it. If you re-run Kiln on a panel that already has Glassworks installed, Kiln reminds you that the new snapshot is not the original factory backup—always hold onto your very first backup.
+**Keep the backup made before Glassworks was installed on your panel's current firmware.** That `.zip` file (containing your original partitions and a `SHA256SUMS` manifest) is the only copy of your panel's original software. Although Kiln also stores a copy inside your browser, clearing browser site data will erase it. If you re-run Kiln on a panel that already has Glassworks installed, Kiln reminds you that the new snapshot is not the original backup—hold onto the backup made before Glassworks was installed on your panel's current firmware.
 
 Home Assistant automatically discovers the panel as an ESPHome device and configures encryption. Explore what you can control in [esphome.md](../../../docs/esphome.md), [voice-and-timers.md](../../../docs/voice-and-timers.md), and [sendspin.md](../../../docs/sendspin.md).
 
@@ -202,19 +202,19 @@ If an error occurs, Kiln pauses and clearly states three things: what happened, 
 </tr>
 <tr>
 <td><em><b>Nothing was written:</b> your panel is untouched. Fix the cable or driver issue and click <b>Try again</b>.</em></td>
-<td><em><b>Part of the new software was written:</b> once Kiln stops, re-enter FEL mode and use <b>Undo with your backup</b> (or retry).</em></td>
+<td><em><b>Part of the new software was written:</b> once Kiln stops, re-enter FEL mode and use <b>Undo install</b> (or retry).</em></td>
 </tr>
 </table>
 
-Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, unplug the cable, hold the FEL board button while plugging it back in, and run **Undo with your backup**. Because FEL lives in the chip's read-only ROM, you can always re-enter recovery mode no matter what happened during flashing. If an error happens later during **Set up**, your boot software is already safely installed—simply reboot the panel and use **Finish setting up**.
+Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, unplug the cable, hold the FEL board button while plugging it back in, and run **Undo install**. Because FEL lives in the chip's read-only ROM, you can always re-enter recovery mode no matter what happened during flashing. If an error happens later during **Set up**, your boot software is already safely installed—simply reboot the panel and use **Finish setting up**.
 
 ## Undo
 
-Open **Undo an install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Remove Glassworks → Recovery → Restore → Done**.
+Open **Undo install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Remove Glassworks → Recovery → Restore → Done**.
 
 <img src="../../../docs/img/kiln/undo.webp" alt="Restore original software. Two choices: Keep your settings (selected): restores Aqara's original software and apps while keeping your Wi-Fi and panel settings. Reset to Aqara factory settings: restores Aqara's original software and erases the panel so it starts like new. A row: Backup saved in this browser, with Download backup. Buttons: Back, Choose a backup file, Continue. Prefer the command line? frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
 
-*Choose how you want to restore the panel, then confirm your browser backup or click **Choose a backup file** to load your `.zip`.*
+*Choose how you want to restore the panel, then confirm your browser backup or click **Choose file** to load your `.zip`.*
 
 1. **Choose a restore mode and backup (Backup):**
    - **Keep your settings** (the default): Brings back Aqara's original software and apps while keeping your Wi-Fi and panel settings. You can still factory-reset the panel from Aqara's settings later.
@@ -244,7 +244,7 @@ Open **Undo an install** from Kiln's home screen (or **Undo** on the Done screen
 
 ### Which backup
 
-Always use the backup archive created during your **first** installation. Both Kiln and the CLI refuse to restore a backup taken from an already-patched panel (or a backup whose splash partition already contains the Glassworks splash, which can happen if only `boot` and `vbmeta` were restored manually earlier).
+Always use the backup archive made before Glassworks was installed on your panel's current firmware. Both Kiln and the CLI refuse to restore a backup taken from an already-patched panel (or a backup whose splash partition already contains the Glassworks splash, which can happen if only `boot` and `vbmeta` were restored manually earlier).
 
 Keep the complete archive containing `boot.img`, `vbmeta.img`, `bootloader.img` (the splash), and `SHA256SUMS`. If Kiln reports *This backup can't undo the install* because you only still have stock `boot.img` and `vbmeta.img` (or a backup whose splash is already ours), you can restore just `boot` and `vbmeta` manually—the panel will work normally, simply keeping the Glassworks power-on image.
 
@@ -277,7 +277,7 @@ Glassworks updates right from Home Assistant under **Settings → Updates** (**A
 
 - **Panels on v0.4.0 or older:** Update once manually first (versions up to 0.4.0 rejected Home Assistant installs with *"the APK is not signed"*). Plug into USB, open Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up), or download the [latest release APK](https://github.com/GlassworksHQ/glassworks/releases/latest) and run `adb install -r s1-kiosk-<version>.apk`. From v0.4.1 onward, Home Assistant updates work automatically.
 - **Panels on v0.4.4 showing no root helper or an "unknown apps" dialog:** Panels installed with Kiln right before v0.9.0 received the newer Glassworks boot software alongside the v0.4.4 app, which only checks the older service names. Update the app once over USB using Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up) or `adb install -r s1-kiosk-<version>.apk` (using the 32-bit `s1-kiosk-<version>.apk` asset, not `arm64-v8a`). No recovery mode or boot reflash is needed, your settings stay intact, and future Home Assistant updates install silently.
-- **Boot software updates:** Starting with v0.4.0, radio helper fixes update automatically alongside the app once your boot image supports them. Check Home Assistant's **Radio helper** sensor to see if your boot image needs refreshing; if so, run a full Kiln install once more (keeping the backup `.zip` from your **first** install).
+- **Boot software updates:** Starting with v0.4.0, radio helper fixes update automatically alongside the app once your boot image supports them. Check Home Assistant's **Radio helper** sensor to see if your boot image needs refreshing; if so, run a full Kiln install once more (keeping the backup `.zip` made before Glassworks was installed on your panel's current firmware).
 - **Development builds:** Local debug builds cannot update directly to official releases because their signing keys differ (see [below](#switching-a-development-build-to-a-release)).
 
 ## Command line
@@ -348,15 +348,15 @@ With the S1 Plus root helper (v4 or newer), Glassworks restores your configured 
 | Symptom | What to try |
 |---|---|
 | *Use Chrome or Edge* or *Open this page over https* | Switch to Google Chrome or Microsoft Edge on a desktop or laptop; Firefox and Safari do not support WebUSB. |
-| Browser lists no `1f3a:efe8` device, or Kiln says *No panel in recovery mode* | Unplug the panel, hold the **circuit board** FEL button (not the case button), plug in USB-C, and keep holding for up to 10 seconds. Try a different data cable or plug directly into the computer rather than a hub. |
+| Browser lists no `1f3a:efe8` device, or Kiln says *Kiln can't see your panel* | Unplug the panel, hold the **circuit board** FEL button (not the case button), plug in USB-C, and keep holding for up to 10 seconds. Try a different data cable or plug directly into the computer rather than a hub. |
 | Windows shows the device but refuses to open it | Run the [Zadig WinUSB driver step](#one-time-setup-for-your-computer) for `1f3a:efe8`. |
 | Linux reports "access denied" | Install the [udev rules](#one-time-setup-for-your-computer), reload udev, and unplug/replug the panel. |
 | *Another program has the panel* or `adb` conflict | Run `adb kill-server` and close any other USB flashing tools. |
 | *It disconnected* or *The USB connection isn't reliable* | Plug the USB-C cable directly into your computer (bypassing hubs/docks) and click **Try again**. |
 | *This isn't a panel Kiln knows* | Kiln stopped safely before writing anything because your partition layout differs from tested units. Please [open an issue](https://github.com/GlassworksHQ/glassworks/issues). |
 | *This panel only runs signed software* | Hardware secure boot is enabled on this unit, preventing unsigned RAM boot. Nothing was modified. |
-| *A download failed* | Verify your internet connection and click **Try again**. Kiln validates every downloaded file against its SHA-256 hash. |
-| *Something went wrong while writing* or read-back mismatch | Wait for Kiln to stop, then unplug, re-enter FEL mode (hold board button + plug in), and choose **Undo with your backup** or retry. FEL is always available in ROM. |
+| *Kiln couldn't download a file* | Verify your internet connection and click **Try again**. Kiln validates every downloaded file against its SHA-256 hash. |
+| *Kiln couldn't finish writing* or read-back mismatch | Wait for Kiln to stop, then unplug, re-enter FEL mode (hold board button + plug in), and choose **Undo install** or retry. FEL is always available in ROM. |
 | *The panel didn't finish starting* | Unplug and replug the panel to power-cycle it, then open **Finish setting up** in Kiln. |
 | *This backup can't undo the install* | See [Which backup](#which-backup). Nothing on your panel was changed. |
 | Sign-in fails with *Home Assistant didn't say who signed in* while the dashboard loads | Your Home Assistant `.local` hostname likely resolves to an unreachable IPv6 address. Update Glassworks (newer releases fall back across addresses like a browser) or enter Home Assistant's IPv4 address directly. |

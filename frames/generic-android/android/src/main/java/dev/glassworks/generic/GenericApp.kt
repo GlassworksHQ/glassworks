@@ -148,8 +148,12 @@ class GenericApp : Application(), GlassworksApp {
                 extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
                 logTag = TAG,
                 generatedBy = PRODUCT,
-                // Also as a wall panel, which has no space of its own: a factory reset leaves the homes' for it to clear.
-                space = { context -> KioskPrefs(context).run { GeckoEngine.Space(homes?.pageSpace?.ifEmpty { null }, homesFile.spacesGone, homesFile::spacesCleared) } },
+                space = { context ->
+                    val prefs = KioskPrefs(context)
+                    // A new home's login page has a temporary space until the home is saved.
+                    val name = prefs.homes?.pageSpace ?: prefs.homeSpace
+                    GeckoEngine.Space(name.ifEmpty { null }, prefs.homesFile.spacesGone, prefs.homesFile::spacesCleared)
+                },
             )
             if (!vitro) return gecko
             // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.

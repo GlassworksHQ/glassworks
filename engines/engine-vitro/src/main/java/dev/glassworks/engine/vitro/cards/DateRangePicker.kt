@@ -111,12 +111,11 @@ internal class DateRangePicker(
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->
-            w.keepPanelFullscreen(ctx.context)
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
-        d.show()
+        d.showPanelDialog(ctx.context)
         dialog = d
         view = v
         v.enter()
@@ -140,7 +139,7 @@ internal class DateRangePicker(
         private val theme = ctx.theme
         private val line = CardSurface.borderPx(1f, ctx.dp)
         private val radius = (if (sheet) DialogCorners.plainSheet(theme) else DialogCorners.popover(theme)) * ctx.dp
-        private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, theme.plainCardColor, medium = true)
+        private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, medium = true)
         private val month = MonthGrid(ctx) { days.tap(it); render() }
         private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM)
         private val surface: LinearLayout = LinearLayout(ctx.context)
@@ -159,7 +158,7 @@ internal class DateRangePicker(
             surface.isClickable = true
             VitroAccess.notAControl(surface)
             surface.background = GradientDrawable().apply {
-                setColor(theme.plainCardColor)
+                setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = theme.plainCardColor) else theme.plainCardColor)
                 if (sheet) cornerRadii = FloatArray(8) { if (it < 4) radius else 0f }
                 else {
                     cornerRadius = radius

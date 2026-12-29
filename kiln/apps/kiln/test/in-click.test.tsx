@@ -63,7 +63,7 @@ describe('requestDevice() runs inside the click', () => {
     // what InstallFlow hands over (kiln-core flow.ts, findOrAsk)
     const request: () => Promise<unknown> = kind === 'fastboot' ? () => webUsbDevices.requestFastboot() : () => webUsbDevices.requestAdb(key as never);
     void session.asks.open(kind, request, new AbortController().signal);
-    await click(await screen.findByRole('button', { name: 'Choose the panel' }));
+    await click(await screen.findByRole('button', { name: 'Pick the panel' }));
     expect(calls).toEqual([true]);
   });
 

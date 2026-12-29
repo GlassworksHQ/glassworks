@@ -17,7 +17,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import dev.glassworks.i18n.Language
+import dev.glassworks.manage.SettingsNav
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassSlider
 import dev.glassworks.ui.PaneIcon
@@ -43,7 +47,7 @@ class PageStageTest {
     private var level = 40f
     private var lit = true
 
-    private val dial = LampDial(SettingsItem.Slider("Volume", { level }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done -> level = v; done(null) }, { if (lit) "Volume" else "Muted" }, { lit })
+    private val dial = LampDial(SettingsItem.Slider("Volume", { level }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done -> level = v; done(null) }, "Muted", { !lit }, { lit })
 
     private fun stage(name: String = "Sound", narrow: Boolean = false) = PageStage(context, g, title.also { (it.parent as? ViewGroup)?.removeView(it) }, FrameLayout(context)).apply {
         title.text = name
@@ -223,6 +227,121 @@ class PageStageTest {
         }
         val o = stage("Bildschirm", narrow = true).apply { dial(dial) }.lay(440)
         for (t in listOf("Volume", "40", "−", "+")) assertFalse("$t: ${at(label(o, t))} on ${at(title)}", Rect.intersects(at(label(o, t)), at(title)))
+    }
+
+    @Test fun anUnlitPageFitsTheSecondLineBelowATallCornerAndKeepsOneLineInPlace() {
+        val corner = FrameLayout(context).apply { minimumWidth = g.px(80f); minimumHeight = g.px(48f) }
+        val page = PageStage(context, g, title, corner).apply {
+            shape = PageStage.Shape.of(900f, 0f, narrow = true)
+        }
+        title.text = "Notices: what ships, versions, sources"
+        page.lay(440)
+        assertFalse(page.lit)
+        assertEquals(2, title.lineCount)
+        assertTrue(corner.height > title.lineHeight)
+        assertTrue("title ends at ${title.bottom} in ${page.height}", title.bottom <= page.height)
+
+        title.text = "Sound"
+        page.lay(440)
+        assertEquals(1, title.lineCount)
+        assertEquals(g.px(48f), page.height)
+        assertEquals((corner.height - title.lineHeight) / 2, title.top)
+    }
+
+    private fun dense(check: (Glass) -> Unit) {
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        val original = Inter.load
+        val app = context.applicationInfo
+        val flags = app.flags
+        try {
+            app.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            Inter.load = { font.readBytes() }
+            for (scale in listOf(1f, 1.3f)) {
+                RuntimeEnvironment.setFontScale(scale)
+                check(Glass(context, SETTINGS_COLORS))
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+            app.flags = flags
+            Inter.load = original
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi")
+    fun denseTitlesKeepTheirWordsAndTheirPlace() = dense { glass ->
+        val w = glass.px(320f - 2 * 16f)
+        for (name in listOf("Netzwerk", "Bildschirm", "Benachrichtigungen")) {
+            for (dir in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                val heading = glass.heading(35f).apply { text = name; ellipsize = android.text.TextUtils.TruncateAt.END }
+                val page = PageStage(context, glass, heading, FrameLayout(context)).apply {
+                    shape = PageStage.Shape.of(320f, 8f, narrow = true)
+                    layoutDirection = dir
+                }
+                fun checkPage(): Pair<Rect, Int> {
+                    page.lay(w)
+                    val why = "$name at ${context.resources.configuration.fontScale}, $dir"
+                    assertEquals(why, 1, heading.lineCount)
+                    assertEquals(why, dir, page.layoutDirection)
+                    assertEquals(why, if (dir == View.LAYOUT_DIRECTION_RTL) w - heading.width else 0, heading.left)
+                    val slit = page.height - glass.px(LitPage.FOOT_DP)
+                    for (v in views(page).filter { it is TextView || it is PaneIcon.IconView }) {
+                        assertTrue("$why: ${at(v)}", v.left >= 0 && v.right <= w && v.top >= 0 && v.bottom < slit)
+                        if (v !== heading) assertFalse("$why: ${at(heading)} and ${at(v)}", Rect.intersects(at(heading), at(v)))
+                        if (v is TextView) {
+                            val l = v.layout
+                            assertEquals("$why: ${v.text}", v.text.length, l.getLineEnd(l.lineCount - 1))
+                            assertEquals("$why: ${v.text}", 0, l.getEllipsisCount(0))
+                            assertTrue(why, l.height <= v.height)
+                        }
+                    }
+                    return at(heading) to slit
+                }
+                page.say(LampSays.Said("Example Wi-Fi · −52 dBm", "Stark"))
+                val word = checkPage()
+                for ((label, value) in listOf("Wi-Fi" to "Gut", "Example Wi-Fi · −100 dBm" to "Nicht verbunden")) {
+                    page.say(LampSays.Said(label, value))
+                    assertEquals(word, checkPage())
+                }
+                var byRoom = false
+                level = 9f
+                page.dial(LampDial(dial.slider, "Set by the room", { byRoom }))
+                val dialPlace = checkPage()
+                byRoom = true
+                level = 100f
+                page.follow()
+                assertEquals(dialPlace, checkPage())
+                page.icon(PaneIcon.of("assist"), on = true)
+                checkPage()
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi")
+    fun denseTilesShowTheWholeNameAndShareTheirRowsHeight() = dense { glass ->
+        try {
+            val page = SettingsListPage(context)
+            for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(language)
+                val items = listOf("dashboard", "screen").map { SettingsNav.Item(it, settingsText("settings.$it.title")) }
+                page.bind(SettingsNav(items, emptyList(), emptyList(), emptyList()), null)
+                val size = glass.px(320f)
+                val spec = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+                page.measure(spec, spec)
+                page.layout(0, 0, size, size)
+                val heights = items.map { item ->
+                    val v = label(page, item.title)
+                    val l = v.layout
+                    val tile = v.parent as View
+                    assertEquals(item.title, item.title.length, l.getLineEnd(l.lineCount - 1))
+                    assertTrue(item.title, (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 })
+                    assertTrue(item.title, l.height <= v.height && v.bottom <= tile.height)
+                    tile.height
+                }
+                assertEquals(language, heights.first(), heights.last())
+            }
+        } finally {
+            Language.reset()
+        }
     }
 
     /** A page about neither has no lamp and is as high as its name; the number is gone, not hidden. */

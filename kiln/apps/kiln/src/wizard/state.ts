@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import type { AskKind, BackupMeta, PartState, Phase, Progress } from '@glassworks/kiln-core';
+import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type Phase, type Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -94,32 +94,61 @@ export interface Failure {
   connectHelp?: boolean;
 }
 
+export interface UndoBackupOption {
+  id: string;
+  /** ISO timestamp (or empty when unavailable). */
+  created: string;
+  firmware?: string;
+  fileCount: number;
+  /**
+   * Present when this saved backup failed a check:
+   * - `damaged`: checksum or size mismatch (disabled)
+   * - `refused`: failed restorable checks (disabled)
+   * - `unreadable`: browser storage read error (stays clickable to retry)
+   */
+  problem?: 'damaged' | 'refused' | 'unreadable';
+}
+
 export interface UndoState {
   /** where the backup comes from; undefined until one is chosen and checked */
   source?: 'browser' | 'file';
   inBrowser?: string;
+  /** True when this browser holds at least one candidate backup record (stays true if a file is picked while loading). */
+  hasBrowserBackups?: boolean;
+  /** Currently selected browser backup id when `source === 'browser'`. */
+  selectedId?: string;
+  /** Date of the selected browser backup (ISO string or empty). */
+  selectedDate?: string;
+  /** Recorded firmware version of the selected browser backup, if known. */
+  selectedFirmware?: string;
+  /** Deduplicated browser backups (newest first); shown as a picker when 2+ or when damaged/unreadable. */
+  browserBackups?: UndoBackupOption[];
+  /** Browser backup currently being read and verified on pick (shows "Checking…" on that row). */
+  checkingId?: string;
+  /** True only when Kiln automatically picked the active browser backup (cleared on manual pick). */
+  autoPicked?: boolean;
+  /** One-sentence note when the newest saved backup was damaged, unreadable, or unusable so an older one was selected. */
+  fallbackNote?: string;
   file?: string;
   ready: boolean;
-  /** a backup file is being checked */
+  /** browser backups or a picked backup file are being checked */
   checking?: boolean;
   /** The depth picked on Undo; unset, the frame's first (`undoDepth`). */
   depth?: UndoDepth;
-  /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
+  /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
   inRecovery?: boolean;
   /**
-   * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
-   * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
+   * The give-back was tried on this panel, whatever came of it (no device picked, adb gone, the app still on).
+   * Enough for "factory", whose reset removes what it couldn't. Opening Undo again only keeps `tried` when
+   * `giveBackStarted` or `appsBack` is true (never a cancelled device list or an earlier skip).
    */
   tried?: boolean;
-  /** Remove Glassworks was skipped on purpose (factory only), as opposed to tried and stopped short. */
+  /** True only once give-back actually started touching the panel (never on a cancelled device list or skip). */
+  giveBackStarted?: boolean;
+  /** Remove Glassworks was skipped on purpose (factory/no-wipe only), as opposed to tried and stopped short. */
   skipped?: boolean;
-  /**
-   * The apps were given back against this backup, so it is the one to restore: no other may be
-   * picked in this session. Unlike `appsBack`, a depth change or a new Undo keeps it.
-   */
-  locked?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
@@ -172,6 +201,13 @@ export interface WizardState extends Partial<SetupOffers> {
    */
   touched: boolean;
   /**
+   * this attempt stopped before any main partition, and Kiln put back what its connect step wrote and read it back
+   * (kiln-core's LOADER_PUT_BACK): `wrote` and `touched` are cleared, and `changed` is what it was when the run started.
+   */
+  putBack: boolean;
+  /** `changed` when this run started: what a put-back returns it to. */
+  changedAtStart?: Changed;
+  /**
    * an earlier step may have changed the panel, and no run has reached Done since: `written`, a run
    * started writing; `apps`, the panel was (being) given back to its own apps. Unlike `wrote` and
    * `touched`, which are this attempt's, a new attempt (go, start) keeps it, and the registry keeps it
@@ -198,6 +234,8 @@ export interface WizardState extends Partial<SetupOffers> {
   wrongFrame?: DetectedFrame;
   /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
   loaderRestart?: LoaderRestartState;
+  /** True when the frame's release line has no stable release yet and Kiln will install its newest beta (issue 4902). */
+  releaseBeta?: boolean;
 }
 
 export type Action =
@@ -219,7 +257,8 @@ export type Action =
   | { type: 'backup'; backup: SavedBackup }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
-  | { type: 'loader-restart'; state?: LoaderRestartState };
+  | { type: 'loader-restart'; state?: LoaderRestartState }
+  | { type: 'release-beta'; beta: boolean };
 
 export const LOG_LIMIT = 400;
 
@@ -230,10 +269,11 @@ export function initial(flow: Flow = 'install'): WizardState {
     progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: 0 },
     wrote: false,
     touched: false,
+    putBack: false,
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
-    undo: { ready: false, appsBack: false },
+    undo: { ready: false, appsBack: false, tried: false },
   };
 }
 
@@ -242,14 +282,15 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'go': {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
-      const left = s.screen === 'error' ? { wrote: false, touched: false } : {};
+      const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false } : {};
       return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
-        // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
-        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, changedAtStart: s.changed,
+        log: [], parts: [], failure: undefined, backupSavedThisRun: false,
+        // an install changes what undo would give back: a give-back before it no longer counts
+        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
       };
     case 'progress': {
@@ -261,6 +302,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
     }
     case 'log': {
       const log = [...s.log, a.line].slice(-LOG_LIMIT);
+      // the temporary loader went back on, verified: this attempt left the panel as it found it
+      if (a.line.endsWith(LOADER_PUT_BACK)) return { ...s, log, wrote: false, touched: false, putBack: true, changed: s.changedAtStart };
       const wrote = s.wrote || /(flashed|restored) and verified/.test(a.line);
       return { ...s, log, wrote, changed: wrote ? 'written' : s.changed };
     }
@@ -285,7 +328,15 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'fail':
       return { ...s, screen: 'error', ask: undefined, failure: a.failure };
     case 'done':
-      return { ...s, screen: 'done', ask: undefined, done: a.done, changed: undefined };
+      return {
+        ...s,
+        screen: 'done',
+        ask: undefined,
+        done: a.done,
+        changed: undefined,
+        // A finished restore belongs to that panel; clear give-back state so a second Undo for another panel starts fresh.
+        ...(s.flow === 'undo' ? { undo: { ready: false, appsBack: false, tried: false } } : {}),
+      };
     case 'busy':
       return { ...s, busy: a.busy };
     case 'backup':
@@ -296,6 +347,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'loader-restart':
       return { ...s, loaderRestart: a.state };
+    case 'release-beta':
+      return s.releaseBeta === a.beta ? s : { ...s, releaseBeta: a.beta };
     case 'changed': // a write outranks the apps, and both outrank not knowing
       return { ...s, changed: s.changed && OUTRANKS[s.changed] > OUTRANKS[a.by] ? s.changed : a.by };
   }
@@ -396,23 +449,24 @@ export interface Milestone { text: string; done: boolean }
 const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 
 /** The plain log: what is done and what is happening, in words, not partition names. */
-export function milestones(s: WizardState, panelName: string, writesLoader = false): Milestone[] {
+export function milestones(s: WizardState, panelName: string, writesLoader = false, proveOriginal = true): Milestone[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
   const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
+  const backupSaved = at >= 2 || Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
         [t('wizard.log.undo.started'), overall >= 0.01, at >= 3],
-        [t('wizard.log.undo.restoring'), at >= 3, restarting],
+        [proveOriginal ? t('wizard.log.undo.restoring') : t('wizard.log.undo.restoringNeutral'), at >= 3, restarting],
         [t('wizard.log.restarting'), restarting, false],
       ]
     : [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
         [writesLoader ? t('wizard.log.startedTemporary') : t('wizard.log.started'), overall >= 0.01, at >= 1],
-        [t('wizard.log.backedUp'), at >= 1, at >= 2],
+        [backupSaved ? t('wizard.log.backedUp') : t('wizard.log.backingUp'), at >= 1, backupSaved],
         [t('wizard.log.prepared'), at >= 2, at >= 3],
         [t('wizard.log.writing'), at >= 3, restarting],
         [t('wizard.log.restarting'), restarting, false],
@@ -435,7 +489,7 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
-export function firingSteps(s: WizardState, panelName: string, writesLoader = false): { text: string; reached: boolean; done: boolean; step?: string }[] {
+export function firingSteps(s: WizardState, panelName: string, writesLoader = false, proveOriginal = true): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -445,13 +499,13 @@ export function firingSteps(s: WizardState, panelName: string, writesLoader = fa
     ? [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
         [t('wizard.firing.undo.start'), overall >= 0.01, at >= 3],
-        [t('wizard.firing.undo.restore'), at >= 3, restarting],
+        [proveOriginal ? t('wizard.firing.undo.restore') : t('wizard.firing.undo.restoreNeutral'), at >= 3, restarting],
         [t('wizard.firing.restart'), restarting, false],
       ]
     : [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
         [writesLoader ? t('wizard.firing.startTemporary') : t('wizard.firing.start'), overall >= 0.01, at >= 1],
-        [t('wizard.firing.backUp'), at >= 1, at >= 2],
+        [proveOriginal ? t('wizard.firing.backUp') : t('wizard.firing.backUpNeutral'), at >= 1, at >= 2],
         [t('wizard.firing.prepare'), at >= 2, at >= 3],
         [t('wizard.firing.write'), at >= 3, restarting],
         [t('wizard.firing.restart'), restarting, false, 'first-boot'],

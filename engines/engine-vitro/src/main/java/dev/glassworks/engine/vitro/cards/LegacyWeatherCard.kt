@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import org.json.JSONObject
 import java.util.Locale
@@ -109,7 +110,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         }
 
         private fun size(v: TextView, px: Float, weight: Int = 300) {
-            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
+            v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(px))
             v.cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
         }
 
@@ -186,7 +187,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         }
 
         /** `.variations ha-icon`'s `var(--paper-item-icon-color)`, the text's color without one. */
-        private val iconColor = (dev.glassworks.engine.vitro.theme.HaRootVars.of(ctx.theme.dark) + ctx.theme.themeDeclared + ctx.cardVars).let { declared ->
+        private val iconColor = ctx.styleVars().let { declared ->
             declared["paper-item-icon-color"]?.let { ButtonCardCss.color(it, declared) } ?: ctx.theme.primaryTextColor
         }
 

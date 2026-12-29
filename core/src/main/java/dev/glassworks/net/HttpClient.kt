@@ -14,6 +14,8 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URISyntaxException
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLSocket
@@ -26,7 +28,7 @@ import javax.net.ssl.SSLSocket
  * there). No redirects, no compression, no proxy. Pure JVM.
  */
 class HttpClient(
-    private val connector: HappyEyeballs = HappyEyeballs(),
+    private val connector: SocketConnector = HappyEyeballs(),
     private val connectTimeoutMs: Int = 10_000,
     private val readTimeoutMs: Int = 10_000,
 ) {
@@ -49,6 +51,7 @@ class HttpClient(
         maxBytes: Int = 64 * 1024,
         bodyIf: (status: Int) -> Boolean = { true },
         withinMs: Int = 0,
+        beforeSend: (() -> Unit)? = null,
     ): Response {
         val end = System.nanoTime() + withinMs * 1_000_000L
         val uri = try { URI(url) } catch (e: URISyntaxException) { throw IOException("not a URL: ${e.message}") }
@@ -63,17 +66,25 @@ class HttpClient(
         if (lines.any { (k, v) -> k.any { it == '\r' || it == '\n' || it == ':' } || v.any { it == '\r' || it == '\n' } }) {
             throw IOException("a header holds a line break")
         }
-        val plain = connector.connect(host, port, connectTimeoutMs)
+        fun timeout(limit: Int) = if (withinMs > 0) remaining(end, limit) else limit
+        val plain = connector.connect(host, port, timeout(connectTimeoutMs))
         var socket: Socket = plain
+        // A TLS handshake can take multiple reads. Even a peer that keeps each one short must
+        // release the worker by the deadline. Closing the underlying TCP socket unblocks TLS.
+        val stop = if (withinMs > 0 && tls) deadlines.schedule({
+            runCatching { plain.close() }
+        }, end - System.nanoTime(), TimeUnit.NANOSECONDS) else null
         try {
-            if (tls) socket = tls(plain, host, port)
-            socket.soTimeout = readTimeoutMs
+            if (tls) socket = tls(plain, host, port, timeout(connectTimeoutMs))
+            socket.soTimeout = timeout(readTimeoutMs)
             val hostHeader = (if (host.contains(':')) "[$host]" else host) + (if (uri.port > 0) ":${uri.port}" else "")
             val target = (uri.rawPath?.ifEmpty { "/" } ?: "/") + (uri.rawQuery?.let { "?$it" } ?: "")
             val head = StringBuilder("$method $target HTTP/1.1\r\nHost: $hostHeader\r\nConnection: close\r\n")
             if (lines.none { it.first.equals("Accept-Encoding", ignoreCase = true) }) head.append("Accept-Encoding: identity\r\n")
             for ((k, v) in lines) head.append(k).append(": ").append(v).append("\r\n")
             head.append("\r\n")
+            beforeSend?.invoke()
+            if (withinMs > 0) remaining(end, readTimeoutMs)
             socket.getOutputStream().apply {
                 write(head.toString().toByteArray(Charsets.UTF_8))
                 if (body != null) write(body)
@@ -82,14 +93,15 @@ class HttpClient(
             val answer = socket.getInputStream()
             return read(BufferedInputStream(if (withinMs > 0) Timed(answer, socket, readTimeoutMs, end) else answer), method, maxBytes, bodyIf)
         } finally {
+            stop?.cancel(false)
             runCatching { socket.close() }
             runCatching { plain.close() }
         }
     }
 
-    private fun tls(plain: Socket, host: String, port: Int): Socket {
+    private fun tls(plain: Socket, host: String, port: Int, timeoutMs: Int): Socket {
         val ssl = HttpsURLConnection.getDefaultSSLSocketFactory().createSocket(plain, host, port, true) as SSLSocket
-        ssl.soTimeout = connectTimeoutMs
+        ssl.soTimeout = timeoutMs
         ssl.startHandshake()
         if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session)) {
             throw SSLPeerUnverifiedException("the certificate doesn't match $host")
@@ -98,6 +110,17 @@ class HttpClient(
     }
 
     private companion object {
+        private val deadlines by lazy {
+            ScheduledThreadPoolExecutor(1) { work -> Thread(work, "http-deadline").apply { isDaemon = true } }
+                .apply { removeOnCancelPolicy = true }
+        }
+
+        private fun remaining(end: Long, limit: Int): Int {
+            val left = (end - System.nanoTime()) / 1_000_000
+            if (left <= 0) throw SocketTimeoutException("the request took too long")
+            return minOf(left, limit.toLong()).toInt()
+        }
+
         /** All of an answer's heads together, 1xx ones included; HA's are well under 2 KiB. */
         const val MAX_HEAD = 64 * 1024
 
@@ -152,9 +175,7 @@ class HttpClient(
     /** [input] until [end], in System.nanoTime. */
     private class Timed(private val input: InputStream, private val socket: Socket, private val readMs: Int, private val end: Long) : InputStream() {
         private fun hurry() {
-            val left = (end - System.nanoTime()) / 1_000_000
-            if (left <= 0) throw SocketTimeoutException("the answer took too long")
-            socket.soTimeout = minOf(left, readMs.toLong()).toInt()
+            socket.soTimeout = remaining(end, readMs)
         }
 
         override fun read(): Int { hurry(); return input.read() }

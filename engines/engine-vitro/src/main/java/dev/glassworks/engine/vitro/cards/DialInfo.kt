@@ -9,11 +9,9 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.util.TypedValue
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.NumberText
@@ -24,8 +22,18 @@ import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 
+/** Resolve CSS once on build or a template answer, never on each frame of a drag. */
+internal class DialColors(ctx: VitroCardContext) {
+    val ink = ctx.cardInk
+    val primary = ctx.primaryInk
+    val secondary = ctx.secondaryInk
+    val track = ctx.colorOverride("disabled-color") ?: ctx.theme.color("disabled-color")
+    val clear = ctx.colorOverride("clear-background-color") ?: ctx.theme.color("clear-background-color")
+}
+
 /** What the dial shows now, as [DialInfo] reads it: a finger or a key moves the targets before HA hears about it. */
 internal interface DialReadings {
+    val ink: Int
     val target: Double?
     val low: Double?
     val high: Double?
@@ -38,6 +46,7 @@ internal interface DialReadings {
     val stateLabel: String
     val waterHeater: Boolean
     val humidifier: Boolean
+    val climateHumidity: Boolean
     val rtl: Boolean
 }
 
@@ -48,7 +57,7 @@ internal interface DialReadings {
  */
 internal class DialInfo(
     private val ctx: VitroCardContext,
-    private val unit: String,
+    unit: String,
     private val showSecondary: Boolean,
     private val dial: DialReadings,
 ) {
@@ -76,6 +85,15 @@ internal class DialInfo(
         infoCx = cx
     }
 
+    var unit = unit
+        set(value) {
+            if (field == value) return
+            field = value
+            curMemo.reset()
+            offCurMemo.reset()
+            stepChanged()
+        }
+
     /** The step changed: the numbers' decimals follow it. */
     fun stepChanged() {
         lowWhole.reset(); lowDec.reset(); highWhole.reset(); highDec.reset()
@@ -83,7 +101,7 @@ internal class DialInfo(
     }
 
     private fun textPaint(size: Float, weight: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, ctx.context.resources.displayMetrics)
+        textSize = cssText(size)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
     }
     /** `.info`'s `--ha-font-size-l`, and `.label`'s `--ha-font-weight-medium`, for its two small lines. */
@@ -121,8 +139,7 @@ internal class DialInfo(
     private val unitWidths = Widths(unitPaint)
     private val decWidths = Widths(decPaint)
 
-    /** CSS px (`sp`, so the font scale applies as HA's `--ha-font-size-scale` does) to device px. */
-    private fun cssText(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, ctx.context.resources.displayMetrics)
+    private fun cssText(size: Float) = size * dp
 
     // What onDraw reuses instead of building: formatted texts (rebuilt only when their value changes), the font
     // metrics and the glyph beside the small line.
@@ -290,7 +307,8 @@ internal class DialInfo(
         val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> numberH }
         // A water heater's line without a reading, and that of a climate's humidity, has a no-break space in it: a line of text
         // (`<p class="label">&nbsp;</p>`), so "Unavailable" over it sits higher than over an empty one (#4455).
-        val blankLine = dial.waterHeater || dial.humidifier && !showSecondary
+        // A humidifier's own More Info leaves the paragraph empty instead (ha-state-control-humidifier-humidity:219).
+        val blankLine = dial.waterHeater || dial.climateHumidity
         val curBase = if (curShown || blankLine) infoLine else emptyLine
         val labelBase = if (label.isEmpty()) emptyLine else infoLine
         val gaps = if (!showLines) 0f else if (primary != null) 2f * gap else gap
@@ -355,7 +373,7 @@ internal class DialInfo(
                 y += numberH + gap
             }
             Primary.STATE -> {
-                offPaint.color = ctx.theme.primaryTextColor
+                offPaint.color = dial.ink
                 canvas.drawText(dial.stateLabel, infoCx, lineBaseline(y, stateLine, offPaint), offPaint)
                 y += stateLine + gap
             }
@@ -507,9 +525,9 @@ internal class DialInfo(
             val highX = dotX + dotW + spaceW
             canvas.drawText(DOT, dotX, baseline, curPaint)
             curPaint.letterSpacing = 0f
-            curPaint.color = CardSurface.withAlpha(color, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA)
+            curPaint.color = inkOpacity(color, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA)
             canvas.drawText(low, lowX, baseline, curPaint)
-            curPaint.color = CardSurface.withAlpha(color, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA)
+            curPaint.color = inkOpacity(color, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA)
             canvas.drawText(high, highX, baseline, curPaint)
             curPaint.letterSpacing = spacing
             val reach = TOUCH_DP * dp / 2f
@@ -558,7 +576,7 @@ internal class DialInfo(
      */
     private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
         val top = rowTop + numberTopOffset
-        val color = CardSurface.withAlpha(ctx.theme.primaryTextColor, alpha)
+        val color = inkOpacity(dial.ink, alpha)
         bigPaint.color = color
         unitPaint.color = color
         decPaint.color = color

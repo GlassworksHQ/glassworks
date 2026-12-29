@@ -307,14 +307,22 @@ def dexopt(dev, pkg=None):
             (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
 
 
+ODEX_ISAS = ("arm64", "arm", "x86_64", "x86")
+
+
 def odex_bytes(dev):
     """The app's compiled code's size: `base.odex` beside its APK (`oat/<isa>/`), as adb's shell reads it; None when it
-    can't. "Compiled" can say more than the code does: speed-profile compiles only what the profile names."""
+    can't. On Android 8.1 `oat/` is traverse-only (0711) for shell, so when the glob finds nothing, probe the explicit
+    ISA folders in one adb call. "Compiled" can say more than the code does: speed-profile compiles only what the
+    profile names."""
     apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
     if not apk:
         return None
-    sizes = [int(x) for x in dev.sh(f"stat -c %s {apk[0].rsplit('/', 1)[0]}/oat/*/base.odex 2>/dev/null").split()
-             if x.isdigit()]
+    base = apk[0].rsplit("/", 1)[0]
+    sizes = [int(x) for x in dev.sh(f"stat -c %s {base}/oat/*/base.odex 2>/dev/null").split() if x.isdigit()]
+    if not sizes:
+        paths = " ".join(f"{base}/oat/{isa}/base.odex" for isa in ODEX_ISAS)
+        sizes = [int(x) for x in dev.sh(f"stat -c %s {paths} 2>/dev/null").split() if x.isdigit()]
     return max(sizes) if sizes else None
 
 
@@ -397,7 +405,9 @@ def cmd_compile(dev, a):
     before, _ = dexopt(dev)
     if a.if_needed and d["compile"].get("compiled"):
         # profile.sh: an app compiled already (an update's, or this tool's last time) isn't compiled again.
-        print(f"the app is compiled already ({before[0]['status']}, {before[0]['reason']})", file=sys.stderr)
+        entry = (before or d["compile"].get("dexopt") or [{}])[0]
+        why = f", {entry['reason']}" if entry.get("reason") else ""
+        print(f"the app is compiled already ({entry.get('status') or 'unknown'}{why})", file=sys.stderr)
         return
     # With root, profman writes the baseline profile where the compile reads it; without, ProfileInstaller's
     # broadcast, as the frame agent's update does.
@@ -1224,6 +1234,13 @@ def cmd_coldstart(dev, a):
            "between": [], "bad_page_lines": 0, "protocol_restart": ref, "memory": [], "error": None,
            "fallback": {}}
     page_lines = P.PageLines()
+    # Details have their own prefix and loss counter. Even an older runner ignores a partial tap trace.
+    tap_lines = P.PageLines("GWTAPS")
+
+    def lost_lines(entry, nonce):
+        tap_lines.close(nonce)
+        return page_lines.close(nonce) + entry.get("lost_measure", 0)
+
     st = {"engine_at": None, "own_stop_at": 0.0, "current": None, "measure_mono": None, "sf_reads": None, "break_after": None,
           "opened": 0, "next_at": None, "gestures": [], "lmk_seen": [], "own_procs": {}}
     # The threads start once `res` and `st` exist: they write to both at once (#250's verifier).
@@ -1403,6 +1420,12 @@ def cmd_coldstart(dev, a):
             if pl and pl.get("nonce") == "" and pl.get("t") in ("done", "error"):
                 end_recovery(**({"error": pl.get("message")} if pl.get("t") == "error" else {}))
             return False
+        if cur and msg.startswith(("GWTAPS ", "GWTAPS+ ")):
+            detail = tap_lines.feed(msg)
+            if (detail and detail.get("nonce") == cur[1] and detail.get("t") == "by_tap"
+                    and isinstance(detail.get("by_tap"), list)):
+                entry_of(cur[0])["by_tap"] = detail["by_tap"]
+            return False
         pl = page_lines.feed(msg)
         res["bad_page_lines"] = page_lines.bad
         if ref and pl and pl.get("nonce") == "" and (cur is None or pl.get("t") == "settle"):
@@ -1498,7 +1521,7 @@ def cmd_coldstart(dev, a):
         if lost:
             entry["content_gone"] = dict(gone, after_s=round(now0 - st["opened_at"], 1),
                                          after=st.get("last_line") or "usable")
-            entry["lost_lines"] = page_lines.close(cur[1])
+            entry["lost_lines"] = lost_lines(entry, cur[1])
             if slot in fallback:
                 entry["error"] = P.content_gone_why(gone)
             if st["sf_reads"]:
@@ -1567,6 +1590,14 @@ def cmd_coldstart(dev, a):
         elif t == "step":
             if pl.get("stage") == "scroll":
                 entry["swipes"].append(pl)   # it never scrolled, so no window to read
+            else:
+                # Keep the step even without its start. Only a graded view can make the run provisional.
+                entry["step"] = pl
+                entry["missing_measure"] = True
+                entry["lost_measure"] = entry.get("lost_measure", 0) + 1
+                if tier in tiers:
+                    page_lines.bad += 1
+                    res["bad_page_lines"] = page_lines.bad
         elif t in ("input-ready", "swipe-ready") and (t == "swipe-ready" or a.taps):
             cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
             if cmd and t == "swipe-ready":
@@ -1607,7 +1638,7 @@ def cmd_coldstart(dev, a):
                     entry["settle"] = pl["settle"]     # #410: HA done with its dialogs (detail, untimed)
             # Anything of this page's that didn't arrive whole is lost: a line cut into parts that
             # never all came, and a swipe answered with no scroll step back.
-            entry["lost_lines"] = page_lines.close(pl.get("nonce"))
+            entry["lost_lines"] = lost_lines(entry, pl.get("nonce"))
             entry["lost_scroll_steps"] = max(0, entry.get("swipes_asked", 0) - len(entry["swipes"]))
             res["bad_page_lines"] = page_lines.bad
             print(f"  {tier} {t}", file=sys.stderr)
@@ -1692,7 +1723,7 @@ def cmd_coldstart(dev, a):
                 view = st["current"][0]
                 entry["timed_out_s"] = round(C.now() - st["opened_at"], 1)
                 entry["timed_out_after"] = late[0]      # the last thing it said (or "usable": never was)
-                entry["lost_lines"] = page_lines.close(st["current"][1])
+                entry["lost_lines"] = lost_lines(entry, st["current"][1])
                 res.setdefault("timed_out", []).append(view)
                 st["live"], st["current"], st["view_open"] = False, None, False   # its gestures stop (send checks the page)
                 if st["opened"] == len(slots):
