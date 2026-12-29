@@ -198,7 +198,7 @@ export interface RestoreView {
 
 /** The way back from an in-place install (installer.json `wayBack.how` restore-blocks). */
 export interface UndoView {
-  at: 'start' | 'fastboot' | 'working' | 'done' | 'error';
+  at: 'start' | 'fastboot' | 'working' | 'error' | 'restart-error' | 'startup' | 'done';
   /** Where the restore point comes from: this browser, or a zip the person picked. None yet: neither. */
   source?: 'browser' | 'file';
   fileName?: string;
@@ -1627,10 +1627,19 @@ export class ImageSession {
       this.log('', 'fastboot accepted every write');
       this.log('', `not read back: fastboot can't read a partition, and after the restore ${this.d.frame.the} no longer lets this browser in over adb. Everything was checked before the first write (above)`);
       this.log(`Restarting ${this.d.frame.the}`);
-      await fb.reboot();
+      try {
+        await fb.reboot({ rejectOnFail: true });
+      } catch (e) {
+        // All writes were acknowledged. Keep their checkpoint for the same checked retry.
+        this.letGo(fb);
+        this.log('Restart unconfirmed after fastboot accepted every write');
+        this.set({ undo: { ...this.state.undo!, at: 'restart-error', x: 1, error: (e as Error).message } });
+        return;
+      }
       this.d.progress?.set(undefined);
       this.undoWrote = undefined;
-      this.set({ undo: { ...this.state.undo!, at: 'done', x: 1 } });
+      this.log('', 'restart requested, waiting for the original start screen');
+      this.set({ undo: { ...this.state.undo!, at: 'startup', x: 1, error: undefined } });
     } catch (e) {
       // a refusal or a failed write: nothing goes on with this connection (Try again and another restore point connect
       // again); a write that finished rebooted, which let go already
@@ -1639,6 +1648,18 @@ export class ImageSession {
       if (e instanceof RestoreRefused) { this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', refused: e.message, error: undefined } }); return; }
       this.set({ connecting: false, undo: { ...this.state.undo!, at: this.state.undo?.at === 'working' ? 'error' : 'fastboot', error: (e as Error).message } });
     }
+  }
+
+  /** The restored system no longer trusts this browser. Only the owner can see it start. */
+  confirmUndoStartup() {
+    const u = this.state.undo;
+    if (this.state.screen !== 'undo' || this.state.connecting || (u?.at !== 'startup' && u?.at !== 'restart-error')) return;
+    if (u.at === 'restart-error') {
+      this.d.progress?.set(undefined);
+      this.undoWrote = undefined;
+    }
+    this.log('', 'owner confirmed the original start screen');
+    this.set({ undo: { ...u, at: 'done', error: undefined }, connectError: undefined });
   }
 
   /** The files the frame says the restore image puts back (InPlaceCode `restored`); a manifest it can't read is refused. */

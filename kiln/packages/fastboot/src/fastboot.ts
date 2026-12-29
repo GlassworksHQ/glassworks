@@ -231,13 +231,20 @@ export class Fastboot {
 
   /**
    * U-Boot resets the panel as soon as it gets `reboot`, and the USB link often drops before its OKAY
-   * can be read ("The device was disconnected"). Once the command is out, the reboot is happening:
-   * a missing or failed reply is not an error.
+   * can be read ("The device was disconnected"). A missing reply tells us nothing about startup.
+   * A caller that tracks restart separately can ask to hear about an explicit FAIL.
    */
-  async reboot(): Promise<void> {
+  async reboot({ rejectOnFail = false }: { rejectOnFail?: boolean } = {}): Promise<void> {
     try {
       await this.t.out(new TextEncoder().encode('reboot'), 10_000);
-      try { await this.response('reboot', 5_000); } catch (e) { this.log(`reboot: no reply (${(e as Error).message}); the panel is restarting`); }
+      try { await this.response('reboot', 5_000); } catch (e) {
+        if (e instanceof FastbootError && e.status === 'FAIL') {
+          if (rejectOnFail) throw e;
+          this.log(e.message);
+        } else {
+          this.log(`reboot: no reply (${(e as Error).message}); the panel may be restarting`);
+        }
+      }
     } finally {
       await this.t.close();
     }

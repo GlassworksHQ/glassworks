@@ -25,6 +25,8 @@ describe('diagnostic summaries', () => {
     ['flash-error', 'imageWrite'],
     ['flash-error-first-start', 'firstBoot'],
     ['place-undo-error', 'restore'],
+    ['place-undo-restart-error', 'restoreRestart'],
+    ['place-undo-startup', undefined],
   ] as const)('summarizes %s without the technical log', async (demo, expected) => {
     const { image } = await imageDemo(mirrorEntry, demo, true);
     expect(imageDiagnostic(image.state)).toBe(expected);

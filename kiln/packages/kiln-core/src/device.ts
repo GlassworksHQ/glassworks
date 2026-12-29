@@ -50,7 +50,7 @@ export interface FastbootLike {
   getvar(name: string): Promise<string>;
   partitionSize(name: string): Promise<number>;
   flashBlob(partition: string, blob: Blob, onProgress?: (x: number) => void): Promise<void>;
-  reboot(): Promise<void>;
+  reboot(options?: { rejectOnFail?: boolean }): Promise<void>;
   /**
    * Lets go of the USB device (@glassworks/fastboot's close), on a connection the engine stops using without a reboot,
    * so Connect or Try again opens it fresh. Optional: a fake may have nothing to let go of.
