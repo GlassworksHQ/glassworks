@@ -748,6 +748,7 @@ class VitroEngine(
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
                 callService = { d, s, data, target -> callServiceWithError(d, s, data, target, sessionSignIn) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
+                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn) && view.walkGen == walkGeneration) entities.watchRuntime(id, view.viewIndex) } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
@@ -1531,7 +1532,7 @@ class VitroEngine(
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
         private inner class WsListener(
             private val generation: Int, private val origin: String, firstPath: String?, private val refusals: VitroSignIn.Refused.Client,
-        ) : HaDashboardClient.Listener {
+        ) : HaDashboardClient.Listener, dev.glassworks.engine.vitro.data.ViewSnapshotListener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1585,6 +1586,7 @@ class VitroEngine(
                 main.post { if (generation == clientGeneration) block() }
             }
 
+            override fun onViewSnapshot(ids: Set<String>) = post { entities.onSnapshot(ids) }
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
                 refusals.signedIn()
@@ -1829,7 +1831,6 @@ class VitroEngine(
             override fun onDisconnected(reason: String) {
                 Log.w(logTag, "HA WebSocket disconnected: ${forLog(reason)}")
                 connectionIs(false, generation)
-                ownClient?.watchViewSnapshots { ids -> post { entities.onSnapshot(ids) } }
                 post {
                     pendingHome = null
                     if (firstPaintReported) {

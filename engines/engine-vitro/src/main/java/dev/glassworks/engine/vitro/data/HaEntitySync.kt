@@ -10,6 +10,11 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Filters answered for the dashboard by the current subscription. Empty means every entity. */
+internal interface ViewSnapshotListener {
+    fun onViewSnapshot(ids: Set<String>)
+}
+
 /**
  * The entity states behind [HaDashboardClient]: which entities the page follows ([followEntities]), their
  * `subscribe_entities` on the wire ([HaWsTransport]), and the compressed snapshots and diffs those write into the
@@ -44,10 +49,9 @@ internal class HaEntitySync(
     private val onEveryEntityTooLarge: () -> Unit = {},
     /** Every live `subscribe_entities` part of the current owner has received its first snapshot or been refused. Under no lock. */
     private val onSnapshotsSettled: () -> Unit = {},
-) {
     /** Only the dashboard's own subscriptions, never a guest's. Posts to the UI under the store lock. */
-    @Volatile var onViewSnapshot: ((Set<String>) -> Unit)? = null
-
+    private val viewSnapshots: ViewSnapshotListener? = null,
+) {
     /**
      * The entity subscriptions allowed to write to the store: every part of one [EntitySubs] shares it, and a
      * replacement ([replaceEntitySubs]) makes a new one. Tracks how many parts are still awaiting their first snapshot
@@ -449,10 +453,10 @@ internal class HaEntitySync(
                     if (isFirst) {
                         // A new subscription forgot what was answered: the guests' still is.
                         val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
-                        store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
+                        val accepted = store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
                         // One released since it was read: nobody follows it, so nothing is known of it.
                         store.forget(notFollowed(theirs))
-                        onViewSnapshot?.invoke(filter)
+                        if (accepted) viewSnapshots?.onViewSnapshot(filter)
                         onSnapshot(filter.ifEmpty { store.all().keys })
                     }
                 }

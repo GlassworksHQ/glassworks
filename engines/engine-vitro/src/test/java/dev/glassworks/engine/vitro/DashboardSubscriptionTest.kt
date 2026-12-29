@@ -178,6 +178,44 @@ class DashboardSubscriptionTest {
         assertFalse(lost in view.toastMessages)
     }
 
+    @Test
+    fun aCachedViewsRuntimeReadsNeitherDelayNorDismissTheCurrentViewsNotice() {
+        var banner: String? = null
+        val entities = DashboardEntities(
+            main = android.os.Handler(Looper.getMainLooper()), client = { null }, disposed = { false },
+            sidebarEntities = { emptySet() }, isAttached = { false }, postOnAnimation = {},
+            setAwaitingOtherViews = { _, _ -> }, connectionBanner = { banner = it },
+        )
+        val parser = dev.glassworks.engine.vitro.model.LovelaceParser
+        val empty = JSONObject("""{"cards":[]}""")
+        fun select(index: Int) {
+            val config = if (index == 2) JSONObject(dashboard).getJSONArray("views").getJSONObject(1) else empty
+            entities.onViewSelected(parser.parseView(index, config), null, emptySet())
+        }
+        fun reconnect(index: Int) {
+            entities.onDisconnected()
+            entities.onConnected(index, true)
+        }
+        select(0)
+        entities.watchRuntime("zone.work")
+        select(1)
+        entities.watchRuntime("zone.garden", viewIndex = 0) // a late lookup by the first view's island
+        reconnect(1)
+        assertEquals("no entities on the second view", null, banner)
+        select(0)
+        reconnect(0)
+        assertEquals("the cached view still needs its zone", lost, banner)
+        select(1)
+        assertEquals("empty view selected during the wait", null, banner)
+        select(2)
+        reconnect(2)
+        entities.onSnapshot(setOf("zone.work"))
+        assertEquals("another view answered", lost, banner)
+        entities.onSnapshot(setOf("sensor.kitchen_temp"))
+        assertEquals(null, banner)
+        entities.cancel()
+    }
+
     private fun subs() = server.commands("subscribe_entities")
     private fun ids(m: JSONObject): Set<String> = m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
     private val union = setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door")
