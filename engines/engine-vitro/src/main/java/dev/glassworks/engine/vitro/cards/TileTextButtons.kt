@@ -215,8 +215,7 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
         start { ok ->
             if (mine == run && busy) {
                 busy = false
-                val key = if (ok) "ha-color-on-success-quiet" else "ha-color-on-danger-quiet"
-                fun color() = ctx.colorOverride(key) ?: ctx.theme.color(key)
+                fun color() = if (ok) ctx.liveColor("ha-color-on-success-quiet") else ctx.liveColor("ha-color-on-danger-quiet")
                 show(MdiIconView(ctx.context).apply {
                     setIcon(if (ok) "mdi:check-bold" else "mdi:alert-octagram", color())
                     ctx.onColors(this) { tintColor = color() }
