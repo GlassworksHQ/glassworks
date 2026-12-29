@@ -200,7 +200,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val all = EnergyDeviceGraphs.totals(input, hideCompound = truthy(config.raw.opt("hide_compound_stats")), untracked = pie)
         val hidden = choices.hiddenInPie
         val total = all.filter { it.id !in hidden }.fold(0.0) { sum, it -> sum + it.value }
-        val most = config.raw.optInt("max_devices").takeIf { it > 0 } ?: all.size
+        val most = config.raw.optDouble("max_devices").takeIf { it > 0 }?.toInt() ?: all.size
         val listed = all.sortedByDescending { it.value }.take(most)
         val slices = listed.map { v ->
             val id = v.id

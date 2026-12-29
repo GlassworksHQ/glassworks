@@ -509,6 +509,8 @@ class EnergyChartsTest {
         assertTrue(first, "Oven: 0.5 kWh" in first && "TV" !in first)
         val summary = show(card("energy-devices-graph", ",max_devices:1.5,modes:['bar']"))
         assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+        val empty = show(card("energy-devices-graph", ",max_devices:0.5,modes:['bar']"))
+        assertTrue("splice(0.5) removes every bar", chart(empty).builtScene!!.fills.isEmpty())
     }
 
     @Test
@@ -712,6 +714,21 @@ class EnergyChartsTest {
     }
 
     /** ECharts makes room for the longest name as it's drawn, and 3 px, not for the width it may have at most. */
+    @Test
+    fun correctionsAloneDrawToTheLeftOfZero() {
+        val devices = listOf(DeviceSlice("Oven", 0, -5.0, null, null), DeviceSlice("Car", 0, 0.0, null, null))
+        val bars = DeviceBars.scene(devices, false, 480f, 200f, false, ctx)
+        val labels = bars.scene.texts
+        val ticks = labels.filter { it.text.toDoubleOrNull() != null }
+        assertEquals("-5", ticks.first().text)
+        assertEquals("0", ticks.last().text)
+        val zero = ticks.last().x
+        val y = labels.single { it.text == "Oven" }.cy
+        assertSame(devices.first(), bars.at(ticks.first().x + 1f, y)?.slice)
+        assertSame(devices.first(), bars.at(zero - 1f, y)?.slice)
+        assertNull(bars.at(zero + 1f, y))
+    }
+
     @Test
     fun theBarsStartBesideTheLongestName() {
         for (names in listOf(listOf("Car", "Heat pump energy"), listOf("Fridge", "Lights and everything else upstairs"))) {
