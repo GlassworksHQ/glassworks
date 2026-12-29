@@ -317,6 +317,8 @@ internal class HaBootstrapMetadata(
         HaFrontend.afterRead(ready)
     }) { listener.onEnergyPrefs(it) }
 
+    fun allowsRoomLights(ids: JSONArray) = generated.allowsRoomLights(ids)
+
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
 
@@ -403,7 +405,7 @@ internal class HaBootstrapMetadata(
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
                 when {
                     !allowed -> listener.onDashboardRefused(urlPath)
-                    ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, { stillShown(urlPath) },
+                    ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, haVersion, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath, fetch)

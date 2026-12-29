@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeMediaPlayersStrategy
 import dev.glassworks.engine.vitro.model.HomeOtherDevicesStrategy
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
+import dev.glassworks.engine.vitro.model.RoomLights
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,6 +60,7 @@ internal object HomeOverviewRead {
         val haConfig: JSONObject,
         val panels: Set<String>,
         val isAdmin: Boolean,
+        val lights: RoomLights = RoomLights.WholeArea,
     )
 
     /**
@@ -205,7 +207,7 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        val areas = HomeAreaStrategy(inputs, attributes::get, HaRelease.has(HaChange.HOME_AREA_NAMES, known.haConfig))
+        val areas = HomeAreaStrategy(inputs, attributes::get, HaRelease.has(HaChange.HOME_AREA_NAMES, known.haConfig), known.lights)
         for (i in 0 until views.length()) {
             val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
             when (config.optString("type")) {

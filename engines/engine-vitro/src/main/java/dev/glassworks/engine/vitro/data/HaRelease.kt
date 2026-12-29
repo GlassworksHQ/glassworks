@@ -206,4 +206,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
+
+    /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
+    ROOM_LIGHT_TARGETS(2027, 1),
 }

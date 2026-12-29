@@ -88,7 +88,8 @@ class HaReleaseTableTest {
     @Test
     fun eachChangeKeepsItsRelease() {
         val table = HaChange.values().associate { it.name to "${it.year}.${it.month}" }
-        val older = mapOf(
+        val exceptions = mapOf(
+            "ROOM_LIGHT_TARGETS" to "2027.1",
             "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
@@ -109,10 +110,10 @@ class HaReleaseTableTest {
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
             "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
         )
-        val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
+        val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)
         // No count of the rows: two branches that each add one merge without a conflict, and the sum is wrong.
-        assertEquals("listed here, but no longer in the table", emptySet<String>(), older.keys - table.keys)
+        assertEquals("listed here, but no longer in the table", emptySet<String>(), exceptions.keys - table.keys)
     }
 
     @Test
@@ -144,12 +145,13 @@ class HaReleaseTableTest {
         /** Where HA's version is read, and why. Each hands it to [HaRelease.has] or keeps it for that. */
         val VERSION_READERS = mapOf(
             TABLE to "the table",
-            "dev/glassworks/engine/vitro/data/HaBootstrapMetadata.kt" to "auth_ok's ha_version, kept for the theme catalog",
+            "dev/glassworks/engine/vitro/data/ClientRequests.kt" to "guard room power commands across a reconnect on HA 2027.1 and later",
+            "dev/glassworks/engine/vitro/data/HaBootstrapMetadata.kt" to "auth_ok's ha_version, used for the theme catalog and Home and Lights targets",
             "dev/glassworks/engine/vitro/data/HaDashboardClient.kt" to "the facade's haVersion and onConnected, handed through from HaBootstrapMetadata",
             "dev/glassworks/engine/vitro/theme/ThemeResolver.kt" to "the catalog's version: COVER_ACTIVE_COLOR, THEME_PRIMARY_PALETTE",
             "dev/glassworks/engine/vitro/ui/VitroViewRouting.kt" to "the view cache's theme key (no gate: a new release resolves the theme again)",
             "dev/glassworks/engine/vitro/cards/MoreInfoUpdate.kt" to "RELEASE_NOTES_LANGUAGE, sent only to an HA known to have it",
-            "dev/glassworks/engine/vitro/data/WarmDashboardCache.kt" to "the theme catalog's version, kept on disk with the themes for the warm start (no gate)",
+            "dev/glassworks/engine/vitro/data/WarmDashboardCache.kt" to "the theme catalog's version, and the Home cache gate for room targets",
         )
     }
 }

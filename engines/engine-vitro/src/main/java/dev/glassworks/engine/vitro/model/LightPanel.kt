@@ -29,8 +29,11 @@ object LightPanel {
      * The panel's dashboard: its one view generated ([generate]), with the panel's header as the view's toolbar: a
      * subview titled `panel.light`.
      */
-    fun dashboard(entityIds: List<String>, registries: HomeEntityFilters.Registries, localize: (String, Map<String, String>) -> String, homePanel: Boolean): JSONObject {
-        val view = generate(entityIds, registries, localize, homePanel).put("subview", true).put("title", localize("panel.light", emptyMap()))
+    internal fun dashboard(
+        entityIds: List<String>, registries: HomeEntityFilters.Registries, localize: (String, Map<String, String>) -> String,
+        homePanel: Boolean, lights: RoomLights = RoomLights.WholeArea,
+    ): JSONObject {
+        val view = generate(entityIds, registries, localize, homePanel, lights).put("subview", true).put("title", localize("panel.light", emptyMap()))
         return JSONObject().put("views", JSONArray().put(view))
     }
 
@@ -38,11 +41,14 @@ object LightPanel {
      * `LightViewStrategy.generate` over `Object.keys(hass.states)` ([entityIds]), the registries, `hass.localize` and
      * `hass.panels.home` ([homePanel]: an area's heading opens its view there).
      */
-    fun generate(entityIds: List<String>, reg: HomeEntityFilters.Registries, localize: (String, Map<String, String>) -> String, homePanel: Boolean): JSONObject {
+    internal fun generate(
+        entityIds: List<String>, reg: HomeEntityFilters.Registries, localize: (String, Map<String, String>) -> String,
+        homePanel: Boolean, lights: RoomLights = RoomLights.WholeArea,
+    ): JSONObject {
         val stateIds = entityIds.toHashSet()
         val has: (String) -> Boolean = { it in stateIds }
         val hierarchy = HomeEntityFilters.hierarchy(reg)
-        val entities = HomeEntityFilters.findEntities(entityIds, listOf(HomeEntityFilters.filter(LIGHT_FILTER, reg, NO_CLASS, has)))
+        val entities = lights.filter(HomeEntityFilters.findEntities(entityIds, listOf(HomeEntityFilters.filter(LIGHT_FILTER, reg, NO_CLASS, has))))
         val floorCount = hierarchy.floors.size + if (hierarchy.areas.isNotEmpty()) 1 else 0
         val sections = JSONArray()
         fun add(heading: JSONObject, cards: List<JSONObject>) {
@@ -54,17 +60,21 @@ object LightPanel {
         fun heading(text: String) = JSONObject().put("type", "heading").put("heading", text)
         val areasKey = "ui.panel.lovelace.strategy.home.areas"
 
+        if (lights == RoomLights.Unavailable) {
+            val title = localize("panel.light", emptyMap())
+            add(heading(title), listOf(RoomLights.warning(title, localize("state.default.unavailable", emptyMap()))))
+        }
         for ((floorId, areaIds) in hierarchy.floors) {
             val floor = reg.floors.getValue(floorId)
             add(
                 heading(if (floorCount > 1) floor.name else localize(areasKey, emptyMap())).put("icon", floor.icon ?: HomeOverviewStrategy.floorDefaultIcon(floor.level)),
-                areaCards(areaIds, entities, reg, has, localize, homePanel),
+                areaCards(areaIds, entities, reg, has, localize, homePanel, lights),
             )
         }
         if (hierarchy.areas.isNotEmpty()) {
             add(
                 heading(localize(if (floorCount > 1) "ui.panel.lovelace.strategy.home.other_areas" else areasKey, emptyMap())),
-                areaCards(hierarchy.areas, entities, reg, has, localize, homePanel),
+                areaCards(hierarchy.areas, entities, reg, has, localize, homePanel, lights),
             )
         }
         val unassigned = entities.filter(HomeEntityFilters.filter(HomeEntityFilters.EntityFilter(areas = setOf(null)), reg, NO_CLASS, has)).map { tile(it) }
@@ -76,6 +86,7 @@ object LightPanel {
     /** `processAreasForLight`: each area with a light, its heading, its desktop toggle group and its lights' tiles. */
     private fun areaCards(
         areaIds: List<String>, entities: List<String>, reg: HomeEntityFilters.Registries, has: (String) -> Boolean, localize: (String, Map<String, String>) -> String, homePanel: Boolean,
+        lights: RoomLights,
     ): List<JSONObject> {
         val cards = ArrayList<JSONObject>()
         for (areaId in areaIds) {
@@ -87,7 +98,7 @@ object LightPanel {
             if (homePanel) {
                 heading.put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/home/areas-${area.id}"))
             }
-            cards += heading.put("badges", powerBadges(area, areaLights, localize, smallOnly = true))
+            cards += heading.put("badges", powerBadges(area, areaLights, localize, lights, smallOnly = true))
             cards += JSONObject().put("type", "toggle-group").put("color", "amber")
                 .put("entities", JSONArray().also { a -> areaLights.forEach { a.put(it) } })
                 .put("visibility", JSONArray().put(largeScreen())).put("grid_options", gridOptions())
@@ -105,7 +116,7 @@ object LightPanel {
 
     /** Home areas always show the power badges. Lights switches to a toggle group on wider screens. */
     internal fun powerBadges(
-        area: HomeEntityFilters.Area, lights: List<String>, localize: (String, Map<String, String>) -> String, smallOnly: Boolean,
+        area: HomeEntityFilters.Area, lights: List<String>, localize: (String, Map<String, String>) -> String, selection: RoomLights, smallOnly: Boolean,
     ): JSONArray {
         val anyOn = JSONObject().put("condition", "or").put("conditions", JSONArray().also { a ->
             lights.forEach { a.put(JSONObject().put("condition", "state").put("entity", it).put("state", "on")) }
@@ -115,18 +126,18 @@ object LightPanel {
             if (smallOnly) put(smallScreen())
             put(condition)
         }
-        return JSONArray().put(badge(false, area, localize, visible(noneOn)))
-            .put(badge(true, area, localize, visible(JSONObject(anyOn.toString()))))
+        return JSONArray().put(badge(false, area, selection.target(area.id, lights), localize, visible(noneOn)))
+            .put(badge(true, area, selection.target(area.id, lights), localize, visible(JSONObject(anyOn.toString()))))
     }
 
-    private fun badge(on: Boolean, area: HomeEntityFilters.Area, localize: (String, Map<String, String>) -> String, visibility: JSONArray): JSONObject {
+    private fun badge(on: Boolean, area: HomeEntityFilters.Area, target: JSONObject, localize: (String, Map<String, String>) -> String, visibility: JSONArray): JSONObject {
         val (state, turn) = if (on) "on" to "off" else "off" to "on"
         val badge = JSONObject().put("type", "button").put("icon", "mdi:power")
         if (on) badge.put("color", "orange")
         return badge.put("text", localize("ui.panel.lovelace.strategy.light.$state", emptyMap()))
             .put("label", localize("ui.panel.lovelace.strategy.light.turn_${turn}_area", mapOf("area" to area.name)))
             .put("tap_action", JSONObject().put("action", "perform-action").put("perform_action", "light.turn_$turn")
-                .put("target", JSONObject().put("area_id", area.id)))
+                .put("target", target))
             .put("visibility", visibility)
     }
 
