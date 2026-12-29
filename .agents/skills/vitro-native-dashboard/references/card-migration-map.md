@@ -23,7 +23,7 @@ Two cases need extra care.
 
 ## Tile features
 
-**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
+**Tile domains** — `alarm_control_panel`, `alert`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `group`, `humidifier`, `image`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `person`, `plant`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `sun`, `switch`, `text`, `time`, `timer`, `todo`, `update`, `vacuum`, `valve`, `water_heater`, `weather`, `zone`
 
 **`features_position`** — `bottom`, `inline`
 
@@ -71,8 +71,10 @@ Two cases need extra care.
 | `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
 | `temperature-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `show_labels` |
+| `time-set` | — | `time_format` |
 | `timer-actions` | — | `actions` |
 | `timer-presets` | `buttons`, `dropdown` | — |
+| `timer-progress` | — | — |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `update-actions` | — | `backup` |
@@ -329,7 +331,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
-- `home-summary` — `alert_entities`, `double_tap_action`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
+- `home-summary` — `alert_entities`, `double_tap_action`, `hidden_entities`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `horizontal-stack` — `cards`, `title`
 - `humidifier` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `iframe` — `allow`, `allow_open_top_navigation: true | false`, `aspect_ratio`, `disable_sandbox: true | false`, `hide_background: true | false | "true" | "" | 0`, `title`, `url`
@@ -609,6 +611,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.empty-state.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
 | `cards.empty-state.keys.buttons.list.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
+| `cards.home-summary.keys.hidden_entities.why` | HA makes a set of it |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |

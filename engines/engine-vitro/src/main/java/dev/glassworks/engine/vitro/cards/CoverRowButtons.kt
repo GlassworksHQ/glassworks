@@ -81,7 +81,7 @@ internal class CoverRowButtons(
         mode = if (tilt) CoverMode.TILT else CoverMode.POSITION
         open.bind(
             s.supports(if (tilt) CoverFeatures.OPEN_TILT else CoverFeatures.OPEN),
-            if (tilt) CoverLogic.canOpenTilt(s, modern) else CoverState.canOpen(s, modern),
+            if (tilt) CoverLogic.canOpenTilt(s, modern) else CoverState.canOpen(s, modern, HaRelease.has(HaChange.COVER_OPEN_NO_STOP, ctx.haConfig())),
             if (tilt) "mdi:arrow-top-right" else CoverState.openIcon(s, modern),
             HaText.ui(if (tilt) "ui.card.cover.open_tilt_cover" else "ui.card.cover.open_cover"),
         )

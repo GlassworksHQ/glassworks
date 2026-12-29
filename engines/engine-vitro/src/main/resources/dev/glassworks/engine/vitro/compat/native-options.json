@@ -757,6 +757,8 @@
           }
         },
         "timer-actions": {"keys": {"type": "any", "actions": {"list": "text", "array": true, "why": "HA filters its actions as a list and cannot filter anything else"}}},
+        "timer-progress": {"keys": {"type": "any"}},
+        "time-set": {"keys": {"type": "any", "time_format": {"values": ["language", "system", "12", "24"]}}},
         "timer-presets": {"keys": {"type": "any", "style": {"values": ["buttons", "dropdown"]}}},
         "update-actions": {"keys": {"type": "any", "backup": "any"}},
         "vacuum-fan-speed": {
@@ -2754,7 +2756,7 @@
             "cover", "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
             "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
             "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text",
-            "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
+            "time", "timer", "todo", "update", "vacuum", "valve", "water_heater", "weather", "zone"
           ],
           "why": "not compared with HA's tile of this domain yet",
           "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, event, image, datetime and notify (relative times) in tile-timestamp-domains, and date, input_datetime (their date and time in words) and counter in tile-date-features and tile-action-features"
@@ -3331,6 +3333,8 @@
       "keys": {
         "summary": {"values": ["alerts", "light", "climate", "security", "media_players", "maintenance", "energy", "persons"]},
         "alert_entities": {"list": {"keys": {"entity": "any", "severity": {"values": ["alert", "warning"]}}}},
+        "hidden_entities": {"list": "text", "array": true, "why": "HA makes a set of it"},
+        "hide_empty": "@displayFlag",
         "vertical": "@displayFlag",
         "tap_action": "@haAction",
         "hold_action": "@haAction",

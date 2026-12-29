@@ -264,6 +264,12 @@ class TileTimeSetTest {
                     assertEquals((if (inline) 36 else 42) * dp, row.height.toFloat(), 1.1f)
                     assertTrue(hour.width > 0 && hour.right < minute.left)
                     assertEquals(hour.width.toFloat(), minute.width.toFloat(), 1.1f)
+                    // 4 px of padding, then the empty icon box's 10 px gap (ha-control-select-menu, frontend 20261229.0.dev0).
+                    for (menu in listOf(hour, minute) + listOfNotNull(period.takeIf { format == "12" })) {
+                        val text = menu.getChildAt(0)
+                        assertEquals("$dp", 14 * dp, text.left.toFloat(), 0.51f)
+                        assertEquals("$dp", 4 * dp, (menu.width - text.right).toFloat(), 0.51f)
+                    }
                     if (format == "12") {
                         assertTrue(minute.right < period.left && period.right <= row.width)
                         assertEquals(hour.width.toFloat(), period.width.toFloat(), 1.1f)
