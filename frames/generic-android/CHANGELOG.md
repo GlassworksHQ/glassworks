@@ -352,6 +352,22 @@ line of each version is what Home Assistant shows on the update card. A change o
   look for another way to open the same dashboard when a connection drops. (#4953)
 - **Vitro draws Bubble buttons whose background controls another entity natively.** You can tap, hold or double tap the
   background to control a second device while the icon and slider keep working with the displayed device. (#5049)
+- **More of Glassworks speaks your language.** Manage, panel settings, Assist, Vitro and Kiln now show more prompts and
+  warnings in all eight supported translations. (#5128)
+- **Vitro shows Summary and Now on Home Assistant’s Energy panel.** With a compatible electricity setup on Home
+  Assistant 2026.12, you can check live power and return to the date you picked on Summary or Electricity. (#5137)
+- **Vitro draws the Gas and Water tabs on Home Assistant’s Energy panel.** On Home Assistant 2026.12, you can see
+  consumption and live flow rates even if you don’t track grid imports. (#5170)
+- **Vitro draws always-visible Bubble Card sub-button sliders and stacked select menus.** You can adjust supported
+  devices or pick an option directly in the dashboard. (#5024)
+- **Kiln can install a new device's first beta.** Until a device has a finished release, Kiln offers its newest beta
+  and tells you so. (#5178)
+- **Vitro opens Bubble Card alarm menus on the dashboard.** You can choose an alarm mode and enter a numeric code
+  without opening a web card. (#5216)
+- **Kiln shows small dashboard previews during setup.** You can recognize dashboards by their opening layout and choose
+  one immediately, even while previews load. (#5219)
+- **Vitro lets you zoom in on energy, power, water and gas flows.** Double-tap or pinch a diagram, drag to follow a
+  connection, then tap Reset zoom to see the whole flow again. (#5234)
 
 ### Changed
 
@@ -549,6 +565,18 @@ line of each version is what Home Assistant shows on the update card. A change o
   far below the screen wait to be drawn. (#5023)
 - **Vitro skips unnecessary shadow checks on dashboards.** Cards without shadows take less work to draw, including when
   a live style turns a shadow off. (#5022)
+- **Thread join, Bluetooth Wi-Fi setup and licenses match the rest of Glassworks.** If the administrator sign-in
+  couldn’t be removed, the warning stays until you close it on a touchscreen or for 30 seconds on a panel without
+  touch. (#5036)
+- **The lululemon Mirror's manual brightness slider now goes down to 1%.** If you saved a lower level before updating,
+  the first start keeps the previous 10% level; levels from 1% to 9% chosen afterward are honored and survive restarts.
+  Thanks to @zhenguwu. (#4441)
+- **Vitro details also lists dashboard subviews.** Before opening a subview, you can see whether Vitro draws it
+  natively, uses browser views or hands it to Home Assistant’s frontend. (#5275)
+- **Setup tells you why it can't reach Home Assistant.** If an address you type doesn't work, you now see whether the
+  name wasn't found, nothing answered, or there's a problem with the certificate, and what to try next. (#5238)
+- **Setup finishes sooner with animations turned off.** When setup ends with a restart, it now comes after about half a
+  second instead of two. With TalkBack on, the wait stays the same. (#5306)
 
 ### Fixed
 
@@ -1374,6 +1402,177 @@ line of each version is what Home Assistant shows on the update card. A change o
   Pocket can't reach the old address. (#5065)
 - **Panels with a settings PIN can sleep after restarting offline.** Once the network grace period ends, a configured
   panel follows its idle timeout while it waits to reconnect. (#5068)
+- **Vitro follows theme text sizes in Entities, Logbook and To-do.** Enlarging the main text keeps secondary labels and
+  timestamps at their own sizes. (#5025)
+- **Pocket keeps each home's sign-in and dashboard data together.** Switching to a wall panel preserves the selected
+  home's saved choices, and backups and logs omit private address details. (#5072)
+- **Large button-card pictures look sharper in Vitro.** Backgrounds and entity pictures now load for the size they
+  occupy on the dashboard. (#5077)
+- **Vitro changes the minute on time and keeps both repeated hours in History and Activity.** You can open Calendar
+  from event details to make changes, and new to-do items keep the spaces you enter. (#5079)
+- **Live cameras can use a backup stream while Android audio starts.** Vitro switches back to WebRTC when setup
+  finishes. (#5088)
+- **Vitro shows shared dashboard backgrounds.** Views without their own background now show the dashboard’s color or
+  wallpaper. (#5099)
+- **Vitro keeps compact views intact and handles large grid coordinates safely.** Headers and footers appear on views
+  without a card list, numeric links open the expected tab, and oversized grid areas no longer exhaust memory during
+  placement. (#5099)
+- **Alarm More Info keeps the reported mode checked.** A delayed Disarm no longer overrides Arm Home, and you can
+  finish disarming even if the alarm triggers while you type. (#5095)
+- **Entities controls follow their card’s colors.** Buttons, links, chips and dividers now update when a template
+  changes or removes a color. (#5105)
+- **Photos opens in night mode when the panel already knows the room is dark.** With automatic night mode on, the clock
+  and photos dim immediately even if the light stays steady. (#5114)
+- **Webpage cards keep loading when you change themes.** Cards no longer stay blank during a rebuild, and a late
+  message from the previous page no longer reveals Home Assistant partway through a reload. (#5116)
+- **Vitro prevents late Unlock commands from overriding a newer Lock.** Web cards also toggle the right entity and run
+  custom button actions, and blank tile icon taps no longer send a command. (#5100)
+- **Vitro fetches only the latest picture when a hidden card returns.** Thumbnails, portraits and album covers no
+  longer wait behind requests for old pictures. (#5106)
+- **Critical alerts stay visible and audible through Wi-Fi loss, Identify and overlapping alerts.** You can dismiss a
+  ringing alert while offline, and the panel returns to its normal volume and sleep schedule afterward. (#5115)
+- **More Info opens wider on large displays.** Tap the heading to expand or restore the dialog, or tap a weather
+  reading’s age to see when it last updated. (#5122)
+- **Vitro shows tables and pictures in to-do descriptions.** Items now leave room for the whole table or picture,
+  including pictures that load after the list appears. (#5117)
+- **More Info keeps History and Activity in sync with Home Assistant.** When an entity disappears, its Activity list
+  closes while its history and any open entry stay visible. (#5124)
+- **Wall panels can reconnect after Home Assistant lifts an IP ban.** If a proxy keeps refusing sign-in, you can use
+  Try again on the panel or Reload dashboard in Manage. (#5130)
+- **The logo no longer jumps at startup on the NSPanel Pro 120.** Glassworks' screens on Android 8 and 9 now use the
+  same font as everywhere else. On small panels, "Can't reach Home Assistant" shows the whole address instead of
+  cutting it off, and the PIN page has more room above the dots. (#5082)
+- **Vitro respects card-mod padding on more cards.** Picture captions and media progress bars reach the edges, charts
+  fit the available width, and calendar, weather, date and tile-style cards keep their inner spacing. (#5126)
+- **Vitro keeps button-card entity pictures at their requested size.** Padding now adds space around the image without
+  shrinking it. (#5132)
+- **Vitro tile sliders show the value while you drag.** Brightness now uses the right percentage for TalkBack and
+  keyboard input, and fan and light sliders clear old readings when Home Assistant stops reporting them. (#5134)
+- **Vitro keeps “Completed” on one line in narrow to-do cards.** On 1× displays, Home summary text, card icons, tilt
+  slider stripes and media player borders line up more closely with Home Assistant. (#5125)
+- **Vitro uses the configured entity and setpoint on native custom cards.** Generated tiles control the intended
+  device, Mushroom sliders send the previewed value, and mini-graphs catch up after rapid changes and warn about
+  missing sensors. (#5140)
+- **The screen stays on during an Intercom call.** Mute and Hang up stay in reach, and a screen-off from Home Assistant
+  waits until the call ends. (#5153)
+- **TalkBack identifies dialog buttons and skips inactive backgrounds.** The History and Activity target picker starts
+  on Search, and keyboard focus stays off the sidebar while More Info is open. (#5139)
+- **Vitro keeps concurrent to-do edits, rolls back refused tile toggles and text edits, and preserves date/time edits
+  across rapid changes.** Saving a to-do item no longer restores an older title, refused toggles and text inputs return
+  to their live values instead of sticking, and changing date and time back-to-back keeps both edits. (#5173)
+- **Vitro respects theme text sizes in History, Activity and More Info.** Enlarging body text keeps headings and
+  timestamps at their own theme sizes, and the date filter stays aligned when you change days. (#5123)
+- **Vitro updates the colors of switches, sliders and input fields.** Controls follow colors set on their card or
+  stack, and restore the original colors when a template removes an override. (#5148)
+- **Statistics graphs follow live sensor changes.** The legend keeps separate controls when only one statistic has
+  data, and tapping an external statistic shows or hides it. (#5181)
+- **Live cameras in web cards no longer block the card's scripts.** You can watch the feed as it arrives and skip ahead
+  or back in recordings when Home Assistant supports seeking. (#5074)
+- **Vitro pauses hidden card animations and avoids repeated downloads during reconnects.** (#5164)
+- **Small square screens show full settings names.** The Network title stays clear of the Wi-Fi reading, and the Home
+  Assistant & dashboard tile shows its whole name. (#5142)
+- **Vitro clears unfinished alarm codes when the keypad changes or Home Assistant reconnects.** The panel reports
+  blocked actions and keeps your entry through ordinary refreshes. (#5177)
+- **Vitro shows button-card toasts and handles Mushroom Menu and Back chips in web islands.** Toast buttons run their
+  actions, Menu opens the panel drawer, and Back returns to the previous page. (#5185)
+- **Vitro ignores actions on missing badges and follows relative links from the current page.** Badge actions work
+  again when the entity returns, and relative URL and Back targets open the intended dashboard view. (#5188)
+- **Vitro no longer flashes the previous dashboard when it takes over from Home Assistant's page.** Home Assistant's
+  page stays on screen until Vitro has the dashboard ready. (#5175)
+- **Vitro keeps Activity timestamps and History sources aligned on fractional-density displays.** The Sources hint
+  wraps at the same word as Home Assistant and rows stay in line down the panel. (#5190)
+- **Vitro uses less memory over long sessions by releasing closed dashboards, old media links and empty
+  subscriptions.** (#5196)
+- **Some Vitro labels now look smaller if you enlarged text in Android.** They follow Home Assistant’s text sizes, and
+  you can increase Zoom in Glassworks to enlarge the whole dashboard. (#5186)
+- **More Info waits for Home Assistant before showing a lock as locked.** A clock appears while the request is pending.
+  Speaker groups use the selection you made when you tapped Apply. (#5166)
+- **Vitro shows the correct hours under narrow statistics bar charts.** Time labels match Home Assistant on 1× displays
+  such as the square NSPanel Pro. (#5199)
+- **Vitro opens the selected player's library from Browse media.** Entities buttons show pictures, themed row gaps and
+  empty square grids keep their spacing, and TalkBack gives clearer names for switches, playback controls, lights and
+  Picture Glance buttons. (#5145)
+- **More Info keeps long sensor messages readable.** The text wraps beside the name, offline numbers show Unavailable,
+  and automations respect hidden switches. (#5207)
+- **Vitro wraps warnings correctly in narrow to-do lists.** Items below a long Markdown warning now line up with Home
+  Assistant. (#5200)
+- **Vitro updates tile and climate controls when theme colors change.** Buttons, sliders and mode selectors follow live
+  color changes and return to their original colors when an override is removed. (#5194)
+- **Vitro opens dashboard tabs and subviews at the top on a fresh visit.** Back returns you to where you were, and a
+  view with an unsent to-do item keeps its place. (#5215)
+- **Vitro and shard controls follow the panel language.** Missing-entity warnings, icon explanations and more shard
+  prompts now appear in the selected language. (#5226)
+- **Vitro skips incomplete readings in area totals and waits for History before loading graphs.** Numeric filters treat
+  negative zero as zero, October dashboards keep their first section divider, and Picture Elements state icons expose
+  action labels to TalkBack. (#5232)
+- **Activity stays in place while you read older events.** Scroll back to the top to see new activity. (#5218)
+- **Vitro accounts for meter corrections in Energy charts.** Device graphs now show corrected consumption and follow
+  Home Assistant’s device limits. Comparisons with no matching meter show a no-data message. (#5237)
+- **Vitro opens native prompts for Mushroom alarms and protected button-card actions in web islands.** The panel now
+  asks for input when the card requires it and waits for Home Assistant before reporting a successful service call.
+  (#5231)
+- **The pairing screen points to the right settings.** When pairing is off, the browser shows where to turn it back on
+  under Security. (#5242)
+- **Panels without local relays send fewer requests during long Home Assistant outages.** They keep checking frequently
+  through ordinary restarts and check again when the dashboard reconnects. (#5272)
+- **More Info opens the controls you tapped.** Browse media, siren controls and vacuum mapping open directly, and Back
+  returns from a member to its scene or group on Android 8 and later. (#5233)
+- **Climate tiles keep temperature changes made on another panel.** Adjusting one end of a range no longer overwrites a
+  recent change to the other end. (#5285)
+- **Vitro rejects scalar tile feature filters, ignores empty select options, and matches older Home Assistant releases
+  on tile features.** Misconfigured scalar filters no longer expose every button, tapping an empty option sends no
+  command, and Home Assistant 2026.10–2026.11 panels see the tile features and colors their release supports. (#5197)
+- **Vitro keeps custom tile text and placeholder styling on Home Assistant 2027.1.** Home Assistant opens views that
+  use these new options so hidden lines stay hidden and custom labels remain visible. (#5295)
+- **More Vitro controls and captions follow card-mod colors.** A surrounding card can update player and alarm controls,
+  picture captions and calendar labels without reopening the dashboard. (#5287)
+- **Markdown, digital clocks and to-do lists follow card-mod colors in Vitro.** Text and links update when a
+  surrounding card sets or removes a color. The add field’s hint and light-mode plus now match Home Assistant. (#5292)
+- **Fitted JPEG photos look sharper in Vitro.** Fine details stay clearer when a picture or picture-elements card
+  follows the photo’s natural proportions. (#5244)
+
+## [1.3.0-beta.1] - 2026-12-29
+
+**Control lights over your photos, zoom into your energy use, manage several panels from one browser, and try Glassworks Pocket, your dashboards as an app on a phone.**
+
+A beta for panels on the **Beta** update channel. A panel that installs it stays on it until 1.3.0 comes out. It can't
+go back to 1.2.0. Vitro is still a beta too. These are the highlights. [The full
+list](https://github.com/GlassworksHQ/glassworks/blob/generic-android-v1.3.0-beta.1/frames/generic-android/CHANGELOG.md#unreleased)
+has every change.
+
+### Added
+
+- **Put a dashboard over your photos.** Tap a light or pause music without leaving the screensaver. Locks, alarms and
+  garage doors stay off limits there. Photos 1.2.0 adds a night mode and a clock-only screen.
+- **Explore your energy use.** Vitro draws more of Home Assistant's Home and Energy pages. Tap a graph to read it, or
+  pinch to zoom in.
+- **More cards in Vitro**, including Bubble Card pop-ups, sliders and music controls, more Mushroom cards and
+  interactive floor plans.
+- **Manage several panels from your browser.** See and control a panel's screen with permission, back up its settings,
+  or change several panels at once.
+- **See what's playing.** A small handle keeps music controls close. Install the Now Playing shard for full-screen
+  artwork and optional lyrics.
+- **Follow a wash cycle or a delivery** with a badge that updates in place.
+- **Answer the door.** Intercom 1.1.0 adds optional two-way video and a button you can connect to a Home Assistant
+  automation.
+- **Move a panel to another Wi-Fi network** where the device allows it, and protect settings with a PIN.
+- **Glassworks Pocket** is new for phones and tablets on Android 8 and later. Choose it at first setup to use your
+  dashboards like an ordinary app, with a separate sign-in for each home.
+
+### Changed
+
+- **Assist, calls, timers and alerts fill the screen in your home's colors.** The old Orb / Edge glow choice is gone.
+- **Zoom now applies to Vitro too.** If you set a size for Home Assistant's own page, check it after updating. Clear it
+  to go back to automatic sizing.
+- **A long press can run the tap action** on ordinary Entities rows and on picture, gauge, weather, entity and sensor
+  cards, as in Home Assistant. Set a `hold_action` if you want something else.
+
+### Fixed
+
+- **Setup and connections explain themselves.** Setup says why it can't reach Home Assistant, and the dashboard returns
+  by itself after an outage.
+- **Ready for Home Assistant 2027.1.** A view that uses its new card options opens in Home Assistant's own page until
+  Vitro can draw them.
 
 ## [1.2.0] - 2026-12-22
 
