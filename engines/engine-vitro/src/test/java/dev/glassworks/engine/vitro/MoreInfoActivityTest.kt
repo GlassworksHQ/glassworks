@@ -15,19 +15,23 @@ import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RecorderHeading
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,9 +69,10 @@ class MoreInfoActivityTest {
 
     private fun context(
         store: EntityStore, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+        vars: Map<String, String> = emptyMap(),
     ) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale, vars = vars),
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = { navigated += it }, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         haConfig = { if (components == null) JSONObject() else JSONObject().put("components", JSONArray(components)) },
@@ -122,6 +127,56 @@ class MoreInfoActivityTest {
     private fun MoreInfoSheet.activityView() = all(this).filterIsInstance<MoreInfoLogbookView>().single()
 
     // ---- Where it shows ----
+
+    @Test
+    fun incompleteRecorderHeadingsKeepTheirMeasuredHeight() {
+        val heading = RecorderHeading(context(store(door())))
+        val width = View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY)
+        fun layout() {
+            heading.measure(width, View.MeasureSpec.UNSPECIFIED)
+            heading.layout(0, 0, heading.measuredWidth, heading.measuredHeight)
+            assertEquals(heading.measuredHeight.toFloat(), heading.exactHeightPx, 0f)
+        }
+        layout()
+        heading.addView(TextView(activity), 200, 40)
+        layout()
+        heading.addView(View(activity), 100, 48)
+        layout()
+        heading.removeAllViews()
+        heading.addView(View(activity), 200, 36)
+        heading.addView(TextView(activity), 100, 32)
+        layout()
+    }
+
+    @Test
+    fun activityUsesSeparateHeadingBodyAndTimeSizes() {
+        val vars = mapOf(
+            "ha-font-size-m" to "20px", "ha-font-size-xl" to "23px", "ha-font-size-s" to "13px",
+            "ha-font-weight-medium" to "700", "ha-font-weight-normal" to "300",
+        )
+        val ctx = context(store(door()), fontScale = 20f / 14f, vars = vars)
+        val sheet = MoreInfoSheet(ctx) {}
+        activity.setContentView(sheet)
+        sheet.show(DOOR)
+        idle()
+        logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+        idle()
+        val view = sheet.activityView()
+        val labels = all(view).filterIsInstance<TextView>()
+        fun size(text: String) = labels.single { it.text.toString() == text }.textSize / ctx.dp
+        assertEquals(23f, size("Activity"), 0.01f)
+        assertEquals(20f, size("Show more"), 0.01f)
+        assertEquals(20f, size("Open"), 0.01f)
+        assertEquals(13f, size(LogbookCardView.timeText(now - 60_000)), 0.01f)
+        val date = labels.single { it is ExactHeight }
+        assertSame(VitroFonts.system(700), date.typeface)
+        assertSame(VitroFonts.system(700), labels.single { it.text.toString() == "Activity" }.typeface)
+        for (text in listOf("Show more", "Open", LogbookCardView.timeText(now - 60_000))) {
+            assertSame(text, VitroFonts.system(300), labels.single { it.text.toString() == text }.typeface)
+        }
+        assertEquals(20f, date.textSize / ctx.dp, 0.01f)
+        assertEquals(48f * ctx.dp, (date as ExactHeight).exactHeightPx, 0.01f)
+    }
 
     @Test
     fun aBinarySensorsDefaultDialogHasTheActivitySectionAfterItsHistory() {

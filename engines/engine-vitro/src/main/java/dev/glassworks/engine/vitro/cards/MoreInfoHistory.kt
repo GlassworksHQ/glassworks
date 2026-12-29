@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.PausableTimer
-import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -53,13 +52,15 @@ internal class MoreInfoHistoryView(
     private val onGraph: (View) -> Unit = {},
 ) : CssColumn(ctx.context), RecorderSection {
     private val theme = ctx.theme
+    private val bodySize = ctx.pageSize(PageSize.M)
+    private val smallSize = ctx.pageSize(PageSize.S)
     private val header = RecorderHeading(ctx)
     private val body = LinearLayout(ctx.context)
     private val aggregate: TextView
     private val charts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     /** A tap on a chart shows its values (#3790). */
     private val taps = ChartTaps(ctx)
-    private val info = cssText(ctx, 14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
+    private val info = cssText(ctx, bodySize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply { gravity = Gravity.CENTER }
     private var statistics: JSONObject? = null
     private var metadata: JSONObject? = null
     private var stream: HaGraph.Stream? = null
@@ -154,11 +155,12 @@ internal class MoreInfoHistoryView(
                 mirrorChildren(this)
             }
         }.apply { orientation = VERTICAL }
-        val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
-        line(h2, HaText.ui("ui.dialogs.more_info_control.history"), 20f, 1.6f)
+        val headingSize = ctx.pageSize(PageSize.XL)
+        val h2 = cssText(ctx, headingSize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
+        line(h2, HaText.ui("ui.dialogs.more_info_control.history"), headingSize, 1.6f)
         titles.addView(h2, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        aggregate = cssText(ctx, 12f, theme.secondaryTextColor)
-        line(aggregate, HaText.ui("ui.dialogs.more_info_control.aggregate"), 12f, 1.6f)
+        aggregate = cssText(ctx, smallSize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
+        line(aggregate, HaText.ui("ui.dialogs.more_info_control.aggregate"), smallSize, 1.6f)
         aggregate.visibility = GONE
         titles.addView(aggregate, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         header.addView(titles, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -173,7 +175,7 @@ internal class MoreInfoHistoryView(
             setPadding(side, 0, side, 0)
         }
         // Until data comes: HA's "Loading history…" on state-history-charts' 60 px line.
-        line(info, HaText.ui("ui.components.history_charts.loading_history"), 14f, 1.6f)
+        line(info, HaText.ui("ui.components.history_charts.loading_history"), bodySize, 1.6f)
         body.addView(info, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(60f)))
         body.addView(charts, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(body, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -336,7 +338,7 @@ internal class MoreInfoHistoryView(
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 taps.close()
                 empty()
-                line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, 14f, 1.6f)
+                line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, bodySize, 1.6f)
                 info.visibility = VISIBLE
             }
         })
@@ -399,7 +401,7 @@ internal class MoreInfoHistoryView(
                     taps.close()
                     empty()
                     settledEmpty = true
-                    line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
+                    line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), bodySize, 1.6f)
                     info.visibility = VISIBLE
                     return@whenStill
                 }
@@ -430,7 +432,7 @@ internal class MoreInfoHistoryView(
             taps.close()
             empty()
             settledEmpty = true
-            line(info, HaText.ui("ui.components.history_charts.no_history_found"), 14f, 1.6f)
+            line(info, HaText.ui("ui.components.history_charts.no_history_found"), bodySize, 1.6f)
             info.visibility = VISIBLE
             return
         }
@@ -589,14 +591,14 @@ internal class MoreInfoHistoryView(
 /** Both recorder headers use HA's link decoration. Android's default underline covers two rows at hdpi. */
 internal fun moreInfoShowMoreLink(ctx: VitroCardContext, open: () -> Unit): TextView =
     GeckoUnderlineText(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
         setTextColor(ctx.theme.primaryColor)
-        pageFont(ctx, Inter.REGULAR)
+        pageFont(ctx, ctx.pageWeight(PageWeight.NORMAL))
         includeFontPadding = false
         transformationMethod = PageParagraph
         underlineAll = true
         text = HaText.ui("ui.dialogs.more_info_control.show_more")
-        lineBox(ctx, this, 14f, 1.6f, gecko = true)
+        lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         isFocusable = true
         setOnGuardedClick { open() }
     }
@@ -614,16 +616,20 @@ internal class RecorderHeading(private val ctx: VitroCardContext) : MirrorLinear
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        exactHeightPx = measuredHeight.toFloat()
         val titles = getChildAt(0) as? ViewGroup
-        val note = titles?.getChildAt(1)?.visibility == VISIBLE
-        val line = (if (note) 51.2f else 32f) * ctx.dp * ctx.theme.fontScale
+        val heading = (titles?.getChildAt(0) ?: getChildAt(0)) as? TextView ?: return
+        val link = getChildAt(1) as? TextView ?: return
+        val note = titles?.getChildAt(1) as? TextView
+        val titleSize = heading.textSize + if (note?.visibility == VISIBLE) note.textSize else 0f
+        val line = maxOf(titleSize, link.textSize) * 1.6f
         // At a narrow width the heading or the link can wrap. Keep its measured height then.
-        exactHeightPx = if (kotlin.math.abs(line - measuredHeight) <= 1f) line else measuredHeight.toFloat()
+        if (kotlin.math.abs(line - measuredHeight) <= 1f) exactHeightPx = line
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val link = getChildAt(1) as TextView
+        val link = getChildAt(1) as? TextView ?: return
         val dp = ctx.dp
         link.baselineAt(GeckoSnap.centeredBaseline(0, GeckoSnap.au(exactHeightPx, dp), GeckoSnap.lineAu(link.paint, dp), link.paint, dp))
     }

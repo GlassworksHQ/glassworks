@@ -215,6 +215,24 @@ class LogbookTodoFontTokensTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyATruncatedTimelineTimeStartsAtTheLeadingEdge() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for (size in listOf(9, 22)) {
+                val ctx = makeCtx(controller.get(), mapOf("ha-font-size-s" to "${size}px"))
+                val rows = LogbookRows(ctx, { shortUser }, LogbookRows.Layout.TIMELINE, details = LogbookDetails(ctx))
+                val row = rows.row(sampleEntry, true, true, HaLogbook.NameDetail.NONE) as ViewGroup
+                layout(row, 740)
+                val time = row.getChildAt(0) as TextView
+                assertEquals(ctx.px(72f), time.width)
+                val cut = size == 22
+                assertEquals(cut, time.layout.getEllipsisCount(0) > 0)
+                assertEquals("leading edge for a cut time", cut, time.layout.getLineLeft(0) < 1f)
+            }
+        }
+    }
+
+    @Test
     fun twentyPixelBodyLeavesSecondaryTextAndTheDialogTitleAtTheirOwnSizes() {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val ctx = makeCtx(controller.get(), mapOf("ha-font-size-m" to "20px"))

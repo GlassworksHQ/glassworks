@@ -34,6 +34,7 @@ internal class HaButton(
     wraps: Boolean = false,
     private val outlined: Boolean = false,
     private val variant: Variant = Variant.BRAND,
+    private val labelSize: Float = 14f,
 ) : MirrorFrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.FlexMinWidth {
     internal enum class Variant { BRAND, NEUTRAL, SUCCESS, WARNING, DANGER }
 
@@ -42,7 +43,11 @@ internal class HaButton(
         private set
     // One line cut as HA's `white-space: nowrap` text is (GeckoCutText), or lines broken between words as CSS breaks
     // them (CssBlockText) for a button whose text wraps.
-    private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM)) else cssText(ctx, 14f, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM))).apply {
+    private val label: android.widget.TextView = (if (wraps) {
+        cssBlockText(ctx, labelSize, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM))
+    } else {
+        cssText(ctx, labelSize, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM))
+    }).apply {
         maxLines = if (wraps) Int.MAX_VALUE else 1
         gravity = Gravity.CENTER
     }
@@ -168,9 +173,9 @@ internal class HaButton(
 
     fun setLabel(text: String) {
         label.text = text
-        // Wrapped lines on `line-height: 1`, 14 px each.
+        // Wrapped lines use `line-height: 1` at the label’s own size.
         if (wraps) {
-            lineBox(ctx, label, 14f, 1f, cumulative = true)
+            lineBox(ctx, label, labelSize, 1f, cumulative = true)
             // ha-button's `.label { overflow: hidden; padding: 4px 0 }`: the letters show that far past the lines.
             label.showInkPast(ctx.px(4f))
         }

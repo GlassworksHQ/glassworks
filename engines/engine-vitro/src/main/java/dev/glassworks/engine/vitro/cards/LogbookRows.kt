@@ -319,14 +319,18 @@ internal class LogbookRows(
             VitroAccess.role(this, A11yRole.BUTTON)
             setGuardedClickListener { details.show(e, users()) }
         }
+        val timeWidth = ctx.px(72f)
         val time = label(secondarySize, ctx.theme.secondaryTextColor).apply {
             text = LogbookCardView.timeText((e.whenSec * 1000).toLong())
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // Gecko aligns the whole run before it clips the overflowing end. Android aligns the shortened run.
+            val clipped = android.text.Layout.getDesiredWidth(text, paint) > timeWidth
+            val start = clipped != rtlByHand(this)
+            gravity = Gravity.CENTER_VERTICAL or if (start) Gravity.START else Gravity.END
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         lineBox(ctx, time, secondarySize, 1.6f, cumulative = true)
-        row.addView(time, LinearLayout.LayoutParams(ctx.px(72f), MATCH_PARENT))
+        row.addView(time, LinearLayout.LayoutParams(timeWidth, MATCH_PARENT))
         row.centered = time
         row.addView(timelineNode(e, s, missing, firstOfDay, lastOfDay), LinearLayout.LayoutParams(ctx.px(36f), MATCH_PARENT).apply {
             marginStart = ctx.px(12f)
