@@ -25,12 +25,15 @@ function client(s = worker) {
   const credential = random();
   const base = s.origin + '/kiln-reports';
   const headers = { origin: kiln, Authorization: 'Bearer ' + credential };
-  const send = (url, h, body) =>
-    fetch(url, {
+  const send = (url, h, body) => {
+    assert.equal(new URL(url).origin, s.origin);
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- only the test's own loopback Miniflare instance
+    return fetch(url, {
       headers: body ? { ...h, 'Content-Type': 'application/json' } : h,
       method: body ? 'POST' : 'GET',
       body: body && JSON.stringify(body),
     });
+  };
   const owner = (body) => send(base + '/mine', headers, body);
   const team = (id = '', body) => send(base + (id ? '/' + id : ''), { origin: s.origin, 'X-Gather': 'inbox' }, body);
   const create = (facts) => owner({ op: 'create', facts });
@@ -81,6 +84,8 @@ test('the first handoff is scoped to the owner, idempotent and invisible to room
     (await fetch(c.base + '/mine', { headers: { ...c.headers, Authorization: 'Bearer ' + first.id } })).status,
     401,
   );
+  assert.match(first.id, /^[0-9a-f]{32}$/);
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed loopback test server and validated id
   assert.equal((await fetch(c.base + '/' + first.id, { headers: c.headers })).status, 403);
   const preflight = await fetch(c.base + '/mine', { method: 'OPTIONS', headers: { origin: kiln } });
   assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), kiln);

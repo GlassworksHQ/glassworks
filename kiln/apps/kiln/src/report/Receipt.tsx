@@ -59,7 +59,7 @@ function Request({
           <strong>{t('handoff.previewResult')}</strong>
           {file || ask.kind === 'checksum' ? (
             <>
-              <span>{file ? t('handoff.bytes', { bytes: result.size! }) : t('handoff.checksum')}</span>
+              <span>{file && result.size ? t('handoff.bytes', { bytes: result.size }) : t('handoff.checksum')}</span>
               <code>{result.value}</code>
             </>
           ) : (
@@ -152,9 +152,12 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }, [ticket.id]);
 
   const perform = useCallback(
-    async (task: (signal: AbortSignal) => Promise<Receipt | void>, quiet = false) => {
+    async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false) => {
       if (running.current) return;
-      if (ticket.expires <= Date.now()) return remove();
+      if (ticket.expires <= Date.now()) {
+        remove();
+        return;
+      }
       const op = new AbortController();
       running.current = op;
       if (!quiet) {
@@ -175,7 +178,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
           // A lost response can mean a successful send. Resolve the current state before inviting a retry.
           if (!quiet) {
             const latest = await readReceipt(ticket, op.signal).catch(() => undefined);
-            if (op.signal.aborted) return;
+            if (running.current !== op) return;
             if (latest) setReceipt(latest);
             if (!latest || latest.request) error(code);
           }
@@ -271,8 +274,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               <span>
                 {item.declined
                   ? t('handoff.declined')
-                  : item.kind === 'boot'
-                    ? t('handoff.bytes', { bytes: item.size! })
+                  : item.kind === 'boot' && item.size
+                    ? t('handoff.bytes', { bytes: item.size })
                     : item.kind === 'checksum'
                       ? item.value
                       : t(`handoff.result.${item.kind}.${item.value}`)}

@@ -399,10 +399,11 @@ export class Session extends StandardSession {
         async () => boot, () => current() && this.rawDump === dump);
     }
     const backup = this.savedThisRun;
+    const read = this.d.backups.file?.bind(this.d.backups);
     if (!backup || !this.s.backupSavedThisRun || this.s.backup !== backup || failure.diagnosis.during !== 'bootPrepare'
-      || !this.d.recipe.backup.restore.includes('boot') || !this.d.backups.file) return;
+      || !this.d.recipe.backup.restore.includes('boot') || !read) return;
     const ref = originalRef(frame, backup);
-    return ref && evidence('verified', ref, () => this.d.backups.file!(backup, 'boot'),
+    return ref && evidence('verified', ref, () => read(backup, 'boot'),
       () => current() && this.savedThisRun === backup && this.s.backup === backup);
   }
 

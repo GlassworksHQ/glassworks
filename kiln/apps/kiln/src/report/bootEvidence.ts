@@ -62,7 +62,9 @@ export function reopenOriginal(ref: BootRef): BootEvidence {
     async () => {
       const { KILN } = await import('@glassworks/frames/kiln');
       if (!Object.hasOwn(KILN, ref.frame)) return;
-      const entry = await KILN[ref.frame]!();
+      const load = KILN[ref.frame];
+      if (!load) return;
+      const entry = await load();
       if (entry.kind !== 'wizard' || !entry.frame.recipe.backup.restore.includes('boot')) return;
       const store = new BackupStore(entry.frame.recipe.backup.db);
       const meta = (await store.list()).find((m) => m.id === ref.id);
@@ -103,8 +105,9 @@ function blocks(data: Uint8Array) {
     const length = Number(view.getBigUint64(footer + 28, false));
     if (limit + length > footer || !magic(data, limit, 'AVB0')) return;
   }
-  if (end > limit) return;
-  return { second: parts[2]!, dtb: parts[4], page, end, limit };
+  const second = parts.at(2);
+  if (end > limit || !second) return;
+  return { second, dtb: parts.at(4), page, end, limit };
 }
 
 async function probe(data: Uint8Array, kind: 'blocks' | 'logo') {
@@ -140,5 +143,5 @@ export async function inspectEvidence(source: BootEvidence | undefined, ask: Fol
   if (ask.kind === 'compare')
     return digest(ask.reference) ? { value: sha === ask.reference ? 'same' : 'different' } : undefined;
   if (ask.kind === 'checksum') return { value: sha };
-  if (ask.kind === 'boot' && data.length <= maxBoot) return { value: sha, size: data.length };
+  if (data.length <= maxBoot) return { value: sha, size: data.length };
 }

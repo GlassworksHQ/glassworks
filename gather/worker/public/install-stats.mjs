@@ -7,8 +7,10 @@ export function timeBucket(ms) {
   return [1, 3, 5, 10, 20].filter((minutes) => ms >= minutes * 60_000).length;
 }
 export function androidMajor(release) {
-  const match = typeof release === 'string' && /^(\d{1,2})(?:\.\d{1,2}){0,2}$/.exec(release.trim());
-  const version = match && Number(match[1]);
+  if (typeof release !== 'string' || release.length > 12) return 0;
+  const parts = release.trim().split('.');
+  if (parts.length > 3 || !parts.every(part => /^\d{1,2}$/.test(part))) return 0;
+  const version = Number(parts[0]);
   return version >= 5 && version <= 25 ? version : 0;
 }
 export const phases = {

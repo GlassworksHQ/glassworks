@@ -94,9 +94,9 @@ export function tickets(): Ticket[] {
       const storageKey = localStorage.key(i);
       if (!storageKey?.startsWith(prefix)) continue;
       try {
-        const t = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Ticket;
+        const t = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Ticket | null;
         if (
-          !reportId(t?.id) ||
+          !t || !reportId(t.id) ||
           storageKey !== prefix + t.id ||
           !digest(t.key) ||
           !Object.hasOwn(INSTALLERS, t.frame) ||
@@ -149,10 +149,12 @@ async function request(
   if (!response.ok) throw new HandoffError(response.status);
   if (response.status === 204) return;
   const r = (await response.json()) as Receipt;
+  const known = (kind: unknown) => typeof kind === 'string' && ['blocks', 'logo', 'compare', 'checksum', 'boot'].includes(kind);
   if (
     r.id !== ticket.id ||
     r.frame !== ticket.frame ||
-    !Array.isArray(r.items) ||
+    !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
+    (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
     r.expires - r.created !== lifetime
   )
@@ -181,6 +183,7 @@ export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportF
 export async function deleteReceipt(ticket: Ticket, signal: AbortSignal) {
   await request(ticket, signal, { op: 'delete' });
   forget(ticket.id);
+  return null;
 }
 
 // Re-read from the same verified original after explicit consent, even for a resumed upload.
@@ -209,12 +212,13 @@ export async function sendOriginal(
     if (size !== data.length || !Number.isSafeInteger(offset) || offset < 0 || offset >= size || offset % pieceSize)
       throw new HandoffError(409);
     progress(offset / size);
-    r = (await request(ticket, signal, undefined, {
+    const next = await request(ticket, signal, undefined, {
       id,
       offset,
       bytes: data.subarray(offset, offset + pieceSize),
-    })) as Receipt;
-    if (r?.upload && (r.upload.offset <= offset || r.upload.id !== id)) throw new HandoffError(409);
+    });
+    if (!next || (next.upload && (next.upload.offset <= offset || next.upload.id !== id))) throw new HandoffError(409);
+    r = next;
   }
   if (
     !r.items.some(
