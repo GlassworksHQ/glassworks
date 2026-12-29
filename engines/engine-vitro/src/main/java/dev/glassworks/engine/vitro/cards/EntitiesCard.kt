@@ -20,8 +20,6 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
@@ -753,8 +751,7 @@ class EntitiesCardView(
                 continue
             }
             if (rowCfg.rowType == "section") {
-                val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0 &&
-                    HaRelease.has(HaChange.HIDE_FIRST_SECTION_DIVIDER, ctx.haConfig())
+                val firstNoHeader = headerView == null && parts.header == null && col.childCount == 0
                 val sec = EntityRowSupport.buildSectionRow(ctx, rowCfg.name, firstNoHeader)
                 val gapAbove = prevWasRow
                 prevWasDivider = false
