@@ -156,10 +156,14 @@ class CardUpdateLayoutTest {
     }
 
     @Test fun aGridUsingTheNaturalWidthGetsToMeasureAgain() {
-        update("on")
+        fun reading(state: String, name: String = "Desk") {
+            store.putLocal(EntityState("sensor.desk", state, mapOf("friendly_name" to name)))
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        }
+        reading("OK")
         val config = LovelaceParser.parseCard(JSONObject(
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr"},
-                "cards":[$tile,{"type":"tile","entity":"light.other"}]}""",
+                "cards":[{"type":"tile","entity":"sensor.desk"},{"type":"tile","entity":"light.other"}]}""",
         ))
         val tiles = ArrayList<TileCardView>()
         val grid = LayoutCardView(ctx, config, { TileCardView(ctx, it).also(tiles::add) }, widthDp = 240)
@@ -168,8 +172,12 @@ class CardUpdateLayoutTest {
         ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
         val card = tiles.first()
         val before = card.width
+        reading("A much longer reading for a wider column")
+        assertTrue("the column grows with the state", card.width > before)
+        reading("OK")
+        assertEquals("the column shrinks with the state", before, card.width)
         host.requests = 0
-        update("off", "A much longer name for a wider column")
+        reading("OK", "A much longer name for a wider column")
         assertTrue("the grid remeasures the column", host.requests > 0)
         assertTrue("the column grows with its name", card.width > before)
     }

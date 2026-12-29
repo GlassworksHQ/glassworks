@@ -42,7 +42,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.LocalRelayout
-import dev.glassworks.engine.vitro.ui.cardMoves
+import dev.glassworks.engine.vitro.ui.findVitroView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -759,7 +759,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         renderTileBadge(s)
         renderState(s)
         // Fixed text boxes can accept new text without asking the grid to recompute their natural width.
-        if (minContentPx >= 0 && (title !== titleView.text || state !== stateView.text)) requestLayout()
+        if (minContentPx >= 0 && (title !== titleView.text || stateMayResizeColumn(state))) requestLayout()
     }
 
     private fun renderState(s: EntityState?) {
@@ -1183,12 +1183,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         badgeAnimator = HaMotion.run(this, BADGE_FADE_MS) { t ->
             tintIcon(HaMotion.lerpColor(start, color, t), shape = true)
         }?.takeIf { it.isStarted }?.apply {
-            cardMoves(this@TileCardView, true)
+            val pool = if (layerType == LAYER_TYPE_HARDWARE) findVitroView()?.layerPool else null
+            pool?.moves(this@TileCardView, true)
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
                     if (badgeAnimator === animation) {
                         badgeAnimator = null
-                        cardMoves(this@TileCardView, false)
+                        pool?.moves(this@TileCardView, false)
                     }
                 }
             })
