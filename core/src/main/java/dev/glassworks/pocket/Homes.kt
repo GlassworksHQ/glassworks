@@ -286,7 +286,15 @@ class Homes internal constructor(
         val replaced = replace ?: home.base.takeIf { signIn == null || where == null }
         val next = home.movedTo(destination, signIn != null, replaced)
         val moved = if (promote) next.copy(hiddenSuggestions = home.hiddenSuggestions + home.where) else next
-        save(s.with(homes = s.homes.map { if (it.id == id) moved else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
+        val old = kept[id]
+        val reset = if (old != null && signIn != null && old.refreshToken != signIn.refreshToken) {
+            WebContexts.Rotation(app, sp.raw, home.space, old.haBase, s.homes.size == 1)
+        } else null
+        save(
+            s.with(homes = s.homes.map { if (it.id == id) moved else it }),
+            (signIn ?: old?.copy(haBase = url))?.let { kept + (id to it) },
+            reset = reset,
+        )
     }
 
     /** The homes someone is signed in to, by when they were last open, the current one first. */
@@ -454,11 +462,12 @@ class Homes internal constructor(
      * Commits [e]. When that couldn't be written, nothing has changed: Android keeps it in memory all the same, where the next
      * look would find a home open, or a sign-in moved or gone, that is still as it was on disk.
      */
-    private fun stored(e: SharedPreferences.Editor): Boolean {
+    private fun stored(e: SharedPreferences.Editor, reset: WebContexts.Rotation? = null): Boolean {
         val before = sp.raw.all
         if (e.commit()) return true
         val back = sp.raw.edit()
         for (key in listOf(KEY_HOMES, KEY_SIGN_INS, KEY_GONE)) (before[key] as String?).let { if (it == null) back.remove(key) else back.putString(key, it) }
+        reset?.rollback(back)
         back.commit()
         return false
     }
@@ -478,10 +487,7 @@ class Homes internal constructor(
                 for ((id, a) in signIns) put(id, JSONObject().put("ha_base", a.haBase).put("client_id", a.clientId).put("refresh_token", a.refreshToken))
             }.toString())
         }
-        if (!stored(e)) {
-            reset?.rollback()
-            return false
-        }
+        if (!stored(e, reset)) return false
         reset?.saved()
         // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
         if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }

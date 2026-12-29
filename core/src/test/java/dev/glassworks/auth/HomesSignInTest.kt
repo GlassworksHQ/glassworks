@@ -1331,8 +1331,9 @@ class HomesSignInTest {
         val events = mutableListOf<Boolean>()
         val listener: (Boolean) -> Unit = { events += it }
         try {
-            prefs.setHaUrl(y.base, "manual")
+            prefs.setHaUrl(x.base, "manual")
             HaAuth.storeSignIn(x.signIn("one"), "initial", notify = false)
+            assertTrue(HaAuth.signedIn)
             val generation = HaAuth.signInGeneration
             HaAuth.addListener(listener)
             failCommit(prefs.signInFile) {
@@ -1343,6 +1344,7 @@ class HomesSignInTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(x.signIn("one"), KioskPrefs(app).auth)
             assertEquals("", WebContexts.current(app, ""))
+            assertTrue(HaAuth.signedIn)
             assertTrue(events.isEmpty())
             assertEquals(generation, HaAuth.signInGeneration)
         } finally {

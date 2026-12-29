@@ -56,8 +56,8 @@ object WebContexts {
         }
 
         // A failed disk commit can still have changed Android's in-memory preferences.
-        fun rollback() {
-            file.edit().putString(key, before).remove(RETIRED + old).apply()
+        fun rollback(editor: SharedPreferences.Editor) {
+            editor.putString(key, before).remove(RETIRED + old)
         }
 
         fun saved() {

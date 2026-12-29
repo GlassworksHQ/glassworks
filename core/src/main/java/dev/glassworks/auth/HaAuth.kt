@@ -211,7 +211,7 @@ object HaAuth {
         val now: StoredAuth?,
         val epoch: Long,
         val beforeToken: String?,
-        val had: Boolean,
+        val reload: Boolean,
         val wasRefused: Boolean,
         val wasDenied: Boolean,
         val changed: Boolean,
@@ -238,12 +238,11 @@ object HaAuth {
         val read = runCatching { target.authState() }.getOrElse { AuthRead.Unavailable }
         val prev = (read as? AuthRead.Present)?.auth
         val epoch = cache.generation()
-        if (expectedEpoch != null && epoch != expectedEpoch) {
-            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, wasDenied = false, changed = false, cleared = false)
-        }
-        if (restored && next != null && knownRefreshToken != null && knownRefreshToken == next.refreshToken) {
-            return AuthChange(prev, next, epoch, null, had = false, wasRefused = false, wasDenied = false, changed = false, cleared = false)
-        }
+        fun unchanged() = AuthChange(
+            prev, prev, epoch, null, reload = false, wasRefused = false, wasDenied = false, changed = false, cleared = false,
+        )
+        if (expectedEpoch != null && epoch != expectedEpoch) return unchanged()
+        if (restored && next != null && knownRefreshToken == next.refreshToken) return unchanged()
         val beforeToken = knownRefreshToken ?: prev?.refreshToken
         val had = read !is AuthRead.Absent
         if (next != null) {
@@ -266,29 +265,31 @@ object HaAuth {
                 else -> cache.drop()
             }
             knownRefreshToken = next.refreshToken
-            return AuthChange(prev, next, cache.generation(), beforeToken, had, wasRefused, wasDenied, changed = true, cleared = true)
+            return AuthChange(prev, next, cache.generation(), beforeToken, true, wasRefused, wasDenied, changed = true, cleared = true)
         }
-        if (prev != null && beforeRemove != null && !beforeRemove(prev)) {
-            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, wasDenied = false, changed = false, cleared = false)
+        if (prev != null && beforeRemove != null && !beforeRemove(prev)) return unchanged()
+        try {
+            // Deliberate sign-out clears the page even after expiry already removed the token.
+            if (write) target.storeAuth(null, retire = deliberate)
+        } catch (e: SignInNotStored) {
+            // The panel may already have revoked the token. Refresh on demand, in the same sign-in.
+            cache.drop()
+            AuthLog.w("${e.message}; the sign-in stays")
+            return unchanged()
         }
         val wasRefused = clearRefusedLocked()
         val wasDenied = clearDeniedLocked()
         clearBackoffLocked()
-        val cleared = try {
-            // Deliberate sign-out clears the page even after expiry already removed the token.
-            if (write) target.storeAuth(null, retire = deliberate)
-            true
-        } catch (e: SignInNotStored) {
-            AuthLog.w("${e.message}; it stays until the key store is back")
-            false
-        }
-        if (cleared) target.dashboardsJson = ""
+        target.dashboardsJson = ""
         cache.clear()
         dashboardsFetchedFor.set(null)
         dashboardsRetryAfter = 0L
         Dashboards.clear()
         knownRefreshToken = null
-        return AuthChange(prev, null, cache.generation(), beforeToken, had, wasRefused, wasDenied, changed = true, cleared = cleared, forgetWarm = true)
+        return AuthChange(
+            prev, null, cache.generation(), beforeToken, had || deliberate, wasRefused, wasDenied,
+            changed = true, cleared = true, forgetWarm = true,
+        )
     }
 
     /** Outside [homeLock]: clears compatibility cache, updates warm start, and announces the change to screens. */
@@ -302,7 +303,7 @@ object HaAuth {
         }
         if (c.wasRefused) sayRefused()
         if (c.wasDenied) sayDenied()
-        if (notify && (c.now != null || c.had)) notifyChanged()
+        if (notify && c.reload) notifyChanged()
     }
 
     @Synchronized
@@ -907,12 +908,14 @@ object HaAuth {
         on: HomeNetwork? = null, notify: Boolean = false, replace: String? = null, promote: Boolean = false,
     ): Boolean {
         var homeChange: HomeChange? = null
+        var rotated = false
         var replaced: Triple<StoredAuth, HomeNetwork?, Home>? = null
         val moved = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             if (signIn != null) {
                 val before = homes.get(id) ?: return false
                 val (old, net) = toRevoke(homes, before)
+                rotated = old != null && old.refreshToken != signIn.refreshToken
                 if (old != null && old.revokeWhenReplacedBy(signIn, old.haBase)) replaced = Triple(old, net, before)
             }
             val ok = homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain, replace, promote)
@@ -927,8 +930,9 @@ object HaAuth {
         if (moved) {
             if (signIn != null) signedInAt(id, url, on) else addressKept(id, url)
             replaced?.let { (old, net, before) -> revokeApart(old, net, before, "sign-in-replaced", movedTo = url) }
+            // A replacement releases the open page even when the caller didn't request a refresh.
+            if (homeChange != null && (notify || rotated)) notifyChanged()
             if (notify && homeChange != null) {
-                notifyChanged()
                 ensureDashboards()
                 ensureHomeName()
             }
@@ -1743,16 +1747,9 @@ object HaAuth {
                 if (now?.refreshToken != requestedToken) return@synchronized null to null
                 toRevoke(homes, was)
             }
-            val cleared = when {
-                auth != null -> clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
-                requestedToken != null -> false // replaced or already cleared before this worker ran
-                else -> synchronized(homeLock) {
-                    // Also after expiry, but never retire a sign-in made while this worker waited.
-                    if (homes == null || was == null || !homes.signInsReadable || homes.signIn(home) != null ||
-                        (homes.current?.id == home && cache.generation() != requestedEpoch)) return@synchronized false
-                    runCatching { homes.keepSignIn(home, null, retire = true) }.isSuccess
-                }
-            }
+            // An expired sign-in still has a page. Use the same release and notification order.
+            val cleared = was != null && (auth != null || requestedToken == null) &&
+                clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
             val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
             done(cleared || noSignInLeft)
             if (cleared && auth != null && was != null) revokeApart(auth, on, was, reason)
@@ -1799,15 +1796,16 @@ object HaAuth {
      * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes through
      * [changeAuthLocked]; another home's alone, and no screen hears of it.
      */
-    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false, expectedEpoch: Long? = null): Boolean {
+    private fun clearHome(home: String, ended: StoredAuth?, asked: Boolean = false, expectedEpoch: Long? = null): Boolean {
         var openChange: AuthChange? = null
         val cleared = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
-            if (homes.signIn(home)?.refreshToken != ended.refreshToken) return homes.signInsReadable // at whichever of its addresses
+            if (ended == null && (!homes.signInsReadable || homes.get(home) == null)) return false
+            if (homes.signIn(home)?.refreshToken != ended?.refreshToken) return ended != null && homes.signInsReadable
             if (homes.current?.id == home) {
                 if (expectedEpoch != null && cache.generation() != expectedEpoch) return false
-                if (asked) leftHome = home
                 val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch, deliberate = asked)
+                if (asked && change.cleared && ended != null) leftHome = home
                 openChange = change
                 return@synchronized change.cleared
             }

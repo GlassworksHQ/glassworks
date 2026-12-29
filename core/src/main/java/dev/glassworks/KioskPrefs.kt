@@ -518,6 +518,8 @@ class KioskPrefs(
             h.current?.let { h.keepSignIn(it.id, v, retire) }
             return
         }
+        // Even a failed commit publishes the edit in memory. Preserve the sealed bytes as stored.
+        val before = listOf("refresh_token", "ha_base", "client_id").associateWith { authSp.raw.getString(it, null) }
         val e = authSp.edit()
         val reset = if (retire) {
             // A panel can borrow any Pocket home's space, including one at another home's host.
@@ -529,7 +531,10 @@ class KioskPrefs(
         if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
         else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
         if (!e.commit()) {
-            reset?.rollback()
+            val back = authSp.raw.edit()
+            before.forEach { (key, value) -> back.putString(key, value) }
+            reset?.rollback(back)
+            back.commit()
             throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
         reset?.saved()
