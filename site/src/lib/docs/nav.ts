@@ -1,4 +1,4 @@
-import { frames } from "../frames";
+import { frames, listedFrames } from "../frames";
 import { PANES, STAGE_TEXT } from "@glassworks/frame-card";
 import { getDocs, type DocItem, type Section } from "./index";
 import { apiReferenceOf } from "../apiDocs";
@@ -33,8 +33,8 @@ export async function docsTracks(): Promise<NavTrack[]> {
   const byUrl = (url: string) => docs.filter((d) => d.url === url).map(item);
   const libraries = docs.filter((d) => d.url.startsWith("/docs/libraries/"));
 
-  /* User Guide frames: install & daily device guides only (no reverse-engineering notes mixed in) */
-  const frameItems: NavItem[] = frames.map((f) => {
+  /* User Guide frames: install & daily device guides only (no reverse-engineering notes or tested aliases mixed in) */
+  const frameItems: NavItem[] = listedFrames.map((f) => {
     const children = of("user")
       .filter((d) => d.frame === f.id && d.url !== `/docs/frames/${f.id}`)
       .map(item);
