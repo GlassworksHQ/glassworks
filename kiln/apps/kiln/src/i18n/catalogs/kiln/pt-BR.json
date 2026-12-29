@@ -1,4 +1,9 @@
 {
+  "beta.notice": "Versão de teste. Tempos e etapas verificadas ficam no dispositivo. Nada é enviado.",
+  "beta.record": "Registrar teste",
+  "beta.stop": "Parar e revisar",
+  "beta.report": "Salvar relatório",
+  "beta.discard": "Descartar",
   "shell.home": "Glassworks Kiln, escolher outro dispositivo",
   "shell.language": "Idioma",
   "shell.browser.ready": "Pronto",

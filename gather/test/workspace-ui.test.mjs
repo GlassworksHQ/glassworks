@@ -125,3 +125,51 @@ test('a remembered owner seat answers an invitation, never a maintainer’s own 
     assert.deepEqual(opened, [used], path);
   }
 });
+
+test('a frame review link opens the workspace, never joins a room, and saves only when confirmed', async (t) => {
+  const request = {
+    id: 'example-panel',
+    name: 'Example Panel',
+    pr: 17,
+    scripts: [{ title: 'Day 0', steps: ['model', 'port'] }],
+  };
+  const { window: w } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/?frame#' + encodeURIComponent(JSON.stringify(request)),
+    runScripts: 'outside-only',
+  });
+  t.after(() => w.close());
+  const frames = [{ id: 'other-panel', name: 'Other panel', status: 'stable', image: true }];
+  let saved = 0;
+  w.fetch = async (url, options) => {
+    if (url === '/workspace/frame') {
+      assert.deepEqual(JSON.parse(options.body), request);
+      saved++;
+      frames.push({
+        id: request.id,
+        name: request.name,
+        pr: 17,
+        draft: true,
+        status: 'bring-up',
+        scripts: [{ id: 'new-device-v1/model,port', frame: request.id, title: 'Day 0', usb: 'Questions only' }],
+      });
+      return Response.json({ id: request.id });
+    }
+    if (url === '/workspace') return Response.json({ frames, rooms: [], local: true });
+    assert.equal(url, '/checks/index.json');
+    return Response.json([]);
+  };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- this checkout's own built page
+  w.eval(app());
+  await delay(0);
+  const el = (id) => w.document.getElementById(id);
+  assert.equal(saved, 0);
+  assert.equal(w.location.hash, '');
+  assert.match(el('sheetTitle').textContent, /Save frame/);
+  el('sheetActions').querySelector('.primary').click();
+  await delay(0);
+  assert.equal(saved, 1);
+  assert.equal(el('name').textContent, request.name);
+  assert.match(el('source').href, /pull\/17$/);
+  assert.match(el('checks').textContent, /Day 0/);
+  assert.equal(el('panelArt').querySelector('gather-model').design.frame.id, request.id);
+});

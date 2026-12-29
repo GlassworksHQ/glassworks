@@ -1,25 +1,20 @@
 import { checks, commands, androidResults, layoutResults, report } from './recipes.mjs';
 import { read } from './read.mjs';
+import { newDevice, fromFragment } from './new-device.mjs';
+import { setupScript } from './script-ui.mjs';
 const el = (id) => document.getElementById(id);
-const check = checks.find((item) => item.id === location.hash.slice(1));
+const fragment = location.hash.slice(1);
+const check = fragment ? (checks.find((item) => item.id === fragment) ?? fromFragment(fragment)) : newDevice;
+window.addEventListener('hashchange', () => location.reload());
+let clearScript;
 function show(rows, source) {
   el('reply').value = report(check, rows, source);
+  el('reply').rows = Math.min(20, rows.length + 6);
   el('results').hidden = false;
   el('results').scrollIntoView({ block: 'nearest' });
   el('status').textContent = 'Finished locally. Nothing has been sent.';
 }
-if (check) {
-  el('checkPage').hidden = false;
-  el('name').textContent = check.name + ' · ' + check.usb;
-  el('title').textContent = check.title;
-  el('description').textContent = check.description;
-  el('requires').textContent = check.requires;
-  el('commands').textContent = commands(check);
-  if (check.issue) {
-    el('issue').href = 'https://github.com/GlassworksHQ/glassworks/issues/' + check.issue;
-    el('issue').textContent = 'Open #' + check.issue + ' ↗';
-    el('issue').hidden = false;
-  }
+function setupStandard() {
   const loader = check.usb === 'Loader';
   el('tool').textContent = check.tool;
   el('guide').textContent = loader
@@ -53,6 +48,21 @@ if (check) {
       el('status').textContent = 'Enter the two decimal values on separate lines.';
     }
   };
+}
+if (check) {
+  el('checkPage').hidden = false;
+  el('name').textContent = check.name + ' · ' + check.usb;
+  el('title').textContent = check.title;
+  el('description').textContent = check.description;
+  el('requires').textContent = check.requires;
+  el('commands').textContent = commands(check);
+  if (check.issue) {
+    el('issue').href = 'https://github.com/GlassworksHQ/glassworks/issues/' + check.issue;
+    el('issue').textContent = 'Open #' + check.issue + ' ↗';
+    el('issue').hidden = false;
+  }
+  if (check.paths) clearScript = setupScript(check, el, show);
+  else setupStandard();
   el('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(el('reply').value);
@@ -73,6 +83,7 @@ if (check) {
     el('results').hidden = true;
     el('values').value = '';
     el('reply').value = '';
+    clearScript?.();
     el('status').textContent = 'Cleared.';
   };
-} else el('status').textContent = 'This check is unavailable. Ask for an updated link.';
+} else el('unavailable').textContent = 'This check is unavailable. Ask for an updated link.';

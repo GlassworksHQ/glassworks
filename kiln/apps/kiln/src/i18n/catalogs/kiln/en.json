@@ -1,4 +1,9 @@
 {
+  "beta.notice": "Test build. Record step times and verified milestones locally. Nothing is sent.",
+  "beta.record": "Record test",
+  "beta.stop": "Stop and review",
+  "beta.report": "Save test report",
+  "beta.discard": "Discard",
   "shell.home": "Glassworks Kiln, choose another device",
   "shell.language": "Language",
   "shell.browser.ready": "Ready",

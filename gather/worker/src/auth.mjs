@@ -1,3 +1,4 @@
+import { mergeScripts } from '../../checks/frames.mjs';
 import { DurableObject } from 'cloudflare:workers';
 
 const appOrigin = 'https://gather.glassworks.dev';
@@ -196,6 +197,21 @@ export async function auth(req, env) {
 
 // Index the team's active sessions. No transcripts or owner credentials.
 export class Workspace extends DurableObject {
+  async frames() {
+    return [...(await this.ctx.storage.list({ prefix: 'frame:' })).values()];
+  }
+  async putFrame(frame) {
+    return this.ctx.storage.transaction(async (tx) => {
+      const key = 'frame:' + frame.id;
+      const prior = await tx.get(key);
+      if (!prior && (await tx.list({ prefix: 'frame:', limit: 100 })).size >= 100) return false;
+      const scripts = mergeScripts(prior?.scripts, frame.scripts);
+      if (scripts.length > 12) return false;
+      await tx.put(key, { ...prior, ...frame, scripts });
+      return true;
+    });
+  }
+
   async list() {
     const now = Date.now();
     return [...(await this.ctx.storage.list()).values()]

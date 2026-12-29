@@ -3,6 +3,34 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import assert from 'node:assert/strict';
 
+function page(t, fragment, usb) {
+  const read = (file) => readFileSync(new URL('../worker/public/' + file, import.meta.url), 'utf8');
+  const doc = read('check.html');
+  assert.ok(doc.includes("connect-src 'none'"));
+  const { window } = new JSDOM(doc, {
+    url: 'https://gather.glassworks.dev/check#' + fragment,
+    runScripts: 'outside-only',
+  });
+  t.after(() => window.close());
+  const el = (id) => window.document.getElementById(id);
+  const network = () => assert.fail('Unexpected network access');
+  Object.assign(window, {
+    ReadableStream,
+    WritableStream,
+    TransformStream,
+    TextEncoder,
+    TextDecoder,
+    fetch: network,
+    WebSocket: network,
+    XMLHttpRequest: network,
+  });
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+  if (usb) Object.defineProperty(window.navigator, 'usb', { value: usb });
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own built bundle in a test DOM
+  window.eval(read('checks/client.js'));
+  return { el, window };
+}
+
 for (const [fragment, input, expected] of [
   ['sonoff-layout-v1', '7981056\n6961119', 'Original size — Different'],
   ['shelly-startup-v1', '0\npackage:com.android.provision', 'Provision package — Found'],
@@ -10,31 +38,10 @@ for (const [fragment, input, expected] of [
   ['unreviewed', '1\n1', null],
 ]) {
   test('manual check · ' + fragment, (t) => {
-    const read = (file) => readFileSync(new URL('../worker/public/' + file, import.meta.url), 'utf8');
-    const doc = read('check.html');
-    assert.ok(doc.includes("connect-src 'none'"));
-    const { window } = new JSDOM(doc, {
-      url: 'https://gather.glassworks.dev/check#' + fragment,
-      runScripts: 'outside-only',
-    });
-    t.after(() => window.close());
-    const el = (id) => window.document.getElementById(id);
-    const network = () => assert.fail('Unexpected network access');
-    Object.assign(window, {
-      ReadableStream,
-      WritableStream,
-      TransformStream,
-      TextEncoder,
-      TextDecoder,
-      fetch: network,
-      WebSocket: network,
-      XMLHttpRequest: network,
-    });
-    window.HTMLElement.prototype.scrollIntoView = () => {};
-    // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own built bundle in a test DOM
-    window.eval(read('checks/client.js'));
+    const { el } = page(t, fragment);
     if (!expected) {
       assert.ok(el('checkPage').hidden);
+      assert.match(el('unavailable').textContent, /unavailable/);
       return;
     }
     assert.equal(el('checkPage').hidden, false);
@@ -48,3 +55,241 @@ for (const [fragment, input, expected] of [
     assert.equal(el('values').value, '');
   });
 }
+
+test('public /check works without a room, WebUSB or an account and copies only after review', async (t) => {
+  const { el, window } = page(t, '');
+  assert.equal(el('checkPage').hidden, false);
+  assert.equal(el('pick-usb').disabled, true);
+  assert.equal(el('skip').hidden, false);
+  assert.equal(el('manual').hidden, true);
+  assert.match(el('status').textContent, /without connecting/);
+  let copied;
+  window.navigator.clipboard = {
+    writeText: async (s) => {
+      copied = s;
+    },
+  };
+  el('model').value = 'Example Display 10';
+  el('computer').value = 'macOS';
+  el('usage').value = 'Part of a working appliance';
+  el('port').value = 'USB-C';
+  el('skip').click();
+  assert.equal(copied, undefined);
+  const draft = el('reply').value;
+  for (const detail of ['Example Display 10', 'macOS', 'working appliance', 'USB-C', 'No device selected'])
+    assert.ok(draft.includes(detail));
+  el('reply').value = draft.replace('macOS', 'Linux');
+  await el('copy').onclick();
+  assert.equal(copied, el('reply').value);
+  el('clear').click();
+  for (const id of ['model', 'computer', 'port', 'usage', 'reply']) assert.equal(el(id).value, '');
+});
+
+test('the versioned link reads only selected USB descriptors by default, even with ADB present', async (t) => {
+  let picks = 0;
+  const alternate = { interfaceClass: 255, interfaceSubclass: 66, interfaceProtocol: 1 };
+  const { el } = page(t, 'new-device-v1', {
+    requestDevice: async ({ filters }) => {
+      picks++;
+      assert.equal(filters.length, 0);
+      return {
+        vendorId: 0x1234,
+        productId: 0x12,
+        productName: 'private-detail',
+        configurations: [{ interfaces: [{ alternates: [alternate] }] }],
+      };
+    },
+  });
+  assert.equal(picks, 0);
+  assert.equal(el('includeAndroid').checked, false);
+  assert.match(el('commands').textContent, /adb shell wm size/);
+  await el('pick-usb').onclick();
+  assert.equal(picks, 1);
+  assert.match(el('reply').value, /1234:0012/);
+  assert.match(el('reply').value, /Interface visible, skipped/);
+  assert.doesNotMatch(el('reply').value, /private-detail/);
+  el('clear').click();
+  el('includeAndroid').checked = true;
+  alternate.interfaceProtocol = 2;
+  await el('pick-usb').onclick();
+  assert.match(el('reply').value, /No interface visible/);
+  el('clear').click();
+  assert.equal(el('includeAndroid').checked, false);
+});
+
+test('closing the chooser does not claim that the device lacks USB', async (t) => {
+  const { el } = page(t, '', {
+    requestDevice: async () => {
+      throw new DOMException('private-detail', 'NotFoundError');
+    },
+  });
+  await el('pick-usb').onclick();
+  assert.equal(el('results').hidden, true);
+  assert.match(el('status').textContent, /No device selected/);
+  assert.doesNotMatch(el('status').textContent, /private-detail/);
+  assert.equal(el('pick-usb').disabled, false);
+  el('skip').click();
+  assert.equal(el('results').hidden, false);
+});
+
+test('the real MCP generates an offline plan that opens in the built client without pairing', async (t) => {
+  const { spawn } = await import('node:child_process');
+  const { createInterface } = await import('node:readline');
+  const { fileURLToPath } = await import('node:url');
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../agent.mjs', import.meta.url)), '--local'], {
+    env: { ...process.env, GATHER_PORT: '19999', T3CODE_THREAD_ID: '' },
+  });
+  t.after(() => child.kill());
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  async function rpc(method, args) {
+    child.stdin.write(
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { name: 'gather_script', arguments: args } }) + '\n',
+    );
+    return JSON.parse((await lines.next()).value).result;
+  }
+  const tools = (await rpc('tools/list')).tools;
+  const tool = tools.find((item) => item.name === 'gather_script');
+  assert.deepEqual(tool.inputSchema.required, []);
+  const defaults = JSON.parse((await rpc('tools/call', {})).content[0].text);
+  assert.deepEqual(defaults.optionalRestarts, []);
+  assert.ok(defaults.optionalAdb.length);
+  const plan = JSON.parse(
+    (
+      await rpc('tools/call', {
+        device: 'LinknLink iSG Display',
+        steps: ['model', 'port', 'zigbee', 'adb-platform', 'fel'],
+      })
+    ).content[0].text,
+  );
+  assert.ok(plan.url.startsWith('http://127.0.0.1:19999/check#'));
+  assert.ok(plan.message.includes(plan.url));
+  const { el } = page(t, new URL(plan.url).hash.slice(1));
+  assert.equal(el('title').textContent, 'Check LinknLink iSG Display');
+  assert.ok(el('zigbee'));
+  assert.ok(el('pick-fel'));
+  assert.equal(el('pick-fastboot'), null);
+  assert.equal(el('computer'), null);
+  assert.equal(el('commands').textContent, plan.optionalAdb.map((c) => 'adb shell ' + c).join('\n'));
+  assert.doesNotMatch(el('commands').textContent, /wm size/);
+  for (const bad of [
+    { steps: ['adb-version', 'adb-version'] },
+    { commands: ['anything'] },
+    { modeSwitch: 'fel' },
+    { steps: ['__proto__'] },
+  ])
+    assert.equal((await rpc('tools/call', bad)).isError, true);
+});
+
+test('modified links cannot inject commands, prompts or extra modes', (t) => {
+  for (const fragment of [
+    'new-device-v1/usb,extra',
+    'new-device-v1/usb~fel',
+    'new-device-v1/usb~fastboot~rockusb',
+    'new-device-v1/usb/%0ABad',
+    'new-device-v1/usb/%FF',
+    'new-device-v1/usb/Name/extra',
+  ]) {
+    assert.equal(page(t, fragment).el('checkPage').hidden, true);
+  }
+});
+
+test('only an explicitly approved restart can interrupt Fastboot, then the owner must reselect USB', async (t) => {
+  const sent = [];
+  const alternate = {
+    interfaceClass: 255,
+    interfaceSubclass: 66,
+    interfaceProtocol: 3,
+    endpoints: [
+      { type: 'bulk', direction: 'in', endpointNumber: 1 },
+      { type: 'bulk', direction: 'out', endpointNumber: 2 },
+    ],
+  };
+  const configuration = { interfaces: [{ interfaceNumber: 0, alternate, alternates: [alternate] }] };
+  const device = {
+    configurations: [configuration],
+    configuration,
+    async claimInterface() {},
+    async open() {},
+    async close() {},
+    async transferOut(_, buf) {
+      sent.push(new TextDecoder().decode(buf));
+      return { status: 'ok', bytesWritten: buf.length };
+    },
+    async transferIn() {
+      return { status: 'ok', data: new DataView(new TextEncoder().encode('OKAY0.4').buffer) };
+    },
+  };
+  const usb = { getDevices: async () => [device], requestDevice: async () => device };
+  const basic = page(t, 'new-device-v1/fastboot', usb);
+  await basic.el('pick-fastboot').onclick();
+  assert.equal(basic.el('restart'), null);
+  const { el } = page(t, 'new-device-v1/fastboot~fastboot', usb);
+  await el('pick-fastboot').onclick();
+  assert.deepEqual(sent, ['getvar:version', 'getvar:slot-count', 'getvar:version', 'getvar:slot-count']);
+  el('usage').value = 'Part of a working appliance';
+  el('approveRestart').click();
+  assert.equal(el('restart').disabled, true);
+  el('usage').value = 'Standalone screen';
+  el('usage').onchange();
+  assert.equal(el('restart').disabled, true);
+  el('approveRestart').click();
+  assert.equal(el('restart').disabled, false);
+  el('skip').click();
+  assert.match(el('reply').value, /Fastboot protocol/);
+  el('backToChecks').click();
+  assert.equal(el('deviceSetup').hidden, false);
+  assert.equal(el('restart').disabled, true);
+  el('approveRestart').click();
+  await el('restart').onclick();
+  assert.equal(sent.at(-1), 'reboot');
+  assert.equal(el('restart'), null);
+  assert.equal(el('pick-fastboot').disabled, true);
+  assert.equal(el('pick-usb').disabled, false);
+  assert.match(el('status').textContent, /unconfirmed/);
+  el('skip').click();
+  assert.match(el('reply').value, /Restart requested/);
+});
+
+test('a Kiln beta must be a successful build of this frame and current PR head', async (t) => {
+  const { kilnBeta } = await import('../beta.mjs');
+  const creator = { login: 'github-actions[bot]' };
+  const sha = 'a'.repeat(40);
+  const target = { pr: 42, frame: 'example-panel' };
+  const pull = { state: 'open', base: { ref: 'main' }, head: { sha, repo: { full_name: 'GlassworksHQ/glassworks' } } };
+  const deployment = { task: 'kiln-beta', environment: 'kiln-beta-42-example-panel', creator, id: 1, sha };
+  const status = { creator, state: 'success', environment_url: 'https://example-beta.vercel.app/example-panel' };
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    return Response.json(url.includes('/pulls/') ? pull : url.includes('/statuses') ? [status] : [deployment]);
+  });
+  assert.equal((await kilnBeta(target)).url, status.environment_url);
+  assert.match(requests[1], /sha=a{40}&environment=kiln-beta-42-example-panel/);
+  status.environment_url = 'https://other.invalid/example-panel';
+  assert.equal((await kilnBeta(target)).ready, false);
+  status.environment_url = 'https://example-beta.vercel.app/other-panel';
+  assert.equal((await kilnBeta(target)).ready, false);
+  status.environment_url = 'https://example-beta.vercel.app/example-panel';
+  status.state = 'inactive';
+  assert.equal((await kilnBeta(target)).ready, false);
+  status.state = 'success';
+  pull.head.sha = 'b'.repeat(40);
+  assert.equal((await kilnBeta(target)).ready, false);
+  pull.state = 'closed';
+  assert.equal((await kilnBeta(target)).ready, false);
+});
+
+test('MCP frame review links carry only the proposed public design and owner links stay separate', async () => {
+  const { publishFrame } = await import('../frame-push.mjs');
+  const origin = 'https://gather.glassworks.dev';
+  const data = {
+    id: 'example-panel',
+    name: 'Example Display',
+    scripts: [{ title: 'Day 0', steps: ['model', 'port'] }],
+  };
+  const result = await publishFrame(origin, data, '');
+  assert.equal(result.published, false);
+  assert.deepEqual(JSON.parse(decodeURIComponent(new URL(result.reviewUrl).hash.slice(1))), data);
+  assert.ok(result.links[0].startsWith(origin + '/check#'));
+  await assert.rejects(publishFrame(origin, { ...data, extra: 'forbidden' }, ''));
+});

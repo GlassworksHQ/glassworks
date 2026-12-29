@@ -34,8 +34,13 @@ const options = {
     if (url.pathname.endsWith('/git/ref/heads/main')) return Response.json({ object: { sha: 'a'.repeat(40) } });
     if (url.pathname.endsWith('/contents/frames') && url.searchParams.get('ref') === 'a'.repeat(40))
       return Response.json([{ name: 'aqara-s1-plus', type: 'dir' }]);
-    if (url.hostname === 'raw.githubusercontent.com')
-      return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha' });
+    if (url.hostname === 'raw.githubusercontent.com') {
+      if (url.pathname.endsWith('/render.webp')) {
+        assert.equal(req.headers.has('Authorization'), false);
+        return new Response('screen', { headers: { 'Content-Type': 'image/webp' } });
+      }
+      return Response.json({ id: 'aqara-s1-plus', name: 'Test frame', status: 'alpha', render: 'render.webp' });
+    }
     throw Error('Unexpected network request');
   },
 };
@@ -437,6 +442,9 @@ test('the public health response has no room or account information and refreshe
     state = await (await get('/health')).json();
   }
   assert.deepEqual(state, { frames: 1, source: 'github', fallback: false });
+  assert.equal(await (await get('/frame-screen/' + 'a'.repeat(40) + '/aqara-s1-plus')).text(), 'screen');
+  assert.equal((await get('/frame-screen/' + 'b'.repeat(40) + '/aqara-s1-plus')).status, 404);
+  assert.equal((await get('/frame-screen/' + 'a'.repeat(40) + '/unknown')).status, 404);
 });
 
 test('signed-in refresh recovers after an anonymous 403 without passing credentials to raw content', async (t) => {
@@ -475,4 +483,51 @@ test('signed-in refresh recovers after an anonymous 403 without passing credenti
   }
   assert.equal(state.sha, 'a'.repeat(40));
   assert.ok(raw);
+});
+
+test('a publisher can add PR scripts but cannot sign in, and research-only PRs need no design', async (t) => {
+  const publisher = randomUUID();
+  const worker = new Miniflare({
+    ...options,
+    bindings: { ...options.bindings, GATHER_FRAME_TOKEN: publisher },
+    outboundService: async (req) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith('/pulls/17')) return Response.json({ number: 17, head: { sha: 'b'.repeat(40) } });
+      if (url.pathname.endsWith('/design/frame.json')) {
+        assert.equal(req.headers.has('Authorization'), false);
+        if (url.pathname.includes('/research-panel/')) return new Response(null, { status: 404 });
+        return Response.json({
+          id: 'example-panel',
+          display: { width: 1280, height: 800 },
+          gather: [{ title: 'Day 0', steps: ['port'] }],
+        });
+      }
+      return options.outboundService(req);
+    },
+  });
+  t.after(() => worker.dispose());
+  const save = (id, token, originHeader = {}) =>
+    worker.dispatchFetch(origin + '/workspace/frame', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...originHeader },
+      body: JSON.stringify({ name: 'Example Display', id, pr: 17 }),
+    });
+  assert.equal((await save('example-panel', randomUUID())).status, 403);
+  assert.equal((await save('example-panel', publisher, { Origin: 'https://example.test' })).status, 403);
+  assert.equal((await save('example-panel', publisher)).status, 200);
+  assert.equal((await save('research-panel', publisher)).status, 200);
+  assert.equal(
+    (await worker.dispatchFetch(origin + '/workspace', { headers: { Authorization: 'Bearer ' + publisher } })).status,
+    401,
+  );
+  const previous = mf;
+  mf = worker;
+  t.after(() => {
+    mf = previous;
+  });
+  role = 'maintain';
+  const cookie = await login();
+  const catalog = await (await get('/workspace', cookie)).json();
+  assert.equal(catalog.frames.find((f) => f.id === 'example-panel').scripts[0].title, 'Day 0');
+  assert.equal(catalog.frames.find((f) => f.id === 'research-panel').pr, 17);
 });

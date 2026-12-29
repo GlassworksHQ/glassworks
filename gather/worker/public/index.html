@@ -7,6 +7,7 @@
   <title>Gather · Glassworks</title>
   <link rel="icon" href="/mark.svg" />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/frames/models.css" />
   <svg class="sprite" aria-hidden="true">
     <symbol id="i-chat" viewBox="0 0 24 24">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -127,10 +128,10 @@
           <svg class="i"><use href="#i-box" /></svg>
           <span
             ><b>Have a device we don’t support yet?</b>
+            <a href="/check">Check a new device</a> without a session, then
             <a href="https://github.com/GlassworksHQ/glassworks/issues/2305" target="_blank" rel="noreferrer"
-              >Tell us about it</a
-            >
-            and we may set up a session.</span
+              >tell us about it</a
+            >.</span
           >
         </li>
       </ul>
@@ -158,7 +159,7 @@
       </aside>
       <div class="detail">
         <div class="frameHead">
-          <div class="art"><img id="panelArt" alt="" hidden /></div>
+          <div class="art" id="panelArt" hidden></div>
           <div class="headText">
             <div class="titleRow">
               <h2 id="name"></h2>
@@ -187,7 +188,7 @@
               <p id="mode"></p>
             </div>
             <div id="checksView" class="panel">
-              <div class="heading"><h3>Read-only checks</h3></div>
+              <div class="heading"><h3>Scripts and checks</h3></div>
               <div id="checks"></div>
             </div>
           </div>

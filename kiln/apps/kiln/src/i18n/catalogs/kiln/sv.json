@@ -1,4 +1,9 @@
 {
+  "beta.notice": "Testversion. Tider och verifierade steg sparas lokalt. Inget skickas.",
+  "beta.record": "Spela in test",
+  "beta.stop": "Stoppa och granska",
+  "beta.report": "Spara testrapport",
+  "beta.discard": "Radera",
   "shell.home": "Glassworks Kiln, välj en annan enhet",
   "shell.language": "Språk",
   "shell.browser.ready": "Redo",

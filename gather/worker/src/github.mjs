@@ -25,6 +25,22 @@ async function github(path, token, method = 'GET', data, upload = false) {
   if (!res.ok) throw Error('GitHub request failed');
   return res.json();
 }
+// A research PR may have no design yet. Only read data from the pinned
+// public revision. Never send the maintainer's token to raw content.
+export async function pullDesign(number, id, token) {
+  const pr = await github(source + '/pulls/' + number, token);
+  if (pr.number !== number || !/^[a-f0-9]{40}$/.test(pr.head?.sha)) throw Error('Invalid PR');
+  const response = await fetch(
+    'https://raw.githubusercontent.com/' + source + '/' + pr.head.sha + '/frames/' + id + '/design/frame.json',
+    { redirect: 'manual', signal: AbortSignal.timeout(6000) },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok || Number(response.headers.get('Content-Length')) > 131072) throw Error('Design unavailable');
+  const data = await response.json();
+  if (data.id !== id) throw Error('Unexpected design');
+  return data;
+}
+
 export async function revisions(frame, token) {
   try {
     const commits = await github(source + '/commits?per_page=3&path=frames/' + encodeURIComponent(frame) + '/', token);

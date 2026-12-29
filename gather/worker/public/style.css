@@ -548,11 +548,20 @@ main {
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--accent-line);
 }
-.frame img {
+gather-model {
+  --night: #101725;
+  --sky: #73cbea;
+  --s-fg: var(--text);
+  --s-mu: var(--text-2);
+  --s-fa: var(--muted);
+  --f-sans: system-ui, sans-serif;
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+.frame gather-model {
   flex: none;
-  width: 30px;
-  height: 26px;
-  object-fit: contain;
+  width: 38px;
 }
 .frame .count {
   margin-left: auto;
@@ -576,18 +585,9 @@ main {
     linear-gradient(160deg, #111c25, var(--surface));
 }
 .art {
-  width: 168px;
-  height: 120px;
-}
-.art:has(img[hidden]) {
-  display: none;
-}
-#panelArt {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 14px 18px #000a);
+  width: 192px;
+  min-height: 120px;
+  filter: drop-shadow(0 14px 18px #0007);
 }
 .headText {
   display: grid;
@@ -1885,7 +1885,7 @@ summary {
   flex-basis: 100%;
   margin: 4px 0 4px 33px;
 }
-.frameHead:has(.art img[hidden]) {
+.frameHead:has(.art[hidden]) {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .attachment img {
@@ -2056,10 +2056,11 @@ summary {
 
 /* Check page */
 #checkPage {
-  max-width: 720px;
+  width: min(720px, 100% - 24px);
   margin: 40px auto;
-  padding: 30px;
+  padding: clamp(16px, 4vw, 30px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   border: 1px solid var(--line-2);
   border-radius: 16px;
@@ -2083,14 +2084,55 @@ summary {
 #checkPage textarea {
   font: 12px/1.6 var(--mono);
 }
-#checkPage #run {
+#checkPage h2,
+#checkPage small {
+  overflow-wrap: anywhere;
+}
+#deviceSetup,
+#paths,
+#paths > div,
+#restartBox:not(:empty),
+.setupFields {
+  display: grid;
+  gap: 12px;
+}
+#paths:empty,
+#restartBox:empty,
+.setupFields:empty,
+#paths small:empty {
+  display: none;
+}
+#paths > div,
+#restartBox:not(:empty) {
+  border-top: 1px solid var(--line-2);
+  padding-top: 14px;
+}
+#restartBox h3 {
+  color: var(--warn);
+}
+#checkPage button {
   justify-self: start;
+  max-width: 100%;
+  min-height: 34px;
+  height: auto;
+  white-space: normal;
+}
+.setupFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+#deviceSetup .row {
+  flex-wrap: nowrap;
+  font-size: 14px;
+  color: var(--text);
+}
+#checkPage #status:empty {
+  display: none;
 }
 #results {
   display: grid;
   gap: 10px;
 }
-main > #status {
+main > #unavailable {
   text-align: center;
   font-size: 13px;
 }
@@ -2171,11 +2213,7 @@ main > #status {
     padding: 18px;
   }
   .art {
-    width: 100%;
-    height: 140px;
-  }
-  #panelArt {
-    object-position: left;
+    width: min(100%, 204px);
   }
   .hero {
     margin: 24px 16px;
