@@ -1,7 +1,7 @@
 # MCP Server Shard
 
 > [!NOTE]
-> **Status: beta.** The MCP Server shard (`shards/mcp`) is an optional official Glassworks shard. It is not installed by default and consumes zero resources when off (installing from the official catalog uses **Install and enable** and restarts to start it; uploaded `.gwp` packages install off). Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)); MCP is strictly for local panel diagnostics and administration.
+> **Status: beta.** The optional MCP Server shard (`shards/mcp`) comes with the Google Play version and starts out turned off. On builds that load shard packages, choose **Install and enable** in the official catalog. If you upload a `.gwp` file, turn it on after installing. Use MCP for local diagnostics and administration. Home Assistant handles home control over ESPHome ([Principles](principles.md)).
 
 The MCP Server shard runs a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) Streamable HTTP server directly on the panel (`http://<panel-ip>:8100/mcp` by default). It lets a local MCP client inspect panel health, read redacted logs and shard diagnostics (such as Intercom SIP audio-without-video), preview and apply allowed settings changes, and run safe panel actions—with no cloud account, Home Assistant add-on, or separate server.
 
@@ -26,7 +26,7 @@ Discovery is Home Assistant only (no separate mDNS/DNS-SD discovery beyond Home 
 ### 2. Enable the MCP Server shard
 
 1. Open **Manage → Shards** (or **Settings → Shards** on the panel).
-2. Install and enable **MCP Server** (Glassworks restarts to start it).
+2. On Google Play builds, turn on **MCP Server**. On other shard-capable builds, install and enable it. Glassworks restarts when you turn it on.
 3. Open **MCP Server** settings to see the listening endpoint (`http://192.0.2.40:8100/mcp`), adjust the port if needed (port `8099` is reserved for Manage), and monitor or disconnect active sessions.
 
 ### 3. Enroll a scoped MCP client token
@@ -67,9 +67,9 @@ Protocol versions `2025-06-18` and `2025-03-26` are supported. Standard flow: `i
 
 | Scope | Tool | Backing Manage API endpoint | Notes |
 |---|---|---|---|
-| `diagnostics` | `panel_health` | `GET /manage/api/health` | Compact health tiles, problem panes, updates, offered shards |
-| `diagnostics` | `panel_capabilities` | `GET /manage/api/capabilities` | Panel metadata, caller scopes, operation matrix, panes, shards |
-| `diagnostics` | `panel_diagnostics` | `GET /manage/api/diagnostics` | Redacted tiles, panes, recent logs, and shard diagnostics (`shard: "intercom"`) |
+| `diagnostics` | `panel_health` | `GET /manage/api/health` | Compact health tiles, `git_commit`, physical `display` pixels/density, problem panes, updates, offered shards |
+| `diagnostics` | `panel_capabilities` | `GET /manage/api/capabilities` | Panel metadata (`git_commit`, `display`), caller scopes, operation matrix, panes, shards |
+| `diagnostics` | `panel_diagnostics` | `GET /manage/api/diagnostics` | Redacted panel metadata, tiles, panes, Vitro `engine` view/island breakdown, recent logs, and shard diagnostics (`shard: "intercom"`) |
 | `diagnostics` | `panel_logs` | `GET /manage/api/logs` | Bounded, redacted log entries (`level`, `source`, `q`, `limit`, `since_ms`) |
 | `diagnostics` | `panel_settings` | `GET /manage/api/settings` | Settings metadata and current values (never passwords or PINs) |
 | `diagnostics` | `preview_setting_change` | `POST /manage/api/settings/preview` | Non-mutating validation, restart impact, confirmation/local-only checks |
@@ -93,6 +93,14 @@ With a read-only `diagnostics` token (`service: "mcp"`), call `panel_diagnostics
 2. Call `apply_setting_change` with the same parameters and an explicit `idempotency_key` (for example `"idle-timeout-60-1"`). Supplying the same `idempotency_key` on retry prevents double-application across disconnects and app restarts; if omitted, the shard generates a fresh key per call.
 3. If Core returns `confirmation_required` with an `ask` prompt, show the prompt to the owner first and only retry with `answer: ask.id` after explicit approval. Never auto-confirm.
 4. Call `panel_settings` (`{"section": "screen", "key": "Turn off when idle"}`) to verify the live value.
+
+### Checking and verifying a Vitro dashboard
+
+With `diagnostics` (plus optional `actions` and `screen`) scopes:
+
+1. Call `panel_capabilities` to read `panel.display` (`width × height`, `density`, `dpi`) and `panel.git_commit` so you design at the panel's exact screen dimensions and audit against that exact Glassworks commit.
+2. After reloading (`run_panel_action` with `{"action": "reload"}`), call `panel_diagnostics` (`{"log_limit": 0}`) and inspect `engine.shown` and `engine.views` to confirm every view reports `mode: "native"` and `island_count: 0` (no GeckoView islands or Home Assistant frontend fallbacks).
+3. Optionally call `capture_screen` to visually verify the live panel layout without needing `adb`.
 
 ## Revocation and recovery
 

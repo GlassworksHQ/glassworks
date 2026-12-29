@@ -17,7 +17,7 @@
       "de": "du Mirror",
       "a": "au Mirror"
     },
-    "photoAlt": "lululemon Studio Mirror 1.1 affichant Glassworks sur son écran portrait 1080×1920.",
+    "photoAlt": "Gros plan sur la carte du lululemon Studio Mirror 1.1 montrant le connecteur A53_UART 1,8 V à côté de M4_UART, avec GND, RX, TX et la pastille carrée 1,8 V inutilisée légendés.",
     "asks": {
       "fastboot": {
         "title": "Choisis l’appareil USB du Mirror",

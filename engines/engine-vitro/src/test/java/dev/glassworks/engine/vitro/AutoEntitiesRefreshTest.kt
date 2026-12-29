@@ -18,6 +18,9 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.fallbackDecision
+import dev.glassworks.engine.vitro.ui.matchedIconColorReason
+import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -427,5 +430,159 @@ class AutoEntitiesRefreshTest {
                 inc
             }
         }
+    }
+
+    @Test fun fallbackEvaluatesEachFilterOnceWithOrWithoutAnIconColor() {
+        val st = EntityStore().apply { putLocal(EntityState("switch.a", "on", emptyMap())) }
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, st, android.graphics.Color.BLACK)
+        view.useTestSession(testSession(store = st))
+        for (options in listOf("{}", """{"color":"amber"}""")) {
+            val cfg = LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"custom:auto-entities",
+                "filter":{"include":[{"domain":"switch","options":$options}]}}]}"""))
+            var count = 0
+            AutoEntitiesFilter.onEvaluate = { count++ }
+            try {
+                assertEquals(null, view.fallbackDecision(cfg))
+                assertEquals("one evaluation for $options", 1, count)
+            } finally {
+                AutoEntitiesFilter.onEvaluate = null
+            }
+        }
+    }
+
+    @Test fun generatedCardsInheritTheirStacksColorWhenTheFirstMatchArrives() =
+        themedStack(staticChild = false)
+
+    @Test fun theFirstMatchShowsTheStaticColoredChildOfAStack() =
+        themedStack(staticChild = true)
+
+    @Test fun supportedThemedMatchesNeverRequestAFullViewCheck() =
+        themedStack(staticChild = false, supported = true)
+
+    private fun themedStack(staticChild: Boolean, supported: Boolean = false) {
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, store, android.graphics.Color.BLACK)
+        var checks = 0
+        view.useTestSession(testSession(store = store, matchedNeedFrontend = { c, r ->
+            checks++
+            view.matchedNeedFrontend(c, r)
+        }))
+        val color = "oklch(0.7 0.1 150)"
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{
+            "X":{"amber-color":"$color"},"Good":{"amber-color":"#ffa000"}}}""")))
+        val row = JSONObject("""{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}""")
+        if (supported) row.put("theme", "Good")
+        val inner = JSONObject("""{"type":"vertical-stack","theme":"X"}""")
+        val rule = JSONObject("""{"domain":"switch","state":"on"}""")
+        if (staticChild) inner.append("cards", row) else rule.put("options", row)
+        val auto = JSONObject("""{"type":"custom:auto-entities","show_empty":false,"card":$inner,
+            "card_param":"cards","filter":{"include":[$rule]}}""")
+        if (!supported) {
+            val sample = EntityState("switch.a", "on", emptyMap())
+            val matches = AutoEntitiesFilter.evaluate(auto, listOf(sample), { sample })
+            val stack = AutoEntitiesFilter.innerCard(auto, matches)
+            val ctx = checkNotNull(view.cardContext(view.headerTheme(), 0))
+            // hui-stack-card never calls applyThemesOnElement. Verify the parsed case and the routing
+            // contract separately, without making an ignored YAML key take effect on real dashboards.
+            assertEquals(null, stack.theme)
+            assertEquals(null, matchedIconColorReason(stack, ctx))
+            assertTrue("carry an effective theme through the whole path", matchedIconColorReason(stack.copy(theme = "X"), ctx) != null)
+        }
+        // A real stack passes its color down through :host. A child's own theme may override it.
+        auto.getJSONObject("card").put("card_mod", JSONObject().put("style", ":host { --amber-color: $color; }"))
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[$auto]}]}"""))
+        val left = ArrayList<Int>()
+        view.onWebView = { v, _ -> left += v.index }
+        store.putLocal(EntityState("switch.a", "off", emptyMap()))
+        view.setDashboard(dash, null)
+        activity.setContentView(view)
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<Int>(), left)
+        fun update(id: String, state: String) {
+            store.putLocal(EntityState(id, state, emptyMap()))
+            ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper()
+        }
+        update("switch.a", "on")
+        if (supported) {
+            update("switch.b", "on")
+            update("switch.a", "off")
+            update("switch.a", "on")
+            assertEquals(emptyList<Int>(), left)
+            assertEquals(0, checks)
+        } else {
+            assertEquals("entities", view.fallbackDecision(dash.views.single())?.cardType)
+            assertEquals(listOf(0), left)
+        }
+    }
+
+    @Test fun unmatchedAutoEntitiesIncludeRuleDoesNotTriggerIconColorFallback() {
+        val st = EntityStore().apply {
+            putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
+        }
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, st, android.graphics.Color.BLACK)
+        view.useTestSession(testSession(store = st, matchedNeedFrontend = { c, r -> view.matchedNeedFrontend(c, r) }))
+        view.setThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(JSONObject("""{"themes":{"Oklch":{
+            "amber-color":"oklch(0.7 0.1 150)","modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("Oklch", false)
+
+        // Theme-supplied unsupported icon color on an unmatched include rule must NOT send the view away.
+        val themedDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[
+            {"type":"custom:auto-entities","card":{"type":"entities"},
+             "filter":{"include":[{"domain":"switch","state":"on","options":{"color":"amber"}}]}}]}]}"""))
+        assertEquals("unmatched theme rule stays native", null, view.fallbackDecision(themedDash.views.single()))
+
+        // Same for a parent stack's static card_mod overriding --amber-color.
+        view.setUserTheme(null, false)
+        val stackModDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[
+            {"type":"vertical-stack","card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},
+             "cards":[{"type":"custom:auto-entities","card":{"type":"entities"},
+                 "filter":{"include":[{"domain":"switch","state":"on","options":{"color":"amber"}}]}}]}]}]}"""))
+        assertEquals("unmatched stack card_mod rule stays native", null, view.fallbackDecision(stackModDash.views.single()))
+
+        val defaultDash = LovelaceParser.parseView(0, JSONObject("""{"cards":[
+            {"type":"custom:auto-entities","card":{"type":"entities","color":"amber",
+            "card_mod":{"style":"ha-card { --amber-color: oklch(0.7 0.1 150); }"}},
+            "filter":{"include":[{"domain":"switch","state":"on"}]}}]}"""))
+        assertEquals(null, view.fallbackDecision(defaultDash))
+        st.putLocal(EntityState("switch.a", "on", emptyMap()))
+        assertEquals("matched rows inherit the inner default", "entities", view.fallbackDecision(defaultDash)?.cardType)
+        st.putLocal(EntityState("switch.a", "off", emptyMap()))
+
+        // Static entities: entry on auto-entities always draws, so it still falls back immediately.
+        val staticRowDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[
+            {"type":"vertical-stack","card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},
+             "cards":[{"type":"custom:auto-entities","card":{"type":"entities"},
+                 "entities":[{"entity":"switch.a","color":"amber"}],
+                 "filter":{"include":[]}}]}]}]}"""))
+        assertEquals("static row on auto-entities still falls back", "entities", view.fallbackDecision(staticRowDash.views.single())?.cardType)
+
+        // When the view opens native and a matching entity later arrives, auto-entities hands off to HA's frontend.
+        val left = ArrayList<Int>()
+        view.onWebView = { v, _ -> left += v.index }
+        view.setDashboard(stackModDash, null)
+        activity.setContentView(view)
+        ShadowLooper.idleMainLooper()
+        assertEquals("stays native while unmatched", emptyList<Int>(), left)
+        st.putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "Desk")))
+        ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+        ShadowLooper.idleMainLooper()
+        assertEquals("matched rule falls back to HA frontend", "entities", view.fallbackDecision(stackModDash.views.single())?.cardType)
+        assertEquals("late match hands open view to HA frontend", listOf(0), left)
+
+        val staticCards = LovelaceParser.parseView(0, JSONObject("""{"cards":[
+            {"type":"vertical-stack","card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},
+             "cards":[{"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+                 "entities":[{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}]}]}]}"""))
+        assertEquals("static card template is already matched", "entities", view.fallbackDecision(staticCards)?.cardType)
+
+        // card_param: cards generating an entities card follows the same matched-only rule.
+        st.putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
+        val cardsParamDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[
+            {"type":"vertical-stack","card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},
+             "cards":[{"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+                 "filter":{"include":[{"domain":"switch","state":"on","options":{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}}]}}]}]}]}"""))
+        assertEquals("unmatched card_param:cards stays native", null, view.fallbackDecision(cardsParamDash.views.single()))
+        st.putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "Desk")))
+        assertEquals("matched card_param:cards falls back", "entities", view.fallbackDecision(cardsParamDash.views.single())?.cardType)
     }
 }

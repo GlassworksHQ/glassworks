@@ -3,7 +3,7 @@
 Vitro draws supported cards in your Home Assistant dashboard with native Android views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
 
 > [!NOTE]
-> **Feature status:** Vitro is in beta. Browser is the default. Some cards still look slightly different from Home Assistant, and some aren't drawn natively yet. While it's off, the app shows your dashboard in its browser the way it always has, and turning it off again puts the dashboard back the same way.
+> **Feature status:** Vitro is in beta. Wall panels start with Browser. Glassworks Pocket starts with Vitro. Some cards look different in Vitro or still need the browser. You can switch between the two without changing your dashboard.
 
 ## Where it runs
 
@@ -91,7 +91,7 @@ Vitro follows the whole dashboard from the moment it opens, starting with the vi
 
 To see how your own dashboard will do, paste it into the [Vitro compatibility check](https://www.glassworks.dev/blueprints#vitro-check). It runs in your browser and lists every card that won't be drawn natively, and why. The full list of cards, and what each one leaves out, is in [Vitro's README](../engines/engine-vitro/README.md#what-works).
 
-If you use an AI coding agent, it can do the same audit for you and go further. The repo includes an agent skill, [vitro-native-dashboard](../.agents/skills/vitro-native-dashboard/SKILL.md), that checks a dashboard against the same card list and helps rewrite it so its cards draw natively wherever a native card can stand in, keeping your entities, actions and layout. Point your agent at the skill and your dashboard's YAML, and keep a copy of the original before it changes anything.
+If you use an AI coding agent, it can do the same audit for you and go further. The repo includes an agent skill, [vitro-native-dashboard](../.agents/skills/vitro-native-dashboard/SKILL.md), that checks a dashboard against the same card list and helps rewrite it so its cards draw natively wherever a native card can stand in, keeping your entities, actions and layout. Its bundled `scripts/` work over LAN HTTP with **no `adb` or Android SDK required**: `panel_manage.py` reads the panel's exact `display` dimensions, `git_commit` (to audit against that build's compat manifests), live Vitro per-view verdicts, reloads, and screenshots through the [Manage API](manage-api.md); `ha_snapshot.py` pulls a sanitized read-only entity snapshot from Home Assistant; and `vitro_sim.py` previews and tests taps locally at exact panel dimensions before you save anything live. Point your agent at the skill and your dashboard's YAML, and keep a copy of the original before it changes anything.
 
 ## Known issues
 

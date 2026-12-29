@@ -26,8 +26,13 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Inter
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -165,6 +170,24 @@ class TodoRowGeometryTest {
         assertEquals(30f, (top(row.summary) - top(row)).toFloat(), 1f)
         assertEquals(30f, (top(row) + row.height - top(due) - due.height).toFloat(), 1f)
         assertEquals(68.46f * scale, (top(row) - 13).toFloat(), 1f)
+    }
+
+    @Test fun opticalSizesFollowTheRenderedSummaryDateAndSectionTitle() {
+        val family = VitroFonts.family
+        val load = Inter.load
+        try {
+            Inter.load = { File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes() }
+            VitroFonts.family = "Inter"
+            val list = card(true, scale = 1.5f)
+            val row = descendants(list).filterIsInstance<TodoItemRow>().first()
+            val title = descendants(list).filterIsInstance<TodoHeaderRow>().first().getChildAt(0) as TextView
+            assertSame(Inter.typeface(activity, Inter.REGULAR, 21f), row.summary.typeface)
+            assertSame(Inter.typeface(activity, Inter.REGULAR, 18f), requireNotNull(row.due).typeface)
+            assertSame(Inter.typeface(activity, Inter.MEDIUM, 21f), title.typeface)
+        } finally {
+            VitroFonts.family = family
+            Inter.load = load
+        }
     }
 
     @Test fun oneAndAHalfSizeDatesIncreaseTheRowPitch() = assertScaledRows(1.5f)
@@ -369,6 +392,42 @@ class TodoRowGeometryTest {
         }
         assertEquals(listOf(641, 669, 781, 862, 895), baselines)
     }
+
+    // Solid rows above the H baseline in GeckoView, at 14, 16, 17.5 and 20 CSS px.
+    private fun checkStrikes(vararg expected: IntRange) {
+        val list = card(true)
+        list.setItemsForTest(listOf(TodoItem("one", "HHH HHH HHH", true)))
+        val row = descendants(list).filterIsInstance<TodoItemRow>().single()
+        val text = row.summary
+        for ((i, size) in listOf(14f, 16f, 17.5f, 20f).withIndex()) {
+            text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+            relayout(list)
+            val image = bitmap(row)
+            val box = android.graphics.Rect()
+            row.offsetDescendantRectToMyCoords(text, box)
+            val baseline = box.top + text.baseline
+            val end = box.left + text.layout.getLineRight(0).toInt() - 1
+            val solid = (1..16).filter { rise ->
+                (box.left + 1..end).all { x -> image.getPixel(x, baseline - rise) == text.currentTextColor }
+            }
+            assertEquals("size=$size at ${text.resources.displayMetrics.density}", expected[i].toList(), solid)
+        }
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun strikeAtOne() = checkStrikes(4..4, 4..4, 4..4, 5..5)
+
+    @Test @Config(qualifiers = "tvdpi")
+    fun strikeAtOneAndAThird() = checkStrikes(5..5, 5..5, 6..6, 7..7)
+
+    @Test @Config(qualifiers = "hdpi")
+    fun strikeAtOneAndAHalf() = checkStrikes(5..5, 6..6, 6..6, 7..7)
+
+    @Test @Config(qualifiers = "xhdpi")
+    fun strikeAtTwo() = checkStrikes(7..7, 7..8, 8..9, 9..10)
+
+    @Test @Config(qualifiers = "420dpi")
+    fun strikeAt420Dpi() = checkStrikes(8..9, 9..10, 10..11, 11..13)
 
     @Test fun fallbackGlyphsKeepTheSameOnePixelStrikeAsLatin() {
         val list = card(true)

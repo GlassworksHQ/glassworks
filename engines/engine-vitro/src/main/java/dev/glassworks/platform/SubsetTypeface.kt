@@ -17,6 +17,16 @@ import java.nio.ByteBuffer
 
 internal class SubsetFont(val face: FontFace, val file: File, val axes: Sfnt.Axes)
 
+/** Single-file variable font with CSS variation axes (API 26+). Older Android keeps the file's default face. */
+internal fun variableTypeface(file: File, weight: Int, italic: Boolean, variations: String): Typeface? {
+    if (Build.VERSION.SDK_INT < 26) return null
+    return Typeface.Builder(file)
+        .setFontVariationSettings(variations)
+        .setWeight(weight)
+        .setItalic(italic)
+        .build()
+}
+
 /** Loader thread only. Each file gets a family so equal weights can cover different scripts. */
 internal fun subsetTypeface(
     faces: List<SubsetFont>,
@@ -31,7 +41,7 @@ internal fun subsetTypeface(
     val unchangedKeys = HashSet<Pair<File, List<IntRange>>>()
     val families = faces.mapNotNull { source ->
         val face = source.face
-        val effective = if (source.axes.weight && face.autoWeight) weight.coerceIn(1, 1000)
+        val effective = if (source.axes.weight) source.axes.clampWeight(weight, face.autoWeight, face.weightMin, face.weightMax)
             else weight.coerceIn(face.weightMin, face.weightMax)
         // Restrict cmap in memory so the cached file on disk stays untouched and Android skips extra glyphs.
         // Malformed or unsupported restricted faces (e.g. ttcf) are dropped rather than loaded unrestricted.

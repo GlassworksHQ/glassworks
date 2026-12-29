@@ -452,6 +452,8 @@ object MdCascade {
         """
         ha-markdown-element, div, p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, center, hr, address, article,
         aside, footer, header, nav, section, figure, figcaption, details, summary, dl, dt, dd, ha-alert, picture { display: block }
+        ul { list-style-type: disc }
+        ol { list-style-type: decimal }
         li { display: list-item }
         table { display: table; border-spacing: 2px; border-collapse: separate }
         thead, tbody, tfoot { display: table-row-group; vertical-align: middle }
@@ -469,6 +471,7 @@ object MdCascade {
         ul, ol { margin: 1em 0; padding-inline-start: 40px }
         ul ul, ol ul, ul ol, ol ol { margin: 0 }
         dd { margin-inline-start: 40px }
+        input[type="checkbox"] { margin: 3px; margin-inline-start: 4px }
         blockquote { margin: 1em 40px }
         pre { white-space: pre; font-family: monospace; margin: 1em 0 }
         code, kbd, tt, samp { font-family: monospace }
@@ -497,6 +500,8 @@ object MdCascade {
         img { background-color: var(--markdown-image-background-color); border-radius: var(--markdown-image-border-radius); max-width: 100% }
         p:first-child > img:first-child { vertical-align: top }
         p:first-child > img:last-child { vertical-align: top }
+        li:has(input[type="checkbox"]) { list-style: none }
+        li:has(input[type="checkbox"]) > input[type="checkbox"] { margin-left: 0 }
         ha-markdown-element > :is(ol, ul) { padding-inline-start: var(--markdown-list-indent, revert) }
         code, pre { background-color: var(--markdown-code-background-color, none); border-radius: var(--ha-border-radius-sm); color: var(--markdown-code-text-color, inherit) }
         code { font-size: var(--ha-font-size-s); padding: 0.2em 0.4em }

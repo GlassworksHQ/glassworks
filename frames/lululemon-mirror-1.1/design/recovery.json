@@ -32,10 +32,11 @@
     "at": [77, 519],
     "pins": ["TX", "RX", "GND"],
     "supply": "before",
+    "square": "supply",
     "adjacent": { "offset": 4.2, "label": "M4_UART" },
     "label": "A53_UART",
     "voltage": 1.8,
-    "what": "Connect adapter RX to board TX, TX to RX and GND to GND. Leave the power pad disconnected."
+    "what": "Connect adapter RX to board TX, TX to RX and GND to GND. Leave the square 1.8 V power pad disconnected."
   },
   "port": { "edge": "left", "at": 30, "kind": "micro-usb" },
   "power": { "edge": "right", "at": 268, "kind": "rocker" },

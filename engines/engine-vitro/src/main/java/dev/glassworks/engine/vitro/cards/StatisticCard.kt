@@ -50,12 +50,14 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val external = ':' in statisticId
     /** `--ha-font-size-l`, the name's and the unit's. */
     private val largeCss = ctx.pageSize(PageSize.L)
-    private val nameView = smallText(ctx, largeCss, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val nameView = smallText(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
     private val iconView = MdiIconView(ctx.context)
-    private val valueView = smallText(ctx, 28f, ctx.theme.primaryTextColor)
-    private val unitView = smallText(ctx, largeCss, ctx.theme.secondaryTextColor)
+    private val valueView = smallText(ctx, 28f, ctx.cardInk)
+    private val unitView = smallText(ctx, largeCss, ctx.secondaryInk)
     private val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val error = smallText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    // On error HA returns ha-alert instead of ha-card. Its message inherits the host's color.
+    private fun alertInk() = ctx.scope.hostInk?.invoke() ?: ctx.theme.hostText
+    private val error = smallText(ctx, 14f, alertInk()).apply {
         maxLines = 3
         visibility = GONE
         val p = ctx.px(16f)
@@ -92,6 +94,13 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     init {
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.secondaryInk)
+            unitView.setTextColor(ctx.secondaryInk)
+            valueView.setTextColor(ctx.cardInk)
+            error.setTextColor(alertInk())
+            iconView.tintColor = ctx.iconInk
+        }
         for (t in listOf(nameView, valueView, unitView)) (t as? GeckoCutText)?.pageParagraph = true
         val header = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -233,7 +242,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // card sets an icon, and its `.icon` box then has no width: the name takes the whole header (a statistic whose
         // entity HA removed shows "Average today" where a 24 px gap would cut it).
         iconView.visibility = if (s == null && config.icon == null) GONE else VISIBLE
-        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.stateIconColor)
+        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.iconInk)
         valueView.text = when (val v = value) {
             null -> ""
             // `formatNumber(value, locale, getNumberFormatOptions(undefined, entity))`: the user's number format and

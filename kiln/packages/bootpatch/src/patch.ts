@@ -8,7 +8,7 @@
 import type { MagiskBinaries } from './apk';
 import { type BootImage, type Compression, hasBytes, ramdiskCompression, readBootImage, repackBootImage } from './bootimage';
 import type { Compressor } from './compress';
-import { type Ramdisk, S_IFDIR, S_IFREG, entry, isRegular, readCpio, sortedNames, writeCpio } from './ramdisk';
+import { type Ramdisk, S_IFDIR, S_IFLNK, S_IFREG, entry, isRegular, readCpio, sortedNames, writeCpio } from './ramdisk';
 
 export interface OverlayFile {
   path: string;
@@ -232,4 +232,49 @@ export async function patchWith(input: PatchImageInput, comp: Compressor): Promi
   const image = await repackBootImage(boot, packed);
   log.push(`ramdisk ${boot.ramdisk.length} -> ${packed.length} bytes`);
   return { image, wasMagisk, magiskConfig, log };
+}
+
+export interface OverlayRamdiskInput {
+  magisk: MagiskBinaries;
+  overlay: OverlayFile[];
+  /** Symlink target backed up to `.backup/init` (e.g. `'/system/bin/init'` on Android 10 2SI). */
+  initSymlinkTarget: string;
+  /** PREINITDEVICE written to `.backup/.magisk`. Default `'metadata'`. */
+  preinitDevice?: string;
+}
+
+/**
+ * Builds a standalone gzip-compressed second initramfs archive carrying ONLY Magisk's added/replaced entries
+ * (`init` = magiskinit, `.backup/init` symlink, `.backup/.rmlist`, `.backup/.magisk`, `overlay.d/sbin/{magisk,init-ld}.xz`)
+ * plus the caller's `overlay` files. When concatenated after a stock gzip initramfs (with NUL padding between them),
+ * Linux `init/initramfs.c` (`unpack_to_rootfs` + `clean_path`) unpacks both into one rootfs matching `patchWith`.
+ */
+export function buildMagiskOverlayRamdiskWith(input: OverlayRamdiskInput, comp: Compressor): Uint8Array {
+  const preinit = input.preinitDevice ?? 'metadata';
+  const ramdisk: Ramdisk = new Map();
+  ramdisk.set('init', entry(S_IFREG, 0o750, input.magisk.magiskinit));
+  ramdisk.set(BACKUP, entry(S_IFDIR, 0));
+  ramdisk.set(`${BACKUP}/init`, entry(S_IFLNK, 0o777, enc.encode(input.initSymlinkTarget)));
+  const added = sortedNames(['overlay.d', 'overlay.d/sbin', 'overlay.d/sbin/magisk.xz', 'overlay.d/sbin/init-ld.xz']);
+  ramdisk.set(RMLIST, entry(S_IFREG, 0, enc.encode(added.map((n) => `${n}\0`).join(''))));
+  const magiskConfig = [
+    'KEEPVERITY=true', 'KEEPFORCEENCRYPT=true', 'RECOVERYMODE=false', 'VENDORBOOT=false',
+    ...(preinit ? [`PREINITDEVICE=${preinit}`] : []),
+  ].map((l) => `${l}\n`).join('');
+  ramdisk.set(CONFIG, entry(S_IFREG, 0, enc.encode(magiskConfig)));
+  ramdisk.set('overlay.d', entry(S_IFDIR, 0o750));
+  ramdisk.set('overlay.d/sbin', entry(S_IFDIR, 0o750));
+  ramdisk.set('overlay.d/sbin/magisk.xz', entry(S_IFREG, 0o644, comp.xz(input.magisk.magisk, 4096)));
+  ramdisk.set('overlay.d/sbin/init-ld.xz', entry(S_IFREG, 0o644, comp.xz(input.magisk.initLd, 4096)));
+  for (const f of input.overlay) {
+    const clean = f.path.split('/').filter(Boolean).join('/');
+    // Ensure intermediate parent directories exist in this archive if not already present.
+    const parts = clean.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join('/');
+      if (!ramdisk.has(dir)) ramdisk.set(dir, entry(S_IFDIR, 0o750));
+    }
+    ramdisk.set(clean, entry(S_IFREG, f.mode, f.data));
+  }
+  return comp.gzip(writeCpio(ramdisk));
 }

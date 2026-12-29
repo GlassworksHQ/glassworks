@@ -98,12 +98,6 @@ class MdSizeSpan(val px: Float) : AbsoluteSizeSpan(px.roundToInt().coerceAtLeast
     override fun updateMeasureState(ds: TextPaint) { ds.textSize = px }
 }
 
-/** A typeface for a run of text (weight, italic, monospace) where a StyleSpan could only fake bold. */
-class MdTypefaceSpan(val face: Typeface) : MetricAffectingSpan() {
-    override fun updateDrawState(tp: TextPaint) { tp.typeface = face }
-    override fun updateMeasureState(textPaint: TextPaint) { textPaint.typeface = face }
-}
-
 /** A tiny [Drawable] that draws one 24x24 [MdiIcons] path scaled to its bounds. */
 class MdiIconDrawable(name: String, color: Int, sizePx: Int) : Drawable() {
     private val source: Path = MdiIcons.pathFor(name)
@@ -978,7 +972,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt(), rtl = rtl)
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, rtl = rtl)
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1097,7 +1091,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         else -> MdWrapText(ctx.context)
     }.apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
-        cssTypeface = typefaceFor(s)
+        pageFont(ctx, s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily)
         setTextColor(s.color)
         includeFontPadding = false
         setLineSpacing(0f, 1f)
@@ -1201,8 +1195,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             "input" -> if (n.attrs["type"]?.equals("checkbox", ignoreCase = true) == true) {
                 val start = sb.length
                 sb.append('\uFEFF')
-                sb.setSpan(MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                runs += CssLineBoxSpan.Run(start, sb.length, 11.5f * dp, 2.5f * dp)
+                fun margin(side: Int) = s.margin[side].takeUnless { it.isNaN() } ?: 0f
+                val checkbox = MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark, margin(3), margin(1))
+                sb.setSpan(checkbox, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val above = MdCheckboxSpan.SIZE - MdCheckboxSpan.BORDER + margin(0)
+                val below = MdCheckboxSpan.BORDER + margin(2)
+                runs += CssLineBoxSpan.Run(start, sb.length, above * dp, below * dp)
                 st.lastSpace = false
             }
             "ha-icon" -> {
@@ -1335,7 +1333,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val end = sb.length
         fun span(what: Any) = sb.setSpan(what, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         span(MdSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
-        span(MdTypefaceSpan(typefaceFor(s)))
+        span(MdTypefaceSpan(ctx, PageFont.of(s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily), s.fontSize))
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
         span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
         if (s.letterSpacing != 0f && s.fontSize > 0f) span(LetterSpacingSpan(s.letterSpacing / s.fontSize, null))
@@ -1352,7 +1350,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val lh = normal?.get(0) ?: s.lineHeightPx(dp, 0f)
         // GeckoView's split, unrounded: its ascent and descent in whole device px, the leading halved (#2648).
         val above = normal?.get(1) ?: CssLineBoxSpan.geckoAbove(ascent, descent, s.fontSize * dp, lh, tf)
-        return CssLineBoxSpan.Run(start, end, above, lh - above)
+        return CssLineBoxSpan.TextRun(start, end, above, lh - above, normal != null)
     }
 
     private fun fontMetrics(s: MdStyle, tf: Typeface): FloatArray {

@@ -578,7 +578,7 @@ class CompatCheckerTest {
 
     /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
     @Test
-    fun markdownAlertsStayNativeButTaskListsGoToHa() {
+    fun markdownAlertsAndTaskListsStayNative() {
         fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
             dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
         for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
@@ -592,7 +592,7 @@ class CompatCheckerTest {
         }
         for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
             "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
-            assertTrue(text, reason(text).toString().contains("checkboxes"))
+            assertNull(text, reason(text))
         }
         for (text in listOf(
             "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",

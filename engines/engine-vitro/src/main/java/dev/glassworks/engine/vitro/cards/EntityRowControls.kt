@@ -9,7 +9,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.Spanned
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -44,7 +46,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.TypedField
@@ -174,10 +175,9 @@ internal object EntityRowControls {
         view: TextView? = null,
     ): TextView =
         (view ?: if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
-            val sp = ctx.scaledSp(cssPx)
-            textSize = sp
+            textSize = ctx.scaledSp(cssPx)
             setTextColor(color)
-            cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+            pageFont(ctx, weight)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -192,7 +192,7 @@ internal object EntityRowControls {
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), ctx.pageWeight(PageWeight.MEDIUM), view = RowButtonLabel(ctx.context)).apply {
+    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, ctx.pageSize(PageSize.M), brandText(ctx), ctx.pageWeight(PageWeight.MEDIUM), view = RowButtonLabel(ctx.context)).apply {
         gravity = Gravity.CENTER
         // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
         // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
@@ -360,33 +360,30 @@ internal object EntityRowControls {
             if (b.maxLines == 1) return
             b.maxLines = 1
             if (b.ellipsize != TextUtils.TruncateAt.END) b.ellipsize = TextUtils.TruncateAt.END
-            if (b.lineSpacingExtra != 0f || b.lineSpacingMultiplier != 1f) b.setLineSpacing(0f, 1f)
-            if (b.paddingTop != 0 || b.paddingBottom != 0) b.setPadding(b.paddingLeft, 0, b.paddingRight, 0)
+            if (b.text is Spanned) b.text = b.text.toString()
             (b.layoutParams as MarginLayoutParams).apply { width = ViewGroup.LayoutParams.WRAP_CONTENT; height = ctx.px(32f) }
         }
 
         /**
-         * Wraps [b]'s label in [width] px: lines of 14 px, centered in a box of 4 px above and below at least 32 px tall.
+         * Wraps [b]'s label in [width] px: lines of one em, centered in a box of 4 px above and below at least 32 px tall.
          * Each property is set only where it isn't already, so a button that stays wrapped asks its parents for no layout.
          */
         private fun wrap(b: TextView, width: Int) {
-            val line = ctx.px(14f)
-            // The font's own line height, as TextView's lineHeight answers with no line spacing (its extra is ours).
-            val natural = b.paint.getFontMetricsInt(null)
             if (b.maxLines != Int.MAX_VALUE) b.maxLines = Int.MAX_VALUE
             if (b.ellipsize != null) b.ellipsize = null
-            val extra = (line - natural).toFloat()
-            if (b.lineSpacingExtra != extra || b.lineSpacingMultiplier != 1f) b.setLineSpacing(extra, 1f)
-            // CSS centers the glyphs in a line box shorter than the font's own height: half the difference higher.
-            val bottom = max(0, natural - line)
-            if (b.paddingTop != 0 || b.paddingBottom != bottom) b.setPadding(b.paddingLeft, 0, b.paddingRight, bottom)
+            // Actions supply plain strings. Add one span per label, including when it changes while wrapped.
+            // Gecko's CSS px is 60 app units (60/23 device px at 420 dpi). Snap successive edges, not each step.
+            if (b.text !is Spanned) {
+                val cssPx = 60f / GeckoSnap.perPx(ctx.dp)
+                lineBox(ctx, b, ctx.pageSize(PageSize.M), cssPx / ctx.dp, gecko = true)
+            }
             val lp = b.layoutParams as MarginLayoutParams
             lp.width = width
             // The line count is read from the button's layout, which a measure answered from the cache leaves as the last
             // one made (the one-line measure above): one not made at this width is made again, in the button alone.
             if (b.layout?.width != width - b.compoundPaddingLeft - b.compoundPaddingRight) b.forceLayout()
             b.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            lp.height = max(ctx.px(32f), b.lineCount * line + ctx.px(8f))
+            lp.height = max(ctx.px(32f), b.layout.height + ctx.px(8f))
         }
     }
 
@@ -477,7 +474,7 @@ internal object EntityRowControls {
                 choose(ctx, row.entity, value, showAtOnce = s.domain == "select")
             }
         }
-        return Control(field, hideName = true, rowHeightDp = { 56f }, update = { s ->
+        return Control(field, hideName = true, rowHeightDp = { field.heightCss }, update = { s ->
             current = s
             // The field's visible label is the drawn name: `name: ""` or `name: []` leaves it empty. name() is the spoken one.
             field.label.text = if (row.nameFor(s) == "") "" else name()
@@ -509,17 +506,16 @@ internal object EntityRowControls {
     }
 
     @SuppressLint("ViewConstructor")
-    private class SelectField(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
-        // The overline wraps (ha-combo-box-item's `slot[name="overline"]` sets no `white-space`), on 16.1 px lines
-        // (`line-height: 1.15rem`): a narrow field's "House mode" is two lines.
-        val label = text(ctx, 10.5f, labelText(ctx)).apply {
+    private class SelectField(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context), SnapsInRow {
+        // Overline wraps (ha-combo-box-item `slot[name="overline"]`: 0.75rem / 1.15rem, ignores --ha-font-size-m / -scale).
+        private val labelLineCss = ctx.fixedTextSize(LABEL_LINE) * ctx.theme.fontScale
+        val label = text(ctx, ctx.fixedTextSize(10.5f), labelText(ctx)).apply {
             maxLines = 2
             val natural = paint.getFontMetricsInt(null)
-            setLineSpacing(max(0f, LABEL_LINE * ctx.dp - natural), 1f)
+            setLineSpacing(max(0f, labelLineCss * ctx.dp - natural), 1f)
         }
-        // The headline: `white-space: nowrap` (ha-combo-box-item.ts:178-190), `overflow: hidden; text-overflow: ellipsis`
-        // on what's slotted in (:167-170).
-        val value = text(ctx, 14f, ctx.primaryInk, cut = true)
+        // Headline: `white-space: nowrap` (ha-combo-box-item.ts:178-190), `overflow: hidden; text-overflow: ellipsis` (:167-170).
+        val value = text(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, cut = true)
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         private val fill = GradientDrawable()
         private val linePaint = Paint().apply { style = Paint.Style.FILL }
@@ -568,6 +564,14 @@ internal object EntityRowControls {
             return max(given, min(row, content))
         }
 
+        // FractionalColumn rounds both edges together. A 56 px field at 213 dpi can span 74 or 75 px
+        // depending on the preceding rows. Draw its underline at the bottom of the assigned row.
+        override fun snapIn(row: View, topAu: Int, boxAu: Int) {
+            if (top != 0 || bottom != row.height) layout(left, 0, right, row.height)
+        }
+
+        /** `ha-picker-field` min-height 56px (`padding-block: 0px`); grows when wrapped overline + headline exceed 56 px. */
+        val heightCss: Float get() = max(56f, (if (label.text.isNullOrEmpty()) 0f else labelLineCss * label.lineCount.coerceAtLeast(1)) + 1.6f * ctx.pageCssPx(PageSize.M))
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = fieldWidth(MeasureSpec.getSize(widthMeasureSpec))
             val inner = max(0, w - ctx.px(16f) - ctx.px(8f + 32f + 8f))
@@ -576,7 +580,7 @@ internal object EntityRowControls {
             value.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST), unspecified)
             val icon = MeasureSpec.makeMeasureSpec(ctx.px(20f), MeasureSpec.EXACTLY)
             arrow.measure(icon, icon)
-            setMeasuredDimension(w, ctx.px(56f))
+            setMeasuredDimension(w, (heightCss * ctx.dp).roundToInt())
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -584,7 +588,7 @@ internal object EntityRowControls {
             // ha-combo-box-item's `.content`: the label's 16.1 px lines over the value's 22.4 px one, centered together in
             // the field, each baseline snapped to a device px (#4005).
             val dp = ctx.dp
-            val line = GeckoSnap.au(LABEL_LINE * dp, dp)
+            val line = GeckoSnap.au(labelLineCss * dp, dp)
             val labelH = if (label.text.isNullOrEmpty()) 0 else line * label.lineCount.coerceAtLeast(1)
             val valueH = GeckoSnap.lineAu(value.paint, dp)
             val from = (GeckoSnap.au(height.toFloat(), dp) - labelH - valueH) / 2
@@ -747,9 +751,8 @@ internal object EntityRowControls {
         val input = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
-            val sp = ctx.scaledSp(14f)
-            textSize = sp
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             setTextColor(ctx.primaryInk)
             ctx.onColors(this) { setTextColor(ctx.primaryInk) }
@@ -760,7 +763,7 @@ internal object EntityRowControls {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
             imeOptions = EditorInfo.IME_ACTION_DONE
         }
-        val unit = text(ctx, 14f, unitText(ctx)).apply {
+        val unit = text(ctx, ctx.pageSize(PageSize.M), unitText(ctx)).apply {
             // More Info's separate end slot inherits the page direction. The numeric editor keeps its digits LTR.
             if (rowContentWidth == null) transformationMethod = PageParagraph
         }
@@ -979,10 +982,3 @@ internal object EntityRowControls {
         "none", "last-changed", "last-updated", "last-triggered", "entity-id", "brightness", "position", "tilt-position", "area",
     )
 }
-
-/**
- * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
- * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
- * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
- */
-internal class RowButtonLabel(context: android.content.Context) : GeckoCutText(context)

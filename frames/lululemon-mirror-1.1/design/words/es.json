@@ -17,7 +17,7 @@
       "de": "del Mirror",
       "a": "al Mirror"
     },
-    "photoAlt": "lululemon Studio Mirror 1.1 con Glassworks en su pantalla vertical de 1080×1920.",
+    "photoAlt": "Primer plano de la placa del lululemon Studio Mirror 1.1 con el conector A53_UART de 1,8 V junto a M4_UART, con GND, RX, TX y el pad cuadrado de 1,8 V sin usar etiquetados.",
     "asks": {
       "fastboot": {
         "title": "Elige el dispositivo USB del Mirror",

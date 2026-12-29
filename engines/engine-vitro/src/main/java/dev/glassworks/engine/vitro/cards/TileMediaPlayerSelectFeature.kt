@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -134,7 +133,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
     val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        pageTextSize(ctx, 14f)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
@@ -205,7 +204,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             // .select-no-value .label inherits <button class="select-anchor">'s UA font-size (13.3333px = 40/3 px)
             // and 0.25px letter-spacing when no matching option is selected.
             val labelSizeCss = if (hasValue) 12f else 40f / 3f
-            labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
+            labelView.pageTextSize(ctx, labelSizeCss)
             labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
             takeButtonLine(labelView)
             (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)

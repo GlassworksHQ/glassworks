@@ -21,7 +21,7 @@ import android.text.style.UnderlineSpan
 import android.view.View
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
@@ -39,7 +39,7 @@ internal class TodoTextBlock(
  * are drawn: paragraphs, headings (bold, at the description's size), lists, quotes and code, with bold, italic, struck
  * out and linked words. Tables, pictures and rules are left out.
  */
-internal class TodoMarkdown(private val ctx: VitroCardContext) {
+internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeCss: Float = ctx.pageCssPx(PageSize.S)) {
     private val blocks = ArrayList<TodoTextBlock>()
     private var sb = SpannableStringBuilder()
 
@@ -89,15 +89,15 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     blocks += TodoTextBlock(content, gap, alertType = alertType)
                     gap = 0f
                 } else {
-                    margin(MARGIN_CSS); block(c, indent + 1, null); margin(MARGIN_CSS)
+                    margin(sizeCss); block(c, indent + 1, null); margin(sizeCss)
                 }
             }
             "ul", "ol" -> {
                 end()
-                if (indent == 0) margin(MARGIN_CSS)
+                if (indent == 0) margin(sizeCss)
                 var n = c.attrs["start"]?.toIntOrNull() ?: 1
                 for (li in c.elementChildren()) if (li.tag == "li") block(li, indent + 1, if (c.tag == "ol") "${n++}." else BULLET)
-                if (indent == 0) margin(MARGIN_CSS)
+                if (indent == 0) margin(sizeCss)
             }
             "table", "hr" -> end()
             else -> inlineNode(c, bold = false, italic = false)
@@ -115,7 +115,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     val space = ch == ' ' || ch == '\n' || ch == '\t'
                     if (!space) sb.append(ch) else if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' ')
                 }
-                if (bold || italic) span(MdTypefaceSpan(VitroFonts.typeface(ctx.context, if (bold) Inter.BOLD else Inter.REGULAR, SIZE_CSS, italic)), from)
+                if (bold || italic) {
+                    val font = PageFont.of(if (bold) Inter.BOLD else Inter.REGULAR, italic)
+                    span(MdTypefaceSpan(ctx, font, sizeCss), from)
+                }
             }
             c.tag == "br" -> sb.append('\n')
             c.tag == "input" && c.attrs["type"]?.equals("checkbox", ignoreCase = true) == true -> {
@@ -218,12 +221,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     }
 
     companion object {
-        private const val SIZE_CSS = 12f
         /** The most of a description that's read, far past what three lines hold. */
         const val MAX_CHARS = 4_000
 
-        /** A list's and a quote's `margin-block: 1em`, and their 40 px of indent, by the browser's own style. */
-        private const val MARGIN_CSS = 12f
+        /** Lists and quotes indent by 40px even when their 1em margins grow. */
         private const val INDENT_CSS = 40f
 
         /** Whether [s] reads the same as Markdown: one line, none of its marks and nothing it would link. */
@@ -267,12 +268,15 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
 
 /**
  * Disabled inline checkbox drawn for a GFM task list item (`- [ ]` / `- [x]`) in Markdown cards and to-do descriptions (#3773).
- * Sized and colored to match GeckoView's disabled `<input type="checkbox">` (14 × 14 CSS px, 3 px inline margins).
+ * Gecko centers a whole-pixel square in the 14 CSS px control (Theme::CheckBoxRadioRect).
+ * Its baseline is the bottom content edge, one CSS px above the bottom border (nsCheckboxRadioFrame).
  */
-internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, private val dark: Boolean) : ReplacementSpan() {
-    private val boxPx = 14f * dp
-    private val startMarginPx = 3f * dp
-    private val endMarginPx = 3f * dp
+internal class MdCheckboxSpan(
+    val checked: Boolean, private val dp: Float, private val dark: Boolean,
+    // To-do uses ha-markdown-element directly, retaining forms.css's 4px start and 3px end margins.
+    private val leftCss: Float = if (pageRtl()) 3f else 4f,
+    private val rightCss: Float = if (pageRtl()) 4f else 3f,
+) : ReplacementSpan() {
     private val boxRect = RectF()
     private val checkPath = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -283,13 +287,19 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
     }
 
     override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-        (startMarginPx + boxPx + endMarginPx).roundToInt()
+        ((leftCss + SIZE + rightCss) * dp).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val left = x + startMarginPx
-        val boxTop = y - boxPx + 2.5f * dp
+        // Gecko snaps the control edges before centering the square inside them.
+        val startX = (x + leftCss * dp).roundToInt()
+        val endX = (x + (leftCss + SIZE) * dp).roundToInt()
+        val startY = (y - (SIZE - BORDER) * dp).roundToInt()
+        val endY = (y + BORDER * dp).roundToInt()
+        val boxPx = minOf(endX - startX, endY - startY).toFloat()
+        val left = (startX + endX - boxPx) / 2
+        val boxTop = (startY + endY - boxPx) / 2
         boxRect.set(left, boxTop, left + boxPx, boxTop + boxPx)
-        val r = 2.5f * dp
+        val r = 4f * dp
         if (checked) {
             fill.color = if (dark) 0xFF363638.toInt() else 0xFF9E9E9E.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
@@ -304,12 +314,17 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
             fill.color = if (dark) 0xFF222128.toInt() else 0xFFEEEEEE.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
             stroke.color = if (dark) 0xFF37373B.toInt() else 0xFFB0B0B0.toInt()
-            stroke.strokeWidth = 1f * dp
-            canvas.drawRoundRect(boxRect, r, r, stroke)
+            stroke.strokeWidth = (BORDER * dp).toInt().coerceAtLeast(1).toFloat()
+            val inset = stroke.strokeWidth / 2
+            boxRect.inset(inset, inset)
+            canvas.drawRoundRect(boxRect, r - inset, r - inset, stroke)
         }
     }
 
     companion object {
+        const val SIZE = 14f
+        const val BORDER = 1f
+
         /** Localized TalkBack description announcing each drawn checkbox's checked state, or null when none are present. */
         fun describe(text: CharSequence): String? {
             val sp = text as? Spanned ?: return null

@@ -177,35 +177,8 @@ data class ViewConfig(
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
 
-    /**
-     * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
-     * config is fixed. The theme can change at runtime.
-     */
-    internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
-        val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
-        fun walk(around: List<CardConfig>, parent: CardConfig? = null) {
-            val card = around.last()
-            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
-                val colors = mutableMapOf<String, String>()
-                val default = EntityRowConfig.explicitStateColor(card.raw)
-                fun record(override: RowStateColor?) {
-                    val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.putIfAbsent(color.value, card.type)
-                }
-                fun record(row: EntityRowConfig) { record(row.stateColor); row.inner?.let(::record) }
-                // A later match can add an icon without rebuilding the view. Include every possible row template.
-                if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
-                    parent.entities().forEach(::record)
-                    val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
-                    if (rules != null) for (i in 0 until rules.length()) record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
-                } else card.entities().forEach(::record)
-                if (colors.isNotEmpty()) out += around to colors
-            }
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value, card) }
-        }
-        CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
-        out
-    }
+    /** Paths through auto-entities are candidates only. Check the rows it actually produced before falling back. */
+    internal val iconColors by lazy { IconColorPaths(this) }
 
     /**
      * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
@@ -511,7 +484,7 @@ object CardRouter {
             CardTier.WEB_ISLAND to 0,
         )
         fun walk(c: CardConfig) {
-            if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts)) {
+            if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts) && web.none { it === c }) {
                 builtChildren(c).forEach { walk(it.value) }
             } else {
                 val t = if (web.any { it === c }) CardTier.WEB_ISLAND else tier(c, scripts)
