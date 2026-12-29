@@ -55,7 +55,10 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 @SuppressLint("ViewConstructor")
 internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context), ExactHeight {
     override var exactHeightPx = Float.NaN
-        get() = (getChildAt(0) as? StateCardRow)?.exactHeightPx ?: field
+        get() = when (val row = getChildAt(0)) {
+            is StateCardRow -> row.exactHeightPx
+            else -> if (type == "display" && measuredHeight > field.roundToInt()) measuredHeight.toFloat() else field
+        }
         private set
     private var type: String? = null
     private var update: (EntityState?) -> Unit = {}
@@ -124,7 +127,17 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     /** `.horizontal.justified.layout`: state-info, then [end] [endGap] px after it, at least [heightCss] tall. */
     private fun infoRow(info: StateInfo, end: View, endParams: LinearLayout.LayoutParams, endGap: Float, heightCss: Float = 40f) {
         exactHeightPx = maxOf(heightCss * ctx.dp, info.labels.stackHeightPx)
+        val display = type == "display"
         val row = object : MirrorLinearLayout(ctx.context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (display && end is TextView && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    // state-card-display gives state-info at least 120 px, then a 16 px gap and at least 50 px of value.
+                    val room = (MeasureSpec.getSize(widthMeasureSpec) - ctx.px(136f)).coerceAtLeast(ctx.px(50f))
+                    if (end.maxWidth != room) end.maxWidth = room
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
                 info.labels.snap(height)
@@ -136,7 +149,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         row.addView(info.badge, LinearLayout.LayoutParams(ctx.span(0f, 40f), ctx.span(0f, 40f)))
         row.addView(info.labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ctx.span(40f, 48f) })
         row.addView(end, endParams.apply { marginStart = ctx.px(endGap) })
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, exactHeightPx.roundToInt()))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, if (display) LayoutParams.WRAP_CONTENT else exactHeightPx.roundToInt()))
     }
 
     private fun stateText(): TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
@@ -166,17 +179,23 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     private fun buildDisplay(): (EntityState?) -> Unit {
         val info = StateInfo()
-        val value = stateText()
-        infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 8f)
+        val value = stateText().apply { minimumHeight = ctx.px(40f) }
+        infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), 16f)
         return { s ->
             info.bind(s)
             // state-card-display.ts sets direction:ltr only on .state.has-unit_of_measurement.
             val unit = s != null && "unit_of_measurement" in s.attributes
+            val lines = if (unit) 1 else Int.MAX_VALUE
+            if (value.maxLines != lines) value.maxLines = lines
             if (value is GeckoCutText) value.pageParagraph = !unit
             // With it, the state's `margin-inline-start` is on its left, the row's end once it is mirrored.
             if (pageRtl(value)) (value.layoutParams as LinearLayout.LayoutParams).let { lp ->
                 val side = if (unit) ctx.px(16f) else 0
-                if (lp.marginEnd != side) { lp.marginEnd = side; value.requestLayout() }
+                if (lp.marginEnd != side) {
+                    lp.marginEnd = side
+                    lp.marginStart = ctx.px(16f) - side
+                    value.requestLayout()
+                }
             }
             val text = s?.let { MoreInfoStateHeader.stateCardDisplay(it, ctx.now()) } ?: HaText.ui("state.default.unknown")
             val mark = if (unit && pageRtl(value)) directionMark(value, rtl = false, text = text) else null

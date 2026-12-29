@@ -189,6 +189,28 @@ class MoreInfoStateRowsTest {
         }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w360dp-h760dp-port-mdpi")
+    fun aLongNoticeWrapsBesideTheNameAndShrinksAgain() {
+        val notice = "The north entrance is closed for repairs. Use the south entrance by the parking lot until Friday afternoon."
+        val state = EntityState("sensor.notice", notice, mapOf("friendly_name" to "Transit"))
+        val row = MoreInfoStateCard(context(store(state)), state.entityId)
+        fun show(text: String): TextView {
+            row.bind(state.copy(state = text))
+            row.measure(View.MeasureSpec.makeMeasureSpec(312, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+            return (row.getChildAt(0) as ViewGroup).getChildAt(2) as TextView
+        }
+        show("Open")
+        val short = row.height
+        val value = show(notice)
+        assertTrue("the entire message wraps", value.lineCount > 1 && value.layout.getLineEnd(value.lineCount - 1) >= notice.length)
+        assertTrue("the name and icon have 120 px plus the gap", value.left >= 136)
+        assertTrue("the row fits every line", row.height >= value.layout.height && row.height > short)
+        show("Open")
+        assertEquals("the row shrinks again", short, row.height)
+    }
+
     private fun dryer(state: String = "Cotton") =
         EntityState(DRYER, state, mapOf("options" to listOf("Cotton", "Synthetics", "Wool"), "friendly_name" to "Dryer Program"))
 
