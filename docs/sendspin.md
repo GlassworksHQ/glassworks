@@ -169,6 +169,6 @@ The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsM
 - `metadata@v1` feeds the status sensor and the music card (with **Show what's playing** on), and `controller@v1` gives the card Play, Pause, Previous and Next for the panel's group. There's no repeat, shuffle or seek on the panel; your Home Assistant dashboard handles those.
 - `available` always reports `true` so voice prompts mute locally without kicking the panel out of active speaker groups.
 
-## After a factory reset or reinstall: a new Music Assistant player
+## When you get a new Music Assistant player
 
-Because Sendspin identifies every player by its random X25519 public key stored in private app data, a factory reset, full reinstall, or unrooted debug-to-release switch generates a fresh identity. Music Assistant will then discover a new player (for example, `media_player.aqara_s1_plus_2`) alongside the old unavailable one. This is intentional security behavior—deriving keys from a hardware ID would allow impersonation. Simply delete the old player in Music Assistant (**Settings → Players**) and rename the new entity back if desired. Your panel's ESPHome device in Home Assistant is unaffected and reconnects seamlessly.
+**Reset the panel** in Glassworks keeps your Sendspin player identity and pairings. You get a new player if you clear the app’s data in Android, uninstall and reinstall Glassworks, or switch from debug to release without root. If Music Assistant shows both players, remove the old one under **Settings → Players**. If the ESPHome encryption key was lost too, you may need to pair with Home Assistant again.

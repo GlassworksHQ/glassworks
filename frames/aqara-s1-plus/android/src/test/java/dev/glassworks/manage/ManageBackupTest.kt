@@ -113,7 +113,11 @@ class ManageBackupTest {
     @Test fun anAddressThatCanHoldATokenStaysOutOfTheFile() {
         val plain = sound
         assertEquals(plain, settings(download())["screen/Sound"]!!.getString("value"))
-        for (secret in listOf("https://media.example.com/chime.wav?token=EXAMPLE", "https://EXAMPLE@media.example.com/chime.wav", " HTTPS://media.example.com/chime.wav#EXAMPLE")) {
+        for (secret in listOf(
+            "https://media.example.com/chime.wav?token=EXAMPLE", "https://EXAMPLE@media.example.com/chime.wav",
+            " HTTPS://media.example.com/chime.wav#EXAMPLE", "/local/chime.wav?authSig=EXAMPLE",
+            "homeassistant.local:8123/local/chime.wav#EXAMPLE", "//EXAMPLE@media.example.com/chime.wav",
+        )) {
             sound = secret
             val file = download()
             assertFalse(secret, "EXAMPLE" in file || settings(file)["screen/Sound"]!!.has("value"))
@@ -123,6 +127,15 @@ class ManageBackupTest {
             assertTrue("Type it again on its page." in page())
             assertEquals(plain, sound)
         }
+    }
+
+    @Test fun aRestoreRecognizesAnOmittedAddressEvenWhileItsDownloadHasFailed() {
+        sound = "https://media.example.com/chime.wav?authSig=EXAMPLE"
+        val file = download()
+        sound = "/local/chime.wav?authSig=EXAMPLE"
+        assertEquals(303, upload(file).status)
+        assertFalse("Type it again on its page." in page())
+        assertEquals(0, saves)
     }
 
     @Test fun aRestoreShowsTheChangesAndMakesOnlyThePickedOnes() {

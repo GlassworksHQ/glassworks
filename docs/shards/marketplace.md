@@ -1,6 +1,6 @@
 # Publishing a shard
 
-The marketplace is a list of community shards on [glassworks.dev/shards](https://www.glassworks.dev/shards). Each has a link that owners paste into their panel's Manage page, under Shards. That works on any shard-capable panel that reads the package's format and SDK `apiVersion` (early preview builds that only read package format 1 need an app update first).
+The marketplace is a list of community shards on [glassworks.dev/shards](https://www.glassworks.dev/shards). Each has a link that owners paste into their panel's Manage page, under Shards. Google Play builds only run the built-in shards. To install a community shard, use a GitHub or Kiln build with a package loader that reads the package's format and SDK `apiVersion` (early preview builds that only read package format 1 need an app update first).
 
 Your shard stays yours: its code and its releases are in your own GitHub repository, signed with your key. The list says where it is and what's in it.
 

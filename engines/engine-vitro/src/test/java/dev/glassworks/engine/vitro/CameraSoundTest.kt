@@ -220,6 +220,22 @@ class CameraSoundTest {
         assertTrue("nothing listens any more", streams.single().closed && page.onQuiet == null)
     }
 
+    @Test fun dismissingTheOldSheetLeavesTheNewOneFollowingTheCover() {
+        val first = open()
+        play(first)
+        val second = open()
+        gone(first)
+        play(second)
+        val sound = streams.last().sound
+        assertFalse(sound.muted)
+        page.setCovered(true)
+        assertTrue(sound.muted)
+        page.setCovered(false)
+        assertFalse(sound.muted)
+        gone(second)
+        assertNull(page.onQuiet)
+    }
+
     @Test fun startTalkingLeavesTheSoundAsItIs() {
         val sheet = open()
         play(sheet)

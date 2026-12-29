@@ -61,6 +61,9 @@ class KioskPrefs(
     /** The open home's id: what a page, a token and an answer belong to in Pocket. Null on a wall panel, and with no home. */
     val homeId: String? get() = homes?.current?.id
 
+    /** A panel keeps the storage of the home it borrowed. A panel that never ran Pocket uses the app's default. */
+    val homeSpace: String get() = if (pocket) homes?.current?.space.orEmpty() else homesFile.lent?.space.orEmpty()
+
     fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
         sp.registerOnSharedPreferenceChangeListener(l)
 
