@@ -25,6 +25,8 @@ export interface SessionDeps {
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
   fetchAhead?: () => Promise<unknown>;
+  /** Checks whether the frame's release line is currently beta-only (no stable release yet, issue 4902). */
+  checkBeta?: () => Promise<boolean>;
   backups: Pick<BackupStore, 'save' | 'original' | 'files'>;
   loadKey(): Promise<AdbKey>;
   sleep?: (ms: number) => Promise<void>;
@@ -49,9 +51,20 @@ export class Session extends StandardSession {
   private undoFiles?: Map<string, Uint8Array>;
   /** The backup in this browser, when Undo uses it: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
+  private betaChecked = false;
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
+  }
+
+  /** Looks up once whether the frame's release line only has betas so Connect can note it quietly before starting. */
+  checkBeta(): void {
+    if (this.betaChecked || !this.d.checkBeta || this.s.releaseBeta !== undefined) return;
+    this.betaChecked = true;
+    void this.d.checkBeta().then(
+      (beta) => { if (!this.closed) this.dispatch({ type: 'release-beta', beta }); },
+      () => {},
+    );
   }
 
   private getFlow(key: AdbKey) {

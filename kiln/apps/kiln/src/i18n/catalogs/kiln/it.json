@@ -1040,6 +1040,7 @@
   "release.error.body": "{why}. Non è stato scritto nulla su {device}.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks per {the}",
+  "release.beta": "Questa è una beta. Non c’è ancora una versione definitiva.",
   "recovery.label": "Come mettere il {name} in modalità di ripristino: {steps}. {button}",
   "recovery.step.screws": "Rimuovi le viti",
   "recovery.step.cover": "Rimuovi il coperchio posteriore",

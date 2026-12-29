@@ -205,6 +205,8 @@ export interface WizardState extends Partial<SetupOffers> {
   wrongFrame?: DetectedFrame;
   /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
   loaderRestart?: LoaderRestartState;
+  /** True when the frame's release line has no stable release yet and Kiln will install its newest beta (issue 4902). */
+  releaseBeta?: boolean;
 }
 
 export type Action =
@@ -226,7 +228,8 @@ export type Action =
   | { type: 'backup'; backup: SavedBackup }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
-  | { type: 'loader-restart'; state?: LoaderRestartState };
+  | { type: 'loader-restart'; state?: LoaderRestartState }
+  | { type: 'release-beta'; beta: boolean };
 
 export const LOG_LIMIT = 400;
 
@@ -307,6 +310,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'loader-restart':
       return { ...s, loaderRestart: a.state };
+    case 'release-beta':
+      return s.releaseBeta === a.beta ? s : { ...s, releaseBeta: a.beta };
     case 'changed': // a write outranks the apps, and both outrank not knowing
       return { ...s, changed: s.changed && OUTRANKS[s.changed] > OUTRANKS[a.by] ? s.changed : a.by };
   }

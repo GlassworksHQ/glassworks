@@ -110,6 +110,10 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   }, [showRecovery, onShowRecovery]);
 
   useEffect(() => {
+    if (!undo) session.checkBeta();
+  }, [undo, session]);
+
+  useEffect(() => {
     if (!session.simulated || !methods?.length) return;
     const wanted = new URLSearchParams(window.location.search).get('method');
     if (wanted && methods.some((m) => m.id === wanted)) setMethodId(wanted);
@@ -205,6 +209,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         : frame.recipe.fel.writes ? t('connect.install.loader')
         : !canProveOriginal(frame) ? t('connect.install.neutral')
         : t('connect.install')}</p>
+      {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && s.undo.appsBack && s.undo.inRecovery && (
         <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>

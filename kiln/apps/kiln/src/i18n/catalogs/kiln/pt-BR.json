@@ -1040,6 +1040,7 @@
   "release.error.body": "{why}. Nada foi gravado em {device}.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks para {the}",
+  "release.beta": "Esta é uma versão beta. Ainda não há uma versão final.",
   "recovery.label": "Como colocar o {name} no modo de recuperação: {steps}. {button}",
   "recovery.step.screws": "Remova os parafusos",
   "recovery.step.cover": "Remova a tampa traseira",

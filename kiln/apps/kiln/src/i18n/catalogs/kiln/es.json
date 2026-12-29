@@ -1040,6 +1040,7 @@
   "release.error.body": "{why}. No se ha escrito nada en {device}.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks para {the}",
+  "release.beta": "Esto es una beta. Todavía no hay una versión final.",
   "recovery.label": "Cómo poner el {name} en modo de recuperación: {steps}. {button}",
   "recovery.step.screws": "Saca los tornillos",
   "recovery.step.cover": "Quita la cubierta posterior",

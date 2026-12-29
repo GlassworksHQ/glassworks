@@ -1040,6 +1040,7 @@
   "release.error.body": "{why}. Er is niets naar {device} geschreven.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks voor {the}",
+  "release.beta": "Dit is een bèta. Er is nog geen definitieve versie.",
   "recovery.label": "Zo zet je de {name} in herstelmodus: {steps}. {button}",
   "recovery.step.screws": "Draai de schroeven eruit",
   "recovery.step.cover": "Haal de achterklep eraf",
