@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ControlNumberButtons
+import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.FeatureTextButton
@@ -252,7 +253,19 @@ class TileControlInkTest {
         "supported_features" to 3, "code_arm_required" to true, "code_format" to "number",
     ))
 
-    @Test fun mushroomAlarmKeepsItsPickThroughLookupAndDialogUntilCancelled() = probe(
+    /** Only the mode the alarm reports is lit, never one that's only been tapped (docs/vitro-differences.md, "Choosing an alarm mode"). */
+    private fun HaControlSelect.assertLit(on: View?) {
+        for (i in 0 until childCount) assertEquals("option $i", getChildAt(i) === on, getChildAt(i).background != null)
+    }
+
+    private fun forgetCodeDialog() {
+        HaCodeDialog.closeFor(activity)
+        HaCodeDialog.lastShown = null
+        HaCodeDialog.lastView = null
+    }
+
+    /** Taps Home and changes the colors around the lookup and the dialog; then [end] gets the select and the open dialog. */
+    private fun askForHome(end: (HaControlSelect, EnterCodeView) -> Unit) = probe(
         alarm("disarmed"), """{"type":"alarm-modes"}""", type = "custom:mushroom-template-card",
     ) { root, change ->
         activity.setContentView(root)
@@ -263,25 +276,42 @@ class TileControlInkTest {
         val disarmed = select.getChildAt(0)
         try {
             home.performClick()
+            select.assertLit(disarmed)
             val lookup = checkNotNull(registry)
             change()
-            assertTrue(home.background != null)
-            assertEquals(Color.RED, disarmed.icon("shield-off").tintColor)
+            select.assertLit(disarmed)
+            assertEquals(Color.RED, home.icon("home").tintColor)
             lookup(true, JSONObject(), null)
             main.idle()
             val prompt = checkNotNull(HaCodeDialog.lastView)
             change()
-            assertTrue(home.background != null)
-            assertEquals(ctx.theme.primaryTextColor, disarmed.icon("shield-off").tintColor)
-            prompt.closeButton.performClick()
-            main.idle()
-            assertTrue(disarmed.background != null)
+            assertTrue("the same dialog is still open", HaCodeDialog.lastView === prompt && prompt.isAttachedToWindow)
+            select.assertLit(disarmed)
+            assertEquals(ctx.theme.primaryTextColor, home.icon("home").tintColor)
             assertTrue(calls.isEmpty())
+            end(select, prompt)
         } finally {
-            HaCodeDialog.closeFor(activity)
-            HaCodeDialog.lastShown = null
-            HaCodeDialog.lastView = null
+            forgetCodeDialog()
         }
+    }
+
+    @Test fun aColorChangeKeepsTheReportedModeLitAndCancellingTheCodeSendsNothing() = askForHome { select, prompt ->
+        prompt.closeButton.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        select.assertLit(select.getChildAt(0))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun theCodeDialogStillAnswersAfterAColorChangeAndTheAlarmsReportLightsTheMode() = askForHome { select, prompt ->
+        val main = shadowOf(Looper.getMainLooper())
+        "1234".forEach { prompt.keys.getValue(it.toString()).performClick() }
+        prompt.keys.getValue("submit").performClick()
+        main.idle()
+        assertEquals(listOf("alarm_arm_home"), calls)
+        select.assertLit(select.getChildAt(0))
+        store.putLocal(alarm("armed_home"))
+        main.idle()
+        select.assertLit(select.getChildAt(2))
     }
 
     @Test fun alarmStateUnavailableAndDetachRestoreTheReportedSelection() = probe(
@@ -293,28 +323,31 @@ class TileControlInkTest {
         val select = root.all<HaControlSelect>().single()
         val home = select.getChildAt(2)
         val away = select.getChildAt(1)
+        val disarmed = select.getChildAt(0)
         home.performClick()
         change()
-        assertTrue(home.background != null)
+        select.assertLit(disarmed)
         store.putLocal(alarm("armed_away"))
         main.idle()
-        assertTrue(away.background != null)
+        select.assertLit(away)
         home.performClick()
         change()
-        assertTrue(home.background != null)
+        select.assertLit(away)
         store.putLocal(alarm("unavailable"))
         main.idle()
-        assertTrue(!home.isEnabled && home.background == null)
+        select.assertLit(null)
+        for (option in listOf(home, away, disarmed)) assertTrue(!option.isEnabled)
         store.putLocal(alarm("disarmed"))
         main.idle()
         home.performClick()
-        assertTrue(home.background != null)
+        select.assertLit(disarmed)
         activity.setContentView(View(activity))
         main.idle()
-        assertTrue(select.getChildAt(0).background != null)
+        select.assertLit(disarmed)
+        // The lookup of a tile that left answers: nothing is asked, nothing is sent.
         checkNotNull(registry)(true, JSONObject(), null)
         main.idle()
-        assertTrue(calls.isEmpty())
+        assertTrue(calls.isEmpty() && HaCodeDialog.lastView == null)
     }
 
     @Test fun assumedValveKeepsItsSelectedGlyphWhite() = probe(
