@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -85,8 +84,8 @@ internal class TodoPanelView(
         (parent as? VitroView)?.sidebar?.toggle(byCard = true) ?: handOff()
     }
     private val heading = label(title, PageSize.XL, theme.headerText(panel = true), ctx.pageWeight(PageWeight.NORMAL))
-    private val pickerName = label("", PageSize.L, theme.color("ha-color-on-primary-loud"), Inter.MEDIUM)
-    private val picker = MirrorLinearLayout(context)
+    private val pickerName = label("", PageSize.L, theme.color("ha-color-on-primary-loud"), ctx.pageWeight(PageWeight.MEDIUM))
+    private val picker = TwoPanePicker(ctx, heading, pickerName)
     private val pane = LinearLayout(context).apply { orientation = VERTICAL }
     private val lists = LinearLayout(context).apply { orientation = VERTICAL }
     private val listScroll = RoomyScrollView(context)
@@ -106,17 +105,7 @@ internal class TodoPanelView(
         bar.setBackgroundColor(theme.headerSurface())
         bar.addView(lead, LayoutParams(px(48), px(48)))
         bar.addView(heading, LayoutParams(0, MATCH_PARENT, 1f))
-        picker.apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = px(20).toFloat()
-                setColor(theme.primaryColor)
-            }
-            setPadding(px(16), 0, px(8), 0)
-            addView(pickerName, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
-            addView(icon("mdi:chevron-down", pickerName.currentTextColor), LayoutParams(px(24), px(24)))
-            setOnClickListener { showPicker() }
-        }
+        picker.setOnClickListener { showPicker() }
         bar.addView(FrameLayout(context).apply {
             addView(picker, FrameLayout.LayoutParams(WRAP_CONTENT, px(40), Gravity.CENTER_VERTICAL or
                 if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT))

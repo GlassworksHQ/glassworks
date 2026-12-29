@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.PageFont
 import dev.glassworks.engine.vitro.cards.TodoItemRow
@@ -292,6 +293,12 @@ class TodoPanelTest {
                     val gap = ((if (width > 870) 24 else 8) * scale).toInt()
                     assertEquals(gap, if (lang == "he") title.paddingRight else title.paddingLeft)
                     if (wide) assertEquals(400, (title.getTag(R.id.vitro_page_font) as PageFont).weight)
+                    else {
+                        val picker = (title as ViewGroup).getChildAt(0) as ViewGroup
+                        val name = picker.getChildAt(0)
+                        val chevron = picker.getChildAt(1)
+                        assertEquals((4 * scale).toInt(), if (lang == "he") name.left - chevron.right else chevron.left - name.right)
+                    }
                     assertEquals(wide, all(root).any { it.isShown && it.contentDescription == "Garden" })
                     val room = width - (if (wide) 250 else 0) - 16
                     assertEquals(minOf(room, 500) * scale, card.width.toFloat(), 3f)
@@ -303,6 +310,33 @@ class TodoPanelTest {
             }
         } finally {
             metrics.density = original
+        }
+    }
+
+    @Test fun aNarrowAddFieldStartsAtTheHintAndCanScrollToThePlusInBothDirections() {
+        for (lang in listOf("en", "he")) {
+            HaLocale.set(FrontendLocale(language = lang), notify = false)
+            show()
+            val input = all(card).filterIsInstance<EditText>().single()
+            val row = all(card).filterIsInstance<HorizontalScrollView>().single()
+            fun place(css: Int) {
+                val w = (css * activity.resources.displayMetrics.density).toInt()
+                card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+                card.layout(0, 0, w, card.measuredHeight)
+            }
+            place(150)
+            val range = row.getChildAt(0).width - row.width
+            assertTrue(range > 0)
+            assertEquals(if (lang == "he") range else 0, row.scrollX)
+            assertTrue(input.width - input.paddingLeft - input.paddingRight > input.paint.measureText(input.hint.toString()))
+            row.scrollTo(if (lang == "he") 0 else range, 0)
+            val plus = all(input.parent as View).filterIsInstance<MdiIconView>().single()
+            val box = android.graphics.Rect()
+            plus.getDrawingRect(box)
+            row.offsetDescendantRectToMyCoords(plus, box)
+            assertTrue(box.left >= row.scrollX && box.right <= row.scrollX + row.width)
+            place(324)
+            assertEquals(row.width, row.getChildAt(0).width)
         }
     }
 }

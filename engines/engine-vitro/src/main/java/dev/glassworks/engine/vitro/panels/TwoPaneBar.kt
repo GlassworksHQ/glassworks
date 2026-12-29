@@ -5,9 +5,18 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DialogShadow
+import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.baselineAt
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 
@@ -15,6 +24,37 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 internal fun View.insetPanelTitle(ctx: VitroCardContext, viewportWidth: Int) {
     val gap = ctx.px(if (viewportWidth / ctx.dp > NativePanels.NARROW_MAX_CSS) 24f else 8f)
     if (pageRtl(this)) setPadding(0, 0, gap, 0) else setPadding(gap, 0, 0, 0)
+}
+
+/** ha-dropdown's trigger is an inline ha-button in the title line, with a chevron in its end slot. */
+internal class TwoPanePicker(private val ctx: VitroCardContext, title: TextView, private val label: TextView) :
+    MirrorLinearLayout(ctx.context) {
+    // Web Awesome's vertical-align: middle puts the button half an x-height above the title baseline.
+    private val per = GeckoSnap.perPx(ctx.dp)
+    private val middle = GeckoSnap.baselineInLine(title.paint, 56 * 60, ctx.dp) -
+        Math.round(GeckoMiddleIcon.xHeight(title.paint)) * per / 2
+
+    init {
+        gravity = Gravity.CENTER_VERTICAL
+        background = GradientDrawable().apply {
+            cornerRadius = 20f * ctx.dp
+            setColor(ctx.theme.primaryColor)
+        }
+        // The button's 1 px border, 16/8 px padding and the end slot's 4 px gap.
+        setPadding(ctx.px(17f), 0, ctx.px(9f), 0)
+        addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
+        val size = ctx.px(24f)
+        addView(MdiIconView(context).apply { setIcon("mdi:chevron-down", label.currentTextColor) },
+            LayoutParams(size, size).apply { marginStart = ctx.px(4f) })
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val start = middle - height * per / 2
+        val y = GeckoSnap.snap(start, ctx.dp)
+        offsetTopAndBottom(y - top)
+        label.baselineAt(GeckoSnap.centeredBaseline(start, height * per, GeckoSnap.lineAu(label.paint, ctx.dp), label.paint, ctx.dp) - y)
+    }
 }
 
 /** Both panels put a pill-shaped ha-button with --ha-box-shadow-l above their scrolling content. */
