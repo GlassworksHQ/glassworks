@@ -59,6 +59,8 @@ class Configuration(unittest.TestCase):
         self.assertCountEqual([f'{folder}/*.json' for folder in SHARDS.values()],
                               [path for path in staged if path.startswith('shards/')])
         self.assertIn(':(exclude)**/en.json', staged)
+        # Turning down an edit replaces it in Tolgee without waiting for a catalog to change.
+        self.assertIn('tools/i18n/refused.json', paths)
 
     def test_workflow_overwrites_only_behind_the_variable_and_a_dry_run_never_writes(self):
         workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
@@ -271,6 +273,8 @@ class Pull(Sync):
         self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
         self.pull()
         self.assertEqual({'demo.title': 'Titel'}, self.words())
+        self.exported(title='{n, plural, other {Tittel}}')
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
         self.exported(title='Überschrift')
         self.pull()
         self.assertEqual({'demo.title': 'Überschrift'}, self.words())
@@ -584,6 +588,36 @@ class Push(Sync):
         self.assertEqual([('de', 'demo', 'demo.title')], server.pushed)
         self.assertEqual({'title': 'Titel', 'other': 'Eben getippt', 'third': 'Von der Community'}, self.held(server))
         self.assertIn("Now Git's text in Tolgee: 1\nEdited in Tolgee during this run: 1\n  de demo.other in", log)
+
+    def test_a_cut_off_download_shows_in_another_namespace_when_the_staged_one_was_empty(self):
+        self.commit('en', title='Title')
+        self.commit(title='Titel')
+        self.exported('en', title='Title')
+        write(self.export, 'elsewhere/de.json', {'a': 'Eins', 'b': 'Zwei'})
+        write(self.export, 'elsewhere/fr.json', {'a': 'Un'})
+        self.staged()
+        elsewhere = {('de', 'elsewhere', 'a'): 'Eins', ('de', 'elsewhere', 'b'): 'Zwei'}
+        for gone_from in ('the look before the import', 'the check after it'):
+            with self.subTest(gone_from):
+                server = FakeTolgee()
+                server.texts.update(elsewhere)
+                run = server.run
+
+                def cli(command, run=run, server=server, after=gone_from == 'the check after it', **how):
+                    if not after or server.pushed:
+                        server.texts = {where: text for where, text in server.texts.items() if where[1] != 'elsewhere'}
+                    return run(command, **how)
+                server.run = cli
+                failed, log = server.send(self.root, 'fill')
+                self.assertIn('elsewhere/de.json lacks 2 of the 2 texts', log)
+                if gone_from == 'the look before the import':
+                    self.assertEqual((['de'], []), (failed, server.pushed))
+                else:
+                    self.assertEqual(['the check of the result'], failed)
+        server = FakeTolgee()
+        server.texts.update(elsewhere)
+        self.assertEqual([], server.send(self.root, 'fill')[0])
+        self.assertEqual([('de', 'demo', 'demo.title')], server.pushed)
 
     def test_a_language_that_fails_costs_only_itself(self):
         self.commit('en', title='Title')

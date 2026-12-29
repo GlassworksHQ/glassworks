@@ -427,7 +427,9 @@ def send(staged: Path, export: Path, name: str) -> list[str]:
     """
     config = json.loads((staged / name / 'tolgeerc.json').read_text(encoding='utf-8'))
     after = {(f['language'], f['namespace']): read_export(staged / name / f['path']) for f in config['push']['files']}
-    before = {(tag, namespace): read_export(export / namespace / f'{tag}.json') for tag, namespace in after}
+    # Every file of these languages, not only the staged ones: a namespace that was empty can't show a cut-off download.
+    before = {(file.stem, file.parent.name): read_export(file) for file in export.glob('*/*.json')
+              if file.stem in config['push']['languages']}
     failed, pushed, left = [], [], {}
     for tag in config['push']['languages']:
         found = {}
@@ -440,20 +442,19 @@ def send(staged: Path, export: Path, name: str) -> list[str]:
     if pushed:
         with tempfile.TemporaryDirectory() as now:
             state = run_cli('pull', '--path', now, '--languages', *pushed)
-            for (tag, namespace), texts in after.items() if state == 'done' else ():
-                if tag not in pushed:
-                    continue
-                held = read_export(Path(now, namespace, f'{tag}.json'))
-                if incomplete(tag, namespace, before[tag, namespace], held):
+            for tag in pushed if state == 'done' else ():
+                held = download(tag, Path(now), before, after)
+                if held is None:
                     state = 'failed'
                     continue
-                for key, text in texts.items():
-                    if (tag, namespace, key) in left:
-                        continue
-                    if meaning(held.get(key, '')) == meaning(text):
-                        landed += 1
-                    else:
-                        kept.append((tag, namespace, key))
+                for where, texts in after.items():
+                    for key, text in texts.items() if where[0] == tag else ():
+                        if (*where, key) in left:
+                            continue
+                        if meaning(held[where].get(key, '')) == meaning(text):
+                            landed += 1
+                        else:
+                            kept.append((*where, key))
             if state != 'done':
                 failed.append('the check of the result')
     print(f"Now Git's text in Tolgee: {landed}")
@@ -472,13 +473,19 @@ def send(staged: Path, export: Path, name: str) -> list[str]:
     return failed + ([f"texts that still aren't Git's after the push: {len(kept)}"] if kept else [])
 
 
-def incomplete(tag: str, namespace: str, before: dict[str, str], now: dict[str, str]) -> bool:
-    """Whether a download that succeeded lacks a file, or most of one, that Tolgee had when the run started."""
-    gone = len(before.keys() - now.keys())
-    if gone * 2 <= len(before):
-        return False
-    log(f'Incomplete download: {namespace}/{tag}.json lacks {gone} of the {len(before)} texts it had.')
-    return True
+def download(tag: str, folder: Path, before: dict, after: dict) -> dict[tuple[str, str], dict[str, str]] | None:
+    """One language's files in [folder], or None if the download, though it succeeded, lacks a file or most of one that
+    Tolgee had when the run started."""
+    now = {where: read_export(folder / where[1] / f'{tag}.json') for where in before.keys() | after.keys()
+           if where[0] == tag}
+    whole = True
+    for where, held in sorted(now.items()):
+        had = before.get(where, {})
+        gone = len(had.keys() - held.keys())
+        if gone * 2 > len(had):
+            whole = False
+            log(f'Incomplete download: {where[1]}/{tag}.json lacks {gone} of the {len(had)} texts it had.')
+    return now if whole else None
 
 
 def replace(config: dict, tag: str, before: dict, after: dict, left: dict) -> str:
@@ -492,15 +499,14 @@ def replace(config: dict, tag: str, before: dict, after: dict, left: dict) -> st
         state = attempt('pull', '--path', str(Path(folder, 'now')), '--languages', tag)
         if state != 'done':
             return state
-        now = {(tag, namespace): read_export(Path(folder, 'now', namespace, f'{tag}.json'))
-               for language, namespace in after if language == tag}
-        if any([incomplete(*where, before[where], held) for where, held in now.items()]):
+        now = download(tag, Path(folder, 'now'), before, after)
+        if now is None:
             return 'failed'
         left.clear()
         texts = {}
         for where, held in now.items():
-            for key, text in after[where].items():
-                if held.get(key) == before[where].get(key):
+            for key, text in after.get(where, {}).items():
+                if held.get(key) == before.get(where, {}).get(key):
                     texts.setdefault(where, {})[key] = text
                 elif key not in held:
                     left[*where, key] = 'missing'

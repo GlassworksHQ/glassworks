@@ -15,6 +15,7 @@ on:
       - 'shards/nowplaying/src/main/shard/words/*.json'
       - 'shards/mcp/src/main/shard/words/*.json'
       - '.tolgeerc.json'
+      - 'tools/i18n/refused.json'
   schedule:
     - cron: '47 5 * * *'
   workflow_dispatch:
