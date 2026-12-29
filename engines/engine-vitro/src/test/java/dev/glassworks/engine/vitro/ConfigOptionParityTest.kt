@@ -330,7 +330,8 @@ class ConfigOptionParityTest {
         val glance = PictureCardView(ctx(), card("""{"type": "picture-glance", "image": "/static/x.png",
             "entities": [{"entity": "light.kitchen", "name": ""}]}"""))
         assertTrue(all(glance).map { it.contentDescription?.toString() }.toString(),
-            all(glance).any { it.contentDescription?.toString() == "Kitchen Pendant" })
+            all(glance).any { it.contentDescription?.toString() == "Kitchen Pendant : On" })
+        assertFalse("Kitchen Pendant" in shownTexts(glance))
         // The full row layout (secondary_info), with a toggle: "Toggle Kettle", not "Toggle ".
         val row = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [{"entity": "switch.kettle", "name": "",
             "secondary_info": "last-changed"}]}"""))

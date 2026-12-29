@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,12 +16,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -406,7 +404,7 @@ internal object EntityRowSupport {
                 }
             }.apply {
                 val scaled = ctx.scaledSp(body)
-                textSize = scaled
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                 setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
@@ -542,32 +540,7 @@ internal object EntityRowSupport {
     // ---- state-badge entity_picture ----
 
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
-    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) badgePictureUrl(s) else null
-
-    fun badgePictureUrl(s: EntityState?): String? {
-        if (s == null) return null
-        val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
-        // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
-        return if (s.domain == "camera") "$url&width=80&height=80" else url
-    }
-
-    private val BRAND_URL = Regex("(https?://[^/]+)?/api/brands/.*|https://brands\\.home-assistant\\.io/.*")
-    private val BRAND_IMAGE = Regex("/(?=(icon|logo)(@2x)?\\.png($|[?#]))")
-
-    /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
-    fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
-
-    /** state-badge.ts getClass: cameras moved from media to ordinary pictures when those stopped being circles. */
-    fun badgeCorners(ctx: VitroCardContext, entityId: String): Float {
-        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(40f)?.coerceIn(0f, 20f)
-        val domain = entityId.substringBefore('.')
-        val modern = HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())
-        return when {
-            domain == "update" -> radius("ha-border-radius-square") ?: 0f
-            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: 3.2f
-            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else 20f
-        }
-    }
+    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) StateBadgeImage.badgePictureUrl(s) else null
 
     // ---- hui-section-row ----
 

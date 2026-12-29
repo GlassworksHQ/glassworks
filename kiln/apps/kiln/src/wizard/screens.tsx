@@ -109,6 +109,11 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
     onShowRecovery?.(showRecovery);
   }, [showRecovery, onShowRecovery]);
 
+  // again when the browser's list opens: a look-up that failed gets a second try
+  useEffect(() => {
+    if (!undo) session.checkBeta();
+  }, [undo, session, waitingForBrowser]);
+
   useEffect(() => {
     if (!session.simulated || !methods?.length) return;
     const wanted = new URLSearchParams(window.location.search).get('method');
@@ -150,6 +155,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
                 ? t('connect.waiting.lede.serial')
                 : t('connect.waiting.lede')}
         </p>
+        {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
         {note && (
           <Note tone="info" title={note.title}>
             {note.body}
@@ -205,6 +211,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         : frame.recipe.fel.writes ? t('connect.install.loader')
         : !canProveOriginal(frame) ? t('connect.install.neutral')
         : t('connect.install')}</p>
+      {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && s.undo.appsBack && s.undo.inRecovery && (
         <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>

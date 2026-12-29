@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.LegendItem
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.MeteoconView
+import dev.glassworks.engine.vitro.cards.StatisticsBarChart
 import dev.glassworks.engine.vitro.cards.gaugeExactHeightPx
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -140,6 +142,40 @@ class Density1xGeometryTest {
             for (label in listOf("4:00 PM", "12 Tage")) {
                 val (first, second) = label.split(' ')
                 assertEquals("$label at $dpi dpi", width(first) + width(" ") + width(second), width(label), 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun statisticsBarsMeasureBothAxesAtTheCanvasDensity() {
+        // statistics-graph-bars-energy, w324. At 1x the first pair overlaps by 0.005px
+        // after ECharts' tolerance. That changes which hours survive the second pass.
+        val start = Instant.parse("2026-11-12T00:00:00Z").toEpochMilli()
+        val hour = 3_600_000L
+        val bars = StatisticsBarChart.Bars(
+            DoubleArray(24) { start + (it + 0.5) * hour }, DoubleArray(24) { (it % 5 + 1) / 10.0 }, Color.BLUE, Color.BLUE,
+        )
+        val chart = StatisticsBarChart(listOf(bars), start, start + 23 * hour + hour / 2, "kWh", 23.5 * 60)
+        for (dpi in allDpis) {
+            val (_, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
+            val dp = ctx.dp
+            val width = 324f - 32f - 2f * CardSurface.borderPx(1f, dp) / dp
+            val scene = chart.scene(width, 200f, ctx)
+            val times = scene.texts.filter { it.align == Paint.Align.CENTER }
+            if (dpi == 160) {
+                assertEquals(listOf("8:00 AM", "4:00 PM"), times.map { it.text })
+                assertEquals(118.99f, times.first().x, 0.02f)
+            }
+            val values = scene.texts.filter { it.align == Paint.Align.RIGHT }
+            val widest = values.maxOf { ChartView.width(it.text, density = dp) }
+            // 1px grid inset, 3px text margin and 8px label gap.
+            assertEquals("$dpi dpi", 12f + widest, scene.plot!!.left, 0.001f)
+            assertTrue("$dpi dpi", times.size >= 2)
+            var right = 0f
+            for (label in times) {
+                val half = ChartView.width(label.text, bold = label.bold, density = dp) / 2f
+                assertTrue("$dpi dpi ${label.text}", label.x - half >= right && label.x + half <= width)
+                right = label.x + half
             }
         }
     }

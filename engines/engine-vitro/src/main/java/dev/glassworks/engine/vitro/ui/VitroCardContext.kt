@@ -280,8 +280,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return if (dialog === scope) this else VitroCardContext(session, dialog)
     }
 
-    /** [sp] scaled by the theme's text size ([ResolvedTheme.fontScale]); pass the result to `setTextSize(SP, …)`. */
-    fun scaledSp(sp: Float): Float = sp * theme.fontScale
+    /** The theme-scaled size in CSS px. Pass it to TextView as DIP or multiply by [dp] for Paint. */
+    fun scaledSp(cssPx: Float): Float = cssPx * theme.fontScale
 
     /**
      * Dispatches a standard HA Lovelace `tap_action` / `hold_action` / `double_tap_action`. When the action carries

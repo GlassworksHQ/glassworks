@@ -412,7 +412,7 @@ internal class EnterCodeView(
             setSingleLine(true)
             takesOneLine()
             setTextColor(theme.primaryTextColor)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(16f))
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(16f))
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
             includeFontPadding = false
             setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
@@ -496,7 +496,7 @@ internal class EnterCodeView(
         if (raisedLabel == raised) return
         raisedLabel = raised
         val size = if (raised) 10f else 14f
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(size))
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(size))
         label.text = codeLabel
         // wa-input-mixin sets --ha-line-height-condensed on both label states.
         lineBox(ctx, label, size, 1.2f, gecko = true)
@@ -611,7 +611,7 @@ internal class EnterCodeView(
     private fun labelColor(): Int = theme.secondaryTextColor
 
     private fun cssText(sizeSp: Float, color: Int, weight: Int = Inter.REGULAR): TextView = TextView(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sizeSp))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(sizeSp))
         cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(sizeSp))
         includeFontPadding = false
         setTextColor(color)
