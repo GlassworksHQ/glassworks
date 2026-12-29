@@ -112,7 +112,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         content.addView(chartBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(legendBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         legend.origin = ::legendFrom
-        legend.onLabel = { id -> ctx.openMoreInfo(id.substringBeforeLast('-').takeIf { ctx.store[it] != null } ?: id) }
+        legend.onLabel = { id -> if (ctx.store[id] != null) ctx.openMoreInfo(id) }
         legend.onToggle = ::toggle
         legend.expanded = config.raw.optBoolean("expand_legend", false)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

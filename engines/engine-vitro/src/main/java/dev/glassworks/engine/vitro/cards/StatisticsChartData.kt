@@ -228,6 +228,8 @@ object StatisticsChartData {
             val stats = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
             val color = input.colors.getOrElse(colorIndex++) { input.colors.lastOrNull() ?: 0 }
             val name = input.names[id] ?: id
+            // recorder.isExternalStatistic: a source and key separated by a colon.
+            val entity = ':' !in id
             fun has(type: String) = stats.any { it.has(type) && !it.isNull(type) }
             val hasMean = "mean" in statTypes && has("mean")
             val hasMax = "max" in statTypes && has("max")
@@ -290,7 +292,7 @@ object StatisticsChartData {
             val current = input.current[id]
             val statUnit = input.statUnits[id]
             val sameUnit = input.unit == null || statUnit == null || input.unit == statUnit
-            if (nowD - limit <= 600_000 && current != null && sameUnit) {
+            if (entity && nowD - limit <= 600_000 && current != null && sameUnit) {
                 // For a band, the current value is both its top and its bottom: its height is 0.
                 for (s in series) if (s.type != "sum" && s.type != "change") s.push(nowD, current, current, 0.0)
             }
@@ -312,9 +314,11 @@ object StatisticsChartData {
                     bandBottom = column.bottoms?.array(), statistic = id, type = t)
                 // The legend's dot is a line's color, or a bar's inside (`dataset.color`).
                 val dot = if (input.bars) inside else lineColor
-                legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", dot, null)
+                legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", dot, null, opens = entity, entity = id)
                 // With several statistics, one entry each: its mean, else its first series.
-                if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) statLegend += LegendItem(id, name, dot, null)
+                if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) {
+                    statLegend += LegendItem(id, name, dot, null, opens = entity)
+                }
                 lx.forEach { x -> if (!x.isNaN()) { everyMin = min(everyMin, x.toLong()); everyMax = max(everyMax, x.toLong()) } }
                 if (id !in hidden) lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }
             }
