@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
 import dev.glassworks.engine.vitro.panels.RecorderFilterView
@@ -100,9 +101,106 @@ class RecorderChromeTest {
         }
     }
 
-    @Test fun activityTitleAlignsWithTheMenu() {
-        assertEquals(listOf(52), baselines("panel.logbook"))
+    @Test fun activityKeepsTheToolbarWhenTheTitleSizeIsZero() = checkHiddenTitle("/logbook")
+
+    @Test fun historyKeepsTheToolbarWhenTheTitleSizeIsZero() = checkHiddenTitle("/history")
+
+    private fun checkHiddenTitle(path: String) {
+        val ctx = testContext(activity, theme = testTheme(false).copy(vars = mapOf("ha-font-size-xl" to "0px")))
+        val query = HistoryQuery.of(path, 1700000000000L)
+        val root = if (query.isLogbook) LogbookPanelView(ctx, query, {}, {}, {}, true)
+            else HistoryPanelView(ctx, query, {}, {}, {}, true)
+        root.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1620, 1080)
+        val header = root.getChildAt(0)
+        val title = descendants(header).filterIsInstance<TextView>().single()
+        assertEquals(0f, title.textSize, 0f)
+        assertEquals(84, header.height)
+        assertEquals(84, title.layout.height)
     }
+
+    @Test fun recorderSizesKeepTheHeaderAndChipsFixedInHeight() {
+        for ((vars, xl, body) in listOf(
+            Triple(mapOf("ha-font-size-m" to "20px"), 20f, 20f),
+            Triple(mapOf("ha-font-size-scale" to "1.25"), 25f, 17.5f),
+        )) {
+            val root = panel(vars = vars)
+            val labels = descendants(root).filterIsInstance<TextView>().toList()
+            fun label(key: String) = labels.first { it.text.toString() == HaText.ui(key) }
+            val title = label("panel.logbook")
+            assertEquals("$vars heading", xl * 1.5f, title.textSize, 0.01f)
+            assertEquals(84, title.height)
+            assertEquals("$vars heading baseline", if (xl == 25f) 54 else 52, title.top + title.baseline)
+            val add = label("ui.components.target-picker.add_target")
+            assertEquals("$vars add target", body * 1.5f, add.textSize, 0.01f)
+            val button = add.parent as View
+            assertEquals(48, button.height)
+            // GeckoView puts the 32px button inside a 35.5px picker line at M20.
+            val bounds = Rect(0, 0, button.width, button.height)
+            root.offsetDescendantRectToMyCoords(button, bounds)
+            assertEquals("$vars add top", if (body == 20f) 353 else 348, bounds.top)
+            assertEquals("$vars description", body * 1.5f, label("ui.panel.logbook.no_targets").textSize, 0.01f)
+            val chip = label("ui.panel.logbook.sources")
+            assertEquals("$vars chip", 12.25f * 1.5f, chip.textSize, 0.01f)
+            assertEquals(48, (chip.parent as View).height)
+            val field = searchField(RecorderFilterView.Kind.TYPE, "door", vars)
+            val input = descendants(field).filterIsInstance<EditText>().single()
+            assertEquals("$vars search", body * 1.5f, input.textSize, 0.01f)
+            assertEquals(60, field.height)
+        }
+    }
+
+    @Test fun sourceAndRangeKeepTheirLineBoxAfterTheDateChanges() {
+        val root = panel()
+        val labels = descendants(root).filterIsInstance<TextView>().toList()
+        val sources = labels.first { it.text.toString() == HaText.ui("ui.panel.logbook.sources") }
+        val range = labels.single { " – " in it.text }
+        fun checkLabels() {
+            for (label in listOf(sources, range)) {
+                val bounds = Rect(0, 0, label.width, label.height)
+                root.offsetDescendantRectToMyCoords(label, bounds)
+                // GeckoView at 1.5x. The chip's 1.25rem line is 17.5 CSS px.
+                assertEquals(label.text.toString(), 26, label.layout.height)
+                assertEquals(label.text.toString(), 132, bounds.top + label.baseline)
+            }
+        }
+        checkLabels()
+        val before = range.text.toString()
+        descendants(root).first { it.contentDescription == HaText.ui("ui.common.previous") }.performClick()
+        root.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1620, 1080)
+        assertTrue(before != range.text.toString())
+        checkLabels()
+    }
+
+    @Test fun theFilterCountUsesExtraSmallText() {
+        val ctx = testContext(activity, theme = testTheme(false).copy(vars = mapOf("ha-font-size-xs" to "12px")))
+        assertEquals(18f, filterBadge(ctx, 3).textSize, 0.01f)
+    }
+
+    // The default HA title uses a 56px line. Both toolbar labels use 1.25rem.
+    private fun checkRecorderBaselines(title: Int, chip: Int) {
+        val root = panel()
+        val labels = descendants(root).filterIsInstance<TextView>().toList()
+        fun check(label: TextView, baseline: Int) {
+            val bounds = Rect(0, 0, label.width, label.height)
+            root.offsetDescendantRectToMyCoords(label, bounds)
+            assertEquals(label.text.toString(), baseline, bounds.top + label.baseline)
+        }
+        check(labels.single { it.text.toString() == HaText.ui("panel.logbook") }, title)
+        check(labels.first { it.text.toString() == HaText.ui("ui.panel.logbook.sources") }, chip)
+        check(labels.single { " – " in it.text }, chip)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-213dpi")
+    fun titleAndChipsAtOneAndAThird() = checkRecorderBaselines(46, 117)
+
+    @Test fun activityTitleAlignsWithTheMenu() = checkRecorderBaselines(52, 132)
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-420dpi")
+    fun titleAndChipsAtTwoAndFiveEighths() = checkRecorderBaselines(90, 229)
 
     @Test @Config(qualifiers = "w1080dp-h720dp-xhdpi")
     fun aTwoPixelRuleMovesTheAppBarContentUpOnePixel() {
@@ -300,9 +398,10 @@ class RecorderChromeTest {
         assertEquals(37 to 17, (input.top + input.baseline) to magnifier.top)
     }
 
-    private fun searchField(kind: RecorderFilterView.Kind, query: String): ViewGroup {
+    private fun searchField(kind: RecorderFilterView.Kind, query: String, vars: Map<String, String> = emptyMap()): ViewGroup {
         val state = RecorderFilterView.State(kind, emptySet(), query)
-        val filter = RecorderFilterView(testContext(activity), emptyList(), state, null, false,
+        val ctx = testContext(activity, theme = testTheme(false).copy(vars = vars))
+        val filter = RecorderFilterView(ctx, emptyList(), state, null, false,
             java.util.concurrent.Executor { it.run() }, { error("Unexpected handoff") }, {})
         filter.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
