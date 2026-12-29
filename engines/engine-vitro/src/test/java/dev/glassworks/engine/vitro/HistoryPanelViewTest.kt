@@ -1786,13 +1786,7 @@ class HistoryPanelViewTest {
         assertEquals("over, the roomier", 16 to 314, place(600, 330, 370, 16, 1f))
     }
 
-    @Test
-    fun backClosesThePickerAndStaysOnThePanel() {
-        pickerAsked = ArrayList()
-        putDoor()
-        val view = panel(wide = true)
-        settle()
-        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+    private fun backClosesOnlyThePicker(view: HistoryPanelView) {
         val picker = view.shownPicker!!
         assertTrue("the picker has focus", picker.hasFocus())
         // Through the window, as the Back key comes: the picker takes it, so the activity's Back never runs.
@@ -1801,8 +1795,19 @@ class HistoryPanelViewTest {
         assertTrue(root.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)))
         idle()
         assertEquals(null, view.shownPicker)
+        assertTrue(view.isAttachedToWindow && view.paneShown)
         assertEquals(0, backs)
         assertTrue(navigated.isEmpty() && frontend.isEmpty())
+    }
+
+    @Test
+    fun backClosesThePickerAndStaysOnThePanel() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        backClosesOnlyThePicker(view)
         // With the search field focused (typing), Back still closes the picker first.
         tap(view, HaText.ui("ui.components.target-picker.add_target"))
         val again = view.shownPicker!!
@@ -1811,6 +1816,49 @@ class HistoryPanelViewTest {
         again.rootView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ESCAPE))
         idle()
         assertEquals(null, view.shownPicker)
+    }
+
+    @Test
+    fun backClosesThePickerAfterFilteringOutTheSelectedRowAndAfterTappingASection() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        // ListView owns keyboard focus for its selected row. Remove that row without refocusing Search.
+        val list = picker.rowList
+        assertTrue(list.requestFocusFromTouch())
+        list.setSelection(picker.shownRows.indexOfFirst { item(it)?.target == kitchen })
+        idle()
+        assertTrue(list.isFocused)
+        assertEquals(kitchen, item(picker.shownRows[list.selectedItemPosition])?.target)
+        picker.type("office temp")
+        idle()
+        assertTrue(picker.shownRows.none { item(it)?.target == kitchen })
+        assertEquals("Office Temperature", shownItems(view).first())
+        backClosesOnlyThePicker(view)
+
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        tap(view.shownPicker!!, HaText.ui("ui.components.target-picker.type.devices"))
+        assertEquals(listOf("Ceiling Lamp"), shownItems(view))
+        backClosesOnlyThePicker(view)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1280dp-finger-keyshidden-nokeys")
+    fun openingThePickerOnATouchPanelFocusesSearchWithoutShowingTheKeyboard() {
+        pickerAsked = ArrayList()
+        putDoor()
+        val view = panel(wide = true)
+        settle()
+        val keyboard = shadowOf(view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java))
+        assertFalse(keyboard.isSoftInputVisible)
+        tap(view, HaText.ui("ui.components.target-picker.add_target"))
+        val picker = view.shownPicker!!
+        val search = all(picker.searchField).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(search.isFocused)
+        assertFalse(keyboard.isSoftInputVisible)
     }
 
     @Test

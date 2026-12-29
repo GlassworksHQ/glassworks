@@ -149,6 +149,13 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         }
     }
 
+    internal var onVisibility: (() -> Unit)? = null
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        onVisibility?.invoke()
+    }
+
     fun nameLine(text: String?) {
         name.visibility = if (text == null) GONE else VISIBLE
         name.text = text.orEmpty()
@@ -211,28 +218,27 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
         render(rendered)
     }
     fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
-    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
+    // Listening from the build, ended by hiding, detach or a drop before any attach ([wrapConditions] says why).
     var unsub: (() -> Unit)? = subscribe()
-    pill.endOnDrop {
+    fun stop() {
         unsub?.invoke()
         unsub = null
     }
-    object : OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, HA's
-            // names and icons for the same state (a renotify that came while it heard nothing), or HA's word that it has
-            // no such entity.
+    fun follow() {
+        if (pill.isAttachedToWindow && pill.isShown) {
             if (unsub == null) unsub = subscribe()
             if (store[eid] !== rendered || store.displayGeneration != renderedDisplay || store.isMissing(eid) != renderedMissing) redraw()
-        }
-        override fun onViewDetachedFromWindow(v: View) {
-            unsub?.invoke()
-            unsub = null
-        }
+        } else stop()
+    }
+    pill.endOnDrop(::stop)
+    pill.onVisibility = { if (pill.isAttachedToWindow) follow() }
+    object : OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = follow()
+        override fun onViewDetachedFromWindow(v: View) = stop()
     }.let { l ->
         pill.addOnAttachStateChangeListener(l)
-        // Already in the window (wrapped where it stands): it listens now.
-        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
+        // Already in the window (wrapped where it stands): it listens now if visible.
+        if (pill.isAttachedToWindow) follow()
     }
     return pill
 }

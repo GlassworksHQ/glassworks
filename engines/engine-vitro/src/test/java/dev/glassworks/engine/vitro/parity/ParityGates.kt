@@ -271,19 +271,62 @@ object ParityGates {
 
     /**
      * The share of the ink that differs: [differs] (a sample differs, e.g. [PixelDiff.differs]) over the union of
-     * [a]'s and [b]'s ink, all at the same sampling. [masked] samples (true) are left out.
+     * [a]'s and [b]'s ink at [w] samples per row. [masked] samples (true) are left out. At a shared antialiased
+     * corner [sameCorner] judges the ink together. The pixel check still sees each sample as drawn.
      */
-    fun inkShare(a: IntArray, b: IntArray, differs: BooleanArray, masked: BooleanArray? = null): Ink {
+    fun inkShare(a: IntArray, b: IntArray, differs: BooleanArray, w: Int, masked: BooleanArray? = null): Ink {
         val ia = ink(a); val ib = ink(b)
         var n = 0; var d = 0
         for (i in a.indices) {
             if (masked?.get(i) == true) continue
             if (!ia[i] && !ib[i]) continue
             n++
-            if (differs[i]) d++
+            if (differs[i] && !sameCorner(i, w, a, b, ia, ib, differs, masked)) d++
         }
         return Ink(if (n == 0) 0.0 else d.toDouble() / n, n, d)
     }
+
+    /**
+     * At the tip of a diagonal stroke Gecko and Android can shade both edges differently even when they draw
+     * the same path (#5032). In a 2 x 2 square the two differing samples must flank the same solid ink and
+     * the same bare background. Compare the mean of the three ink samples using the usual color distance.
+     * A missing edge, a flat fill or a changed stroke has no such corner.
+     */
+    private fun sameCorner(
+        i: Int, w: Int, a: IntArray, b: IntArray, ia: BooleanArray, ib: BooleanArray,
+        differs: BooleanArray, masked: BooleanArray?,
+    ): Boolean {
+        if (!ia[i] || !ib[i]) return false
+        for (dy in -1..1 step 2) for (dx in -1..1 step 2) {
+            val x = i + dx
+            val y = i + dy * w
+            if (i % w + dx !in 0 until w || y !in a.indices) continue
+            val j = y + dx
+            if (!differs[j] || !ia[j] || !ib[j]) continue
+            if (masked != null && (masked[x] || masked[y] || masked[j])) continue
+            if (ia[x] != ib[x] || ia[y] != ib[y] || ia[x] == ia[y]) continue
+            if (yiq(a[x], b[x]) > ParityDiff.MAX_DELTA || yiq(a[y], b[y]) > ParityDiff.MAX_DELTA) continue
+            val core = if (ia[x]) x else y
+            val bg = if (ia[x]) y else x
+            if (!cornerEdges(a, i, j, core, bg) || !cornerEdges(b, i, j, core, bg)) continue
+            if (yiq(meanInk(a[i], a[j], a[core]), meanInk(b[i], b[j], b[core])) <= ParityDiff.MAX_DELTA) return true
+        }
+        return false
+    }
+
+    private fun cornerEdges(p: IntArray, i: Int, j: Int, core: Int, bg: Int): Boolean {
+        if (yiq(p[i], p[j]) > ParityDiff.MAX_DELTA) return false
+        val paper = p[bg]
+        val ink = p[core]
+        val direction = InkDirection(paper, ink)
+        fun between(v: Int, from: Int, to: Int) = v in min(from, to)..max(from, to)
+        fun partial(c: Int) = direction.accepts(c) && yiq(c, ink) > ParityDiff.MAX_DELTA &&
+            between(r(c), r(paper), r(ink)) && between(g(c), g(paper), g(ink)) && between(b(c), b(paper), b(ink))
+        return partial(p[i]) && partial(p[j])
+    }
+
+    private fun meanInk(x: Int, y: Int, z: Int) =
+        (((r(x) + r(y) + r(z)) / 3) shl 16) or (((g(x) + g(y) + g(z)) / 3) shl 8) or ((b(x) + b(y) + b(z)) / 3)
 
     /**
      * Which samples of a [w] x [h] grid the [boxes] (x, y, w, h in px of the image the grid samples, [sx] x [sy] px per

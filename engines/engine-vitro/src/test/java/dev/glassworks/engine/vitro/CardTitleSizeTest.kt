@@ -106,7 +106,8 @@ class CardTitleSizeTest {
         val (small, icon) = middles(16)
         assertTrue("$small above $icon", icon - small in 0.5f..2f)
         val (usual, its) = middles(24)
-        assertEquals("as before", its, usual, 0.5f)
+        assertEquals("title centered on its 28.8 px line", 34.4f, usual, 0.5f)
+        assertEquals("icon centered half an x-height above the baseline", 37f, its, 0f)
     }
 
     /** A card_mod template's answer comes once the card is built, and can leave a line out the next time. */

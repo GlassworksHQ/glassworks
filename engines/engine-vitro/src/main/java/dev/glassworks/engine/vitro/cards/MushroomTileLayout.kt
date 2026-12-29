@@ -467,7 +467,7 @@ internal fun TileCardView.buildMushroomTemplate() {
             val area = if (raw.isNull("area")) null else raw.opt("area")?.toString()
             val user = ctx.haUser().optString("name", "")
             val sent = withTemplateCardVariables(tpl, entityId, area, user, templateCardConfigVariable(raw))
-            renewing { ctx.whileShown.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
+            renewing { ctx.whileShown.subscribeTemplate(sent, tpl) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
         } else {
             apply(tpl)
         }

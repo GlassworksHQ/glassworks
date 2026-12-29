@@ -124,7 +124,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     init {
         visibility = GONE
         setOnClickListener { close() }
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        VitroAccess.notAControl(this)
     }
 
     fun connectionRestored() = feed?.connectionRestored()

@@ -9,7 +9,6 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -30,7 +29,6 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -1212,14 +1210,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (stateRow) {
             // state-info: a 40 px badge with its 24 px icon and the name over the time.
             val badge = MoreInfoBadge(ctx, id)
-            fun label(color: Int) = cssText(ctx, 14f, color).apply {
-                if (this is GeckoCutText) pageParagraph = true
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
-            }
-            val name = label(theme.primaryTextColor)
-            val time = label(theme.secondaryTextColor)
+            val name = stateInfoLabel(ctx, theme.primaryTextColor)
+            val time = stateInfoLabel(ctx, theme.secondaryTextColor)
             val times = StateTimesTip(ctx, time)
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             var control: EntityRowControls.Control? = null

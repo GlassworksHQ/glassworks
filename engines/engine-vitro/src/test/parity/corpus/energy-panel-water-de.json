@@ -1,0 +1,132 @@
+{
+ "title": "German five-tab Water page: translated tabs, graph, sources table and cross-area flat water flow.",
+ "frames": [],
+ "device_viewports": ["phone-tall", "wide-tall"],
+ "route": "native",
+ "panel": "/energy/water?historyBack=1&backPath=/home",
+ "transition": {
+  "states": {
+   "sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_temperature": {"state": "20", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}},
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh", "device_class": "energy", "friendly_name": "Strom"}
+   },
+   "sensor.grid_power": {
+    "state": "0.50",
+    "last_changed": -480,
+    "attributes": {"state_class": "measurement", "unit_of_measurement": "kW", "device_class": "power", "friendly_name": "Leistung"}
+   },
+   "sensor.gas_meter": {
+    "state": "825.10",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "m³", "device_class": "gas", "friendly_name": "Gaszähler"}
+   },
+   "sensor.water_meter": {
+    "state": "1398.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Wasserzähler"}
+   },
+   "sensor.garden_water": {
+    "state": "1096.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Gartenwasser"}
+   },
+   "sensor.washing_machine": {
+    "state": "1062.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Waschmaschine"}
+   },
+   "sensor.hot_water": {
+    "state": "1118.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Warmwasser"}
+   },
+   "sensor.shower": {
+    "state": "1084.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Dusche"}
+   }
+  },
+  "history": {
+   "sensor.grid_low": {"points": [["-20h", "1204.00"], ["-338m", "1205.20"], ["-38m", "1205.95"]]},
+   "sensor.gas_meter": {"points": [["-20h", "822.00"], ["-338m", "823.50"], ["-38m", "825.10"]]},
+   "sensor.water_meter": {"points": [["-20h", "1000.00"], ["-518m", "1050.00"], ["-458m", "1079.60"], ["-338m", "1218.90"], ["-158m", "1318.40"], ["-38m", "1398.00"]]},
+   "sensor.garden_water": {"points": [["-20h", "1000.00"], ["-458m", "1019.20"], ["-338m", "1052.80"], ["-158m", "1076.80"], ["-38m", "1096.00"]]},
+   "sensor.washing_machine": {"points": [["-20h", "1000.00"], ["-458m", "1012.40"], ["-338m", "1034.10"], ["-158m", "1049.60"], ["-38m", "1062.00"]]},
+   "sensor.hot_water": {"points": [["-20h", "1000.00"], ["-458m", "1023.60"], ["-338m", "1064.90"], ["-158m", "1094.40"], ["-38m", "1118.00"]]},
+   "sensor.shower": {"points": [["-20h", "1000.00"], ["-458m", "1016.80"], ["-338m", "1046.20"], ["-158m", "1067.20"], ["-38m", "1084.00"]]}
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "stat_rate": "sensor.grid_power"
+    },
+    {
+     "type": "gas",
+     "stat_energy_from": "sensor.gas_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.water_meter",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null
+    },
+    {
+     "type": "water",
+     "stat_energy_from": "sensor.garden_water",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "name": "Garten"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_gas": [],
+   "device_consumption_water": [
+    {"stat_consumption": "sensor.washing_machine"},
+    {"stat_consumption": "sensor.hot_water"},
+    {"stat_consumption": "sensor.shower", "included_in_stat": "sensor.hot_water"}
+   ]
+  },
+  "floors": [
+   {"floor_id": "ground", "name": "Erdgeschoss", "level": 0},
+   {"floor_id": "first", "name": "Obergeschoss", "level": 1}
+  ],
+  "areas": [
+   {"area_id": "utility", "name": "Hauswirtschaft", "floor_id": "ground"},
+   {"area_id": "bathroom", "name": "Bad", "floor_id": "first"}
+  ],
+  "entities": [
+   {"ei": "sensor.washing_machine", "pl": "esphome", "ai": "utility"},
+   {"ei": "sensor.hot_water", "pl": "esphome", "ai": "utility"},
+   {"ei": "sensor.shower", "pl": "esphome", "ai": "bathroom"}
+  ],
+  "user_data": {
+   "language": {
+    "language": "de",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "components": ["energy", "frontend", "sensor", "recorder", "lovelace"]
+ }
+}
