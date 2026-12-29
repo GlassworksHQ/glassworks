@@ -132,7 +132,7 @@
   },
   "install": {
     "compatibility": "Verified on stock Shelly 2.7.1 through 2.8.7 (with Stargate Device Owner active). No developer mode or firmware downgrade required.",
-    "how": "Automatic browser install in Chrome or Edge over USB (no command line, no opening the case). Detach the display from the power base, hold the rear pinhole button as you plug in a USB-C to USB-A cable, and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo back to Shelly anytime."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line, no opening the case). Detach the display from the power base and hold the rear pinhole button as you plug in a USB-C to USB-A cable. Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup."
   },
   "ratings": {
     "difficulty": {
@@ -141,7 +141,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores your stock Shelly software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original Shelly software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",

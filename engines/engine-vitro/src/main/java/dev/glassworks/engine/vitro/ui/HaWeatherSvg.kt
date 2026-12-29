@@ -40,7 +40,11 @@ object HaWeatherSvg {
     private val SNOW = listOf("m 8.4319893,15.348341 c 0,0.257881 -0.209197,0.467079 -0.467078,0.467079 -0.258586,0 -0.46743,-0.209198 -0.46743,-0.467079 0,-0.258233 0.208844,-0.467431 0.46743,-0.467431 0.257881,0 0.467078,0.209198 0.467078,0.467431", "m 11.263878,14.358553 c 0,0.364067 -0.295275,0.659694 -0.659695,0.659694 -0.364419,0 -0.6596937,-0.295627 -0.6596937,-0.659694 0,-0.364419 0.2952747,-0.659694 0.6596937,-0.659694 0.36442,0 0.659695,0.295275 0.659695,0.659694", "m 5.3252173,13.69847 c 0,0.364419 -0.295275,0.660047 -0.659695,0.660047 -0.364067,0 -0.659694,-0.295628 -0.659694,-0.660047 0,-0.364067 0.295627,-0.659694 0.659694,-0.659694 0.36442,0 0.659695,0.295627 0.659695,0.659694")
     private const val BOLT = "m 9.9252695,10.935875 -1.6483986,2.341014 1.1170184,0.05929 -1.2169864,2.02141 3.0450261,-2.616159 H 9.8864918 L 10.97937,11.294651 10.700323,10.79794 h -0.508706 l -0.2663475,0.137936"
 
-    private val cache = HashMap<String, MdSvg?>()
+    // A live template can change a color on every answer. Keep room for all conditions in both
+    // variants, day and night, without retaining the panel's whole history of colors.
+    private val cache = object : LinkedHashMap<String, MdSvg?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MdSvg?>?) = size > 64
+    }
 
     /** The picture for [condition] (null when HA has none), in the theme's weather colours ([vars], no `--`). */
     fun forCondition(condition: String, night: Boolean = false, vars: Map<String, String> = emptyMap(), mushroom: Boolean = false): MdSvg? {

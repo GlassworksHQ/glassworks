@@ -165,7 +165,7 @@ internal class LogbookTimeline(
         val from = origin ?: return
         if (floating.lineCount != 1) return
         val dp = ctx.dp
-        val line = GeckoSnap.baselineInLine(floating.paint, GeckoSnap.au(1.6f * 14f * dp * ctx.theme.fontScale, dp), dp)
+        val line = GeckoSnap.baselineInLine(floating.paint, GeckoSnap.au(1.6f * ctx.pageCssPx(PageSize.M) * dp, dp), dp)
         floating.offsetTopAndBottom(GeckoSnap.snap(GeckoSnap.au(from() + 8f * dp, dp) + line, dp) - floating.top - floating.baseline)
     }
 
@@ -236,7 +236,7 @@ internal class LogbookTimeline(
     }
 
     /** Home Assistant's own "Show more", in its links' color, on a line a finger can hit. */
-    private fun moreView(): TextView = extLabel(ctx, 14f, ctx.theme.primaryColor, Inter.MEDIUM).apply {
+    private fun moreView(): TextView = extLabel(ctx, ctx.pageCssPx(PageSize.M), ctx.theme.primaryColor, Inter.MEDIUM).apply {
         VitroAccess.role(this, A11yRole.BUTTON)
         text = HaText.ui("ui.dialogs.more_info_control.show_more")
         gravity = Gravity.CENTER

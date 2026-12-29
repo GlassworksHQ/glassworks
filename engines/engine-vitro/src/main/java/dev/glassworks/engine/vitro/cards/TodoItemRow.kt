@@ -143,11 +143,12 @@ internal fun TextView.emptyTodoMessage(ctx: VitroCardContext, modern: Boolean): 
     text = HaText.ui("ui.panel.lovelace.cards.todo-list.no_unchecked_items")
     if (modern) {
         // HA's p.empty has a 1em margin above and below, and 16px 32px padding.
-        val inset = 16f + 14f * ctx.theme.fontScale
+        val bodySize = ctx.pageSize(PageSize.M)
+        val inset = 16f + ctx.pageCssPx(PageSize.M)
         val topAfterListPadding = inset - TODO_LIST_TOP
         setPadding(ctx.px(32f), ctx.px(topAfterListPadding), ctx.px(32f), ctx.px(inset))
         cssWrap()
-        lineBox(ctx, this, 14f, 1.6f, cumulative = true, gecko = true)
+        lineBox(ctx, this, bodySize, 1.6f, cumulative = true, gecko = true)
     } else {
         // The same box, on Material's 21 px lines. Its places are the page's own (GeckoView, frontend 20261028.8): the text's
         // line 38 px down the card, which has 16 px of padding, and the next header 31 px under the last line.
@@ -292,7 +293,12 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         }
         lines { view, lineTop ->
             if (view is TextView) {
-                place(view, (lineTop + above(view)).roundToInt() - view.baseline)
+                // Restore Gecko's app-unit precision before snapping. After several fractional rows,
+                // a half pixel can land just below the tie in Float (834.5 at M20 and 1.5x).
+                val baseline = lineTop + above(view)
+                val dp = resources.displayMetrics.density
+                val snapped = if (oldLinePx == null) GeckoSnap.snap(GeckoSnap.au(baseline, dp), dp) else baseline.roundToInt()
+                place(view, snapped - view.baseline)
                 // Flex centers the clock on the entire time block, including any wrapped lines.
                 if (view === due) clock?.let {
                     val timeHeight = view.lineCount * linePx(view)
@@ -314,11 +320,13 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         super.dispatchDraw(canvas)
         val ink = strike ?: return
         val layout = summary.layout ?: return
-        // .completed .summary uses text-decoration: line-through. In the 1.5x Roboto crop
-        // GeckoView draws a solid pixel 5 px above the baseline at 21 px, while Android's
-        // strike flag straddles two pixels higher up. Snap the rule to the pixel grid.
-        val thickness = (summary.textSize / 20f).roundToInt().coerceAtLeast(1)
-        val rise = (summary.textSize / 4f).roundToInt()
+        // Gecko's SnapLineToPixels keeps the center of the strike when rounding its thickness.
+        // Roboto's OS/2 table gives a thickness of 102 and an offset of 512 in a 2048-unit em.
+        val dp = resources.displayMetrics.density
+        val em = summary.textSize / dp * 60f / GeckoSnap.perPx(dp)
+        val raw = em * (102f / 2048f)
+        val thickness = raw.roundToInt().coerceAtLeast(1)
+        val rise = (em / 4f + (thickness - raw) / 2f).roundToInt()
         ink.color = summary.currentTextColor
         summary.getDrawingRect(bounds)
         offsetDescendantRectToMyCoords(summary, bounds)

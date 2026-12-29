@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.AuthRead
 
 /**
  * What an app that offers Glassworks Pocket declares for it in its manifest ([dev.glassworks.AppParts.pocket]).
@@ -55,13 +56,28 @@ object PocketMode {
         val prefs = KioskPrefs(context)
         if (prefs.pocket == pocket) return false
         if (pocket && prefs.haBase == null) return false.also { Log.w(TAG, "Glassworks Pocket needs Home Assistant's address first") }
-        val moved = if (pocket) HomesMove.toPocket(prefs) else HomesMove.toPanel(prefs)
+        val moved = if (pocket) HomesMove.toPocket(prefs) else synchronized(Homes.lock) {
+            // Keep the selected home and its addresses unchanged between the check and the copy.
+            val homes = prefs.homes ?: return false
+            mayUsePanelAddress(context, homes) && HomesMove.toPanel(prefs)
+        }
         if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
         syncEntries(context, parts)
         // Only once it's up: one still on its way ends itself (KioskService.onCreate).
         if (pocket && runtime.device != null) context.stopService(Intent(context, runtime.components.service))
         Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
         return true
+    }
+
+    /** A panel uses the original address even while Pocket is using a verified alternative. */
+    private fun mayUsePanelAddress(context: Context, homes: Homes): Boolean {
+        val home = homes.current ?: return true
+        val base = homes.reach(home)
+        if (base?.startsWith("https://") == true || homes.signInState(home, base) == AuthRead.Absent) return true
+        val net = HomeNetwork.now(context)
+        // As in HomeTokens, a signed link alone can't authorize an HTTP refresh.
+        return base != null && !(home.byLink && home.sure == net.which) &&
+            HomeReach.mayCarry(home, base, HomeReach.seen(home, net), base)
     }
 
     /** The activity that shows the dashboard in the app's mode. */

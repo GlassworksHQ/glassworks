@@ -61,8 +61,8 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     // each a 1.2 line box, and the card grows with them where its height isn't fixed (masonry). They wrap as CSS's
     // `white-space: normal` does, greedily and only where a line may break: a word wider than the card stays whole
     // ([Column.spanWidth]).
-    private val label = SpanText(ctx, namePx, ctx.theme.primaryTextColor)
-    private val state = SpanText(ctx, STATE_PX, ctx.theme.secondaryTextColor)
+    private val label = SpanText(ctx, namePx, ctx.cardInk)
+    private val state = SpanText(ctx, STATE_PX, ctx.secondaryInk)
 
     /** Each span's line box, device px: how far it reaches above the baseline, and its height. */
     private val labelLine = FloatArray(2)
@@ -122,6 +122,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
 
         val eid = config.entity
+        ctx.onColors(this) {
+            label.setTextColor(ctx.cardInk)
+            state.setTextColor(ctx.secondaryInk)
+            if (showIcon) icon.tintColor = iconColor(eid?.let { ctx.store[it] })
+        }
         // hui-button-card: `tap_action` defaults to toggle for HA's DOMAINS_TOGGLE, else more-info (a lock, a cover,
         // a script or a siren opens More Info and never runs on a tap nobody configured).
         val tap = config.raw.actionOr("tap_action", ActionConfig.defaultTap(eid))
@@ -209,14 +214,14 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private fun iconColor(s: EntityState?, dimmed: Boolean = true): Int {
         val c = colorOption
         val base = when {
-            s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-            c == "none" -> ctx.theme.stateIconColor
+            s?.state == "unavailable" -> HaStateColor.of(ctx, s) ?: ctx.iconInk
+            c == "none" -> ctx.iconInk
             !c.isNullOrEmpty() ->
                 if (s == null || HaStateActive.of(s)) {
                     // A `--state-color` that isn't a color leaves `color` to inherit: the card's text color.
-                    HaStateColor.cssColor(ctx, c) ?: ctx.theme.primaryTextColor
+                    HaStateColor.cssColor(ctx, c) ?: ctx.cardInk
                 } else {
-                    ctx.theme.stateIconColor
+                    ctx.iconInk
                 }
             else -> HaStateColor.icon(ctx, s, hvacOverRgb = false)
         }
@@ -227,7 +232,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     private fun pressColor(s: EntityState?): Int {
         val c = colorOption
         val none = if (c.isNullOrEmpty()) s == null else c == "none" || s != null && !HaStateActive.of(s)
-        return if (none) ctx.theme.secondaryTextColor else iconColor(s, dimmed = false)
+        return if (none) ctx.secondaryInk else iconColor(s, dimmed = false)
     }
 
     /**
