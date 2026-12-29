@@ -284,6 +284,7 @@ class HaDashboardClient(
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
+        viewSnapshots = listener as? ViewSnapshotListener,
     )
 
     /**
