@@ -1752,8 +1752,8 @@ class IslandSessionsTest {
         idle()
         assertFalse(pages.single().closed)
         assertEquals(1, slots(islands).size)
-        // Nothing changed in the store while detached: skip the full reseed.
-        assertEquals(emptyList<String>(), sent.map { it.getString("type") })
+        // Detach drops callbacks even on a kept page. The store did not change, so there is no reseed.
+        assertEquals(listOf("discardActions"), sent.map { it.getString("type") })
         sent.clear()
 
         // A new token arrives while the card is off the tree, with no state change: its watcher was off, so the card
@@ -1763,8 +1763,8 @@ class IslandSessionsTest {
         token = "second-token"
         left.addView(island)
         idle()
-        assertEquals(listOf("auth"), sent.map { it.getString("type") })
-        assertEquals("second-token", sent.first().getString("token"))
+        assertEquals(listOf("discardActions", "auth"), sent.map { it.getString("type") })
+        assertEquals("second-token", sent.last().getString("token"))
         sent.clear()
 
         // A state change while detached DOES reseed on re-attach so the page catches up.
@@ -1772,8 +1772,8 @@ class IslandSessionsTest {
         store.putLocal(lamp("off"))
         right.addView(island)
         idle()
-        assertEquals(listOf("snapshot"), sent.map { it.getString("type") })
-        assertEquals("off", sent.single().getJSONObject("states").getJSONObject("light.lounge_lamp").getString("state"))
+        assertEquals(listOf("discardActions", "snapshot"), sent.map { it.getString("type") })
+        assertEquals("off", sent.last().getJSONObject("states").getJSONObject("light.lounge_lamp").getString("state"))
         assertFalse(pages.single().closed)
 
         right.removeView(island)

@@ -5,8 +5,11 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.WebIslandPage
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +53,57 @@ class HaFrontendTest {
         served["$origin/static/translations/logbook/de-d1.json"] =
             """{"ui":{"panel":{"logbook":{"sources":"Quellen"}}}}"""
         served["$origin/static/translations/map/de-d1.json"] = "{}"
+    }
+
+    private fun dashboard() = HaDashboardClient(
+        haBase = origin, store = EntityStore(), listener = object : HaDashboardClient.Listener {},
+        tokenProvider = { _, done -> done(HaToken.SignedOut("offline")) },
+    ).also { it.start(null) }
+
+    @Test
+    fun closingTheLastDashboardDropsBothReferencesAndRejectsItsLateRead() {
+        fun references() = listOf("owner", "extraModulesListener").count {
+            HaFrontend::class.java.getDeclaredField(it).apply { isAccessible = true }.get(HaFrontend) != null
+        }
+        val client = dashboard()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var installs = 0
+        try {
+            assertEquals(2, references())
+            HaFrontend.fetch = { url -> started.countDown(); await(resume); served[url]?.toByteArray() }
+            HaFrontend.ensure(client, origin, "de") { installs++ }
+            await(started)
+        } finally {
+            client.close()
+            resume.countDown()
+        }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(0, references())
+        assertEquals(0, installs)
+        assertNull(HaFrontend.appliedApp())
+    }
+
+    @Test
+    fun closingAnEarlierDashboardLeavesTheNewOwnersStringsAndModulesAlone() {
+        val old = dashboard()
+        val current = dashboard()
+        var modules = 0
+        var installs = 0
+        try {
+            HaFrontend.claim(current, origin) { _, _ -> modules++ }
+            old.close()
+            HaFrontend.ensure(current, origin, "de") { installs++ }
+            assertTrue(HaFrontend.awaitIdle())
+            assertEquals(1, modules)
+            assertEquals(1, installs)
+        } finally {
+            current.close()
+        }
+        HaFrontend.ensure(current, origin, "de", revalidate = true) {}
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("no module callback after close", 1, modules)
+        assertEquals("de", HaText.language)
     }
 
     @Test
@@ -531,6 +585,43 @@ class HaFrontendTest {
     }
 
     @Test
+    fun reconnectsDuringASlowReadKeepJustTheNewestFollowUpInItsPlaceInLine() {
+        val client = Any()
+        val epochs = mutableListOf<Long>()
+        val installs = mutableListOf<Long>()
+        val ready = mutableListOf<Long>()
+        HaFrontend.claim(client, origin) { _, epoch -> epochs += epoch }
+        val started = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var reads = 0
+        HaFrontend.fetch = { url ->
+            if (url == "$origin/" && ++reads == 1) {
+                started.countDown()
+                await(resume)
+                null
+            } else served[url]?.toByteArray()
+        }
+        fun refresh(epoch: Long) = HaFrontend.ensure(client, origin, "de", revalidate = true, readEpoch = epoch) {
+            installs += epoch
+        }
+        try {
+            refresh(1)
+            await(started)
+            refresh(2)
+            HaFrontend.afterRead { ready.addAll(installs) }
+            for (epoch in 3L..33L) refresh(epoch)
+            refresh(32) // A late request from an older connection must not replace the newest callback.
+        } finally {
+            resume.countDown()
+        }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(2, reads)
+        assertEquals(listOf(1L, 33L), epochs)
+        assertEquals(listOf(33L), installs)
+        assertEquals(installs, ready)
+    }
+
+    @Test
     fun anOlderReadEndingFirstLeavesTheNewerOneWanted() {
         // D22: two reconnects in a row queue two reads of the same strings. The first one ending must not mark them as
         // no longer on their way while the second is still queued, or the next ensure queues a third.
@@ -545,6 +636,7 @@ class HaFrontendTest {
             served[url]?.toByteArray()
         }
         HaFrontend.ensure(client, origin, "de", revalidate = true) {}
+        awaitCondition("the first read") { indexReads.get() == 1 }
         HaFrontend.ensure(client, origin, "de", revalidate = true) {}
         gates[0].countDown()
         // The second read has started: the first one is over, its end included.

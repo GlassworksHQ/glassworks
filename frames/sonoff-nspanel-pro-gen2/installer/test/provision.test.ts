@@ -34,7 +34,7 @@ describe('Gen 2 provision & unprovision', () => {
     const panel = new FakeGen2Android();
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
     const res = await unprovision(panel);
-    expect(res.app).toBe('removed');
+    expect(res).toMatchObject({ app: 'removed', launcher: 'enabled' });
     expect(panel.installed.has(PKG)).toBe(false);
     expect(panel.homeHold).toBe(true);
     expect(panel.disabled.size).toBe(0);
@@ -44,7 +44,8 @@ describe('Gen 2 provision & unprovision', () => {
     const panel = new FakeGen2Android({ ewelinkKillsAdb: true });
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
     const res = await unprovision(panel, () => {}, async () => {}, 25);
-    expect(res.app).toBe('removed');
+    expect(res).toMatchObject({ app: 'removed', launcher: 'unconfirmed' });
+    expect(res.note).not.toContain('is ready');
     expect(panel.disabled.size).toBe(0);
   });
 
@@ -59,9 +60,19 @@ describe('Gen 2 provision & unprovision', () => {
       },
     };
     const res = await unprovision(panel);
-    expect(res.app).toBe('disabled');
+    expect(res).toMatchObject({ app: 'disabled', launcher: 'enabled' });
     expect(base.disabled.has(PKG)).toBe(true);
     expect(base.disabled.has(VENDOR_APPS[0])).toBe(false);
+  });
+
+  it('does not claim a launcher change when Android keeps device admin', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const run = panel.run.bind(panel);
+    panel.run = async (cmd) => cmd.includes('remove_admin') ? { out: '', code: 1 } : run(cmd);
+    const res = await unprovision(panel, undefined, async () => {});
+    expect(res).toMatchObject({ app: 'running', adminRetained: true, launcher: 'not-tried' });
+    expect(panel.cmds.some(c => /^pm (enable|uninstall)/.test(c))).toBe(false);
   });
 
   it('unprovision reports running if uninstall and disable both fail', async () => {
@@ -76,7 +87,7 @@ describe('Gen 2 provision & unprovision', () => {
       },
     };
     const res = await unprovision(panel);
-    expect(res.app).toBe('running');
+    expect(res).toMatchObject({ app: 'running', launcher: 'not-tried' });
     expect(base.homeHold).toBe(false);
     expect(base.disabled.has(VENDOR_APPS[0])).toBe(true);
   });
@@ -91,7 +102,15 @@ describe('Gen 2 provision & unprovision', () => {
         return base.run(cmd);
       },
     };
-    await expect(unprovision(panel)).rejects.toThrow('SONOFF\'s app could not be re-enabled');
+    await expect(unprovision(panel)).rejects.toMatchObject({ app: 'removed', message: expect.stringContaining('could not be re-enabled') });
+  });
+
+  it('reports the disabled fallback even when enabling the launcher fails', async () => {
+    const base = new FakeGen2Android();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    const run = base.run.bind(base);
+    base.run = async (cmd) => /^pm (enable|uninstall)/.test(cmd) ? { out: 'Failure', code: 1 } : run(cmd);
+    await expect(unprovision(base)).rejects.toMatchObject({ app: 'disabled' });
   });
 
   it('unprovision throws on USB disconnect during pm enable rather than treating it as success', async () => {

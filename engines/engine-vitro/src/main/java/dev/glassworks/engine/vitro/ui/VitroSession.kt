@@ -239,18 +239,19 @@ class VitroSession(
      */
     val navigateReplace: (path: String) -> Unit = navigate,
     /**
+     * The optional connection from [connection] pins a call to that socket through enqueue.
      * A lock must distinguish a lost response from an explicit refusal. Test sessions may supply just [callServiceThen].
      * More Info's own request for a lock goes out here and waits for the answer: it takes nothing back, itself included.
      */
-    val callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome) -> Unit) -> Unit =
-        { domain, service, data, target, done ->
+    val callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, Any?, (ServiceCallOutcome) -> Unit) -> Unit =
+        { domain, service, data, target, _, done ->
             callServiceThen(domain, service, data, target) { ok ->
                 done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED)
             }
         },
     /** [callServiceWithOutcome] with HA's error object when it refuses the call, for a dialog that shows it in place. */
     val callServiceWithError: (String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit =
-        { domain, service, data, target, done -> callServiceWithOutcome(domain, service, data, target) { done(it, null) } },
+        { domain, service, data, target, done -> callServiceWithOutcome(domain, service, data, target, null) { done(it, null) } },
     /**
      * Follows entities the dashboard may not, until the returned handle is called ([HaDashboardClient.followWhile]): what a
      * dialog shows while it's open. The default (tests, no engine) is [watchEntity] for each, which never ends.
@@ -309,6 +310,10 @@ class VitroSession(
 
     /** Shared per-entity cache and live subscription for `config/entity_registry/get` (numeric favorite tile features). */
     internal val entityRegistryEntries: EntityRegistryEntries by lazy { EntityRegistryEntries(this) }
+
+    /** Main thread. Only the most recent Bubble slider for an entity may finish a delayed command.
+     * Opaque tokens keep the session from retaining a card or its views. */
+    internal val pendingBubbleSliders = HashMap<String, Any>()
 
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()

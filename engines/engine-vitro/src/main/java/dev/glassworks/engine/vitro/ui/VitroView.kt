@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -100,7 +101,7 @@ class VitroView(
         clipToPadding = false
     }
     private val statusLabel = TextView(context).apply {
-        textSize = 14f
+        setPanelTextSize(14f)
         setTextColor(0xFFA1A1AA.toInt())
         gravity = Gravity.CENTER
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
@@ -708,10 +709,10 @@ class VitroView(
         rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
-    fun navigateToView(viewPath: String?): Boolean {
+    fun navigateToView(viewPath: String?, freshVisit: Boolean = false): Boolean {
         val cfg = dashboard ?: return false
         val idx = resolveViewIndex(cfg, viewPath)
-        renderView(idx, forceRebuild = false)
+        renderView(idx, forceRebuild = false, freshVisit = freshVisit)
         return true
     }
 
@@ -731,10 +732,17 @@ class VitroView(
     /** Opens the view at [path] as its tab does (the page's history and location follow). False with no dashboard. */
     internal fun openViewAsTab(path: String): Boolean {
         val cfg = dashboard ?: return false
-        val idx = resolveViewIndex(cfg, path)
-        if (idx != currentViewIndex) onTabNavigation?.invoke()
-        renderView(idx, forceRebuild = false)
+        openViewAsTab(resolveViewIndex(cfg, path))
         return true
+    }
+
+    internal fun openViewAsTab(index: Int) {
+        if (index == currentViewIndex && webViewIndex == null) {
+            if (!themeCatalog.has(HaChange.KEEP_SELECTED_TAB_SCROLL)) keptViews.scrollToTop(index)
+            return
+        }
+        onTabNavigation?.invoke()
+        renderView(index, forceRebuild = false, freshVisit = true)
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {

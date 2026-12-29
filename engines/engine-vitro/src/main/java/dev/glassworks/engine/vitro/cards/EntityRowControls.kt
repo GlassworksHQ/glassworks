@@ -146,7 +146,7 @@ internal object EntityRowControls {
         view: TextView? = null,
     ): TextView =
         (view ?: if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
-            textSize = ctx.scaledSp(cssPx)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(cssPx))
             setTextColor(color)
             pageFont(ctx, weight)
             includeFontPadding = false

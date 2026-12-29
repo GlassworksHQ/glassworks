@@ -102,7 +102,7 @@
       "inPlace.fastboot.again": "**Zet de Mirror uit** met de tuimelschakelaar.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje.\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart.",
       "inPlace.coverNote": "Je hebt VOL− nog één keer nodig, nadat Kiln heeft gekopieerd wat het nodig heeft. Laat de achterkant eraf tot de installatie klaar is.",
       "inPlace.changes": "Bewaar het eerste herstelpunt. Het bevat de systeembestanden die Kiln wijzigt. Als je de installatie ongedaan maakt, worden de appgegevens van de Mirror opnieuw gewist.",
-      "inPlace.startOver": "Kiln voegt de installatiehulp opnieuw toe, en de app-gegevens van de Mirror beginnen weer opnieuw. Het systeem van lululemon blijft zoals het is."
+      "inPlace.startOver": "Kiln voegt de installatiehulp opnieuw toe en wist de appgegevens van de Mirror nogmaals. Het systeem van lululemon blijft ongewijzigd."
     },
     "silent": {
       "on": {

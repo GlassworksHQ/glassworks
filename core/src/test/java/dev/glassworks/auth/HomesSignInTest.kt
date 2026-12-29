@@ -29,6 +29,8 @@ import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
+import dev.glassworks.web.finishPageWrites
+import dev.glassworks.web.pageWriter
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -173,6 +175,7 @@ class HomesSignInTest {
         HaAuth.http = http
         HomeNetwork.read = network
         for (h in homes.all) HaAuth.removeHome(h.id)
+        finishPageWrites()
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         HaAuth.init(app)
         Dashboards.clear()
@@ -2400,17 +2403,25 @@ class HomesSignInTest {
         val auth = PageAuth(prefs, around).apply { pageOpened() }
         val messages = PageMessages(app, prefs, auth, around)
         val port = Port("${x.base}/lovelace/0")
-        messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"theme":"\"one\""}"""), port)
-        around.wait = true
-        messages.onMessage(JSONObject().put("type", "haTheme").put("dark", true), port)
-        HaAuth.openHome(b)
-        auth.pageOpened() // the next home's page is up already
+        // Force the report to be written after the switch, at the same address (#5195).
+        val resume = CountDownLatch(1)
+        val paused = pageWriter.submit<Boolean> { resume.await(10, TimeUnit.SECONDS) }
+        try {
+            messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"theme":"\"one\""}"""), port)
+            around.wait = true
+            messages.onMessage(JSONObject().put("type", "haTheme").put("dark", true), port)
+            assertTrue(HaAuth.openHome(b))
+            auth.pageOpened()
+        } finally {
+            resume.countDown()
+        }
+        finishPageWrites()
+        assertTrue(paused.get())
         around.later.forEach { it() }
         assertNull("said by a page that's closed", prefs.haDark)
-        until("written") { HaAuth.openHome(a); HaPageStorage.of(app).items(x.base) != null }
-        assertEquals("\"one\"", HaPageStorage.of(app).items(x.base)!!.getString("theme"))
-        HaAuth.openHome(b)
         assertNull("another home, at the same address", HaPageStorage.of(app).items(x.base))
+        assertTrue(HaAuth.openHome(a))
+        assertEquals("\"one\"", HaPageStorage.of(app).items(x.base)!!.getString("theme"))
     }
 
     @Test fun atomicAuthStateDistinguishesPresentAbsentAndUnavailableInPanelAndPocket() {

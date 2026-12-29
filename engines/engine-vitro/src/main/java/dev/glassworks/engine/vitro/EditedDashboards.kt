@@ -25,7 +25,8 @@ import org.json.JSONObject
  * nothing is open ([idle]). A page that doesn't say so keeps the panel.
  *
  * An edit stays to be looked at until Vitro took the page or its config says it's still HA's: not when its config can't be
- * read, or the page moves on meanwhile. So does one HA's page shows because its read failed on the last connection. Main thread.
+ * read, or the page moves on meanwhile. So does one HA's page shows because its read failed on the last connection: the client
+ * reads that one again, with HA's page still up too (#5149). Main thread.
  */
 internal class EditedDashboards(
     /** Where HA's page is now, or null while the native view is in front. */
@@ -36,6 +37,10 @@ internal class EditedDashboards(
     private val listed: (path: String) -> Boolean,
     /** Reads the config HA has for a dashboard: null when it can't be read, for good when HA has none ([none]). */
     private val fetch: (path: String?, done: (config: DashboardConfig?, none: Boolean) -> Unit) -> Unit,
+    /** Has the client read or generate a dashboard whose read had failed, as for the native view: [reread], [failedAgain] or [unread]. */
+    private val load: (path: String?) -> Unit,
+    /** The client needn't follow what [load] asked for any more. */
+    private val release: () -> Unit,
     /** Whether Vitro draws what a URL opens, with that config. */
     private val draws: (url: String, config: DashboardConfig) -> Boolean,
     /** Runs something after that many ms. */
@@ -49,6 +54,8 @@ internal class EditedDashboards(
     private val edited = HashSet<String?>()
     /** Those Vitro's own read failed for, on a connection that's gone: Vitro's again once the page can go, whatever they are now. */
     private val failed = HashSet<String?>()
+    /** The one of [failed] the client reads ([load]) while HA's page shows it. */
+    private var loading: Path? = null
     private var asked = 0
     private var failures = 0
     /** What HA answered for one edited while its page is up. Each of its pages is judged by this, and drawn from it ([newer]). */
@@ -62,17 +69,20 @@ internal class EditedDashboards(
         newer -= path // read before this edit
         if (at() == null) return again(path)
         failed -= path
+        if (loading == Path(path)) stopLoading()
         edited += path
         look()
     }
 
     /**
      * The connection is back: an edit made while it was down was never heard of. A dashboard Vitro's read had [failed] for goes
-     * back to Vitro, which reads it again itself, more than once: HA's config for it is not asked for, as Home and HA's
+     * back to Vitro, whose client reads it again itself, more than once: HA's config for it is not asked for, as Home and HA's
      * panels have none.
      */
     fun reconnected(failed: Boolean) {
         newer.clear()
+        drawable = null
+        stopLoading()
         val url = at() ?: return
         // With a dialog open over it too: it's looked at once that closes.
         if (mine(url)) {
@@ -87,24 +97,30 @@ internal class EditedDashboards(
     fun nativeIsBack() {
         failed.clear()
         drawable = null
+        loading = null // the native view's to follow now
     }
 
     /** HA's page moved, or is up. */
     fun look() {
         failures = 0
+        // Moved on inside HA's page, to another dashboard.
+        if (loading != null && at()?.let { Path(LovelaceParser.parseRoute(it).first) != loading } == true) stopLoading()
         read()
     }
 
     private fun read() {
         val path = here()?.takeIf { it.value in edited || it.value in failed || it.value in newer } ?: return
         val turn = ++asked
-        if (path.value in failed) {
-            drawable = path
-            return whenIdle()
+        if (path.value in failed && path.value !in newer) {
+            when {
+                loading != path -> { drawable = null; loading = path; load(path.value) }
+                drawable == path -> whenIdle() // [unread]
+            }
+            return
         }
         drawable = null
         // Another page of a dashboard already read.
-        if (path.value !in edited) return decide(path, newer.getValue(path.value))
+        if (path.value !in edited || path.value in failed) return decide(path, newer.getValue(path.value))
         fetch(path.value) { config, none ->
             if (turn != asked || here() != path) return@fetch
             if (none) {
@@ -128,7 +144,40 @@ internal class EditedDashboards(
             whenIdle()
         } else {
             edited -= path.value
+            failed -= path.value
         }
+    }
+
+    /** The client has [config] for the dashboard at [path]: true when it's the one it reads for HA's page ([load]). */
+    fun reread(path: String?, config: DashboardConfig): Boolean {
+        val mine = Path(path)
+        if (loading != mine) return false
+        newer[path] = config
+        if (here() == mine) decide(mine, config)
+        return true
+    }
+
+    /** It couldn't be read this time either: true when it's the one read for HA's page, which stays as it is. */
+    fun failedAgain(path: String?): Boolean {
+        if (loading != Path(path)) return false
+        stopLoading()
+        drawable = null
+        failed -= path
+        newer -= path
+        return true
+    }
+
+    /** HA sends the dashboard at [path] elsewhere, which only the native view follows: it takes the page without a config. */
+    fun unread(path: String?) {
+        if (loading == null || loading != Path(path)) return
+        drawable = loading
+        if (here() == loading) whenIdle()
+    }
+
+    private fun stopLoading() {
+        if (loading == null) return
+        loading = null
+        release()
     }
 
     /** HA's page says nothing of the user's is open in it, as asked. */
@@ -139,6 +188,7 @@ internal class EditedDashboards(
         drawable = null
         edited -= path.value
         failed -= path.value
+        loading = null
         takeBack(url)
         newer -= path.value // drawn from it now
     }
@@ -163,6 +213,7 @@ internal class EditedDashboards(
         edited.clear()
         failed.clear()
         drawable = null
+        loading = null
         asked++
     }
 

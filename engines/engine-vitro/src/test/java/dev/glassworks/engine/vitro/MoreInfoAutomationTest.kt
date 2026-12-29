@@ -126,6 +126,21 @@ class MoreInfoAutomationTest {
         assertEquals(true, calls[0].second!!.getBoolean("skip_condition"))
     }
 
+    @Test fun hiddenControlKeepsRunActionsAndFollowsAttributeChanges() {
+        val s = sheet("on", "control" to "hidden")
+        assertTrue(all(s).none { it is HaSwitchView })
+        s.view().runButton.performClick()
+        assertEquals("automation.trigger", calls.single().first)
+        assertEquals(ID, calls.single().second!!.getString("entity_id"))
+        assertTrue(calls.single().second!!.getBoolean("skip_condition"))
+        store.putLocal(EntityState(ID, "on", emptyMap()))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(1, all(s).filterIsInstance<HaSwitchView>().size)
+        store.putLocal(EntityState(ID, "on", mapOf("control" to "hidden")))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(all(s).none { it is HaSwitchView })
+    }
+
     @Test
     fun neverTriggeredAndUnavailable() {
         assertEquals("Never", sheet("on", "last_triggered" to null).view().lastTriggered)

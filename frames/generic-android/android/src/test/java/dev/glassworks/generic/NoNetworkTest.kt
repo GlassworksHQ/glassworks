@@ -9,6 +9,7 @@ import android.hardware.input.InputManager
 import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import dev.glassworks.frame.Input
+import dev.glassworks.glassworks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,14 +47,17 @@ class NoNetworkTest {
     private val wifi = shadowOf(app.getSystemService(Context.WIFI_SERVICE) as WifiManager)
 
     /** Kiln's first boot: Home Assistant's address set; Wi-Fi on, no network saved, nothing connected. */
-    private fun offline(input: Input, wifiReadable: Boolean = true, block: (GeckoPinHarness) -> Unit) {
+    private fun offline(input: Input, wifiReadable: Boolean = true, pin: Boolean = false, block: (GeckoPinHarness) -> Unit) {
         // Keys only (the Mirror's buttons): no touchscreen.
         if (input == Input.NONE) shadowOf(app.getSystemService(InputManager::class.java)).addInputDevice(ShadowInputDevice.makeInputDeviceNamed("gpio-keys"))
         wifi.setWifiState(WifiManager.WIFI_STATE_ENABLED)
         wifi.setAccessWifiStatePermission(wifiReadable) // unreadable: every read throws a SecurityException
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
-        GeckoPinHarness(prefs = { it.urlSetting = "http://homeassistant.local:8123" }).use { h ->
-            assertEquals("the frame's input", input, h.setup().input)
+        GeckoPinHarness(prefs = {
+            it.urlSetting = "http://homeassistant.local:8123"
+            if (pin) assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+        }).use { h ->
+            assertEquals("the frame's input", input, h.app.glassworks.frame.input)
             h.progress.onPageStop(h.session, false)
             h.advance(2_500) // a setup tick
             block(h)
@@ -62,6 +66,13 @@ class NoNetworkTest {
 
     private fun GeckoPinHarness.setup() = rootChildren().filterIsInstance<SetupOverlay>().single()
 
+    @Test fun aPinCannotStrandAFrameWithoutATouchscreen() = offline(Input.NONE, pin = true) { h ->
+        assertTrue(app.glassworks.pinLock(app).isSet)
+        assertTrue(h.setup().isShowing)
+        assertEquals(SetupFlow.WIFI, h.setup().model?.step)
+        assertFalse(OfflineText.SETUP_ACTION in h.loadingTexts())
+    }
+
     @Test fun withoutTouchTheWifiStepComesUpAtOnceAndNothingHasAButton() = offline(Input.NONE) { h ->
         assertTrue("the setup screen is up", h.setup().isShowing)
         assertEquals(SetupFlow.WIFI, h.setup().model?.step)
@@ -69,7 +80,7 @@ class NoNetworkTest {
     }
 
     @Test fun withTouchTheLoadingScreenKeepsItsButton() = offline(Input.TOUCH) { h ->
-        assertFalse("the 30 s grace, as before", h.setup().isShowing)
+        assertTrue("no setup built during the 30 s grace", h.rootChildren().none { it is SetupOverlay })
         val texts = h.loadingTexts()
         assertTrue(texts.toString(), OfflineText.SETUP_ACTION in texts)
         assertTrue(texts.toString(), texts.any { it.startsWith(OfflineText.NO_NETWORK_TITLE) })

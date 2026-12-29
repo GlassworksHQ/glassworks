@@ -17,6 +17,7 @@ import java.io.File
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,31 @@ class AnimatorScaleTest {
         val main = File(RepoFiles.root, "engines/engine-vitro/src/main/java")
         val readers = main.walkTopDown().filter { it.extension == "kt" && ("ANIMATOR_DURATION_SCALE" in it.readText() || "areAnimatorsEnabled" in it.readText()) }
         assertEquals("ask AnimatorScale instead", listOf("AnimatorScale.kt"), readers.map { it.name }.toList())
+    }
+
+    @Test
+    fun anAlertOnlyRunsItsPulseWhileTheWholeCardIsShown() {
+        AnimatorScale.reader = { 1f }
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
+        val ctx = testContext(activity)
+        ctx.store.putLocal(EntityState("lock.front", "unlocked", emptyMap()))
+        val card = AlertCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type":"alert","entity":"lock.front","alert_color":"red","pulse":true}""",
+        )))
+        val parent = android.widget.FrameLayout(activity).apply { addView(card) }
+        activity.setContentView(parent)
+        val pulse = card.javaClass.getDeclaredField("pulse").apply { isAccessible = true }
+        fun running() = (pulse.get(card) as? android.animation.ValueAnimator)?.isStarted == true
+        assertTrue(running())
+        for (hidden in listOf(parent, card)) {
+            hidden.visibility = View.GONE
+            assertFalse(running())
+            card.setViewHidden(true)
+            hidden.visibility = View.VISIBLE
+            assertFalse("the tab is still hidden", running())
+            card.setViewHidden(false)
+            assertTrue(running())
+        }
     }
 
     @Test

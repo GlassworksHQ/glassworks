@@ -1,6 +1,8 @@
 // Local development uses the checkout. Hosted catalogs are read together at one immutable ref.
 import { frames as localFrames } from './local-catalog.mjs';
+import { catalogScripts } from '../../checks/frames.mjs';
 import { kilnRoutes } from './kiln.mjs';
+import { frameAsset } from './github.mjs';
 
 const source = 'GlassworksHQ/glassworks';
 const stages = new Set(['stable', 'beta', 'alpha', 'development', 'planned']);
@@ -19,11 +21,14 @@ export function frame(data, id, kiln = null) {
   return {
     id,
     name: data.name,
+    brand: typeof data.brand === 'string' ? data.brand.slice(0, 60) : undefined,
     status: data.status,
     summary: typeof data.summary === 'string' ? data.summary.slice(0, 240) : '',
     display: Number.isSafeInteger(width) && Number.isSafeInteger(height) ? { width, height } : null,
     api: Number.isSafeInteger(api) ? api : null,
-    image: localFrames.some((f) => f.id === id && f.image),
+    model: data.model,
+    image: data.render === 'render.webp' || data.image === true,
+    scripts: catalogScripts(id, data.name, data.gather),
     kiln,
   };
 }
@@ -35,7 +40,7 @@ const bundled = { sha: null, frames: routed(localFrames.map((data) => ({ data, i
 
 export async function catalog(isLocal, ctx, token) {
   if (isLocal) return bundled;
-  const key = new Request('https://gather.glassworks.dev/cache/catalog-v4');
+  const key = new Request('https://gather.glassworks.dev/cache/catalog-v6');
   let prior;
   try {
     const cached = await caches.default.match(key);
@@ -103,4 +108,21 @@ async function fetchCatalog(token) {
     })),
   );
   return { sha, frames: routed(list) };
+}
+
+// Serve the screen from the same commit as the model, including frames added
+// since the last Worker deployment. No credentials leave the Worker.
+export async function frameScreen(sha, id, ctx) {
+  const data = await catalog(false, ctx);
+  if (data.sha !== sha || !data.frames.some((f) => f.id === id && f.image)) return new Response(null, { status: 404 });
+  const response = await frameAsset(sha, id, 'render.webp');
+  if (!response.ok || !['image/webp', 'application/octet-stream'].includes(response.headers.get('Content-Type')))
+    return new Response(null, { status: 404 });
+  return new Response(response.body, {
+    headers: {
+      'Content-Type': 'image/webp',
+      'Cache-Control': 'public, max-age=86400, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 }

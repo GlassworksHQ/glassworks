@@ -144,6 +144,18 @@ export interface UsbOnDevice {
   needs: { generic: string; either: string };
 }
 
+/** A setting Undo could not restore or an app the owner must remove in Android. */
+export interface UsbUndoLeft {
+  what: string;
+  why: 'unknown' | 'unconfirmed' | 'manual';
+}
+
+/** Result of `UsbFrame.undo`: removed apps, plus anything Undo had to leave in place. */
+export interface UsbUndoResult {
+  removed: UsbApp[];
+  left?: UsbUndoLeft[];
+}
+
 /** What the engine's USB-debugging flow needs from a frame: its words and release line in its data, its code here. */
 export interface UsbFrame {
   kind: 'usb';
@@ -187,7 +199,7 @@ export interface UsbFrame {
   /** Read-only: what the install would do. Throws Refused (or OwnFrameRefused) for a device it can't take. */
   plan(p: PanelShell, apk: Uint8Array): Promise<UsbPlan>;
   install(p: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled>;
-  undo(p: PanelShell, o: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> }): Promise<{ removed: UsbApp[] }>;
+  undo(p: PanelShell, o: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> }): Promise<UsbUndoResult>;
 }
 
 /** A UsbFrame's simulated device, for ?demo=… and tests only: never part of the frame Kiln installs. */
