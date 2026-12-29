@@ -70,10 +70,14 @@ class PicturesAskedAgainTest {
     /** What the server says: 0 for a connection it cuts, -1 for half a picture, else the status. */
     @Volatile private var answer = 200
     private val asked = CopyOnWriteArrayList<String>()
+    private val currentProxyRequests = CopyOnWriteArrayList<Boolean>()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         val png = ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         createContext("/") { ex ->
             asked += ex.requestURI.path
+            if (ex.requestURI.path == "/api/image_proxy/image.entry") {
+                currentProxyRequests += ex.requestURI.rawQuery.orEmpty().startsWith("token=fixture3&")
+            }
             if (answer == 200) {
                 ex.sendResponseHeaders(200, png.size.toLong())
                 ex.responseBody.write(png)
@@ -456,20 +460,53 @@ class PicturesAskedAgainTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    private fun portrait(tab: FrameLayout): Bitmap? {
+        val card = tab.getChildAt(0) as PictureCardView
+        val image = (0 until card.childCount).map { card.getChildAt(it) }.filterIsInstance<ImageView>().first()
+        return (image.drawable as? BitmapDrawable)?.bitmap
+    }
+
     @Test fun aPictureEntityOnlyAsksForTheLastPictureAfterLayout() {
         val tab = show(Case("person", """{"type":"picture-entity","entity":"person.a"}""", ::PictureCardView), "before")
-        assertTrue(hasPicture(tab))
+        val previous = checkNotNull(portrait(tab))
         asked.clear()
         tab.visibility = View.GONE
         repeat(24) { changePicture("person.a", "person$it") }
         assertEquals(0, asked.size)
         tab.visibility = View.VISIBLE
         tab.viewTreeObserver.dispatchOnPreDraw()
-        val stale = hasPicture(tab)
+        assertTrue("keep the portrait until the replacement arrives", portrait(tab) === previous)
         settle()
         assertEquals(listOf("/local/person23.png"), asked.toList())
-        assertFalse("the old portrait never draws", stale)
-        assertTrue(hasPicture(tab))
+        assertTrue(checkNotNull(portrait(tab)) !== previous)
+        tab.visibility = View.GONE
+        changePicture("person.a", "discard")
+        changePicture("person.a", null)
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        settle()
+        assertEquals(null, portrait(tab))
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun rotatingOnlyAnImageTokenWhileHiddenNeverBlanksThePicture() {
+        fun rotate(version: Int) {
+            store.putLocal(EntityState("image.entry", "2026-12-22T00:00:00Z", mapOf("access_token" to "fixture$version")))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        rotate(0)
+        val tab = show(Case("image", """{"type":"picture-entity","entity":"image.entry"}""", ::PictureCardView), "unused")
+        val previous = checkNotNull(portrait(tab))
+        currentProxyRequests.clear()
+        tab.visibility = View.GONE
+        for (version in 1..3) rotate(version)
+        assertEquals(0, currentProxyRequests.size)
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        assertTrue(portrait(tab) === previous)
+        settle()
+        assertEquals("only the latest token", listOf(true), currentProxyRequests.toList())
+        assertTrue(checkNotNull(portrait(tab)) !== previous)
     }
 
     private fun miniPlayer(mode: String) = Case(mode,
@@ -482,18 +519,17 @@ class PicturesAskedAgainTest {
     private fun changeTracks(mode: String) {
         val tab = show(miniPlayer(mode), "album")
         val card = tab.getChildAt(0) as MiniMediaPlayerCardView
-        assertTrue(card.shownArt != null)
+        val previous = checkNotNull(card.shownArt)
         asked.clear()
         tab.visibility = View.GONE
         repeat(24) { changePicture("media_player.a", "album$it") }
         assertEquals(0, asked.size)
         tab.visibility = View.VISIBLE
         tab.viewTreeObserver.dispatchOnPreDraw()
-        val stale = card.shownArt
+        assertTrue("keep the cover until the replacement arrives", card.shownArt === previous)
         settle()
         assertEquals(listOf("/local/album23.png"), asked.toList())
-        assertEquals(null, stale)
-        assertTrue(card.shownArt != null)
+        assertTrue(checkNotNull(card.shownArt) !== previous)
         asked.clear()
         tab.visibility = View.GONE
         changePicture("media_player.a", "discard")

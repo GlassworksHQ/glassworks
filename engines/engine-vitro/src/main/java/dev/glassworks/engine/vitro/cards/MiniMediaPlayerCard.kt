@@ -486,8 +486,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (url == null) { if (artUrl != null || bitmap != null) clearArt(dropUrl = true); return }
         if (url == artUrl) return
         artUrl = url
-        // main.ts:366-376 keeps old art while playing. Don't bring it back on a tab that changed tracks out of sight.
-        if (!isShown && bitmap != null) clearArt(dropUrl = false)
+        // main.ts:366-376: old art stays until loaded; non-default covers use SizedPicture, default stays compact.
         val sized = sizedArt
         if (sized != null) sized.load(url, keepCover = bitmap != null) { bmp -> artArrived(url, bmp) }
         else ctx.loadImage(url, this, slot = compactArt) { bmp -> artArrived(url, bmp) }
