@@ -479,7 +479,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
                 "button", "input_button" -> "button"
                 "alert" -> "alert"
                 "event" -> "event"
-                "automation" -> "toggle"
+                "automation" -> if (s.attributes["control"] == "hidden") "display" else "toggle"
                 "scene" -> "scene"
                 else -> "display"
             }
