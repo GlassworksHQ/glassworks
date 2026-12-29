@@ -258,6 +258,26 @@ class Pull(Sync):
         self.exported(title='Alt')
         self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
 
+    def test_a_community_edit_that_was_turned_down_stays_out_and_another_one_comes_in(self):
+        self.commit(title='Titel')
+        self.exported(title='Tittel')
+        self.assertEqual({('de', 'demo.title'): 'edit'}, self.statuses())
+        write(self.root, 'tools/i18n/refused.json', {'demo/de': {'demo.title': 'Tittel'}})
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
+        self.pull()
+        self.assertEqual({'demo.title': 'Titel'}, self.words())
+        self.exported(title='Überschrift')
+        self.pull()
+        self.assertEqual({'demo.title': 'Überschrift'}, self.words())
+
+    def test_the_edits_turned_down_name_texts_git_has(self):
+        folders = tolgee.catalogs(REPO)
+        for where, keys in json.loads((REPO / 'tools/i18n/refused.json').read_text(encoding='utf-8')).items():
+            namespace, language = where.split('/')
+            texts = json.loads((folders[namespace] / f'{language}.json').read_text(encoding='utf-8'))
+            for key, text in keys.items():
+                self.assertNotEqual(tolgee.meaning(text), tolgee.meaning(texts[key]), key)
+
     def test_an_older_text_stays_out_after_english_changed(self):
         self.commit('en', title='Settings → Labs has the details.')
         self.commit(title='Details unter Einstellungen → Labor.')

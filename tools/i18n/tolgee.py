@@ -125,6 +125,12 @@ def published(root: Path, refs: list[str]) -> dict[tuple[str, str], dict[str, se
             for key, text in catalog.items():
                 if isinstance(text, str):
                     texts.setdefault(where, {}).setdefault(key, set()).add(text)
+    # Community edits a maintainer has turned down: treated as texts Git has replaced.
+    refused = root / 'tools/i18n/refused.json'
+    for where, keys in json.loads(refused.read_text(encoding='utf-8')).items() if refused.is_file() else ():
+        namespace, language = where.split('/')
+        for key, text in keys.items():
+            texts.setdefault((namespace, language), {}).setdefault(key, set()).add(text)
     return texts
 
 
