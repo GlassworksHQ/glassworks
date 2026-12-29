@@ -442,11 +442,11 @@ class LoadingOverlay(
     }
 
     /**
-     * For an enlarged countdown that wouldn't fit on one line, breaks at " · " (dropping the dot) using the
-     * widest digits so the line count and logo position never shift as seconds count down.
+     * For an enlarged or floor-scaled countdown that wouldn't fit on one line, breaks at " · " (dropping the dot)
+     * using the widest digits so the line count and logo position never shift as seconds count down.
      */
     private fun formatLine(s: State, w: Int = width, h: Int = height, now: Long = SystemClock.elapsedRealtime()): String {
-        if (s !is State.Unreachable || w <= 0 || !enlarged(w, h)) return lineOf(s, now)
+        if (s !is State.Unreachable || w <= 0 || (!enlarged(w, h) && scaleFloor <= 0f)) return lineOf(s, now)
         val left = ((s.retryAt - now + 999) / 1000).coerceAtLeast(0)
         countdownDigits = maxOf(countdownDigits, left.toString().length)
         val limit = (w * 0.86f).toInt() - 1f
@@ -478,7 +478,8 @@ class LoadingOverlay(
             }
             s is State.Offline && s.secondaryAction != null -> 3
             s is State.Offline -> 2
-            s is State.Unreachable && s.other -> 4
+            s is State.Unreachable && s.other -> if (scaleFloor > 0f) 8 else 4
+            s is State.Unreachable && scaleFloor > 0f -> 5
             else -> 1
         }
         val ellipsize = when {

@@ -151,17 +151,23 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         state = s
         when {
             s == null -> clear()
-            yaml != null -> write(s)
+            showingYaml -> {
+                if (yaml == null) {
+                    yaml = YamlView(ctx) { copy(yamlText, private = true) }.also { addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+                }
+                write(s)
+            }
             else -> lists(s)
         }
     }
 
-    internal val showingYaml: Boolean get() = yaml != null
+    // The choice belongs to Details even when the entity temporarily has no content to show.
+    internal var showingYaml = false
+        private set
 
     fun toggleYaml() {
-        val open = yaml == null
+        showingYaml = !showingYaml
         clear()
-        if (open) yaml = YamlView(ctx) { copy(yamlText, private = true) }.also { addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         bind(state)
     }
 
