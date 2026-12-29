@@ -51,8 +51,9 @@ class TileActionFeaturesTest {
     private val opened = ArrayList<String>()
     private var registry: ((Boolean, Any?, JSONObject?) -> Unit)? = null
     private var services: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+    private var user: String? = null
     private val session = testSession(
-        store = store,
+        store = store, haUser = { JSONObject().put("id", user) },
         haConfig = { JSONObject().put("version", "2026.12.0") },
         openMoreInfo = { opened += it },
         callService = { d, s, data, _ -> calls += "$d.$s $data" },
@@ -239,6 +240,79 @@ class TileActionFeaturesTest {
         assertEquals(listOf("more info script.d"), script("d", ""","data":{"level":4}""", """{"room":{"required":true}}"""))
         assertEquals(listOf("""script.turn_on {"entity_id":"script.e","variables":{"room":"Den"}}"""),
             script("e", ""","data":{"room":"Den"}""", """{"room":{"required":true}}"""))
+    }
+
+    @Test
+    fun onlyDeclaredTileFieldsReachTheFormAndNoServiceRuns() {
+        var received = false
+        session.scriptForms.open = { id, values ->
+            val data = JSONObject(requireNotNull(values.take()))
+            received = id == "script.ask" && data.length() == 1 && data.optInt("level") == 4
+        }
+        val result = script("ask", ""","data":{"level":4,"old":2}""", """{"room":{"required":true},"level":{}}""")
+        assertTrue(result.isEmpty() && received)
+    }
+
+    private fun userDuringLookup(before: String?, after: String?, shouldOpen: Boolean) {
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0).also { it.useTestSession(session) }
+        user = before
+        view.currentUserId = { user }
+        var received = false
+        session.scriptForms.open = { _, values -> received = JSONObject(values.take()!!).optBoolean("flag") }
+        state("script.ask", "off")
+        (mount("script.ask", """{"type":"button","data":{"flag":true}}""") as TextButtonGroup).at(0).press()
+        registry!!(true, JSONObject().put("unique_id", "announce"), null)
+        ShadowLooper.idleMainLooper()
+        user = after
+        view.userChanged()
+        services!!(true, JSONObject("""{"script":{"announce":{"fields":{"flag":{},"room":{"required":true}}}}}"""), null)
+        ShadowLooper.idleMainLooper()
+        assertEquals(shouldOpen, received)
+        assertTrue(opened.isEmpty() && calls.isEmpty())
+    }
+
+    @Test fun firstUserArrivalKeepsThePendingForm() = userDuringLookup(null, "owner", true)
+
+    @Test fun sameUserReconnectKeepsThePendingForm() = userDuringLookup("owner", "owner", true)
+
+    @Test fun aDifferentUserDropsThePendingForm() = userDuringLookup("owner", "other", false)
+
+    @Test fun signOutDropsThePendingForm() = userDuringLookup("owner", null, false)
+
+    @Test fun dataWithNothingTheScriptStillTakesOpensTheOrdinaryFormWithItsDefaults() {
+        session.scriptForms.open = { _, _ -> error("nothing to fill in") }
+        val fields = """{"room":{"required":true}}"""
+        for ((name, data) in listOf("absent" to "", "empty" to ""","data":{}""", "removed" to ""","data":{"old":true}""")) {
+            assertEquals(listOf("more info script.$name"), script(name, data, fields))
+        }
+    }
+
+    @Test
+    fun closingMoreInfoBeforeTheTileLookupReturnsDiscardsTheForm() {
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0).also { it.useTestSession(session) }
+        state("script.ask", "off")
+        (mount("script.ask", """{"type":"button","data":{"message":"Hello"}}""") as TextButtonGroup).at(0).press()
+        registry!!(true, JSONObject().put("unique_id", "announce"), null)
+        ShadowLooper.idleMainLooper()
+        view.closeMoreInfo()
+        services!!(true, JSONObject("""{"script":{"announce":{"fields":{"message":{},"room":{"required":true}}}}}"""), null)
+        ShadowLooper.idleMainLooper()
+        assertTrue(opened.isEmpty() && calls.isEmpty())
+    }
+
+    @Test
+    fun aCompleteButtonStillRunsIfAnotherFormOpensDuringTheRead() {
+        state("script.run", "off")
+        (mount("script.run", """{"type":"button","data":{"level":0}}""") as TextButtonGroup).at(0).press()
+        registry!!(true, JSONObject().put("unique_id", "run"), null)
+        ShadowLooper.idleMainLooper()
+        val request = session.scriptForms.begin("script.next", JSONObject().put("room", "Den"))
+        services!!(true, JSONObject("""{"script":{"run":{"fields":{"level":{"required":true}}}}}"""), null)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("""script.turn_on {"entity_id":"script.run","variables":{"level":0}}"""), calls)
+        var received = false
+        session.scriptForms.finish(request, JSONObject().put("room", JSONObject())) { received = it?.take() != null }
+        assertTrue(received)
     }
 
     @Test

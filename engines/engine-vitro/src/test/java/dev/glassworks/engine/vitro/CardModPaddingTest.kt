@@ -256,14 +256,20 @@ class CardModPaddingTest {
         }
     }
 
-    @Test fun unavailableWeatherKeepsItsHundredPixelBox() = densities {
+    @Test fun unavailableWeatherKeepsItsHundredPixelBox() = checkUnavailableWeather("2026.12.0", 100f)
+
+    @Test fun januaryUnavailableWeatherFillsItsSlot() = checkUnavailableWeather("2027.1.0", 248f)
+
+    private fun checkUnavailableWeather(version: String, boxHeight: Float) = densities {
         val unavailable = EntityStore().apply { putLocal(EntityState("weather.home", "unavailable", emptyMap())) }
-        val card = WeatherCardView(testContext(activity, unavailable), config("""{"type":"weather-forecast","entity":"weather.home"}"""))
+        val session = testSession(unavailable, haConfig = { JSONObject().put("version", version) })
+        val ctx = testContext(activity, unavailable, session = session)
+        val card = WeatherCardView(ctx, config("""{"type":"weather-forecast","entity":"weather.home"}"""))
         card.pad("3px 6px 5px 7px")
         card.place(px(498f), px(248f))
         val message = card.getChildAt(1)
         assertEquals(card.paddingTop, message.top)
-        assertEquals(px(100f) - card.paddingBottom, message.bottom)
+        assertEquals(px(boxHeight) - card.paddingBottom, message.bottom)
         assertEquals(card.width - card.paddingLeft - card.paddingRight, message.width)
     }
 

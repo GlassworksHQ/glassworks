@@ -7,11 +7,14 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.TodoItem
@@ -138,6 +141,25 @@ class DocumentInkTest {
         send("")
         assertEquals(2, rows())
         assertEquals(2, blocks())
+    }
+
+    @Test fun todoFieldFollowsLiveColorsWithoutReplacingTheDraft() = stack(
+        """{"type":"todo-list","entity":"todo.list"}""",
+    ) { root, send ->
+        val card = root.all<TodoListCardView>().single()
+        val input = card.all<EditText>().single()
+        val field = input.parent as ViewGroup
+        val plus = field.all<MdiIconView>().single()
+        val layers = field.background as LayerDrawable
+        fun layer(i: Int) = (layers.getDrawable(i) as GradientDrawable).color!!.defaultColor
+        fun colors() = listOf(input.currentHintTextColor, plus.tintColor, layer(0), layer(1))
+        val before = colors()
+        card.draft = "Cherries"
+        send("--ha-color-neutral-60: red; --ha-color-text-secondary: blue; --ha-color-form-background: cyan; --ha-color-border-neutral-loud: lime;")
+        assertEquals(listOf(Color.RED, Color.BLUE, Color.CYAN, Color.GREEN), colors())
+        send("")
+        assertEquals(before, colors())
+        assertEquals("Cherries", input.text.toString())
     }
 
     @Test fun todoKeepsTheDraftAndDistinguishesOverdueAndCompleted() = stack(

@@ -118,6 +118,18 @@ class HomeAddressesTest {
         layout()
     }
 
+    @Test fun aPathCannotReplaceASavedAddress() {
+        val original = home
+        edit(away)
+        val field = views().filterIsInstance<EditText>().single()
+        val paste = "https://homeassistant.local/ha/"
+        field.setText(paste)
+        assertTrue(text("Save").performClick())
+        assertTrue(checked.isEmpty())
+        assertEquals(original, home)
+        assertEquals(paste, field.text.toString())
+    }
+
     @Test fun aLocalOnlyAccountCannotForgetItsLastLocalAddress() {
         home = home.copy(localOnly = true)
         edit(local)

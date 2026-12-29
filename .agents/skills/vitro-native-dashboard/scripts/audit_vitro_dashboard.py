@@ -1198,7 +1198,19 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         if isinstance(v, str):
             return bool(BUTTON_CARD_JS.match(v.strip()))
         if isinstance(v, dict):
-            return any(js(x, False) for k, x in v.items() if not (top and k == "variables"))
+            for k, x in v.items():
+                if top and k in ("variables", "triggers_update"):
+                    continue
+                if top and isinstance(k, str) and isinstance(x, dict) and x.get("action") == "none" and re.fullmatch(
+                    r"(?:icon_)?(?:tap|hold|double_tap|press|release)_action", k
+                ):
+                    # _partialActionEval still reads hold timing even when the action is disabled.
+                    if k in ("hold_action", "icon_hold_action") and (js(x.get("repeat"), False) or js(x.get("repeat_limit"), False)):
+                        return True
+                    continue
+                if js(x, False):
+                    return True
+            return False
         if isinstance(v, list):
             return any(js(x, False) for x in v)
         return False
@@ -1237,7 +1249,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
         return "a layout it doesn't draw natively"
     # button-card evaluates a `force_eval` variable on every render, JavaScript or not (the engine sends it to an island).
     variables = cfg.get("variables") if isinstance(cfg.get("variables"), dict) else {}
-    if any(isinstance(v, dict) and v.get("force_eval") is True for v in variables.values()):
+    if any(isinstance(v, dict) and js_truthy(v.get("force_eval")) for v in variables.values()):
         return "variables with force_eval"
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"

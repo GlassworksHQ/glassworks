@@ -20,7 +20,7 @@ import java.io.File
  * A double tap never sends a card away from Vitro's native renderer: every card, row, badge, chip and element that
  * runs its tap natively runs its double tap too, with the same actions (ActionGestures times it as HA does).
  *
- * - `native-options.json` gives every `double_tap_action` the spec of the `tap_action` beside it, and every
+ * - `native-options.json` gives every live `double_tap_action` the spec of the `tap_action` beside it, and every
  *   `icon_double_tap_action` that of its `icon_tap_action`.
  * - Every committed corpus case with a double tap routes as it would without one.
  * - Every card, row, chip, badge and element of the corpus given a double tap (generated here) routes as the same
@@ -48,13 +48,39 @@ class DoubleTapRoutingTest {
                         val t = o.opt(tap)?.toString()
                         if (d != t) wrong += "$path.$double: $d, but $tap is $t"
                     }
-                    for (k in o.keys()) walk(o.get(k), "$path.$k")
+                    // The ignored table records source evidence, not live action specs.
+                    for (k in o.keys()) if (o !== native || k != "ignored") walk(o.get(k), "$path.$k")
                 }
                 is JSONArray -> for (i in 0 until o.length()) walk(o.get(i), "$path[$i]")
             }
         }
         walk(native, "native-options")
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test
+    fun anIgnoredGestureIsNotAlsoDeclaredAsLive() {
+        val cards = native.getJSONObject("cards")
+        val ignored = native.getJSONObject("ignored").getJSONObject("cards")
+        val defs = native.getJSONObject("defs")
+        // Follow only the ignored path, including list items and every alternative that could read it.
+        fun live(spec: Any?, path: String): Boolean {
+            if (spec is String && spec.startsWith("@")) return live(defs.get(spec.drop(1)), path)
+            if (spec !is JSONObject) return false
+            spec.optJSONArray("anyOf")?.let { arms -> return (0 until arms.length()).any { live(arms.get(it), path) } }
+            spec.optJSONObject("cases")?.let { arms -> return arms.keys().asSequence().any { live(arms.get(it), path) } }
+            if (path.startsWith("[].")) return live(spec.opt("list"), path.removePrefix("[]."))
+            val key = path.substringBefore('.').removeSuffix("[]")
+            val child = spec.optJSONObject("keys")?.opt(key) ?: return false
+            return key == path || live(child, path.removePrefix(key).removePrefix("."))
+        }
+        for (type in ignored.keys()) {
+            for (path in ignored.getJSONObject(type).keys()) {
+                if (!path.endsWith("_action")) continue
+                val common = native.getJSONObject("common").has(path)
+                assertTrue("$type.$path is both ignored and live", !common && !live(cards.opt(type), path))
+            }
+        }
     }
 
     @Test

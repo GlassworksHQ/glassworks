@@ -23,8 +23,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -78,6 +80,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
 
     private val isHaWeatherCard = config.type == "weather-forecast"
+    private val januaryForecast = isHaWeatherCard && HaRelease.has(HaChange.WEATHER_FORECAST_HEADER, ctx.haConfig())
     private val showCurrent = config.raw.optBoolean("show_current", true)
     private val showForecast = config.raw.optBoolean("show_forecast", true)
     // HA `getForecast` (`data/weather.ts:693`) checks `forecast_type === undefined`: JSON `null` is defined-but-null
@@ -128,8 +131,10 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     }
     private val tempUnit = cssText(ctx, 24f, ctx.cardInk).apply { maxLines = 1 }
 
-    /** `.temp`: the number, then its `margin-right`, where `.temp span` (the unit) sits absolutely, 1 px down. */
-    private val tempBox = TempWithUnit(ctx.context, temp, tempUnit).apply { marginEnd = ctx.px(24f) }
+    /** January puts the unit in the line. Earlier versions position it over a fixed right margin. */
+    private val tempBox = TempWithUnit(ctx.context, temp, tempUnit).apply {
+        if (!januaryForecast) marginEnd = ctx.px(24f)
+    }
 
     /** Fills the line under the temperature from the entity's state and [forecast] (set by the init block). */
     private var updateMetric: () -> Unit = {}
@@ -173,7 +178,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 
     /**
      * HA's `ha-card.unavailable`: "Entity is currently unavailable: <name> (<entity>)" in 16 px, centered in a
-     * 100 px card (`height: 100px; padding: 10px 20px`), whatever its grid slot's height ([UnavailableSurface]).
+     * 100 px card ([UnavailableSurface]). From January this is a minimum and the warning fills its slot.
      */
     private val unavailableText = graphLabel(ctx, largeCss, ctx.cardInk).apply {
         gravity = Gravity.CENTER
@@ -359,9 +364,14 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val info = when {
             s == null -> WeatherForecastHelpers.SecondaryInfo(null, "")
             secondaryInfoAttribute != null -> WeatherForecastHelpers.secondaryInfoForAttribute(ctx.haConfig(), s, secondaryInfoAttribute, roundTemperature)
-            else -> WeatherForecastHelpers.defaultSecondaryInfo(
-                ctx.haConfig(), s, forecast, ctx.now(), roundTemperature,
-            )
+            else -> {
+                val now = ctx.now()
+                val first = forecast.firstOrNull()
+                if (januaryForecast && forecastType == WeatherForecastHelpers.ForecastType.DAILY && first?.temperature != null &&
+                    WeatherForecastHelpers.parseIsoMs(first.datetime)?.let { WeatherForecastHelpers.dayKey(it) } == WeatherForecastHelpers.dayKey(now)
+                ) WeatherForecastHelpers.SecondaryInfo(null, "")
+                else WeatherForecastHelpers.defaultSecondaryInfo(ctx.haConfig(), s, forecast, now, roundTemperature)
+            }
         }
         metric.text = info.text
         icon.visibility = if (info.icon != null) VISIBLE else GONE
@@ -385,7 +395,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             applySize()
         }
         if (unavailable) fitUnavailableWidth(widthMeasureSpec)
-        if (unavailable && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+        if (unavailable && !januaryForecast && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(UNAVAILABLE_DP), MeasureSpec.EXACTLY))
             return
         }
@@ -409,7 +419,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val lp = unavailableText.layoutParams as LayoutParams
         val inner = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
         else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-        lp.height = (ctx.px(UNAVAILABLE_DP) - paddingTop - paddingBottom).coerceAtLeast(0)
+        val warningHeight = (ctx.px(UNAVAILABLE_DP) - paddingTop - paddingBottom).coerceAtLeast(0)
+        if (januaryForecast) {
+            lp.height = MATCH_PARENT
+            if (unavailableText.minimumHeight != warningHeight) unavailableText.minimumHeight = warningHeight
+        } else lp.height = warningHeight
         val pad = unavailableText.paddingLeft + unavailableText.paddingRight
         val longest = unavailableText.text.split(' ').maxOfOrNull { kotlin.math.ceil(unavailableText.paint.measureText(it)).toInt() } ?: 0
         val width = if (longest + pad > inner) longest + pad else MATCH_PARENT
@@ -437,7 +451,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private fun fitSurface() {
         val bg = background
         val base = (bg as? UnavailableSurface)?.surface ?: bg
-        val inset = if (unavailable) height - ctx.px(UNAVAILABLE_DP) else 0
+        val inset = if (unavailable && !januaryForecast) height - ctx.px(UNAVAILABLE_DP) else 0
         if (inset <= 0 || base == null) {
             if (bg is UnavailableSurface) background = base
             return
@@ -495,16 +509,16 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         tempUnit.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, unit * ctx.theme.fontScale)
         tempUnit.typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, unit * ctx.theme.fontScale)
         lineBox(ctx, tempUnit, unit, 1.2f)
-        tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
+        if (!januaryForecast) tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
         updateForecastTopMargin()
         if (forecast.isNotEmpty()) renderForecast()
     }
 
     private fun unitSize(): Float = if (narrow) largeCss else 24f
 
-    /** `.temp` with its `span`: as wide as the number and [marginEnd], the unit drawn from the number's end, 1 px down. */
+    /** Both versions top-align the unit 1 px down. Only an absolutely positioned unit needs [marginEnd]. */
     private class TempWithUnit(context: Context, private val number: View, private val unit: View) : ViewGroup(context) {
-        var marginEnd = 0
+        var marginEnd: Int? = null
             set(value) { if (field != value) { field = value; requestLayout() } }
 
         init {
@@ -519,7 +533,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             val h = number.layoutParams.height
             number.measure(any, if (h >= 0) MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY) else any)
             unit.measure(any, any)
-            setMeasuredDimension(number.measuredWidth + marginEnd, number.measuredHeight)
+            setMeasuredDimension(number.measuredWidth + (marginEnd ?: unit.measuredWidth), number.measuredHeight)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

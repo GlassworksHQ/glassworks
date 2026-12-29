@@ -89,6 +89,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     fun submit() {
         val v = address.text.toString().trim()
         if (v.isEmpty() || checking != null) return
+        TypedAddress.serverHint(v)?.let { return ask(it) }
         checking = v
         problem = null
         scene.again()
@@ -141,6 +142,9 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         scene.body(T("onboarding.find.address"))
         scene.content(address)
         problem?.let { scene.line(it, bad = true) }
+        if (problem != null) TypedAddress.serverPart(address.text.toString())?.let { part ->
+            scene.quiet(part) { again(part); ask() }
+        }
         scene.go(T("onboarding.find.connect")) { submit() }
     }
 

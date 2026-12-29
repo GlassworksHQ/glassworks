@@ -325,6 +325,17 @@ describe("the panel's setup page (/setup)", () => {
     expect(screen.getByRole('button', { name: 'Code auf dem Panel anzeigen' })).toBeTruthy();
   });
 
+  it('offers the shortened server address inline without submitting the form', () => {
+    const address = 'https://homeassistant.local';
+    const error = setupText('ha.error.serverAddress', { address });
+    page({ at: 'setup', setup: { phase: 'ha', ha: { signedIn: false }, error } });
+    const template = read('setup', 'de')['ha.error.serverAddress'];
+    if (!template) throw new Error('Missing German server address message');
+    expect(screen.getByRole('alert').textContent).toBe(format(template, { address }));
+    fireEvent.click(screen.getByRole('button', { name: address }));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(address);
+  });
+
   it.each(AVAILABLE)('points to the panel’s Security section and highlights its action in %s', (lang) => {
     const file = join(process.cwd(), '../../../core/src/main/resources/dev/glassworks/i18n/settings', `${lang}.json`);
     const settings: Record<string, string> = JSON.parse(readFileSync(file, 'utf8'));

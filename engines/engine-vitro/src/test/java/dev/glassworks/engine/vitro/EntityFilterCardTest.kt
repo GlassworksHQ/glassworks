@@ -58,10 +58,10 @@ class EntityFilterCardTest {
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun mount(cardJson: String): Pair<VitroView, EntityFilterCardView> {
+    private fun mount(cardJson: String, version: String? = null): Pair<VitroView, EntityFilterCardView> {
         val vv = VitroView(activity, store, Color.BLACK).apply {
             holdFirstBuildForStatesMs = 0
-            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            useTestSession(accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) })
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[$cardJson]}]}""")), null)
         }
         val root = FrameLayout(activity)
@@ -248,6 +248,19 @@ class EntityFilterCardTest {
         val passing = EntityFilterConfig.passingEntities(raw, store::get)
         assertEquals(listOf("sensor.a", "sensor.b", "light.c"), passing.map { it.getString("entity") })
         assertTrue("filter keys stripped from passing entries", passing.none { it.has("state_filter") || it.has("conditions") })
+    }
+
+    @Test
+    fun januaryFilterWaitsForAReadingAndAcceptsZero() {
+        val json = """{"type":"entity-filter","show_empty":false,"entities":["sensor.a"],
+            "conditions":[{"condition":"numeric_state","below":1}]}"""
+        put("sensor.a", " ")
+        assertEquals(View.VISIBLE, mount(json, "2026.12.3").second.visibility)
+        val (_, filter) = mount(json, "2027.1.0")
+        assertEquals(View.GONE, filter.visibility)
+        put("sensor.a", "0")
+        idle()
+        assertEquals(View.VISIBLE, filter.visibility)
     }
 
     @Test

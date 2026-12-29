@@ -120,12 +120,12 @@ class MushroomChipTypesTest {
     @Test fun aRelativeTimeOnAChipKeepsCounting() {
         for (type in listOf("light", "entity", "alarm-control-panel")) for (info in listOf("last-changed", "last-updated")) {
             clock = 1_800_000_000_000L
-            store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Name"), lastChanged = clock / 1000.0, lastUpdated = clock / 1000.0))
+            store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Name"), lastChanged = clock / 1000.0 - 600, lastUpdated = clock / 1000.0))
             val chip = chip(""""type":"$type","entity":"light.a","content_info":"$info"""")
-            assertEquals("$type $info", "Now", chip.text)
+            assertEquals("$type $info", if (info == "last-updated") "Now" else "10 minutes ago", chip.text)
             clock += 5 * 60_000L
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-            assertEquals("$type $info", "5 minutes ago", chip.text)
+            assertEquals("$type $info", if (info == "last-updated") "5 minutes ago" else "15 minutes ago", chip.text)
         }
     }
 

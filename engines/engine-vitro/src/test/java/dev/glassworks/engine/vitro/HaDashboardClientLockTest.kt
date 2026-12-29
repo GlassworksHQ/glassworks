@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.HaSocket
+import dev.glassworks.engine.vitro.data.ClientRequests
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaBootstrapMetadata
@@ -12,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HaWsTransport
 import dev.glassworks.engine.vitro.data.OrderedLock
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -83,6 +85,44 @@ class HaDashboardClientLockTest {
     /** The client's count of display requests still out (private: read for this test alone). */
     private fun displayPending(c: HaDashboardClient): Int =
         (c.javaClass.getDeclaredField("displayPending").apply { isAccessible = true }.get(c) as AtomicInteger).get()
+
+    @Test fun anAreaTapCannotUseDecembersReleaseBeforeTheNewConnectionPublishesItsOwn() =
+        roomTapAcrossReconnect(beforeTap = true)
+
+    @Test fun anAreaTapApprovedInDecemberCannotQueueOnTheNextConnection() =
+        roomTapAcrossReconnect(beforeTap = false)
+
+    private fun roomTapAcrossReconnect(beforeTap: Boolean) {
+        val server = FakeHaServer().also { servers += it }
+        server.haVersion = "2026.12.2"
+        val c = client(server, Connections(), ManualClock())
+        c.start(null)
+        awaitCondition("December authenticated") { c.haVersion == "2026.12.2" && server.lastId("get_config") != null }
+
+        // Hold the socket in the gap between authenticated = true and onAuthenticated publishing the new version.
+        // As in the registry race below, bump the generation under the queue lock without closing the fake socket.
+        val field = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val transport = field(c, "transport") as HaWsTransport
+        val generation = field(transport, "connectionGen") as AtomicInteger
+        val requests = ClientRequests({ c }, { "home" }, {}, { _, _ -> })
+        val result = java.util.concurrent.CompletableFuture<ServiceCallOutcome>()
+        val tap = Thread {
+            requests.callService("light", "turn_off", null, JSONObject().put("area_id", "lounge")) { outcome, _ ->
+                result.complete(outcome)
+            }
+        }
+        synchronized(field(transport, "queueLock")) {
+            if (!beforeTap) {
+                tap.start()
+                awaitCondition("area command waiting to queue") { tap.state == Thread.State.BLOCKED }
+            }
+            generation.incrementAndGet()
+        }
+        if (beforeTap) tap.start()
+        val expected = if (beforeTap) ServiceCallOutcome.REFUSED else ServiceCallOutcome.UNKNOWN
+        assertEquals(expected, result.get(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        assertTrue(server.commands("call_service").isEmpty())
+    }
 
     @Test
     fun aRegistryRefetchRacingADisconnectNeverLeavesDisplayPendingRaised() {

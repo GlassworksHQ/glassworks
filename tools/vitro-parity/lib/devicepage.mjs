@@ -3112,8 +3112,17 @@ export function chromeState(opts, panelInfo) {
     const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
-    // ha-dropdown.showMenu selects its trigger after the menu opens. Wait for the button's background too.
-    if (dropdownEl && dropdownEl.open && shown(menuEl) && trigger.hasAttribute('selected')) {
+    // ha-dropdown.showMenu selects the trigger, but ha-icon-button paints its circle *behind*
+    // ha-button's .button. Its :active fill covers the circle until release and then fades (#5270).
+    const selected = () => {
+      if (!trigger.hasAttribute('selected')) return false;
+      const button = trigger.shadowRoot?.querySelector('ha-button');
+      const base = button?.shadowRoot?.querySelector('.button');
+      if (!base || base.matches(':active')) return false;
+      const fill = getComputedStyle(base).backgroundColor;
+      return (fill === 'rgba(0, 0, 0, 0)' || fill === 'transparent') && getComputedStyle(button, '::after').opacity === '0.1';
+    };
+    if (dropdownEl && dropdownEl.open && shown(menuEl) && selected()) {
       menuOpen = true;
     } else {
       pending++;
@@ -3709,6 +3718,7 @@ export function probeSource(topLevelViewCards) {
     if (opts?.cardZoom) r.cardZoomPending = (${cardZoomSettle})(!!opts.moreInfo);
     if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
+    if (window.__gwPanelRebuild) r.panelRebuild = window.__gwPanelRebuild;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
     if (opts?.popup) r.popUpCover = extra.popUpInfo?.cover ?? null;
     r.masonryPending = m.pending;

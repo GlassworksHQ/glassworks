@@ -103,13 +103,16 @@ class MiniGraphTouchTest {
     private fun chart(card: View) = all(card).filterIsInstance<MiniGraphChart>().single()
     private fun labels(card: View) = all(card).filterIsInstance<MiniGraphLayout.Labels>()
 
-    private fun touch(v: View, x: Float, y: Float) {
+    private fun touch(v: View, x: Float, y: Float, holdMs: Long = 0) {
         val t = SystemClock.uptimeMillis()
-        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(t, t, a, x, y, 0).let {
-            // As VitroView.dispatchTouchEvent does.
-            MiniGraphTouch.onTouch(it)
-            v.dispatchTouchEvent(it)
-            it.recycle()
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            if (a == MotionEvent.ACTION_UP && holdMs > 0) ShadowLooper.idleMainLooper(holdMs, TimeUnit.MILLISECONDS)
+            MotionEvent.obtain(t, SystemClock.uptimeMillis(), a, x, y, 0).let {
+                // As VitroView.dispatchTouchEvent does.
+                MiniGraphTouch.onTouch(it)
+                v.dispatchTouchEvent(it)
+                it.recycle()
+            }
         }
         ShadowLooper.idleMainLooper()
         if (v is MiniGraphCardView) settle(v)
@@ -133,6 +136,25 @@ class MiniGraphTouchTest {
         c.draw(Canvas(b))
         val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
         return px.filter { it ushr 24 == 255 }.map { it and 0xFFFFFF }.toSet()
+    }
+
+    @Test
+    fun onlyTheCardsTapCanOpenMoreInfo() {
+        state("sensor.a", "12")
+        val gestures = """"hold_action":{"action":"more-info"}, "double_tap_action":{"action":"more-info"}"""
+        val disabled = card(""""entities":[{"entity":"sensor.a", $gestures}], "tap_action":{"action":"none"}, $gestures""")
+        touch(disabled, 12f, 12f, holdMs = 900)
+        touch(disabled, 12f, 12f)
+        touch(disabled, 12f, 12f)
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        assertTrue(opened.isEmpty())
+
+        // Clicking the series uses the card's tap, even if the series says none.
+        val active = card(""""entities":[{"entity":"sensor.a","tap_action":{"action":"none"}}], "tap_action":{"action":"more-info"}""")
+        val state = all(active).filterIsInstance<TextView>().first { it.isShown && it.text.toString() == "12" }
+        assertTrue(state.performClick())
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("sensor.a"), opened)
     }
 
     @Test

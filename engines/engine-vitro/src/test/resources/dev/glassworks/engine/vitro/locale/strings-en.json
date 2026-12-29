@@ -426,6 +426,7 @@
  "ui.components.target-picker.type.devices": "Devices",
  "ui.components.target-picker.type.entities": "Entities",
  "ui.components.target-picker.type.labels": "Labels",
+ "ui.components.todo.item.add": "Add item",
  "ui.components.todo.item.completed": "Completed",
  "ui.components.todo.item.completed_time": "Completed { datetime }",
  "ui.components.todo.item.confirm_delete.delete": "Delete item",

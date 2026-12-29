@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.RowSpill
@@ -134,7 +133,7 @@ internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ct
  */
 @SuppressLint("ViewConstructor")
 internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
-    private val label: TextView = cssLine(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+    private val label: TextView = cssLine(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = Int.MAX_VALUE
         ellipsize = null
         cssWrap()
@@ -185,8 +184,8 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
     fun bind(b: TextButton) {
         isEnabled = !b.disabled
         contentDescription = b.name
-        label.setTextColor(if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
-        fill.setColor(CardSurface.withAlpha(b.fill?.takeIf { !b.disabled } ?: disabledColor(ctx), 0.2f))
+        label.setTextColor(if (b.disabled) ctx.featureDisabledText else ctx.primaryInk)
+        fill.setColor(inkOpacity(b.fill?.takeIf { !b.disabled } ?: ctx.featureDisabled, 0.2f))
         if (b.text == said) return
         said = b.text
         label.text = b.text
@@ -216,8 +215,11 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
         start { ok ->
             if (mine == run && busy) {
                 busy = false
-                val color = if (ok) ctx.theme.color("ha-color-on-success-quiet") else ctx.theme.color("ha-color-on-danger-quiet")
-                show(MdiIconView(ctx.context).apply { setIcon(if (ok) "mdi:check-bold" else "mdi:alert-octagram", color) })
+                fun color() = if (ok) ctx.liveColor("ha-color-on-success-quiet") else ctx.liveColor("ha-color-on-danger-quiet")
+                show(MdiIconView(ctx.context).apply {
+                    setIcon(if (ok) "mdi:check-bold" else "mdi:alert-octagram", color())
+                    ctx.onColors(this) { tintColor = color() }
+                })
                 later(mine, RESULT_MS) { show(null) }
             }
         }

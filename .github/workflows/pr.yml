@@ -480,7 +480,7 @@ jobs:
         if: matrix.shard == 'engine-vitro-parity'
         env:
           GW_VITRO_DEVICEPAGE_E2E: '1'
-        run: node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs tools/vitro-parity/test/confighold.e2e.test.mjs tools/vitro-parity/test/devicepage.e2e.test.mjs tools/vitro-parity/test/graphsettle.e2e.test.mjs tools/vitro-parity/test/hassettle.e2e.test.mjs tools/vitro-parity/test/late-texts.e2e.test.mjs tools/vitro-parity/test/masonry.e2e.test.mjs tools/vitro-parity/test/popup.e2e.test.mjs
+        run: node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs tools/vitro-parity/test/confighold.e2e.test.mjs tools/vitro-parity/test/devicepage.e2e.test.mjs tools/vitro-parity/test/graphsettle.e2e.test.mjs tools/vitro-parity/test/hassettle.e2e.test.mjs tools/vitro-parity/test/late-texts.e2e.test.mjs tools/vitro-parity/test/masonry.e2e.test.mjs tools/vitro-parity/test/panel-rebuild.e2e.test.mjs tools/vitro-parity/test/popup.e2e.test.mjs
 
       - name: Unit tests
         env:
@@ -2083,6 +2083,8 @@ jobs:
               print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of, wcn))
               for note in d.get("emptied", []):
                   print("- Drawn twice: %s\n" % note)
+              for note in d.get("panelRebuilds", []):
+                  print("- Panel rebuilt: %s\n" % note)
           PY
           d=engines/engine-vitro/build/reports/vitro-parity-device
           if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi

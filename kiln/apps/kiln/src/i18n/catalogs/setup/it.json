@@ -47,6 +47,7 @@
   "lan.error.notClosed": "La configurazione è salvata, ma il pannello non ha finito di disconnettere questo browser. Clicca su Riprova per chiudere in modo pulito.",
   "wifi.lan.joinNote": "Il pannello sta passando a {ssid}. Questa pagina non può seguirlo su un’altra rete. Prosegui sullo schermo del pannello e ricollega questo dispositivo al Wi-Fi abituale.",
   "wifi.lan.stillOnHotspot": "Il pannello ha ancora attivo il Wi-Fi di configurazione, quindi non si è connesso a {ssid}. Controlla la rete e la password, e riprova.",
+  "ha.error.serverAddress": "Inserisci solo {address}. Scegli la tua plancia dopo l’accesso. I server che richiedono un percorso non sono supportati.",
   "ha.error.notAnAddress": "Questo non sembra un indirizzo web (http://… o https://…).",
   "wifi.looking": "Ricerca delle reti disponibili per il pannello…",
   "wifi.inRange": "{count, plural, one {# rete nelle vicinanze} other {# reti nelle vicinanze}}",

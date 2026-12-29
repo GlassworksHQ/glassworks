@@ -78,8 +78,8 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
             else EnergyTotals.flowText(EnergyTotals.flow(p, kind.sources, read), HaLocale.current)
         if (background == null) {
             background = pillLook
-            minimumWidth = ctx.px(36f)
-            minimumHeight = ctx.px(36f)
+            minimumWidth = pillSizePx
+            minimumHeight = pillSizePx
             nameLine(badge.raw.truthyText("title") ?: HaText.ui(kind.label))
             place(iconShown = true, textShown = true)
         }

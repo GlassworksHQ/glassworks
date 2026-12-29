@@ -1,0 +1,81 @@
+{
+ "title": "Bubble Card state lists, aliases, fallback and empty content (#3363)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": [
+     "state",
+     "brightness"
+    ],
+    "show_state": false
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": "entity-id",
+    "name": "ID"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": [],
+    "button_type": "state"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": [
+     "missing_item",
+     "name"
+    ],
+    "button_type": "state"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": [
+     "last-changed"
+    ],
+    "show_state": true
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": [
+     "state",
+     "missing_item"
+    ],
+    "button_type": "slider"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

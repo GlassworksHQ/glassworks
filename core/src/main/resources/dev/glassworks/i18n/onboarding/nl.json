@@ -225,6 +225,7 @@
   "onboarding.loading.other": "Er is nog een Home Assistant-instantie op je netwerk. Je kunt ernaar overschakelen in de instellingen van dit paneel.",
   "onboarding.offline.no_bluetooth": "{why}. Probeer in plaats daarvan Kiln op een computer. Als niets anders werkt, heeft {settings} in het menu van het paneel ook een wifipagina, maar als je die opent vergeet het paneel zijn opgeslagen netwerken.",
   "onboarding.wifi.reason.kept_password": "Een andere app heeft dit netwerk opgeslagen. Het paneel kan het wachtwoord niet wijzigen, en het opgeslagen wachtwoord werkt niet. Kies een ander netwerk.",
+  "onboarding.serverAddress": "Vul alleen {address} in. Kies je dashboard na het inloggen. Servers die een pad vereisen worden niet ondersteund.",
   "onboarding.connecting": "Verbinden met {home}",
   "onboarding.find.still.title": "Er wordt nog gezocht",
   "onboarding.find.still.body": "Home Assistant heeft soms even nodig om te antwoorden.",

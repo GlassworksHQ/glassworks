@@ -6,10 +6,13 @@ package dev.glassworks.engine.vitro.cards
 
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HomeOverviewRead
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -17,11 +20,13 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HomeSummaries
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import org.json.JSONObject
 
 /**
  * HA 2026's `home-summary` card (`hui-home-summary-card.ts`), the summaries of HA's Home dashboard: a tile of the
@@ -35,6 +40,11 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
     private val raw = config.raw
     private val summary = raw.optString("summary", "")
+    private val filtered = HaRelease.has(HaChange.HOME_SUMMARY_FILTERS, ctx.haConfig())
+    private val hidden = if (filtered) HomeSummaries.ids(raw.optJSONArray("hidden_entities")) else emptySet()
+    private val hideEmpty = filtered && raw.optBoolean("hide_empty", false)
+    private var storage: Set<String>? = if (filtered && summary == "maintenance") null else emptySet()
+    private var storageRead = 0
     private val alerts = HomeSummaries.alertEntities(raw.optJSONArray("alert_entities"))
     private val label = HomeSummaries.label(summary) { HaText.ui(it) }
 
@@ -116,6 +126,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (filtered && summary == "maintenance" && failure == null) readStorage()
         // A failed card is HA's error card: it reads nothing. Only the energy summary reads the collection, so a home
         // without one asks Home Assistant for no energy data.
         if (summary != "energy" || failure != null || energySubscription != null) return
@@ -127,6 +138,22 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
             }
         }
         if (ctx.haConfig().has("time_zone")) startEnergy()
+    }
+
+    private fun readStorage() {
+        val mine = ++storageRead
+        if (!HomeOverviewRead.loaded(ctx.haConfig(), "energy")) {
+            storage = emptySet()
+            render()
+            return
+        }
+        ctx.callWs(JSONObject().put("type", "energy/get_prefs")) { ok, result, _ ->
+            ctx.main.post {
+                if (mine != storageRead || failure != null) return@post
+                storage = HomeSummaries.homeBatteries(if (ok) result as? JSONObject else null)
+                render()
+            }
+        }
     }
 
     private fun startEnergy() {
@@ -141,6 +168,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     override fun onDetachedFromWindow() {
+        storageRead++
         stopEnergy()
         super.onDetachedFromWindow()
     }
@@ -162,15 +190,23 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         // First: one that joins from here on is one of its classes, and is told.
         if (summary == "maintenance") counted = HomeSummaries.maintenanceEntities(src)
         val loading = summary == "energy" && energy == null
-        val state = if (summary == "energy") {
+        val state = if (storage == null) "" else if (summary == "energy") {
             // `formatConsumptionShort(locale, consumption.total.used_total, "kWh")`; HA's skeleton until the data is there.
             energy?.let { EnergySums.formatConsumptionShort(HaLocale.current, it.usedTotal(), "kWh") } ?: ""
         } else {
             HomeSummaries.state(
                 summary, alerts, src,
+                exclusions = if (filtered) HomeSummaries.Exclusions(hidden, storage.orEmpty()) else null,
                 localize = { key, count -> if (count == null) HaText.ui(key) else HaText.ui(key, "count" to count) },
                 formatDegrees = { HaFormat.formatNumber(it, options = HaFormat.NumberOptions(1, 1)) },
             )
+        }
+        if (hideEmpty) {
+            val show = if (state.isEmpty()) GONE else VISIBLE
+            if (visibility != show) {
+                visibility = show
+                generateSequence(parent) { it.parent }.filterIsInstance<HaGridLayout>().firstOrNull()?.childVisibilityChanged(snap = true)
+            }
         }
         afterRead?.invoke()
         // ha-tile-info draws no secondary line for an empty one.

@@ -44,7 +44,8 @@ class HomeOverviewSummariesTest {
         energy: JSONObject? = gridEnergy,
         admin: Boolean = false,
         registries: Registries = reg,
-    ) = HomeOverviewStrategy.Inputs(ids, { classes[it] }, registries, localize, true, Prediction.Entities(emptyList()), panels, energy, admin)
+        hidden: Map<String, Set<String>>? = null,
+    ) = HomeOverviewStrategy.Inputs(ids, { classes[it] }, registries, localize, true, Prediction.Entities(emptyList()), panels, energy, admin, hidden)
 
     private fun strategy(vararg kv: Pair<String, Any?>) = AndroidJson().apply {
         put("type", "home-overview")
@@ -65,6 +66,28 @@ class HomeOverviewSummariesTest {
     private fun cards(o: JSONObject) = o.getJSONArray("cards").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
     private fun kinds(cards: List<JSONObject>) = cards.map { c -> c.optString("summary").ifEmpty { c.getString("type") } }
     private fun sidebar(view: JSONObject) = view.getJSONObject("sidebar").getJSONArray("sections").getJSONObject(0)
+
+    @Test fun januaryDropsEmptySummariesAndPassesTheListsToBothSizes() {
+        val hidden = mapOf("light" to setOf("light.kitchen"), "climate" to setOf("sensor.kitchen_temp"),
+            "security" to setOf("lock.front"))
+        val energy = JSONObject("""{"sources":[{"resource":"electricity","type":"meter","stat_energy_from":"sensor.in"},
+            {"type":"storage","stat_soc":"sensor.phone_battery"}]}""")
+        val view = HomeOverviewStrategy.generate(strategy(), inputs(hidden = hidden, energy = energy))
+        for (section in listOf(sidebar(view), all(view).single { it.has("visibility") })) {
+            val summaries = cards(section)
+            assertEquals(listOf("security", "media_players", "energy"), summaries.mapNotNull { it.opt("summary") as? String })
+            assertJson("""["lock.front"]""", summaries.single { it.optString("summary") == "security" }.getJSONArray("hidden_entities"))
+        }
+    }
+
+    @Test fun januaryKeepsImplicitSeveritiesLiveAndExplicitWarningsOffTheAlertsCard() {
+        val alerts = JSONArray("""[{"entity":"binary_sensor.door"},{"entity":"lock.front","severity":"warning"}]""")
+        val view = HomeOverviewStrategy.generate(strategy("alert_entities" to alerts), inputs(hidden = emptyMap()))
+        val card = cards(sidebar(view)).single { it.optString("summary") == "alerts" }
+        assertTrue(card.getBoolean("hide_empty"))
+        assertFalse(card.has("visibility"))
+        assertJson("""[{"entity":"binary_sensor.door"}]""", card.getJSONArray("alert_entities"))
+    }
 
     @Test fun eachSummaryShowsWhereItsPanelAndItsEntitiesAreOnTheSmallScreenAndTheSidebar() {
         val view = HomeOverviewStrategy.generate(strategy(), inputs())

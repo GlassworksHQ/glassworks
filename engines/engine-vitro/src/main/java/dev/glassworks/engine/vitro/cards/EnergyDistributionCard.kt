@@ -109,7 +109,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         loading.visibility = GONE
         column.visibility = VISIBLE
         sensors = if (!d.goesOn()) emptySet() else now.batteries.flatMap { b -> listOfNotNull(b.stat("stat_soc"), b.stat("entity_capacity")) }.filter { it.isNotEmpty() }.toSet()
-        sensors.forEach(ctx.watchEntity)
+        sensors.forEach(ctx::watchEntity)
         if (config.raw.opt("link_dashboard") == true && energyPanel == null) askPanel()
         render()
     }

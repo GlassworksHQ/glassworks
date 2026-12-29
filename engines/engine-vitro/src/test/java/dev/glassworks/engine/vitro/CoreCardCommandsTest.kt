@@ -92,6 +92,57 @@ class CoreCardCommandsTest {
         idleMainLooper()
     }
 
+    @Test fun anUnknownPanelCanDisarmWithItsCode() {
+        val card = alarm("unknown")
+        answer(null)
+        key(card, "1")!!.performClick()
+        disarm(card)
+        assertEquals("alarm_control_panel.alarm_disarm", calls.single().substringBefore(' '))
+        assertTrue(submitted == "1" && pinned === socket)
+    }
+
+    @Test fun losingTheReportedModeDoesNotEraseAnEntryOrConfirmDisarm() {
+        val card = alarm("disarmed")
+        answer(null)
+        val field = all(card).filterIsInstance<EditText>().single()
+        key(card, "1")!!.performClick()
+        for (state in listOf("unknown", "triggered", "unknown")) {
+            store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to "number")))
+            idleMainLooper()
+            assertEquals(1, field.length())
+        }
+        key(card, "2")!!.performClick()
+        assertTrue(calls.isEmpty())
+        disarm(card)
+        assertEquals("alarm_control_panel.alarm_disarm", calls.single().substringBefore(' '))
+        assertTrue(submitted == "12" && pinned === socket)
+        assertEquals(0, field.length())
+        assertEquals("unknown", store["alarm_control_panel.home"]?.state)
+        assertTrue(notices.isEmpty())
+    }
+
+    @Test fun anUnknownPanelsCodeExpiresWhenTheAlarmDisarmsOrBecomesUnavailable() {
+        val card = alarm("unknown")
+        answer(null)
+        val field = all(card).filterIsInstance<EditText>().single()
+        for (state in listOf("disarmed", "unavailable")) {
+            key(card, "1")!!.performClick()
+            assertEquals(1, field.length())
+            store.putLocal(EntityState("alarm_control_panel.home", state, mapOf("code_format" to "number", "supported_features" to 3)))
+            idleMainLooper()
+            assertEquals(0, field.length())
+            if (state == "disarmed") {
+                assertTrue(notices.isEmpty())
+                store.putLocal(EntityState("alarm_control_panel.home", "unknown", mapOf("code_format" to "number")))
+                idleMainLooper()
+            }
+        }
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+        val label = HaText.ui("ui.card.alarm_control_panel.disarm")
+        assertTrue(!all(card).filterIsInstance<TextView>().single { it.text == label }.isEnabled)
+        assertTrue(calls.isEmpty())
+    }
+
     @Test
     fun aLongCodeReachesTheCallWhole() {
         val card = alarm()
