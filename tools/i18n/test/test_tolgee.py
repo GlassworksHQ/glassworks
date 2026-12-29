@@ -378,45 +378,39 @@ class Telling(unittest.TestCase):
 
 
 class Retries(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.calls = self.root / 'calls'
+    ERROR = 'API reported a server error. Please try again later [status: %d, code: x]'
 
-    def run_with(self, action, *answers, pauses=(0, 0, 0)):
-        """Run [action] with a CLI that gives [answers] in turn, then succeeds. An empty answer is a success."""
-        self.calls.write_text('', encoding='utf-8')
-        code = ('import pathlib, sys\n'
-                'calls = pathlib.Path(sys.argv[1]); answers = sys.argv[2].split(";"); at = len(calls.read_text().splitlines())\n'
-                'calls.write_text(calls.read_text() + " ".join(sys.argv[3:]) + "\\n")\n'
-                'answer = answers[at] if at < len(answers) else ""\n'
-                'print(answer); sys.exit(1 if answer else 0)')
-        with redirect_stdout(io.StringIO()):
-            result = action(command=(sys.executable, '-c', code, str(self.calls), ';'.join(answers)), pauses=pauses)
-        return result, self.calls.read_text(encoding='utf-8').splitlines()
+    def run_with(self, action, *answers):
+        """Run [action] with a CLI that fails with [answers] in turn, then succeeds. An empty answer is a success."""
+        left = list(answers)
+        calls = []
 
-    def test_a_server_error_is_tried_again_and_nothing_else_is(self):
-        def push(**how):
-            return tolgee.run_cli('push', **how)
-        error = 'API reported a server error. [status: %d, code: x]'
-        self.assertEqual((True, ['push'] * 3), self.run_with(push, error % 500, error % 503))
-        self.assertEqual((False, ['push'] * 4), self.run_with(push, *[error % 500] * 9))
-        self.assertEqual((False, ['push']), self.run_with(push, error % 403))
-        self.assertEqual((False, ['push']), self.run_with(push, 'Not authenticated'))
+        def cli(command, **_):
+            calls.append(' '.join(command))
+            answer = left.pop(0) if left else ''
+            return subprocess.CompletedProcess(command, 1 if answer else 0, answer)
+        with mock.patch.object(tolgee.subprocess, 'run', cli), mock.patch.object(tolgee.time, 'sleep') as sleep, \
+                redirect_stdout(io.StringIO()):
+            result = action()
+        return result, calls, [call.args[0] for call in sleep.call_args_list]
 
-    def test_it_waits_between_tries(self):
-        with mock.patch.object(tolgee.time, 'sleep') as sleep:
-            self.run_with(lambda **how: tolgee.run_cli('push', **how), '[status: 500]', '[status: 502]', pauses=(15, 30))
-        self.assertEqual([mock.call(15), mock.call(30)], sleep.call_args_list)
-        self.assertTrue(all(pause > 0 for pause in tolgee.PAUSES))
+    def test_a_server_error_is_tried_again_after_a_pause_and_nothing_else_is(self):
+        def push():
+            return tolgee.run_cli('push')
+        self.assertEqual((True, ['tolgee push'] * 3, [15, 30]), self.run_with(push, self.ERROR % 500, self.ERROR % 503))
+        self.assertEqual((False, ['tolgee push'] * 4, [15, 30, 60]), self.run_with(push, *[self.ERROR % 500] * 9))
+        self.assertEqual((False, ['tolgee push'], []), self.run_with(push, self.ERROR % 403))
+        self.assertEqual((False, ['tolgee push'], []), self.run_with(push, 'Not authenticated'))
 
     def test_each_language_is_its_own_import_and_a_failure_costs_only_that_one(self):
-        languages = ['de', 'fr', 'es', 'nl', 'it', 'pt-BR', 'pl', 'sv']
-        failed, calls = self.run_with(lambda **how: tolgee.publish(REPO, **how), '', '[status: 400]', '[status: 500]')
+        failed, calls, _ = self.run_with(lambda: tolgee.publish(REPO), '', '[status: 400]', '[status: 500]')
         self.assertEqual(['de'], failed)
-        expected = [f'push --force-mode KEEP --languages {tag}' for tag in languages]
-        self.assertEqual(['push', expected[0], expected[1], *expected[1:]], calls)
+        expected = [f'tolgee push --force-mode KEEP --languages {tag}'
+                    for tag in ('de', 'fr', 'es', 'nl', 'it', 'pt-BR', 'pl', 'sv')]
+        self.assertEqual(['tolgee push', expected[0], expected[1], *expected[1:]], calls)
+
+    def test_translations_wait_for_english(self):
+        self.assertEqual((['en'], ['tolgee push'], []), self.run_with(lambda: tolgee.publish(REPO), '[status: 400]'))
 
 
 class Glossary(unittest.TestCase):

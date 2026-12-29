@@ -12,7 +12,6 @@ After --apply, run check.py --update-loaders and check.py.
 """
 import argparse
 import functools
-import html
 import json
 import os
 import re
@@ -347,10 +346,10 @@ def summary(differences: list[Difference]) -> str:
 
 # ------------------------------------------------------------------------------------------------ the Tolgee CLI
 
-def run_cli(*args: str, command: tuple = ('tolgee',), pauses: tuple = PAUSES) -> bool:
+def run_cli(*args: str) -> bool:
     """Run the CLI, and again after a pause while Tolgee answers with a server error. Each push is one transaction."""
-    for pause in (*pauses, None):
-        done = subprocess.run([*command, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8',
+    for pause in (*PAUSES, None):
+        done = subprocess.run(['tolgee', *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8',
                               errors='replace')
         for line in done.stdout.splitlines():
             log(f'tolgee: {line}')
@@ -362,22 +361,22 @@ def run_cli(*args: str, command: tuple = ('tolgee',), pauses: tuple = PAUSES) ->
         time.sleep(pause)
 
 
-def push_each(languages: list[str], *args: str, **how) -> list[str]:
+def push_each(languages: list[str], *args: str) -> list[str]:
     """One import per language, so a failure costs only that one. Returns the languages that failed."""
-    return [tag for tag in languages if not run_cli(*args, '--languages', tag, **how)]
+    return [tag for tag in languages if not run_cli(*args, '--languages', tag)]
 
 
-def publish(root: Path, **how) -> list[str]:
-    if not run_cli('push', **how):
+def publish(root: Path) -> list[str]:
+    if not run_cli('push'):
         return ['en']
     # KEEP leaves every translation Tolgee already has alone, community edits included.
-    return push_each(configuration(root)['pull']['languages'], 'push', '--force-mode', 'KEEP', **how)
+    return push_each(configuration(root)['pull']['languages'], 'push', '--force-mode', 'KEEP')
 
 
-def overwrite(staged: Path, **how) -> list[str]:
+def overwrite(staged: Path) -> list[str]:
     config = staged / 'replace/tolgeerc.json'
     languages = json.loads(config.read_text(encoding='utf-8'))['push']['languages']
-    return push_each(languages, '--config', str(config), 'push', **how)
+    return push_each(languages, '--config', str(config), 'push')
 
 
 def main(argv=None) -> int:
