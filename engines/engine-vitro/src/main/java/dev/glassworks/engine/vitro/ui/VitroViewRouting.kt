@@ -261,6 +261,7 @@ internal fun VitroView.buildView(
     val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
         UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh).also { viewCache.unfinished[index] = it }
     } else null
+    if (unfinished != null) viewCache.preparedNative[index]?.masonry?.begin(unfinished)
     if (foreground) {
         trimViewCache(keep = index)
     } else {
@@ -330,6 +331,8 @@ internal fun VitroView.showView(
         val child = overlayLayer.getChildAt(i)
         child.visibility = if (child === activeOverlay) VISIBLE else GONE
     }
+    val masonry = viewCache.preparedNative.remove(index)?.masonry
+    if (masonry != null) viewCache.unfinished[index] = masonry.resume()
     val firstShow = !cached || wasPrepared
     if (firstShow) keptViews.built(index)
     if (wasPrepared) {
@@ -354,6 +357,7 @@ internal fun VitroView.showView(
     if (wasPrepared && (unfinished.prepSteps.isNotEmpty() || unfinished.steps.isNotEmpty())) {
         promoteFirstScreen(index, viewRoot, unfinished)
         if (viewCache[index] !== viewRoot) return
+        masonry?.hidePastGaps()
     }
     if (unfinished.steps.isEmpty()) {
         unfinished.needsFinalLayout = false
@@ -374,7 +378,7 @@ internal fun VitroView.showView(
         viewCfg,
         t0,
         unfinished,
-        firstSliceFrom = clockAtPromote,
+        firstSliceFrom = if (masonry == null) clockAtPromote else null,
     )
 }
 
@@ -529,7 +533,12 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val scrollBg = theme.background.hasScrollingLayers
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
-    if (viewCache.preparedNative[index]?.matches(store, isAdminForBuild()) == false) viewCache.staleViews += index
+    val inputs = viewCache.preparedNative[index]
+    if (inputs?.masonry != null && scheduler.wouldHoldForStates(index, viewCfg)) {
+        dropView(index, keepIslands = false)
+    } else if (inputs?.matches(store, isAdminForBuild()) == false || inputs?.masonry?.columnsMatch?.invoke() == false) {
+        viewCache.staleViews += index
+    }
     val candidate = if (forceRebuild || iconWebChanged || index in viewCache.staleViews) null else viewCache[index]
     val rebuildGrid = candidate != null && sectionsIn(candidate)?.prepareToShow?.invoke() == false
     val cached = if (rebuildGrid) null else candidate
@@ -567,7 +576,6 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val viewRoot: View
     var wasPrepared = false
     if (cached != null) {
-        viewCache.preparedNative.remove(index)
         wasPrepared = viewCache.preparedViews.remove(index)
         viewCache.preparedBytes.remove(index)
         // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.

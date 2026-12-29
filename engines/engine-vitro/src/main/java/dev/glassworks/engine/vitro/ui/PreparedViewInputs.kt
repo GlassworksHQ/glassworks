@@ -15,22 +15,38 @@ private val simpleCards = setOf(
     "custom:mini-media-player", "custom:mushroom-light-card", "custom:mushroom-fan-card", "custom:mushroom-cover-card",
 )
 
+internal fun CardConfig.simpleToPrepare(): Boolean =
+    type in simpleCards && childCards.isEmpty() && !BuildScheduler.isHeavyCard(this) &&
+        (type != "glance" || (raw.optJSONArray("entities")?.length() ?: 0) <= 10)
+
 internal fun VitroView.canPrepare(view: ViewConfig): Boolean {
     if (view.type != "masonry" && view.type != "sections") return false
     if (view.layoutCardType != null || view.strategy || view.sidebar != null) return false
     if (view.sections.any { it.strategy || it.visibility.isNotEmpty() }) return false
     val context by lazy { cardContext(resolveViewTheme(view), view.index, view.type) }
-    fun simple(card: CardConfig): Boolean {
-        if (card.type !in simpleCards || card.childCards.isNotEmpty() || BuildScheduler.isHeavyCard(card)) return false
-        if (card.type == "glance" && (card.raw.optJSONArray("entities")?.length() ?: 0) > 10) return false
-        if (cardModStyles(card) && layoutStyle(card, context ?: return false).positionFixed) return false
-        return true
+    fun pinned(card: CardConfig): Boolean {
+        if (!cardModStyles(card)) return false
+        return layoutStyle(card, context ?: return true).positionFixed
     }
-    return view.badges.all(::simple) && CardRouter.viewRoots(view).all { simple(it.card) }
+    fun simple(card: CardConfig) = card.simpleToPrepare() && !pinned(card)
+    if (!view.badges.all(::simple)) return false
+    if (view.isSectionsLayout) return CardRouter.viewRoots(view).all { simple(it.card) }
+    fun allowed(card: CardConfig): Boolean =
+        card.type != "iframe" && card.type != "custom:auto-entities" && !mayHideItself(card) &&
+            !pinned(card) && card.childCards.all(::allowed)
+
+    return view.cards.any(CardConfig::simpleToPrepare) && view.cards.all(::allowed)
+}
+
+/** Only the cards built while idle should wait for states or wake the planner. */
+internal fun ViewConfig.idleInputs(): ViewConfig {
+    if (isSectionsLayout || cards.all(CardConfig::simpleToPrepare)) return this
+    return copy(cards = cards.filter(CardConfig::simpleToPrepare))
 }
 
 /** Controls are chosen when a card is built. Rebuild on first open if that choice could have changed. */
 internal class PreparedViewInputs(val admin: Boolean) {
+    var masonry: PreparedMasonry? = null
     private val controls = HashMap<String, Pair<Any?, Any?>?>()
     private var changed = false
 

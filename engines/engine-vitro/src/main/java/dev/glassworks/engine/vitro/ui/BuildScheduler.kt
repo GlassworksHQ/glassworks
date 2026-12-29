@@ -493,12 +493,15 @@ internal class BuildScheduler(private val view: VitroView) {
      * View [index]'s first screen is built and on screen, with [unfinished] left below it ([SlicedBuild]): they're
      * added in chunks, the first now, while what's left of HA's [SLICE_BUDGET_MS] since [firstSliceFrom] lasts.
      */
-    fun startSliced(index: Int, viewCfg: ViewConfig, startedAt: Long, unfinished: UnfinishedBuild, firstSliceFrom: Long) {
+    fun startSliced(index: Int, viewCfg: ViewConfig, startedAt: Long, unfinished: UnfinishedBuild, firstSliceFrom: Long?) {
         VitroThreads.assertMain("BuildScheduler.startSliced")
         frameWorkStartedAt = -1L
         val b = SlicedBuild(this, index, viewCfg, startedAt, unfinished, foreground = true)
         building = b
-        runSlice(b, start = firstSliceFrom)
+        if (firstSliceFrom == null) {
+            b.localSlices = 1
+            b.schedule()
+        } else runSlice(b, start = firstSliceFrom)
     }
 
     /** Continues an off-screen build of [index] in small [OFFSCREEN_SLICE_BUDGET_MS] slices, one per frame. */

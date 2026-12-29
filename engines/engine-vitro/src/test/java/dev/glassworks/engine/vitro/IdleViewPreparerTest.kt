@@ -2125,9 +2125,9 @@ class IdleViewPreparerTest {
         val dash = dashboard(listOf(masonryView("home", "Home", links)) + targets)
         vv.setDashboard(dash, null)
         assertEquals(links.size, vv.linkedViewIndices(dash, dash.views.first()).size)
-        assertEquals(listOf(2), vv.idlePreparer.rankedCandidates(dash))
+        assertEquals((1..7).toList(), vv.idlePreparer.rankedCandidates(dash))
         idleMs(6_000)
-        assertEquals(setOf(2), vv.viewCache.preparedViews)
+        assertEquals(setOf(1), vv.viewCache.preparedViews)
     }
 
     @Test fun aChangeOfRoleDropsTheUnvisitedTreeEvenWhenTheIdIsUnchanged() {

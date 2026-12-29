@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import java.util.concurrent.atomic.AtomicBoolean
@@ -52,6 +53,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val openVersion: Int,
         val order: List<Int>,
     ) {
+        private val inputs = HashMap<Int, ViewConfig>()
+        fun idleView(index: Int) = inputs.getOrPut(index) { dashboard.views[index].idleInputs() }
+
         val icons = IconSets.routingSnapshot
         /** An absent index has not been checked yet. A null route rules it out for this plan. */
         val routes = HashMap<Int, IconSetRoute?>()
@@ -372,8 +376,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
                 owner.keptViews.drop(prepared)
                 return scheduleLater(NEXT_VIEW_DELAY_MS)
             }
-            if (!memory.measure(prepared, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
             val pending = owner.viewCache.unfinished[prepared] ?: return
+            if (!memory.measure(prepared, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
             if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
             owner.scheduler.startOffscreenSliced(prepared, cfg.views[prepared], pending, firstSliceFrom = null, deferFirstSlice = false)
             return
@@ -421,7 +425,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             val wasCached = c in plan.routes
             val ok = isStaticallyEligible(plan, cfg, c)
             if (!wasCached) evaluated = true
-            val viewCfg = if (ok) cfg.views.getOrNull(c) else null
+            val viewCfg = if (ok) plan.idleView(c) else null
             val held = ok && viewCfg != null && owner.scheduler.wouldHoldForStates(c, viewCfg)
             if (held) (waited ?: ArrayList<Int>().also { waited = it }).add(c)
             if (!ok || viewCfg == null || held) {
@@ -440,7 +444,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - t0)
         val target = picked
         if (target == null) {
-            if (!waited.isNullOrEmpty()) watchMissingStates(cfg, waited)
+            if (!waited.isNullOrEmpty()) watchMissingStates(plan, waited)
             return
         }
         pendingBuildIndex = target
@@ -448,14 +452,14 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     }
 
     /** Wakes preparation once any view skipped for missing states becomes ready, without polling at rest. */
-    private fun watchMissingStates(cfg: DashboardConfig, indices: List<Int>) {
+    private fun watchMissingStates(plan: PlanCache, indices: List<Int>) {
         stateWaitCancel?.invoke()
         stateWaitCancel = null
         val store = owner.store
         val missing = LinkedHashSet<String>()
         var needsAll = false
         for (idx in indices) {
-            val v = cfg.views.getOrNull(idx) ?: continue
+            val v = plan.idleView(idx)
             if (CardRouter.followsAllEntities(v)) needsAll = true
             for (id in CardRouter.referencedEntities(v)) if (store[id] == null && !store.isMissing(id)) missing += id
         }
@@ -464,8 +468,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         lateinit var cancel: () -> Unit
         val check = Runnable {
             queued.set(false)
-            if (stateWaitCancel !== cancel || owner.dashboard !== cfg) return@Runnable
-            if (indices.none { idx -> cfg.views.getOrNull(idx)?.let { !owner.scheduler.wouldHoldForStates(idx, it) } == true }) return@Runnable
+            if (stateWaitCancel !== cancel || owner.dashboard !== plan.dashboard) return@Runnable
+            if (indices.none { idx -> !owner.scheduler.wouldHoldForStates(idx, plan.idleView(idx)) }) return@Runnable
             cancel()
             if (canScheduleNow()) scheduleLater(NEXT_VIEW_DELAY_MS)
         }
@@ -497,7 +501,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (owner.viewCache.preparedViews.isNotEmpty() || memory.minimum(target) > budget.maxBytes || waitForDrops()) return
 
         val viewCfg = cfg.views.getOrNull(target) ?: return
-        if (owner.scheduler.wouldHoldForStates(target, viewCfg)) return scheduleLater(NEXT_VIEW_DELAY_MS)
+        if (owner.scheduler.wouldHoldForStates(target, plan.idleView(target))) return scheduleLater(NEXT_VIEW_DELAY_MS)
         val theme = owner.resolveViewTheme(viewCfg)
         val timing = onTiming
         val buildT0 = if (timing != null) System.nanoTime() else 0L
@@ -520,8 +524,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             val pausedPrepared = c in owner.viewCache.preparedViews && c in owner.viewCache.unfinished
             if (c in owner.viewCache && !pausedPrepared) return@filter false
             if (!isStaticallyEligible(plan, cfg, c)) return@filter false
-            val viewCfg = cfg.views.getOrNull(c) ?: return@filter false
-            !owner.scheduler.wouldHoldForStates(c, viewCfg)
+            !owner.scheduler.wouldHoldForStates(c, plan.idleView(c))
         }
     }
 
@@ -577,7 +580,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val view = cfg.views.getOrNull(index) ?: return null
         if (!view.visibleTo(owner.currentUserId()) || !owner.canPrepare(view)) return null
         val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
-        if (owner.onWebView != null && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
+        if (owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
         val verdict = owner.islands.scriptVerdict(view, owner.resourcesList)
         if (verdict.islands > 0 || route.islands.isNotEmpty() || owner.bubbleWebCards(view, verdict.bubbles).isNotEmpty()) return null
         return route
