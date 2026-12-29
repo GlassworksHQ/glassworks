@@ -3,7 +3,6 @@ title: "Running Home Assistant on a secondhand lululemon Mirror (Gen 1 vs. Mirro
 date: 2026-12-29
 author: "Eduardo"
 summary: "You don't need a Raspberry Pi for a lululemon Mirror dashboard. Compare Gen 1 and Mirror 1.1, check which board you have, and install with Kiln."
-draft: true
 ---
 
 If you picked up a secondhand lululemon Studio Mirror, or have one sitting unplugged in the corner since lululemon discontinued it, you don't need a Raspberry Pi to turn it into a Home Assistant dashboard.
@@ -17,13 +16,18 @@ Before you start, here is the one hardware trade-off to know up front: **neither
 There are two completely different hardware revisions out in the wild:
 
 - **Original Mirror (Gen 1, stable):** a Qualcomm MSM8916 board running Android 6.0.1 (stock software 1.x).
-- **Mirror 1.1 (Gen 2, alpha):** an NXP i.MX8M Mini board running stock Android 10 (Mirror OS 5.1.0).
+- **Mirror 1.1 (Gen 2, beta):** an NXP i.MX8M Mini board running stock Android 10 (Mirror OS 5.1.0).
 
 **Screen size (40 inches vs. 43 inches), purchase year, and "Studio" branding cannot tell you which board is inside.** Around 2022, lululemon rebranded Mirror to "lululemon Studio Mirror" and shifted marketing from 40-inch Samsung panels to 43-inch BOE panels. That was a display panel change, and as our [Mirror revision notes](../../../frames/lululemon-mirror/research/revisions.md) document, nothing public ties screen size, year bought, or branding reliably to the internal mainboard.
 
 Never guess and flash the wrong installer. The two boards use different processors, bootloaders, and partition layouts, and flashing Gen 1 images onto a Mirror 1.1 can leave it unable to boot.
 
-To know for sure, open the back cover:
+To identify which one you have before opening the case (or before buying secondhand), check either of these:
+
+- **Stock firmware version:** `1.x` is the Original Mirror (v1 / Gen 1), and `5.x` is Mirror 1.1 (v1.1).
+- **FCC ID on the back regulatory label:** `2AOSD-RLSYM1R0` is the Original Mirror (Gen 1), while `Contains FCC ID: VPYLBEE5HY1MW` (the Murata 1MW wireless module) is Mirror 1.1.
+
+Once you open the back cover to install, confirm the board visually before flashing anything:
 
 - **Mirror 1.1 (NXP):** look next to the NXP chip for two 4-pin headers labeled `A53_UART` and `M4_UART`.
 - **Original Mirror (Qualcomm):** look for the Qualcomm MSM8916 board and the small green button board carrying the `VOL-` (`SW3`) fastboot button. When you connect in fastboot mode, Kiln also verifies that the unit reports `MSM8916` and the expected partition sizes before writing anything.
@@ -34,7 +38,8 @@ To know for sure, open the back cover:
 
 | | Original Mirror (Gen 1) | Mirror 1.1 (Gen 2) |
 | --- | --- | --- |
-| Status | Stable | Experimental (alpha) |
+| Status | Stable | Beta |
+| Stock firmware / FCC ID | `1.x` / `2AOSD-RLSYM1R0` | `5.x` / `VPYLBEE5HY1MW` |
 | Processor and memory | Qualcomm MSM8916, 1 GB RAM (930 MB usable) | NXP i.MX8M Mini, 2 GiB RAM, 16 GB eMMC |
 | Android and Glassworks build | Android 6.0.1 (legacy Glassworks build) | Stock Android 10 (standard ARM64 Glassworks build) |
 | What you need to install | Chrome or Edge, micro-USB data cable, back cover off for `VOL-` | Chrome or Edge, USB cable, 1.8 V USB-TTL adapter on `A53_UART` once |
@@ -54,7 +59,7 @@ Because Glassworks exposes the Mirror to Home Assistant over ESPHome (with nothi
 - **Automations and alerts.** Home Assistant can control screen brightness, play a video or audio link, or pop up notifications. Because there is no touch input, urgent notifications with no tag or timeout dismiss automatically on Gen 1 after two minutes.
 - **Bluetooth LE proxy.** On Gen 1, the built-in Bluetooth LE radio (WCN3660B) acts as a Home Assistant Bluetooth proxy once location permission is granted.
 
-Mirror 1.1 has a camera, microphone, quad-channel speaker output, Wi-Fi, and Bluetooth LE verified on the board, and runs the standard ARM64 Glassworks app. Because the Mirror 1.1 frame is still in alpha, per-pane support and testing there are still catching up to Gen 1.
+Mirror 1.1 has a camera, microphone, quad-channel speaker output, Wi-Fi, and Bluetooth LE verified on the board, and runs the standard ARM64 Glassworks app. Because the Mirror 1.1 frame is still in beta, per-pane support and testing there are still catching up to Gen 1.
 
 You also don't need a touchscreen to set either Mirror up. Kiln walks you through Wi-Fi and Home Assistant sign-in from your computer browser or from your phone via QR code.
 
@@ -88,7 +93,7 @@ Two practical tips for living with 1 GB of RAM on Gen 1:
 
 If you opened the back and found the NXP chip with `A53_UART` and `M4_UART`, use the [Mirror 1.1 frame](https://www.glassworks.dev/frames/lululemon-mirror-1.1) and [kiln.glassworks.dev/lululemon-mirror-1.1](https://kiln.glassworks.dev/lululemon-mirror-1.1).
 
-This frame is **experimental (alpha)**, though the full browser install is already verified end-to-end on a real Mirror 1.1 through Wi-Fi, Home Assistant sign-in, and cold restarts back into the dashboard.
+This frame is in **beta**, with confirmed real-hardware installs running end-to-end through Wi-Fi, Home Assistant sign-in, and cold restarts back into the dashboard.
 
 Compared to Gen 1, the one-time setup asks for a little more hardware prep: alongside USB, you connect a **1.8 V USB-TTL serial adapter** to the `A53_UART` pads (`GND`, `RX`, and `TX`; leave the square `1.8 V` pad disconnected, and never apply 3.3 V or 5 V). There is no JTAG and no command line to type by hand. Kiln talks to stock U-Boot over WebSerial in Chrome or Edge and sends payloads over WebUSB fastboot.
 
@@ -96,7 +101,7 @@ Under the hood, Mirror 1.1 has a cleaner backup story than Gen 1:
 
 - **Automatic backups before any write.** Kiln backs up six stock partitions in your browser, including a double-read check on `boot_a`, before modifying anything on the Mirror.
 - **Stock Android 10 stays intact.** The signed hardware boot partitions (`boot0` and `boot1`), `boot_a`, `dtbo_a`, `vbmeta_a`, and the entire `super` partition (`system`, `vendor`, and `product` under `dm-verity`) remain untouched.
-- **Reversible by design, with one alpha caveat.** Kiln writes a Magisk-patched boot image (downloaded directly from Magisk and hash-verified) to `boot_b`, updates the 4 KiB U-Boot environment slot at `0x400000`, and disables all eight stock Mirror packages cleanly rather than uninstalling them. Switching from Trusty Keymaster to stock Android's software Keymaster requires wiping `/data` once. Clearing `0x400000` and restoring `boot_b` returns the Mirror to factory boot; Undo is built and covered by tests, **but we haven't confirmed it on a real Mirror 1.1 yet**, so save your backup download somewhere safe.
+- **Reversible by design, with one beta caveat.** Kiln writes a Magisk-patched boot image (downloaded directly from Magisk and hash-verified) to `boot_b`, updates the 4 KiB U-Boot environment slot at `0x400000`, and disables all eight stock Mirror packages cleanly rather than uninstalling them. Switching from Trusty Keymaster to stock Android's software Keymaster requires wiping `/data` once. Clearing `0x400000` and restoring `boot_b` returns the Mirror to factory boot; Undo is built and covered by tests, **but we haven't confirmed it on a real Mirror 1.1 yet**, so save your backup download somewhere safe.
 
 Once installed, Mirror 1.1 runs the standard ARM64 build of Glassworks on Android 10 with 2 GiB of RAM (plus 600 MiB of zram), and supports silent app updates and signed frame updates from Home Assistant. Vitro isn't published or Clarity-graded on Mirror 1.1 yet, so plan on browser rendering for now. For the full engineering breakdown, read the [Mirror 1.1 hardware notes](../../../frames/lululemon-mirror-1.1/research/hardware.md).
 
