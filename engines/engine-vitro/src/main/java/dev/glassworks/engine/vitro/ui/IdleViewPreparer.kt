@@ -157,7 +157,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     fun onPreparedSlice(index: Int) {
         val timing = onTiming
         val t0 = if (timing != null) System.nanoTime() else 0L
-        preLayoutPrepared(index, cull = false)
+        owner.trackOffscreenFontAsks(index) { preLayoutPrepared(index, cull = false) }
         if (!memory.measure(index, currentBudget())) scheduleLater(NEXT_VIEW_DELAY_MS)
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
     }
@@ -166,7 +166,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     fun onPreparedFinished(index: Int) {
         val timing = onTiming
         val t0 = if (timing != null) System.nanoTime() else 0L
-        preLayoutPrepared(index, cull = true)
+        owner.trackOffscreenFontAsks(index) { preLayoutPrepared(index, cull = true) }
         if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
         memory.measure(index, currentBudget())
         if (canScheduleNow()) scheduleLater(NEXT_VIEW_DELAY_MS)

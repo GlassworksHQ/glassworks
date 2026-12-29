@@ -1587,7 +1587,9 @@ class IdleViewPreparerTest {
 
     @Test fun aFontRequestedOnlyByAnEvictedTreeKeepsHomeAndVisitedDrafts() = preparedFont(true)
 
-    private fun preparedFont(evict: Boolean) {
+    @Test fun aFontFirstRequestedDuringHiddenLayoutLeavesHomeIntact() = preparedFont(false, measureOnly = true)
+
+    private fun preparedFont(evict: Boolean, measureOnly: Boolean = false) {
         val realFetcher = WebFonts.fetcher
         val realExecutor = WebFonts.executor
         val realCheckExecutor = WebFonts.checkExecutor
@@ -1595,7 +1597,8 @@ class IdleViewPreparerTest {
         val queued = ArrayList<Runnable>()
         val posted = ArrayList<Runnable>()
         val pacifico = File(RepoFiles.root, "engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf").readBytes()
-        val cssUrl = "${FakeHaServer.BASE}/local/fonts.css"
+        val sheet = "/local/idle-$evict-$measureOnly.css"
+        val cssUrl = "${FakeHaServer.BASE}$sheet"
         val fontUrl = "${FakeHaServer.BASE}/local/subonly.ttf"
         val css = "@font-face { font-family: 'SubOnlyFont'; src: url('/local/subonly.ttf') format('truetype'); }".toByteArray()
         val served = mapOf(cssUrl to css, fontUrl to pacifico)
@@ -1621,7 +1624,17 @@ class IdleViewPreparerTest {
             val store = EntityStore()
             store.putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 1)))
             val vv = makeVitro(store)
-            vv.resourcesList = listOf(LovelaceResource("/local/fonts.css", "css"))
+            vv.resourcesList = listOf(LovelaceResource(sheet, "css"))
+            var measured = false
+            if (measureOnly) vv.testCards = { config, context ->
+                if (config.title != "Sub") null else object : View(context.context) {
+                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                        measured = true
+                        VitroFonts.typeface(this.context, 400, 14f, fontFamily = "SubOnlyFont")
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }
+            }
             vv.setThemes(
                 ThemeCatalog(
                     themes = mapOf(
@@ -1632,7 +1645,7 @@ class IdleViewPreparerTest {
             val dash = dashboard(
                 listOf(
                     masonryView("home", "Home", listOf(navButton("Open sub", "/lovelace/sub"), markdownCard("Home"))),
-                    masonryView("sub", "Sub", listOf(markdownCard("Sub"))) { put("theme", "sub_font") },
+                    masonryView("sub", "Sub", listOf(markdownCard("Sub"))) { if (!measureOnly) put("theme", "sub_font") },
                     masonryView("form", "Form", listOf(JSONObject().put("type", "todo-list").put("entity", "todo.shopping"))),
                 ),
             )
@@ -1649,7 +1662,11 @@ class IdleViewPreparerTest {
             idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
             assertNotNull(vv.viewCache[1])
             assertTrue(1 in vv.viewCache.preparedViews)
+            if (measureOnly) assertTrue(measured)
             assertTrue("Prepared view must have queued SubOnlyFont fetch", queued.isNotEmpty())
+            assertEquals(setOf(1), vv.viewCache.preparedFontWaiters)
+            assertFalse("Only the prepared card asked for this face", vv.viewCache.shownWaitsForFont)
+            assertEquals(vv.viewCache.lastPreparedFontAskCount, VitroFonts.loadingAskCount)
             assertSame(homeRootBefore, vv.viewCache[0])
 
             if (evict) vv.keptViews.drop(1)

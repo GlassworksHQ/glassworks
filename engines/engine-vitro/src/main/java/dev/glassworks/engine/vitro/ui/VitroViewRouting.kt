@@ -253,8 +253,11 @@ internal fun VitroView.buildView(
         viewCache.cardsHidden[built] = true
         forEachCard(built) { it.setViewHidden(true) }
     }
-    contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-    attachPinnedCards(index, built, pinned, layers, foreground)
+    fun attach() {
+        contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        attachPinnedCards(index, built, pinned, layers, foreground)
+    }
+    if (foreground) attach() else trackOffscreenFontAsks(index) { attach() }
     val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
         UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh).also { viewCache.unfinished[index] = it }
     } else null

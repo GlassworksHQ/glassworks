@@ -632,7 +632,11 @@ internal class BuildScheduler(private val view: VitroView) {
         // Into their columns, in config order: the next frame lays out and draws these.
         android.os.Trace.beginSection("Vitro place")
         try {
-            for ((step, card) in made) step.place(card)
+            if (b.foreground) {
+                for ((step, card) in made) step.place(card)
+            } else view.trackOffscreenFontAsks(b.index) {
+                for ((step, card) in made) step.place(card)
+            }
         } finally {
             android.os.Trace.endSection()
         }
