@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<title>Kiln · Send a private report to Gather (prototype)</title>
+<title>Kiln · Review a local diagnosis and hand it to Gather (prototype)</title>
 <style>
 /* Colors are the Glassworks brand tokens (kiln/packages/brand) and Gather's Uplight teal. */
 :root{
@@ -93,43 +93,35 @@ summary::before{content:"";width:7px;height:7px;border:solid currentColor;border
 details[open]>summary::before{transform:rotate(45deg)}
 pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--well);border:1px solid var(--edge);border-radius:12px;padding:13px 14px;max-height:270px;overflow:auto;color:var(--fg)}
 
-/* the picks: one row per plate */
-.picks{border-top:1px solid var(--edge)}
-.pick{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:2px 13px;padding:15px 0 9px;border-bottom:1px solid var(--edge)}
-.pick input[type=checkbox]{appearance:none;width:22px;height:22px;margin:1px 0 0;border-radius:7px;border:1.5px solid color-mix(in srgb,var(--fg) 45%,transparent);background:var(--glass);display:grid;place-items:center;cursor:pointer;position:relative}
-.pick input[type=checkbox]::before{content:"";position:absolute;inset:-12px}
-.pick input:checked{background:var(--fg);border-color:var(--fg)}
-.pick input:checked::after{content:"";width:6px;height:11px;border:solid var(--bg);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
-.pick input:disabled{opacity:.55;cursor:default}
-.pick input[aria-expanded=true]:not(:checked){border-color:var(--amber);border-style:dashed}
-.pick label{font-weight:550;font-size:16px;cursor:pointer}
-.pick .size{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:1px}
-.pick .desc,.pick details,.consent{grid-column:2/-1}
-.pick .desc{font-size:14px;color:var(--muted)}
-.consent{margin:12px 0 8px;padding:15px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 6%,transparent);display:grid;gap:9px;font-size:14px;color:var(--muted)}
+/* A short local explanation. The backup has a separate purpose and action. */
+.suggestion,.own,.question,.ask-row,.follow,.g-side section{display:grid;gap:8px;justify-items:start;min-width:0}
+.suggestion,.own,.ask-row{border-top:1px solid var(--edge);padding-top:16px}
+.suggestion p,.own p,.follow p{color:var(--muted)}
+.own{font-size:14px;margin-top:8px}.own b{color:var(--fg)}.own .btn{margin-top:5px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}
+.choices .btn[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.follow{border:1px solid var(--edge);border-radius:16px;padding:18px;background:var(--well);gap:12px}
+.follow h3{margin-top:5px;font-size:19px;letter-spacing:-.02em;line-height:1.28}
+.ask-row{gap:7px}.ask-row+.ask-row{margin-top:14px}.ask-row .btn{margin-top:4px}
+.g-side section{gap:12px}.g-side .field{width:100%}.g-main details{min-width:0}.g-main pre{max-height:340px}
+.paper{border:1px solid var(--edge);background:var(--well);border-radius:15px;overflow:hidden}
+.paper>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--edge);font-size:14px}
+.paper>div span{color:var(--muted);font:12px var(--m)}
+.paper pre{background:none;border:0;border-radius:0;color:var(--fg);font-size:13px;line-height:1.6;max-height:310px}
+.consent{padding:15px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 6%,transparent);display:grid;gap:9px;font-size:14px;color:var(--muted)}
 .consent b{color:var(--fg);font-size:15px}
-.consent div{display:flex;flex-wrap:wrap;gap:8px;margin-top:3px}
+.allow{display:flex;align-items:flex-start;gap:10px;margin-top:5px;cursor:pointer;color:var(--fg)}
+.allow input{flex:none;accent-color:var(--fg);width:20px;height:20px;margin:1px 0}
 
 .facts{display:grid;gap:9px;font-size:14px;color:var(--muted)}
 .facts li{display:grid;grid-template-columns:18px 1fr;gap:12px}
 .facts .i{margin-top:2px;color:var(--fg)}.facts b{color:var(--fg)}
-.leaving{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--edge);border-radius:14px;font-size:14px;background:var(--glass)}
-.leaving>div{padding:13px 16px;min-width:0}.leaving>div+div{border-left:1px dashed color-mix(in srgb,var(--fg) 34%,transparent);color:var(--muted)}
-.leaving b{display:block;margin-bottom:3px}
 .field{display:grid;gap:6px;font-size:14px}.field+.field{margin-top:12px}
 .field input,.field textarea{width:100%;border:1px solid color-mix(in srgb,var(--fg) 24%,transparent);background:var(--glass);border-radius:12px;padding:10px 12px;font-size:16px;resize:vertical}
 
 /* progress is ink, never ember */
 .bar{height:6px;border-radius:9px;background:var(--track);overflow:hidden}.bar i{display:block;height:100%;width:0;border-radius:9px;background:var(--fg);transition:width .15s linear}
 .barhead{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
-.steps li{display:grid;grid-template-columns:26px 1fr auto;gap:12px;align-items:center;padding:9px 0;color:var(--muted);font-size:15px;position:relative}
-.steps li+li::before{content:"";position:absolute;left:12px;top:-9px;height:18px;width:1.5px;background:var(--track)}
-.steps .mark{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--track);display:grid;place-items:center;font-size:12.5px;background:var(--bg);position:relative}
-.steps .done .mark{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.steps .now{color:var(--fg);font-weight:500}.steps .now .mark{border-top-color:var(--fg);animation:spin 1s linear infinite}
-.steps .now.held .mark{animation:none;border-color:var(--amber);color:var(--turn-ink)}
-.steps .mark .i{width:14px;height:14px;stroke-width:2.6}
-@keyframes spin{to{transform:rotate(1turn)}}
 
 .timeline{display:grid;gap:0}
 .timeline li{display:grid;grid-template-columns:9px 1fr auto;gap:13px;padding:9px 0;font-size:14.5px;align-items:baseline}
@@ -139,7 +131,7 @@ pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;backgr
 .reply{border-left:2px solid var(--g2);padding:2px 0 2px 16px;display:grid;gap:5px}
 .reply p{white-space:pre-wrap;overflow-wrap:anywhere}
 
-/* the parcel: three plates, one per thing you can send */
+/* the parcel: three plates, report, follow-up, file */
 .stage{position:sticky;top:12px;padding-top:26px;min-width:0}
 .stage svg{width:100%;height:auto;overflow:visible}
 .ends{transition:opacity .4s;position:absolute;inset:26px 0 0;pointer-events:none;font-size:13.5px;line-height:1.35;color:var(--muted)}
@@ -177,14 +169,11 @@ pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;backgr
 .g-main{display:grid;gap:30px;min-width:0}.g-side{display:grid;gap:24px;min-width:0}
 .g-main section{display:grid;gap:11px;min-width:0}
 .sec-h{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between}
-.missing{border:1.5px dashed color-mix(in srgb,var(--fg) 26%,transparent);border-radius:14px;padding:13px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px}
-.quote{font-size:18px;line-height:1.45;letter-spacing:-.01em;text-wrap:pretty}
 .map{display:grid;grid-template-columns:5fr 2.2fr 2.2fr 2.4fr;gap:3px}
 .map div{min-width:0}.map span{padding-right:8px}.map i{display:block;height:46px;border-radius:5px;background:var(--track)}
 .map div:first-child i{border-radius:12px 5px 5px 12px}.map div:last-child i{border-radius:5px 12px 12px 5px;background:none;border:1.5px dashed var(--track)}
 .map .hit i{background:linear-gradient(120deg,var(--g1),var(--g2))}
 .map b,.map span{display:block;font-size:13px;line-height:1.35;overflow-wrap:break-word}.map b{margin-top:8px}.map span{color:var(--muted)}
-.sums{font:12.5px/1.5 var(--m);width:100%;border-collapse:collapse}.sums td,.sums th{padding:7px 12px 7px 0;border-bottom:1px solid var(--edge);text-align:left;font-weight:400}.sums th{color:var(--fg)}.sums td{color:var(--muted)}
 .crumb{margin:18px 0 -14px}
 .empty{padding:36px 0 10px;border-top:1px solid var(--edge);display:grid;gap:6px;max-width:560px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);border-radius:99px;padding:10px 18px;font-size:14px;z-index:9;max-width:calc(100% - 32px);text-align:center}
@@ -192,16 +181,21 @@ pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;backgr
 @media(max-width:1120px){.top{grid-template-columns:1fr auto}.rail{display:none}}
 @media(max-width:899px){
   .layout{grid-template-columns:minmax(0,1fr)}
-  .stage{grid-row:1;position:relative;top:auto;width:min(100%,480px);margin:0 auto;padding-top:6px}.ends{inset:6px 0 0}
+  .stage{grid-row:1;position:relative;top:auto;width:min(100%,340px);margin:0 auto;padding-top:6px}.ends{inset:6px 0 0}
   .plate-label{display:none}
   .col{padding-top:32px;max-width:620px;width:100%;margin:0 auto}
   .g-grid{grid-template-columns:minmax(0,1fr);gap:30px}
 }
 @media(max-width:560px){
-  .proto p{width:100%}.proto .jump{flex:1}.proto select{flex:1;min-width:0}
-  .stage{width:88%}h2{font-size:27px}
+  .proto{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;padding:8px 14px}
+  .proto p,.proto .seg{grid-column:1/-1}.proto .seg{justify-self:start}
+  .proto .jump{min-width:0}.proto .jump span{display:none}.proto select{flex:1;min-width:0}
+  .proto .plain,.proto select{min-height:34px}.proto p{font-size:12px}
+  .top{min-height:54px}.top .top-end{font-size:12px;text-align:right}.brand{gap:7px}.brand span{font-size:14px}
+  .stage{width:100%;padding:0}.stage svg{width:62%;margin:0 auto}
+  .ends{font-size:11px;inset:0}.ends .from{bottom:0}
+  .col{padding-top:16px;gap:14px}h2{font-size:27px}
   .foot .btn{flex:1 1 auto}.foot .ember,.foot .strong{flex:1 1 100%;order:-1}.foot .push{margin-left:0}
-  .leaving{grid-template-columns:1fr}.leaving>div+div{border-left:0;border-top:1px dashed color-mix(in srgb,var(--fg) 34%,transparent)}
   .inbox button{grid-template-columns:52px minmax(0,1fr)}.inbox .mini{width:52px}.inbox .when{grid-column:2}
   .map{grid-template-columns:1fr}.map div{display:grid;grid-template-columns:44px 1fr;gap:0 12px}.map i,.map div:first-child i,.map div:last-child i{grid-row:1/3;height:46px;border-radius:7px}.map b{margin-top:2px}
 }
@@ -235,15 +229,37 @@ pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;backgr
 </svg>
 
 <aside class="proto" aria-label="Prototype controls">
-  <p><b>Prototype.</b> Sample data only. Nothing leaves this page.</p>
+  <p><b>Prototype.</b> Sample data. No uploads.</p>
   <div class="seg" role="group" aria-label="View as"><button data-view="owner">Owner in Kiln</button><button data-view="team">Maintainer in Gather</button></div>
-  <label class="jump"><span>Go to</span><select id="jump">
-    <option value="">Pick a moment</option>
-    <option value="stopped">Kiln stops</option><option value="review">Choose what to send</option><option value="consent">Adding boot.img</option>
-    <option value="unavailable">Backup unavailable</option>
-    <option value="sending">Sending</option><option value="dropped">Connection drops</option><option value="sent">Receipt</option>
-    <option value="asked">Maintainer asks for more</option><option value="replied">Reply arrives</option><option value="expired">After 24 hours</option>
-    <option value="inbox">Gather inbox</option><option value="case">Gather, evidence open</option>
+  <label class="jump"><span>Explore</span><select id="jump" aria-label="Try an example">
+    <option value="">Try an example</option>
+    <optgroup label="A different failure">
+      <option value="inspect">Unexpected boot data</option>
+      <option value="saved">Verified backup available</option>
+      <option value="reads">Two reads disagree</option>
+      <option value="download">Download unavailable</option>
+      <option value="startup">Android startup unclear</option>
+      <option value="recovery">Restoration unconfirmed</option>
+    </optgroup>
+    <optgroup label="Private handoff">
+      <option value="review">Review the report</option>
+      <option value="sent">Private receipt</option>
+      <option value="blocks">Check the extra data</option>
+      <option value="asked">Local logo check</option>
+      <option value="unknown">Logo check inconclusive</option>
+      <option value="unavailable">Local copy gone</option>
+      <option value="compare">Compare locally</option>
+      <option value="checksum">One checksum</option>
+      <option value="consent">Image permission</option>
+      <option value="dropped">Interrupted upload</option>
+      <option value="replied">Maintainer replied</option>
+      <option value="expired">After 24 hours</option>
+    </optgroup>
+    <optgroup label="Maintainer in Gather">
+      <option value="inbox">Private inbox</option>
+      <option value="case">Review the first report</option>
+      <option value="delivered">Image delivered</option>
+    </optgroup>
   </select></label>
   <button class="plain" id="theme" type="button"></button>
 </aside>
@@ -254,79 +270,116 @@ pre{font:12.5px/1.65 var(--m);white-space:pre-wrap;overflow-wrap:anywhere;backgr
 <script>
 (() => {
 'use strict';
-const $ = (q, el = document) => el.querySelector(q);
+const $ = (q, root = document) => root.querySelector(q);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ico = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const MB = 1024 * 1024, DAY = 864e5;
-const KEYS = ['error', 'sums', 'boot'];
-const NAME = {error: 'Error report', sums: 'Checksums', boot: 'boot.img'};
-const the = {error: 'the error report', sums: 'the checksums', boot: 'boot.img'};
-const RAW = 'This boot image is unsupported: it has data after its last block that a repack would drop.';
-const PANEL = 'Panel     SONOFF NSPanel Pro (Gen 2)\nFirmware  ns_relay_4.10.0 (Android 11)';
-// Placeholders, not real checksums.
-const SUMS = [['boot.img','a1'],['gpt.img','b2'],['misc.img','c3'],['recovery.img','d4'],['uboot.img','e5'],['uboot_a.img','f6']].map(([n, p]) => [n, p.repeat(32)]);
-const ERROR_TEXT = `${PANEL}
-Stopped   Before writing boot
-
-Error
-${RAW}
-
-Installer milestones
-+0:00  partition layout OK
-+0:01  installer started
-+0:28  backup read: gpt, uboot, uboot_a, boot, recovery, misc
-+0:28  boot read twice, checksums match
-+0:29  install stopped before writing boot
-+0:30  original loader restored and verified
-+0:30  restarting into the panel's original software`;
-const SUMS_TEXT = `${PANEL}
-
-SHA-256 (sample values)
-${SUMS.map(([n, s]) => `${n}\n${s}`).join('\n')}`;
-const BOOT_TEXT = `${PANEL}
-File      boot.img
-Size      40 MiB (41,943,040 bytes)
-SHA-256   ${SUMS[0][1]} (sample value)`;
-const TEXT = {error: ERROR_TEXT, sums: SUMS_TEXT, boot: BOOT_TEXT};
-const REPLY = "Thanks, this is enough to work with. The update to 4.10.0 left pieces of an older, longer boot image behind, and Kiln stopped because it didn't recognize them.\n\nYour panel is fine to use as it is. Please don't try the install again until we tell you a fix is ready.";
-
-const REPLY_SHORT = "Thanks, we've got your report and we're looking into it.\n\nYour panel is fine to use as it is. Please don't try the install again until we tell you a fix is ready.";
-const fresh = () => ({
-  view: 'owner', screen: 'stopped', team: 'inbox', available: true,
-  pick: {error: true, sums: false, boot: false}, consent: false, open: {}, note: '', contact: '',
-  got: {}, arrived: 0, opened: 0, asks: {}, reply: '', draft: null, sentNote: '', sentContact: '',
-  up: 0, queue: [], dropAt: 0, confirm: false, seen: true, teamSeen: true, gone: ''
-});
-let S = fresh(), timer = 0, toastTimer = 0;
-
-const size = b => b >= MB ? `${Math.round(b / MB)} MiB` : `${Math.max(1, Math.ceil(b / 1024))} KB`;
-const bytes = k => k === 'boot' ? 40 * MB : new Blob([TEXT[k]]).size;
-const changedFields = () => [
-  [S.note.trim(), S.sentNote, 'note'],
-  [S.contact.trim(), S.sentContact, 'contact details'],
-].filter(([value, prior]) => value !== prior);
-function contents() {
-  const keys = picked();
-  if (!keys.length) return 'Nothing yet';
-  const edits = changedFields().map(([value, , name]) => value ? 'your ' + name : 'removal of your ' + name);
-  return cap(list([...keys.map(k => the[k]), ...edits])) + ', with your panel’s model and firmware';
-}
-function sendLabel() {
-  const keys = picked();
-  if (!keys.length) return 'Send privately';
-  const extra = changedFields().map(([value]) => value);
-  return 'Send privately · ' + size(keys.reduce((n, k) => n + bytes(k), new Blob(extra).size));
-}
-const draft = () => S.draft ?? (S.got.boot ? REPLY : REPLY_SHORT);
-const picked = () => KEYS.filter(k => S.pick[k] && !S.got[k] && (S.available || k === 'error'));
-const has = () => KEYS.filter(k => S.got[k]);
-const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
-const cap = s => s.startsWith('boot.img') ? s : s[0].toUpperCase() + s.slice(1);
-const clock = t => new Date(t).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
-const until = () => {
-  const end = S.arrived + DAY;
-  return new Date(end).toLocaleDateString('en-US', {month:'short',day:'numeric'}) + ' at ' + clock(end);
+const MODEL = 'SONOFF NSPanel Pro (Gen 2)';
+const RESTORED = 'Kiln restored and verified the original loader. It didn’t write the boot image.';
+const KEY = { report:'Report', blocks:'Block check', logo:'Logo check', compare:'Comparison', checksum:'Boot checksum', boot:'boot.img' };
+const screens = {
+  home: ['Home screen', 'Check the USB cable and resume setup. Allow USB access on your panel if it asks. You don’t need to reinstall.'],
+  logo: ['Startup logo', 'Give the panel time to finish starting. Resume setup when the home screen appears. If the logo stays on screen, include that detail in your report.'],
+  blank: ['Blank screen', 'Check that the panel has power. If the screen stays blank, share that detail with the team before trying another install.'],
 };
+// A question is a pre-defined local check or a specific file request. A reply is always just text.
+const requests = {
+  blocks: {
+    question:'Does any of the extra data repeat a known block?',
+    why:'A partial match would tell us which part of the boot layout still needs investigation.',
+    local:'Compare the unexpected data with the blocks in this copy. The bytes and checksums stay here.',
+    action:'Compare on this computer',
+    result:'One block matches the device tree in this image. Some earlier bytes remain unexplained.',
+  },
+  logo: {
+    question:'Does the image include a second startup logo?',
+    why:'Some panels have one logo and others have two. This tells us which startup artwork the installer should expect.',
+    local:'Look for logo_kernel.bmp in the saved resource table. Only the result can be shared.',
+    action:'Check on this computer',
+    result:'The resource table is readable. There is no logo_kernel.bmp entry.',
+  },
+  compare: {
+    question:'Does this match the reference boot image?',
+    why:'A match would let the team test with a copy they already have. Your image and its checksum would stay here.',
+    local:'Compare boot.img with the maintainer’s published reference for this model on this computer.',
+    action:'Compare on this computer',
+    result:'The boot image does not match the reference for this model.',
+  },
+  checksum: {
+    question:'Can you share just the boot checksum?',
+    why:'The team can use it to group reports from the same build. It identifies the exact file and can link it to another report.',
+    action:'Review boot checksum',
+    result:'boot.img · SHA-256 (fictional example)\n' + 'a1'.repeat(32),
+  },
+  boot: {
+    question:'Can you share the original boot image?',
+    why:'We need to reproduce the layout error and check which bytes a rebuild would discard. A checksum can’t show us those bytes.',
+    action:'Review boot.img',
+    result:'boot.img · 40 MiB\nOriginal boot image from the verified backup for this attempt.\nThe entire file would be shared without redaction.',
+  },
+};
+function fresh(example = 'inspect') {
+  return {
+    example, view:'owner', page:'stopped', team:'inbox', answer:'', note:'', contact:'',
+    request:'', declined:[], unavailable:false, unreadable:false, consent:false,
+    queue:null, percent:0, sent:[], opened:0, reply:'', draft:null, confirm:false, deleted:'',
+    ownerNew:false, teamNew:false,
+  };
+}
+let S = fresh(), timer = 0, toastTimer = 0;
+const clock = t => new Date(t).toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit'});
+const expires = () => S.sent[0].at + DAY;
+const until = () => new Date(expires()).toLocaleDateString('en-US', {month:'short',day:'numeric'}) + ' at ' + clock(expires());
+const got = k => S.sent.find(item => item.kind === k);
+const size = n => n >= MB ? `${Math.round(n/MB)} MiB` : `${n} bytes`;
+const verified = () => S.example === 'saved';
+const startup = () => S.example === 'startup';
+const layout = () => verified() || S.example === 'inspect';
+const title = () => startup() ? 'Kiln couldn’t confirm startup' : 'Kiln found extra data in the boot image';
+const packet = (kind, body) => ({ kind, body, bytes:new Blob([body]).size + (kind === 'boot' ? 40 * MB : 0) });
+
+function initialReport() {
+  const lines = [MODEL];
+  if (startup()) {
+    lines.push('Kiln timed out waiting for Android to confirm startup.');
+    if (S.answer) lines.push(`The owner saw the ${screens[S.answer][0].toLowerCase()}.`);
+  } else {
+    lines.push(verified()
+      ? 'The resource image parser found data a rebuild would discard.\nKiln stopped while preparing the boot image, after saving and verifying the original backup.'
+      : 'The boot image parser found data a repack would discard.\nKiln stopped while checking for earlier changes, before saving a backup for Undo.',
+      'Two reads of the boot partition matched.',
+      'Boot header v2 · 2048 bytes per page',
+      'Unexpected data follows the last boot block.',
+      RESTORED);
+  }
+  if (S.note.trim()) lines.push(`\nOwner’s note\n${S.note.trim()}`);
+  if (S.contact.trim()) lines.push(`\nContact\n${S.contact.trim()}`);
+  return packet('report', lines.join('\n'));
+}
+function resultFor(k) {
+  const answer = S.unreadable && k === 'logo' ? 'The resource table couldn’t be read. Logo count unknown.' : requests[k].result;
+  return packet(k, answer);
+}
+// A new request never inherits approval from an earlier delivery.
+function canRequest(k) {
+  return layout() && got('report') && !S.request && !S.reply && !got('boot') && !got(k)
+    && !S.declined.includes(k) && (k === 'blocks' || k === 'logo' || verified());
+}
+const pending = () => S.page === 'review' ? (S.request ? resultFor(S.request) : initialReport()) : S.queue;
+const group = k => k === 'report' ? 'error' : k === 'boot' ? 'boot' : 'sums';
+const available = () => layout() && !S.unavailable;
+const stageState = k => {
+  if (S.page === 'stopped') return k === 'error' ? 'err' : 'off';
+  if (pending() && group(pending().kind) === k) return S.page === 'sending' ? 'on sending' : 'on';
+  return S.sent.some(item => group(item.kind) === k) ? 'got' : 'off';
+};
+const say = text => { $('#live').textContent = text; };
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text; el.hidden = false; say(text);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3300);
+}
 
 /* ---------- the parcel ---------- */
 const GLYPH = {
@@ -348,126 +401,137 @@ const stageHTML = () => `<div class="stage" aria-hidden="true"><svg viewBox="0 0
   ${[['error', 128], ['sums', 206], ['boot', 284]].map(([k, y]) => `<text class="plate-label" data-label="${k}" y="${y}"></text>`).join('')}
   </svg><div class="ends"><span class="from"><b>This computer</b></span><span class="to"><b>Gather</b>private inbox</span></div></div>`;
 const mini = () => `<svg class="mini" viewBox="180 40 340 350" aria-hidden="true">${stack()}</svg>`;
-function paintPlates(root, cls) { KEYS.forEach(k => { const p = $(`[data-plate=${k}]`, root); if (p) p.setAttribute('class', `pl-g ${cls(k)}`); }); }
+
+
+const paintPlates = (root, cls) => ['error','sums','boot'].forEach(k => {
+  const plate = $(`[data-plate=${k}]`, root);
+  if (plate) plate.setAttribute('class', `pl-g ${cls(k)}`);
+});
 function paintStage() {
-  const st = $('.stage'); if (!st) return;
-  const s = S.screen, sending = s === 'sending', cur = S.queue[progress().i];
-  paintPlates(st, k => s === 'stopped' ? (k === 'error' ? 'err' : 'off') : s === 'gone' ? 'off' : S.got[k] ? 'got' : (sending || s === 'dropped') && S.queue.includes(k)
-    ? (S.queue.indexOf(k) < progress().i ? 'got' : 'on' + (sending && k === cur ? ' sending' : '')) : s === 'review' && S.pick[k] ? 'on' : 'off');
-  $('.beam', st).setAttribute('class', `beam ${sending ? 'live' : s === 'sent' ? 'done' : s === 'review' && picked().length ? 'ready' : ''}`);
-  $('.ends', st).style.opacity = s === 'stopped' || s === 'gone' ? 0 : 1;
-  st.classList.toggle('nolabels', s === 'stopped' || s === 'gone');
-  KEYS.forEach(k => {
-    const word = S.got[k] ? 'arrived' : sending || s === 'dropped' ? (!S.queue.includes(k) ? 'stays here' : S.queue.indexOf(k) < progress().i ? 'sent' : S.queue[progress().i] === k ? (sending ? 'sending' : 'paused') : 'next') : S.pick[k] && s === 'review' ? 'will be sent' : 'stays here';
-    $(`[data-label=${k}]`, st).innerHTML = `<tspan x="172">${{error: 'Error', sums: 'Checksums', boot: 'boot.img'}[k]}</tspan><tspan x="172" dy="19">${word}</tspan>`;
-  });
+  const st = $('.stage');
+  if (!st) return;
+  paintPlates(st, stageState);
+  const local = ['stopped','gone','recovery'].includes(S.page);
+  $('.beam', st).setAttribute('class', 'beam ' + (S.page === 'sending' ? 'live' : local ? '' : S.sent.length ? 'done' : 'ready'));
+  $('.ends', st).style.opacity = local ? 0 : 1;
+  st.classList.toggle('nolabels', local);
+  for (const [k,name] of [['error','Report'],['sums','Follow-up'],['boot',verified() ? 'boot.img' : 'Files']]) {
+    const state = stageState(k);
+    const word = state === 'got' ? 'delivered' : S.page === 'dropped' && state === 'on' ? 'paused'
+      : state === 'on sending' ? 'sending' : state === 'on' ? 'in review' : 'stays here';
+    $(`[data-label=${k}]`, st).innerHTML = `<tspan x="172">${name}</tspan><tspan x="172" dy="19">${word}</tspan>`;
+  }
+}
+const heading = text => `<h2 tabindex="-1">${text}</h2>`;
+const eyebrow = (text,tone = 'bad') => `<p class="eyebrow"><i class="dot ${tone}"></i>${text}</p>`;
+const button = (action,text,style = 'btn ember') => `<button type="button" class="${style}" data-do="${action}">${text}</button>`;
+const backup = () => !available() ? '' : button('backup',verified() ? 'Download backup' : 'Save diagnostic ZIP','btn ghost sm');
+const ownCopy = () => !available() ? '' : `<div class="own"><b>For your own records only</b><p>${verified()
+  ? 'The verified backup for this attempt stays in your browser. Keep a copy somewhere safe.'
+  : 'This temporary copy may contain private data. Keep it private. It can’t be used for Undo. Closing this tab removes it.'}</p>${backup()}</div>`;
+
+const reason = () => startup() ? 'The screen you saw helps the team distinguish a startup problem from a lost USB connection.'
+  : 'The team can compare the failed check and boot layout with other reports. Your files stay here.';
+const safe = () => `<div class="note ok">${ico('shield')}<div><b>${startup() ? 'The new software is already on your panel.' : 'The original loader is back.'}</b>${startup() ? 'Resuming setup won’t repeat the install.' : 'Kiln verified the restoration. It didn’t write the boot image.'}</div></div>`;
+
+function startScreen() {
+  if (S.example === 'recovery') return `${eyebrow('Install stopped')}${heading('Check your panel’s recovery options')}
+    <div class="note turn">${ico('shield')}<div><b>The loader restoration is unconfirmed.</b>Kiln couldn’t verify the original loader after the connection dropped.</div></div>
+    <p class="lede">Check the recovery steps for this model first. Keep any earlier backup. You can get help without uploading a file.</p>
+    <div class="foot">${button('recover','Review recovery options')}</div>`;
+  if (S.example === 'reads') return `${eyebrow('Install stopped')}${heading('The two boot image reads didn’t match')}${safe()}
+    <p class="lede">Neither copy is reliable enough to diagnose the image. Try a USB data cable connected directly to the computer, then try again.</p>
+    <div class="foot">${button('retry','Return to Connect')}</div>
+    <p class="small">No files or report needed.</p>`;
+  if (S.example === 'download') return `${eyebrow('Download stopped')}${heading('The download server is unavailable')}
+    <p class="lede">The server returned HTTP 503 before Kiln could start the install. Wait a few minutes, then try again.</p>
+    <div class="foot">${button('retry','Try the download again')}</div>
+    <details><summary>If it keeps happening</summary><p class="small">These details identify the download. Your device files won’t help with this error.</p><pre>Installer file · magisk\nHTTP 503</pre></details>`;
+  if (startup()) return `${eyebrow('Setup paused')}${heading(title())}${safe()}
+    <div class="question"><h3>What do you see on your panel?</h3>
+      <div class="choices" role="group" aria-label="Panel screen">${Object.entries(screens).map(([k,[name]]) =>
+        `<button type="button" class="btn ghost sm" data-answer="${k}" aria-pressed="${S.answer === k}">${name}</button>`).join('')}</div>
+      <p class="small" role="status">${S.answer ? screens[S.answer][1] : 'Optional. You can reconnect for setup at any time.'}</p>
+    </div>
+    <div class="foot">${button('resumeSetup','Resume setup')}${button('review','Review check details','link')}</div>`;
+  return `${eyebrow('Install stopped')}${heading(title())}${safe()}
+    <p class="lede">Rebuilding the image would lose that data. Trying again won’t help.</p>
+    <div class="suggestion"><b>What would help</b><p>${reason()}</p></div>
+    <div class="foot">${button('review','Review check details')}</div>${ownCopy()}`;
 }
 
-/* ---------- owner, in Kiln ---------- */
-const backup = () => S.available ? '<button class="btn ghost" data-do="backup">Download backup</button>' : '';
-const screens = {
-  stopped: () => `
-    <p class="eyebrow"><i class="dot bad"></i>Install stopped</p>
-    <h2 tabindex="-1">Kiln can't install on this firmware yet</h2>
-    <div class="note ok">${ico('shield')}<div><b>Your panel still has its original software.</b>Kiln finished your backup and stopped before writing to the boot partition. Then it put the original loader back.</div></div>
-    <p class="lede">Firmware 4.10.0 has extra data in its boot image that Kiln doesn't recognize. Trying again will stop at the same place.</p>
-    <p class="lede">You can send the error to the Glassworks team without starting a live session. You choose what to include.</p>
-    <div class="foot">${backup()}<button class="btn ember push" data-do="review">Choose what to send</button></div>
-    <details data-open="raw" ${S.open.raw ? 'open' : ''}><summary>Error details</summary><pre tabindex="0">${esc(ERROR_TEXT)}</pre></details>`,
-
-  review: () => {
-    const more = has().length > 0;
-    const row = (k, title, desc) => {
-      const sent = S.got[k], id = `pick-${k}`;
-      if (!S.available && k !== 'error') return `<li class="pick"><input type="checkbox" disabled id="${id}"><label for="${id}">${title}</label><p class="desc">The verified backup for this run isn't available in this tab.</p></li>`;
-      return `<li class="pick"><input type="checkbox" id="${id}" data-pick="${k}" ${sent || S.pick[k] ? 'checked' : ''} ${sent ? 'disabled' : ''} aria-describedby="${id}-d" ${k === 'boot' ? `aria-expanded="${S.consent}"` : ''}>
-        <label for="${id}">${title}</label><span class="size">${sent ? 'Already sent' : size(bytes(k))}</span><p class="desc" id="${id}-d">${desc}</p>
-        ${k === 'boot' && S.consent ? `<div class="consent" role="group" aria-labelledby="cons-t"><b id="cons-t">Send your panel's whole boot image?</b>
-          <p>It may contain details that are unique to your panel. Kiln can't remove them, because the maintainers need the file exactly as it is.</p>
-          <p>Your other backup files stay on this computer. Deleting the report later can’t remove a copy someone has downloaded.</p>
-          <div><button class="btn strong sm" data-do="consent">Include boot.img</button><button class="btn ghost sm" data-do="noconsent">Leave it out</button></div></div>` : ''}
-        <details data-open="${k}" ${S.open[k] ? 'open' : ''}><summary>${k === 'boot' ? 'See what goes with the file' : 'Read exactly what is sent'}<span class="sr">: ${title}</span></summary><pre tabindex="0">${esc(TEXT[k])}</pre>${k === 'error' ? '<p class="small" style="margin:8px 0">Kiln leaves out serial numbers, network details and file paths.</p>' : ''}</details></li>`;
-    };
-    const p = picked(), stay = KEYS.filter(k => !S.pick[k] && !S.got[k]);
-    return `
-    <h2 tabindex="-1">${more ? 'Choose what to add' : 'Choose what to send'}</h2>
-    <p class="lede">${S.available ? 'Review each item before sharing it with Glassworks maintainers.' : 'You can still send the error. No need to connect your panel again.'}</p>
-    <ul class="picks">
-      ${row('error', 'Error report', 'What stopped and which steps completed.')}
-      ${row('sums', 'Checksums', 'Compare saved files without sending their contents.')}
-      ${row('boot', 'Boot image', 'The software that starts your panel, copied exactly. Only needed if the error isn’t enough.')}
-    </ul>
-    <details data-open="note" ${S.open.note ? 'open' : ''}><summary>${more ? 'Change your note' : 'Add a note or contact'} (optional)</summary>
-      <div class="field"><label for="note">Note</label><textarea id="note" rows="3" maxlength="600" data-in="note" placeholder="For example, when you updated the panel">${esc(S.note)}</textarea></div>
-      <div class="field"><label for="contact">How to reach you while this report is open</label><input id="contact" maxlength="120" data-in="contact" autocomplete="off" placeholder="Use fictional details in this demo" value="${esc(S.contact)}"></div></details>
+function reviewScreen() {
+  const item = pending(), k = item.kind, first = k === 'report', binary = k === 'boot';
+  const ask = requests[k];
+  const stays = binary ? 'All other backup files and logs' : k === 'checksum' ? 'The image and all other checksums' : 'Files, checksums and logs';
+  const extra = first ? `<details data-note ${S.note || S.contact ? 'open' : ''}><summary>Add a note or contact (optional)</summary>
+    <div class="field"><label for="note">Note</label><textarea id="note" rows="2" maxlength="600" data-in="note" placeholder="Use fictional details in this demo">${esc(S.note)}</textarea></div>
+    <div class="field"><label for="contact">How to reach you</label><input id="contact" maxlength="120" data-in="contact" autocomplete="off" placeholder="Only if you want to hear back" value="${esc(S.contact)}"></div>
+  </details>` : '';
+  return `${eyebrow(first ? 'Prepared on this computer' : 'Optional follow-up', 'turn')}
+    ${heading(first ? 'Review your private report' : binary ? 'Share just the boot image?' : k === 'checksum' ? 'Share one checksum?' : 'Share this result?')}
+    <p class="lede">${first ? reason() : ask.why}</p>
+    <div class="paper"><div><b>${first ? 'Check details' : KEY[k]}</b><span id="size">${size(item.bytes)}</span></div>
+      <pre tabindex="0" id="payload">${esc(item.body)}</pre></div>
+    ${extra}
+    ${binary ? `<div class="consent"><b>Check the file before sharing</b>
+      <p>This file can contain private information. Kiln can’t redact it. A download can’t be recalled after the report is deleted.</p>
+      <label class="allow"><input type="checkbox" id="approve" ${S.consent ? 'checked' : ''}>I agree to share this copy of boot.img with Glassworks maintainers.</label></div>` : ''}
     <ul class="facts">
-      <li>${ico('lock')}<span><b>You and Glassworks maintainers can open it.</b> Maintainers sign in to Gather first.</span></li>
-      <li>${ico('clock')}<span><b>${more ? `Deleted ${until()}.` : 'Deleted 24 hours after it arrives.'}</b> ${more ? 'Adding a file doesn’t extend the time.' : 'You can delete it sooner.'}</span></li>
-      <li>${ico('eye')}<span><b>It isn’t made public.</b> No GitHub issue or live session starts, and Gather AI doesn’t get it.</span></li>
+      <li>${ico('lock')}<span><b>Private in Gather.</b> Only you and signed-in Glassworks maintainers can open it. No public issue, room or agent access.</span></li>
+      <li>${ico('eye')}<span><b>${stays} stay here.</b></span></li>
+      <li>${ico('clock')}<span>${first ? 'Deleted 24 hours after delivery. You can delete it earlier.' : `Deleted ${until()}. The original expiry still applies.`}</span></li>
     </ul>
-    <div class="leaving"><div><b>Leaves this computer</b><span id="contents">${contents()}</span></div>
-      <div><b>Not shared</b>${S.available ? cap(list([...stay.map(k => the[k]), 'your other backup files'])) : 'No backup files are available to attach.'}</div></div>
-    <div class="foot"><button class="btn ghost" data-do="back">Back</button><button class="btn ember push" data-do="send" ${S.consent ? 'disabled' : p.length ? '' : 'disabled aria-describedby="why"'}>${sendLabel()}</button></div>
-    ${p.length ? '' : '<p class="small" id="why">Check at least one item to send it.</p>'}`;
-  },
-
-  sending: () => `<h2 tabindex="-1">Sending to the maintainers</h2>
-    <p class="lede">Keep this tab open until you see a receipt. ${S.queue.includes('boot') ? 'Kiln is sending a copy of the saved image.' : 'No backup files are being uploaded.'}</p>
-    ${bar(false)}<div class="foot"><button class="btn ghost" data-do="cancel">Stop sending</button></div>`,
-
-  dropped: () => `<p class="eyebrow"><i class="dot turn"></i>Sending paused</p><h2 tabindex="-1">The internet connection dropped</h2>
-    <div class="note">${ico('shield')}<div><b>Nothing changed on your panel.</b>Maintainers can't open an unfinished delivery.</div></div>
-    ${bar(true)}<p class="lede">Check this computer's connection, then resume from where it stopped.</p>
-    <div class="foot"><button class="btn ghost" data-do="cancel">Stop sending</button><button class="btn ember push" data-do="resume">Resume</button></div>`,
-
-  sent: () => {
-    const asks = KEYS.filter(k => S.asks[k] && !S.got[k]);
-    return `<p class="eyebrow"><i class="dot ${asks.length ? 'turn' : ''}"></i>${S.reply ? 'Reply received' : asks.length ? 'Your turn' : 'Delivered'}</p>
-    <h2 tabindex="-1">${S.reply ? 'The maintainers replied' : asks.length ? 'The maintainers asked for more' : 'The maintainers have it'}</h2>
-    ${S.reply ? `<div class="reply"><p>${esc(S.reply)}</p><span class="small">Glassworks maintainers, ${clock(S.replied)}</span></div>` : ''}
-    ${asks.length ? `<div class="note turn">${ico('ask')}<div><b>Can you send ${list(asks.map(k => the[k]))}?</b>${asks.includes('boot') ? 'The extra data is inside that file, so the error alone can’t show what it is.' : asks.includes('sums') ? 'They show whether your files match ones we already know.' : 'It shows where Kiln stopped.'} Nothing is sent unless you choose it.<br><button class="btn ember sm" data-do="answer">Review the request</button></div></div>` : ''}
-    ${!S.reply && !asks.length ? `<p class="lede">You can close this tab. Replies show up here${S.sentContact ? ', and they have your contact' : ', so save the private link to come back'}.</p>` : ''}
-    <ul class="timeline">
-      ${[...new Set(Object.values(S.got))].map(when => `<li><i class="dot"></i><span>${cap(list(has().filter(k => S.got[k] === when).map(k => the[k])))} arrived intact</span><time>${clock(when)}</time></li>`).join('')}
-      <li class="${S.opened ? '' : 'todo'}"><i class="dot ${S.opened ? '' : 'off'}"></i><span>${S.opened ? 'Opened by a maintainer' : 'Not opened yet'}</span>${S.opened ? `<time>${clock(S.opened)}</time>` : ''}</li>
-      <li class="todo"><i class="dot off"></i><span>Files and replies are deleted</span><time>${cap(until())}</time></li>
-    </ul>
-    <div class="note">${ico('lock')}<div><b>Keep your backup too.</b>${S.available ? 'This report expires. Keep your own copy of the original software.' : 'This report contains no backup. Keep any copy you saved separately.'}</div></div>
-    ${S.confirm ? `<div class="note turn">${ico('ask')}<div><b>Delete this delivery now?</b>Maintainers lose access to the files${S.opened ? ' in Gather. Any copies already downloaded will remain' : ''}. You won’t get a reply here.<br><button class="btn strong sm" data-do="delete">Delete it</button> <button class="btn ghost sm" data-do="keep">Keep it</button></div></div>`
-      : `<div class="foot"><button class="btn ghost" data-do="link">Copy private link</button>${backup()}<button class="link push" data-do="askdelete">Delete now</button></div>`}
-    <button class="link" data-do="add" ${!S.available || has().length === 3 ? 'hidden' : ''}>Add something else</button>`;
-  },
-
-  gone: () => `<p class="eyebrow"><i class="dot"></i>Deleted</p><h2 tabindex="-1">${S.gone === 'owner' ? 'Your delivery is deleted' : 'Your delivery was deleted after 24 hours'}</h2>
-    <p class="lede">The report, files and replies are gone from Gather. Deleting the report leaves your local copies alone.</p>
-    <div class="foot">${backup()}<button class="btn ghost" data-do="restart">Back to Kiln</button></div>`
-};
-
-function progress() {
-  let left = S.up, i = 0;
-  while (i < S.queue.length && left >= bytes(S.queue[i])) left -= bytes(S.queue[i++]);
-  return {i, part: i < S.queue.length ? left / bytes(S.queue[i]) : 0};
+    <div class="foot"><button class="btn ember" data-do="send" ${binary && !S.consent ? 'disabled' : ''}>${binary ? 'Send boot.img privately' : first ? 'Send privately' : 'Send only this result'}</button>
+      ${button('back',first ? 'Back' : 'Not now','btn ghost')}</div>`;
 }
-const frac = () => { // small files still get visible time
-  const {i, part} = progress(), w = S.queue.map(k => k === 'boot' ? 8 : 1), all = w.reduce((a, b) => a + b, 1);
-  return (w.slice(0, i).reduce((a, b) => a + b, 0) + (w[i] ?? 0) * part) / all;
-};
-const bar = held => `<div class="barhead"><span data-stepno></span><span data-pct></span></div><div class="bar" role="progressbar" aria-label="Sending" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-  <ol class="steps" data-held="${held}">${[...S.queue.map(k => `Send ${the[k]}`), 'Check that everything arrived intact'].map((t, i) => `<li><span class="mark">${i + 1}</span><span>${t}</span><span class="small"></span></li>`).join('')}</ol>`;
-let lastStep = -1;
-function paintProgress() {
-  const {i, part} = progress(), rows = document.querySelectorAll('.steps li'), held = $('.steps')?.dataset.held === 'true';
-  if (!rows.length) return;
-  const pct = Math.round(frac() * 100);
-  $('.bar i').style.width = pct + '%'; $('.bar').setAttribute('aria-valuenow', pct);
-  $('[data-stepno]').textContent = `Step ${Math.min(i + 1, rows.length)} of ${rows.length}`; $('[data-pct]').textContent = pct + '%';
-  rows.forEach((r, n) => {
-    r.className = n < i ? 'done' : n === i ? 'now' + (held ? ' held' : '') : '';
-    const m = n < i ? ico('check') : n === i ? (held ? '!' : '') : n + 1;
-    if (r.dataset.m !== `${n < i}${n === i}`) { r.dataset.m = `${n < i}${n === i}`; r.children[0].innerHTML = m; }
-    r.children[2].textContent = n < i ? 'Done' : n === i ? (held ? 'Paused' : S.queue[n] === 'boot' ? `${Math.floor(part * 40)} of 40 MiB` : 'Now') : '';
-  });
-  if (i !== lastStep) { lastStep = i; paintStage(); if (!held) say(`Step ${i + 1} of ${rows.length}: ${rows[i]?.children[1].textContent}`); }
+
+function requestCard() {
+  const ask = requests[S.request];
+  if (!ask) return '';
+  const usable = available() && (S.request === 'blocks' || S.request === 'logo' || verified());
+  return `<section class="follow">
+    <div class="eyebrow">${ico('ask')}One request from a maintainer</div>
+    <h3>${ask.question}</h3>
+    <p>${ask.why}</p>
+    ${usable && ask.local ? `<p class="small">${ask.local} You’ll see the answer before sending it.</p>` : ''}
+    ${!usable ? '<p class="small">The copy for this attempt is no longer available. You don’t need to reconnect or repeat the install.</p>' : ''}
+    <div class="foot">${usable ? button('answer',ask.action,'btn ember sm') : ''}${button('decline','Decline request','link')}</div>
+    <p class="small">Declining tells the team you’re leaving this out.</p>
+  </section>`;
+}
+function receiptScreen() {
+  return `${eyebrow('Private receipt',S.request ? 'turn' : '')}
+    ${heading(S.reply ? 'The team replied' : S.request ? 'One more detail would help' : 'Your report arrived')}
+    ${S.reply ? `<div class="reply"><p>${esc(S.reply)}</p><span class="small">Glassworks maintainers · ${clock(S.replied)}</span></div>` : ''}
+    ${requestCard()}
+    ${!S.reply && !S.request ? '<p class="lede">Save the private link to check for a reply. The team can ask for more, but nothing else is sent automatically.</p>' : ''}
+    <ul class="timeline">${S.sent.map(item => `<li><i class="dot"></i><span>${KEY[item.kind]} delivered · ${size(item.bytes)}</span><time>${clock(item.at)}</time></li>`).join('')}
+      <li class="${S.opened ? '' : 'todo'}"><i class="dot ${S.opened ? '' : 'off'}"></i><span>${S.opened ? 'Opened by a maintainer' : 'Not opened yet'}</span>${S.opened ? `<time>${clock(S.opened)}</time>` : ''}</li>
+      <li class="todo"><i class="dot off"></i><span>Report and replies deleted</span><time>${until()}</time></li>
+    </ul>
+    ${S.confirm ? `<div class="note turn">${ico('ask')}<div><b>Delete this delivery now?</b>Any files already downloaded can’t be recalled. Your own copies stay where they are.<br>${button('delete','Delete it','btn strong sm')} ${button('keep','Keep it','btn ghost sm')}</div></div>`
+      : `<div class="foot">${button('link','Copy private link','btn ghost sm')}${button('askdelete','Delete now','link push')}</div>`}
+    ${ownCopy()}`;
+}
+function page() {
+  if (S.page === 'review') return reviewScreen();
+  if (S.page === 'sent') return receiptScreen();
+  if (S.page === 'gone') return `${eyebrow('Deleted','')}${heading(S.deleted === 'owner' ? 'You deleted the delivery' : 'The 24 hours are up')}
+    <p class="lede">The files, replies and report are gone from Gather. Your own local copies haven’t changed.</p>${ownCopy()}${button('reset','Back to Kiln','btn ghost')}`;
+  if (S.page === 'recovery') return `${eyebrow('Recovery first','turn')}${heading('Find your way back')}
+    <p class="lede">Kiln couldn’t confirm the original loader was restored. Keep the backup from before the install and follow this model’s recovery guide.</p>
+    <p class="small">This demo stops here. It never writes to the panel or starts Undo.</p>
+    <div class="foot">${button('back','Back','btn ghost')}</div>`;
+  if (S.page === 'sending' || S.page === 'dropped') {
+    const held = S.page === 'dropped';
+    return `${eyebrow(held ? 'Sending paused' : 'Private delivery','turn')}${heading(held ? 'The connection dropped' : 'Sending to the maintainers')}
+      <p class="lede">${held ? 'Resume from where it stopped. The report is still available, but the incomplete file can’t be opened.' : 'Keep this tab open until you see a receipt.'}</p>
+      <div class="barhead"><span>${KEY[S.queue.kind]}</span><span id="percent">${S.percent}%</span></div>
+      <div class="bar" role="progressbar" aria-label="Sending" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${S.percent}"><i style="width:${S.percent}%"></i></div>
+      <div class="foot">${held ? button('resume','Resume') : S.queue.kind === 'boot' ? button('pause','Simulate interruption','btn ghost') : ''}${button('cancel','Stop sending','link')}</div>`;
+  }
+  return startScreen();
 }
 
 const ownerShell = () => `<div class="page"><header class="top"><div class="brand"><svg aria-hidden="true"><use href="#kiln"/></svg><span>Glassworks <b>Kiln</b></span></div>
@@ -477,150 +541,250 @@ const ownerShell = () => `<div class="page"><header class="top"><div class="bran
 
 /* ---------- maintainer, in Gather ---------- */
 const teamShell = () => `<div class="page"><header class="top"><div class="brand"><svg aria-hidden="true"><use href="#gather"/></svg><span>Glassworks <b>Gather</b></span></div><div class="top-end" style="grid-column:-2"><i class="dot"></i><span>Maintainer</span></div></header><main id="team"></main></div>`;
-const missing = k => !S.available && k !== 'error' ? '<p class="small">The owner’s verified backup is unavailable.</p>' : `<div class="missing"><span>${S.asks[k] ? 'Asked. The owner decides in Kiln.' : 'The owner didn’t send this.'}</span>${S.asks[k] ? '' : `<button class="btn ghost sm" data-ask="${k}">Ask for ${the[k]}</button>`}</div>`;
-const teamViews = {
-  inbox: () => has().length ? `<div class="g-head"><h2 tabindex="-1">Private inbox</h2><p class="lede">Deliveries from Kiln. Each one is deleted after 24 hours.</p></div>
-    <div class="inbox"><button data-do="open">${mini()}<span><span class="t">${S.got.error ? 'Kiln stopped before writing boot' : 'Files from Kiln'}</span><span class="small">SONOFF NSPanel Pro (Gen 2), firmware 4.10.0<br>${cap(list(has().map(k => the[k])))}</span></span><span class="small when">${S.opened ? 'Opened' : 'New'}<br>Arrived ${clock(S.arrived)}</span></button></div>`
-    : `<div class="g-head"><h2 tabindex="-1">Private inbox</h2><p class="lede">Deliveries from Kiln. Each one is deleted after 24 hours.</p></div><div class="empty"><h3>Nothing waiting</h3><p class="small">${S.gone ? `The last delivery was deleted ${S.gone === 'owner' ? 'by its owner' : 'when its 24 hours ended'}.` : 'Deliveries appear here once an owner sends one from Kiln.'}</p></div>`,
-  case: () => `<button class="link crumb" data-do="inbox">Back to private inbox</button>
-    <div class="g-head"><h2 tabindex="-1">SONOFF NSPanel Pro (Gen 2)</h2><p class="lede">Firmware 4.10.0, sent from Kiln at ${clock(S.arrived)}</p></div>
-    <div class="g-grid"><div class="g-main">
-      <section><div class="sec-h"><h3>Error report</h3></div>${S.got.error ? `<p class="quote">${esc(RAW)}</p><p class="small">Stopped after the backup and before writing boot. The original loader was restored.</p><details data-open="t-error" ${S.open['t-error'] ? 'open' : ''}><summary>Full report</summary><pre tabindex="0">${esc(ERROR_TEXT)}</pre></details>` : missing('error')}</section>
-      <section><div class="sec-h"><h3>Boot image</h3>${S.got.boot ? '<button class="btn ghost sm" data-do="dl">Download boot.img</button>' : ''}</div>${S.got.boot ? `<p>The maintainer found leftover data from an older image.</p>
-        <div class="map"><div><i></i><b>Boot image</b><span>Ends at 0x02001800</span></div><div class="hit"><i></i><b>Leftover tail</b><span>120 KiB of an older image</span></div><div class="hit"><i></i><b>Device tree copy</b><span>Starts at 0x0201F800</span></div><div><i></i><b>Zeros</b><span>To the end, 40 MiB</span></div></div>
-        <p class="small">Not to scale. ${S.got.sums ? 'The file matches the boot.img checksum in this delivery.' : 'The file arrived intact.'}</p>` : missing('boot')}</section>
-      <section><div class="sec-h"><h3>Checksums</h3></div>${S.got.sums ? `<table class="sums"><caption class="sr">SHA-256 of each backup file, sample values</caption>${SUMS.map(([n, s]) => `<tr><th scope="row">${n}</th><td title="${s}">${s.slice(0, 12)}…${s.slice(-6)}</td></tr>`).join('')}</table><p class="small">SHA-256, sample values.</p>` : missing('sums')}</section>
-    </div><aside class="g-side">
-      ${S.sentNote ? `<section><h3>Owner’s note</h3><p style="overflow-wrap:anywhere;white-space:pre-wrap">${esc(S.sentNote)}</p></section>` : ''}
-      ${S.sentContact ? `<section><h3>Contact</h3><p style="overflow-wrap:anywhere">${esc(S.sentContact)}</p></section>` : ''}
-      <section>${S.reply ? `<h3>Your reply</h3><div class="reply" style="margin-top:9px"><p>${esc(S.reply)}</p></div>` : `<div class="field"><label for="draft"><b>Reply to the owner</b></label><textarea id="draft" rows="10" data-in="draft">${esc(draft())}</textarea></div><button class="btn strong" style="margin-top:12px" data-do="reply">Send reply</button>`}</section>
-      <ul class="facts"><li>${ico('clock')}<span>Deleted ${until()}.</span></li><li>${ico('lock')}<span>The owner sees when you open this.</span></li><li>${ico('eye')}<span>Gather AI doesn’t have it. Keep it out of public issues.</span></li></ul>
-    </aside></div>`
-};
 
-/* ---------- render ---------- */
-let shell = '';
+
+function suggestion() {
+  if (startup()) return 'Thanks for telling us what you saw. We’ll use that to check the startup and USB steps. Please keep your backup private.';
+  if (got('boot')) return 'We reproduced the layout check with the image you shared. We’ll test a fix before asking you to run Kiln again.';
+  if (got('logo') && !S.unreadable) return 'That answers our question about the second logo. We can test that part with a sample image. Please wait for an update before trying the install again.';
+  return 'Thanks for the report. We’re checking the boot layout. Please wait for an update before trying the same install again.';
+}
+const askLabels = {blocks:'Ask for the block check', logo:'Ask for the logo check', compare:'Ask for a local match', checksum:'Ask for one checksum', boot:'Request boot.img'};
+const askButton = (k,style) => `<button class="${style}" data-ask="${k}">${askLabels[k]}</button>`;
+function followUps() {
+  if (S.reply || startup() || got('boot')) return '';
+  if (S.request) return `<section><h3>Waiting for the owner</h3><p>${requests[S.request].question}</p>
+    <p class="small">Only the owner can choose to check or share anything. No other request is pending.</p></section>`;
+  const options = Object.keys(requests).filter(canRequest);
+  const declined = S.declined.map(k => `<p class="small">${KEY[k]} declined. The owner left it out.</p>`).join('');
+  if (!options.length) return `<section>${declined}<h3>No further requests</h3>
+    <p class="small">Work with the report or reply to the owner.</p></section>`;
+  const row = (k,primary) => `<div class="ask-row"><b>${requests[k].question}</b><p class="small">${requests[k].why}</p>
+    ${askButton(k,primary ? 'btn strong sm' : 'btn ghost sm')}</div>`;
+  if (S.sent.length > 1 || S.declined.length) return `<section>${declined}<h3>Ready to reply?</h3>
+    <p class="small">If the result answers your question, no more data is needed.</p>
+    <details><summary>Ask a different question</summary>${options.map(k => row(k,false)).join('')}</details></section>`;
+  return `<section>${declined}<h3>What would change your next step?</h3>
+    <p class="small">${verified() ? 'Ask one question at a time. Use the smallest item that can answer it.' : 'Kiln stopped before saving a backup. It can check a temporary copy if the owner still has this tab open.'}</p>
+    ${row(options[0],true)}
+    ${options.length > 1 ? `<details><summary>Other questions</summary>${options.slice(1).map(k => row(k,false)).join('')}</details>` : ''}
+  </section>`;
+}
+function inbox() {
+  return `<div class="g-head"><h2 tabindex="-1">Private inbox</h2><p class="lede">Reports from Kiln expire 24 hours after delivery.</p></div>
+    ${!S.sent.length ? `<div class="empty"><h3>No open reports</h3><p class="small">${S.deleted ? 'The delivery has been deleted.' : 'Reports appear only after an owner sends one from Kiln.'}</p></div>`
+    : `<div class="inbox"><button data-do="open">${mini()}<span><span class="t">${title()}</span>
+       <span class="small">${MODEL}<br>${S.sent.map(item => KEY[item.kind]).join(' · ')}</span></span>
+       <span class="when">${S.request ? 'Waiting for owner' : S.opened ? 'Opened' : 'New report'}<br>${clock(S.sent[0].at)}</span></button></div>`}`;
+}
+function reportCase() {
+  const follow = S.sent.slice(1).map(item => item.kind === 'boot'
+    ? `<section><div class="sec-h"><h3>Original boot image</h3>${button('download','Download boot.img','btn ghost sm')}</div>
+      <p class="small">40 MiB · Verified on receipt. The owner approved this file separately.</p>
+      <details><summary>Example of a maintainer’s offline analysis</summary>
+      <p class="small">This interpretation required the image. Kiln couldn’t infer it from the error report.</p>
+      <div class="map"><div><i></i><b>Boot image</b><span>Declared blocks</span></div><div class="hit"><i></i><b>Older data</b><span>120 KiB</span></div><div class="hit"><i></i><b>Device tree</b><span>Duplicate</span></div><div><i></i><b>Padding</b><span>Zeroes</span></div></div></details></section>`
+    : `<section><h3>${KEY[item.kind]}</h3><pre>${esc(item.body)}</pre></section>`).join('');
+  return `${button('inbox','Back to private inbox','link crumb')}
+    <div class="g-head"><h2 tabindex="-1">${MODEL}</h2><p class="lede">${title()} · ${clock(S.sent[0].at)}</p></div>
+    <div class="g-grid"><div class="g-main">
+      <section><div class="sec-h"><h3>What Kiln observed</h3><span class="small">${size(S.sent[0].bytes)}</span></div>
+        <pre tabindex="0">${esc(S.sent[0].body)}</pre>
+        <p class="small">${startup() ? 'An unanswered startup check doesn’t tell us whether Android booted.' : 'Firmware version unknown. The report shows where Kiln stopped. The cause still needs investigation.'}</p>
+      </section>
+      ${follow}${followUps()}
+    </div><aside class="g-side">
+      <section>${S.reply ? `<h3>Your reply</h3><div class="reply"><p>${esc(S.reply)}</p></div>`
+        : `<div class="field"><label for="draft"><b>Reply to the owner</b></label><textarea id="draft" rows="6" maxlength="850" data-in="draft">${esc(S.draft ?? suggestion())}</textarea></div>
+        <p class="small">${S.request ? 'Replying closes the outstanding request.' : 'If you have enough, send a reply without asking for more.'}</p>${button('reply','Send reply','btn strong')}`}</section>
+      <ul class="facts"><li>${ico('clock')}<span>Deleted ${until()}.</span></li>
+        <li>${ico('lock')}<span>Private to the owner and signed-in Glassworks maintainers.</span></li>
+        <li>${ico('eye')}<span>No agent access. No open device connection.</span></li></ul>
+    </aside></div>`;
+}
+
 function render(focus) {
   clearTimeout(toastTimer);
   $('#toast').hidden = true;
-  const app = $('#app'), keep = !focus && document.activeElement?.id;
-  if (shell !== S.view) { shell = S.view; app.innerHTML = S.view === 'owner' ? ownerShell() : teamShell(); }
+  const app = $('#app');
   if (S.view === 'owner') {
-    const col = $('.col'); col.innerHTML = screens[S.screen]();
-    if (focus) { col.classList.remove('enter'); void col.offsetWidth; col.classList.add('enter'); }
-    lastStep = -1; paintStage(); paintProgress(); S.seen = true;
+    app.innerHTML = ownerShell();
+    $('.col').innerHTML = page();
+    if (startup()) $('.rail').innerHTML = '<li>Panel</li><li>Connect</li><li>Install</li><li class="now" aria-current="step"><i class="dot bad"></i>Set up</li><li>Done</li>';
+    paintStage();
+    S.ownerNew = false;
   } else {
-    if (!has().length) S.team = 'inbox';
-    $('#team').innerHTML = teamViews[S.team](); S.teamSeen = true;
-    if ($('.mini')) paintPlates($('.mini'), k => S.got[k] ? 'got' : 'off');
+    if (!S.sent.length) S.team = 'inbox';
+    app.innerHTML = teamShell();
+    $('#team').innerHTML = S.team === 'case' ? reportCase() : inbox();
+    if ($('.mini')) paintPlates($('.mini'), k => S.sent.some(item => group(item.kind) === k) ? 'got' : 'off');
+    S.teamNew = false;
   }
-  document.querySelectorAll('[data-view]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.view === S.view); b.classList.toggle('new', b.dataset.view !== S.view && !(b.dataset.view === 'owner' ? S.seen : S.teamSeen)); });
-  if (focus === true) { const h = $('#app h2'); h?.focus({preventScroll: true}); if (h && h.getBoundingClientRect().top < 0) h.scrollIntoView({block: 'start'}); }
-  else if (typeof focus === 'string') $(focus)?.focus();
-  else if (keep) document.getElementById(keep)?.focus({preventScroll: true});
+  for (const b of document.querySelectorAll('[data-view]')) {
+    b.setAttribute('aria-pressed', b.dataset.view === S.view);
+    b.classList.toggle('new', b.dataset.view === 'owner' ? S.ownerNew : S.teamNew);
+  }
+  if (focus) {
+    const target = focus === true ? $('#app h2') : $(focus);
+    target?.focus({preventScroll:true});
+    const bounds = target?.getBoundingClientRect();
+    if (bounds && (bounds.top < 0 || bounds.bottom > innerHeight)) target.scrollIntoView({block:'center'});
+  }
 }
-const say = t => { $('#live').textContent = t; };
-function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; say(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200); }
 
 function stop() { clearInterval(timer); timer = 0; }
-function start() {
-  stop(); S.screen = 'sending'; if (S.view === 'owner') render(true);
-  let tail = 0;
+function deliver(item) {
+  S.sent.push({...item, at:Date.now()});
+  S.request = ''; S.queue = null; S.consent = false;
+  S.page = 'sent'; S.teamNew = true;
+}
+function wipe(reason) {
+  stop();
+  const {example,view,unavailable} = S;
+  S = fresh(example);
+  S.view = view; S.unavailable = unavailable; S.deleted = reason; S.page = 'gone';
+}
+function expired() {
+  if (!S.sent.length || Date.now() < expires()) return false;
+  wipe('time'); render(true);
+  return true;
+}
+function send() {
+  if (S.page !== 'review' || expired()) return;
+  if (S.request && !available()) return;
+  if (S.request === 'boot' && !S.consent) return;
+  if (S.request && !['blocks','logo'].includes(S.request) && !verified()) return;
+  if (!S.request && S.sent.length) return;
+  S.queue = pending(); S.percent = 0; S.consent = false;
+  transfer();
+}
+function transfer() {
+  stop(); S.page = 'sending'; render(true);
   timer = setInterval(() => {
-    const {i} = progress();
-    if (i >= S.queue.length) { if (++tail > 9) finish(); return; }
-    const k = S.queue[i], floor = S.queue.slice(0, i).reduce((n, q) => n + bytes(q), 0);
-    S.up = Math.min(S.up + bytes(k) / (k === 'boot' ? 62 : 8), floor + bytes(k));
-    if (S.dropAt && k === 'boot' && (S.up - floor) / bytes(k) > S.dropAt) { S.dropAt = 0; stop(); S.screen = 'dropped'; if (S.view === 'owner') render(true); else S.seen = false; return; }
-    if (S.view === 'owner') paintProgress();
-  }, 100);
+    if (expired()) return;
+    S.percent = Math.min(100,S.percent + (S.queue.kind === 'boot' ? 2 : 10));
+    const bar = $('.bar');
+    if (bar) {
+      $('i',bar).style.width = S.percent + '%';
+      bar.setAttribute('aria-valuenow',S.percent);
+      $('#percent').textContent = S.percent + '%';
+    }
+    if (S.percent === 100) {
+      stop(); deliver(S.queue); render(true); say('Delivery confirmed.');
+    }
+  },100);
 }
-function deliver(keys) {
-  const now = Date.now();
-  keys.forEach(k => { S.got[k] = now; delete S.asks[k]; });
-  if (!S.arrived) S.arrived = now;
-  if (keys.includes('boot')) S.consent = false;
-  S.sentNote = S.note.trim(); S.sentContact = S.contact.trim(); S.gone = ''; S.teamSeen = false; S.screen = 'sent';
-}
-function finish() { stop(); deliver(S.queue); if (S.view === 'owner') render(true); else render(); say('Everything arrived intact.'); }
-function queue() { S.queue = picked(); S.up = 0; }
-function wipe(who) { stop(); const {view, available} = S; S = fresh(); S.view = view; S.available = available; S.screen = 'gone'; S.gone = who; }
 
-const acts = {
-  review() { S.screen = 'review'; render(true); },
-  back() { S.pick.boot = false; S.consent = false; S.screen = has().length ? 'sent' : 'stopped'; render(true); },
-  consent() { S.pick.boot = true; S.consent = false; render('#pick-boot'); say('Boot image included. Review and send when ready.'); },
-  noconsent() { S.pick.boot = false; S.consent = false; render('#pick-boot'); },
-  send() { if (S.consent || !picked().length) return; S.consent = false; queue(); start(); },
-  resume() { start(); },
-  cancel() { stop(); S.up = 0; S.pick.boot = false; S.screen = 'review'; render(true); toast('Stopped. The unfinished delivery was discarded.'); },
-  add() { S.screen = 'review'; render(true); },
-  answer() { S.screen = 'review'; KEYS.forEach(k => { if (S.asks[k] && !S.got[k]) k === 'boot' ? S.consent = true : S.pick[k] = true; }); render(true); },
-  askdelete() { S.confirm = true; render('[data-do=keep]'); }, keep() { S.confirm = false; render('[data-do=askdelete]'); },
+const actions = {
+  review() { S.page = 'review'; render(true); },
+  back() { S.consent = false; S.page = S.sent.length ? 'sent' : 'stopped'; render(true); },
+  send,
+  pause() { stop(); S.page = 'dropped'; render(true); },
+  resume() { if (S.queue && S.page === 'dropped') transfer(); },
+  cancel() {
+    stop(); S.queue = null; S.consent = false; S.page = S.sent.length ? 'sent' : 'review';
+    render(true); toast('Unfinished delivery discarded.');
+  },
+  answer() {
+    if (!S.request || !available()) return;
+    S.consent = false; S.page = 'review'; render(true);
+  },
+  decline() {
+    if (!S.request) return;
+    S.declined.push(S.request); S.request = ''; S.teamNew = true; S.consent = false;
+    render(true); toast('Request declined. No file or result was sent.');
+  },
+  askdelete() { S.confirm = true; render('[data-do=keep]'); },
+  keep() { S.confirm = false; render('[data-do=askdelete]'); },
   delete() { wipe('owner'); render(true); },
-  restart() { const v = S.view; S = fresh(); S.view = v; render(true); },
-  backup() { toast('Prototype: your backup ZIP would download here.'); },
-  link() { toast('Prototype: the private link would be copied.'); },
-  dl() { toast('Prototype: boot.img would download here.'); },
-  open() { S.opened ||= Date.now(); S.seen = false; S.team = 'case'; render(true); },
+  reset() { jump('inspect'); },
+  backup() { toast(verified() ? 'Demo only. Your own backup would download here.' : 'Demo only. The diagnostic ZIP stays on this computer.'); },
+  retry() { toast('Demo only. No device action or download started.'); },
+  recover() { S.page = 'recovery'; render(true); },
+  resumeSetup() { toast('Demo only. Kiln would reconnect without reinstalling.'); },
+  link() { toast('Demo only. The link opens your private receipt.'); },
+  download() { toast('Demo only. No actual file is available.'); },
+  open() { S.opened ||= Date.now(); S.ownerNew = true; S.team = 'case'; render(true); },
   inbox() { S.team = 'inbox'; render(true); },
-  reply() { if (!draft().trim()) return $('#draft').focus(); S.reply = draft().trim(); S.replied = Date.now(); S.seen = false; render('[data-do=inbox]'); toast('Reply sent. Switch to the owner to see it.'); }
+  reply() {
+    if (!$('#draft').value.trim()) return $('#draft').focus();
+    if (S.queue) return toast('A delivery is in progress. Wait for the receipt or cancellation.');
+    S.reply = $('#draft').value.trim(); S.replied = Date.now(); S.ownerNew = true;
+    S.request = ''; S.consent = false; S.page = 'sent'; render('[data-do=inbox]'); toast('Reply sent. Switch to the owner to see it.');
+  },
 };
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button');
+  if (!b || expired()) return;
   if (b.id === 'theme') return theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  if (b.dataset.view) { if (S.view !== b.dataset.view) { S.view = b.dataset.view; render(); } return; }
-  if (KEYS.includes(b.dataset.ask)) { S.asks[b.dataset.ask] = true; S.reply = ''; S.seen = false; render('[data-do=inbox]'); toast('Request sent. Switch to the owner to answer it.'); return; }
-  const action = b.dataset.do;
-  if (Object.hasOwn(acts, action)) {
-    const run = acts[action];
-    run();
+  if (b.dataset.view) { S.view = b.dataset.view; render(true); return; }
+  const answer = b.dataset.answer;
+  if (Object.hasOwn(screens,answer)) {
+    S.answer = S.answer === answer ? '' : answer;
+    render(`[data-answer="${answer}"]`);
+    say(S.answer ? screens[S.answer][1] : 'Answer cleared.'); return;
+  }
+  const k = b.dataset.ask;
+  if (Object.hasOwn(requests,k) && canRequest(k)) {
+    S.request = k; S.consent = false; S.confirm = false; S.page = 'sent'; S.ownerNew = true;
+    render('[data-do=inbox]'); toast('Request sent. Switch to the owner to review it.'); return;
+  }
+  if (Object.hasOwn(actions,b.dataset.do)) actions[b.dataset.do]();
+});
+document.addEventListener('input', e => {
+  if (expired()) return;
+  const key = e.target.dataset.in;
+  if (key === 'draft') S.draft = e.target.value;
+  if (key === 'note' || key === 'contact') {
+    S[key] = e.target.value;
+    const item = initialReport();
+    $('#payload').textContent = item.body;
+    $('#size').textContent = size(item.bytes);
   }
 });
 document.addEventListener('change', e => {
-  const k = e.target.dataset?.pick;
-  if (k === 'boot') { if (S.pick.boot) S.pick.boot = false; else S.consent = !S.consent; render(S.consent ? '[data-do=noconsent]' : undefined); }
-  else if (KEYS.includes(k)) { S.pick[k] = e.target.checked; render(); }
   if (e.target.id === 'jump' && e.target.value) { jump(e.target.value); e.target.value = ''; }
-});
-document.addEventListener('input', event => {
-  const field = event.target.dataset?.in;
-  if (field === 'draft') {
-    S.draft = event.target.value;
-  } else if (field === 'note' || field === 'contact') {
-    S[field] = event.target.value;
-    $('#contents').textContent = contents();
-    $('[data-do=send]').textContent = sendLabel();
+  if (e.target.id === 'approve' && !expired()) {
+    S.consent = e.target.checked;
+    $('[data-do=send]').disabled = !S.consent;
   }
 });
-document.addEventListener('toggle', e => { const k = e.target.dataset?.open; if (k && ['raw', 'note', 't-error', ...KEYS].includes(k)) S.open[k] = e.target.open; }, true);
-
-function theme(t) { document.documentElement.dataset.theme = t; $('#theme').textContent = t === 'dark' ? 'Light theme' : 'Dark theme'; }
+function theme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#theme').textContent = t === 'dark' ? 'Light theme' : 'Dark theme';
+}
 function jump(to) {
-  stop(); S = fresh();
-  const all = () => { S.pick = {error: true, sums: true, boot: true}; };
-  if (to === 'unavailable') { S.available = false; S.screen = 'review'; }
-  if (to === 'review' || to === 'consent') { S.screen = 'review'; S.consent = to === 'consent'; }
-  if (to === 'sending' || to === 'dropped') { all(); queue(); if (to === 'dropped') { S.dropAt = .36; S.up = bytes('error') + bytes('sums') + 9 * MB; } start(); return; }
-  if (['sent', 'inbox'].includes(to)) { all(); deliver(KEYS); }
-  if (to === 'case') { all(); deliver(KEYS); S.opened = Date.now(); S.team = 'case'; }
-  if (to === 'asked') { deliver(['error']); S.opened = Date.now(); S.asks.boot = true; }
-  if (to === 'replied') { all(); deliver(KEYS); S.opened = Date.now(); S.reply = REPLY; S.replied = Date.now(); }
-  if (to === 'expired') wipe('time');
-  if (to === 'inbox' || to === 'case') S.view = 'team';
+  stop();
+  const examples = ['inspect','saved','startup','reads','download','recovery'];
+  S = fresh(examples.includes(to) ? to : ['consent','compare','checksum','dropped','inbox','case','delivered'].includes(to) ? 'saved' : 'inspect');
+  if (!examples.includes(to)) {
+    if (to === 'review') S.page = 'review';
+    else {
+      deliver(initialReport());
+      if (to !== 'inbox' && to !== 'sent') S.opened = Date.now();
+      if (['asked','unavailable','unknown'].includes(to)) S.request = 'logo';
+      if (to === 'blocks') S.request = 'blocks';
+      if (to === 'unavailable') S.unavailable = true;
+      if (to === 'unknown') S.unreadable = true;
+      if (to === 'compare' || to === 'checksum') S.request = to;
+      if (to === 'consent' || to === 'dropped') {
+        S.request = 'boot'; S.page = 'review';
+        if (to === 'dropped') { S.queue = resultFor('boot'); S.percent = 36; S.page = 'dropped'; }
+      }
+      if (to === 'delivered') { deliver(resultFor('boot')); S.team = 'case'; S.view = 'team'; }
+      if (to === 'case' || to === 'inbox') { S.team = to; S.view = 'team'; }
+      if (to === 'replied') { deliver(resultFor('logo')); S.reply = suggestion(); S.replied = Date.now(); }
+      if (to === 'expired') wipe('time');
+    }
+  }
   render(true);
 }
-// The clock starts on the first receipt. Additional files and replies never reset it.
-setInterval(() => {
-  if (S.arrived && Date.now() >= S.arrived + DAY) {
-    wipe('time');
-    render(true);
-  }
-}, 1000);
-
-let dark = true; try { dark = !matchMedia('(prefers-color-scheme: light)').matches; } catch {}
+setInterval(expired,1000);
+let dark = true;
+try { dark = !matchMedia('(prefers-color-scheme: light)').matches; } catch {}
 theme(dark ? 'dark' : 'light');
 render();
+
 })();
 </script>
 </body>
