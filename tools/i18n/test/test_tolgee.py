@@ -96,14 +96,19 @@ class Configuration(unittest.TestCase):
         self.assertNotIn('continue-on-error', '\n'.join(steps))
         self.assertIn("if: ${{ !cancelled() && steps.publish.outputs.refused == 'true' }}", steps[-1])
         self.assertIn('exit 1', steps[-1])
-        # The step's own shell script, as Actions runs it, with publish ending each way it can.
+
+    @unittest.skipUnless(shutil.which('bash') and os.name == 'posix', "runs the step's own script")
+    def test_the_publish_step_goes_on_only_after_success_or_refused_english(self):
+        workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
+        publish = next(step for step in workflow.split('\n      - ') if 'tolgee.py publish' in step)
+        # As Actions runs it, with publish ending each way it can.
         script = '\n'.join(line[10:] for line in publish.split('run: |\n')[1].splitlines())
         for ends, status, output in [(0, 0, ''), (tolgee.ONLY_REFUSED, 0, 'refused=true\n'), (1, 1, ''), (2, 2, '')]:
             with self.subTest(ends), tempfile.TemporaryDirectory() as tmp:
                 Path(tmp, 'output').touch()
                 Path(tmp, 'step.sh').write_text(f'python3() {{ return {ends}; }}\nGITHUB_OUTPUT=output\n{script}\n',
                                                 encoding='utf-8', newline='\n')
-                done = subprocess.run([shutil.which('bash'), '-e', 'step.sh'], cwd=tmp)
+                done = subprocess.run(['bash', '-e', 'step.sh'], cwd=tmp)
                 self.assertEqual((status, output), (done.returncode, Path(tmp, 'output').read_text(encoding='utf-8')))
 
     def test_workflow_puts_no_expression_into_a_shell_command(self):
