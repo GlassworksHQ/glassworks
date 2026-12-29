@@ -98,6 +98,8 @@ function serverError(url: string): string | undefined {
   if (parts[1] && parts[1] !== '/') return t('ha.error.serverAddress', { address: new URL(url).origin });
 }
 const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
+// The panel returns haBase (an origin), even if the saved dashboard URL had a path.
+const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origin : url;
 
 export class ChannelSetup {
   private typed?: string;
@@ -136,12 +138,12 @@ export class ChannelSetup {
    * reconnect once and retry. A refusal is an answer: it goes straight to the step (over the LAN, a second
    * WebSocket would only hear "pair first" again).
    */
-  async request<T>(f: (c: SetupChannel) => Promise<T>): Promise<T> {
+  async request<T>(f: (c: SetupChannel) => Promise<T>, retry = f): Promise<T> {
+    const g = this.gen;
     try {
       return await f(this.channel!);
     } catch (first) {
-      if (first instanceof Refused) throw first;
-      const g = this.gen;
+      if (first instanceof Refused || g !== this.gen) throw first;
       const old = this.channel;
       const again = await this.d.open(15);
       if (g !== this.gen) { void again?.close().catch(() => {}); throw first; }
@@ -149,8 +151,29 @@ export class ChannelSetup {
       if (old?.onState) again.onState = old.onState;
       void old?.close().catch(() => {});
       this.channel = again;
-      return f(again);
+      return retry(again);
     }
+  }
+
+  // Both openers read state before returning the new channel. Only replay a
+  // missing save if the setting still has its value from before the request.
+  private save(
+    write: (c: SetupChannel) => Promise<SetupState>,
+    applied: (s: SetupState) => boolean,
+    value: (s: SetupState) => string | undefined,
+  ) {
+    const before = value(this.channel!.state!);
+    return this.request(write, async again => {
+      const now = again.state ?? await again.getState();
+      if (applied(now)) return now;
+      if (value(now) !== before) throw new Error(t('setup.changedElsewhere'));
+      return write(again);
+    });
+  }
+
+  private setAddress(url: string) {
+    const origin = homeOrigin(url);
+    return this.save(c => c.setHa(url), s => homeOrigin(s.ha.url) === origin, s => homeOrigin(s.ha.url));
   }
 
   /** The panel's setup state now, or undefined when it can't say. Keeps its address. */
@@ -312,7 +335,7 @@ export class ChannelSetup {
     };
     void (async () => {
       try {
-        const st = url === this.channel?.state?.ha.url ? this.channel.state : await this.request((x) => x.setHa(url));
+        const st = url === this.channel?.state?.ha.url ? this.channel.state : await this.setAddress(url);
         if (!still()) { tab?.close(); return; }
         if (here) here();
         else {
@@ -346,7 +369,7 @@ export class ChannelSetup {
       const error = serverError(url);
       if (error) { this.d.show({ ...s, error }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
-      try { await this.request((x) => x.setHa(url)); } catch (e) {
+      try { await this.setAddress(url); } catch (e) {
         if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
         return;
       }
@@ -355,7 +378,14 @@ export class ChannelSetup {
     if (saveDashboard && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
       const cur = this.d.phase();
       if (cur.phase === 'ha') this.d.show({ ...cur, busy: true, error: undefined });
-      try { await this.request((x) => x.setDashboard(dashboard, engine)); } catch (e) {
+      try {
+        const home = homeOrigin(this.channel?.state?.ha.url);
+        await this.save(
+          c => c.setDashboard(dashboard, engine),
+          s => homeOrigin(s.ha.url) === home && s.ha.dashboard === dashboard && (!engine || s.ha.engine === engine),
+          s => JSON.stringify([homeOrigin(s.ha.url), s.ha.dashboard, s.ha.engine]),
+        );
+      } catch (e) {
         const now = this.d.phase();
         if (!stale() && now.phase === 'ha') this.d.show({ ...now, busy: false, error: (e as Error).message });
         return;
@@ -493,7 +523,12 @@ export class ChannelSetup {
     this.d.show({ ...s, busy: true, error: undefined });
     let st: SetupState;
     try {
-      st = await this.request((x) => x.setPanes(on));
+      const enabled = (state: SetupState) => state.panes?.filter(p => p.on).map(p => p.id).sort();
+      st = await this.save(
+        c => c.setPanes(on),
+        state => JSON.stringify(enabled(state)) === JSON.stringify([...on].sort()),
+        state => JSON.stringify([state.panes?.map(p => p.id).sort(), enabled(state)]),
+      );
     } catch (e) {
       if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
       return;
@@ -540,7 +575,11 @@ export class ChannelSetup {
     if (mode !== was.mode || was.answered === false) {
       this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
       try {
-        const r = await this.request((x) => x.setRadio(mode));
+        const r = await this.save(
+          c => c.setRadio(mode),
+          state => state.radio?.mode === mode && state.radio.answered !== false,
+          state => JSON.stringify([state.radio?.mode, state.radio?.answered]),
+        );
         if (stale()) return;
         this.d.show({ ...s, radio: r.radio, busy: false, note: r.radio.status });
       } catch (e) {

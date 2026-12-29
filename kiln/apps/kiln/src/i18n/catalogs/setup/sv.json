@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Den koden stämde inte. Titta på panelen och försök igen.",
   "lan.connectingNote": "Ansluter till panelen.",
   "lan.error.notClosed": "Din konfiguration är sparad, men panelen blev inte klar med att koppla bort webbläsaren. Klicka på Försök igen för att stänga snyggt.",
+  "setup.changedElsewhere": "En annan enhet ändrade den här inställningen. Vi behöll ändringen.",
   "wifi.lan.joinNote": "Panelen byter till {ssid} nu. Den här sidan kan inte följa med mellan nätverk, så fortsätt på panelens skärm och anslut den här enheten till ditt vanliga wifi igen.",
   "wifi.lan.stillOnHotspot": "Panelens wifi för konfiguration är fortfarande igång, så den anslöt inte till {ssid}. Kontrollera nätverket och lösenordet och försök igen.",
   "ha.error.serverAddress": "Ange bara {address}. Välj din instrumentpanel när du har loggat in. Servrar som kräver en sökväg stöds inte.",

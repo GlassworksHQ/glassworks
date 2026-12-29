@@ -82,7 +82,8 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
               if (panel.joinRefused) r = { id: m.id, ok: false, error: panel.joinRefused };
               else { panel.joined = { ssid: m.ssid, password: m.password }; r = { id: m.id, ok: true, state: st }; }
             } else {
-              if (m.op === 'set_ha') st.ha.url = m.url;
+              // SetupChannelServer reports prefs.haBase, the origin of the saved address.
+              if (m.op === 'set_ha') st.ha.url = new URL(m.url).origin;
               if (m.op === 'ha.set_dashboard') { st.ha.dashboard = m.dashboard; st.ha.engine = m.engine; }
               if (m.op === 'panes.set') { for (const pane of st.panes ?? []) pane.on = m.on.split(',').includes(pane.id); }
               if (m.op === 'set_radio') { st.radio.mode = m.mode; st.radio.answered = true; }
