@@ -28,8 +28,10 @@ const failure = {
   last: 'restored',
 };
 
-test('filtering by build updates completed and stopped counts and resets on a frame change', (t) => {
-  const { window } = new JSDOM('<main></main>');
+const week = 7 * 86400_000;
+const names = { 'sonoff-nspanel-pro-gen2': 'SONOFF NSPanel Pro (Gen 2)', 'generic-android': 'Generic Android' };
+function page(t, data, chosen) {
+  const { window } = new JSDOM('');
   const { document } = window;
   Object.assign(globalThis, { document, Option: window.Option });
   t.after(() => {
@@ -37,31 +39,162 @@ test('filtering by build updates completed and stopped counts and resets on a fr
     delete globalThis.Option;
     window.close();
   });
-  const main = document.querySelector('main');
-  installs(main, {
-    rows: [
-      { ...measured, count: 6 },
-      { ...measured, firmware: '4.7.0', count: 5 },
-      { ...failure, firmware: '4.10.0', count: 3 },
-      { result: 'success', frame: 'generic-android', android: 13, duration: 1, count: 4 },
-    ],
-    weeks: [],
-    from: 0,
-  });
+  const main = document.body;
+  installs(main, { weeks: [], from: 0, names, ...data }, chosen);
   const [frame, version] = main.querySelectorAll('select');
-  const results = main.querySelector('.results');
-  assert.ok(version.hidden);
-  frame.value = measured.frame;
-  frame.dispatchEvent(new window.Event('change'));
-  version.value = 'Build 4.10.0';
-  version.dispatchEvent(new window.Event('change'));
-  assert.match(results.textContent, /Completed · 6/);
-  assert.match(results.textContent, /Stopped · 3/);
-  assert.doesNotMatch(results.textContent, /4\.7\.0/);
-  frame.value = 'generic-android';
-  frame.dispatchEvent(new window.Event('change'));
-  assert.equal(version.value, '');
-  assert.match(results.textContent, /Android 13/);
+  return {
+    main,
+    frame,
+    version,
+    choose(select, value) {
+      select.value = value;
+      select.dispatchEvent(new window.Event('change'));
+    },
+    stats: () => [...main.querySelectorAll('.stat')].map((item) => [...item.children].map((x) => x.textContent)),
+    text: (selector) => [...main.querySelectorAll(selector)].map((item) => item.textContent),
+    weeks: () => [...main.querySelectorAll('.week')].map((item) => item.getAttribute('aria-label')),
+  };
+}
+const android = { result: 'success', frame: 'generic-android', android: 13, duration: 1 };
+const mixed = {
+  rows: [
+    { ...measured, count: 6 },
+    { ...measured, firmware: '4.7.0', duration: 4, count: 5 },
+    { ...android, count: 4 },
+    { ...failure, firmware: '4.10.0', count: 3 },
+  ],
+  weeks: [
+    { week: 0, ...measured, count: 6 },
+    { week: 2 * week, ...measured, firmware: '4.7.0', count: 5 },
+    { week: 3 * week, ...android, count: 4 },
+    { week: 3 * week, ...failure, firmware: '4.10.0', count: 3 },
+  ],
+};
+
+test('the summary, trend and breakdown all follow the frame and version filters', (t) => {
+  const ui = page(t, mixed);
+  const clear = [...ui.main.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters');
+  assert.ok(ui.version.closest('label').hidden);
+  assert.ok(clear.hidden);
+  assert.deepEqual(
+    ui.stats().map(([label, value]) => [label, value]),
+    [
+      ['Results', '18'],
+      ['Completion rate', '83%'],
+      ['Most common stop', 'Unexpected boot data'],
+      ['Frames', '2'],
+    ],
+  );
+  assert.deepEqual(ui.weeks(), [
+    'Week of Jan 1: 6 completed, 0 stopped',
+    'Week of Jan 8: 0 completed, 0 stopped',
+    'Week of Jan 15: 5 completed, 0 stopped',
+    'Week of Jan 22, so far: 4 completed, 3 stopped',
+  ]);
+
+  ui.choose(ui.frame, measured.frame);
+  assert.ok(!ui.version.closest('label').hidden);
+  assert.ok(!clear.hidden);
+  assert.deepEqual([...ui.version.options].map((o) => o.text), ['All versions', 'Build 4.7.0', 'Build 4.10.0']);
+  assert.deepEqual(ui.stats()[3], ['Versions', '2', 'Most results: Build 4.10.0']);
+  assert.equal(ui.weeks()[3], 'Week of Jan 22, so far: 0 completed, 3 stopped');
+
+  ui.choose(ui.version, 'Build 4.10.0');
+  assert.deepEqual(ui.text('.outcome h4'), ['Stopped3', 'Completed6']);
+  assert.equal(ui.stats()[1][1], '67%');
+  assert.equal(ui.weeks()[2], 'Week of Jan 15: 0 completed, 0 stopped');
+  assert.doesNotMatch(ui.main.querySelector('.results').textContent, /4\.7\.0/);
+  assert.match(ui.text('[role=status]')[0], /^9 results since Jan 1/);
+
+  ui.choose(ui.frame, 'generic-android');
+  assert.equal(ui.version.value, '');
+  assert.match(ui.text('.outcomes')[0], /Android 13/);
+  assert.deepEqual(ui.stats()[2], ['Most common stop', 'None', 'Nothing stopped in this period']);
+
+  clear.click();
+  assert.equal(ui.frame.value, '');
+  assert.equal(ui.stats()[0][1], '18');
+  assert.ok(ui.version.closest('label').hidden);
+});
+
+test('a refresh keeps valid filters and drops ones the new counts no longer have', (t) => {
+  const chosen = { frame: measured.frame, version: 'Build 4.7.0' };
+  const kept = page(t, mixed, chosen);
+  assert.equal(kept.frame.value, measured.frame);
+  assert.equal(kept.version.value, 'Build 4.7.0');
+  assert.equal(kept.stats()[0][1], '5');
+  installs(kept.main, { ...mixed, names, from: 0, rows: [{ ...measured, count: 1 }] }, chosen);
+  assert.deepEqual(chosen, { frame: measured.frame, version: '' });
+  installs(kept.main, { ...mixed, names, from: 0, rows: [{ ...android, count: 1 }] }, chosen);
+  assert.deepEqual(chosen, { frame: '', version: '' });
+});
+
+test('frames use their names, fall back to the id and never become markup', (t) => {
+  const odd = String.fromCodePoint(60) + 'img src=x' + String.fromCodePoint(62);
+  const rows = [
+    { ...measured, count: 2 },
+    { ...failure, frame: 'constructor', count: 1 },
+    { ...android, count: 1 },
+  ];
+  const ui = page(t, { rows, names: { ...names, 'generic-android': odd } });
+  // The frame with the most stopped installs is first, even with fewer results.
+  assert.deepEqual(ui.text('h3'), ['constructor', names[measured.frame], odd]);
+  assert.equal(ui.main.querySelectorAll('img').length, 0);
+});
+
+test('the same stop on two versions is one entry, with its step, reason and last milestone', (t) => {
+  const stop = { result: 'failure', frame: measured.frame, phase: 'app', reason: 'apkInstall', last: 'copied' };
+  const ui = page(t, {
+    rows: [
+      { ...stop, firmware: '4.10.0', count: 3 },
+      { ...stop, firmware: '4.7.0', count: 1 },
+      { ...stop, last: 'none', count: 1 },
+    ],
+  });
+  const [first, second] = ui.main.querySelectorAll('.outcomes li');
+  assert.deepEqual(
+    [...first.children].map((x) => x.textContent),
+    ['4', 'Install appApp installation', 'Last milestone: App copied', 'Build 4.10.0 (3) · Build 4.7.0 (1)'],
+  );
+  assert.deepEqual([...second.children].slice(2).map((x) => x.textContent), ['No confirmed milestone', 'Build unknown']);
+  assert.deepEqual(ui.stats()[1].slice(1), ['0%', '0 of 5 completed', '']);
+  assert.match(ui.text('.panel')[1], /No completed installs to time yet/);
+  assert.match(ui.text('.outcome')[1], /No completed installs yet/);
+});
+
+test('durations show every range, the median and the spread of each version', (t) => {
+  const ui = page(t, mixed);
+  assert.deepEqual(ui.text('.times dd'), ['0', '4', '6', '0', '5', '0']);
+  assert.match(ui.text('.panel')[1], /Median 3–5 min/);
+  const spreads = [...ui.main.querySelectorAll('.spread')].map((x) => x.getAttribute('aria-label'));
+  assert.deepEqual(spreads, ['3–5 min: 6', '10–20 min: 5', '1–3 min: 4']);
+});
+
+test('sparse, large and lopsided counts stay readable', (t) => {
+  const bars = (ui) => [...ui.main.querySelectorAll('.column i')].map((x) => Number(x.style.getPropertyValue('--part')));
+  const one = page(t, { rows: [{ ...measured, count: 1 }], weeks: [{ week: 3 * week, ...measured, count: 1 }] });
+  // One result doesn't fill the chart, and the other weeks say so.
+  assert.deepEqual(bars(one), [0.2]);
+  assert.deepEqual(one.text('.plot'), ['No results', 'No results', 'No results', '10']);
+  assert.match(one.text('[role=status]')[0], /^1 result since/);
+
+  const stop = { ...failure, count: 1 };
+  const many = page(t, {
+    rows: [{ ...measured, count: 25_000 }, stop],
+    weeks: [
+      { week: 0, ...measured, count: 25_000 },
+      { week: 0, ...stop },
+    ],
+  });
+  assert.deepEqual(many.text('.plot')[0], '25K1');
+  assert.match(many.weeks()[0], /25,000 completed, 1 stopped/);
+  assert.deepEqual(many.stats()[1].slice(1, 3), ['99%', '25,000 of 25,001 completed']);
+});
+
+test('no results at all shows one message and no filters', (t) => {
+  const ui = page(t, { rows: [] });
+  assert.match(ui.main.textContent, /No results in the last four weeks/);
+  assert.equal(ui.main.querySelectorAll('select, .chart, .stat').length, 0);
 });
 
 test('only recognized build labels, a generic Android major and a coarse interval can leave Kiln', () => {
@@ -142,7 +275,12 @@ test('single observations appear immediately in both views without a minimum thr
     { ...failure, count: 1 },
     { ...measured, count: 1 },
   ]);
-  assert.equal(initial.weeks.length, 2);
+  const { from, names } = initial;
+  assert.deepEqual(initial.weeks, [
+    { week: from + 3 * week, result: 'failure', frame: failure.frame, firmware: null, android: null, count: 1 },
+    { week: from + 3 * week, result: 'success', frame: measured.frame, firmware: '4.10.0', android: null, count: 1 },
+  ]);
+  assert.deepEqual(names, { [measured.frame]: 'SONOFF NSPanel Pro (Gen 2)' });
   assert.equal(
     initial.weeks.reduce((n, r) => n + r.count, 0),
     2,
@@ -158,6 +296,9 @@ test('single observations appear immediately in both views without a minimum thr
     counts.weeks.reduce((n, r) => n + r.count, 0),
     7,
   );
+  // Weekly rows name the build but never the reason, step or duration, and nothing finer than a week.
+  for (const row of counts.weeks)
+    assert.deepEqual(Object.keys(row), ['week', 'result', 'frame', 'firmware', 'android', 'count']);
   const inbox = await fetch(worker.origin + '/kiln-reports', { headers: { 'X-Gather': 'inbox' } });
   assert.deepEqual(await inbox.json(), []);
 });
