@@ -10,9 +10,10 @@ import com.sun.net.httpserver.HttpsServer
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.platform.HttpsTrust
+import dev.glassworks.testing.Certificates.certificate
+import dev.glassworks.testing.Certificates.keys
 import java.io.EOFException
 import java.io.IOException
-import java.math.BigInteger
 import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -21,8 +22,6 @@ import java.net.ServerSocket
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.security.KeyPair
-import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.cert.CertPathValidatorException
 import java.security.cert.CertificateException
@@ -30,23 +29,12 @@ import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateFactory
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
-import java.time.Instant
-import java.time.temporal.ChronoUnit
-import java.util.Date
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLProtocolException
-import org.bouncycastle.asn1.x500.X500Name
-import org.bouncycastle.asn1.x509.BasicConstraints
-import org.bouncycastle.asn1.x509.Extension
-import org.bouncycastle.asn1.x509.GeneralName
-import org.bouncycastle.asn1.x509.GeneralNames
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
-import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -209,15 +197,5 @@ class NoHomeTest {
     private companion object {
         const val NAME = "homeassistant.local"
         val PASS = "test".toCharArray()
-
-        fun keys(): KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-
-        fun certificate(name: String, keys: KeyPair, by: String, theirs: KeyPair, from: Long, to: Long, ca: Boolean = false): X509Certificate {
-            fun day(n: Long) = Date.from(Instant.now().plus(n, ChronoUnit.DAYS))
-            val b = JcaX509v3CertificateBuilder(X500Name("CN=$by"), BigInteger.valueOf(System.nanoTime()), day(from), day(to), X500Name("CN=$name"), keys.public)
-            b.addExtension(Extension.basicConstraints, true, BasicConstraints(ca))
-            if (!ca) b.addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, name)))
-            return JcaX509CertificateConverter().getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(theirs.private)))
-        }
     }
 }
