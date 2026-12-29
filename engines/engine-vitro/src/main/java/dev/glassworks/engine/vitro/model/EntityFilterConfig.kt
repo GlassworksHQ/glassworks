@@ -357,7 +357,8 @@ object EntityFilterConfig {
             val nx = VisibilityCondition.jsToNumber(px) ?: return null
             val ny = VisibilityCondition.jsToNumber(py) ?: return null
             if (nx.isNaN() || ny.isNaN()) return null
-            return nx.compareTo(ny)
+            // JS orders -0 and +0 equally. Double.compareTo sorts -0 first.
+            return if (nx == ny) 0 else nx.compareTo(ny)
         }
         return when (op) {
             "==" -> strictEqual(state, value)
