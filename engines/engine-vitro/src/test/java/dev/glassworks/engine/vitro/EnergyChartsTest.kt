@@ -507,6 +507,18 @@ class EnergyChartsTest {
     }
 
     @Test
+    fun aBarLabelOpensARecordedDeviceWithoutAStateButSkipsExternalStatistics() {
+        devices = JSONArray(listOf("sensor.old_pump", "meter:external").map { JSONObject().put("stat_consumption", it) })
+        growth = growth + mapOf("sensor.old_pump" to listOf(2.0), "meter:external" to listOf(1.0))
+        ctx.store.markSnapshot(setOf("sensor.old_pump"))
+        val bars = show(card("energy-devices-graph", ",modes:['bar']"))
+        assertTrue(chart(bars).contentDescription.toString().contains("sensor.old_pump"))
+        tap(bars, 12f, 24f)
+        tap(bars, 12f, 64f)
+        assertEquals(listOf("sensor.old_pump"), opened)
+    }
+
+    @Test
     fun aCardKeepsWhatAnotherOneHasHidden() {
         withDevices()
         val all = show(card("energy-devices-detail-graph"))

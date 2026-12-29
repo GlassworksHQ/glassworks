@@ -207,7 +207,8 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
             val left = id == EnergyDeviceGraphs.UNTRACKED
             DeviceSlice(
                 if (left) HaText.ui(PREFIX + "untracked_consumption") else called(id), v.color.of(ctx.theme), v.value, v.compared,
-                id.takeIf { !left && ':' !in it && ctx.store[it] != null }, id.takeIf { !left },
+                // HA opens a bar label from the recorded ID. Pie labels and the legend also need a current state.
+                id.takeIf { !left && ':' !in it && (!pie || ctx.store[it] != null) }, id.takeIf { !left },
             )
         }
         entries = listed.size
