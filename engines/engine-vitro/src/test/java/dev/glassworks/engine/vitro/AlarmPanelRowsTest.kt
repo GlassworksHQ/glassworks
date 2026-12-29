@@ -199,7 +199,11 @@ class AlarmPanelRowsTest {
         repeat(3) { idle() }
         val input = all(field).filterIsInstance<EditText>().single { it.isShown }
         assertEquals(title, input.contentDescription)
-        assertEquals("•", input.layout.text.toString())
+        assertTrue(input.text.isEmpty())
+        // The new format requires fresh input. Check the text field's own mask and insets.
+        input.setText("x")
+        repeat(3) { idle() }
+        assertTrue(input.layout.text.toString() == "•")
         checkDots(input)
     }
 

@@ -752,8 +752,10 @@ class VitroEngine(
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
                 watchToken = { onChange -> tokenWatchers += onChange; ({ tokenWatchers -= onChange }) },
                 callServiceThen = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn) { o, _ -> done(o == ServiceCallOutcome.ACCEPTED) } },
-                callServiceWithOutcome = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn) { o, _ -> done(o) } },
-                callServiceWithError = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn, done) },
+                callServiceWithOutcome = { d, s, data, target, connection, done ->
+                    callServiceWithError(d, s, data, target, sessionSignIn, connection) { o, _ -> done(o) }
+                },
+                callServiceWithError = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn, done = done) },
                 followWhile = follows::follow,
                 callWs = reqs::call, connection = reqs::connection,
                 navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
@@ -1372,10 +1374,18 @@ class VitroEngine(
             clearForSignOut(base); host.onLocationChange("$base/auth/authorize")
         }
 
-        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, signIn: Long?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+        private fun callServiceWithError(
+            domain: String, service: String, data: JSONObject?, target: JSONObject?, signIn: Long?,
+            expectedConnection: Any? = null, done: (ServiceCallOutcome, JSONObject?) -> Unit,
+        ) {
             vitroView.session?.stateDraws?.acted()
-            clientFor(signIn)?.let { return it.callServiceWithError(domain, service, data, target, done) }
-            done(ServiceCallOutcome.REFUSED, null)
+            val client = clientFor(signIn)
+            // Generations are local to one client. The transport checks the generation again under its queue lock.
+            val pinned = expectedConnection as? ClientRequests.Connection
+            if (client != null && (expectedConnection == null || pinned?.client === client)) {
+                return client.callServiceWithError(domain, service, data, target, pinned?.generation, done)
+            }
+            done(if (expectedConnection == null) ServiceCallOutcome.REFUSED else ServiceCallOutcome.UNKNOWN, null)
             if (!disposed && sameSignIn(signIn)) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
