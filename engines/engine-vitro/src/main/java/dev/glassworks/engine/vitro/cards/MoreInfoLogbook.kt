@@ -37,7 +37,6 @@ import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.nextChevron
-import dev.glassworks.ui.Inter
 
 /**
  * HA's `ha-more-info-logbook` (frontend 20261125.1), the Activity section of a More Info dialog: the "Activity"
@@ -57,6 +56,8 @@ internal class MoreInfoLogbookView(
     private val onShowMore: (String) -> Unit,
 ) : CssColumn(ctx.context), RecorderSection {
     private val theme = ctx.theme
+    private val bodySize = ctx.pageSize(PageSize.M)
+    private val smallSize = ctx.pageSize(PageSize.S)
     private val side = px(24f)
     private val list = ActivityList()
     private val scroll = object : ScrollView(ctx.context), ExactHeight {
@@ -116,10 +117,11 @@ internal class MoreInfoLogbookView(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
         }
-        val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
+        val headingSize = ctx.pageSize(PageSize.XL)
+        val h2 = cssText(ctx, headingSize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
         h2.text = HaText.ui("ui.dialogs.more_info_control.logbook")
         (h2 as? GeckoCutText)?.pageParagraph = true
-        lineBox(ctx, h2, 20f, 1.6f, gecko = true)
+        lineBox(ctx, h2, headingSize, 1.6f, gecko = true)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
         val href = showMoreHref(entityId, ctx.now())
         val showMore = moreInfoShowMoreLink(ctx) { onShowMore(href) }
@@ -288,12 +290,12 @@ internal class MoreInfoLogbookView(
             val lastOfDay = i == limited.size - 1 || !sameDay(e, limited[i + 1], tz)
             if (firstOfDay) {
                 // `.date`: 14 px / 500 on a 22.4 px line, 8 px margin and 8 px padding over it.
-                val date = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM, view = ActivityDate(ctx)).apply {
+                val date = cssText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM), view = ActivityDate(ctx)).apply {
                     text = LogbookCardView.dateHeader((e.whenSec * 1000).toLong(), now, tz)
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     setPadding(side, ctx.px(16f), side, 0)
-                    lineBox(ctx, this, 14f, 1.6f, gecko = true)
+                    lineBox(ctx, this, bodySize, 1.6f, gecko = true)
                 }
                 list.addView(date, ctx.cssRow(MATCH_PARENT))
             }
@@ -305,11 +307,11 @@ internal class MoreInfoLogbookView(
     }
 
     /** `.no-entries`: centred, 16 px around, the secondary text color. */
-    private fun noEntries(text: String): TextView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+    private fun noEntries(text: String): TextView = cssText(ctx, bodySize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply {
         this.text = text
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(px(16f), px(16f), px(16f), px(16f))
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, bodySize, 1.6f)
     }
 
     /**
@@ -321,7 +323,7 @@ internal class MoreInfoLogbookView(
         val unavailable = e.state == "unavailable"
         val body = FrameLayout(ctx.context)
         val value = valueText(e)
-        val primary = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        val primary = cssText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply {
             // overflow-wrap: anywhere; a long value wraps (the row grows past its 40 px).
             (this as? GeckoCutText)?.pageParagraph = true
             // The row centers a 1.6em line box, but a single text run occupies only the font bounds.
@@ -354,12 +356,12 @@ internal class MoreInfoLogbookView(
             }
         }
         val timeText = LogbookCardView.timeText((e.whenSec * 1000).toLong())
-        val time = cssText(ctx, 12f, theme.secondaryTextColor).apply {
+        val time = cssText(ctx, smallSize, theme.secondaryTextColor, ctx.pageWeight(PageWeight.NORMAL)).apply {
             text = timeText
             (this as? GeckoCutText)?.pageParagraph = true
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             // .time-chip: at least 4.5em (6em with AM/PM), tabular figures.
-            minWidth = px(12f * theme.fontScale * if (HaFormat.useAmPm()) 6f else 4.5f)
+            minWidth = Math.round(textSize * if (HaFormat.useAmPm()) 6f else 4.5f)
             maxLines = 1
             fontFeatureSettings = "tnum"
         }
@@ -440,7 +442,7 @@ internal class MoreInfoLogbookView(
 
     private class ActivityDate(private val ctx: VitroCardContext) : GeckoCutText(ctx.context), ExactHeight {
         override val exactHeightPx: Float
-            get() = (16f + 14f * 1.6f * ctx.theme.fontScale) * ctx.dp
+            get() = 16f * ctx.dp + textSize * 1.6f
     }
 
     private inner class ActivityRow(
@@ -453,7 +455,7 @@ internal class MoreInfoLogbookView(
         override val exactHeightPx: Float
             get() = maxOf(
                 40f * ctx.dp,
-                maxOf(1, primary.lineCount) * 14f * 1.6f * ctx.dp * theme.fontScale + border,
+                maxOf(1, primary.lineCount) * primary.textSize * 1.6f + border,
                 time.measuredHeight.toFloat() + border,
                 (badge?.measuredHeight ?: 0).toFloat() + border,
             )

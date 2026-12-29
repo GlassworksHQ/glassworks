@@ -127,6 +127,23 @@ internal object EnergyPanel {
         return runtimeEntities(prefs, co2Entities, EnergyInfo.EMPTY).size + generatedCosts
     }
 
+    /** Reject malformed source or device entries so they never turn into a smaller setup. */
+    fun supported(prefs: EnergyPrefs): Boolean {
+        if (listOf(prefs.deviceConsumption, prefs.deviceConsumptionGas, prefs.deviceConsumptionWater)
+                .any { group -> group.any { it.statConsumption.isNullOrEmpty() } }) return false
+        return prefs.sources.all {
+            when (it.type) {
+                "grid" -> !it.stat("stat_energy_from").isNullOrEmpty() || !it.stat("stat_energy_to").isNullOrEmpty() ||
+                    !it.stat("stat_rate").isNullOrEmpty()
+                "battery" -> EnergyStatIds.isBatteryDirections(it) ||
+                    (!it.stat("stat_energy_to").isNullOrEmpty() && !it.stat("stat_energy_from").isNullOrEmpty())
+                "home" -> !it.stat("stat_energy_to").isNullOrEmpty()
+                "solar", "gas", "water" -> !it.stat("stat_energy_from").isNullOrEmpty()
+                else -> false
+            }
+        }
+    }
+
     /** Null gives the entire page to HA, including setup, unimplemented tabs, over-limit live sensors and missing translations. */
     fun dashboard(
         prefs: EnergyPrefs,
@@ -135,15 +152,17 @@ internal object EnergyPanel {
         co2Entities: Collection<String> = emptyList(),
         text: (String) -> String,
     ): JSONObject? {
-        if (!ElectricityView.supported(prefs) || runtimeEntityCount(prefs, co2Entities) > MAX_RUNTIME_ENTITIES) return null
+        if (!supported(prefs) || runtimeEntityCount(prefs, co2Entities) > MAX_RUNTIME_ENTITIES) return null
         val catalog = Catalog(prefs, hidden)
         val tabs = catalog.views
         val views = JSONArray()
         for ((path, cards) in tabs) {
             val view = when (path) {
-                "overview" -> EnergyPowerViews.summary(cards, text)
-                "now" -> EnergyPowerViews.now(prefs, catalog.power, cards, areaOf, text)
+                "overview" -> EnergyPowerViews.summary(prefs, cards, text)
                 "electricity" -> ElectricityView.generate(prefs, cards, areaOf, text)
+                "gas" -> EnergyPowerViews.utility("gas", prefs, cards, areaOf, text)
+                "water" -> EnergyPowerViews.utility("water", prefs, cards, areaOf, text)
+                "now" -> EnergyPowerViews.now(prefs, catalog.power, cards, areaOf, text)
                 else -> null
             } ?: return null
             views.put(view.put("path", path))

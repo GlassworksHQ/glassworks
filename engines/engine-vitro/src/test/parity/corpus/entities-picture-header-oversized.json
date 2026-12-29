@@ -1,5 +1,5 @@
 {
- "title": "An entities card whose picture header is a 13 MiB png (#1783): drawn at its own shape over the title, as a small one is",
+ "title": "The 13 MiB PNG header loads after layout (#5032) and keeps its aspect ratio above the entities card title (#1783)",
  "card": {
   "type": "entities",
   "title": "Living room",

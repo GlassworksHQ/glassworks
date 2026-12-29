@@ -40,10 +40,13 @@ import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarStackLayout
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.borderSurface
+import dev.glassworks.engine.vitro.ui.unwrapMarginFrame
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -163,6 +166,24 @@ object VitroDump {
      */
     fun badgeCorners(v: View, density: Float): List<Double>? =
         (v as? BadgePill)?.let { pill -> List(4) { minOf(pill.corners, v.width / 2f, v.height / 2f) / density.toDouble() } }
+
+    /** The panel row's direct card surfaces, four horizontal radii each in CSS px, as pageProbe reads them (#4541). */
+    private fun panelCorners(view: VitroView, slot: View, density: Float): JSONArray? {
+        val page = view.dashboard?.views?.getOrNull(view.currentViewIndex) ?: return null
+        if (page.type != "panel" || page.cards.firstOrNull()?.type != "horizontal-stack") return null
+        // The slot is the stack's ContainedCard. A title or a margin can also sit above its row.
+        val row = all(slot).filterIsInstance<HorizontalStackRow>().firstOrNull() ?: return null
+        val corners = JSONArray()
+        for (i in 0 until row.childCount) {
+            val card = row.getChildAt(i).unwrapMarginFrame() as? CardSurface ?: continue
+            if (!shown(card, row) || card.width == 0 || card.height == 0) continue
+            val surface = card.borderSurface ?: continue
+            val radii = surface.surfaceCorners?.radii(surface.bounds)
+            val radius = surface.evenRadius ?: 0f
+            repeat(4) { corners.put((radii?.get(2 * it) ?: radius) / density.toDouble()) }
+        }
+        return corners.takeIf { it.length() > 0 }
+    }
 
     private fun cards(viewRoot: VitroView): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
@@ -881,7 +902,11 @@ object VitroDump {
                             a.put(JSONArray().put(r[0]).put(r[1]).put(isl.width).put(isl.height))
                         }
                     })
-                    .apply { columns[v]?.let { put("column", it) }; badgeCorners(v, density)?.let { put("badge", true).put("corners", JSONArray(it)) } })
+                    .apply {
+                        columns[v]?.let { put("column", it) }
+                        badgeCorners(v, density)?.let { put("badge", true).put("corners", JSONArray(it)) }
+                        panelCorners(vv, v, density)?.let { put("corners", it) }
+                    })
                 appendTextsAndDescribed(v, i, density, texts, described)
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
                 all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
