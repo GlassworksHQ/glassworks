@@ -90,7 +90,11 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     for (v in insetViews + listOfNotNull(panel)) {
         val hidden = under || (panel != null && v !== panel)
         (v as? ViewGroup)?.descendantFocusability = if (hidden) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-        v.importantForAccessibility = if (hidden) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        v.importantForAccessibility = when {
+            hidden -> IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            v === panel -> IMPORTANT_FOR_ACCESSIBILITY_NO // The overlay catches taps. Only its controls take focus.
+            else -> IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
     }
     popUps.cover(block)
     val coverDock = under && !sidebar.open
