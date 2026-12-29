@@ -13,7 +13,7 @@ async function request(url, options) {
   }
 }
 
-export async function upload(origin, key, path, bytes, sha, name = '', progress) {
+export async function upload(origin, key, path, bytes, sha, name = '', progress, delegate) {
   const size = bytes.size ?? bytes.byteLength;
   if (!size || size > binaryLimit) throw Error('Invalid file size');
   let upload = '';
@@ -22,7 +22,7 @@ export async function upload(origin, key, path, bytes, sha, name = '', progress)
     const res = await request(origin + '/transfer/' + path, {
       method: 'PUT',
       headers: {
-        Origin: origin,
+        ...(delegate ? { 'X-Gather-Agent': delegate } : { Origin: origin }),
         Authorization: 'Bearer ' + key,
         'X-SHA256': sha,
         'X-Size': String(size),
@@ -45,13 +45,13 @@ export async function upload(origin, key, path, bytes, sha, name = '', progress)
   }
 }
 
-export async function download(origin, key, file) {
+export async function download(origin, key, file, delegate) {
   const bytes = new Uint8Array(file.size);
   let sha;
   for (let offset = 0; offset < file.size; offset += chunkSize) {
     const end = Math.min(file.size, offset + chunkSize);
     const res = await request(origin + '/artifacts/' + file.id, {
-      headers: { Authorization: 'Bearer ' + key, Range: 'bytes=' + offset + '-' + (end - 1) },
+      headers: { Authorization: 'Bearer ' + key, Range: 'bytes=' + offset + '-' + (end - 1), ...(delegate ? { 'X-Gather-Agent': delegate } : {}) },
     });
     if (
       res.status !== 206 ||

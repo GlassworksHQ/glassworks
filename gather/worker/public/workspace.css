@@ -38,12 +38,15 @@ header.top h1 span {
 .theme {
   margin-left: 8px;
 }
-#kilnInbox:not([hidden]) {
+#agentAccess:not([hidden]), #kilnInbox:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-size: 13px;
   white-space: nowrap;
+}
+@media (max-width: 680px) {
+  #agentAccess:not([hidden]) { display: none; } /* also linked from the inbox */
 }
 @media (max-width: 470px) {
   .top:has(#kilnInbox:not([hidden])) { flex-wrap: wrap; height: auto; gap: 6px; padding-block: 10px; }

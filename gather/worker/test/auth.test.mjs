@@ -571,3 +571,46 @@ test('the private Kiln inbox requires maintainer access independently of room an
   await post('/auth/logout',cookie);
   assert.equal((await request('', 'GET', auth)).status,401);
 });
+
+test('a maintainer grant is single-use, browser-approved and bound to the authorizing GitHub login', async t => {
+  const prior = mf;
+  mf = new Miniflare({ ...options, r2Buckets:['FILES'] });
+  t.after(async () => { await mf.dispose(); mf=prior; });
+  role='maintain';
+  const cookie = await login();
+  const secret = createHash('sha256').update(randomUUID()).digest('hex');
+  const headers = { 'X-Gather-Agent':secret };
+  const path = origin + '/maintainer-access';
+  const start = () => mf.dispatchFetch(path,{method:'POST',headers});
+  const asAgent = (p, h = {}) => mf.dispatchFetch(origin+p,{headers:{...headers,...h}});
+  const grant = (body, extra = {}) => mf.dispatchFetch(path,{
+    method:'POST', headers:{cookie,origin,'X-Gather':'access','Content-Type':'application/json',...extra},body:JSON.stringify(body),
+  });
+  const challenge = await start();
+  assert.equal(challenge.status,201);
+  const {id} = await challenge.json();
+  assert.ok(id !== secret);
+  const approve={op:'authorize',id};
+  assert.equal((await asAgent('/workspace')).status,401);
+  assert.equal((await grant(approve,{cookie:''})).status,401);
+  assert.equal((await grant(approve,{origin:'https://example.invalid'})).status,401);
+  assert.equal((await grant(approve)).status,200);
+  assert.equal((await grant(approve)).status,409);
+  assert.equal((await asAgent('/workspace',{'X-Gather-Agent':id})).status,401);
+  assert.equal((await asAgent('/workspace',{origin})).status,401);
+  assert.equal((await asAgent('/workspace',{cookie})).status,401);
+  assert.equal((await asAgent('/kiln-reports/mine')).status,401);
+  for (const endpoint of ['/workspace','/kiln-reports','/kiln-stats']) {
+    const response=await asAgent(endpoint);
+    assert.equal(response.status,200);
+    const content=await response.text();
+    assert.equal(content.includes(secret),false);
+    assert.equal(content.includes(cookie),false);
+  }
+  assert.equal((await grant({op:'revoke'})).status,200);
+  assert.equal((await asAgent('/workspace')).status,401);
+  assert.equal((await start()).status,201);
+  assert.equal((await grant(approve)).status,200);
+  await post('/auth/logout',cookie);
+  assert.equal((await asAgent('/workspace')).status,401);
+});
