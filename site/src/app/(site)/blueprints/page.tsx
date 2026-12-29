@@ -95,7 +95,8 @@ export default async function BlueprintsPage() {
           <span className="label">Dashboard starter prompts</span>
           <h2 id="recipes-heading">Generate a dashboard that fits your home</h2>
           <p>
-            Glassworks displays your own Home Assistant dashboard instead of locking you into a built-in home screen. Rather than wrestling with bulky one-size-fits-all custom cards, copy a starter prompt for your screen shape into your favorite AI assistant and generate a lightweight, single-file Lovelace card tailored to your exact rooms and entities.
+            Browse the <Link href="/dashboards">dashboard gallery</Link> to try Rooms or Lake House with your own entities.
+            To design your own, copy a prompt for your screen into your favorite AI assistant.
           </p>
         </div>
         <RecipeList recipes={RECIPES} />

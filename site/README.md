@@ -19,6 +19,25 @@ npm run brand -w site             # regenerate the mark files, badges and banner
 npm run brand:raster -w site      # re-render the PNGs (app icon, GitHub avatar, social images) with headless Chrome
 ```
 
+### Dashboard gallery
+
+To contribute, open a pull request for `/dashboards`. Include creator credit, a permanent source link,
+redistribution terms for the dashboard and artwork, and screenshots with fictional data. Identify the
+renderer, version, screen size and emulator or hardware used. Document prerequisites, entity IDs,
+optional controls, setup and removal. Add the entry to `src/lib/dashboards.ts`, its previews and
+instructions to the detail page, and a test for the complete export in `dashboardEntities.test.ts`.
+
+Rooms and Lake House come from [glassworks-theme](https://github.com/GlassworksHQ/glassworks-theme).
+To refresh the snapshots from a clean checkout of that repository, run this from `site/` in a POSIX
+shell. Use the same commit in `themeRepo`, verify the license still covers the pictures and examples,
+and review changes to the entities, artwork and setup before merging.
+
+```sh
+git -C "$THEME_CHECKOUT" archive "$COMMIT" LICENSE 'examples/*/dashboard.yaml' \
+  'examples/rooms/*-home-*.jpg' 'examples/lake-house/*.jpg' | tar -x -C public/dashboards
+mv public/dashboards/LICENSE public/dashboards/LICENSE.txt
+```
+
 ### The libraries' API reference
 
 `npm run build` and `npm run dev` first run `scripts/api-docs.mjs`. For each library in `libs/` that is
