@@ -51,6 +51,14 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   const checked = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /Include these lines/ }).checked;
   click('Review for Gather');
+  const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
+  expect(contact.closest('details')).toBeNull();
+  expect(contact.placeholder).toMatch(/GitHub.*email.*Discord/);
+  expect(contact.value).toBe('');
+  expect(contact.maxLength).toBe(120);
+  expect(screen.getByText(/Only people with access to this private report/)).toBeTruthy();
+  expect(screen.queryByText(/It appears with the report, in public/)).toBeNull();
+  fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
   expect(screen.queryByText('Read interrupted')).toBeNull();
   click('Review log excerpt');
   expect(checked()).toBe(false);
@@ -65,8 +73,10 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   fireEvent.click(screen.getByRole('button', { name: /Copy report/ }));
   await vi.waitFor(() => expect(copy).toHaveBeenCalledOnce());
   expect(copy.mock.calls[0]?.[0]).not.toContain('Read interrupted');
+  expect(copy.mock.calls[0]?.[0]).not.toContain('owner@example.invalid');
   click('Close');
   click('Review for Gather');
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' }).value).toBe('');
   click('Review log excerpt');
   expect(checked()).toBe(false);
   click('Discard excerpt');

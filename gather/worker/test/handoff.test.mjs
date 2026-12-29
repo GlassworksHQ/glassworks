@@ -169,6 +169,19 @@ test('only a reviewed, bounded excerpt can reach the private detail view and rec
   assert.equal((await c.team(receipt.id)).status, 410);
 });
 
+test('contact is optional, private to the detail view and independent of a log excerpt', async () => {
+  for (const contact of ['owner@example.invalid', 'Example on Discord', '@example-owner']) {
+    const c = client();
+    const first = await ok(c.create({ ...example, contact }));
+    assert.equal(first.contact, contact);
+    assert.equal(first.excerpt, undefined);
+    assert.equal((await ok(c.team(first.id))).contact, contact);
+    assert.ok(!(await ok(c.team())).some((row) => 'contact' in row || row.subject.includes(contact)));
+    assert.equal((await c.owner({ op: 'delete' })).status, 204);
+    assert.equal((await c.team(first.id)).status, 410);
+  }
+});
+
 test('temporary evidence only allows a local question and a reviewed, bounded answer', async () => {
   const c = client();
   const { id, expires } = await ok(c.create(example));
