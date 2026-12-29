@@ -109,6 +109,11 @@ export class RockUsbLoader implements LoaderDevice {
   /** What `read` found; the write uses it, so the two can't disagree. */
   found?: LoaderRead;
 
+  /** True when Copy A already held Kiln's temporary loader (or a partial unlock) on arrival. */
+  get hadTemporaryLoader(): boolean {
+    return this.found !== undefined && this.found.state !== 'stock';
+  }
+
   constructor(transport: RockUsbTransport) { this.dev = new RockUsbDevice(transport); }
 
   /** Read-only: the chip, the GPT and its layout, the whole loader partition, and Copy A's state. */
@@ -301,6 +306,10 @@ export class RockUsbInstaller implements InstallerLink {
     } finally {
       await this.dev.close().catch(() => {});
     }
+  }
+
+  close(): Promise<void> {
+    return this.dev.close();
   }
 }
 
@@ -505,6 +514,10 @@ export class RockUsbDirectInstaller implements InstallerLink {
     } finally {
       await this.dev.close().catch(() => {});
     }
+  }
+
+  close(): Promise<void> {
+    return this.dev.close();
   }
 }
 

@@ -11,15 +11,17 @@
 // and appended DTB in `patch.ts`/`bootimage.ts`) that Magisk's own script would patch, so a panel
 // first set up with the CLI compares the same. Pure and synchronous (no WASM / ramdisk decompression).
 // Images whose header or blocks cannot be parsed return `unreadable`; a half-written boot whose header
-// is still intact compares as a `mismatch`.
+// is still intact compares as a `mismatch` (and sets `corrupt: true` when its header `id` digest disagrees
+// with its blocks while the backup uses a standard `id`).
 
+import { bootId, type IdKind } from './bootimage';
 import { isRsce, parseRsce } from './rsce';
 
 export type BootDiff = 'format' | 'os-version' | 'cmdline' | 'kernel' | 'dtb' | 'recovery-dtbo' | 'resources';
 
 export type BootCompareResult =
   | { status: 'match'; stockAlready: boolean }
-  | { status: 'mismatch'; diffs: BootDiff[]; summary: string }
+  | { status: 'mismatch'; diffs: BootDiff[]; summary: string; corrupt?: boolean }
   | { status: 'unreadable'; reason: string };
 
 const PAGE_SIZES = [2048, 4096, 8192, 16384];
@@ -42,6 +44,7 @@ interface ParsedBoot {
   cmdline: Uint8Array;
   extraCmdline: Uint8Array;
   kernel: Uint8Array;
+  ramdisk: Uint8Array;
   second: Uint8Array;
   rsceKeep?: { path: string; data: Uint8Array }[];
   rsceLogoNames?: string[];
@@ -99,7 +102,7 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
     blocks.push(img.subarray(end, end + size));
     end = alignUp(end + size, pageSize);
   }
-  const [kernel = new Uint8Array(0), , second = new Uint8Array(0), dtboBlock = new Uint8Array(0), dtbBlock = new Uint8Array(0)] = blocks;
+  const [kernel = new Uint8Array(0), ramdisk = new Uint8Array(0), second = new Uint8Array(0), dtboBlock = new Uint8Array(0), dtbBlock = new Uint8Array(0)] = blocks;
   const recoveryDtbo = version >= 1 ? dtboBlock : new Uint8Array(0);
   const dtb = version === 2 ? dtbBlock : new Uint8Array(0);
 
@@ -123,7 +126,40 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
     }
   }
 
-  return { version, pageSize, osVersion, cmdline, extraCmdline, kernel, second, rsceKeep, rsceLogoNames, recoveryDtbo, dtb };
+  return { version, pageSize, osVersion, cmdline, extraCmdline, kernel, ramdisk, second, rsceKeep, rsceLogoNames, recoveryDtbo, dtb };
+}
+
+function idBlocks(b: ParsedBoot): Uint8Array[] {
+  if (b.version === 0) return [b.kernel, b.ramdisk, b.second];
+  if (b.version === 1) return [b.kernel, b.ramdisk, b.second, b.recoveryDtbo];
+  return [b.kernel, b.ramdisk, b.second, b.recoveryDtbo, b.dtb];
+}
+
+async function matchesStandardBootId(b: ParsedBoot, raw: Uint8Array): Promise<boolean> {
+  const stored = raw.subarray(576, 576 + 32);
+  if (stored.every((x) => x === 0)) return false;
+  const kind: IdKind = stored.subarray(20, 32).some((x) => x !== 0) ? 'SHA-256' : 'SHA-1';
+  const len = kind === 'SHA-1' ? 20 : 32;
+  const want = await bootId(kind, idBlocks(b));
+  if (sameBytes(want, stored.subarray(0, len))) return true;
+  // Older vendor mkbootimg scripts on v1/v2 sometimes hash only [kernel, ramdisk, second].
+  if (kind === 'SHA-1' && b.version > 0) {
+    const legacy = await bootId('SHA-1', [b.kernel, b.ramdisk, b.second]);
+    if (sameBytes(legacy, stored.subarray(0, 20))) return true;
+  }
+  return false;
+}
+
+/**
+ * True when `installedRaw` carries a non-zero header `id` that does NOT match its own blocks, AND `backupRaw`
+ * passes the standard `id` check (so we know this firmware uses standard mkbootimg `id` digests and won't
+ * false-positive on zero or non-standard vendor `id` fields).
+ */
+async function hasBrokenBootId(a: ParsedBoot, aRaw: Uint8Array, b: ParsedBoot, bRaw: Uint8Array): Promise<boolean> {
+  const instId = aRaw.subarray(576, 576 + 32);
+  if (instId.every((x) => x === 0)) return false;
+  if (await matchesStandardBootId(a, aRaw)) return false;
+  return matchesStandardBootId(b, bRaw);
 }
 
 function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {
@@ -174,9 +210,10 @@ function describeDiffs(diffs: BootDiff[], installedOs: number, backupOs: number)
 /**
  * Compares the installed boot image read from the panel against the backup boot image.
  * Returns `match` when all patch-invariant parts match (including when the panel already runs stock),
- * `mismatch` when any invariant part differs, or `unreadable` when either image cannot be parsed.
+ * `mismatch` when any invariant part differs (with `corrupt: true` if `installed` fails its own header `id` digest),
+ * or `unreadable` when either image cannot be parsed.
  */
-export function compareBootImages(installed: Uint8Array, backup: Uint8Array): BootCompareResult {
+export async function compareBootImages(installed: Uint8Array, backup: Uint8Array): Promise<BootCompareResult> {
   if (installed.length > 0 && sameBytes(installed, backup)) {
     return { status: 'match', stockAlready: true };
   }
@@ -195,5 +232,6 @@ export function compareBootImages(installed: Uint8Array, backup: Uint8Array): Bo
   if (!sameSecond(a, b)) diffs.push('resources');
 
   if (!diffs.length) return { status: 'match', stockAlready: false };
-  return { status: 'mismatch', diffs, summary: describeDiffs(diffs, a.osVersion, b.osVersion) };
+  const corrupt = await hasBrokenBootId(a, installed, b, backup);
+  return { status: 'mismatch', diffs, summary: describeDiffs(diffs, a.osVersion, b.osVersion), ...(corrupt ? { corrupt: true } : {}) };
 }

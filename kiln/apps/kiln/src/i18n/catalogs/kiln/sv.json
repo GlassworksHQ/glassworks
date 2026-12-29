@@ -122,6 +122,7 @@
   "explain.said.unsure": "Det här försöket skrev inget. Kiln kan inte avgöra om ett tidigare försök i den här fliken ändrade din panel.",
   "explain.said.nothing": "Ingen fara, inget skrevs till din panel.",
   "explain.said.putBack": "Ingen fara, Kiln ångrade den enda ändring den gjorde, så din panel är precis som förut.",
+  "explain.said.loaderKept": "Inget nytt skrevs. Din panel är fortfarande i återställningsläge, så skärmen förblir mörk tills återställningen är klar.",
   "explain.fix.thenUndo": "{fix} Använd sedan Ångra med din säkerhetskopia.",
   "explain.fix.undo": "Sätt panelen i återställningsläge igen och använd Ångra med din sparade säkerhetskopia (i den här webbläsaren eller din ZIP-fil med säkerhetskopian).",
   "explain.fix.installed": "Koppla ur den, anslut den igen och välj Slutför konfigurationen.",

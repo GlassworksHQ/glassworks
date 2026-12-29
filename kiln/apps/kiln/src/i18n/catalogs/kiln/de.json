@@ -122,6 +122,7 @@
   "explain.said.unsure": "Dieser Versuch hat nichts geschrieben. Kiln kann nicht feststellen, ob ein früherer Versuch in diesem Browser-Tab dein Panel verändert hat.",
   "explain.said.nothing": "Keine Sorge, es wurde nichts auf dein Panel geschrieben.",
   "explain.said.putBack": "Keine Sorge, Kiln hat seine einzige Änderung rückgängig gemacht. Dein Panel ist genau wie vorher.",
+  "explain.said.loaderKept": "Es wurde nichts Neues geschrieben. Dein Panel bleibt im Wiederherstellungsmodus, daher bleibt sein Bildschirm dunkel, bis die Wiederherstellung abgeschlossen ist.",
   "explain.fix.thenUndo": "{fix} Verwende dann „Rückgängig machen“ mit deinem Backup.",
   "explain.fix.undo": "Versetze das Panel wieder in den Wiederherstellungsmodus und verwende „Rückgängig machen“ mit deinem gespeicherten Backup (in diesem Browser oder deiner Backup-ZIP-Datei).",
   "explain.fix.installed": "Zieh das Gerät ab, steck es wieder ein und wähle „Einrichtung abschließen“.",

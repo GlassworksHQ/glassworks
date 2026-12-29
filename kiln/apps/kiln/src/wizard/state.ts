@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
+import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -97,6 +97,8 @@ export interface Failure {
   connectHelp?: boolean;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
+  /** True when recovery mode (and any temporary loader) stayed open because boot may not start. */
+  loaderKept?: boolean;
   /** Set when recovery-mode boot comparison stopped before writing (mismatch or unreadable installed boot). */
   bootCheckStop?: {
     kind: 'mismatch' | 'unreadable';
@@ -105,6 +107,8 @@ export interface Failure {
     diffs?: readonly string[];
     /** True when a restore of this same backup stopped partway in this tab after writing had begun. */
     interrupted?: boolean;
+    /** True when recovery mode (and any temporary loader) stayed open because boot may not start. */
+    loaderKept?: boolean;
   };
 }
 
@@ -228,6 +232,11 @@ export interface WizardState extends Partial<SetupOffers> {
    * (kiln-core's LOADER_PUT_BACK): `wrote` and `touched` are cleared, and `changed` is what it was when the run started.
    */
   putBack: boolean;
+  /**
+   * True when an Undo stop kept recovery mode (and any temporary loader) open so the panel stays reachable
+   * while boot may not start (`kiln-core`'s `LOADER_KEPT`).
+   */
+  loaderKept: boolean;
   /** `changed` when this run started: what a put-back returns it to. */
   changedAtStart?: Changed;
   /**
@@ -293,6 +302,7 @@ export function initial(flow: Flow = 'install'): WizardState {
     wrote: false,
     touched: false,
     putBack: false,
+    loaderKept: false,
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
@@ -305,12 +315,12 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'go': {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
-      const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false } : {};
+      const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
       return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, changedAtStart: s.changed,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
         log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false, ...(s.undo.resetWaiting ? { resetWaiting: true as const } : {}) } } : {}),
@@ -335,6 +345,15 @@ export function reduce(s: WizardState, a: Action): WizardState {
           putBack: true,
           changed: s.changedAtStart,
           undo: s.undo.inRecovery ? { ...s.undo, inRecovery: false } : s.undo,
+        };
+      }
+      if (a.line.endsWith(LOADER_KEPT)) {
+        return {
+          ...s,
+          log,
+          wrote: false,
+          touched: false,
+          loaderKept: true,
         };
       }
       const wrote = s.wrote || /(flashed|restored) and verified/.test(a.line);

@@ -122,6 +122,7 @@
   "explain.said.unsure": "Este intento no escribió nada. Kiln no puede saber si un intento anterior en esta pestaña cambió tu panel.",
   "explain.said.nothing": "No te preocupes, no se escribió nada en tu panel.",
   "explain.said.putBack": "No te preocupes, Kiln deshizo el único cambio que hizo, así que tu panel está tal como estaba.",
+  "explain.said.loaderKept": "No se escribió nada nuevo. Tu panel sigue en modo de recuperación, así que su pantalla permanecerá apagada hasta que termine la restauración.",
   "explain.fix.thenUndo": "{fix} Luego usa Deshacer con tu copia de seguridad.",
   "explain.fix.undo": "Vuelve a poner el panel en modo de recuperación y usa Deshacer con la copia de seguridad guardada en este navegador o en tu archivo ZIP.",
   "explain.fix.installed": "Desconéctalo, vuelve a conectarlo y elige Finalizar la configuración.",

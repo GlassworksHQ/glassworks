@@ -468,14 +468,15 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(uboot.flashed).toEqual([]);
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.kind).toBe('unreadable');
+    expect(s.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
+    expect(screen.getAllByText(/screen stays dark until the restore is finished/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Kiln couldn't check whether this backup fits your panel\. That can happen if an earlier Undo stopped partway\./).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Choose another backup' })).toBeTruthy();
 
-    // Two-step "Restore this backup" proceeds on the same panel
+    // Two-step "Restore this backup" proceeds directly on the kept-open recovery link (no second connectFel)
     fireEvent.click(screen.getByRole('button', { name: 'Restore this backup…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Restore this backup' }));
-    await act(() => s.connectFel());
-    expect(s.store.state.screen).toBe('done');
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('done'));
     expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     s.close();
   });
@@ -800,7 +801,9 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
     expect(s.store.state.failure?.bootCheckStop?.kind).toBe(blockIdx === 0 ? 'unreadable' : 'mismatch');
+    expect(s.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
     expect(screen.getByRole('heading', { name: 'Your restore stopped partway' })).toBeTruthy();
+    expect(screen.getAllByText(/screen stays dark until the restore is finished/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Kiln was putting this backup back when it stopped, so your panel's software is half finished\. Continue with the same backup\./).length).toBeGreaterThan(0);
     const contBtn = screen.getByRole('button', { name: 'Continue this restore' });
     const otherBtn = screen.getByRole('button', { name: 'Choose another backup' });
@@ -808,11 +811,9 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(otherBtn.className).toContain('ghost');
     expect(screen.queryByRole('button', { name: 'Restore this one anyway…' })).toBeNull();
 
-    // Clicking "Continue this restore" binds the override and completes the restore cleanly; record is deleted on Done
+    // Clicking "Continue this restore" continues directly on the open recovery link and clears the record on Done
     fireEvent.click(contBtn);
-    expect(s.store.state.screen).toBe('connect');
-    await act(() => s.connectFel());
-    expect(s.store.state.screen).toBe('done');
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('done'));
     expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(localStorage.getItem(key)).toBeNull();
 
@@ -903,8 +904,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s2.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
     expect(s2.store.state.failure?.title).toBe('Your restore stopped partway');
 
-    s2.undoRestoreAnyway();
-    await s2.connectFel();
+    await s2.undoRestoreAnyway();
     expect(s2.store.state.screen).toBe('done');
     expect(localStorage.getItem('kiln.interruptedRestore.aqara-s1-plus')).toBeNull();
     s2.close();
@@ -1061,16 +1061,14 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     await s.connectFel();
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
-    s.undoRestoreAnyway();
-    await s.connectFel();
+    await s.undoRestoreAnyway();
     expect(s.store.state.screen).toBe('error');
 
     s.retryConnection();
     await s.connectFel();
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
-    s.undoRestoreAnyway();
-    await s.connectFel();
+    await s.undoRestoreAnyway();
     expect(s.store.state.screen).toBe('done');
     expect(lastFlashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(localStorage.getItem('kiln.interruptedRestore.aqara-s1-plus')).toBeNull();
@@ -1165,8 +1163,8 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s.store.state.log.join('\n')).not.toContain(bootSha);
     expect(s.store.state.log.join('\n')).not.toContain('kiln.interruptedRestore');
 
-    // Continue -> Done
-    s.undoRestoreAnyway();
+    // Continue directly on the open link -> Done
+    await s.undoRestoreAnyway();
     const secondFailure = registry.lastFailure();
     if (secondFailure) {
       const text = failureLog(secondFailure);
@@ -1174,7 +1172,6 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
       expect(text).not.toContain('kiln.interruptedRestore');
       expect(text).not.toContain('backupBootSha256');
     }
-    await s.connectFel();
     expect(s.store.state.screen).toBe('done');
     expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     s.close();
@@ -1244,12 +1241,15 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     await s.connectFel();
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
     const diag = wizardDiagnostic(s.store.state);
-    s.undoRestoreAnyway();
+    const interruptedLog = s.store.state.log.join('\n');
+    const interruptedFailure = s.store.state.failure;
+    // Leave error screen via Choose another backup so registry captures lastFailure without finishing to Done
+    await s.undo();
 
     const last = registry.lastFailure();
     expect(last).toBeDefined();
     if (!last) throw new Error('expected lastFailure');
-    const combined = `${failureLog(last)}\n${s.store.state.log.join('\n')}\n${String(diag ?? '')}`;
+    const combined = `${failureLog(last)}\n${interruptedLog}\n${interruptedFailure?.raw ?? ''}\n${String(diag ?? '')}`;
     expect(combined).not.toContain(record.backupBootSha256);
     expect(combined).not.toContain('kiln.interruptedRestore');
     for (const h of record.before) {

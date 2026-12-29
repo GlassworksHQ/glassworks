@@ -12,6 +12,7 @@ import {
   compareBootImages, formatOsVersion, patchBootImage, replaceBootRsceEntries, replaceBootRsceLogos,
   type MagiskBinaries,
 } from '../src/index';
+import { bootId, readBootImage, type IdKind } from '../src/bootimage';
 import { S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from './vectors/synth';
 
 const enc = new TextEncoder();
@@ -91,8 +92,8 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     new DataView(stock.buffer).setUint32(44, osVersionWord(10, 0, 0, 2025, 12), true);
     const { image: patched } = await patchBootImage({ boot: stock, magisk: arm32Magisk, overlay });
 
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
-    expect(compareBootImages(stock, stock)).toEqual({ status: 'match', stockAlready: true });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(stock, stock)).toEqual({ status: 'match', stockAlready: true });
   });
 
   it('Shelly XL / X1i / SONOFF Gen 2 (header v2, arm64, RSCE 2-logo splash + Magisk): patched boot matches stock', async () => {
@@ -109,7 +110,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     const splashed = await replaceBootRsceLogos(stock, newLogo);
     const { image: patched } = await patchBootImage({ boot: splashed, magisk: arm64Magisk, overlay });
 
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
   });
 
   it('Shelly X2i (header v2, arm64, RSCE 4-orientation logo splash + Magisk): patched boot matches stock', async () => {
@@ -129,7 +130,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     });
     const { image: patched } = await patchBootImage({ boot: splashed, magisk: arm64Magisk, overlay });
 
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
   });
 
   it('SONOFF NSPanel Pro 120 (header v0, arm64, RSCE logo.bmp + Magisk): patched boot matches stock', async () => {
@@ -145,7 +146,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     const splashed = await replaceBootRsceEntries(stock, { 'logo.bmp': newLogo });
     const { image: patched } = await patchBootImage({ boot: splashed, headerVersion: 0, magisk: arm64Magisk, overlay });
 
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
   });
 
   it('Dahua VTH5341G-W (header v0, arm64, RSCE 2-logo splash + Magisk): patched boot matches stock', async () => {
@@ -161,7 +162,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     const splashed = await replaceBootRsceEntries(stock, { 'logo.bmp': newLogo, 'logo_kernel.bmp': newLogo });
     const { image: patched } = await patchBootImage({ boot: splashed, headerVersion: 0, magisk: arm64Magisk, overlay });
 
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
   });
 
   it('header v1 with a non-empty recovery DTBO that moves after ramdisk growth still matches', async () => {
@@ -176,7 +177,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     const stockRamdisk = new DataView(stock.buffer).getUint32(16, true);
     const patchedRamdisk = new DataView(patched.buffer).getUint32(16, true);
     expect(patchedRamdisk).not.toBe(stockRamdisk);
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
 
     // Changing a byte in recoveryDtbo is detected as a mismatch
     const diffDtbo = bootImage({
@@ -184,7 +185,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
       kernel: pattern(8192, 70), ramdisk: ramdiskFor(0x28), recoveryDtbo: pattern(3200, 78),
     });
     new DataView(diffDtbo.buffer).setUint32(44, osVersionWord(9, 0, 0, 2024, 6), true);
-    expect(compareBootImages(diffDtbo, stock)).toMatchObject({ status: 'mismatch', diffs: ['recovery-dtbo'] });
+    expect(await compareBootImages(diffDtbo, stock)).toMatchObject({ status: 'mismatch', diffs: ['recovery-dtbo'] });
   });
 
   it('single-logo Gen 2 image (4.10.0) matches its own patched image but mismatches a 2-logo Gen 2 image', async () => {
@@ -206,9 +207,9 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     });
     const splashedOne = await replaceBootRsceLogos(oneLogo, newLogo, ['logo.bmp']);
     const { image: patchedOne } = await patchBootImage({ boot: splashedOne, magisk: arm64Magisk, overlay });
-    expect(compareBootImages(patchedOne, oneLogo)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patchedOne, oneLogo)).toEqual({ status: 'match', stockAlready: false });
     // Different set of logo entry names (even with identical kernel/DTB/non-logo RSCE) -> mismatch!
-    expect(compareBootImages(patchedOne, twoLogos)).toMatchObject({ status: 'mismatch', diffs: ['resources'] });
+    expect(await compareBootImages(patchedOne, twoLogos)).toMatchObject({ status: 'mismatch', diffs: ['resources'] });
   });
 });
 
@@ -226,26 +227,40 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     return img;
   };
 
-  it('detects a different kernel and treats a half-written kernel (intact header) as a kernel mismatch', () => {
-    const backup = baseBoot();
+  const stampId = async (img: Uint8Array, kind: IdKind = 'SHA-1'): Promise<Uint8Array> => {
+    const out = img.slice();
+    const parsed = readBootImage(out);
+    const blocks = parsed.version === 0
+      ? [parsed.kernel, parsed.ramdisk, parsed.second]
+      : parsed.version === 1
+        ? [parsed.kernel, parsed.ramdisk, parsed.second, parsed.recoveryDtbo]
+        : [parsed.kernel, parsed.ramdisk, parsed.second, parsed.recoveryDtbo, parsed.dtb];
+    out.fill(0, 576, 576 + 32);
+    out.set(await bootId(kind, blocks), 576);
+    return out;
+  };
+
+  it('detects a different kernel and flags a half-written kernel (header id mismatch) as corrupt', async () => {
+    const backup = await stampId(baseBoot(), 'SHA-1');
     const installed = backup.slice();
-    installed[2048 + 100] = (installed.at(2048 + 100) ?? 0) ^ 0xff; // inside kernel block
-    const res = compareBootImages(installed, backup);
-    expect(res).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
+    installed[2048 + 100] = (installed.at(2048 + 100) ?? 0) ^ 0xff; // inside kernel block without updating header id
+    const res = await compareBootImages(installed, backup);
+    expect(res).toMatchObject({ status: 'mismatch', diffs: ['kernel'], corrupt: true });
     if (res.status === 'mismatch') expect(res.summary).toContain('kernel');
 
     // Half-written kernel: header intact, second half of kernel zeroed (e.g. interrupted Undo write)
     const halfWritten = backup.slice();
     halfWritten.fill(0, 2048 + 4096, 2048 + 8192);
-    expect(compareBootImages(halfWritten, backup)).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
+    expect(await compareBootImages(halfWritten, backup)).toMatchObject({ status: 'mismatch', diffs: ['kernel'], corrupt: true });
   });
 
-  it('detects a different os_version / security patch level and formats it clearly', () => {
+  it('detects a different os_version / security patch level and formats it clearly', async () => {
     const backup = baseBoot();
     const installed = backup.slice();
     new DataView(installed.buffer).setUint32(44, osVersionWord(11, 0, 0, 2026, 3), true);
-    const res = compareBootImages(installed, backup);
+    const res = await compareBootImages(installed, backup);
     expect(res).toMatchObject({ status: 'mismatch', diffs: ['os-version'] });
+    expect(res.status === 'mismatch' ? res.corrupt : undefined).toBeUndefined();
     if (res.status === 'mismatch') {
       expect(res.summary).toContain('Android 11, 2026-03');
       expect(res.summary).toContain('Android 11, 2025-10');
@@ -254,7 +269,7 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     expect(formatOsVersion(0)).toBeUndefined();
   });
 
-  it('detects a different non-logo RSCE entry (e.g. updated device tree)', () => {
+  it('detects a different non-logo RSCE entry (e.g. updated device tree) without marking a healthy image corrupt', async () => {
     const backup = baseBoot();
     const installed = bootImage({
       version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
@@ -263,11 +278,12 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
       dtb: dtb(62),
     });
     new DataView(installed.buffer).setUint32(44, osVersionWord(11, 0, 0, 2025, 10), true);
-    const res = compareBootImages(installed, backup);
+    const res = await compareBootImages(installed, backup);
     expect(res).toMatchObject({ status: 'mismatch', diffs: ['resources'] });
+    expect(res.status === 'mismatch' ? res.corrupt : undefined).toBeUndefined();
   });
 
-  it('detects a different v2 DTB block', () => {
+  it('detects a different v2 DTB block without marking a healthy image corrupt', async () => {
     const backup = baseBoot();
     const installed = bootImage({
       version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
@@ -276,8 +292,61 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
       dtb: dtb(98),
     });
     new DataView(installed.buffer).setUint32(44, osVersionWord(11, 0, 0, 2025, 10), true);
-    const res = compareBootImages(installed, backup);
+    const res = await compareBootImages(installed, backup);
     expect(res).toMatchObject({ status: 'mismatch', diffs: ['dtb'] });
+    expect(res.status === 'mismatch' ? res.corrupt : undefined).toBeUndefined();
+  });
+
+  it('flags corrupt on broken SHA-256 header id, but not on zero id, healthy cmdline diff, or unknown OEM id schemes', async () => {
+    // SHA-256 boot image: healthy mismatch has corrupt undefined; half-written kernel sets corrupt: true
+    const sha256Backup = await stampId(bootImage({
+      version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha256',
+      kernel: pattern(8192, 91), ramdisk: ramdiskFor(0xb7), dtb: dtb(92),
+    }), 'SHA-256');
+    const sha256Other = await stampId(bootImage({
+      version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha256',
+      kernel: pattern(8192, 93), ramdisk: ramdiskFor(0xb7), dtb: dtb(92),
+    }), 'SHA-256');
+    const healthySha256 = await compareBootImages(sha256Other, sha256Backup);
+    expect(healthySha256).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
+    expect(healthySha256.status === 'mismatch' ? healthySha256.corrupt : undefined).toBeUndefined();
+
+    const tornSha256 = sha256Backup.slice();
+    tornSha256.fill(0xee, 2048 + 4096, 2048 + 8192);
+    expect(await compareBootImages(tornSha256, sha256Backup)).toMatchObject({ status: 'mismatch', diffs: ['kernel'], corrupt: true });
+
+    // Harmless extra word in cmdline (same valid header id): mismatch with diffs: ['cmdline'], NOT corrupt
+    const backup = await stampId(baseBoot(), 'SHA-1');
+    const cmdlineBackup = backup.slice();
+    cmdlineBackup.set(enc.encode('kiln_test=1'), 64);
+    const { image: patched } = await patchBootImage({ boot: backup, magisk: arm64Magisk, overlay });
+    const cmdRes = await compareBootImages(patched, cmdlineBackup);
+    expect(cmdRes).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
+    expect(cmdRes.status === 'mismatch' ? cmdRes.corrupt : undefined).toBeUndefined();
+
+    // Zero id (synthetic or OEM without id digest): never falsely marked corrupt
+    const zeroBackup = bootImage({
+      version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
+      kernel: pattern(8192, 94), ramdisk: ramdiskFor(0xb7), dtb: dtb(95),
+    });
+    zeroBackup.fill(0, 576, 576 + 32);
+    const zeroOther = bootImage({
+      version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
+      kernel: pattern(8192, 96), ramdisk: ramdiskFor(0xb7), dtb: dtb(95),
+    });
+    zeroOther.fill(0, 576, 576 + 32);
+    const zeroRes = await compareBootImages(zeroOther, zeroBackup);
+    expect(zeroRes).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
+    expect(zeroRes.status === 'mismatch' ? zeroRes.corrupt : undefined).toBeUndefined();
+
+    // Unfamiliar OEM id (constant or non-standard bytes in both backup and installed): NOT corrupt
+    const oemBackup = zeroBackup.slice();
+    oemBackup.fill(0xaa, 576, 596);
+    const oemInstalled = zeroOther.slice();
+    oemInstalled.fill(0xaa, 576, 596);
+    const oemRes = await compareBootImages(oemInstalled, oemBackup);
+    expect(oemRes).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
+    expect(oemRes.status === 'mismatch' ? oemRes.corrupt : undefined).toBeUndefined();
   });
 
   it('detects different cmdline and extra_cmdline as startup options and preserves both across patching', async () => {
@@ -285,28 +354,28 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     stock.set(enc.encode('console=ttyFIQ0 androidboot.hardware=rk30board'), 64);
     stock.set(enc.encode('buildvariant=userdebug androidboot.selinux=permissive'), 608);
     const { image: patched } = await patchBootImage({ boot: stock, magisk: arm64Magisk, overlay });
-    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+    expect(await compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
 
     const diffCmdline = patched.slice();
     diffCmdline.set(enc.encode('console=ttyS2 androidboot.hardware=rk30board  '), 64);
-    const r1 = compareBootImages(diffCmdline, stock);
+    const r1 = await compareBootImages(diffCmdline, stock);
     expect(r1).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
     if (r1.status === 'mismatch') expect(r1.summary).toBe('different startup options');
 
     const diffExtra = patched.slice();
     diffExtra.set(enc.encode('buildvariant=user androidboot.selinux=enforcing      '), 608);
-    const r2 = compareBootImages(diffExtra, stock);
+    const r2 = await compareBootImages(diffExtra, stock);
     expect(r2).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
     if (r2.status === 'mismatch') expect(r2.summary).toBe('different startup options');
   });
 
-  it('returns unreadable for zeroed, 0xCC-filled, truncated, or unknown v3 boot images', () => {
+  it('returns unreadable for zeroed, 0xCC-filled, truncated, or unknown v3 boot images', async () => {
     const backup = baseBoot();
-    expect(compareBootImages(new Uint8Array(64 << 10), backup).status).toBe('unreadable');
-    expect(compareBootImages(new Uint8Array(64 << 10).fill(0xcc), backup).status).toBe('unreadable');
-    expect(compareBootImages(backup.subarray(0, 512), backup).status).toBe('unreadable');
+    expect((await compareBootImages(new Uint8Array(64 << 10), backup)).status).toBe('unreadable');
+    expect((await compareBootImages(new Uint8Array(64 << 10).fill(0xcc), backup)).status).toBe('unreadable');
+    expect((await compareBootImages(backup.subarray(0, 512), backup)).status).toBe('unreadable');
     const v3 = backup.slice();
     new DataView(v3.buffer).setUint32(40, 3, true);
-    expect(compareBootImages(v3, backup).status).toBe('unreadable');
+    expect((await compareBootImages(v3, backup)).status).toBe('unreadable');
   });
 });

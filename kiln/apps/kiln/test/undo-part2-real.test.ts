@@ -8,7 +8,7 @@ import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from 
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { bootResource, otherBootlogo } from '../../../../frames/aqara-s1-plus/installer/test/fakes';
 import {
-  BackupStore, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, backupFile, type BackupMeta,
+  BackupStore, LOADER_KEPT, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, backupFile, type BackupMeta,
 } from '@glassworks/kiln-core';
 import { RockUsbDevice } from '@glassworks/rockusb';
 import { SIM_LAYOUT as DAHUA_SIM, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
@@ -241,11 +241,24 @@ describe('real Gen 2 recipe with loader write and put-back', () => {
       recipe,
       giveBack: async () => ({ app: 'removed' as const, note: 'Glassworks is removed.', inRecovery: true }),
     };
+    let requestFelCalls = 0;
+    const panelCanEnterLoader = () => {
+      requestFelCalls++;
+      const bootNow = panel.part('boot');
+      const bootHealthy = Buffer.from(bootNow).equals(stockBoot) || Buffer.from(bootNow).equals(patchedBoot);
+      const hasStockLoader = Buffer.from(panel.copyA()).equals(stockUbootA);
+      // Real panel without a hardware resistor/bridge: once Copy A is stock and boot is half-written,
+      // Android cannot start and autoLoader is gone, so Loader cannot be entered!
+      if (hasStockLoader && !bootHealthy) {
+        throw new Error('panel cannot enter Loader without a hardware bridge: Copy A is stock and boot is broken');
+      }
+      return new RockUsbLoader(panel.device);
+    };
     const makeSession = () => new Session({
       recipe,
       frame,
       interruptedStorage: sharedStorage,
-      requestFel: async () => new RockUsbLoader(panel.device),
+      requestFel: async () => panelCanEnterLoader(),
       asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
       hasAsset: async (n) => n in GEN2_ASSETS,
       backups: store,
@@ -271,7 +284,7 @@ describe('real Gen 2 recipe with loader write and put-back', () => {
     expect(storageMap.has(storageKey)).toBe(true);
     s1.close();
 
-    // Session 2 (reload): picks same backup, connects -> proves interrupted + puts stock loader back!
+    // Session 2 (reload): picks same backup, connects -> proves interrupted and KEEPS temporary loader open!
     const s2 = makeSession();
     await s2.openUndo();
     await new Promise((r) => setTimeout(r));
@@ -281,18 +294,220 @@ describe('real Gen 2 recipe with loader write and put-back', () => {
     expect(s2.store.state.screen).toBe('error');
     expect(s2.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
     expect(s2.store.state.failure?.bootCheckStop?.kind).toBe(blockIdx === 0 ? 'unreadable' : 'mismatch');
+    expect(s2.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
+    expect(s2.store.state.failure?.loaderKept).toBe(true);
     expect(s2.store.state.failure?.title).toBe('Your restore stopped partway');
-    expect(s2.store.state.log.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
-    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    expect(s2.store.state.failure?.happened).toContain('screen stays dark until the restore is finished');
+    expect(s2.store.state.log.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+    expect(s2.store.state.log.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(false);
 
-    // Continue -> Done, stock boot & Copy A restored, storage record deleted
-    s2.undoRestoreAnyway();
-    await s2.connectFel();
+    // Continue runs directly on the open Loader link (no reboot, no new Loader entry) -> Done, stock boot & Copy A restored
+    const felBeforeContinue = requestFelCalls;
+    await s2.undoRestoreAnyway();
+    expect(requestFelCalls).toBe(felBeforeContinue);
     expect(s2.store.state.screen).toBe('done');
     expect(Buffer.from(panel.part('boot')).equals(stockBoot)).toBe(true);
     expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
     expect(storageMap.has(storageKey)).toBe(false);
     s2.close();
+  });
+
+  it('cut -> other browser (no fingerprint), close while asking, choose another backup on open link, and another healthy panel', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('gen2-cut-recovery-edge-db');
+    const panel = await fakeGen2({ layout: SIM_LAYOUT });
+    const stockUbootA = new Uint8Array(panel.copyA());
+    const enc = new TextEncoder();
+    const BLK = 65_536;
+    const bootSize = 8 * BLK;
+    const makeRealBoot = (seed: number) => {
+      const kernel = pattern(300_000, seed);
+      kernel.set(enc.encode('ARM\x64'), 0x38);
+      return bootImage({
+        version: 2,
+        pageSize: 2048,
+        kernel,
+        second: pattern(90_000, seed + 1),
+        dtb: pattern(70_000, seed + 2),
+        id: 'sha1',
+        size: bootSize,
+        ramdisk: gzipStored(cpioNewc([
+          { name: 'init', mode: S_IFREG | 0o750, data: elf(EM_AARCH64, pattern(5000, seed + 3)) },
+          { name: 'system', mode: S_IFDIR | 0o755 },
+          { name: 'init.rc', mode: S_IFREG | 0o750, data: 'on init\n' },
+        ])),
+      });
+    };
+    const stockBoot = makeRealBoot(91);
+    const otherBoot = makeRealBoot(95); // different firmware (different kernel/dtb)
+
+    const rightFiles = await Promise.all([backupFile('boot', stockBoot), backupFile('uboot_a', stockUbootA)]);
+    const rightMeta: BackupMeta = {
+      id: 'sonoff-gen2-backup-20261220-164500',
+      created: '2026-12-20T16:45:00Z',
+      bootWasPatched: false,
+      files: rightFiles.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    };
+    const wrongFiles = await Promise.all([backupFile('boot', otherBoot), backupFile('uboot_a', stockUbootA)]);
+    const wrongMeta: BackupMeta = {
+      id: 'sonoff-gen2-backup-20261221-164500',
+      created: '2026-12-21T16:45:00Z',
+      bootWasPatched: false,
+      files: wrongFiles.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    };
+    await store.save(rightMeta, rightFiles);
+    await store.save(wrongMeta, wrongFiles);
+
+    const recipe = gen2Recipe({ layout: SIM_LAYOUT, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const patchedBoot = await recipe.patchBoot({
+      backup: new Map([['boot', stockBoot]]),
+      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
+      hasAsset: async (n) => n in GEN2_ASSETS,
+      adbPublicKey: 'QAAAA test@example',
+      branding: false,
+      log: () => {},
+    });
+    const bootPart = SIM_LAYOUT.parts.boot;
+    if (!bootPart) throw new Error('missing boot part');
+    await new RockUsbDevice(panel.device).writeLba(bootPart.startLba, patchedBoot);
+
+    const halfBoot = patchedBoot.slice();
+    halfBoot.set(stockBoot.subarray(0, 3 * BLK), 0);
+    halfBoot.fill(0xee, 3 * BLK, 4 * BLK);
+
+    // No shared localStorage (empty map per session -> simulates another browser/computer with no fingerprint)
+    const emptyStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    };
+
+    let dropFirstWrite = true;
+    const openLink = async () => {
+      const link = await RockUsbInstaller.open(panel.device, SIM_LAYOUT, temporaryLoader);
+      const origFlash = link.flashVerified.bind(link);
+      link.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', 4 * BLK - 1024, data.length);
+          await new RockUsbDevice(panel.device).writeLba(bootPart.startLba, halfBoot);
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return link;
+    };
+
+    const frame = {
+      ...gen2Frame,
+      recipe,
+      giveBack: async () => ({ app: 'removed' as const, note: 'Glassworks is removed.', inRecovery: true }),
+    };
+    let requestFelCalls = 0;
+    const panelCanEnterLoader = () => {
+      requestFelCalls++;
+      const bootNow = panel.part('boot');
+      const bootHealthy = Buffer.from(bootNow).equals(stockBoot) || Buffer.from(bootNow).equals(patchedBoot);
+      const hasStockLoader = Buffer.from(panel.copyA()).equals(stockUbootA);
+      if (hasStockLoader && !bootHealthy) {
+        throw new Error('panel cannot enter Loader without a hardware bridge: Copy A is stock and boot is broken');
+      }
+      return new RockUsbLoader(panel.device);
+    };
+    const makeSession = () => new Session({
+      recipe,
+      frame,
+      interruptedStorage: emptyStorage,
+      requestFel: async () => panelCanEnterLoader(),
+      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
+      hasAsset: async (n) => n in GEN2_ASSETS,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? openLink() : undefined),
+        requestFastboot: async () => openLink(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: '', code: 0 }), push: async () => {} }),
+      },
+    });
+
+    // 1. Cut during boot write (leaving temporary loader in Copy A and half-written boot)
+    const s1 = makeSession();
+    await s1.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await s1.undoSelectBrowser(rightMeta.id);
+    await s1.undoContinue();
+    await s1.undoRemove();
+    await s1.connectFel();
+    expect(s1.store.state.screen).toBe('error');
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(false);
+    s1.close();
+
+    // 2. Another browser (no fingerprint): connects via autoLoader (hadTemporaryLoader === true),
+    // stops safely without removing temporary loader, then closes the page while Kiln is asking!
+    const s2 = makeSession();
+    await s2.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await s2.undoSelectBrowser(wrongMeta.id); // also test picking the wrong backup first
+    await s2.undoContinue();
+    await s2.undoSkipRemove();
+    await s2.connectFel();
+    expect(s2.store.state.screen).toBe('error');
+    expect(s2.store.state.failure?.bootCheckStop?.interrupted).toBeFalsy();
+    expect(s2.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
+    expect(s2.store.state.failure?.happened).toContain('screen stays dark until the restore is finished');
+    expect(s2.store.state.log.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(false);
+    const bootBeforeClose = new Uint8Array(panel.part('boot'));
+    s2.close(); // user closes the tab while Kiln asks!
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(false);
+    expect(Buffer.from(panel.part('boot')).equals(bootBeforeClose)).toBe(true);
+
+    // 3. New visit reaches Loader without a resistor, stops on wrong backup, chooses another backup
+    // from the open recovery session (no new Loader entry!), and finishes with two-step override on the same link!
+    const s3 = makeSession();
+    await s3.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await s3.undoSelectBrowser(wrongMeta.id);
+    await s3.undoContinue();
+    await s3.undoSkipRemove();
+    await s3.connectFel();
+    expect(s3.store.state.screen).toBe('error');
+    expect(s3.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
+
+    const felBeforeSwitch = requestFelCalls;
+    await s3.undo(); // "Choose another backup" keeps the open Loader link
+    expect(s3.store.state.screen).toBe('undo');
+    await s3.undoSelectBrowser(rightMeta.id);
+    await s3.undoContinue(); // runs right on the open link -> stops on half-written boot without fingerprint
+    expect(requestFelCalls).toBe(felBeforeSwitch);
+    expect(s3.store.state.screen).toBe('error');
+    expect(s3.store.state.failure?.bootCheckStop?.loaderKept).toBe(true);
+
+    // Two-step "Restore this one anyway" finishes right on the open link (still zero extra requestFel calls)
+    await s3.undoRestoreAnyway();
+    expect(requestFelCalls).toBe(felBeforeSwitch);
+    expect(s3.store.state.screen).toBe('done');
+    expect(Buffer.from(panel.part('boot')).equals(stockBoot)).toBe(true);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    s3.close();
+
+    // 4. Another healthy panel (stock Copy A, healthy boot, wrong backup) STILL restores stock Copy A & reboots!
+    const s4 = makeSession();
+    await s4.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await s4.undoSelectBrowser(wrongMeta.id);
+    await s4.undoContinue();
+    await s4.undoSkipRemove();
+    await s4.connectFel();
+    expect(s4.store.state.screen).toBe('error');
+    expect(s4.store.state.failure?.bootCheckStop?.loaderKept).toBeFalsy();
+    expect(s4.store.state.log.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+    expect(s4.store.state.log.some((l) => l.includes(LOADER_KEPT))).toBe(false);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    s4.close();
   });
 });
 

@@ -109,6 +109,8 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * before any main partition: the panel is as it was before this install. The wizard matches it (state.ts).
  */
 export const LOADER_PUT_BACK = 'original loader back and verified: this install left the panel as it was';
+/** Logged when Undo keeps recovery mode open instead of restoring the original loader, because boot may not start. */
+export const LOADER_KEPT = 'undo stopped before writing boot; keeping recovery mode open so the panel stays reachable';
 /** Fixed BackupRefused message raised by bootFromFel when browser storage fails to save or read back a loader checkpoint. */
 export const LOADER_STORAGE_ERROR = 'Could not save the loader in browser storage. Nothing was written.';
 
@@ -490,6 +492,8 @@ export class BootMismatchError extends Error {
     readonly summary: string,
     readonly installedSha256: string,
     readonly interrupted = false,
+    readonly corrupt = false,
+    readonly loaderKept = false,
   ) {
     super(`This backup does not match the software on the panel (${summary}). Nothing was written.`);
     this.name = 'BootMismatchError';
@@ -502,6 +506,7 @@ export class BootUnreadableError extends Error {
     readonly reason: string,
     readonly installedSha256?: string,
     readonly interrupted = false,
+    readonly loaderKept = false,
   ) {
     super(`Could not verify whether this backup matches the panel (${reason}). Nothing was written.`);
     this.name = 'BootUnreadableError';
@@ -556,6 +561,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
   pendingResetPart?: string, opts?: {
     backupId?: string;
     bootOverride?: BootOverride;
+    /** Keep the temporary loader and open connection on any stop (e.g. panel already arrived with temporary loader). */
+    keepLoader?: boolean;
     onCheckProgress?: (done: number, total: number) => void;
     /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
     onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
@@ -604,7 +611,9 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
             log('continuing restore despite boot mismatch (confirmed for this panel and backup)');
           } else {
             const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
-            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted);
+            const corrupt = Boolean(cmp.corrupt);
+            const loaderKept = Boolean(opts?.keepLoader || interrupted || corrupt);
+            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted, corrupt, loaderKept);
           }
         } else {
           const ov = opts?.bootOverride;
@@ -617,24 +626,33 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
             log(`continuing restore after unreadable ${bootPart} (${cmp.reason ?? 'unknown format'}; confirmed)`);
           } else {
             const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
-            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha, interrupted);
+            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha, interrupted, true);
           }
         }
       }
     }
   } catch (err) {
-    // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
+    // Never run restoreLoader on PendingReset (rebooting would trigger the waiting request), or when the installed
+    // boot may not start (proven interrupted, unreadable, corrupt header id, or panel arrived with temporary loader).
+    const keepLoader = Boolean(
+      opts?.keepLoader
+      || ((err instanceof BootMismatchError || err instanceof BootUnreadableError) && err.loaderKept),
+    );
     if (restoreLoader && !(err instanceof PendingReset)) {
-      log('undo refused before writing boot; restoring the original loader');
-      try {
-        await restartAfterVerification(restoreLoader(fb, log), log);
-        log(LOADER_PUT_BACK);
-      } catch (restoreErr) {
-        const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
-        log(`could not restore the original loader automatically: ${why}`);
-        const base = (err instanceof Error ? err.message : String(err))
-          .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-        throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
+      if (keepLoader) {
+        log(LOADER_KEPT);
+      } else {
+        log('undo refused before writing boot; restoring the original loader');
+        try {
+          await restartAfterVerification(restoreLoader(fb, log), log);
+          log(LOADER_PUT_BACK);
+        } catch (restoreErr) {
+          const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+          log(`could not restore the original loader automatically: ${why}`);
+          const base = (err instanceof Error ? err.message : String(err))
+            .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
+          throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
+        }
       }
     }
     throw err;

@@ -122,6 +122,7 @@
   "explain.said.unsure": "Questo tentativo non ha scritto nulla. Kiln non può sapere se un tentativo precedente in questa scheda ha cambiato il tuo pannello.",
   "explain.said.nothing": "Non preoccuparti, non è stato scritto nulla sul tuo pannello.",
   "explain.said.putBack": "Non preoccuparti, Kiln ha annullato l’unica modifica che aveva fatto, quindi il tuo pannello è esattamente com’era.",
+  "explain.said.loaderKept": "Non è stato scritto nulla di nuovo. Il pannello resta in modalità di ripristino, quindi lo schermo rimane spento finché il ripristino non è completato.",
   "explain.fix.thenUndo": "{fix} Poi usa Annulla con il tuo backup.",
   "explain.fix.undo": "Metti il pannello nuovamente in modalità di ripristino e usa Annulla con il tuo backup salvato (in questo browser o nel tuo file ZIP di backup).",
   "explain.fix.installed": "Scollega il pannello e ricollegalo, poi scegli Completa la configurazione.",

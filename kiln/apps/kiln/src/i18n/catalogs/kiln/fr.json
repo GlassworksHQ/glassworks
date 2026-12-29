@@ -122,6 +122,7 @@
   "explain.said.unsure": "Cet essai n’a rien écrit. Kiln ne peut pas savoir si un essai précédent dans cet onglet a modifié ton panneau.",
   "explain.said.nothing": "Ne t’inquiète pas, rien n’a été écrit sur ton panneau.",
   "explain.said.putBack": "Ne t’inquiète pas, Kiln a annulé le seul changement qu’il avait fait : ton panneau est exactement comme avant.",
+  "explain.said.loaderKept": "Rien de nouveau n’a été écrit. Ton panneau reste en mode récupération, son écran reste donc noir jusqu’à la fin de la restauration.",
   "explain.fix.thenUndo": "{fix} Puis utilise Annuler avec ta sauvegarde.",
   "explain.fix.undo": "Remets le panneau en mode de récupération et utilise Annuler avec ta sauvegarde (dans ce navigateur ou ton fichier ZIP de sauvegarde).",
   "explain.fix.installed": "Débranche-le, rebranche-le, puis choisis Terminer la configuration.",

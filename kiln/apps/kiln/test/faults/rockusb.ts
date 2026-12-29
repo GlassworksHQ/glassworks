@@ -13,7 +13,10 @@ type Layout = RockUsbLayout | RockUsbDirectLayout;
 const COPY = 8192;
 type Factory = (options: { layout: Layout; isPatched: (bytes: Uint8Array) => Promise<boolean> }) => KilnFrame['recipe'];
 
-export async function rockusb(frame: KilnFrame): Promise<Fixture> {
+export async function rockusb(
+  frame: KilnFrame,
+  opts?: { bootSectors?: number; boot?: { stock: Uint8Array; patched: Uint8Array } },
+): Promise<Fixture> {
   // Frame packages expose their own scaled geometry, recipe constructor and (where needed) loader patch.
   const exports: Record<string, unknown> = await import(`../../../../../frames/${frame.id}/installer/src/index.ts`);
   const factories = [
@@ -24,8 +27,9 @@ export async function rockusb(frame: KilnFrame): Promise<Fixture> {
   check(factory && factories.length === 1, `expected one named RockUSB recipe factory for ${frame.id}`);
   const sim = exports.SIM_LAYOUT as Layout;
   const make = exports.temporaryLoader as MakeLoader | undefined;
+  const bootSectors = opts?.bootSectors ?? 132;
   const parts = Object.fromEntries(Object.entries(sim.parts).map(([n, part]) =>
-    [n, { ...part, sectors: n === 'boot' ? 132 : 8 }]));
+    [n, { ...part, sectors: n === 'boot' ? bootSectors : 8 }]));
   const layout: Layout = { ...sim, parts };
   const stock = new Map<string, Uint8Array>();
   let copy: string | undefined, temporary: Uint8Array | undefined;
@@ -50,13 +54,16 @@ export async function rockusb(frame: KilnFrame): Promise<Fixture> {
   for (const [name, part] of Object.entries(parts)) {
     if ('loader' in layout && name === layout.loader.part) continue;
     const size = part.sectors * 512;
-    stock.set(name, name === 'boot' ? demoBootImage(size) : new Uint8Array(size).fill(name.length));
+    stock.set(name, name === 'boot' ? (opts?.boot?.stock.slice() ?? demoBootImage(size)) : new Uint8Array(size).fill(name.length));
   }
   const boot = stock.get('boot')!;
-  const patched = boot.slice();
-  // Undo compares the boot header, kernel and DTB: like the real patch, change only the image id and the ramdisk.
-  patched[576] = 42;
-  patched.fill(42, 4096);
+  const patched = opts?.boot?.patched.slice() ?? (() => {
+    const p = boot.slice();
+    // Undo compares the boot header, kernel and DTB: like the real patch, change only the image id and the ramdisk.
+    p[576] = 42;
+    p.fill(42, 4096);
+    return p;
+  })();
   const gpt = buildGpt(Object.entries(parts).map(([name, part]) => ({ name, ...part })));
   const recipe = () => ({
     ...factory({ layout, isPatched: async b => !equal(b, boot) }),

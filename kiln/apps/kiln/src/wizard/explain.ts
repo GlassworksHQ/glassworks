@@ -95,7 +95,7 @@ const cleanTips = (): [string, string][] => [
  * setup step), so nothing more could break. `earlier`: an earlier step may have changed the panel
  * (WizardState.changed), so `none` isn't "nothing was written".
  */
-export type Written = 'none' | 'maybe' | 'verified' | 'putBack';
+export type Written = 'none' | 'maybe' | 'verified' | 'putBack' | 'kept';
 
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
 export function explain(
@@ -110,7 +110,7 @@ export function explain(
   const raw = e instanceof Error ? e.message : String(e);
   if (stop?.loader === 'unconfirmed') written = 'maybe';
   const known = earlier === 'written' || earlier === 'apps';
-  const none = written === 'none' || written === 'putBack';
+  const none = written === 'none' || written === 'putBack' || written === 'kept';
   const before = none && !installed && known;
   const unsure = none && !installed && earlier === 'unknown';
   const changed = !installed && (!none || known);
@@ -135,14 +135,15 @@ export function explain(
     };
   }
   const interrupted = (e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.interrupted;
+  const loaderKept = written === 'kept' || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept);
   const diagnosis = diagnose(e, stop);
   const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
     ? diagnosisAdvice(diagnosis) : undefined;
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const bootCheckStop: Failure['bootCheckStop'] = e instanceof BootMismatchError
-    ? { kind: 'mismatch', installedSha256: e.installedSha256, summary: e.summary, diffs: e.diffs, ...(interrupted ? { interrupted: true } : {}) }
+    ? { kind: 'mismatch', installedSha256: e.installedSha256, summary: e.summary, diffs: e.diffs, ...(interrupted ? { interrupted: true } : {}), ...(loaderKept ? { loaderKept: true } : {}) }
     : e instanceof BootUnreadableError
-      ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}), ...(interrupted ? { interrupted: true } : {}) }
+      ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}), ...(interrupted ? { interrupted: true } : {}), ...(loaderKept ? { loaderKept: true } : {}) }
       : undefined;
   const rule = installed && named('NotFoundError')(e)
     ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
@@ -153,6 +154,7 @@ export function explain(
   const said = stop?.loader === 'unconfirmed' ? t('diagnosis.unconfirmed')
     : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
+    : loaderKept ? t('explain.said.loaderKept')
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
@@ -185,6 +187,7 @@ export function explain(
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
+    ...(loaderKept ? { loaderKept: true } : {}),
     ...(bootCheckStop ? { bootCheckStop } : {}),
   };
 }

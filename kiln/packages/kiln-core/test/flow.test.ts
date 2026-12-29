@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, PendingReset, checkRestorable, restoreFromBackup, wipeMessage,
+  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, PendingReset, checkRestorable, restoreFromBackup, wipeMessage,
   type BackupMeta, type BackupPlan, type FlowUi, type InstallStop, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -362,9 +362,88 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     ).catch((e) => e);
     expect(err).toBeInstanceOf(BootMismatchError);
     expect((err as BootMismatchError).installedSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect((err as BootMismatchError).loaderKept).toBe(false);
     expect(u.flashed).toEqual([]);
     expect(loaderRestored).toBe(true);
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(false);
+  });
+
+  it('preserves the restoreLoader failure message on a healthy panel mismatch', async () => {
+    const u = new FakeUboot();
+    const p: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
+    };
+    await expect(restoreFromBackup(
+      p, new Fastboot(u), backupFiles(), () => {}, undefined, async () => { throw new Error('usb write stalled'); },
+    )).rejects.toThrow(/Kiln couldn't automatically restore the original loader \(usb write stalled\)/);
+  });
+
+  it('keeps the temporary loader open without calling restoreLoader on interrupted, corrupt header id, or keepLoader stops', async () => {
+    // 1. Proven interrupted mismatch
+    {
+      const u = new FakeUboot();
+      const logs: string[] = [];
+      let loaderRestored = false;
+      const p: BackupPlan = {
+        ...plan,
+        compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
+      };
+      const err = await restoreFromBackup(
+        p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined,
+        async () => { loaderRestored = true; }, undefined, undefined,
+        { isInterrupted: async () => true },
+      ).catch((e) => e) as BootMismatchError;
+      expect(err).toBeInstanceOf(BootMismatchError);
+      expect(err.interrupted).toBe(true);
+      expect(err.loaderKept).toBe(true);
+      expect(loaderRestored).toBe(false);
+      expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+      expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
+    }
+
+    // 2. Corrupt header id (half-written boot without a browser fingerprint)
+    {
+      const u = new FakeUboot();
+      const logs: string[] = [];
+      let loaderRestored = false;
+      const p: BackupPlan = {
+        ...plan,
+        compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel', corrupt: true }),
+      };
+      const err = await restoreFromBackup(
+        p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined,
+        async () => { loaderRestored = true; },
+      ).catch((e) => e) as BootMismatchError;
+      expect(err).toBeInstanceOf(BootMismatchError);
+      expect(err.corrupt).toBe(true);
+      expect(err.interrupted).toBe(false);
+      expect(err.loaderKept).toBe(true);
+      expect(loaderRestored).toBe(false);
+      expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+      expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
+    }
+
+    // 3. Panel arrived with Kiln's temporary loader (keepLoader: true): keeps loader on mismatch AND on BackupRefused
+    for (const kind of ['mismatch', 'refused'] as const) {
+      const u = new FakeUboot();
+      const logs: string[] = [];
+      let loaderRestored = false;
+      const p: BackupPlan = kind === 'mismatch'
+        ? { ...plan, compareBoot: () => ({ status: 'mismatch', diffs: ['cmdline'], summary: 'different startup options' }) }
+        : { ...plan, checkUndo: async () => { throw new BackupRefused('wrong loader copy'); } };
+      const err = await restoreFromBackup(
+        p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined,
+        async () => { loaderRestored = true; }, undefined, undefined,
+        { keepLoader: true },
+      ).catch((e) => e);
+      expect(err).toBeInstanceOf(kind === 'mismatch' ? BootMismatchError : BackupRefused);
+      if (err instanceof BootMismatchError) expect(err.loaderKept).toBe(true);
+      expect(loaderRestored).toBe(false);
+      expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+      expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
+    }
   });
 
   it('bound bootOverride always re-reads installed boot and proceeds ONLY when both backupId and installedSha256 match', async () => {
@@ -436,7 +515,7 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
   });
 
-  it('throws BootUnreadableError on unreadable boot with loader put-back, and proceeds only with matching bound override', async () => {
+  it('throws BootUnreadableError on unreadable boot while keeping recovery loader open, and proceeds only with matching bound override', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
     let loaderRestored = false;
@@ -448,9 +527,11 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
       .catch((e) => e) as BootUnreadableError;
     expect(err).toBeInstanceOf(BootUnreadableError);
     expect(err.installedSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(err.loaderKept).toBe(true);
     expect(u.flashed).toEqual([]);
-    expect(loaderRestored).toBe(true);
-    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+    expect(loaderRestored).toBe(false);
+    expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
 
     await expect(restoreFromBackup(p, new Fastboot(u), backupFiles(), () => {}, undefined, undefined, undefined, undefined, {
       backupId: 'b-1',
@@ -476,20 +557,23 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
         return { status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' };
       },
     };
+    const logs: string[] = [];
     const err = await restoreFromBackup(
       p,
       new Fastboot(u),
       backupFiles(),
-      () => {},
+      (l) => logs.push(l),
       undefined,
       async () => { loaderRestored = true; },
       undefined,
       'misc',
-      { backupId: 'b-1', bootOverride: { kind: 'mismatch', backupId: 'b-1', installedSha256: '00'.repeat(32) } },
+      { backupId: 'b-1', keepLoader: true, bootOverride: { kind: 'mismatch', backupId: 'b-1', installedSha256: '00'.repeat(32) } },
     ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PendingReset);
     expect(compared).toBe(false);
     expect(loaderRestored).toBe(false);
+    expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(false);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
     expect(u.flashed).toEqual([]);
     expect(u.rebooted).toBe(false);
   });

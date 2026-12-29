@@ -172,7 +172,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // A link may fail inside flashVerified before its first progress event. Absence of progress is not proof of no write.
     const writing = stop?.check === 'flash' || stop?.check === 'verify' || stop?.loader === 'unconfirmed';
     if (writing && !this.s.touched) this.dispatch({ type: 'changed', by: 'written' });
-    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : 'none';
+    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : this.s.loaderKept ? 'kept' : 'none';
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt(), stop);
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);

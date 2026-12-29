@@ -1324,7 +1324,9 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   const [open, setOpen] = useState(false);
   const [anywayOpen, setAnywayOpen] = useState(false);
   const [os, setOs] = useState<ClientOs>('other');
-  const restoreAnyway = 'undoRestoreAnyway' in session ? () => { (session as Session).undoRestoreAnyway(); } : undefined;
+  const restoreAnyway = 'undoRestoreAnyway' in session
+    ? () => { void session.click('restore-anyway', () => (session as Session).undoRestoreAnyway()); }
+    : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
   const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
@@ -1387,7 +1389,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       ) : f.happened && advice.fix ? (
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-          {f.wrote || f.pendingReset ? (
+          {f.wrote || f.pendingReset || f.loaderKept || f.bootCheckStop?.loaderKept ? (
             <Note tone="info" role="status">{advice.happened}</Note>
           ) : (
             <div className={x.plainSafeNote}>
@@ -1431,7 +1433,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
                 <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
               ) : null
             ) : advice.primaryAction === 'continue-restore' && restoreAnyway ? (
-              <button type="button" className="btn ember" onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
+              <button type="button" className="btn ember" disabled={!!s.busy} onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
             ) : advice.primaryAction === 'review' && f.diagnosis ? (
               <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} primary />
             ) : advice.primaryAction === 'undo' ? (
@@ -1475,7 +1477,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             <p className="small">
               {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.body') : t('failure.restoreAnyway.body')}
             </p>
-            <button type="button" className="btn ghost" onClick={restoreAnyway}>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={restoreAnyway}>
               {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.confirm') : t('failure.restoreAnyway.confirm')}
             </button>
           </Collapsible.Content>
@@ -1483,7 +1485,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
-        {!f.wrote && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
+        {!f.wrote && !f.loaderKept && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         <TroubleReport />
       </div>
     </section>

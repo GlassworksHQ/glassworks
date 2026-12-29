@@ -77,4 +77,12 @@ describe('the error screen, one demo per failure', () => {
       expect(s.store.state.failure?.body, which).toMatch(/^The new software is already on your panel\./);
     }
   });
+
+  it('error-boot-interrupted tells the user recovery mode stays open and the screen stays dark', async () => {
+    const s = demoSession(s1Demo, 'error-boot-interrupted');
+    open.push(s);
+    await enterDemo(s, s1Demo, 'error-boot-interrupted');
+    expect(s.store.state.failure?.loaderKept).toBe(true);
+    expect(s.store.state.failure?.happened).toContain('screen stays dark until the restore is finished');
+  });
 });

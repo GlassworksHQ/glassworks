@@ -122,6 +122,7 @@
   "explain.said.unsure": "Deze poging heeft niets geschreven. Kiln kan niet zien of een eerdere poging in dit tabblad je paneel heeft veranderd.",
   "explain.said.nothing": "Geen zorgen, er is niets naar je paneel geschreven.",
   "explain.said.putBack": "Geen zorgen, Kiln heeft de enige wijziging die het maakte teruggedraaid, dus je paneel is precies zoals het was.",
+  "explain.said.loaderKept": "Er is niets nieuws geschreven. Je paneel blijft in de herstelmodus, dus het scherm blijft donker totdat het herstel klaar is.",
   "explain.fix.thenUndo": "{fix} Gebruik daarna Ongedaan maken met je back-up.",
   "explain.fix.undo": "Zet het paneel weer in herstelmodus en gebruik Ongedaan maken met je opgeslagen back-up (in deze browser of je back-up-ZIP-bestand).",
   "explain.fix.installed": "Koppel het los, sluit het weer aan en kies Instellen afronden.",

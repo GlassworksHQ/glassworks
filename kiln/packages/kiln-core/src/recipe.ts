@@ -13,13 +13,17 @@ import type { BackupMeta } from './backup';
 export interface LoaderDevice {
   log: (line: string) => void;
   close?(): Promise<void>;
+  /** True when the panel already held Kiln's temporary loader on arrival (an earlier run stopped before restoring stock). */
+  readonly hadTemporaryLoader?: boolean;
 }
 
 /**
  * What the install step reads and writes the device through: U-Boot's fastboot by default, or the frame's own link that
  * answers the same calls (`FrameCode.usb`, kiln-core rockusb.ts). Every write is read back before it returns.
  */
-export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 'readPartition' | 'flashVerified' | 'reboot'>;
+export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 'readPartition' | 'flashVerified' | 'reboot'> & {
+  close?(): Promise<void>;
+};
 
 /**
  * A connect step that writes before the backup (a loader that has to be on flash to start, unlike FEL's RAM boot). Its
@@ -107,6 +111,8 @@ export interface BootCompareResult {
   diffs?: readonly string[];
   summary?: string;
   reason?: string;
+  /** True when the installed boot image fails its own header `id` digest check (half-written or damaged). */
+  corrupt?: boolean;
 }
 
 export interface BackupPlan {
