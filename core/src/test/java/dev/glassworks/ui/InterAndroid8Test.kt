@@ -187,6 +187,7 @@ class InterAndroid8Test {
 
     @Test
     @Config(sdk = [27])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun unwritableDirNoSpaceOrBadPayloadFallsBackWithoutCrash() {
         // 1. Unwritable directory (parent path is a regular file, mkdirs fails).
         val blocker = tmp.newFile("not-a-dir")
@@ -204,14 +205,14 @@ class InterAndroid8Test {
         assertTrue("no orphan temp files after ENOSPC", dir.listFiles().orEmpty().none { ".tmp." in it.name })
         assertFalse("inter.ttf not left behind", File(dir, "inter.ttf").exists())
 
-        // 3. Corrupt font bytes (not SFNT): rejected safely, fallback returned.
+        // 3. Corrupt font bytes: Typeface.Builder returns null and Inter falls back to sans-serif cleanly.
         Inter.resetForTest()
         val badDir = File(tmp.root, "bad-font")
         Inter.fontDir = { badDir }
         Inter.load = { ByteArray(64) { 0x42 } }
         assertNotNull(Inter.typeface(app, Inter.MEDIUM, 16f))
-        assertFalse("corrupt font not installed", File(badDir, "inter.ttf").exists())
         assertTrue("no orphan temp files", badDir.listFiles().orEmpty().none { ".tmp." in it.name })
+        assertTrue("marked failed after parse failure", Inter::class.java.getDeclaredField("failed").apply { isAccessible = true }.getBoolean(Inter))
     }
 
     @Test

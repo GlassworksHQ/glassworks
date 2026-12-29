@@ -26,7 +26,6 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.s1.KioskApp
-import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.KioskSettingsOverlay
@@ -116,7 +115,7 @@ class InterApi27ScreensTest {
 
     @Test
     fun settingsFitOnApi27Portrait() {
-        val frame = AqaraS1Plus()
+        val frame = TestFrames.tablet(app)
         val running = panes.all()
         val radio = radioDefinition(app, FixedReadout(null, running = true))
         val defs = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app)

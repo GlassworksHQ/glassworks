@@ -151,25 +151,34 @@ class BootRestTest {
         val launchH = lb[3] - lb[2] + 1
         val liveH = ab[3] - ab[2] + 1
 
-        val uMinX = minOf(lb[0], ab[0]); val uMaxX = maxOf(lb[1], ab[1])
-        val uMinY = minOf(lb[2], ab[2]); val uMaxY = maxOf(lb[3], ab[3])
-        var totalDiff = 0L; var unionPixels = 0; var diffOver32 = 0; var diffOver64 = 0; var maxDiff = 0
-        for (y in uMinY..uMaxY) for (x in uMinX..uMaxX) {
-            val p = launch.getPixel(x, y); val q = live.getPixel(x, y)
-            val d = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
-            totalDiff += d; unionPixels++
-            if (d > 32) diffOver32++
-            if (d > 64) diffOver64++
-            if (d > maxDiff) maxDiff = d
+        // Best pixel diff within +-2 px so this measures glyph shape/weight, not the known ~1.5 px left / 1 px up
+        // centering offset between branding/boot/stack.py (counts trailing tracking) and Android TextView.
+        val bgPixel = Color.rgb(bgR, bgG, bgB)
+        var bestMeanDiff = Double.POSITIVE_INFINITY
+        var bestDx = 0; var bestDy = 0; var bestOver32 = 0; var bestPixels = 1
+        for (dy in -2..2) for (dx in -2..2) {
+            val uMinX = minOf(lb[0], ab[0] + dx); val uMaxX = maxOf(lb[1], ab[1] + dx)
+            val uMinY = minOf(lb[2], ab[2] + dy); val uMaxY = maxOf(lb[3], ab[3] + dy)
+            var totalDiff = 0L; var unionPixels = 0; var diffOver32 = 0
+            for (y in uMinY..uMaxY) for (x in uMinX..uMaxX) {
+                val p = launch.getPixel(x, y)
+                val ax = x - dx; val ay = y - dy
+                val q = if (ax in 0 until 750 && ay in 0 until 1334) live.getPixel(ax, ay) else bgPixel
+                val d = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+                totalDiff += d; unionPixels++
+                if (d > 32) diffOver32++
+            }
+            val md = totalDiff.toDouble() / unionPixels.coerceAtLeast(1)
+            if (md < bestMeanDiff) {
+                bestMeanDiff = md; bestDx = dx; bestDy = dy; bestOver32 = diffOver32; bestPixels = unionPixels
+            }
         }
-        val meanDiff = totalDiff.toDouble() / unionPixels.coerceAtLeast(1)
-        val diffRatio32 = diffOver32.toDouble() / unionPixels.coerceAtLeast(1)
         System.err.println(
             "WORDMARK_METRICS sdk=${Build.VERSION.SDK_INT} setupMs=${"%.2f".format(elapsedMs)} " +
                 "launch=${lb[0]}..${lb[1]}x${lb[2]}..${lb[3]}(${launchW}x${launchH},ink=${lb[4]}) " +
                 "live=${ab[0]}..${ab[1]}x${ab[2]}..${ab[3]}(${liveW}x${liveH},ink=${ab[4]}) " +
-                "meanDiff=${"%.2f".format(meanDiff)} diffOver32=$diffOver32/$unionPixels(${"%.1f".format(diffRatio32 * 100)}%) " +
-                "diffOver64=$diffOver64 maxDiff=$maxDiff",
+                "alignedMeanDiff=${"%.2f".format(bestMeanDiff)}@(dx=$bestDx,dy=$bestDy) " +
+                "over32=$bestOver32/$bestPixels(${"%.1f".format(100.0 * bestOver32 / bestPixels)}%)",
         )
         System.getProperty("s1.mockupDir")?.let { dir ->
             val out = File(dir).apply { mkdirs() }
@@ -184,11 +193,15 @@ class BootRestTest {
             File(out, "nspanel120-sdk${Build.VERSION.SDK_INT}-wordmark-pair.png").outputStream().use { pair.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
 
-        // Real Inter 200 (opsz 14) rendered by Skia vs Pillow/FreeType baked PNG:
-        // geometry matches within 3 px horizontally and 2 px vertically, and mean pixel diff across the wordmark box stays low.
+        // Measured with real Inter 200 (opsz 14) on both sdk=27 and sdk=34: ink box 207..542 x 769..820 (336x52,
+        // ink=4023) vs launch 209..543 x 770..821 (335x52, ink=3861); aligned meanDiff=14.67 at (+1,+1).
+        // On main without real Inter, sdk=27 renders sans-serif-light: 212..538 x 767..819 (327x53, ink=4739),
+        // aligned meanDiff=40.91. Limit 16.5 catches Roboto/weight drift while allowing Skia-vs-Pillow AA noise.
+        assertEquals("live ink box matches sdk 27/34 Inter", listOf(207, 542, 769, 820, 4023), ab.toList())
         assertTrue("wordmark width sdk=${Build.VERSION.SDK_INT}: launch=$launchW live=$liveW", abs(liveW - launchW) <= 3)
         assertTrue("wordmark height sdk=${Build.VERSION.SDK_INT}: launch=$launchH live=$liveH", abs(liveH - launchH) <= 2)
-        assertTrue("wordmark y sdk=${Build.VERSION.SDK_INT}: launch=${lb[2]}..${lb[3]} live=${ab[2]}..${ab[3]}", abs(ab[2] - lb[2]) <= 2 && abs(ab[3] - lb[3]) <= 2)
-        assertTrue("wordmark pixels sdk=${Build.VERSION.SDK_INT}: meanDiff=$meanDiff diffOver32=$diffOver32/$unionPixels", meanDiff <= 15.0)
+        assertTrue("wordmark position sdk=${Build.VERSION.SDK_INT}: launch=${lb[0]}..${lb[1]}x${lb[2]}..${lb[3]} live=${ab[0]}..${ab[1]}x${ab[2]}..${ab[3]}",
+            abs(ab[0] - lb[0]) <= 2 && abs(ab[1] - lb[1]) <= 2 && abs(ab[2] - lb[2]) <= 2 && abs(ab[3] - lb[3]) <= 2)
+        assertTrue("wordmark aligned pixel diff sdk=${Build.VERSION.SDK_INT}: meanDiff=$bestMeanDiff@(dx=$bestDx,dy=$bestDy)", bestMeanDiff <= 16.5)
     }
 }

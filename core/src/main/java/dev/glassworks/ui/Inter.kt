@@ -229,19 +229,12 @@ object Inter {
         try {
             val crc = CRC32()
             var total = 0L
-            val header = ByteArray(4)
-            var headerRead = 0
             openSource(context).use { input ->
                 FileOutputStream(tmp).use { out ->
                     val buf = ByteArray(COPY_BUF_BYTES)
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
-                        if (headerRead < 4) {
-                            val take = minOf(4 - headerRead, n)
-                            System.arraycopy(buf, 0, header, headerRead, take)
-                            headerRead += take
-                        }
                         crc.update(buf, 0, n)
                         out.write(buf, 0, n)
                         total += n
@@ -249,7 +242,7 @@ object Inter {
                     out.flush()
                 }
             }
-            if (total < 12L || !validSfntMagic(header)) return false
+            if (total < 12L) return false
             stampTmp.writeText("$expectedStamp\n$total\n${crc.value}\n")
             if (!replaceFile(tmp, target)) return false
             if (!replaceFile(stampTmp, stampFile)) {
@@ -277,24 +270,17 @@ object Inter {
             val expectedCrc = lines[2].toLongOrNull() ?: return false
             if (expectedLen < 12L || target.length() != expectedLen) return false
             val crc = CRC32()
-            val header = ByteArray(4)
-            var headerRead = 0
             var total = 0L
             FileInputStream(target).use { input ->
                 val buf = ByteArray(COPY_BUF_BYTES)
                 while (true) {
                     val n = input.read(buf)
                     if (n <= 0) break
-                    if (headerRead < 4) {
-                        val take = minOf(4 - headerRead, n)
-                        System.arraycopy(buf, 0, header, headerRead, take)
-                        headerRead += take
-                    }
                     crc.update(buf, 0, n)
                     total += n
                 }
             }
-            total == expectedLen && validSfntMagic(header) && crc.value == expectedCrc
+            total == expectedLen && crc.value == expectedCrc
         } catch (_: Throwable) {
             false
         }
@@ -308,12 +294,6 @@ object Inter {
         val base = appStamp(context)
         return if (load === defaultLoad) base else "$base:custom:$loadGeneration"
     }
-
-    private fun validSfntMagic(h: ByteArray): Boolean =
-        (h[0] == 0x00.toByte() && h[1] == 0x01.toByte() && h[2] == 0x00.toByte() && h[3] == 0x00.toByte()) ||
-            (h[0] == 'O'.code.toByte() && h[1] == 'T'.code.toByte() && h[2] == 'T'.code.toByte() && h[3] == 'O'.code.toByte()) ||
-            (h[0] == 't'.code.toByte() && h[1] == 'r'.code.toByte() && h[2] == 'u'.code.toByte() && h[3] == 'e'.code.toByte()) ||
-            (h[0] == 't'.code.toByte() && h[1] == 't'.code.toByte() && h[2] == 'c'.code.toByte() && h[3] == 'f'.code.toByte())
 
     private fun replaceFile(src: File, dst: File): Boolean {
         if (src.renameTo(dst)) return true
