@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -35,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.UnderlinedCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -304,23 +306,38 @@ internal class MoreInfoUpdateView(
         bindFooter(s)
         val msg = JSONObject().put("type", "call_service").put("domain", "update").put("service", "install").put("service_data", data)
         ctx.callWs(msg) { ok, _, err ->
+            if (!ok) ctx.main.post { installFailed(err) }
+        }
+    }
+
+    /** HA's _localizeInstallError uses the integration's exception before its raw message. */
+    private fun installFailed(msg: JSONObject?) {
+        val fallback = msg?.optString("message", "").orEmpty().ifEmpty { msg?.optString("code", "").orEmpty() }
+        val integration = msg?.optString("translation_domain", "").orEmpty()
+        val key = msg?.optString("translation_key", "").orEmpty()
+        if (integration.isEmpty() || key.isEmpty()) return showInstallFailure(fallback)
+        val request = JSONObject().put("type", "frontend/get_translations").put("category", "exceptions")
+            .put("integration", JSONArray().put(integration)).put("language", HaLocale.current.language)
+        ctx.callWs(request) { ok, result, _ ->
             ctx.main.post {
-                if (ok) return@post
-                val message = err?.optString("message")?.takeIf { it.isNotEmpty() } ?: err?.optString("code").orEmpty()
-                if (!shownInSheet()) {
-                    // `_isShown()` is false: the dialog closed, is closing, or shows its History tab. HA tells it in a
-                    // toast over the page, for 10 s. (Its Supervisor logs action is for a Supervisor update, which
-                    // HA's own dialog shows: MoreInfoRoute.)
-                    ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(
-                        HaText.ui("ui.dialogs.more_info_control.update.install_failed", "error" to message),
-                        durationMs = INSTALL_FAILED_TOAST_MS,
-                    ))
-                    return@post
-                }
-                installErrorText = message
-                ctx.store[entityId]?.let(::bindFooter)
+                val resources = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("resources")
+                val translated = resources?.optString(ServiceCallFailure.exceptionKey(integration, key), "")
+                showInstallFailure(if (translated.isNullOrEmpty()) fallback else ServiceCallFailure.message("update", "install", msg, translated))
             }
         }
+    }
+
+    private fun showInstallFailure(message: String) {
+        // The dialog can close or switch to History while the translation is loading.
+        if (!shownInSheet()) {
+            ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(
+                HaText.ui("ui.dialogs.more_info_control.update.install_failed", "error" to message),
+                durationMs = INSTALL_FAILED_TOAST_MS,
+            ))
+            return
+        }
+        installErrorText = message
+        ctx.store[entityId]?.let(::bindFooter)
     }
 
     /** Each message as HA's `ha-alert` of its severity, with its Markdown. */

@@ -323,7 +323,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/MoreInfoHistory.kt" to 6,
             "cards/MoreInfoSheet.kt" to 1,
             "cards/MoreInfoStateCards.kt" to 1,
-            "cards/MoreInfoUpdate.kt" to 4,
+            "cards/MoreInfoUpdate.kt" to 3,
             "cards/MoreInfoVacuum.kt" to 1,
             "cards/MushroomChipsCard.kt" to 5,
             "cards/MushroomNumberCard.kt" to 1,
