@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -156,6 +157,21 @@ class WebFontsTest {
         font("p.ttf", "pacifico.ttf")
         configure("fonts.css")
         VitroFonts.family = "Pacifico, sans-serif"
+    }
+
+    @Test fun aLoadedFaceReplacesTheCachedTileIconStrut() {
+        startPacifico()
+        val theme = ThemeCatalog.ThemeDefinition(mapOf("ha-font-family-body" to "Pacifico, sans-serif", "ha-font-size-m" to "24px"))
+        val ctx = testContext(activity, theme = ThemeResolver.resolve(ThemeCatalog(themes = mapOf("T" to theme)), true, "T"))
+        val before = WebFonts.changeGen
+        val fallback = ExactOrigin.tileSvgInsetAu(ctx)
+        assertEquals(fallback, ExactOrigin.tileSvgInsetAu(ctx))
+        drain()
+        assertTrue(WebFonts.lookup("Pacifico", 400, false, sizeSp = 24f) is WebFonts.Lookup.Ready)
+        assertTrue(WebFonts.changeGen > before)
+        val loaded = ExactOrigin.tileSvgInsetAu(ctx)
+        assertNotEquals(fallback, loaded)
+        assertEquals(ExactOrigin.tileSvgInsetAu(ctx, 24f), loaded)
     }
 
     @Test fun aRetainedInputNumberMatchesAFreshOpenWithPacifico() {
