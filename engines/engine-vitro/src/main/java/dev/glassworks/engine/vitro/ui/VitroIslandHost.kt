@@ -67,8 +67,7 @@ internal fun VitroView.fallbackDecision(
     builtIcons: List<IconWebCard> = iconRoute?.islands.orEmpty(),
 ): WebFallback.Decision? {
     val scripts = IslandScripts.of(resourcesList)
-    return panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
-        ?: view.webFallback
+    return view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
         ?: iconRoute?.fallback

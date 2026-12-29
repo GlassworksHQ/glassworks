@@ -7,9 +7,10 @@ package dev.glassworks.engine.vitro.model
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** HA frontend 20261125.1 (Apache-2.0), `strategies/home/home-other-devices-view-strategy.ts`, for non-admins. */
+/** HA frontend 20261125.1 (Apache-2.0), `strategies/home/home-other-devices-view-strategy.ts`. */
 internal object HomeOtherDevicesStrategy {
-    fun generate(inputs: HomeOverviewStrategy.Inputs): JSONObject {
+    /** [homePanel]: the strategy's `home_panel`, whose page answers the "Assign area" button. */
+    fun generate(inputs: HomeOverviewStrategy.Inputs, homePanel: Boolean = true): JSONObject {
         val reg = inputs.registries
         fun filter(f: HomeEntityFilters.EntityFilter) = HomeEntityFilters.filter(f, reg, inputs.deviceClass, inputs::hasState)
         val ids = HomeEntityFilters.findEntities(inputs.entityIds, HomeEntityFilters.OTHER_DEVICES_FILTERS.map(::filter))
@@ -22,7 +23,7 @@ internal object HomeOtherDevicesStrategy {
             val entities = groups.getValue(device).filter(primary)
             if (entities.isEmpty()) continue
             val name = device.name.ifEmpty { inputs.ui("ui.panel.lovelace.strategy.home.unnamed_device") }
-            sections.put(section(name, entities))
+            sections.put(section(inputs, device.id.takeIf { inputs.isAdmin }, homePanel, name, entities))
         }
         if (sections.length() == 0) return organized(inputs)
         if (sections.length() == 1) sections.getJSONObject(0).put("column_span", 2)
@@ -30,9 +31,20 @@ internal object HomeOtherDevicesStrategy {
             .put("max_columns", sections.length().coerceIn(2, 3)).put("sections", sections)
     }
 
-    private fun section(name: String, entities: List<String>): JSONObject {
-        val heading = JSONObject().put("type", "heading").put("heading", name)
-            .put("tap_action", JSONObject().put("action", "none")).put("badges", JSONArray())
+    /** [managed]: the device an administrator can open and give an area; null for anyone else. */
+    private fun section(
+        inputs: HomeOverviewStrategy.Inputs, managed: String?, homePanel: Boolean, name: String, entities: List<String>,
+    ): JSONObject {
+        val open = if (managed == null) JSONObject().put("action", "none")
+            else JSONObject().put("action", "navigate").put("navigation_path", "/config/devices/device/$managed")
+        val badges = JSONArray()
+        if (managed != null && homePanel) {
+            val assign = JSONObject().put("type", HomeDashboardStrategy.ASSIGN_AREA).put("device_id", managed)
+            badges.put(JSONObject().put("type", "button").put("icon", "mdi:home-plus")
+                .put("text", inputs.ui("ui.panel.lovelace.strategy.home-other-devices.assign_area"))
+                .put("tap_action", JSONObject().put("action", "fire-dom-event").put("home_panel", assign)))
+        }
+        val heading = JSONObject().put("type", "heading").put("heading", name).put("tap_action", open).put("badges", badges)
         val rows = JSONArray()
         for (id in entities) rows.put(JSONObject().put("entity", id).put("name", JSONObject().put("type", "entity")))
         val card = JSONObject().put("type", "entities").put("entities", rows)
