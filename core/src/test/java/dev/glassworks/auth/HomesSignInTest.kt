@@ -1228,18 +1228,100 @@ class HomesSignInTest {
         assertTrue(HaAuth.heardFrom(a))
     }
 
-    /** Someone signed in at the new address, with nothing left at the old one to ask. */
+    /** Only the old sign-in may use the previously verified address, even after the move unchecks it. */
     @Test fun aHomeMovesWithTheSignInMadeThere() {
         val (a, _) = two()
         token()
         homes.change(a) { it.copy(dashboard = "${x.base}/lovelace/hall", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(secure, "manual", checked = true)))) }
+        x.asked.clear()
+        posts.clear()
         assertTrue(HaAuth.moveHome(a, y.base, y.signIn("new")))
+        finished("ha-home")
+        assertTrue("only the old home's HTTPS address", posts.singleOrNull() == "$secure/auth/revoke")
+        assertTrue("only the replaced sign-in", x.asked.singleOrNull() == "/auth/revoke {token=x-one}")
         assertEquals(y.signIn("new"), prefs.auth)
         assertEquals("${y.base}/lovelace/hall", prefs.urlSetting)
         assertFalse("which may be another Home Assistant", homes.get(a)!!.alternatives.single().address.checked)
         x.asked.clear()
         assertEquals("y for y-new", token())
         assertEquals(emptyList<String>(), x.asked.toList())
+    }
+
+    @Test fun movingAnotherHomeSavesFirstAndDoesNotWaitForAnUnreachableOldAddress() {
+        val (a, b) = two()
+        val next = secured("new")
+        val moved = CountDownLatch(1)
+        val attempts = CopyOnWriteArrayList<Boolean>()
+        HaAuth.http = object : HttpPoster {
+            override fun get(url: String, maxBytes: Int) = error("unexpected request")
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                attempts += url == "${x.base}/auth/revoke" && body == OAuth.form("token" to "x-two") &&
+                    KioskPrefs(app).homes!!.signIn(b) == next && moved.await(5, TimeUnit.SECONDS)
+                throw java.io.IOException("offline")
+            }
+        }
+        val log = moveLog {
+            assertTrue(HaAuth.moveHome(b, next.haBase, next))
+            moved.countDown()
+        }
+        assertEquals(listOf(true), attempts.toList())
+        assertTrue("the failed revoke is reported", "revoke not confirmed" in log)
+        assertFalse("no credentials or exception text", "x-two" in log || "x-new" in log || "offline" in log)
+        assertEquals(next, homes.signIn(b))
+        assertEquals(a, prefs.homeId)
+    }
+
+    @Test fun movingToAnotherNameForTheSameServerNeverRevokesTheKeptToken() {
+        val (a, _) = two()
+        assertTrue(HaAuth.moveHome(a, secure, secured("one")))
+        finished("ha-home")
+        assertTrue(posts.isEmpty())
+        assertEquals(secured("one"), homes.signIn(a))
+    }
+
+    @Test fun aMoveThatCouldNotBeSavedNeverRevokesTheOldSignIn() {
+        val (a, _) = two()
+        // The address being promoted is no longer on the list.
+        assertFalse(HaAuth.moveHome(a, y.base, y.signIn("new"), promote = true))
+        finished("ha-home")
+        assertTrue(posts.isEmpty())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+    }
+
+    private fun moveLog(move: () -> Unit): String {
+        val out = System.out
+        val printed = java.io.ByteArrayOutputStream()
+        ShadowLog.clear()
+        System.setOut(java.io.PrintStream(printed, true))
+        try {
+            move()
+            finished("ha-home")
+        } finally {
+            System.setOut(out)
+        }
+        return printed.toString() + ShadowLog.getLogs().joinToString { it.msg }
+    }
+
+    @Test fun approvingTheNewAddressOnAnotherNetworkDoesNotAllowTheOldSignInThere() {
+        val a = homes.add(x.base, "manual", signIn = x.signIn("one"), on = home)!!.id
+        net = away
+        val log = moveLog { assertTrue(HaAuth.moveHome(a, y.base, y.signIn("new"), on = away)) }
+        assertTrue("the skipped revoke is reported", "no revoke sent" in log)
+        assertFalse("no credentials in the log", "x-one" in log || "y-new" in log)
+        assertTrue(posts.isEmpty())
+        assertEquals(y.signIn("new"), homes.signIn(a))
+    }
+
+    @Test fun aMoveChecksForAnotherHouseAgainBeforeSendingTheRevoke() {
+        val (a, _) = two()
+        HomeNetwork.read = {
+            if (Thread.currentThread().name == "ha-home") homes.change(a) { HomeReach.anotherHere(it, home) }
+            home
+        }
+        assertTrue(HaAuth.moveHome(a, y.base, y.signIn("new"), on = home))
+        finished("ha-home")
+        assertTrue(posts.isEmpty())
+        assertEquals(y.signIn("new"), homes.signIn(a))
     }
 
     @Test fun anAddressStaysWhichOfTheTwoItIs() {
@@ -1257,6 +1339,8 @@ class HomesSignInTest {
         homes.change(a) { it.copy(dashboard = "${x.base}/lovelace/hall?kiosk") }
         val moved = x.base.replace("127.0.0.1", "localhost")
         assertTrue(HaAuth.moveHome(a, moved))
+        finished("ha-home")
+        assertTrue(posts.none { it.endsWith("/auth/revoke") })
         assertEquals("$moved/lovelace/hall?kiosk", prefs.urlSetting)
         assertEquals(moved, prefs.haBase)
         assertTrue(HaAuth.signedIn)

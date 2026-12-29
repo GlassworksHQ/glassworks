@@ -63,11 +63,11 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val dial = GaugeCanvasView(
         ctx.context,
         track = ctx.theme.backgroundColor,
-        textColor = ctx.theme.primaryTextColor,
+        textColor = ctx.primaryInk,
         needleStroke = ctx.theme.plainCardColor,
     )
     // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
-    private val nameView = graphLabel(ctx, 14f, ctx.theme.primaryTextColor, cut = true).apply {
+    private val nameView = graphLabel(ctx, 14f, ctx.primaryInk, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -87,6 +87,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         col.addView(dial, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(28f)))
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.primaryInk)
+            dial.setInk(ctx.primaryInk)
+        }
         dial.setLevels(if (needle) levels() else null, minVal, maxVal)
 
         val eid = config.entity
@@ -371,6 +375,13 @@ internal class GaugeCanvasView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
     }
+    fun setInk(color: Int) {
+        if (textPaint.color == color) return
+        textPaint.color = color
+        needleFill.color = color
+        invalidate()
+    }
+
     // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
     // out to device pixels before fitting the box to the dial.
     private val valueSize = 16f * 60 / GeckoSnap.perPx(dp)
