@@ -294,6 +294,7 @@ class SaverTapsTest {
             "EarlyTouches.kt", // a dialog's
             "ControlSwitchGestures.kt", // a toggle: the frame round the cards ends a finger that slides
             "BubbleMediaPlayer.kt", // the room between its parts
+            "BubbleAlarmKeypad.kt", // only the gaps between keys in a popup that cannot open over the screensaver
             "CalendarMonthTap.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
             "CameraPlayerOverlay.kt", "CameraStreamBadge.kt", "CameraStreamInfo.kt", // no live camera there
         )

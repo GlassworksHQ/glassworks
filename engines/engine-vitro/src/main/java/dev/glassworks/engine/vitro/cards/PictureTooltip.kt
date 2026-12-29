@@ -35,7 +35,19 @@ internal object PictureTooltip {
         if (action == "none") return ""
         val start = if (hold) HaText.ui("ui.panel.lovelace.cards.picture-elements.hold") else HaText.ui("ui.panel.lovelace.cards.picture-elements.tap")
         // HA puts a space before the navigate, url and toggle phrases, and none before the others.
-        return start + when (action) {
+        return start + phrase(config, action, name)
+    }
+
+    /** TalkBack supplies the gesture, so only the translated action belongs in the Android label. */
+    fun actionLabel(raw: JSONObject, name: String, hold: Boolean): String? {
+        val key = if (hold) "hold_action" else "tap_action"
+        if (raw.has(key) && raw.isNull(key)) return null
+        val config = raw.actionOf(key) ?: MORE_INFO
+        return phrase(config, config.text("action") ?: return null, name).trim().ifEmpty { null }
+    }
+
+    private fun phrase(config: JSONObject, action: String, name: String): String =
+        when (action) {
             "navigate" -> " " + HaText.ui("ui.panel.lovelace.cards.picture-elements.navigate_to", "location" to config.text("navigation_path"))
             "url" -> " " + HaText.ui("ui.panel.lovelace.cards.picture-elements.url", "url_path" to config.text("url_path"))
             "toggle" -> " " + HaText.ui("ui.panel.lovelace.cards.picture-elements.toggle", "name" to name)
@@ -48,7 +60,6 @@ internal object PictureTooltip {
             "more-info" -> HaText.ui("ui.panel.lovelace.cards.picture-elements.more_info", "name" to name)
             else -> ""
         }
-    }
 
     private val MORE_INFO: JSONObject get() = JSONObject().put("action", "more-info")
 }

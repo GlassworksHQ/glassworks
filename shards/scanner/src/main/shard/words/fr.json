@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Ouverture de la caméra…",
+  "scanner.hold": "Présente un code-barres ou un code QR devant le panneau",
+  "scanner.nocamera": "Caméra indisponible. L’interrupteur de confidentialité est-il activé ?",
+  "scanner.mirror": "Effet miroir",
+  "scanner.mirror.detail": "Tu vois ta main comme dans un miroir. Les deux modes lisent les codes.",
+  "scanner.note": "Caméra active uniquement sur la carte de lecture. Aucune image enregistrée ni envoyée."
+}

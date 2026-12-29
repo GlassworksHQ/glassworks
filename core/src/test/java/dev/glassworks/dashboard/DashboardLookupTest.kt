@@ -17,7 +17,8 @@ import org.junit.Test
 class DashboardLookupTest {
     private val origin = "http://homeassistant.local:8123"
     private val sent = mutableListOf<String>()
-    private val published = mutableMapOf<String, Int>()
+    private val published = mutableMapOf<String, DashboardCheck>()
+    private var plan: () -> Int? = { 0 }
     private var current = true
     private var resources: JSONArray? = JSONArray("""[{"url":"/local/example.js"}]""")
     private var user = JSONObject("""{"id":"alex","is_admin":false}""")
@@ -43,7 +44,9 @@ class DashboardLookupTest {
                 "auth/current_user" -> user
                 "get_panels" -> panels
                 "lovelace/resources" -> resources
-                "lovelace/config" -> if (message.getString("url_path") == "dash-room") JSONObject("""{"views":[{}]}""") else null
+                "lovelace/config" -> if (message.getString("url_path") == "dash-room") {
+                    JSONObject("""{"views":[{"visible":[{"user":"alex"}],"cards":[{"type":"thermostat"}]}]}""")
+                } else null
                 else -> error("unexpected request")
             }
             reply = JSONObject().put("type", "result").put("id", message.getInt("id"))
@@ -64,21 +67,32 @@ class DashboardLookupTest {
             assertEquals("alex", id)
             assertEquals("/local/example.js", scripts.getJSONObject(0).getString("url"))
             assertEquals(1, config.getJSONArray("views").length())
-            0
+            plan()
         }
     }
 
     @Test fun oneAuthenticatedSocketChecksOnlyAccessibleLovelacePanelsAndSkipsMissingConfigs() {
         check()
         assertEquals(listOf("auth", "auth/current_user", "get_panels", "lovelace/resources", "dash-missing", "dash-room"), sent)
-        assertEquals(mapOf("dash-room" to 0), published)
+        assertEquals(mapOf("dash-room" to DashboardCheck(0, listOf("d"))), published)
     }
 
     @Test fun missingResourcesDoNotBecomeAnEmptyList() {
         resources = null
         check()
-        assertEquals("lovelace/resources", sent.last())
-        assertTrue(published.isEmpty())
+        assertEquals(mapOf("dash-room" to DashboardCheck(null, listOf("d"))), published)
+    }
+
+    @Test fun anUncheckedViewCanStillHaveAnOutline() {
+        plan = { null }
+        check()
+        assertEquals(mapOf("dash-room" to DashboardCheck(null, listOf("d"))), published)
+    }
+
+    @Test fun aFailedPlanDoesNotHideTheOutline() {
+        plan = { error("unavailable") }
+        check()
+        assertEquals(mapOf("dash-room" to DashboardCheck(null, listOf("d"))), published)
     }
 
     @Test fun missingUserStopsTheCheck() {

@@ -1,4 +1,11 @@
 {
+  "beta.heading": "Kiln beta · PR #{pr} · {revision}",
+  "beta.demo": "Demo",
+  "beta.notice": "Versione di prova. Tempi e passaggi verificati restano in locale. Non viene inviato nulla.",
+  "beta.record": "Registra prova",
+  "beta.stop": "Ferma e verifica",
+  "beta.report": "Salva rapporto",
+  "beta.discard": "Elimina",
   "shell.home": "Glassworks Kiln, scegli un altro dispositivo",
   "shell.language": "Lingua",
   "shell.browser.ready": "Pronto",

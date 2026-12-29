@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaDataSource
 import android.media.MediaPlayer
+import android.os.Handler
 import android.os.Looper
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
@@ -48,7 +49,15 @@ class VideoSlideTest {
         override fun setDataSource(source: MediaDataSource) { setupFails?.let { throw it }; super.setDataSource(source) }
         override fun start() { if (startFails) error("the decoder is gone"); super.start() }
         override fun setVolume(left: Float, right: Float) { volume = left to right; super.setVolume(left, right) }
-        override fun release() { super.release(); released++ }
+        // Robolectric 4.17 peeks at the next message and then polls the queue separately. If
+        // ShadowMediaPlayer removes its completion in between, idle() can run the photo timer
+        // in its place (#4844). Serialize the shadow's queue changes with the paused looper.
+        override fun release() {
+            Handler(Looper.getMainLooper()).post {
+                super.release()
+                released++
+            }
+        }
     }
 
     private val app = RuntimeEnvironment.getApplication()
@@ -60,7 +69,8 @@ class VideoSlideTest {
     private var volume: Pair<Float, Float>? = null
     private var setupFails: RuntimeException? = null
     private var startFails = false
-    @Volatile private var released = 0
+    private var created = 0
+    private var released = 0
     @Volatile private var open = 0
     @Volatile private var videoStatus = 206
     /** Read through while the workers still add to it, which a synchronizedList doesn't cover. */
@@ -85,7 +95,7 @@ class VideoSlideTest {
             else -> body(stills.getValue(path.split('/')[2]))
         }
     } })
-    private val view by lazy { PhotoView(app, context, FakeHomeAssistantMedia(), immich, RoomLight(app) {}) { Player() } }
+    private val view by lazy { PhotoView(app, context, FakeHomeAssistantMedia(), immich, RoomLight(app) {}) { created++; Player() } }
 
     @Before fun set() {
         ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(12_000, 50) }
@@ -97,7 +107,7 @@ class VideoSlideTest {
 
     @After fun close() {
         view.close()
-        until("let go") { open == 0 }
+        until("let go") { open == 0 && released == created }
         ShadowMediaPlayer.resetStaticState()
     }
 
@@ -204,7 +214,10 @@ class VideoSlideTest {
         main.idleFor(Duration.ofMillis(100))
         frames(slide, 10)
         main.idle()
-        main.idleFor(Duration.ofMillis(VideoSlide.CHECK_MS + 100))
+        main.idleFor(Duration.ofMillis(VideoSlide.CHECK_MS - 1))
+        assertEquals("still playing until the frame check", slide, this.slide)
+        main.idleFor(Duration.ofMillis(1))
+        assertNull("the frame check rejected the video", this.slide)
         staysAStill()
     }
 

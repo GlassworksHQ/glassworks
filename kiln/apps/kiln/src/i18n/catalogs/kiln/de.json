@@ -1,4 +1,11 @@
 {
+  "beta.heading": "Kiln beta · PR #{pr} · {revision}",
+  "beta.demo": "Demo",
+  "beta.notice": "Testversion. Zeiten und bestätigte Schritte bleiben lokal. Es wird nichts gesendet.",
+  "beta.record": "Test aufzeichnen",
+  "beta.stop": "Stoppen und prüfen",
+  "beta.report": "Testbericht speichern",
+  "beta.discard": "Verwerfen",
   "shell.home": "Glassworks Kiln, anderes Gerät wählen",
   "shell.language": "Sprache",
   "shell.browser.ready": "Bereit",

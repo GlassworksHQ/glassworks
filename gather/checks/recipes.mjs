@@ -1,3 +1,5 @@
+import { deviceResults, newDevice } from './new-device.mjs';
+
 // Reviewed commands only. Links select an immutable revision, never an operation or parameter.
 export const checks = [
   {
@@ -38,11 +40,13 @@ export const checks = [
     requires: 'Only use a device where ADB is already enabled. Skip this check if it is unavailable.',
     commands: ['getprop ro.build.version.sdk', 'getprop sys.boot_completed'],
   },
+  newDevice,
 ];
 export function commands(check) {
   return check.commands.map((command) => (check.tool === 'adb' ? 'adb shell ' + command : command)).join('\n');
 }
 export function androidResults(check, outputs) {
+  if (check.reads) return deviceResults(check, outputs);
   const [first, second] = outputs.map((value) => value?.trim());
   if (check.id === 'shelly-startup-v1')
     return [

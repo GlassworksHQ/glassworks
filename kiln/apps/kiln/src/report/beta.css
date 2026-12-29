@@ -1,0 +1,23 @@
+.kiln-beta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  background: var(--turn-wash);
+  border-bottom: 1px solid var(--edge);
+  font-size: 13px;
+}
+.kiln-beta strong { color: var(--turn-ink); }
+.kiln-beta > div { width: min(100%, 840px); }
+.kiln-beta textarea {
+  width: 100%;
+  display: block;
+  background: var(--bg);
+  color: var(--fg);
+  font: 12px/1.5 var(--f-mono);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 12px;
+}
