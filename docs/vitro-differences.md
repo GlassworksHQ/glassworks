@@ -18,6 +18,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A protected button-card action in a web island | Shows its success message when the code matches | Waits for local dispatch or for Home Assistant to accept the action's service calls. A newer approved press replaces a sequence's pending notice | A correct code alone doesn't mean the action succeeded | #5158, `IslandCodeTest` |
 | A fast double tap on something that asks first | The dialog takes taps while it fades in, so the second tap can press OK (read in the source, not tried) | OK, and Submit for a code, ignore a touch that begins less than 250 ms after the dialog opens. Cancel, keys and TalkBack work at once | A confirmation or a code protects something | #3928, `HaConfirmDialogTest`, `HaCodeDialogTest` |
 | A question still open when the panel signs in again or moves to another Home Assistant | Not compared | The confirmation or code dialog closes, and nothing runs | Its OK would act on the new Home Assistant, on a lock too | #3886, `VitroSignInTest` |
 | A lock's or an alarm's code lookup that answers after such a change | Not compared | The answer is dropped: nothing is sent or asked | The same | #3886, #3934, `RowConfirmationTest`, `MushroomAlarmCardTest` |
@@ -29,10 +30,11 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
-## More Info Activity
+## More Info navigation and Activity
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| Opening a child or a member in Home Assistant on Android 6–7 | Opens the requested controls and keeps the way back to the parent | Browse media and siren controls open Info, vacuum mapping opens Settings, and a member opens without its native parent arrow | Legacy Gecko has no page port | #5120, `MoreInfoBackTest` |
 | A busy entity on Home Assistant 2026.10 | Shows every entry from the last 24 hours (read in the source) | Shows the latest 100 entries, as Home Assistant does from 2026.11 | Each new event rebuilds the list and scrolling checks every row. Thousands of rows can freeze a slow panel. | #5101, `MoreInfoActivityTest.atMostAHundredRowsShow` |
 
 ## More Info dials and codes

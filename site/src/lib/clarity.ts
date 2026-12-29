@@ -59,7 +59,7 @@ export type ClaritySummary = Summary & {
   engine?: string;
 };
 
-/** The engines Clarity grades a frame on (frames/README.md#engines): web, the default, and Vitro. */
+/** The engines Clarity grades a frame on (frames/README.md#engines): web for the frame's grade, and Vitro. */
 export type Engine = "web" | "vitro";
 
 /**
@@ -138,7 +138,7 @@ export function clarityFor(id: string, engine: Engine = "web"): Clarity {
 
 /**
  * A frame's Vitro Clarity, when the site may show it: null while frame.json doesn't list Vitro or says
- * `published: false` (a release hasn't shipped Vitro to the frame's panels yet), so the page reads as it did before
+ * `published: false`, even if the app starts on Vitro. The page then reads as it did before
  * Vitro. Published but not measured yet, it is { state: "none" }: the page says so.
  */
 export function vitroFor(f: Pick<FrameDesign, "id" | "engines">): Clarity | null {

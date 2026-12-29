@@ -37,6 +37,7 @@ export function announce(
   milestone?: { text: string; done: boolean },
   silent?: Record<string, SilentWords>,
   frame?: Partial<TruthFrame>,
+  canUndo = false,
 ): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
@@ -45,7 +46,7 @@ export function announce(
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }
   if (s.screen === 'error') {
-    const advice = failureAdvice(s, detectClientOs(), frame, t, tx);
+    const advice = failureAdvice(s, detectClientOs(), frame, t, tx, canUndo);
     return t('wizard.announce.error', { title: advice.title, body: advice.announceBody });
   }
   if (s.screen === 'done') {
@@ -70,7 +71,7 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
     if (idle && s.flow === 'install' && s.screen === 'connect' && i === 0) return { ...x, go: { href: '/' } };
     if (idle && s.flow === 'undo' && (s.screen === 'undo-remove' || s.screen === 'connect')) {
       if (i === 0) return { ...x, go: { run: () => void session.click('undo', () => session.openUndo()) } };
-      if (i === 1 && s.screen === 'connect' && !s.undo.appsBack) return { ...x, go: { run: () => session.undoBackToRemove() } };
+      if (i === 1 && s.screen === 'connect' && !s.undo.appsBack && !s.undo.resetWaiting) return { ...x, go: { run: () => { session.undoBackToRemove(); } } };
     }
     return written && s.flow === 'install' && i < 3 ? { ...x, lock: true } : x;
   });
@@ -248,7 +249,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo)}</p>
     </Shell>
   );
 }

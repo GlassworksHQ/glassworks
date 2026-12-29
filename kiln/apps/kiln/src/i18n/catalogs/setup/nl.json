@@ -22,7 +22,7 @@
   "lan.top.paired": "Gekoppeld",
   "lan.top.notPaired": "Niet gekoppeld",
   "lan.pair.off.title": "Koppelen staat uit",
-  "lan.pair.off.body": "Home Assistant heeft dit paneel al toegevoegd, dus het koppelt alleen met een browser als je dat toestaat. Kies {allow} op de apparaatpagina van het paneel in Home Assistant, of in de instellingen van het paneel onder Home Assistant & dashboard. Koppelen blijft 30 minuten open.",
+  "lan.pair.off.body": "Open op het paneel Instellingen → Beveiliging en kies {allow}. Dit kan ook op de apparaatpagina van het paneel in Home Assistant. Je kunt 30 minuten lang koppelen.",
   "lan.pair.off.allow": "Instellen via het netwerk toestaan",
   "lan.pair.off.check": "Opnieuw controleren",
   "lan.pair.title": "Koppelen met het paneel",

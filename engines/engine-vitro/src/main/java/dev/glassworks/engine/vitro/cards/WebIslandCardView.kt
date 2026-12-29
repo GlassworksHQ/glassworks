@@ -459,6 +459,7 @@ class WebIslandCardView(
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
                         senders += send
+                        islandActions.codes.connected(send)
                         bridgeEpoch++
                         // Where the island sits on a view background the page paints, read on the main thread: posted
                         // only now that this socket is one of the senders. Posted before, it could run while this
@@ -490,6 +491,7 @@ class WebIslandCardView(
                     // subscriptions end on HA's side too (the page asks for them again on its next socket).
                     val ended = synchronized(seedLock) {
                         senders -= send
+                        islandActions.codes.disconnected(send)
                         sentConnected -= send
                         pageSubs.remove(send)?.values?.toList().orEmpty()
                     }

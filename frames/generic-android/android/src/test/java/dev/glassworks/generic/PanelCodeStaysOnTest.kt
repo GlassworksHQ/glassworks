@@ -13,6 +13,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.S1Settings
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +64,10 @@ class PanelCodeStaysOnTest {
         service = Robolectric.buildService(KioskService::class.java).create()
         val runtime = app.glassworksRuntime
         val screen = runtime.screen
+        screen.setManualBrightness(0.05f)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        assertEquals(0.05f, window, 0f)
 
         // Let the Mirror enter blackout sleep after the 20 s idle timeout.
         advance(25_000)
@@ -75,6 +80,7 @@ class PanelCodeStaysOnTest {
         advance(100)
         assertTrue("showing a panel code wakes the screen", screen.screenOn)
         assertFalse("blackout lifted while code is shown", screen.blackout)
+        assertEquals(0.1f, window, 0f)
 
         advance(120_000)
         assertTrue("screen stays awake past the 20 s idle timeout while code is displayed", screen.screenOn)
@@ -84,6 +90,7 @@ class PanelCodeStaysOnTest {
         runtime.panelCode.dismiss()
         advance(19_000)
         assertTrue("still awake before idle timeout elapses", screen.screenOn)
+        assertEquals(0.05f, window, 0f)
         advance(2_000)
         assertFalse("screen sleeps again once idle timeout elapses after dismiss", screen.screenOn)
         assertTrue("Mirror returns to blackout sleep", screen.blackout)
