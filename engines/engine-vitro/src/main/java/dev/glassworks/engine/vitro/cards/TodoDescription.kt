@@ -22,7 +22,6 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -42,7 +41,7 @@ internal class TodoTextBlock(
  * are drawn: paragraphs, headings (bold, at the description's size), lists, quotes and code, with bold, italic, struck
  * out and linked words. The Markdown renderer draws tables and pictures. Rules are left out.
  */
-internal class TodoMarkdown(private val ctx: VitroCardContext) {
+internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeCss: Float = ctx.pageCssPx(PageSize.S)) {
     private val blocks = ArrayList<TodoTextBlock>()
     private var sb = SpannableStringBuilder()
 
@@ -92,15 +91,15 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     blocks += TodoTextBlock(content, gap, alertType = alertType)
                     gap = 0f
                 } else {
-                    margin(MARGIN_CSS); block(c, indent + 1, null); margin(MARGIN_CSS)
+                    margin(sizeCss); block(c, indent + 1, null); margin(sizeCss)
                 }
             }
             "ul", "ol" -> {
                 end()
-                if (indent == 0) margin(MARGIN_CSS)
+                if (indent == 0) margin(sizeCss)
                 var n = c.attrs["start"]?.toIntOrNull() ?: 1
                 for (li in c.elementChildren()) if (li.tag == "li") block(li, indent + 1, if (c.tag == "ol") "${n++}." else BULLET)
-                if (indent == 0) margin(MARGIN_CSS)
+                if (indent == 0) margin(sizeCss)
             }
             "table" -> {
                 end()
@@ -123,7 +122,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     val space = ch == ' ' || ch == '\n' || ch == '\t'
                     if (!space) sb.append(ch) else if (sb.isNotEmpty() && sb.last() != ' ' && sb.last() != '\n') sb.append(' ')
                 }
-                if (bold || italic) span(MdTypefaceSpan(VitroFonts.typeface(ctx.context, if (bold) Inter.BOLD else Inter.REGULAR, SIZE_CSS, italic)), from)
+                if (bold || italic) {
+                    val font = PageFont.of(if (bold) Inter.BOLD else Inter.REGULAR, italic)
+                    span(MdTypefaceSpan(ctx, font, sizeCss), from)
+                }
             }
             c.tag == "br" -> sb.append('\n')
             c.tag == "input" && c.attrs["type"]?.equals("checkbox", ignoreCase = true) == true -> {
@@ -231,12 +233,10 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     }
 
     companion object {
-        private const val SIZE_CSS = 12f
         /** The most of a description that's read, far past what three lines hold. */
         const val MAX_CHARS = 4_000
 
-        /** A list's and a quote's `margin-block: 1em`, and their 40 px of indent, by the browser's own style. */
-        private const val MARGIN_CSS = 12f
+        /** Lists and quotes indent by 40px even when their 1em margins grow. */
         private const val INDENT_CSS = 40f
 
         /** Whether [s] reads the same as Markdown: one line, none of its marks and nothing it would link. */

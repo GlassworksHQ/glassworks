@@ -40,6 +40,8 @@ export interface RecoveryData {
     pins: [UartSignal, UartSignal, UartSignal];
     /** Adjacent supply pad and nearby unused row, for orientation only. */
     supply?: 'before' | 'after';
+    /** Which pad is square on the PCB (Pin 1 orientation landmark). */
+    square?: 'supply' | UartSignal;
     adjacent?: { offset: number; label: string };
     label: string;
     voltage: number;

@@ -124,6 +124,7 @@ class SolidCardColorTest {
         "ui/ViewBadge.kt" to "ha-badge.ts",
         "ui/IdleBlock.kt" to "takes the cards' surface off over the photos",
         "theme/ThemeResolver.kt" to "reads it",
+        "theme/ThemeCardSheet.kt" to "ha-card.ts, the theme's card_mod sheet with the card's own variables",
         "cards/ButtonCardPicture.kt" to "ha-card.ts, under a button-card's picture",
         "cards/CalendarCard.kt" to "hui-error-card.ts is an ha-card",
         "cards/CalendarHeader.kt" to "ha-full-calendar.ts `#calendar`, fullcalendar-theme.ts `--fc-classic-background`",

@@ -48,6 +48,8 @@ Enjoying Glassworks? [Star it on GitHub](https://github.com/GlassworksHQ/glasswo
 
 ## 2. Finish first-boot setup
 
+The first time you open Glassworks on an Android 8+ phone or tablet, it may ask how you’ll use it. Choose **Wall panel** for the steps below, including ESPHome, voice and sensors. **Pocket** opens your dashboards as an ordinary app and doesn’t add an ESPHome device.
+
 If you skipped Wi-Fi or Home Assistant sign-in in Kiln—or installed the app directly on an Android tablet—Glassworks opens a guided setup screen on the panel itself.
 
 ### Connect to Wi-Fi

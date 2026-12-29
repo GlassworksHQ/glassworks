@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
 import android.text.Spanned
@@ -13,11 +15,15 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdCheckboxSpan
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdListSymbol
+import dev.glassworks.engine.vitro.cards.MdSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -370,6 +376,60 @@ class MarkdownActionsTest {
         assertEquals(emptyList<String>(), navigated)
         assertEquals(emptyList<String>(), moreInfo)
         assertEquals(emptyList<String>(), services)
+    }
+
+    @Test
+    fun orderedMarkersLeaveOneSpaceInTheItemsFontInBothDirections() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        val items = (1..100).joinToString("\n") { "$it. Entry" }
+        val sheet = MdSheet.parse("li:last-child { font-size: 20px; font-weight: bold }")
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (rtl in listOf(false, true)) {
+                metrics.density = dp
+                val body = LinearLayout(activity)
+                MarkdownRenderer(makeCtx()).apply { ownRtl = rtl }.render(items, body, sheet = sheet)
+                layout(body, w = 800, h = 10000)
+                val texts = allViews(body).filterIsInstance<TextView>()
+                for (number in listOf(1, 12, 100)) {
+                    val marker = texts.single { it.text.toString().trimStart('\u200F') == "$number." }
+                    val frame = marker.parent as View
+                    val gap = if (rtl) marker.left - frame.width else -marker.right
+                    val case = "$number at $dp, rtl=$rtl"
+                    assertEquals(case, (if (number == 100) 20f else 14f) * dp, marker.textSize, 0.01f)
+                    assertEquals(case, 1, marker.lineCount)
+                    assertEquals(case, marker.paint.measureText(" "), gap.toFloat(), 0.51f)
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    @Test
+    fun mixedTaskListsKeepOrdinaryBulletsNestedCheckboxesAndClickableLinks() {
+        val card = alertCard("- Groceries\n- [ ] [Filters](/filters)\n  - [x] Bulbs\n  - Tape\n- Soap")
+        val views = allViews(card)
+        val markers = views.filterIsInstance<MdListSymbol>()
+        assertEquals("only ordinary entries have bullets", 3, markers.size)
+        // The task hides its own marker. Tape, an ordinary nested item, has Gecko's hollow circle.
+        val tape = markers[1]
+        val image = Bitmap.createBitmap(tape.width, tape.height, Bitmap.Config.ARGB_8888)
+        tape.draw(Canvas(image))
+        assertTrue("Tape has a ring with a clear center", (0 until image.height).any { y ->
+            val ink = (0 until image.width).filter { x -> image.getPixel(x, y) != 0 }
+            ink.isNotEmpty() && image.getPixel((ink.first() + ink.last()) / 2, y) == 0
+        })
+        val texts = views.filterIsInstance<TextView>()
+        fun checked(label: String): Boolean {
+            val s = texts.single { it.text.contains(label) }.text as Spanned
+            return s.getSpans(0, s.length, MdCheckboxSpan::class.java).single().checked
+        }
+        assertFalse(checked("Filters"))
+        assertTrue(checked("Bulbs"))
+        val link = texts.single { it.text.contains("Filters") }
+        link.tapMarkdownAt(link.text.indexOf("Filters") + 2)
+        assertEquals(listOf("/filters"), navigated)
     }
 
     @Test

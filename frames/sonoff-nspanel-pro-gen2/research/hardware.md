@@ -27,7 +27,7 @@ stock `4.7.0` (`ro.product.version=ns_relay_4.7.0`, Android 11).
 | Radio firmware | Gecko Bootloader `v2.05.02` (`0x2502`, `0x08000000..0x08005FFF`, app base `0x08006000`, NVM3 `0x08176000..0x0817E000`), EmberZNet `8.0.2.0 build 397 GA` (EZSP v14). Note: `/odm/firmware/ncp-uart-hw_nspanelpro86-120_v8.0.2.0.gbl` (SHA-256 `0ee98695...`) is a leftover **MG21** (`0x00004000`) file; Glassworks bundles a reproducible `8.0.2.0` MG24 `ncp.gbl` rollback image | verified |
 | Radio GPIOs | `gpio100` (`GPIO3_A4`, active-low reset) and `gpio62` (`GPIO1_D6`, wired to MG24 `PC0` active-low bootloader activation), both exported `0666` by `/system/bin/rootcmd.sh` | verified |
 | Relays | Two built-in mains relays: `/sys/class/st_relay/relay1` and `/sys/class/st_relay/relay2` (active-high `1`/`0`, `0644 root:root`), plus `/sys/class/st_relay/mode` (`0,0`); DTB node `/st-relay-timer` (`px30-timer-ch2`) | verified |
-| Boot splash | RSCE `logo.bmp` & `logo_kernel.bmp` inside `boot` `second` stage: 480 × 480, 8-bit paletted BMP (`comp=0`) | verified |
+| Boot splash | RSCE `logo.bmp` & `logo_kernel.bmp` inside `boot` `second` stage: 480 × 480, 8-bit paletted BMP (`comp=0`); `ns_relay_4.10.0` has `logo.bmp` only | verified (4.10.0: read) |
 | Boot animation | `/odm/media/bootanimation.zip` (`480 480 12`) | verified |
 
 ## Bootloader & partition layout
@@ -61,6 +61,22 @@ Stock `uboot` enforces the standard Rockchip 32 MiB (`LBA 0x10000`) `0xCC` read 
 `inspectLoaderImage` and `patchLoaderReadLimit(copyA, { autoLoader: true })` matched and patched Copy A on the first
 try, allowing full read-back verified backup of `boot`, `recovery`, `misc`, and `dtbo` and verified restoration of
 stock Copy A.
+
+**`ns_relay_4.10.0` boot image (verified offline on one owner's dump, 2026-12-28; install untested).** The
+owner's 4.10.0 `boot` is a valid header v2 image (page 2048, SHA-1 `id` checks out) ending at `0x02001800`. Past
+that, the 0x1E000 bytes are exactly the last 0x1E000 bytes of its own RSCE `second` (part of `logo.bmp`, then
+`battery_0.bmp`), then a byte-identical copy of its 106,735-byte DTB at `0x0201F800`, then zeros: an older,
+longer image (kernel 0x1E000 bytes bigger, same `second` and DTB) that the update wrote a shorter one over.
+`recovery` has similar trailing data. Two Kiln runs read identical dumps. Before the fix, Kiln refused the image
+(*data after its last block that a repack would drop*) after the backup and before any `boot` write, then
+restored stock Copy A. Kiln now drops copies of the image's own blocks there, and as the first leftover data the
+end of one (see `bootpatch-spec.md`, "Leftover block copies").
+
+The 4.10.0 `second` has no `logo_kernel.bmp`: its entries are `rk-kernel.dtb`, `battery_1.bmp` to `battery_5.bmp`,
+`battery_fail.bmp`, `logo.bmp` and `battery_0.bmp`. The splash swap replaced both logos and refused this image too, so
+Kiln now replaces `logo.bmp` alone when `logo_kernel.bmp` is missing. Offline, the owner's image reads, takes a
+480 × 480 splash and patches with stand-in Magisk binaries. Still owed: a real 4.10.0 install, including whether the
+kernel keeps U-Boot's logo up without `logo_kernel.bmp`.
 
 ## Silicon verification of the EFR32MG24 radio & `CONTRACT=3` dead end
 

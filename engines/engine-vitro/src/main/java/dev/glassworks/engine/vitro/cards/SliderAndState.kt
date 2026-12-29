@@ -136,7 +136,7 @@ private class StateBox(private val ctx: VitroCardContext) : ViewGroup(ctx.contex
     // The left of the box in a right-to-left page ([pageRtl]), which Android's END doesn't know.
     private val end = if (rtlByHand(this)) Gravity.LEFT else Gravity.END
     private val start = if (rtlByHand(this)) Gravity.RIGHT else Gravity.START
-    private val line = EntityRowControls.text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val line = EntityRowControls.text(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         gravity = end
         // `.state` takes the page's paragraph: "C° 21.5" in a right-to-left page.
         if (this is GeckoCutText) pageParagraph = true else transformationMethod = PageParagraph
@@ -191,7 +191,7 @@ private class StateBox(private val ctx: VitroCardContext) : ViewGroup(ctx.contex
         return widest / au.toFloat()
     }
 
-    private fun lineHeightPx() = 22.4f * ctx.dp * ctx.theme.fontScale
+    private fun lineHeightPx() = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
 
     /** Lays the text out on the lines GeckoView breaks it into in [box] px, and says how many. */
     private fun wrap(box: Int): Int {
