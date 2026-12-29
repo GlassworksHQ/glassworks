@@ -506,7 +506,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun addItem() {
         val eid = config.entity ?: return
         if (unavailable) return
-        val text = input.text?.toString()?.trim().orEmpty()
+        val text = input.text?.toString().orEmpty()
         if (text.isEmpty()) return
         input.setText("")
         val local = TodoItem(uid = "$LOCAL_UID${System.nanoTime()}", summary = text, completed = false, pending = true)
