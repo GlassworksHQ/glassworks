@@ -221,6 +221,8 @@
   "onboarding.wifi.more.cable": "Com um cabo",
   "onboarding.wifi.more.cable.text": "Se o painel tiver porta de rede, conecte o cabo. A configuração continua sozinha.",
   "onboarding.pin": "As configurações estão bloqueadas com PIN. Mude isso em Configurações no painel ou ative lá “Permitir configuração pela rede”, em Segurança.",
+  "onboarding.signin.chosen": "Escaneie este código QR com o celular para fazer login no Home Assistant que você escolheu.",
+  "onboarding.loading.other": "Há outro Home Assistant na sua rede. Você pode mudar para ele nas configurações deste painel.",
   "onboarding.offline.no_bluetooth": "{why}. Tente usar o Kiln em um computador. Se nada mais funcionar, {settings} no menu do painel também tem uma tela de Wi-Fi, mas abri-la faz o painel esquecer as redes salvas.",
   "onboarding.wifi.reason.kept_password": "Outro app salvou esta rede, então o painel não pode mudar a senha, e a que está salva não funcionou. Escolha outra rede.",
   "onboarding.connecting": "Conectando a {home}",

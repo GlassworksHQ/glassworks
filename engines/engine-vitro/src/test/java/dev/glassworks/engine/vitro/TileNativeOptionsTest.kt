@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
 import dev.glassworks.engine.vitro.cards.HeadingCardView
@@ -137,6 +138,28 @@ class TileNativeOptionsTest {
         slider.performAccessibilityAction(android.R.id.accessibilityActionSetProgress, zero)
         assertEquals("fan.set_percentage", calls.last().let { "${it.domain}.${it.service}" })
         assertEquals(0L, calls.last().data.getLong("percentage"))
+    }
+
+    @Test
+    fun aRunningFanClearsItsOldSpeedAtZeroOrWithoutAPercentage() {
+        val store = EntityStore()
+        val running = fan(1.0, 70)
+        store.putLocal(running)
+        val raw = JSONObject("""{"type":"tile","entity":"fan.ceiling","features":[{"type":"fan-speed","style":"slider"}]}""")
+        val view = TileCardView(context(store), CardConfig("tile", raw))
+        activity.setContentView(view)
+        val slider = view.all().filterIsInstance<HaHorizontalSliderView>().single()
+        fun checkSpeed(percentage: Double?, expected: Int) {
+            store.putLocal(running.copy(attributes = running.attributes + ("percentage" to percentage)))
+            ShadowLooper.idleMainLooper()
+            assertEquals("$expected%", slider.createAccessibilityNodeInfo().stateDescription.toString())
+            assertEquals(expected / 100f, slider.value, 0.00001f)
+        }
+        checkSpeed(70.0, 70)
+        checkSpeed(0.0, 0)
+        checkSpeed(69.6, 70)
+        checkSpeed(null, 0)
+        assertTrue(calls.isEmpty())
     }
 
     @Test
