@@ -50,9 +50,7 @@ describe('model guard (zero writes on refusal)', () => {
   it.each([
     ['Portal 10" 2nd gen (omni)', { productDevice: 'omni', model: 'Portal', sdk: 29, release: '10' }, 'Meta Portal 10" (2nd gen, WD50JM)'],
     ['Portal Mini 8" (atlas)', { productDevice: 'atlas', model: 'Portal Mini', sdk: 29, release: '10' }, 'Meta Portal Mini (8", 2nd gen)'],
-    ['Portal+ 14" 2nd gen (cipher)', { productDevice: 'cipher', model: 'Portal+', sdk: 29, release: '10' }, 'Meta Portal+ (14", 2nd gen)'],
     ['Portal 10" 1st gen (aloha)', { productDevice: 'aloha', model: 'Portal', sdk: 28, release: '9' }, 'Meta Portal (1st gen)'],
-    ['Portal+ 15.6" 1st gen (ohana)', { productDevice: 'ohana', model: 'Portal Plus', sdk: 28, release: '9' }, 'Meta Portal+ (15.6", 1st gen)'],
   ])('accepts %s', async (_label, opts, expectedName) => {
     const dev = new SimMetaPortal(opts);
     const plan = await planMetaPortal(dev, portalApk());
@@ -61,12 +59,26 @@ describe('model guard (zero writes on refusal)', () => {
     expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
   });
 
-  it('generic /android planInstall redirects matching Portals to /meta-portal', async () => {
-    for (const [productDevice, model] of [['omni', 'Portal'], ['atlas', 'Portal Mini'], ['cipher', 'Portal+']] as const) {
+  it('redirects Portal+ devices (cipher, ohana) to /meta-portal-plus with zero writes', async () => {
+    for (const [productDevice, model] of [['cipher', 'Portal+'], ['ohana', 'Portal Plus']] as const) {
+      const dev = new SimMetaPortal({ productDevice, model, sdk: 29, release: '10' });
+      const err = await planMetaPortal(dev, portalApk()).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(OwnFrameRefused);
+      expect((err as OwnFrameRefused).own).toMatchObject({ frame: 'meta-portal-plus', route: '/meta-portal-plus' });
+      expect(dev.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+    }
+  });
+
+  it('generic /android planInstall redirects matching Portals to /meta-portal or /meta-portal-plus', async () => {
+    for (const [productDevice, model, frame, route] of [
+      ['omni', 'Portal', 'meta-portal', '/meta-portal'],
+      ['atlas', 'Portal Mini', 'meta-portal', '/meta-portal'],
+      ['cipher', 'Portal+', 'meta-portal-plus', '/meta-portal-plus'],
+    ] as const) {
       const dev = new FakeAndroid({ productDevice, model, sdk: 29, release: '10', hardware: 'qcom' });
       const err = await planInstall(dev, portalApk()).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(OwnFrameRefused);
-      expect((err as OwnFrameRefused).own).toMatchObject({ frame: 'meta-portal', route: '/meta-portal' });
+      expect((err as OwnFrameRefused).own).toMatchObject({ frame, route });
     }
   });
 });

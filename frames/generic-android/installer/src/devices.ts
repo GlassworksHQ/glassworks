@@ -187,14 +187,22 @@ export const OWN_FRAMES: OwnFrame[] = [
   // AqaraS1Plus.HARDWARE (frames/aqara-s1-plus/android, read 2026-11-14). Its maker and model are Allwinner's SDK
   // defaults ("Allwinner", "QUAD-CORE R818 EVB2"), so they can't name it.
   { frame: 'aqara-s1-plus', name: 'Aqara S1 Plus', route: '/aqara-s1-plus', hardware: 'sun50iw10p1' },
-  // Meta Portal tabletop family (Portal Mini 8" atlas, Portal 10" omni/aloha, Portal+ cipher/ohana): saves Meta's Home
-  // before changing it, skips the camera grant and chooser, and restores Meta's Home on Undo.
+  // Meta Portal picture-frame models (Portal Mini 8" atlas, Portal 10" omni/aloha): saves Meta's Home
+  // before changing it, skips camera/admin, grants READ_LOGS for presence, and restores Meta's Home on Undo.
   {
     frame: 'meta-portal',
     name: 'Meta Portal',
     route: '/meta-portal',
-    devices: ['omni', 'atlas', 'cipher', 'ohana', 'aloha'],
-    models: ['Portal', 'Portal Mini', 'Portal+', 'Portal Plus'],
+    devices: ['omni', 'atlas', 'aloha'],
+    models: ['Portal', 'Portal Mini'],
+  },
+  // Meta Portal+ (14" 2nd gen cipher, 15.6" 1st gen ohana): shares the unrooted Portal recipe with its own frame page.
+  {
+    frame: 'meta-portal-plus',
+    name: 'Meta Portal+',
+    route: '/meta-portal-plus',
+    devices: ['cipher', 'ohana'],
+    models: ['Portal+', 'Portal Plus'],
   },
 ];
 

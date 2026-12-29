@@ -16,8 +16,9 @@ import { Screens } from '../src/device/UsbPage';
 import { UsbSession } from '../src/device/usbSession';
 import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
+import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
 
-it.each([android, apolosign, metaPortal])('$id Undo checks the frame before removing a shared home app', async (frame) => {
+it.each([android, apolosign, metaPortal, metaPortalPlus])('$id Undo checks the frame before removing a shared home app', async (frame) => {
   const tablet = new FakeAndroid({ installed: 700 });
   const run = tablet.run.bind(tablet);
   tablet.run = async (cmd) => cmd === 'getprop ro.glassworks.frame.id'

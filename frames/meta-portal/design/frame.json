@@ -3,38 +3,138 @@
   "kind": "device",
   "name": "Meta Portal",
   "brand": "Meta",
-  "aka": "Portal Mini (8\"), Portal 10\" (1st & 2nd gen, WD50JM), Portal+ (1st & 2nd gen)",
+  "aka": "Portal Mini (8\"), Portal 10\" (1st & 2nd gen, WD50JM)",
   "status": "beta",
-  "summary": "Discontinued tabletop smart displays (8\" Mini, 10\", and 14\"–15.6\" Portal+) on stock Android 9–10 with no root, running Glassworks over USB.",
-  "tagline": "Tabletop smart displays on stock Android 9–10.",
-  "notice": "Covers corded tabletop models only: Portal Mini 8\" (atlas), Portal 10\" 2nd gen (omni, WD50JM) and 1st gen (aloha), and Portal+ 1st & 2nd gen (ohana, cipher). Excludes Portal Go (battery) and Portal TV (no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
+  "summary": "Discontinued 8\" and 10\" tabletop picture-frame smart displays on stock Android 9–10 with no root, running Glassworks over USB.",
+  "tagline": "8\" & 10\" tabletop displays on stock Android 9–10.",
+  "notice": "Covers corded picture-frame models only: Portal Mini 8\" (atlas) and Portal 10\" 2nd gen (omni, WD50JM) & 1st gen (aloha). Use Meta Portal+ for 14\"/15.6\" Portal+ models; excludes Portal Go (battery) and Portal TV (no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
   "kiln": "/meta-portal",
   "unverified": true,
   "model": {
     "body": {
       "shape": "rect",
-      "width": 260,
+      "width": 259,
       "height": 178,
-      "depth": 28,
-      "radius": 8
+      "depth": 20,
+      "radius": 1.5
     },
-    "bezel": 22,
+    "bezel": 20.5,
     "screen": {
-      "radius": 2
+      "radius": 1,
+      "width": 217,
+      "height": 136,
+      "top": 21
     },
     "sides": {
-      "dark": "#181a1f",
-      "light": "#3b3f49"
+      "dark": "#b4b1ab",
+      "light": "#f2f0eb"
     },
-    "finish": "glass",
-    "face": "#181a1f",
+    "finish": "matte",
+    "face": "#f5f3ee",
+    "mat": {
+      "rim": 4.6,
+      "color": "#efede8",
+      "groove": {
+        "width": 1.5,
+        "color": "#34343a",
+        "dark": {
+          "color": "#030304"
+        }
+      },
+      "recess": true,
+      "dark": {
+        "color": "#2c2f35"
+      }
+    },
     "mount": "desk",
-    "lean": 12,
+    "lean": 13,
+    "view": {
+      "rx": -7,
+      "ry": -34
+    },
+    "parts": [
+      {
+        "kind": "tube",
+        "from": [101, 50, -8],
+        "to": [101, 58.5, -108],
+        "diameter": 14,
+        "color": "#c9c6c0",
+        "dark": {
+          "color": "#1f2126"
+        }
+      },
+      {
+        "kind": "tube",
+        "from": [101, 47, -8],
+        "to": [101, 55.5, -108],
+        "diameter": 5,
+        "color": "#e6e3dd",
+        "dark": {
+          "color": "#33363d"
+        }
+      },
+      {
+        "kind": "pod",
+        "x": -101,
+        "y": -89.2,
+        "z": -1,
+        "width": 13,
+        "height": 1.6,
+        "depth": 5,
+        "radius": 0.8,
+        "sides": {
+          "dark": "#a5a29c",
+          "light": "#d8d5cf"
+        },
+        "dark": {
+          "sides": {
+            "dark": "#0f1013",
+            "light": "#4b4f58"
+          }
+        }
+      },
+      {
+        "kind": "lens",
+        "x": 11.6,
+        "y": 12,
+        "radius": 3.4,
+        "color": "#15161a",
+        "ring": "#5c5e64",
+        "dark": {
+          "color": "#08090b",
+          "ring": "#9aa0ab"
+        }
+      },
+      {
+        "kind": "lens",
+        "x": 38.5,
+        "y": 12.5,
+        "radius": 1,
+        "color": "#8f8f92",
+        "ring": "#a9a8a6",
+        "dark": {
+          "color": "#4a4e57",
+          "ring": "#33363d"
+        }
+      },
+      {
+        "kind": "lens",
+        "x": 66,
+        "y": 12.5,
+        "radius": 0.6,
+        "color": "#55565a",
+        "ring": "#8f8f92",
+        "dark": {
+          "color": "#33363d",
+          "ring": "#22252a"
+        }
+      }
+    ],
     "dark": {
-      "face": "#1e2024",
+      "face": "#17191e",
       "sides": {
-        "dark": "#111216",
-        "light": "#3b3f49"
+        "dark": "#17191d",
+        "light": "#474b54"
       }
     }
   },
@@ -51,7 +151,7 @@
   "specs": [
     {
       "label": "Size",
-      "value": "Portal Mini 8\" (atlas), Portal 10\" 2nd gen (omni, WD50JM) & 1st gen (aloha), Portal+ 14\" 2nd gen (cipher) & 15.6\" 1st gen (ohana)"
+      "value": "Portal Mini 8\" (atlas), Portal 10\" 2nd gen (omni, WD50JM, 259 × 178 mm) & 1st gen (aloha)"
     },
     {
       "label": "SoC",
@@ -63,22 +163,22 @@
     },
     {
       "label": "Screen",
-      "value": "1280 × 800 on 8\" Mini & 10\"; 1920 × 1080 on 15.6\" Portal+ (1st gen); 2160 × 1440 on 14\" Portal+ (2nd gen). Backlight-only sleep keeps Meta's Smart Camera presence wake active (untested)."
+      "value": "1280 × 800 (16:10). Backlight-only sleep keeps Meta's Smart Camera presence wake active (untested)."
     },
     {
       "label": "Audio",
-      "value": "Built-in speaker and microphones (far-field mics restricted to Meta-signed apps; Portal+ voice service may hold the mic)"
+      "value": "Built-in speaker and microphones (far-field mics restricted to Meta-signed apps)"
     },
     {
       "label": "Mount",
-      "value": "Tabletop stand, corded AC power adapter (no internal battery)"
+      "value": "Tabletop picture-frame stand, corded AC power adapter (no internal battery)"
     }
   ],
   "provides": ["microphone", "speaker", "bluetooth-le"],
   "panes": {
     "assist": {
       "support": "beta",
-      "note": "Far-field microphones are reported to be restricted to Meta-signed apps, so wake-word range may be short. On Portal+ models, Meta's background voice service (com.millennium) is reported to hold the microphone unless disabled, which Glassworks does not do."
+      "note": "Far-field microphones are reported to be restricted to Meta-signed apps, so wake-word range may be short."
     },
     "timers": {
       "support": "beta",

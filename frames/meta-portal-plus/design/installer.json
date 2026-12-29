@@ -1,0 +1,72 @@
+{
+  "$comment": "Kiln's install for Meta Portal+ (14\" 2nd gen cipher, 15.6\" 1st gen ohana) on the shared USB-debugging engine (kiln-core UsbFrame.prepared with Allow prompt). Shares the unrooted Portal recipe: saves Meta's Home first, installs Glassworks for generic Android (arm64-v8a) without -g/camera/admin, grants READ_LOGS for presence wake, and never disables Meta packages.",
+  "route": "/meta-portal-plus",
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
+        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" }, "taps": ["allow-usb-debugging"] },
+        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["android-version", "abi", "own-frame"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": { "how": "remove-app" },
+  "device": {
+    "name": "Meta Portal+",
+    "short": "Portal+",
+    "the": "the Portal+",
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 9",
+      "local": "Android 9",
+      "why": "Meta Portal+ runs Android 10 (API 29, 14\" 2nd gen) or Android 9 (API 28, 15.6\" 1st gen) on arm64-v8a."
+    },
+    "off": {
+      "title": "Kiln doesn't install on Meta Portal+ yet",
+      "follow": "https://github.com/GlassworksHQ/glassworks"
+    },
+    "picks": [],
+    "prepared": {
+      "intro": "On your Meta Portal+ (14\" or 15.6\"), open Settings → Debug → ADB Enabled (enter your PIN if asked), then plug a USB-C data cable into the rear port. Stay signed in to your Meta account so the Debug menu stays available.",
+      "undoIntro": "ADB turns off when the Portal+ restarts. Open Android Settings from the Glassworks menu, go to Debug, tap ADB Enabled, and plug in a USB-C data cable. Without a computer, open Android Settings → Apps → Glassworks → Uninstall.",
+      "confirm": "Confirm this is a corded Meta Portal+ (14\" or 15.6\"), not a Portal Go or Portal TV. Next, pick the Portal+ in the browser list and tap Allow on its screen. Kiln checks the exact model before changing anything.",
+      "undoConfirm": "Confirm this is the Meta Portal+ to restore. Next, pick the Portal+ in the browser list and tap Allow on its screen. Kiln restores Meta's Home screen first, then removes Glassworks.",
+      "missing": "ADB isn't active over USB yet. The Portal+'s ADB Enabled switch looks the same on and off—tap ADB Enabled once more in Settings → Debug, then click Find device again.",
+      "note": "Corded Portal+ models (use Meta Portal for 8\" Mini and 10\" models). Kiln checks the model before writing anything, saves Meta's Home screen first, and leaves your Meta account and apps untouched. Never use a factory reset to undo.",
+      "undoNote": "Undo restores Meta's Home screen, removes Glassworks, and leaves your Meta account and apps untouched. Never use a factory reset to undo.",
+      "allowPrompt": true
+    },
+    "connect": {
+      "title": "Connect to your Portal+",
+      "body": "Plug a USB-C data cable into the Portal+ with Settings → Debug → ADB Enabled turned on, then tap Allow on its screen.",
+      "pick": "your Portal+"
+    },
+    "grants": {
+      "microphone": { "name": "Microphone", "without": "Assist won't be able to hear you" },
+      "secure-settings": { "name": "Automatic location", "without": "the Bluetooth proxy can't turn Location on automatically" },
+      "overlay": { "name": "Show over other apps", "without": "pairing codes can't appear over other apps" },
+      "presence": { "name": "Presence wake", "without": "the screen won't wake automatically when you walk up to the Portal+" },
+      "why": "Grants READ_LOGS for Meta's Smart Camera presence wake; omits Camera (held by Meta's presence service), Device Admin (Portal+ uses backlight-only sleep so presence stays awake), and Notifications (Android 13+ only)."
+    },
+    "screenLock": {
+      "line": "This Portal+ has a passcode or lock set, so someone may need to unlock it when the screen wakes. Keep your Meta account signed in and check Settings → Security before turning on an idle screen-off timeout.",
+      "help": "https://developers.meta.com/vr/documentation/android-apps/portal-setup/"
+    },
+    "apk": {
+      "line": "generic-android",
+      "abi": "arm64-v8a",
+      "why": "Supported Meta Portal+ models run arm64-v8a on Android 9–10 (API 28–29)."
+    }
+  },
+  "picker": {
+    "needs": [
+      "A corded Meta Portal+ (14\" or 15.6\") signed in to Meta",
+      "A USB-C data cable",
+      "Settings → Debug → ADB Enabled turned on"
+    ],
+    "wayBack": "Meta's apps and account stay untouched. Undo restores Meta's Home and removes Glassworks.",
+    "why": "The picker's What you'll need bar."
+  }
+}

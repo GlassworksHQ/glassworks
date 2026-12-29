@@ -45,7 +45,7 @@
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-This folder defines the **Meta Portal** device frame (`design/frame.json`, [format](../README.md)), showcased at [glassworks.dev/frames/meta-portal](https://www.glassworks.dev/frames/meta-portal).
+This folder defines the **Meta Portal** device frame (`design/frame.json`, [format](../README.md)), showcased at [glassworks.dev/frames/meta-portal](https://www.glassworks.dev/frames/meta-portal). For 14"/15.6" Portal+ models on a speaker base, see [Meta Portal+](../meta-portal-plus/README.md).
 
 ## Status
 
@@ -56,12 +56,10 @@ This folder defines the **Meta Portal** device frame (`design/frame.json`, [form
 | Model | `ro.product.device` | Android | Screen |
 |---|---|---|---|
 | **Portal Mini (8", 2nd gen)** | `atlas` | Android 10 (API 29) | 1280 × 800 |
-| **Portal (10", 2nd gen, WD50JM)** | `omni` | Android 10 (API 29) | 1280 × 800 |
+| **Portal (10", 2nd gen, WD50JM)** *(3D model shown)* | `omni` | Android 10 (API 29) | 1280 × 800 |
 | **Portal (10", 1st gen)** | `aloha` | Android 9 (API 28) | 1280 × 800 |
-| **Portal+ (14", 2nd gen)** | `cipher` | Android 10 (API 29) | 2160 × 1440 |
-| **Portal+ (15.6", 1st gen)** | `ohana` | Android 9 (API 28) | 1920 × 1080 |
 
-*(Excluded: **Portal Go** (`terry`, battery-powered portable) and **Portal TV** (`ripley`, HDMI TV box without a touchscreen). Kiln refuses them before changing anything.)*
+*(For **Portal+** 14" `cipher` and 15.6" `ohana`, use [Meta Portal+](../meta-portal-plus/README.md). **Portal Go** `terry` and **Portal TV** `ripley` are excluded and refused before changing anything.)*
 
 ## Install
 

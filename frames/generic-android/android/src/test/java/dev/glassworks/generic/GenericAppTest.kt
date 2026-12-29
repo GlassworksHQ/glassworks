@@ -260,6 +260,7 @@ class GenericAppTest {
 
     @Test fun metaPortalSelectsMetaPortalPresenceAndOtherDevicesKeepProximity() {
         assertTrue(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.META_PORTAL) is MetaPortalPresence)
+        assertTrue(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.META_PORTAL_PLUS) is MetaPortalPresence)
         assertNull(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.APOLOSIGN_CALENDAR))
         assertNull(FrameAgentFactory.presenceFor(null))
         val playManifest = RepoFiles.file("frames/generic-android/android/src/play/AndroidManifest.xml").readText()

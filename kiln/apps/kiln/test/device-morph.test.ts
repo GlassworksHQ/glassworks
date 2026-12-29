@@ -60,8 +60,10 @@ describe('device morph engine', () => {
   it('silvers a mirror only: a matte frame is not one', () => {
     expect(mirror.silvered).toBe(1);
     expect(s1.silvered).toBe(0);
-    expect(frameById('apolosign-calendar').model.finish).toBe('matte');
-    expect(poseFromModel('apolosign-calendar', frameById('apolosign-calendar').model, DESKTOP_STAGE).silvered).toBe(0);
+    for (const id of ['meta-portal', 'apolosign-calendar']) {
+      expect(frameById(id).model.finish).toBe('matte');
+      expect(poseFromModel(id, frameById(id).model, DESKTOP_STAGE).silvered, id).toBe(0);
+    }
   });
 
   const tablet = poseFromModel('google-pixel-tablet', frameById('google-pixel-tablet').model, DESKTOP_STAGE);

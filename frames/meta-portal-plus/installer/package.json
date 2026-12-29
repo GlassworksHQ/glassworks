@@ -1,0 +1,23 @@
+{
+  "name": "@glassworks/meta-portal-plus-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's unrooted USB installer for Meta Portal+ (14\" 2nd gen cipher & 15.6\" 1st gen ohana), sharing @glassworks/meta-portal-installer.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0",
+    "@glassworks/meta-portal-installer": "0.0.0"
+  }
+}

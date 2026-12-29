@@ -4,6 +4,8 @@ import type { UsbSim } from '@glassworks/kiln-core';
 import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import { PREV_HOME_KEY } from './index';
 
+export { PREV_HOME_KEY };
+
 /** Meta / Facebook USB vendor ID with Portal product name over WebUSB. */
 const PORTAL_USB = { vendorId: 0x2ec6, productName: 'Portal' };
 export const STOCK_PORTAL_HOME = 'com.facebook.alohaapps.home/.HomeActivity';

@@ -86,5 +86,27 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
       hasGlassworks: false,
     });
     await expect(detectWrongFrame(portalShell, 'meta-portal')).resolves.toBeUndefined();
+
+    const portalPlusShell = {
+      run: async (cmd: string) => {
+        if (cmd === 'getprop ro.product.device') return { code: 0, out: 'cipher\n' };
+        if (cmd === 'getprop ro.product.model') return { code: 0, out: 'Portal+\n' };
+        return { code: 0, out: '' };
+      },
+      push: async () => {},
+    };
+    await expect(detectWrongFrame(portalPlusShell, 'generic-android')).resolves.toEqual({
+      id: 'meta-portal-plus',
+      name: 'Meta Portal+',
+      route: '/meta-portal-plus',
+      hasGlassworks: false,
+    });
+    await expect(detectWrongFrame(portalPlusShell, 'meta-portal')).resolves.toEqual({
+      id: 'meta-portal-plus',
+      name: 'Meta Portal+',
+      route: '/meta-portal-plus',
+      hasGlassworks: false,
+    });
+    await expect(detectWrongFrame(portalPlusShell, 'meta-portal-plus')).resolves.toBeUndefined();
   });
 });

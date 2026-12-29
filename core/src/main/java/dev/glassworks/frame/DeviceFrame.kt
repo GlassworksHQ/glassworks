@@ -154,9 +154,9 @@ class DeviceFrame(
         )
 
         /**
-         * Corded tabletop Meta / Facebook Portal family: Portal Mini 8" (`atlas`), Portal 10" 2nd gen (`omni`, WD50JM)
-         * and 1st gen (`aloha`), and Portal+ 14" 2nd gen (`cipher`) and 15.6" 1st gen (`ohana`). Battery-powered
-         * Portal Go (`terry`) and screenless Portal TV (`ripley`) are excluded.
+         * Corded picture-frame Meta / Facebook Portal models: Portal Mini 8" (`atlas`), Portal 10" 2nd gen (`omni`,
+         * WD50JM) and 1st gen (`aloha`). Battery-powered Portal Go (`terry`) and screenless Portal TV (`ripley`) are
+         * excluded; Portal+ models have [META_PORTAL_PLUS].
          */
         val META_PORTAL = DeviceFrame(
             id = "meta-portal",
@@ -171,7 +171,6 @@ class DeviceFrame(
             sleepMode = SleepMode.BACKLIGHT_OFF,
             // Corded tabletop AC displays with no internal battery (Portal Go `terry` is excluded).
             mayHaveBattery = false,
-            // Follows the Portal's own orientation policy (Mini & 10" rotate; Portal+ 2nd gen is fixed landscape).
             mayAutoRotate = true,
             // Keeps Home Assistant entity names stable if installed before this frame existed.
             namedBy = NamedBy.MODEL,
@@ -179,10 +178,30 @@ class DeviceFrame(
             offersSystemGrantDialogs = false,
         )
 
-        private val PORTAL_DEVICES = setOf("omni", "atlas", "cipher", "ohana", "aloha")
-        private val PORTAL_MODEL = Regex("""^Portal(?:\s+(?:Mini|Plus)|\+)?$""", RegexOption.IGNORE_CASE)
+        /**
+         * Corded Meta / Facebook Portal+ models: Portal+ 14" 2nd gen (`cipher`, fixed landscape tilting arm) and
+         * Portal+ 15.6" 1st gen (`ohana`). Shares the unrooted backlight-off + `READ_LOGS` presence setup of [META_PORTAL].
+         */
+        val META_PORTAL_PLUS = DeviceFrame(
+            id = "meta-portal-plus",
+            brand = "Meta",
+            modelName = "Portal+",
+            mark = { prop ->
+                prop("ro.product.device") in PORTAL_PLUS_DEVICES && PORTAL_PLUS_MODEL.matches(prop("ro.product.model"))
+            },
+            sleepMode = SleepMode.BACKLIGHT_OFF,
+            mayHaveBattery = false,
+            mayAutoRotate = true,
+            namedBy = NamedBy.MODEL,
+            offersSystemGrantDialogs = false,
+        )
 
-        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR, META_PORTAL)
+        private val PORTAL_DEVICES = setOf("omni", "atlas", "aloha")
+        private val PORTAL_MODEL = Regex("""^Portal(?:\s+Mini)?$""", RegexOption.IGNORE_CASE)
+        private val PORTAL_PLUS_DEVICES = setOf("cipher", "ohana")
+        private val PORTAL_PLUS_MODEL = Regex("""^Portal(?:\s+Plus|\+)$""", RegexOption.IGNORE_CASE)
+
+        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR, META_PORTAL, META_PORTAL_PLUS)
 
         /** The device frame whose mark this device carries, by its system properties ([prop]); null for any other device. */
         fun of(prop: (String) -> String): DeviceFrame? = ALL.firstOrNull { it.mark(prop) }

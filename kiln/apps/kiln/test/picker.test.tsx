@@ -179,7 +179,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     ]);
     expect(radioNames('Dahua')).toEqual(['Dahua VTH5341G-W, Beta']);
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
-    expect(radioNames('Meta')).toEqual(['Meta Portal, Beta']);
+    expect(radioNames('Meta')).toEqual(['Meta Portal, Beta', 'Meta Portal+, Beta']);
     expect(radioNames('Android')).toEqual([
       'Any tablet or phone, Generic Android',
       'Google Pixel Tablet',

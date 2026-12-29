@@ -5,20 +5,27 @@
 import type { PanelShell } from '@glassworks/adb';
 import { Steps, dropAdmin, kioskVersion } from '@glassworks/app-adb';
 import { APPS, currentHome, installGeneric, planInstall } from '@glassworks/generic-android-installer';
-import { Refused, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoResult } from '@glassworks/kiln-core';
+import { OwnFrameRefused, Refused, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoResult } from '@glassworks/kiln-core';
+
+export type PortalFrameId = 'meta-portal' | 'meta-portal-plus';
 
 const META_PORTAL_SETUP = {
   title: 'Meta Horizon Developers: Set up Portal for Android app development',
   href: 'https://developers.meta.com/vr/documentation/android-apps/portal-setup/',
 };
 
-/** Corded tabletop Meta Portal codenames (`ro.product.device`) accepted by this frame. */
-export const PORTAL_DEVICES: Readonly<Record<string, { label: string; minSdk: number; maxSdk: number }>> = {
-  atlas: { label: 'Meta Portal Mini (8", 2nd gen)', minSdk: 29, maxSdk: 29 },
-  omni: { label: 'Meta Portal 10" (2nd gen, WD50JM)', minSdk: 29, maxSdk: 29 },
-  cipher: { label: 'Meta Portal+ (14", 2nd gen)', minSdk: 29, maxSdk: 29 },
-  aloha: { label: 'Meta Portal (1st gen)', minSdk: 28, maxSdk: 29 },
-  ohana: { label: 'Meta Portal+ (15.6", 1st gen)', minSdk: 28, maxSdk: 29 },
+/** Corded tabletop Meta Portal codenames (`ro.product.device`), grouped by their Kiln frame. */
+export const PORTAL_DEVICES: Readonly<Record<string, { label: string; frame: PortalFrameId; minSdk: number; maxSdk: number }>> = {
+  atlas: { label: 'Meta Portal Mini (8", 2nd gen)', frame: 'meta-portal', minSdk: 29, maxSdk: 29 },
+  omni: { label: 'Meta Portal 10" (2nd gen, WD50JM)', frame: 'meta-portal', minSdk: 29, maxSdk: 29 },
+  aloha: { label: 'Meta Portal (1st gen)', frame: 'meta-portal', minSdk: 28, maxSdk: 29 },
+  cipher: { label: 'Meta Portal+ (14", 2nd gen)', frame: 'meta-portal-plus', minSdk: 29, maxSdk: 29 },
+  ohana: { label: 'Meta Portal+ (15.6", 1st gen)', frame: 'meta-portal-plus', minSdk: 28, maxSdk: 29 },
+};
+
+const PORTAL_FRAME_META: Readonly<Record<PortalFrameId, { name: string; route: string }>> = {
+  'meta-portal': { name: 'Meta Portal', route: '/meta-portal' },
+  'meta-portal-plus': { name: 'Meta Portal+', route: '/meta-portal-plus' },
 };
 
 /** Excluded Portal codenames with explicit refusal messages. */
@@ -72,14 +79,16 @@ export interface PortalIdentity {
   sdk: number;
   abis: string[];
   label: string;
+  frame: PortalFrameId;
 }
 
 /**
  * Strict read-only guard run before any write: accepts only allowlisted corded tabletop Meta Portal
- * codenames (`atlas`, `omni`, `cipher`, `aloha`, `ohana`), Portal model names, supported Android API
- * levels (28-29), and `arm64-v8a`. Any mismatch throws `Refused` ("Nothing was changed.").
+ * codenames matching [target] (`meta-portal`: `atlas`, `omni`, `aloha`; `meta-portal-plus`: `cipher`, `ohana`),
+ * Portal model names, supported Android API levels (28-29), and `arm64-v8a`.
+ * A Portal belonging to the sibling frame throws `OwnFrameRefused`; any other mismatch throws `Refused`.
  */
-export async function assertPortalIdentity(shell: PanelShell): Promise<PortalIdentity> {
+export async function assertPortalIdentity(shell: PanelShell, target: PortalFrameId = 'meta-portal'): Promise<PortalIdentity> {
   const device = await readProp(shell, 'ro.product.device');
   const model = await readProp(shell, 'ro.product.model');
   const sdkRaw = await readProp(shell, 'ro.build.version.sdk');
@@ -96,6 +105,13 @@ export async function assertPortalIdentity(shell: PanelShell): Promise<PortalIde
       `This device reports model "${model || '?'}" and device "${device || '?'}", which is not a supported corded Meta Portal (8" Mini, 10", or Portal+).`,
     );
   }
+  if (spec.frame !== target) {
+    const other = PORTAL_FRAME_META[spec.frame];
+    throw new OwnFrameRefused(
+      { frame: spec.frame, name: other.name, route: other.route },
+      `This is a ${spec.label}, which installs from ${other.name} (${other.route}).`,
+    );
+  }
   if (sdk < spec.minSdk || sdk > spec.maxSdk) {
     const want = spec.minSdk === spec.maxSdk ? `API ${spec.minSdk}` : `API ${spec.minSdk}–${spec.maxSdk}`;
     throw new Refused(`${spec.label} expects Android ${want}, and this device reports API ${sdk || '?'}.`);
@@ -103,7 +119,7 @@ export async function assertPortalIdentity(shell: PanelShell): Promise<PortalIde
   if (!abis.includes(PORTAL_ABI)) {
     throw new Refused(`${spec.label} expects ${PORTAL_ABI}, and this device reports ${abis.join(', ') || 'no ABIs'}.`);
   }
-  return { device, model, sdk, abis, label: spec.label };
+  return { device, model, sdk, abis, label: spec.label, frame: spec.frame };
 }
 
 /** How to turn on ADB on a Meta Portal (metadata for UsbIdentified; Kiln uses `prepared` screens). */
@@ -123,11 +139,11 @@ export const PORTAL_STEPS: UsbDebugSteps = {
   sources: [META_PORTAL_SETUP],
 };
 
-/** Every unit on /meta-portal is a Meta Portal; no brand picker needed. */
-export function identifyMetaPortal(label = 'Meta Portal'): UsbIdentified {
+/** Every unit on /meta-portal or /meta-portal-plus is a Meta Portal; no brand picker needed. */
+export function identifyMetaPortal(label = 'Meta Portal', frame: PortalFrameId = 'meta-portal'): UsbIdentified {
   return {
     brand: { id: 'meta', name: 'Meta' },
-    model: { name: label, frame: 'meta-portal' },
+    model: { name: label, frame },
     steps: PORTAL_STEPS,
     tested: true,
     pick: false,
@@ -135,10 +151,10 @@ export function identifyMetaPortal(label = 'Meta Portal'): UsbIdentified {
 }
 
 /** Read-only install plan with strict Portal model guard before anything is written. */
-export async function planMetaPortal(shell: PanelShell, apk: Uint8Array): Promise<UsbPlan> {
-  const portal = await assertPortalIdentity(shell);
-  const plan = await planInstall(shell, apk, { allowOwnFrame: 'meta-portal' });
-  return { ...plan, identified: identifyMetaPortal(portal.label) };
+export async function planMetaPortal(shell: PanelShell, apk: Uint8Array, target: PortalFrameId = 'meta-portal'): Promise<UsbPlan> {
+  const portal = await assertPortalIdentity(shell, target);
+  const plan = await planInstall(shell, apk, { allowOwnFrame: target });
+  return { ...plan, identified: identifyMetaPortal(portal.label, target) };
 }
 
 async function settingsResolves(shell: PanelShell): Promise<{ ok: true; component: string } | { ok: false; reason: string }> {
@@ -222,14 +238,14 @@ async function prepareHomeTakeover(
  *   `android.permission.READ_LOGS` for clean-room presence wake, and never falls back to Android's Home chooser.
  * - Leaves Meta apps, account, screensaver setting, and package verifier untouched.
  */
-export async function installMetaPortal(shell: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
-  const portal = await assertPortalIdentity(shell);
+export async function installMetaPortal(shell: PanelShell, o: UsbInstallOptions, target: PortalFrameId = 'meta-portal'): Promise<UsbInstalled> {
+  const portal = await assertPortalIdentity(shell, target);
   const skipSetHomeNote = await prepareHomeTakeover(shell, portal.sdk, o.onStep);
   const { onPhase } = o;
   const keepGrant = (what: string) => what !== 'camera' && what !== 'device-admin';
   const installed = await installGeneric(shell, {
     ...o,
-    allowOwnFrame: 'meta-portal',
+    allowOwnFrame: target,
     grantAllOnInstall: false,
     skipGrants: ['camera', 'device-admin'],
     extraPermissions: [{ what: 'presence', permission: 'android.permission.READ_LOGS' }],
@@ -241,7 +257,7 @@ export async function installMetaPortal(shell: PanelShell, o: UsbInstallOptions)
   });
   return {
     ...installed,
-    plan: { ...installed.plan, identified: identifyMetaPortal(portal.label) },
+    plan: { ...installed.plan, identified: identifyMetaPortal(portal.label, target) },
     grants: installed.grants.filter((g) => keepGrant(g.what)),
   };
 }

@@ -32,8 +32,8 @@ class GenericAndroidKnownTest {
         for (frame in DeviceFrame.ALL - setOf(DeviceFrame.LULULEMON_MIRROR, DeviceFrame.LULULEMON_MIRROR_1_1)) {
             assertEquals(frame.id, null, frame.orientation)
             assertEquals(frame.id, true, frame.mayAutoRotate)
-            // Meta Portal sleeps via BACKLIGHT_OFF so its Smart Camera presence service stays active.
-            val expectedSleep = if (frame == DeviceFrame.META_PORTAL) SleepMode.BACKLIGHT_OFF else SleepMode.LOCK
+            // Meta Portal and Portal+ sleep via BACKLIGHT_OFF so their Smart Camera presence service stays active.
+            val expectedSleep = if (frame == DeviceFrame.META_PORTAL || frame == DeviceFrame.META_PORTAL_PLUS) SleepMode.BACKLIGHT_OFF else SleepMode.LOCK
             assertEquals(frame.id, expectedSleep, frame.sleepMode)
             assertEquals("${frame.id}: nor renames it in Home Assistant", NamedBy.MODEL, frame.namedBy)
         }

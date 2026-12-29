@@ -30,6 +30,7 @@ describe('kindProblems', () => {
       'aqara-s1-plus': 'full', 'dahua-vth5341g': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
       'lululemon-mirror-1.1': 'full',
       'meta-portal': 'device',
+      'meta-portal-plus': 'device',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
       'samsung-galaxy-tab-a-10-1-2019': 'tested',
       'shelly-wall-display-x1i': 'full',

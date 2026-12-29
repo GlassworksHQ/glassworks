@@ -167,20 +167,21 @@ class DeviceFrameTest {
 
     @Test fun metaPortalTabletopModelsGoByTheirFrameAndSkipSystemGrantDialogs() {
         val pairs = listOf(
-            "omni" to "Portal",
-            "atlas" to "Portal Mini",
-            "cipher" to "Portal+",
-            "ohana" to "Portal Plus",
-            "aloha" to "Portal",
+            Triple("omni", "Portal", "meta-portal" to "Portal"),
+            Triple("atlas", "Portal Mini", "meta-portal" to "Portal"),
+            Triple("aloha", "Portal", "meta-portal" to "Portal"),
+            Triple("cipher", "Portal+", "meta-portal-plus" to "Portal+"),
+            Triple("ohana", "Portal Plus", "meta-portal-plus" to "Portal+"),
         )
-        for ((dev, model) in pairs) {
+        for ((dev, model, expected) in pairs) {
+            val (board, frameModel) = expected
             val frame = device("Facebook", model, mapOf("ro.product.device" to dev, "ro.product.model" to model))
             val generic = device("Facebook", model)
             assertEquals("$dev/$model", generic.nodeName(mac), frame.nodeName(mac))
             assertEquals("$dev/$model", model, frame.friendlyName())
             assertEquals("$dev/$model", "Meta", frame.hardware.manufacturer)
-            assertEquals("$dev/$model", "Portal", frame.hardware.model)
-            assertEquals("$dev/$model", "meta-portal", frame.board)
+            assertEquals("$dev/$model", frameModel, frame.hardware.model)
+            assertEquals("$dev/$model", board, frame.board)
             assertEquals("$dev/$model", false, frame.mayHaveBattery)
             assertEquals("$dev/$model", true, frame.mayAutoRotate)
             assertEquals("$dev/$model", Orientation.ANY, frame.orientation)
