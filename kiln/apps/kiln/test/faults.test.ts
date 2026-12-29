@@ -1,3 +1,8 @@
+// A failure names the frame, flow, one-based step in the clean trace, command and cut.
+// Rerun with vitest run test/faults.test.ts -t '<frame>' from kiln/apps/kiln.
+// Register a new frame in KILN with its recipe and simulation. Its steps and Undo
+// depths are discovered here. For a new transport, add a fixture below that records
+// commands and keeps the panel's durable bytes across fresh sessions.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { KILN } from '@glassworks/frames/kiln';
 import type { KilnFrame } from '@glassworks/kiln-core';
@@ -66,6 +71,8 @@ for (const [id, load] of Object.entries(KILN)) {
     }
 
     if (frame.recipe.backup.restoreBoot) {
+      // Mirror 1.1 treats a failed send like a lost reply. Keep Undo shows Done
+      // while the panel is still in the RAM helper and needs a manual restart.
       known('Undo keep, cable pulled before RAM helper reboot', /reboot \[before\]: success without restart/, async () => {
         const device = await fixture(frame);
         await sweep(frame, device, 'keep', await run(frame, device, 'install'), true);
