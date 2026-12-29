@@ -173,7 +173,7 @@ class OwnHomeAssistantTest {
         assertTrue(prefs.haUrlChosen)
         d.lookAgain()
         val q = LinkedBlockingQueue<Boolean>()
-        d.check(emptyList()) { q += true }
+        d.check(emptyList()) { _, _ -> q += true }
         q.poll(5, TimeUnit.SECONDS)
         assertFalse(prefs.haUrlChosen)
         assertEquals(HOME, prefs.haUrl)

@@ -241,7 +241,7 @@
   "onboarding.address.silent": "Rien n'a répondu à cette adresse. Vérifier que Home Assistant est allumé et accessible depuis ce réseau.",
   "onboarding.address.refused": "L'appareil à cette adresse a refusé la connexion. Vérifier que Home Assistant y est bien lancé.",
   "onboarding.address.other": "La réponse ne ressemble pas à celle de Home Assistant. Vérifier l'adresse et le port.",
-  "onboarding.address.untrusted": "Cet appareil ne fait pas confiance au certificat de cette adresse. Utiliser celui d'une autorité publique, comme Let's Encrypt.",
+  "onboarding.address.untrusted": "Certificat non reconnu par cet appareil. En utiliser un d'une autorité publique, comme Let's Encrypt.",
   "onboarding.address.another_name": "Le certificat est prévu pour une autre adresse. Saisir l'adresse pour laquelle il a été créé.",
   "onboarding.address.expired": "Le certificat de cette adresse a expiré. Si la date de cet appareil est juste, renouveler le certificat.",
   "onboarding.address.not_yet": "Le certificat de cette adresse n'est pas encore valide. Vérifier la date et l'heure de cet appareil.",
