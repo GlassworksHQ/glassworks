@@ -245,6 +245,23 @@ class EntityRows3aTest {
         assertEquals("two config error cards", 2, all(errCard).filterIsInstance<HaErrorCardView>().size)
     }
 
+    @Test fun firstSectionKeepsItsDividerAndSpacingUntilNovember() {
+        fun heading(version: String): Pair<Int, Int> {
+            haConfig.put("version", version)
+            val c = entities("""{"type":"section","label":"Upstairs"}""")
+            layout(c)
+            val label = all(c).filterIsInstance<TextView>().single { it.text == "Upstairs" }
+            val section = label.parent as ViewGroup
+            return section.getChildAt(0).visibility to label.top
+        }
+        val october = heading("2026.10.4")
+        val november = heading("2026.11.0")
+        assertEquals(View.VISIBLE, october.first)
+        assertEquals(View.GONE, november.first)
+        assertEquals(november, heading("2026.12.0"))
+        assertEquals(25f * activity.resources.displayMetrics.density, (october.second - november.second).toFloat(), 1f)
+    }
+
     @Test fun explicitSimpleEntityAndToggleEntityTypes() {
         put("light.desk", "on", "friendly_name" to "Desk", "brightness" to 166)
         put("number.offset", "15", "friendly_name" to "Offset", "min" to 0, "max" to 100, "step" to 1, "mode" to "slider")
