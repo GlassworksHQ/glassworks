@@ -26,6 +26,12 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
+## More Info Activity
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A busy entity on Home Assistant 2026.10 | Shows every entry from the last 24 hours (read in the source) | Shows the latest 100 entries, as Home Assistant does from 2026.11 | Each new event rebuilds the list and scrolling checks every row. Thousands of rows can freeze a slow panel. | #5101, `MoreInfoActivityTest.atMostAHundredRowsShow` |
+
 ## More Info dials and codes
 
 | What | Home Assistant | Vitro | Why | Issue and test |
