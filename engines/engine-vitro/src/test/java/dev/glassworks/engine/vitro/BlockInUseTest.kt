@@ -201,6 +201,9 @@ class BlockInUseTest {
         later(500)
     }
 
+    /** The tile's values, kept until its form opens. */
+    private fun kept(): Any? = ReflectionHelpers.getField(main.session!!.scriptForms, "pending")
+
     /** The script's form open on Home Assistant's page, once the script has been read. */
     private fun formAfterTheRead(): Boolean {
         server.release("config/entity_registry/get")
@@ -217,6 +220,7 @@ class BlockInUseTest {
         open("info")
         pressAsk(main)
         handle.close()
+        assertNotNull(kept())
         assertTrue(formAfterTheRead())
         assertTrue("nothing ran", server.commands("call_service").isEmpty())
     }
@@ -225,7 +229,9 @@ class BlockInUseTest {
     @Test
     fun aNotificationsOwnScriptFormGoesWithIt() {
         pressAsk(open("ask"))
+        assertNotNull(kept())
         handle.close()
+        assertNull("its values are gone at once", kept())
         assertFalse(formAfterTheRead())
         assertTrue("nothing ran", server.commands("call_service").isEmpty())
     }
@@ -235,6 +241,7 @@ class BlockInUseTest {
     fun thePageStillEndsAScriptFormThatIsComing() {
         pressAsk(open("ask"))
         main.closeMoreInfo()
+        assertNull(kept())
         assertFalse(formAfterTheRead())
         handle.close()
     }

@@ -371,7 +371,7 @@ class VitroView(
     var session: VitroSession? = null
         set(value) {
             field?.energyChecks?.remove(this)
-            field?.scriptForms?.cancel()
+            field?.scriptForms?.leave(this)
             field = value.also(::followIcons)
             value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
@@ -777,7 +777,7 @@ class VitroView(
     /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
         set(value) {
-            session?.scriptForms?.cancel()
+            session?.scriptForms?.leave(this)
             field = value
         }
 
