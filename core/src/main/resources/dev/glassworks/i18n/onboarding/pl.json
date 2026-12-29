@@ -221,6 +221,8 @@
   "onboarding.wifi.more.cable": "Przewodem",
   "onboarding.wifi.more.cable.text": "Jeśli panel ma gniazdo sieciowe, podłącz kabel. Konfiguracja pójdzie dalej sama.",
   "onboarding.pin": "Ustawienia są zablokowane kodem PIN. Zmień to w Ustawieniach na panelu albo włącz tam „Zezwól na konfigurację przez sieć” w sekcji Bezpieczeństwo.",
+  "onboarding.signin.chosen": "Zeskanuj ten kod QR telefonem, aby zalogować się do wybranej instancji Home Assistant.",
+  "onboarding.loading.other": "W twojej sieci jest też inna instancja Home Assistant. Możesz się na nią przełączyć w ustawieniach panelu.",
   "onboarding.offline.no_bluetooth": "{why}. Spróbuj użyć Kiln na komputerze. Jeśli nic innego nie działa, {settings} w menu panelu też ma stronę Wi-Fi, ale jej otwarcie sprawi, że panel zapomni zapisane sieci.",
   "onboarding.wifi.reason.kept_password": "Tę sieć zapisała inna aplikacja, więc panel nie może zmienić hasła, a zapisane nie działa. Wybierz inną sieć.",
   "onboarding.connecting": "Łączenie z {home}",

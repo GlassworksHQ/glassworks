@@ -64,6 +64,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
         })
         info.apply {
             orientation = LinearLayout.VERTICAL
+            // The snapped baselines can put the last descender past LinearLayout's whole-pixel box.
+            if (ctx.dp == 1f) clipChildren = false
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             secondary.gravity = primary.gravity
@@ -173,6 +175,22 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             }
         }
         return changed
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        val dp = ctx.dp
+        if (dp != 1f || !containerLinesExact || fixedInfoApplied || secondaryLoading ||
+            primary.visibility != VISIBLE || secondary.visibility != VISIBLE) return
+        // Center ha-tile-info as one block. At 1x rounding its 22.4 and 14.4 px lines separately and
+        // letting LinearLayout floor the remaining half pixel puts the baselines too close together.
+        val first = style.primary.boxAu(primary, 1.6f, dp)
+        val second = style.secondary.boxAu(secondary, 1.2f, dp)
+        val before = if (vertical) iconFrame.height + (iconFrame.layoutParams as LinearLayout.LayoutParams).bottomMargin else 0
+        val room = GeckoSnap.au((row.height - row.paddingTop - row.paddingBottom - before).toFloat(), dp)
+        val start = GeckoSnap.au(row.paddingTop + before - info.top + containerStart, dp) + (room - first - second) / 2
+        primary.baselineAt(GeckoSnap.snap(start + GeckoSnap.baselineInLine(primary.paint, first, dp), dp))
+        secondary.baselineAt(GeckoSnap.snap(start + first + GeckoSnap.baselineInLine(secondary.paint, second, dp), dp))
     }
 
     protected fun snapVerticalIcon() {

@@ -625,10 +625,10 @@ class ExactHeightRowsTest {
         // a 70 px title block) is HA's 240.1 (36.25 and 69.85: GeckoView's 20.16 px marquee is 1210 app units, 20.1667 px),
         // its dump's 160.067 CSS px; an off one, no title block, 87 is 86.25. 240.09 put a section's edge on the other side
         // of a half px (home-media-players-floors, #3007 after table).
-        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, true, 70, 1.5f), 0.005f)
-        assertEquals(86.25f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(87, 37, 37, false, 70, 1.5f), 0.01f)
+        assertEquals(240.1f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(241, 37, 37, 36.25f, true, 70, 1.5f), 0.005f)
+        assertEquals(86.25f, dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(87, 37, 37, 36.25f, false, 70, 1.5f), 0.01f)
         // A name on two lines: its row is taller than the minimum, its lines whole px, so no exact height.
-        assertTrue(dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(120, 67, 37, true, 70, 1.5f).isNaN())
+        assertTrue(dev.glassworks.engine.vitro.cards.mediaControlExactHeightPx(120, 67, 37, 36.25f, true, 70, 1.5f).isNaN())
     }
 
     @Test fun aHistoryGraphIsHalfItsExactWidthTall() {
