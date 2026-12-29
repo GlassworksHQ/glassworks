@@ -97,6 +97,7 @@ public class VoiceAssistantController(
          * (voice_support/client.py, 2026.12.4). Giving up earlier would lose a real wake word; waiting shows nothing.
          */
         internal const val CHECK_TIMEOUT_MS = 6_000L
+        private const val RESUBSCRIBE_MS = 1_000L
         private val IGNORED_ERRORS = setOf("wake-word-timeout", "wake_word_detection_aborted", "no_wake_word")
         private val ERROR_CODE = Regex("[a-z0-9_-]{1,64}")
     }
@@ -122,6 +123,11 @@ public class VoiceAssistantController(
     @Volatile private var subscription: VoiceSubscription? = null
     /** The run that began with the wake word's audio: only this subscription may hear the rest. */
     private var runOwner: VoiceSubscription? = null
+    /**
+     * The subscription that ended in the middle of a run while its connection stayed open, and when: Home Assistant is
+     * changing its flags and subscribes again at once ([RESUBSCRIBE_MS]). ESPHome's loop bridges the same gap.
+     */
+    private var leaving: Pair<VoiceSubscription, Long>? = null
     /** Since when Home Assistant checks the wake word of the current run, or null. The run is [State.STREAMING]. */
     private var checkSince: Long? = null
     private var state = State.IDLE
@@ -171,6 +177,7 @@ public class VoiceAssistantController(
     private fun setState(s: State) {
         if (s != state) VoiceLog.d("voice: $state -> $s")
         if (s != State.STREAMING) checkSince = null
+        if (s != State.STARTING && s != State.STREAMING && s != State.AWAITING) leaving = null
         if (s != State.STREAMING && s != State.AWAITING) runOwner = null
         state = s
         stateSince = clock()
@@ -312,12 +319,10 @@ public class VoiceAssistantController(
     public fun onMicAudio(pcm: ByteArray) {
         locked {
             when (state) {
-                State.STARTING -> {
-                    preroll.addLast(pcm)
-                    while (preroll.size > MAX_PREROLL_CHUNKS) preroll.removeFirst()
-                }
+                State.STARTING -> keepForLater(pcm)
                 State.STREAMING -> {
-                    if (checkTimedOut()) return@locked
+                    if (leftForGood(this) || checkTimedOut()) return@locked
+                    if (leaving != null) return@locked keepForLater(pcm)
                     // Sent under the lock so chunks can't overtake the pre-roll flush.
                     sendRun(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, pcm))
                     if (clock() - stateSince > maxStreamMs) endStream("max stream ${maxStreamMs} ms", this)
@@ -325,6 +330,15 @@ public class VoiceAssistantController(
                 else -> Unit
             }
         }
+    }
+
+    private fun keepForLater(pcm: ByteArray) {
+        preroll.addLast(pcm)
+        while (preroll.size > MAX_PREROLL_CHUNKS) preroll.removeFirst()
+    }
+
+    private fun sendKept() {
+        while (preroll.isNotEmpty()) sendRun(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, preroll.removeFirst()))
     }
 
     /** Stops streaming locally: tells HA the audio ended (`VoiceAssistantAudio{end}` -> handle_stop). */
@@ -378,6 +392,7 @@ public class VoiceAssistantController(
     /** Call about once a second: the watchdogs end a run that stalls, and timers count down. */
     public fun tick() {
         locked {
+            if (leftForGood(this)) return@locked
             val age = clock() - stateSince
             when (state) {
                 State.STARTING -> if (age > START_TIMEOUT_MS) {
@@ -418,18 +433,34 @@ public class VoiceAssistantController(
         }
     }
 
-    /** As above. A new [subscription] ends the run of the one before it, also when their calls cross. */
+    /** True if Home Assistant unsubscribed and didn't come back in time: the run ends. */
+    private fun leftForGood(fx: MutableList<() -> Unit>): Boolean {
+        val (_, since) = leaving ?: return false
+        if (clock() - since < RESUBSCRIBE_MS) return false
+        endRunOfLostClient(fx)
+        return true
+    }
+
+    /**
+     * As above, but a run goes on when the same connection subscribes again, which is how Home Assistant changes its
+     * flags. A new [subscription] from another client ends the run of the one before it, also when their calls cross.
+     */
     override fun onSubscribe(subscription: VoiceSubscription, subscribed: Boolean) {
         locked {
             val current = this@VoiceAssistantController.subscription
             if (subscribed) {
                 if (!subscription.active || subscription === current) return@locked
-                if (current != null) endRunOfLostClient(this)
+                val before = leaving?.first ?: current
                 this@VoiceAssistantController.subscription = subscription
+                if (before != null && !subscription.sameClient(before)) endRunOfLostClient(this)
+                leaving = null
+                if (runOwner != null) runOwner = subscription
+                if (state == State.STREAMING) sendKept()
             } else {
                 if (subscription !== current) return@locked
                 this@VoiceAssistantController.subscription = null
-                endRunOfLostClient(this)
+                if (!subscription.connected) endRunOfLostClient(this)
+                else if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) leaving = subscription to clock()
             }
             this@VoiceAssistantController.subscribed = subscribed
         }
@@ -457,7 +488,7 @@ public class VoiceAssistantController(
                 return@locked
             }
             setState(State.STREAMING)
-            while (preroll.isNotEmpty()) send(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, preroll.removeFirst()))
+            sendKept()
             add { emit(VoiceEvent.Listening) }
         }
     }

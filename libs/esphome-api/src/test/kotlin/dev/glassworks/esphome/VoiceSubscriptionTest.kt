@@ -54,10 +54,11 @@ class VoiceSubscriptionTest {
             val next = changes.remove().first
             assertEquals(4, next.flags)
             assertTrue(next.active)
+            assertTrue("the same connection, so its run can go on", first.connected && next.sameClient(first))
             next
         }
         assertEquals(current to false, changes.poll(5, TimeUnit.SECONDS))
-        assertFalse(current.active)
+        assertFalse(current.active || current.connected)
     }
 
     @Test fun aReplacementCannotReceiveOldAudioOrBeControlledByThePreviousClient() {
@@ -69,6 +70,7 @@ class VoiceSubscriptionTest {
                 assertEquals(first to false, changes.remove())
                 val next = changes.remove().first
                 assertFalse(first.send(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter()))
+                assertFalse(next.sameClient(first))
                 for (c in listOf(old, client)) {
                     c.send(Msg.VOICE_ASSISTANT_RESPONSE)
                     c.send(Msg.VOICE_ASSISTANT_EVENT_RESPONSE, ProtoWriter().uint32(1, 13))

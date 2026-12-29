@@ -20,7 +20,8 @@ publish the matching section below as the release notes.
 
 ### Changed
 - **Another client that takes over the voice subscription ends the run of the one before it.** The run used to go on, with
-  its audio going to the new client.
+  its audio going to the new client. A client that unsubscribes and subscribes again on the same connection within a second,
+  as Home Assistant does to change its flags, keeps its run.
 
 ## [0.3.0] - 2026-12-27
 

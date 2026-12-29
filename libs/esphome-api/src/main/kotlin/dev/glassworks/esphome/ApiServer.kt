@@ -204,6 +204,15 @@ public interface VoiceSubscription {
     /** True while this subscription still owns the connection's voice stream. */
     public val active: Boolean
 
+    /**
+     * True while its connection is open, also after the client unsubscribed. Home Assistant changes [flags] by
+     * unsubscribing and subscribing again, in the middle of a run too, and goes on with the run.
+     */
+    public val connected: Boolean
+
+    /** Whether [other] came over the same connection. */
+    public fun sameClient(other: VoiceSubscription): Boolean
+
     /** Like [ApiServer.sendVoice], but never sends to another subscription. False once replaced or closed. */
     public fun send(type: Int, payload: ProtoWriter): Boolean
 }
@@ -861,7 +870,9 @@ public class ApiServer(
     }
 
     private inner class Subscription(val owner: Connection, override val flags: Int) : VoiceSubscription {
-        override val active: Boolean get() = voiceSubscription === this && owner.canStreamVoice
+        override val active: Boolean get() = voiceSubscription === this && connected
+        override val connected: Boolean get() = owner.canStreamVoice
+        override fun sameClient(other: VoiceSubscription): Boolean = other is Subscription && other.owner === owner
         override fun send(type: Int, payload: ProtoWriter): Boolean =
             active && owner.send(listOf(Frame(type, payload.toByteArray())))
     }

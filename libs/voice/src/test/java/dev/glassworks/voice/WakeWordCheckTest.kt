@@ -251,7 +251,8 @@ class WakeWordCheckTest {
         assertEquals("okay_nabu", checked.requests().single().string(6))
         assertArrayEquals("nothing from before it was asked", numbered(on, fed).toPcm(), checked.pcm())
 
-        ha.unsubscribe(); subscribe(4) // off in the middle of a check
+        ha.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.unsubscribe(); subscribe(4)
         assertQuietAndIdle()
         frame()
         assertNull(engine.wakeAudio.samples)
@@ -261,6 +262,56 @@ class WakeWordCheckTest {
         assertEquals("", plain.string(6))
         assertEquals(0, plain.uint32(7))
         assertEquals(listOf(VoiceEvent.WakeDetected), panel.events.toList())
+    }
+
+    /**
+     * The checker stopped answering: Home Assistant 2026.12.4 switches the flag off first, then accepts, and the run goes
+     * on (seen on a real one, with Voice Support paused).
+     */
+    @Test fun switchedOffInTheMiddleOfACheckTheWordStillCounts() {
+        start()
+        wake()
+        val from = fed
+        ha.unsubscribe()
+        ha.received()
+        frame() // falls between the two messages
+        assertEquals("kept, not sent", 0, ha.received().size)
+        subscribe(4)
+        frame()
+        assertArrayEquals("nothing lost, nothing twice", numbered(from + 1280, fed).toPcm(), ha.received().pcm())
+        assertEquals(emptyList<VoiceEvent>(), panel.events.toList())
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        assertEquals(listOf(VoiceEvent.Listening), panel.events.toList())
+        ha.unsubscribe(); subscribe(12) // and back on during the command
+        frame()
+        assertArrayEquals(numbered(fed - 1280, fed).toPcm(), ha.received().pcm())
+        assertEquals(State.STREAMING, controller.currentState)
+    }
+
+    @Test fun aCommandWithoutACheckSurvivesTheSwitchToo() {
+        start(flags = 4)
+        frame(wake = 640)
+        ha.unsubscribe(); subscribe(12)
+        ha.startResponse()
+        ha.received()
+        val from = fed
+        frame()
+        assertArrayEquals(numbered(from, fed).toPcm(), ha.received().pcm())
+        assertEquals(listOf(VoiceEvent.WakeDetected, VoiceEvent.Listening), panel.events.toList())
+    }
+
+    @Test fun ifItDoesNotSubscribeAgainTheRunEnds() {
+        start()
+        wake()
+        ha.unsubscribe()
+        ha.received()
+        panel.now += 999
+        controller.tick()
+        assertTrue(controller.checking)
+        panel.now += 1
+        controller.tick()
+        assertQuietAndIdle()
     }
 
     @Test fun mutingEndsACheckAndOverwritesTheSound() {
@@ -379,6 +430,8 @@ class WakeWordCheckTest {
         val gone = object : VoiceSubscription {
             override val flags = 12
             override val active = false
+            override val connected = false
+            override fun sameClient(other: VoiceSubscription) = false
             override fun send(type: Int, payload: dev.glassworks.esphome.ProtoWriter) = error("sent to nobody")
         }
         assertTrue(controller.onWakeWord("Okay Nabu", WakeWordMatch(gone, "okay_nabu", 1f, 0.97f, ByteArray(2), ByteArray(2))))

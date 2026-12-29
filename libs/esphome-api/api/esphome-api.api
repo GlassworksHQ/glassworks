@@ -1034,7 +1034,9 @@ public final class dev/glassworks/esphome/VoiceSubscribeFlag {
 
 public abstract interface class dev/glassworks/esphome/VoiceSubscription {
 	public abstract fun getActive ()Z
+	public abstract fun getConnected ()Z
 	public abstract fun getFlags ()I
+	public abstract fun sameClient (Ldev/glassworks/esphome/VoiceSubscription;)Z
 	public abstract fun send (ILdev/glassworks/esphome/ProtoWriter;)Z
 }
 
