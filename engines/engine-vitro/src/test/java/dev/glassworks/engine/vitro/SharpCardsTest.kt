@@ -1381,6 +1381,7 @@ class SharpCardsTest {
             start()
         }
         server = srv
+        val since = System.nanoTime()
         val budget = 8L * 1024 * 1024
         val ctx = makeCtx(srv.address.port, budget = budget)
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -1398,15 +1399,20 @@ class SharpCardsTest {
             layout(0, 0, 640, 800)
         }
         val pictures = ctx.session.bigPictures(activity)
-        drainMain { views.all { it.shownBitmapForTests != null } && !pictures.releasing }
+        drainMain { views.all { it.shownBitmapForTests != null } && ImageLoads.startedSince(since) == 0 && !pictures.releasing }
         // Let any initial BigPictures.soon() settle before checking for steady-state oscillation.
         shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
-        drainMain(advanceClock = true) { views.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 } == 2 && !pictures.releasing }
+        drainMain(advanceClock = true) {
+            views.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 } == 2 &&
+                ImageLoads.startedSince(since) == 0 &&
+                !pictures.releasing
+        }
         assertEquals("first 2 fit in full color", 2, views.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 })
         assertTrue("budget respected", pictures.used <= budget)
 
         // Settled page over budget must not upgrade and dim in circles.
         val beforeFetches = synchronized(fetches) { fetches.toList() }
+        assertEquals("initial load fetches each cover once", listOf(1, 1, 1, 1, 1), beforeFetches)
         repeat(10) {
             ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
             shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
@@ -1443,6 +1449,694 @@ class SharpCardsTest {
             Thread.sleep(5)
         }
         assertEquals("cover loaded 16-bit while budget full upgrades once room opens", Bitmap.Config.ARGB_8888, views[2].shownBitmapForTests?.config)
+    }
+
+    @Test
+    fun offScreenPrefetchNeverStealsFullColorFromVisibleCover() {
+        val pngs = List(5) { idx ->
+            val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+            val px = IntArray(640 * 640) { i ->
+                val x = i % 640
+                Color.rgb((10 + idx * 12 + x / 10).coerceAtMost(255), (20 + x / 8).coerceAtMost(255), (40 + x / 5).coerceAtMost(255))
+            }
+            bmp.setPixels(px, 0, 640, 0, 0, 640, 640)
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+
+        // 1. Tight 8 MiB budget (fits 2 of 5 covers): hold visible card 0's first response until card 1 (visible) and
+        //    any already-started concurrent loads finish. Off-screen card 2 must wait for card 0's budget decision so
+        //    card 0 gets full color on its first fetch without a second download or dimming card 2.
+        val tightFetches = IntArray(pngs.size)
+        val u0Started = CountDownLatch(1)
+        val releaseU0 = CountDownLatch(1)
+        val tightPool = java.util.concurrent.Executors.newCachedThreadPool()
+        val tightSrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = tightPool
+            for (i in pngs.indices) {
+                createContext("/local/race$i.png") { ex ->
+                    val count = synchronized(tightFetches) { ++tightFetches[i] }
+                    if (i == 0 && count == 1) {
+                        u0Started.countDown()
+                        releaseU0.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = tightSrv
+        val origDimmer = SizedPicture.dimmer
+        var dims = 0
+        SizedPicture.dimmer = { bmp -> dims++; origDimmer(bmp) }
+        val roomyPool = java.util.concurrent.Executors.newCachedThreadPool()
+        try {
+            val sinceTight = System.nanoTime()
+            val tightBudget = 8L * 1024 * 1024
+            val tightCtx = makeCtx(tightSrv.address.port, budget = tightBudget)
+            val tightCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val tightSlots = List(5) { FrameLayout(activity) }
+            val tightViews = List(5) { i ->
+                PictureHeaderFooterView(tightCtx, JSONObject("""{"type":"picture","image":"/local/race$i.png"}""")).also {
+                    tightSlots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    tightCol.addView(tightSlots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val tightScroll = android.widget.ScrollView(activity).apply { addView(tightCol) }
+            activity.setContentView(tightScroll)
+            tightScroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("visible cover 0 started fetching", u0Started.await(5, TimeUnit.SECONDS))
+            // Wait deterministically until every other started load finishes (leaving only held card 0 in flight;
+            // a cold sized load holds both its ShapeFirst and PictureDelivery entries in ImageLoads).
+            // Without visible-first deferral, off-screen card 2 races ahead here and steals the second full-color slot.
+            drainMain {
+                tightViews[1].shownBitmapForTests != null &&
+                    tightViews[3].shownBitmapForTests != null &&
+                    tightViews[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceTight) == 2
+            }
+            assertTrue(
+                "other covers settled while cover 0 waited: bitmaps=${tightViews.map { it.shownBitmapForTests?.config }} fetches=${synchronized(tightFetches) { tightFetches.toList() }} loads=${ImageLoads.describe()}",
+                tightViews[1].shownBitmapForTests != null &&
+                    tightViews[3].shownBitmapForTests != null &&
+                    tightViews[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceTight) == 2,
+            )
+            releaseU0.countDown()
+            val tightPictures = tightCtx.session.bigPictures(activity)
+            drainMain(advanceClock = true) {
+                tightViews.all { it.shownBitmapForTests != null } &&
+                    ImageLoads.startedSince(sinceTight) == 0 &&
+                    !tightPictures.releasing
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+            drainMain(advanceClock = true) { ImageLoads.startedSince(sinceTight) == 0 && !tightPictures.releasing }
+            assertEquals("visible covers keep full color without a second fetch", listOf(1, 1, 1, 1, 1), synchronized(tightFetches) { tightFetches.toList() })
+            assertEquals("off-screen prefetch never decodes full color only to be dimmed", 0, dims)
+            assertEquals(Bitmap.Config.ARGB_8888, tightViews[0].shownBitmapForTests?.config)
+            assertEquals(Bitmap.Config.ARGB_8888, tightViews[1].shownBitmapForTests?.config)
+            assertEquals(Bitmap.Config.RGB_565, tightViews[2].shownBitmapForTests?.config)
+
+            // 2. Roomy 16 MiB budget (fits all 3 near covers): off-screen card 2 still prefetches in full color in one fetch
+            //    once visible covers finish their budget decision.
+            tightSrv.stop(0)
+            VitroImageCache.clear()
+            val roomyFetches = IntArray(pngs.size)
+            val r0Started = CountDownLatch(1)
+            val releaseR0 = CountDownLatch(1)
+            val roomySrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+                executor = roomyPool
+                for (i in pngs.indices) {
+                    createContext("/local/roomy$i.png") { ex ->
+                        val count = synchronized(roomyFetches) { ++roomyFetches[i] }
+                        if (i == 0 && count == 1) {
+                            r0Started.countDown()
+                            releaseR0.await(10, TimeUnit.SECONDS)
+                        }
+                        ex.responseHeaders.add("Content-Type", "image/png")
+                        ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                        ex.responseBody.use { it.write(pngs[i]) }
+                    }
+                }
+                start()
+            }
+            server = roomySrv
+            val sinceRoomy = System.nanoTime()
+            val roomyCtx = makeCtx(roomySrv.address.port, budget = 16L * 1024 * 1024)
+            val roomyCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val roomySlots = List(5) { FrameLayout(activity) }
+            val roomyViews = List(5) { i ->
+                PictureHeaderFooterView(roomyCtx, JSONObject("""{"type":"picture","image":"/local/roomy$i.png"}""")).also {
+                    roomySlots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    roomyCol.addView(roomySlots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val roomyScroll = android.widget.ScrollView(activity).apply { addView(roomyCol) }
+            activity.setContentView(roomyScroll)
+            roomyScroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("roomy cover 0 started fetching", r0Started.await(5, TimeUnit.SECONDS))
+            drainMain {
+                roomyViews[1].shownBitmapForTests != null &&
+                    roomyViews[3].shownBitmapForTests != null &&
+                    roomyViews[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceRoomy) == 2
+            }
+            assertTrue(
+                "roomy other covers settled while cover 0 waited: bitmaps=${roomyViews.map { it.shownBitmapForTests?.config }} fetches=${synchronized(roomyFetches) { roomyFetches.toList() }} loads=${ImageLoads.describe()}",
+                roomyViews[1].shownBitmapForTests != null &&
+                    roomyViews[3].shownBitmapForTests != null &&
+                    roomyViews[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceRoomy) == 2,
+            )
+            releaseR0.countDown()
+            val roomyPictures = roomyCtx.session.bigPictures(activity)
+            drainMain(advanceClock = true) {
+                roomyViews.all { it.shownBitmapForTests != null } &&
+                    ImageLoads.startedSince(sinceRoomy) == 0 &&
+                    !roomyPictures.releasing
+            }
+            assertEquals("roomy budget prefetches card 2 in full color with one fetch each", listOf(1, 1, 1, 1, 1), synchronized(roomyFetches) { roomyFetches.toList() })
+            assertEquals(Bitmap.Config.ARGB_8888, roomyViews[0].shownBitmapForTests?.config)
+            assertEquals(Bitmap.Config.ARGB_8888, roomyViews[1].shownBitmapForTests?.config)
+            assertEquals(Bitmap.Config.ARGB_8888, roomyViews[2].shownBitmapForTests?.config)
+        } finally {
+            SizedPicture.dimmer = origDimmer
+            tightPool.shutdownNow()
+            roomyPool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun failedDisconnectedOrStalledVisibleCoverNeverBlocksCoversBelowFold() {
+        val pngs = List(5) { idx ->
+            val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+            val px = IntArray(640 * 640) { i ->
+                val x = i % 640
+                Color.rgb((15 + idx * 12 + x / 10).coerceAtMost(255), (25 + x / 8).coerceAtMost(255), (45 + x / 5).coerceAtMost(255))
+            }
+            bmp.setPixels(px, 0, 640, 0, 0, 640, 640)
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+
+        // (a) 404 refused & (b) 503 connection lost (PictureAsk waits for reconnect): off-screen cover 2 loads without scrolling.
+        for ((tag, status) in listOf("refused" to 404, "offline" to 503)) {
+            VitroImageCache.clear()
+            val fetches = IntArray(pngs.size)
+            val pool = java.util.concurrent.Executors.newCachedThreadPool()
+            val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+                executor = pool
+                for (i in pngs.indices) {
+                    createContext("/local/$tag$i.png") { ex ->
+                        synchronized(fetches) { fetches[i]++ }
+                        if (i == 0) {
+                            ex.sendResponseHeaders(status, -1)
+                            ex.close()
+                        } else {
+                            ex.responseHeaders.add("Content-Type", "image/png")
+                            ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                            ex.responseBody.use { it.write(pngs[i]) }
+                        }
+                    }
+                }
+                start()
+            }
+            server = srv
+            try {
+                val since = System.nanoTime()
+                val ctx = makeCtx(srv.address.port, budget = 8L * 1024 * 1024)
+                val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                val slots = List(5) { FrameLayout(activity) }
+                val views = List(5) { i ->
+                    PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/$tag$i.png"}""")).also {
+                        slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                        col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                    }
+                }
+                val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+                activity.setContentView(scroll)
+                scroll.rootView.run {
+                    measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                    layout(0, 0, 640, 800)
+                }
+                shadowOf(Looper.getMainLooper()).idle()
+                drainMain {
+                    views.drop(1).all { it.shownBitmapForTests != null } && ImageLoads.startedSince(since) == 0
+                }
+                assertEquals("$tag: cover 0 has no bitmap", null, views[0].shownBitmapForTests)
+                assertEquals("$tag: cover 2 below fold loaded in full color without scrolling", Bitmap.Config.ARGB_8888, views[2].shownBitmapForTests?.config)
+                assertEquals("$tag: each cover fetched once", listOf(1, 1, 1, 1, 1), synchronized(fetches) { fetches.toList() })
+                if (status == 503) {
+                    val waiting = ReflectionHelpers.getField<Set<*>>(ctx.session.picturesAgain, "waiting")
+                    assertTrue("offline cover 0 stays queued in PicturesAgain for reconnect while cover 2 loaded", waiting.isNotEmpty())
+                }
+            } finally {
+                srv.stop(0)
+                pool.shutdownNow()
+            }
+        }
+
+        // (c) Stalled visible cover (never answers yet): off-screen cover 2 wakes after DECIDE_MS without scrolling.
+        VitroImageCache.clear()
+        val stalledFetches = IntArray(pngs.size)
+        val stallStarted = CountDownLatch(1)
+        val releaseStall = CountDownLatch(1)
+        val stallPool = java.util.concurrent.Executors.newCachedThreadPool()
+        val stallSrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = stallPool
+            for (i in pngs.indices) {
+                createContext("/local/stall$i.png") { ex ->
+                    synchronized(stalledFetches) { stalledFetches[i]++ }
+                    if (i == 0) {
+                        stallStarted.countDown()
+                        releaseStall.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = stallSrv
+        val sinceStall = System.nanoTime()
+        val stallCtx = makeCtx(stallSrv.address.port, budget = 8L * 1024 * 1024)
+        try {
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slots = List(5) { FrameLayout(activity) }
+            val views = List(5) { i ->
+                PictureHeaderFooterView(stallCtx, JSONObject("""{"type":"picture","image":"/local/stall$i.png"}""")).also {
+                    slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+            activity.setContentView(scroll)
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("stalled cover 0 started fetching", stallStarted.await(5, TimeUnit.SECONDS))
+            drainMain {
+                views[1].shownBitmapForTests != null &&
+                    views[3].shownBitmapForTests != null &&
+                    views[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceStall) == 2
+            }
+            assertEquals("cover 2 waits while cover 0 is within DECIDE_MS", 0, synchronized(stalledFetches) { stalledFetches[2] })
+
+            // Advance main clock past DECIDE_MS without scrolling: cover 2 must wake and load while cover 0 is still stalled.
+            shadowOf(Looper.getMainLooper()).idleFor(BigPictures.DECIDE_MS + 50, TimeUnit.MILLISECONDS)
+            drainMain { views[2].shownBitmapForTests != null && ImageLoads.startedSince(sinceStall) == 2 }
+            assertEquals("cover 2 loaded after DECIDE_MS cap without scrolling", Bitmap.Config.ARGB_8888, views[2].shownBitmapForTests?.config)
+            assertEquals("cover 0 still waiting on server", null, views[0].shownBitmapForTests)
+        } finally {
+            releaseStall.countDown()
+            val stallPictures = stallCtx.session.bigPictures(activity)
+            drainMain(advanceClock = true) { ImageLoads.startedSince(sinceStall) == 0 && !stallPictures.releasing }
+            stallSrv.stop(0)
+            stallPool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun reboundOrDetachedVisibleCoverNeverBlocksCoversBelowFold() {
+        val pngs = List(5) { idx ->
+            val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+            val px = IntArray(640 * 640) { i ->
+                val x = i % 640
+                Color.rgb((20 + idx * 12 + x / 10).coerceAtMost(255), (30 + x / 8).coerceAtMost(255), (50 + x / 5).coerceAtMost(255))
+            }
+            bmp.setPixels(px, 0, 640, 0, 0, 640, 640)
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+
+        // (a) Visible cover detached/removed mid-load: off-screen cover 2 wakes immediately without scrolling or waiting for DECIDE_MS.
+        val detachFetches = IntArray(pngs.size)
+        val detachStarted = CountDownLatch(1)
+        val releaseDetach = CountDownLatch(1)
+        val detachPool = java.util.concurrent.Executors.newCachedThreadPool()
+        val detachSrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = detachPool
+            for (i in pngs.indices) {
+                createContext("/local/detach$i.png") { ex ->
+                    synchronized(detachFetches) { detachFetches[i]++ }
+                    if (i == 0) {
+                        detachStarted.countDown()
+                        releaseDetach.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = detachSrv
+        val sinceDetach = System.nanoTime()
+        try {
+            val ctx = makeCtx(detachSrv.address.port, budget = 8L * 1024 * 1024)
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slots = List(5) { FrameLayout(activity) }
+            val views = List(5) { i ->
+                PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/detach$i.png"}""")).also {
+                    slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+            activity.setContentView(scroll)
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("cover 0 started fetching", detachStarted.await(5, TimeUnit.SECONDS))
+            drainMain {
+                views[1].shownBitmapForTests != null &&
+                    views[3].shownBitmapForTests != null &&
+                    views[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceDetach) == 2
+            }
+            assertEquals("cover 2 deferred while cover 0 is attached and deciding", 0, synchronized(detachFetches) { detachFetches[2] })
+
+            col.removeView(slots[0])
+            drainMain { views[2].shownBitmapForTests != null }
+            assertEquals("detaching cover 0 immediately wakes cover 2 in full color", Bitmap.Config.ARGB_8888, views[2].shownBitmapForTests?.config)
+        } finally {
+            releaseDetach.countDown()
+            drainMain(advanceClock = true) { ImageLoads.startedSince(sinceDetach) == 0 }
+            detachSrv.stop(0)
+            detachPool.shutdownNow()
+        }
+
+        // (b) Visible cover URL changes mid-load: old stuck URL drops from deciding, new URL gets priority, and cover 2 loads without scrolling.
+        VitroImageCache.clear()
+        val rebindFetches = IntArray(pngs.size + 1) // index 5 = replacement URL for cover 0
+        val oldStarted = CountDownLatch(1)
+        val releaseOld = CountDownLatch(1)
+        val rebindPool = java.util.concurrent.Executors.newCachedThreadPool()
+        val rebindSrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = rebindPool
+            for (i in pngs.indices) {
+                createContext("/local/rebind$i.png") { ex ->
+                    synchronized(rebindFetches) { rebindFetches[i]++ }
+                    if (i == 0) {
+                        oldStarted.countDown()
+                        releaseOld.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            createContext("/local/rebind-new.png") { ex ->
+                synchronized(rebindFetches) { rebindFetches[5]++ }
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, pngs[0].size.toLong())
+                ex.responseBody.use { it.write(pngs[0]) }
+            }
+            start()
+        }
+        server = rebindSrv
+        val sinceRebind = System.nanoTime()
+        try {
+            val ctx = makeCtx(rebindSrv.address.port, budget = 8L * 1024 * 1024)
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slots = List(5) { FrameLayout(activity) }
+            val views = List(5) { i ->
+                PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/rebind$i.png"}""")).also {
+                    slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+            activity.setContentView(scroll)
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("old cover 0 URL started fetching", oldStarted.await(5, TimeUnit.SECONDS))
+            drainMain {
+                views[1].shownBitmapForTests != null &&
+                    views[3].shownBitmapForTests != null &&
+                    views[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceRebind) == 2
+            }
+            assertEquals("cover 2 deferred while old cover 0 URL is deciding", 0, synchronized(rebindFetches) { rebindFetches[2] })
+
+            var reboundBitmap: Bitmap? = null
+            ReflectionHelpers.getField<SizedPicture>(views[0], "sized").load("/local/rebind-new.png") { reboundBitmap = it }
+            drainMain { reboundBitmap != null && views[2].shownBitmapForTests != null }
+            assertEquals("replacement visible cover gets full color", Bitmap.Config.ARGB_8888, reboundBitmap?.config)
+            assertEquals("cover 2 below fold loads once replacement cover decides (no scroll, no wait for old URL)", Bitmap.Config.RGB_565, views[2].shownBitmapForTests?.config)
+            assertEquals("cover 2 fetched once", 1, synchronized(rebindFetches) { rebindFetches[2] })
+        } finally {
+            releaseOld.countDown()
+            drainMain(advanceClock = true) { ImageLoads.startedSince(sinceRebind) == 0 }
+            rebindSrv.stop(0)
+            rebindPool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun deferredOffScreenCoverLoadsOnceAfterDetachAndReattachAndStartedCoverDoesNotRefetch() {
+        val pngs = List(5) { idx ->
+            val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+            val px = IntArray(640 * 640) { i ->
+                val x = i % 640
+                Color.rgb((30 + idx * 14 + x / 10).coerceAtMost(255), (25 + x / 8).coerceAtMost(255), (55 + x / 5).coerceAtMost(255))
+            }
+            bmp.setPixels(px, 0, 640, 0, 0, 640, 640)
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+        val fetches = IntArray(pngs.size)
+        val u0Started = CountDownLatch(1)
+        val releaseU0 = CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = pool
+            for (i in pngs.indices) {
+                createContext("/local/defer-detach$i.png") { ex ->
+                    synchronized(fetches) { fetches[i]++ }
+                    if (i == 0) {
+                        u0Started.countDown()
+                        releaseU0.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val since = System.nanoTime()
+        try {
+            val ctx = makeCtx(srv.address.port, budget = 8L * 1024 * 1024)
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slots = List(5) { FrameLayout(activity) }
+            val views = List(5) { i ->
+                PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/defer-detach$i.png"}""")).also {
+                    slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+            activity.setContentView(scroll)
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("cover 0 started fetching", u0Started.await(5, TimeUnit.SECONDS))
+            drainMain {
+                views[1].shownBitmapForTests != null &&
+                    views[3].shownBitmapForTests != null &&
+                    views[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(since) == 2
+            }
+            assertEquals("cover 2 deferred while cover 0 is deciding", 0, synchronized(fetches) { fetches[2] })
+
+            // Detach deferred cover 2, let cover 0 finish deciding while cover 2 is detached, then re-attach cover 2.
+            col.removeView(slots[2])
+            releaseU0.countDown()
+            drainMain { views[0].shownBitmapForTests != null && ImageLoads.startedSince(since) == 0 }
+            assertEquals("detached cover 2 did not fetch while detached", 0, synchronized(fetches) { fetches[2] })
+
+            col.addView(slots[2], 2, LinearLayout.LayoutParams(640, 640))
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            drainMain { views[2].shownBitmapForTests != null && ImageLoads.startedSince(since) == 0 }
+            assertNotNull("re-attached deferred cover 2 loads and shows", views[2].shownBitmapForTests)
+            assertEquals("re-attached deferred cover 2 fetched exactly once", 1, synchronized(fetches) { fetches[2] })
+
+            // Detach and re-attach cover 1 (which already started and loaded): must not fetch a second time.
+            val beforeFetches = synchronized(fetches) { fetches[1] }
+            col.removeView(slots[1])
+            col.addView(slots[1], 1, LinearLayout.LayoutParams(640, 640))
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            drainMain(advanceClock = true) { ImageLoads.startedSince(since) == 0 }
+            assertEquals("already-started cover does not fetch again on detach/attach", beforeFetches, synchronized(fetches) { fetches[1] })
+        } finally {
+            releaseU0.countDown()
+            drainMain(advanceClock = true) { ImageLoads.startedSince(since) == 0 }
+            srv.stop(0)
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun pruningVisibleDecidingInCanTakeFullStillWakesDeferredOffScreenCoverAndUnlistensOnDecided() {
+        val pngs = List(5) { idx ->
+            val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+            val px = IntArray(640 * 640) { i ->
+                val x = i % 640
+                Color.rgb((40 + idx * 12 + x / 10).coerceAtMost(255), (35 + x / 8).coerceAtMost(255), (60 + x / 5).coerceAtMost(255))
+            }
+            bmp.setPixels(px, 0, 640, 0, 0, 640, 640)
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+
+        // (a) Visible cover hidden, then canTakeFull() prunes deciding before decideCap runs: deferred cover 2 still wakes without a scroll.
+        val hideFetches = IntArray(pngs.size)
+        val hideStarted = CountDownLatch(1)
+        val releaseHide = CountDownLatch(1)
+        val hidePool = java.util.concurrent.Executors.newCachedThreadPool()
+        val hideSrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = hidePool
+            for (i in pngs.indices) {
+                createContext("/local/prune-hide$i.png") { ex ->
+                    synchronized(hideFetches) { hideFetches[i]++ }
+                    if (i == 0) {
+                        hideStarted.countDown()
+                        releaseHide.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = hideSrv
+        val sinceHide = System.nanoTime()
+        try {
+            val ctx = makeCtx(hideSrv.address.port, budget = 8L * 1024 * 1024)
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slots = List(5) { FrameLayout(activity) }
+            val views = List(5) { i ->
+                PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/prune-hide$i.png"}""")).also {
+                    slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+            activity.setContentView(scroll)
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("cover 0 started fetching", hideStarted.await(5, TimeUnit.SECONDS))
+            drainMain {
+                views[1].shownBitmapForTests != null &&
+                    views[3].shownBitmapForTests != null &&
+                    views[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceHide) == 2
+            }
+            assertEquals("cover 2 deferred while cover 0 is visible and deciding", 0, synchronized(hideFetches) { hideFetches[2] })
+
+            slots[0].visibility = View.GONE
+            val big = ctx.session.bigPictures(activity)
+            val s2 = ReflectionHelpers.getField<SizedPicture>(views[2], "sized")
+            big.canTakeFull(s2, "probe-hide", 640L * 640 * 4)
+            // Must post flushDeferred, not run it inline inside canTakeFull().
+            assertEquals("flushDeferred was posted, not run inline", 0, synchronized(hideFetches) { hideFetches[2] })
+            drainMain { views[2].shownBitmapForTests != null }
+            assertEquals("cover 2 woke and fetched once without scrolling", 1, synchronized(hideFetches) { hideFetches[2] })
+        } finally {
+            releaseHide.countDown()
+            drainMain(advanceClock = true) { ImageLoads.startedSince(sinceHide) == 0 }
+            hideSrv.stop(0)
+            hidePool.shutdownNow()
+        }
+
+        // (b) Visible cover passes DECIDE_MS, canTakeFull() is called before decideCap runs: deferred cover 2 still wakes without a scroll.
+        VitroImageCache.clear()
+        val capFetches = IntArray(pngs.size)
+        val capStarted = CountDownLatch(1)
+        val releaseCap = CountDownLatch(1)
+        val capPool = java.util.concurrent.Executors.newCachedThreadPool()
+        val capSrv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = capPool
+            for (i in pngs.indices) {
+                createContext("/local/prune-cap$i.png") { ex ->
+                    synchronized(capFetches) { capFetches[i]++ }
+                    if (i == 0) {
+                        capStarted.countDown()
+                        releaseCap.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = capSrv
+        val sinceCap = System.nanoTime()
+        try {
+            val ctx = makeCtx(capSrv.address.port, budget = 8L * 1024 * 1024)
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val slots = List(5) { FrameLayout(activity) }
+            val views = List(5) { i ->
+                PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/prune-cap$i.png"}""")).also {
+                    slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                    col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+                }
+            }
+            val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+            activity.setContentView(scroll)
+            scroll.rootView.run {
+                measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 640, 800)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("cover 0 started fetching", capStarted.await(5, TimeUnit.SECONDS))
+            drainMain {
+                views[1].shownBitmapForTests != null &&
+                    views[3].shownBitmapForTests != null &&
+                    views[4].shownBitmapForTests != null &&
+                    ImageLoads.startedSince(sinceCap) == 2
+            }
+            assertEquals("cover 2 deferred while cover 0 is stalled", 0, synchronized(capFetches) { capFetches[2] })
+
+            // Advance uptime past DECIDE_MS without running decideCap yet, then prune via canTakeFull().
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(BigPictures.DECIDE_MS + 100L, TimeUnit.MILLISECONDS)
+            val big = ctx.session.bigPictures(activity)
+            val s2 = ReflectionHelpers.getField<SizedPicture>(views[2], "sized")
+            big.canTakeFull(s2, "probe-cap", 640L * 640 * 4)
+            assertEquals("flushDeferred was posted, not run inline", 0, synchronized(capFetches) { capFetches[2] })
+            drainMain { views[2].shownBitmapForTests != null }
+            assertEquals("cover 2 woke and fetched once without scrolling", 1, synchronized(capFetches) { capFetches[2] })
+        } finally {
+            releaseCap.countDown()
+            drainMain(advanceClock = true) { ImageLoads.startedSince(sinceCap) == 0 }
+            capSrv.stop(0)
+            capPool.shutdownNow()
+        }
+
+        // (c) decided() detaches BigPictures' ViewTreeObserver listener when nothing else is tracked.
+        val soleBig = BigPictures(8L * 1024 * 1024)
+        val soleView = View(activity)
+        val soleHost = FrameLayout(activity).apply { addView(soleView, FrameLayout.LayoutParams(640, 640)) }
+        activity.setContentView(soleHost)
+        soleHost.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 640, 800)
+        }
+        val soleCtx = makeCtx(1, budget = 8L * 1024 * 1024)
+        val soleSized = SizedPicture(soleCtx, soleView) { PictureBox(640, 640, fills = true, most = 800) }
+        soleBig.starting(soleSized)
+        assertNotNull("listener attached while deciding", ReflectionHelpers.getField<Any?>(soleBig, "observer"))
+        soleBig.decided(soleSized)
+        assertNull("decided() detaches listener when nothing remains tracked", ReflectionHelpers.getField<Any?>(soleBig, "observer"))
     }
 
     @Test

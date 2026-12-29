@@ -48,6 +48,28 @@ class HomePanelAddDeviceTest {
         haUser = { user }, knownUserId = { user.optString("id").ifEmpty { null } },
     )
 
+    @Test fun assignAreaOpensHasDialogForItsDeviceOnTheHomePanelOnlyAndChecksTheLiveRole() {
+        val user = JSONObject().put("id", "wall").put("is_admin", true)
+        val assigned = ArrayList<String>()
+        val navigated = ArrayList<String>()
+        fun tap(url: String?, json: String = """{"action": "fire-dom-event", "home_panel": {"type": "assign_area", "device_id": "desk"}}""") {
+            val ctx = context(url, navigated, user)
+            ctx.session.page = dev.glassworks.engine.vitro.ui.PageControls(back = {}, toggleMenu = {}, assignArea = { assigned += it })
+            ctx.performAction(ActionConfig.parse(JSONObject(json)), null)
+            ShadowLooper.idleMainLooper()
+        }
+        tap("$BASE/home/other-devices")
+        assertEquals(listOf("desk"), assigned)
+        for (url in listOf("$BASE/lovelace/other-devices", "$BASE/homes/other-devices", null)) tap(url)
+        tap("$BASE/home/other-devices", """{"action": "fire-dom-event", "home_panel": {"type": "assign_area"}}""")
+        assertEquals("nowhere else, and never without a device", listOf("desk"), assigned)
+        user.put("is_admin", false)
+        tap("$BASE/home/other-devices")
+        tap("$BASE/home/other-devices", """{"action": "navigate", "navigation_path": "/config/devices/device/desk"}""")
+        assertEquals(listOf("desk"), assigned)
+        assertTrue(navigated.isEmpty())
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** HA's own empty-home welcome for an administrator on the Home panel (the oracle fixture, frontend 20261125.1). */
@@ -112,7 +134,6 @@ class HomePanelAddDeviceTest {
         val navigated = ArrayList<String>()
         val ctx = context("$BASE/home/overview", navigated)
         fun tap(json: String) = ctx.performAction(ActionConfig.parse(JSONObject(json)), null)
-        tap("""{"action": "fire-dom-event", "home_panel": {"type": "assign_area", "device_id": "d1"}}""")
         tap("""{"action": "fire-dom-event", "browser_mod": {"service": "browser_mod.popup"}}""")
         tap("""{"action": "fire-dom-event"}""")
         tap("""{"action": "fire-dom-event", "home_panel": "add_integration"}""")

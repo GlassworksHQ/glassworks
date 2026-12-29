@@ -204,6 +204,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                 }
                 val current = supportedModes.firstOrNull { it == s.state }
                 val color = HaStateColor.of(ctx, s) ?: featureColor(s)
+                select.contentDescription = HaText.ui("ui.card.alarm_control_panel.modes_label")
                 select.bind(current, color, s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
@@ -347,6 +348,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
                         },
                     )
                 }
+                select.contentDescription = HaText.ui("ui.card.select.option")
                 select.bind(s.state, featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
@@ -440,6 +442,7 @@ internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId
                     },
                 )
             }
+            select.contentDescription = HaText.ui("ui.card.climate.mode")
             select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
         }
     }

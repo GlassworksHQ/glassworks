@@ -94,6 +94,12 @@ class AssistPane(
 
     override val id = "assist"
 
+    /**
+     * The frame's: whether a wake word was used for something else, a finished timer it dismissed. Then no run starts and
+     * nothing here hears of it ([VoiceAssistantController.wakeWordTaken]). On the microphone's thread.
+     */
+    @Volatile var wakeWordTaken: () -> Boolean = { false }
+
     private val prompt = AssistPrompt()
 
     override fun closeAssistPrompt() = prompt.close()
@@ -385,6 +391,7 @@ class AssistPane(
             maxStreamMs = cfg.maxStreamMs,
             onConfigurationRead = ::configurationRead,
         )
+        c.wakeWordTaken = { wakeWordTaken() }
         engine.controller = c
         if (microphoneLent && (engine !is ShareableVoiceInput || !engine.yieldMicrophone())) {
             engine.stop()

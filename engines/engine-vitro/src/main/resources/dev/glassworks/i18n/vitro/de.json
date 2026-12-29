@@ -1,4 +1,5 @@
 {
+  "vitro.todo.create_list": "Liste erstellen",
   "vitro.calendar.edit": "In Home Assistant bearbeiten",
   "vitro.calendar.opens": "Öffnet den Kalender. Suche in „{calendar}“ nach diesem Termin.",
   "vitro.cast.requires_https": "Cast erfordert HTTPS",
@@ -23,6 +24,7 @@
   "vitro.handoff.opening_page": "Öffne Seite",
   "vitro.handoff.page_tab": "Mehr Infos ({tab})",
   "vitro.handoff.pop_up": "ein Pop-up von Bubble Card",
+  "vitro.handoff.script_fields": "das Formular für ein Skript mit Eingabefeldern",
   "vitro.handoff.slow": "Das dauert länger als üblich",
   "vitro.note.namedIcon": "Das Symbol gehört zu einem anderen Symbolsatz. Wenn Vitro ihn auf dem Panel nicht findet oder nicht lesen kann, öffnet sich die Ansicht in Home Assistant.",
   "vitro.styles.at_rule": "eine `@`-Regel",

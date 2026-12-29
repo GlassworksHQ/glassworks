@@ -6,6 +6,7 @@
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
 import { useDisplayFrame } from '../i18n/frameNames';
+import { StoppedInstall } from '../report/CheckDetails';
 import { UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
@@ -613,6 +614,7 @@ function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
       {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
       <Foot back={null}>
         <span className="links">
+          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
           {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
           {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>

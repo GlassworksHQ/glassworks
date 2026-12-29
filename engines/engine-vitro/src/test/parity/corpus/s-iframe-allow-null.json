@@ -1,0 +1,23 @@
+{
+ "title": "card:iframe: allow = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "allow",
+   "arm": "null"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe",
+  "url": "/local/vitro-harness-fixtures/images/album.png",
+  "allow": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

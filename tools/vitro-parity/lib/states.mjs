@@ -38,6 +38,7 @@ export function followsAllEntities(config, panelAction) {
   if (panelAction) return true;
   // Home-wide Logbook rows can name entities absent from the URL.
   if (config?.panel?.split("?")[0] === "/logbook") return true;
+  if (config?.panel?.split("?")[0] === "/todo") return true;
   const walk = (o) => {
     if (Array.isArray(o)) return o.some(walk);
     if (!o || typeof o !== 'object') return false;

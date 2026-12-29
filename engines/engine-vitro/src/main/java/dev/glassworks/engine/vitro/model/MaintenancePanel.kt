@@ -14,12 +14,13 @@ import org.json.JSONObject
 object MaintenancePanel {
     const val PANEL = "maintenance"
 
-    /** [attributes] preserves HA's state order within each filter. */
+    /** [attributes] preserves HA's state order within each filter. [exclusions]: what Home's summary leaves out too (2027.1). */
     fun dashboard(
         attributes: Map<String, JSONObject>,
         reg: HomeEntityFilters.Registries,
         localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
+        exclusions: HomeSummaries.Exclusions? = null,
     ): JSONObject {
         fun text(key: String) = localize(key, emptyMap())
         fun deviceClass(id: String) = attributes[id]?.opt("device_class")
@@ -42,7 +43,8 @@ object MaintenancePanel {
             otherAreas = other,
             devices = text("ui.panel.lovelace.strategy.maintenance.devices"),
             otherDevices = other,
-        ).view(reg, HomeEntityFilters.findEntities(attributes.keys.toList(), filters),
+        ).view(reg, HomeEntityFilters.findEntities(attributes.keys.toList(), filters)
+            .filter { exclusions == null || exclusions.allows(it, reg.entities[it]?.platform) },
             areaPath = { if (homePanel) "/home/areas-$it" else null }, card = ::tile)
             .put("subview", true).put("title", text("panel.maintenance"))
         return JSONObject().put("views", JSONArray().put(view))

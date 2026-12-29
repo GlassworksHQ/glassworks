@@ -681,6 +681,27 @@ class BigPicturesTest {
         assertTrue("no ScrollView: off-window view stays far (${spOff.away()})", spOff.away() > 800)
         assertFalse(spOff.near())
         assertTrue(spOff.leftBehind())
+
+        // 3. Zero-height unloaded view at the top edge of a ScrollView is on-screen (away() == 0), not 1 px above it.
+        val zeroScroll = ScrollView(a.get())
+        val zeroCol = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
+        val topZero = View(a.get())
+        val belowZero = View(a.get())
+        zeroCol.addView(topZero, LinearLayout.LayoutParams(720, 0))
+        zeroCol.addView(View(a.get()), LinearLayout.LayoutParams(720, 800))
+        zeroCol.addView(belowZero, LinearLayout.LayoutParams(720, 0))
+        zeroScroll.addView(zeroCol)
+        a.get().setContentView(zeroScroll)
+        zeroScroll.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 720, 800)
+        }
+        val spTopZero = SizedPicture(ctx, topZero, box = boxOf(topZero))
+        val spBelowZero = SizedPicture(ctx, belowZero, box = boxOf(belowZero))
+        assertEquals("0-height unloaded view at top of viewport is visible", 0, spTopZero.away())
+        assertEquals("0-height view past viewport bottom keeps exact distance", 800 - zeroScroll.height + 1, spBelowZero.away())
+        zeroScroll.scrollTo(0, 1)
+        assertEquals("0-height view scrolled 1 px above viewport is 1 px off-screen", 1, spTopZero.away())
     }
 
     private companion object {

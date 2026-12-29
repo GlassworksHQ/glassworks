@@ -44,6 +44,7 @@ import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/
 import { EDITOR_ONLY, probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
+import { panelRebuildNote } from './lib/panelrebuild.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { screenCompare } from './lib/casekeys.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
@@ -440,6 +441,8 @@ async function main() {
    * broken one fails the run once the summary is written ([brokenHoldFailure]).
    */
   const configHolds = {};
+  /** The draws whose HA panel was rebuilt once (lib/panelrebuild.mjs, #5191), a note each. */
+  const panelRebuilds = [];
   /** The screens drawn once more because Vitro left them empty: id -> { cases, again } (lib/redraw.mjs, emptiedNote). */
   const emptied = {};
   /**
@@ -881,6 +884,11 @@ async function main() {
             console.warn(hold.line);
             configHolds[r.batch] = { ...r.dump.configHold, cases: views.get(r.batch)?.cases || [] };
           }
+          const rebuilt = panelRebuildNote(r.batch, views.get(r.batch)?.cases || [], r.dump.panelRebuild);
+          if (rebuilt) {
+            console.warn(`::warning title=Vitro device parity::${rebuilt}`);
+            panelRebuilds.push(rebuilt);
+          }
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
@@ -1279,6 +1287,7 @@ async function main() {
     skipped, failures, frontend, unsettled, screenMs: done,
     ...(heapFailure ? { heapError: heapFailure.message } : {}),
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
+    ...(panelRebuilds.length ? { panelRebuilds } : {}),
     ...(Object.keys(emptied).length ? { emptied: Object.entries(emptied).map(([id, e]) => emptiedNote(id, e, true)) } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),

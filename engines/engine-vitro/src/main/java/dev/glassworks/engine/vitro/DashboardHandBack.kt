@@ -66,9 +66,13 @@ internal class DashboardHandBack(
         if (link.getQueryParameter(ENTITY) != dialog.entity || link.getQueryParameter(TAB) != dialog.tab) return
         if (dialog.document != null) cancelContinuation()
         dialog.document = port
-        val message = JSONObject().put("type", "watchMoreInfo").put("visit", dialog.number)
+        val message = MoreInfoMessage().put("type", "watchMoreInfo").put("visit", dialog.number)
         dialog.continuation?.attach(port, user, dialog.entity, message)
-        port.post(message)
+        try {
+            port.post(message)
+        } finally {
+            message.optJSONObject("continuation")?.remove("scriptFields")
+        }
     }
 
     // A restored History URL can be identical to the initial deep link, which Gecko

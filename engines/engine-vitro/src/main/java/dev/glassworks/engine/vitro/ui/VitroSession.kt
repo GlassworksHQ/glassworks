@@ -298,6 +298,7 @@ class VitroSession(
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
+    internal val scriptForms = dev.glassworks.engine.vitro.ScriptForms(main) { haUser().optString("id", "").ifEmpty { null } }
 
     /** When the cards draw the states that come in ([StateDraws]). */
     internal val stateDraws = StateDraws(main)

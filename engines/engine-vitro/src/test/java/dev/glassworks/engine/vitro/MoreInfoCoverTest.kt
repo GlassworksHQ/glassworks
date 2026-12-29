@@ -254,7 +254,7 @@ class MoreInfoCoverTest {
     fun holdingAFavoriteOpensHasDialogForAnAdmin() {
         val s = sheet(cover("open", 15, "current_position" to 60))
         all(s).filterIsInstance<TextView>().single { it.text.toString() == "75%" }.performLongClick()
-        assertEquals(1, frontend.size)
+        assertEquals(listOf("$ID edit_positions favorites (edit mode)"), frontend)
         assertTrue(calls.isEmpty())
     }
 
@@ -418,7 +418,7 @@ class MoreInfoCoverTest {
         val pill = all(s).filterIsInstance<CoverFavoritesView>().single().getChildAt(0)
         assertTrue(pill.isEnabled)
         pill.performLongClick()
-        assertTrue(frontend.single().contains("edit mode"))
+        assertEquals(listOf("$ID edit_positions favorites (edit mode)"), frontend)
         assertTrue(calls.isEmpty())
         store.putLocal(cover("unavailable", 15))
         shadowOf(android.os.Looper.getMainLooper()).idle()

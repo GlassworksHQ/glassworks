@@ -4,8 +4,13 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.ClimatePanel
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeSummaries
+import dev.glassworks.engine.vitro.model.LightPanel
+import dev.glassworks.engine.vitro.model.MaintenancePanel
 import dev.glassworks.engine.vitro.model.RoomLights
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import org.json.JSONObject
 
 /** HA sends the initial value and every edit on each subscription. One snapshot per generation keeps
@@ -20,13 +25,14 @@ internal data class HomePanelSettings(
         return copy(hidden = lists + mapOf("light" to light, "security" to HomeSummaries.ids(security?.optJSONArray("hidden"))))
     }
 
-    class Feed(filterLights: Boolean, summaries: Boolean) {
+    /** [hides]: the panels whose hidden devices the page leaves out, null before 2027.1. Security's come with its own settings ([withSecurity]). */
+    class Feed(filterLights: Boolean, hides: Set<String>?) {
         private val keys = buildList {
             if (filterLights) add("light")
-            if (summaries) addAll(listOf("climate", "maintenance"))
+            hides?.filterTo(this) { it != SecurityPanel.PANEL }
         }
         private val pending = keys.toMutableSet()
-        private var latest = HomePanelSettings(hidden = if (summaries) emptyMap() else null)
+        private var latest = HomePanelSettings(hidden = hides?.let { emptyMap() })
         val ready: HomePanelSettings? get() = latest.takeIf { pending.isEmpty() }
 
         // Called under GeneratedDashboards' lock. An immediate send failure can race a different key's first event.
@@ -48,6 +54,18 @@ internal data class HomePanelSettings(
                     .also { if (it < 0) changed(key, null) }
             }
             return { for (id in ids) if (id >= 0) transport.unsubscribe(id) }
+        }
+
+        companion object {
+            /** What the page of [panel] (Home, or one of its summary panels) follows on this release. */
+            fun of(panel: String?, haVersion: String): Feed {
+                val home = panel == HomeDashboardStrategy.PANEL
+                val lights = (home || panel == LightPanel.PANEL) && HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, haVersion)
+                val panels = if (home) HIDING else HIDING.intersect(setOfNotNull(panel))
+                return Feed(lights, panels.takeIf { it.isNotEmpty() && HaRelease.has(HaChange.HOME_SUMMARY_FILTERS, haVersion) })
+            }
+
+            private val HIDING = setOf(ClimatePanel.PANEL, MaintenancePanel.PANEL, SecurityPanel.PANEL)
         }
     }
 }

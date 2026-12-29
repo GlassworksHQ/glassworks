@@ -123,6 +123,14 @@ public class VoiceAssistantController(
     private val playbackStart = Any()
     private val timers = LinkedHashMap<String, Timer>()
 
+    /**
+     * Asked first when a wake word fires between runs. True: the app used it for something of its own (a ringing timer it
+     * stopped), so nothing else happens with it, no run, no event and nothing sent to Home Assistant. Called on the thread
+     * that heard the word, off this controller's lock. [startListening], follow-up questions and Home Assistant's
+     * announcements never ask.
+     */
+    @Volatile public var wakeWordTaken: (() -> Boolean)? = null
+
     /** Where the run stands now. Stream the microphone ([onMicAudio]) while [State.STARTING] or [State.STREAMING]. */
     public val currentState: State get() = synchronized(lock) { state }
 
@@ -149,8 +157,14 @@ public class VoiceAssistantController(
 
     // ------------------------------------------------------------------ device side
 
-    /** A local wake word, [phrase], fired: starts a run unless one runs. Returns true if a run was requested. */
-    public fun onWakeWord(phrase: String): Boolean = requestRun(phrase)
+    /** A local wake word, [phrase], fired: starts a run unless one runs or [wakeWordTaken]. Returns true if a run was requested. */
+    public fun onWakeWord(phrase: String): Boolean = !takenByApp() && requestRun(phrase)
+
+    private fun takenByApp(): Boolean {
+        val taken = wakeWordTaken ?: return false
+        if (synchronized(lock) { state != State.IDLE || closed || microphoneLent }) return false
+        return try { taken() } catch (e: Exception) { VoiceLog.w("wakeWordTaken failed", e); false }
+    }
 
     /** A person tapped the microphone. The run has no wake word and goes straight to listening. */
     public fun startListening(): Boolean = requestRun(null)

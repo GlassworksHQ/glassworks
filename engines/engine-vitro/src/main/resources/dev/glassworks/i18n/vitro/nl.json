@@ -1,4 +1,5 @@
 {
+  "vitro.todo.create_list": "Maak lijst aan",
   "vitro.calendar.edit": "Bewerken in Home Assistant",
   "vitro.calendar.opens": "Opent Agenda. Zoek deze afspraak in ‘{calendar}’.",
   "vitro.cast.requires_https": "Cast vereist HTTPS",
@@ -23,6 +24,7 @@
   "vitro.handoff.opening_page": "Pagina openen…",
   "vitro.handoff.page_tab": "Meer info ({tab})",
   "vitro.handoff.pop_up": "een pop-up van Bubble Card",
+  "vitro.handoff.script_fields": "het formulier voor een script met invoervelden",
   "vitro.handoff.slow": "Dit duurt langer dan normaal",
   "vitro.note.namedIcon": "Het pictogram komt uit een andere set. Kan Vitro die op het paneel niet vinden of lezen? Dan opent de weergave in Home Assistant.",
   "vitro.styles.at_rule": "een `@`-regel",
