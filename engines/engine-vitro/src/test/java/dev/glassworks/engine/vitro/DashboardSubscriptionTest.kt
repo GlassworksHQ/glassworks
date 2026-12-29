@@ -251,6 +251,19 @@ class DashboardSubscriptionTest {
     }
 
     @Test
+    fun externalStatisticsLeaveRoomForRealRuntimeEntities() {
+        val page = readyPage()
+        settleOtherViews()
+        awaitMain("both parts") { subs().size == 2 }
+        val watch = page.javaClass.getDeclaredMethod("watchRuntimeEntity", String::class.java).apply { isAccessible = true }
+        repeat(MAX_RUNTIME_ENTITIES) { watch.invoke(page, "source:meter_$it") }
+        watch.invoke(page, "sensor.grid_power")
+        advance(RUNTIME_RESUBSCRIBE_MS + 50L)
+        awaitMain("the power sensor is followed") { subs().size > 2 }
+        assertEquals(setOf("sensor.grid_power"), ids(subs().last()))
+    }
+
+    @Test
     fun aDashboardAboveTheCapFollowsOneViewAtATime() {
         // Two views whose entities together pass the cap. Conditions name them: cheap to build, all counted.
         fun view(path: String, prefix: String, n: Int, entity: String): JSONObject {

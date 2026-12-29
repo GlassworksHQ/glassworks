@@ -393,6 +393,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 val svg = if (ih != null) box else minOf(iconWidth, box)
                 // The glyph is the svg's 24 px view box, fit in the svg box and centered in it.
                 glyphSize = if (iconEmpty) 0f else minOf(iconWidth, svg)
+                // The height-limited SVG at 1x keeps its fractional viewBox scale inside the snapped
+                // viewport. Resolve both percentages before rounding the view that contains it.
+                icon.glyphPx = if (ctx.dp == 1f && ih == null && !iconEmpty && box < iconWidth) {
+                    val inset = if (modPadding || exactCardWidth.isNaN()) pad else share(exactCardWidth, 0.04)
+                    share((height - 2 * inset).coerceAtLeast(0f), 0.8)
+                } else 0f
                 glyphTop = iconLine(svg)[0] + (svg - glyphSize) / 2f
                 // Cut by that max, the svg is `height: 100%` of the box: a narrow icon's is taller than it's wide, its glyph
                 // in the middle. The face's own x-height, 12.68 px at 1.5x, as whole px (13) land it on another device px.
@@ -414,8 +420,16 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             svgTop += start
             labelTop += start
             stateTop += start
-            if (showIcon) icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(glyphSize.roundToInt(), MeasureSpec.EXACTLY))
+            if (showIcon) {
+                val pixels = if (icon.glyphPx > 0f) kotlin.math.ceil(icon.glyphPx).toInt() else glyphSize.roundToInt()
+                icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(pixels, MeasureSpec.EXACTLY))
+            }
             setMeasuredDimension(width, if (given) contentHeight else own.roundToInt())
+        }
+
+        private fun share(of: Float, part: Double): Float {
+            val au = 60.0 / ctx.dp
+            return (kotlin.math.floor(of * au * part + 1e-3) / au).toFloat()
         }
 
         /**
@@ -424,8 +438,6 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
          */
         private fun exactHeight(iconHeight: Float?, texts: Float): Float {
             if (exactCardWidth.isNaN()) return Float.NaN
-            val au = 60.0 / ctx.dp
-            fun share(of: Float, part: Double) = (kotlin.math.floor(of * au * part + 1e-3) / au).toFloat()
             val insets = this@ButtonCardView.contentInsets
             val icon = when {
                 !showIcon -> 0f
@@ -504,6 +516,11 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val box = 0.4f * inner
             val left = insets[0] + (inner - box) / 2f
             val snappedLeft = Math.round(left)
+            if (icon.glyphPx > 0f) {
+                // xMidYMid meet centers the square in the original viewport. MdiIconView floors its own inset.
+                val target = snappedLeft + (box - icon.glyphPx) / 2f
+                return target - (this.left + kotlin.math.floor((width - icon.glyphPx) / 2f))
+            }
             val snappedWidth = Math.round(left + box) - snappedLeft
             val side = minOf(width, size)
             val target = snappedLeft + (snappedWidth - side) / 2f

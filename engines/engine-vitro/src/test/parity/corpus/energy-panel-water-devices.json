@@ -1,0 +1,84 @@
+{
+ "title": "Gas and water devices alone without sources: Summary draws both flow cards and omits the sources table.",
+ "frames": [],
+ "device_viewports": ["phone-tall", "wide"],
+ "route": "native",
+ "panel": "/energy?historyBack=1&backPath=/home",
+ "transition": {
+  "states": {
+   "sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_temperature": {"state": "20", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}},
+   "sensor.boiler": {
+    "state": "1004.20",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "m³", "device_class": "gas", "friendly_name": "Boiler"}
+   },
+   "sensor.heating": {
+    "state": "1002.90",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "m³", "device_class": "gas", "friendly_name": "Heating"}
+   },
+   "sensor.stove": {
+    "state": "1000.45",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "m³", "device_class": "gas", "friendly_name": "Stove"}
+   },
+   "sensor.washing_machine": {
+    "state": "1062.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Washing machine"}
+   },
+   "sensor.hot_water": {
+    "state": "1118.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Hot water"}
+   },
+   "sensor.shower": {
+    "state": "1084.00",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "L", "device_class": "water", "friendly_name": "Shower"}
+   }
+  },
+  "history": {
+   "sensor.boiler": {"points": [["-20h", "1000.00"], ["-458m", "1000.84"], ["-338m", "1002.31"], ["-158m", "1003.36"], ["-38m", "1004.20"]]},
+   "sensor.heating": {"points": [["-20h", "1000.00"], ["-458m", "1000.58"], ["-338m", "1001.60"], ["-158m", "1002.32"], ["-38m", "1002.90"]]},
+   "sensor.stove": {"points": [["-20h", "1000.00"], ["-458m", "1000.09"], ["-338m", "1000.25"], ["-158m", "1000.36"], ["-38m", "1000.45"]]},
+   "sensor.washing_machine": {"points": [["-20h", "1000.00"], ["-458m", "1012.40"], ["-338m", "1034.10"], ["-158m", "1049.60"], ["-38m", "1062.00"]]},
+   "sensor.hot_water": {"points": [["-20h", "1000.00"], ["-458m", "1023.60"], ["-338m", "1064.90"], ["-158m", "1094.40"], ["-38m", "1118.00"]]},
+   "sensor.shower": {"points": [["-20h", "1000.00"], ["-458m", "1016.80"], ["-338m", "1046.20"], ["-158m", "1067.20"], ["-38m", "1084.00"]]}
+  },
+  "energy_prefs": {
+   "energy_sources": [],
+   "device_consumption": [],
+   "device_consumption_gas": [
+    {"stat_consumption": "sensor.boiler"},
+    {"stat_consumption": "sensor.heating", "included_in_stat": "sensor.boiler"},
+    {"stat_consumption": "sensor.stove"}
+   ],
+   "device_consumption_water": [
+    {"stat_consumption": "sensor.washing_machine"},
+    {"stat_consumption": "sensor.hot_water"},
+    {"stat_consumption": "sensor.shower", "included_in_stat": "sensor.hot_water"}
+   ]
+  },
+  "floors": [
+   {"floor_id": "ground", "name": "Ground floor", "level": 0},
+   {"floor_id": "first", "name": "First floor", "level": 1}
+  ],
+  "areas": [
+   {"area_id": "kitchen", "name": "Kitchen", "floor_id": "ground"},
+   {"area_id": "bathroom", "name": "Bathroom", "floor_id": "first"}
+  ],
+  "entities": [
+   {"ei": "sensor.stove", "pl": "esphome", "ai": "kitchen"},
+   {"ei": "sensor.washing_machine", "pl": "esphome", "ai": "kitchen"},
+   {"ei": "sensor.hot_water", "pl": "esphome", "ai": "bathroom"},
+   {"ei": "sensor.shower", "pl": "esphome", "ai": "bathroom"}
+  ],
+  "components": ["energy", "frontend", "sensor", "recorder", "lovelace"]
+ }
+}

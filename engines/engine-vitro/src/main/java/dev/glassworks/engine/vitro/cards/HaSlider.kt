@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.DragControl
@@ -168,7 +169,7 @@ internal class HaHorizontalSliderView(
     private var exact: Double? = null
 
     /** The scale's value the slider shows or is heading to; null without one. */
-    private fun scaleValue(): Double? = exact ?: scale?.takeIf { active }?.valueAt(shown(targetFraction))
+    private fun scaleValue(): Double? = if (dragging) scale?.valueAt(value) else exact
 
     /** Where the scale counts its steps from: [scaleValue], or the range's start. */
     private fun SliderScale.at(): Double = bounded(exact ?: valueAt(shown(targetFraction)))
@@ -270,14 +271,14 @@ internal class HaHorizontalSliderView(
      * a drag is when it's let go (HA's `keyup`); TalkBack's steps are sent at once.
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { scale?.let { it.steps(it.at()) } ?: 100 }, step = { 1 },
+        min = { scale?.firstIndex ?: 0 }, max = { scale?.let { it.firstIndex + it.steps(it.at()) } ?: 100 }, step = { 1 },
         mirrored = { mirrored },
         scrollsByStep = { scale != null },
-        value = { scale?.let { it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
+        value = { scale?.let { it.firstIndex + it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            exact = scale?.moved(scaleValue(), v)
+            exact = scale?.let { it.moved(scaleValue(), v - it.firstIndex) }
             fraction = shown(exact?.let { scale?.fractionOf(it) } ?: (v / 100f))
             targetFraction = fraction
             active = fraction > 0f || keepBar
@@ -334,10 +335,15 @@ internal class HaHorizontalSliderView(
         this, ctx.dp,
         slide = { x ->
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            if (haGeometry) {
+                val text = scale?.dragText(value) ?: HaFormat.formatNumberWithUnit((value * 100f).roundToInt(), "%")
+                showValue(ctx, x, text, if (showHandle) SliderBubble.Track.START_HANDLE else SliderBubble.Track.START)
+            }
             onSliding?.invoke(shown(fraction))
         },
         drop = { x ->
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            exact = scale?.valueAt(value)
             onSliding?.invoke(null)
             onCommit(shown(fraction))
             // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
@@ -349,6 +355,7 @@ internal class HaHorizontalSliderView(
         tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
     )
     private val dragging: Boolean get() = touch.sliding
+    internal val bubble: SliderBubble? get() = touch.bubble
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -626,7 +633,10 @@ internal class HaColorTempBarView(
 
     private val touch = SliderTouch(
         this, ctx.dp,
-        slide = ::dragTo,
+        slide = { x ->
+            dragTo(x)
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(kelvinAt(fraction), "K"), SliderBubble.Track.CURSOR)
+        },
         drop = { x ->
             dragTo(x)
             onCommit(kelvinAt(fraction))

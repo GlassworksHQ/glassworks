@@ -56,6 +56,7 @@ import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.hostThemeMessage
@@ -299,6 +300,16 @@ class VitroEngine(
             connectedGeneration = now
             if (up) connectionEpoch++
             connectionWatchers.forEach { runCatching { it(up) } }
+        }
+
+        /** What [host] last heard of the shown dashboard's connection, or null when it has to hear it anew. */
+        private var reportedConnection: Boolean? = null
+
+        /** Tells [host] of a loss or a recovery, once: the client says "disconnected" for every try that fails. Main thread. */
+        private fun reportConnection(connected: Boolean) {
+            if (reportedConnection == connected) return
+            reportedConnection = connected
+            host.onDashboardConnection(connected)
         }
 
         /**
@@ -660,6 +671,7 @@ class VitroEngine(
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
+            islandServer.closeStreams()
             handBack.clear(); linkState.clear()
             recorder.close()
             assist.close()
@@ -988,7 +1000,10 @@ class VitroEngine(
             host.onPageStart(pageUrl)
             host.onLocationChange(pageUrl)
             // While the browser was in front it owned connection reports. The cached socket may have changed.
-            if (returning) host.onDashboardConnection(haConnected)
+            if (returning) {
+                reportedConnection = null
+                reportConnection(haConnected)
+            }
 
             // A new sign-in on the same origin is seen by the token check ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
@@ -1034,6 +1049,7 @@ class VitroEngine(
             IslandCardSizes.useStore(HaPageData.cacheDir(vitroView.context), origin)
             displayedDashboard = null
             firstPaintReported = false
+            reportedConnection = null
             vitroView.showStatus("Connecting to Home Assistant…")
             entities.reset()
             client?.close()
@@ -1309,6 +1325,7 @@ class VitroEngine(
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
+            islandServer.closeStreams()
             if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
@@ -1579,7 +1596,7 @@ class VitroEngine(
                 connectionIs(true, generation)
                 post {
                     signIn.connected()
-                    if (nativeActive && firstPaintReported) host.onDashboardConnection(true)
+                    if (nativeActive && firstPaintReported) reportConnection(true)
                     // A new connection tries again the dashboards whose config failed to read on the last one. The one
                     // HA's frontend shows for that reason now goes back to the native view; other fallback pages stay.
                     // Where HA's page is now: the user may have moved on from the failed dashboard inside it.
@@ -1761,6 +1778,7 @@ class VitroEngine(
             }
 
             override fun onDashboardEdited(urlPath: String?) = post { edited.updated(urlPath) }
+            override fun onEnergyPrefs(prefs: EnergyPrefs) = post { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
 
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
@@ -1818,7 +1836,7 @@ class VitroEngine(
                 post {
                     pendingHome = null
                     if (firstPaintReported) {
-                        if (nativeActive) host.onDashboardConnection(false)
+                        if (nativeActive) reportConnection(false)
                         vitroView.setConnectionBanner("Connection lost. Reconnecting…")
                     } else if (nativeActive) {
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,

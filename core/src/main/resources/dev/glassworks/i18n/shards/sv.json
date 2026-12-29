@@ -5,6 +5,7 @@
   "shards.add.configure": "Konfigurera {name}",
   "shards.add.description.gestures": "Pekgester som meddelar Home Assistant, byter vy eller startar Assist.",
   "shards.add.description.intercom": "Röst- och videosamtal mellan paneler och en valfri Home Assistant-knapp vid samtal från SIP-porttelefonen.",
+  "shards.add.description.mcp": "Lokal MCP-server med begränsade behörigheter för diagnostik och hantering av panelen via Manage API i Core.",
   "shards.add.description.nowplaying": "Visar i helskärm vad en mediaspelare spelar, med omslag, uppspelningsknappar och låttext.",
   "shards.add.description.photos": "Dina bilder och Immich-videor som panelens skärmsläckare, med klocka och nattläge, eller bara en stor klocka.",
   "shards.add.failed": "Det gick inte att installera. Försök igen.",

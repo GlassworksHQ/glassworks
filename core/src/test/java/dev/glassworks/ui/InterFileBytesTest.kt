@@ -15,8 +15,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [Inter.fileBytes] keeps its one direct buffer of the font only where a typeface reads it too (Android 10 up, the font
- * builder). Below it, nothing else reads that copy: the file is read for each call and no buffer is held.
+ * [Inter.fileBytes] keeps its one in-memory direct buffer of the font only on Android 10 up ([dev.glassworks.platform.Platform.hasFontBuilder]),
+ * where [Inter.typeface] reads from that buffer too. Below Android 10, [Inter.typeface] reads a private file on disk (API 26–28)
+ * or falls back to the system font (below 26) and never reads an in-memory buffer, so [Inter.fileBytes] reads per call and holds no buffer.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
