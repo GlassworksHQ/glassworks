@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -21,47 +22,66 @@ internal object NewerCards {
      * Options a newer frontend reads that [NativeOptions.withoutUnread] still drops. List only options that change
      * the result, and remove each as its renderer catches up. Nested options already go through the strict schema.
      */
-    private class Option(val since: HaChange, val type: String, val key: String)
+    private class Option(val since: HaChange, val type: String, val key: String, val active: (Any) -> Boolean = { true })
 
     private val pending = listOf(
         Option(HaChange.TILE_CONTENT, "tile", "primary"),
         Option(HaChange.TILE_CONTENT, "tile", "secondary"),
-    )
+    ) + listOf("energy-sankey", "power-sankey", "gas-sankey", "water-sankey", "gas-flow-sankey", "water-flow-sankey").map {
+        Option(HaChange.ENERGY_RESOURCES, it, "show_untracked") { value -> value == false }
+    } + mapOf(
+        "gas" to listOf("energy-gas-graph", "gas-sankey", "gas-flow-sankey", "gas-total"),
+        "water" to listOf("energy-water-graph", "water-sankey", "water-flow-sankey", "water-total"),
+        "electricity" to listOf("energy-devices-graph", "energy-devices-detail-graph"),
+    ).flatMap { (resource, types) ->
+        types.map { Option(HaChange.ENERGY_RESOURCES, it, "resource") { value -> value != resource } }
+    }
 
-    fun decision(view: ViewConfig, haConfig: JSONObject?): WebFallback.Decision? {
-        val check = checkFor(haConfig) ?: return null
+    fun decision(view: ViewConfig, haConfig: JSONObject?, energy: EnergyResources? = null): WebFallback.Decision? {
+        val check = checkFor(haConfig, energy) ?: return null
+        for (badge in view.badges) {
+            if (badge.type == "energy-rate-total" && HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig)) {
+                return WebFallback.unsupportedCard(badge.type)
+            }
+            check.settings(badge)?.let { return it }
+        }
         return CardRouter.viewRoots(view).firstNotNullOfOrNull { root ->
             check.find(root.card)?.copy(position = CompatChecker.position(root))
         }
     }
 
     /** Why a pop-up with [content] opens in Home Assistant's frontend: closed, it isn't part of its view ([decision]). */
-    fun popUpReason(content: List<CardConfig>, haConfig: JSONObject?): String? {
-        val check = checkFor(haConfig) ?: return null
+    fun popUpReason(content: List<CardConfig>, haConfig: JSONObject?, energy: EnergyResources? = null): String? {
+        val check = checkFor(haConfig, energy) ?: return null
         return content.firstNotNullOfOrNull(check::find)?.reason
     }
 
     // The card type list can catch up before every option has a renderer.
-    private fun checkFor(haConfig: JSONObject?): Check? {
+    private fun checkFor(haConfig: JSONObject?, energy: EnergyResources?): Check? {
         val version = HaRelease.knownVersion(haConfig) ?: return null
         val types = HaRelease.isPastLists(haConfig)
         val options = pending.filter { HaRelease.has(it.since, version) }
-        return if (types || options.isNotEmpty()) Check(types, options) else null
+        return if (types || options.isNotEmpty() || energy != null) Check(types, options, energy) else null
     }
 
-    private class Check(val types: Boolean, val options: List<Option>) {
+    private class Check(val types: Boolean, val options: List<Option>, val energy: EnergyResources?) {
         fun find(card: CardConfig): WebFallback.Decision? {
             if (card.drawsNothing) return null
             if (types && VitroSupport.isUnknownBuiltIn(card.type)) return WebFallback.unsupportedCard(card.type)
+            return settings(card) ?: CardRouter.producedCards(card, perEntity = false).firstNotNullOfOrNull { find(it.value) }
+        }
+
+        fun settings(card: CardConfig): WebFallback.Decision? {
+            if (energy?.affects(card) == true) return WebFallback.unsupportedCard(card.type)
             for (option in options) {
                 if (option.type != card.type) continue
                 // False and empty content hide a line. Only a missing or null value leaves the legacy option in charge.
                 val value = card.source.opt(option.key) ?: continue
-                if (value != JSONObject.NULL) {
+                if (value != JSONObject.NULL && option.active(value)) {
                     return WebFallback.Decision(NativeOptions.unsupportedKey(card.type, option.key), card.type)
                 }
             }
-            return CardRouter.producedCards(card, perEntity = false).firstNotNullOfOrNull { find(it.value) }
+            return null
         }
     }
 }

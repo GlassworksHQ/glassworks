@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -315,6 +316,9 @@ class VitroSession(
 
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()
+    internal var checkEnergyViews: (() -> Unit)? = null
+    private var lastEnergyRead: EnergyCollection? = null
+    internal val energyResources get() = lastEnergyRead?.prefs?.let { EnergyResources.check(haConfig(), it) }
 
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
@@ -349,7 +353,13 @@ class VitroSession(
             knowsSaved = savedPreset != null,
             savedCombine = savedCombine(),
             midnightRollover = key == EnergyPanel.NOW && pageUrl()?.let { LovelaceParser.parseRoute(it).first } == EnergyPanel.PANEL,
-        ).also { energyCollections[key] = it }
+        ).also { collection ->
+            energyCollections[key] = collection
+            collection.onPreferences = {
+                lastEnergyRead = collection
+                if (energyResources != null) checkEnergyViews?.invoke()
+            }
+        }
 
     private fun co2Entities() = HaDisplay.registry.filterValues { it.platform == "co2signal" }.keys.toList()
 

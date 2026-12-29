@@ -279,4 +279,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A climate target that moves past the other end of its range pushes that end along. */
     CLIMATE_RANGE_PUSH(2027, 1),
+
+    /** Energy preferences describe sources, devices and fixed charges by resource. */
+    ENERGY_RESOURCES(2027, 1),
 }

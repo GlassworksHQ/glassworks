@@ -368,14 +368,12 @@ class VitroView(
     /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
     internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
 
-    /**
-     * The page's [VitroSession] for the Home Assistant it shows: every view build, More Info sheet and backdrop makes
-     * its cards' contexts on it ([cardContext]). The engine sets it when the page's origin changes, and clears it when
-     * the page goes. Main thread.
-     */
+    /** Every [cardContext] uses this session. The engine replaces it on origin changes and clears it on close. */
     var session: VitroSession? = null
         set(value) {
+            field?.checkEnergyViews = null
             field = value.also(::followIcons)
+            value?.checkEnergyViews = { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport

@@ -2771,6 +2771,43 @@ class VitroFallbackReturnTest {
         assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
     }
 
+    @Test fun januaryEnergyKeepsTodaysElectricityButOpensTheWholeMixedPanelInHa() {
+        server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithHeat()
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        assertTrue(fb.opens.isEmpty())
+        summaryTile(page, "energy").performClick()
+        awaitMain("the whole panel in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/energy?historyBack=1&backPath=/home", fb.fallbackPage().loads.last())
+    }
+
+    @Test fun januaryEnergyRechecksTheOpenViewWhenTheFirstSettingsArrive() {
+        server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithHeat()
+        server.dashboardConfig = JSONObject("""{"views":[{"path":"living","cards":[{"type":"energy-sources-table"}]}]}""")
+        val fb = RecordingEngine()
+        page(engine(fb)).load(living)
+        awaitMain("the open table needs heat") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals(living, fb.fallbackPage().loads.last())
+    }
+
+    @Test fun januaryEnergyOnlyHandsTheDashboardViewWithTheIncompleteTotalToHa() {
+        server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithHeat()
+        server.dashboardConfig = JSONObject("""{"views":[
+            {"path":"living","cards":[{"type":"energy-usage-graph"}]},
+            {"path":"meters","cards":[{"type":"vertical-stack","cards":[{"type":"energy-sources-table"}]}]}
+        ]}""")
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        awaitMain("the electricity card reads the mixed settings") { server.commands("energy/get_prefs").isNotEmpty() }
+        assertTrue(fb.opens.isEmpty())
+        page.load("$base/wall-test/meters")
+        awaitMain("the table needs all the resources") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/wall-test/meters", fb.fallbackPage().loads.last())
+    }
+
     @Test fun energySetupAndItsFirstTabRedirectStayInHomeAssistant() {
         gridMeter()
         server.energyPrefs = JSONObject("""{"energy_sources":[],"device_consumption":[]}""")

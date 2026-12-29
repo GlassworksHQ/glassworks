@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -67,9 +68,15 @@ internal fun VitroView.fallbackDecision(
     builtIcons: List<IconWebCard> = iconRoute?.islands.orEmpty(),
 ): WebFallback.Decision? {
     val scripts = IslandScripts.of(resourcesList)
+    // An open panel can learn about a new meter on reconnect, after the original panel read.
+    val energy = session?.energyResources
+    if (energy != null) {
+        if (header.isEnergyPanel) return WebFallback.Decision(HaText.ui("panel.energy"))
+        popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
+    }
     return panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
-        ?: NewerCards.decision(view, session?.haConfig?.invoke())
+        ?: NewerCards.decision(view, session?.haConfig?.invoke(), energy)
         ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
         ?: iconRoute?.fallback
         ?: analogFaceThemeDecision(view)
@@ -89,7 +96,7 @@ internal fun VitroView.fallbackDecision(
 }
 
 /** [NewerCards], for a view that isn't open yet. */
-internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke(), session?.energyResources)?.reason
 
 /** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
 private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {

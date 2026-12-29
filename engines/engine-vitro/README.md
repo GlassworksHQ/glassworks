@@ -450,6 +450,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `AREA_IMAGE_ACTION` | 2027.1 | An area image without a usable action falls back to the card action. | `cards/AreaCard.kt` |
 | `PICTURE_IMAGE_FALLBACK` | 2027.1 | An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. | `cards/PictureCard.kt` |
 | `CLIMATE_RANGE_PUSH` | 2027.1 | Moving one temperature past the other moves both to the new value on a thermostat, in More Info and on a tile. Earlier controls stop at the other end | `ThermostatDial.kt`, `TileCardNumericFeatures.kt`, `ClimateTargets.kt` |
+| `ENERGY_RESOURCES` | 2027.1 | Home Assistant draws the Energy panel when its settings include resources, device charts or costs Vitro cannot show. On other dashboards only views with affected cards open in Home Assistant. | `energy/EnergyResources.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
