@@ -86,7 +86,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private var details: CalendarEventDialog? = null
     private var popover: CalendarMorePopover? = null
 
-    private val titleView = label(24f, ctx.theme.primaryTextColor)
+    private val titleView = calendarLabel(ctx, 24f)
     /** ha-full-calendar's header, narrow or wide as HA draws it at the card's width ([desktop]). */
     private var toolbar: CalendarHeader? = null
     private lateinit var todayButton: TextView
@@ -130,9 +130,9 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val toggles = ArrayList<Pair<String, FrameLayout>>()
 
     private val divider = ctx.theme.dividerColor
-    private val accentText = ctx.theme.color("ha-color-on-primary-normal")
-    private val toggleFill = ctx.theme.color("ha-color-fill-primary-normal-resting")
-    private val dimText = ctx.theme.color("disabled-text-color")
+    private val accentText get() = ctx.liveColor("ha-color-on-primary-normal")
+    private val toggleFill get() = ctx.liveColor("ha-color-fill-primary-normal-resting")
+    private val dimText get() = ctx.liveColor("disabled-text-color")
 
     /** FullCalendar's .ha-fc-table-header paints the table header fill over the card. */
     private val tableHeader = ctx.theme.color("table-header-background-color")
@@ -144,7 +144,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // 8 px before it, `white-space: nowrap` with no `overflow`, so a title wider than the card stays on one line
             // and ha-card's `overflow: hidden` cuts it at the card's edge, with no "…". Its baseline where GeckoView
             // snaps it (34.1 device px under the line's top at 1.5x, where the Blink-style split gave 33: a row high).
-            val title = label(ctx.titleSize(), ctx.titleColor()).apply {
+            val title = calendarLabel(ctx, ctx.titleSize(), ctx.titleColor()).apply {
                 text = t.also { tag = CARD_TITLE_IN_ITS_FONT }
                 maxLines = 1
                 setHorizontallyScrolling(true)
@@ -161,7 +161,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             clipChildren = false
             clipToPadding = false
         }
-        val today = label(14f, accentText, Inter.MEDIUM).apply {
+        val today = calendarLabel(ctx, 14f, accentText, Inter.MEDIUM).apply {
             text = HaText.ui("ui.components.calendar.today")
             gravity = Gravity.CENTER
             setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
@@ -189,8 +189,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 toggles += v to b
                 group.addView(b)
             }
-        val bar = CalendarHeader(ctx, titleView, iconButton(if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", HaText.ui("ui.common.previous")) { step(-1) },
-            iconButton(nextChevron(this), HaText.ui("ui.common.next")) { step(1) }, today, group, ::headerShift)
+        val bar = CalendarHeader(ctx, titleView, calendarNavigation(ctx, if (pageRtl(this)) "mdi:chevron-right" else "mdi:chevron-left", HaText.ui("ui.common.previous")) { step(-1) },
+            calendarNavigation(ctx, nextChevron(this), HaText.ui("ui.common.next")) { step(1) }, today, group, ::headerShift)
+        ctx.onColors(bar) {
+            today.setTextColor(accentText)
+            (today.background as? GradientDrawable)?.setColor(toggleFill)
+            refreshChrome()
+        }
         toolbar = bar
         header.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         column.clipChildren = false
@@ -373,7 +378,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val on = v == view
             val r = ctx.px(16f).toFloat()
             b.background = GradientDrawable().apply {
-                setColor(if (on) ctx.theme.primaryColor else toggleFill)
+                setColor(if (on) ctx.liveColor("primary-color") else toggleFill)
                 val rtl = pageRtl(b)
                 cornerRadii = when {
                     (i == 0 && !rtl) || (i == toggles.size - 1 && rtl) -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
@@ -592,7 +597,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 cornerRadius = 4f * ctx.dp
             }
             for (c in 0 until cols) {
-                names += label(10f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
+                names += calendarLabel(ctx, 10f, weight = ctx.pageWeight(PageWeight.BOLD)).apply {
                     isAllCaps = true
                     // Centered at its exact x by [textAt], from the view's start.
                     gravity = Gravity.START or Gravity.TOP
@@ -610,7 +615,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val inMonth = cols == 1 || date.get(Calendar.MONTH) == month
                 val isToday = day == today
                 // One day has its number in the header instead ([dayHeader]).
-                if (cols > 1) numbers += label(12f, if (isToday) Color.WHITE else if (inMonth) ctx.theme.primaryTextColor else dimText).apply {
+                if (cols > 1) numbers += calendarLabel(ctx, 12f, if (isToday) Color.WHITE else if (inMonth) null else dimText).apply {
+                    if (!isToday && !inMonth) ctx.onColors(this) { setTextColor(dimText) }
                     text = persianDay?.format(day, tz) ?: date.get(Calendar.DAY_OF_MONTH).toString()
                     // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
                     gravity = if (isToday) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
@@ -662,7 +668,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val next = addDays(day, 1, tz)
                 val any = bars.any { it.row == i / cols && i % cols in it.from..it.to } || dots.any { it.row == i / cols && it.col == i % cols } ||
                     timed.any { it.row == i / cols && it.col == i % cols }
-                moreLinks += if (!any) null else label(11f, ctx.theme.primaryTextColor, link = true).apply {
+                moreLinks += if (!any) null else calendarLabel(ctx, 11f, link = true).apply {
                     tag = MORE
                     maxLines = 1
                     includeFontPadding = false
@@ -696,7 +702,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * fc-classic-pKG`, theme.css; HA 20261125.1 pins fullcalendar 7.1.5, package.json:100, and adds nothing on the
          * title, ha-full-calendar.ts:835-842) ([GeckoCutText.clip]).
          */
-        private fun barView(e: CalendarEvent, words: String = e.summary, weight: Int = Inter.REGULAR): TextView = label(12f, if (e.tentative) ctx.theme.primaryTextColor else contrast(colorOf(e.calendarId)), weight, clip = true).apply {
+        private fun barView(e: CalendarEvent, words: String = e.summary, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, 12f, if (e.tentative) null else contrast(colorOf(e.calendarId)), weight, clip = true).apply {
             text = words
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -711,8 +717,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          */
         private fun timedView(e: CalendarEvent) = CalendarTimedEvent(
             ctx, dot(e),
-            label(12f, ctx.theme.primaryTextColor, clip = true).apply { text = if (cols == 1) hours(e, start, addDays(start, 1, tz), tz) else timeText(e.startMs, tz); maxLines = 1 },
-            label(12f, ctx.theme.primaryTextColor, 700, clip = true).apply { text = e.summary; maxLines = 1 },
+            calendarLabel(ctx, 12f, clip = true).apply { text = if (cols == 1) hours(e, start, addDays(start, 1, tz), tz) else timeText(e.startMs, tz); maxLines = 1 },
+            calendarLabel(ctx, 12f, weight = 700, clip = true).apply { text = e.summary; maxLines = 1 },
         ).also { opens(it, e, if (cols == 1) hours(e, start, addDays(start, 1, tz), tz) else timeText(e.startMs, tz)) }
 
         /** `.ha-fc-dot`: an 8 px disc in the calendar's color (`--fc-classic-small-dot-width`). */
@@ -1158,25 +1164,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 canvas.drawRect(x, inset, x + px, height - inset, line)
             }
         }
-    }
-
-    // --------------------------------------------------------------------------------------------- helpers
-
-    private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false, link: Boolean = false): TextView =
-        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) CalendarMoreLink(ctx.context) else TextView(ctx.context)).apply {
-        val scaled = ctx.scaledSp(sp)
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, scaled)
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        includeFontPadding = false
-    }
-
-    private fun iconButton(icon: String, description: String, onClick: () -> Unit): FrameLayout = FrameLayout(ctx.context).apply {
-        isClickable = true
-        contentDescription = description
-        addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
-        setGuardedClickListener { onClick() }
     }
 
     companion object {

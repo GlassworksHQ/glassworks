@@ -31,10 +31,10 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     private val look = HaInputLook(ctx)
     private val title = HaText.ui("ui.card.alarm_control_panel.code")
     private val label = look.label(title)
-    private val secondary = ctx.cssVarColor("secondary-text-color") ?: ctx.theme.secondaryTextColor
-    private val primary = ctx.cssVarColor("primary-color") ?: ctx.theme.primaryColor
-    private val quiet = ctx.cssVarColor("ha-color-border-neutral-loud") ?: ctx.theme.color("ha-color-border-neutral-loud")
-    private val valueColor = ctx.cssVarColor("primary-text-color") ?: ctx.theme.primaryTextColor
+    private val secondary get() = ctx.secondaryInk
+    private val primary get() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+    private val quiet get() = ctx.formLine()
+    private val valueColor get() = ctx.primaryInk
     private val inset = ctx.px(16f)
     private val digits = extLabel(ctx, 14f, valueColor).apply { maxLines = 1 }
     private val dotInk = Rect()
@@ -65,6 +65,12 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
 
     init {
         backgroundForFocus(false)
+        ctx.onColors(this) {
+            digits.setTextColor(valueColor)
+            input.setTextColor(valueColor)
+            backgroundForFocus(input.isFocused)
+            updateLabel()
+        }
         addView(input, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(digits, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
             leftMargin = inset
@@ -79,7 +85,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val radius = 4f * ctx.dp
         val fill = GradientDrawable().apply {
             cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-            setColor(ctx.cssVarColor("ha-color-form-background") ?: ctx.theme.color("ha-color-form-background"))
+            setColor(ctx.formFill(false))
         }
         val line = GradientDrawable().apply {
             setColor(if (focused) primary else quiet)
