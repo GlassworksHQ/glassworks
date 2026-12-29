@@ -2433,7 +2433,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 
 | Folder | What |
 |---|---|
-| `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade, as its app runs out of the box |
+| `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade even when the app starts on Vitro |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
 | the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far has no copy, so the site shows it no grade |
 
@@ -2446,10 +2446,10 @@ Each engine's folder holds:
 | `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
-one is the default, which is in beta, and whether glassworks.dev may show its grade yet. Since Vitro shipped in 1.1
-(2026-12-08), Vitro's says `published: true` on the frames with a committed Vitro result (the S1, the Shelly Wall
-Display XL and the Pixel Tablet) and `published: false` on the rest, the Mirror included, so a Vitro result can be
-committed before the site shows it.
+one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL, Pixel Tablet
+and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines). The Mirror's
+[Vitro B is provisional](../frames/lululemon-mirror/clarity/vitro/report.md). A frame can keep a result
+off the site until it's ready by setting `published: false`.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a

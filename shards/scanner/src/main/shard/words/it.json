@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Apertura fotocamera…",
+  "scanner.hold": "Mostra al pannello un codice a barre o QR",
+  "scanner.nocamera": "Fotocamera non disponibile. È attivo l’interruttore per la privacy?",
+  "scanner.mirror": "Effetto specchio",
+  "scanner.mirror.detail": "Vedi la mano muoversi come allo specchio. I codici si leggono in entrambi i modi.",
+  "scanner.note": "Fotocamera attiva solo con la scheda di scansione visibile. Nessuna immagine salvata o inviata."
+}

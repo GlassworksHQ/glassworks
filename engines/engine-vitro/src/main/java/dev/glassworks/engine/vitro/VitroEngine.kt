@@ -1038,7 +1038,7 @@ class VitroEngine(
                 val previousNative = lastNativeUrl
                 lastNativeUrl = pageUrl // its config is on screen already
                 client?.claimDashboard(dashPath)
-                vitroView.navigateToView(viewPath)
+                vitroView.navigateToView(viewPath, freshVisit = visit != PageVisit.LOAD)
                 // A view Vitro doesn't draw left for the fallback, which signals ready itself. It's no return target:
                 // the way back from it is the native view before it.
                 if (nativeActive) readyWhenBuilt("view") else lastNativeUrl = previousNative

@@ -946,6 +946,8 @@ function vitroCreateCardElement(c, kind) {
   return el;
 }
 window.loadCardHelpers = () => Promise.resolve({
+  showEnterCodeDialog: (node, params) => window.__vitroCode?.(node, params, 'pin') ?? Promise.resolve(null),
+  showPromptDialog: (node, params) => window.__vitroCode?.(node, params, 'password') ?? Promise.resolve(null),
   createCardElement: (c) => vitroCreateCardElement(c, 'card'),
   createHuiElement: (c) => vitroCreateCardElement(c, 'element'),
   importMoreInfoControl: () => Promise.resolve(),

@@ -226,7 +226,9 @@ internal class BubbleSubButtonView(
     private val framedBg = subBorder?.over(fill, ctx.dp, corners)
 
     /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
-    private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
+    private val menu: BubbleSubMenu? = if (entity != null && BubbleMenu.isAlarm(raw, entity)) {
+        BubbleAlarmMenu(ctx, entity, this, colors, ::opened)
+    } else BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
     // .bubble-sub-button-name-container clips a full line to the space left after flex-shrink.
     private val nameBox: View = if (menu != null && vertical) FrameLayout(ctx.context).apply {
         addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

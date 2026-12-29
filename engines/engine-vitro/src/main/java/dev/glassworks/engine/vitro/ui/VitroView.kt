@@ -19,13 +19,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.MoreInfoTarget
-import dev.glassworks.engine.vitro.ScriptFields
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -711,10 +711,10 @@ class VitroView(
         rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
-    fun navigateToView(viewPath: String?): Boolean {
+    fun navigateToView(viewPath: String?, freshVisit: Boolean = false): Boolean {
         val cfg = dashboard ?: return false
         val idx = resolveViewIndex(cfg, viewPath)
-        renderView(idx, forceRebuild = false)
+        renderView(idx, forceRebuild = false, freshVisit = freshVisit)
         return true
     }
 
@@ -734,10 +734,17 @@ class VitroView(
     /** Opens the view at [path] as its tab does (the page's history and location follow). False with no dashboard. */
     internal fun openViewAsTab(path: String): Boolean {
         val cfg = dashboard ?: return false
-        val idx = resolveViewIndex(cfg, path)
-        if (idx != currentViewIndex) onTabNavigation?.invoke()
-        renderView(idx, forceRebuild = false)
+        openViewAsTab(resolveViewIndex(cfg, path))
         return true
+    }
+
+    internal fun openViewAsTab(index: Int) {
+        if (index == currentViewIndex && webViewIndex == null) {
+            if (!themeCatalog.has(HaChange.KEEP_SELECTED_TAB_SCROLL)) keptViews.scrollToTop(index)
+            return
+        }
+        onTabNavigation?.invoke()
+        renderView(index, forceRebuild = false, freshVisit = true)
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -827,19 +834,6 @@ class VitroView(
      * parent entities for Back. Without a page Vitro shows its sheet and leaves frontend actions unavailable.
      */
     internal var onMoreInfoInFrontend: ((ViewConfig, String, String, MoreInfoTarget) -> Unit)? = null
-
-    /**
-     * HA's own More Info dialog for [entityId], on its view [moreInfoView] (null: its default), in HA's frontend over the
-     * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: editing a light's favorite colors). Closes
-     * an open sheet first. False when there's no page for it (no [onMoreInfoInFrontend], no view): nothing happens.
-     */
-    internal fun moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String, fields: ScriptFields? = null): Boolean {
-        val inFrontend = onMoreInfoInFrontend ?: return false
-        val shown = dashboard?.views?.getOrNull(currentViewIndex) ?: return false
-        closeMoreInfo()
-        inFrontend(shown, entityId, reason, MoreInfoTarget(moreInfoView, fields = fields))
-        return true
-    }
 
     /** [trace]: what Clarity's harness follows of the sheet ([MoreInfoSheet.Trace]). */
     internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, onRoute: ((Boolean, () -> Unit) -> Unit)? = null) {

@@ -45,6 +45,15 @@ describe('setup channel', () => {
     expect(app.sent).toEqual([{ id: 1, op: 'state' }, { id: 2, op: 'set_ha', url: 'http://ha.local:8123' }]);
   });
 
+  it('hints at the first visible dashboard without sending its label or requiring an answer with outlines', async () => {
+    const app = fakeApp();
+    const c = new SetupChannel(app);
+    expect((await c.getState(23)).ha.outlines).toBeUndefined();
+    expect(app.sent).toEqual([{ id: 1, op: 'state', firstDashboard: 23 }]);
+    app.push({ event: 'state', state: { ...base, ha: { ...base.ha, outlines: { 23: ['dg', '2m'] } } } });
+    expect(c.state?.ha.outlines?.[23]).toEqual(['dg', '2m']);
+  });
+
   it('errors come back as rejections; pushed events update the state', async () => {
     const app = fakeApp();
     const c = new SetupChannel(app);

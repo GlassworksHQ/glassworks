@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Abriendo la cámara…",
+  "scanner.hold": "Acerca un código de barras o QR al panel",
+  "scanner.nocamera": "Cámara no disponible. ¿Está activado el interruptor de privacidad?",
+  "scanner.mirror": "Efecto espejo",
+  "scanner.mirror.detail": "Verás tu mano como en un espejo. Los códigos se leen de las dos formas.",
+  "scanner.note": "La cámara solo funciona con la tarjeta de escaneo a la vista. No se guardan ni se envían imágenes."
+}

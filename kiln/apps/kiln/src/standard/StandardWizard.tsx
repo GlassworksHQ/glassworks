@@ -81,7 +81,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent, undefined, session.canUndo)}</p>
     </Shell>
   );
 }

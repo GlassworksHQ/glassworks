@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Camera openen…",
+  "scanner.hold": "Houd een streepjescode of QR-code voor het paneel",
+  "scanner.nocamera": "Camera niet beschikbaar. Staat de privacyschakelaar aan?",
+  "scanner.mirror": "Beeld spiegelen",
+  "scanner.mirror.detail": "Je ziet je hand bewegen als in een spiegel. Codes worden in beide standen gelezen.",
+  "scanner.note": "De camera staat alleen aan als de scankaart in beeld is. Er worden geen beelden opgeslagen of verstuurd."
+}

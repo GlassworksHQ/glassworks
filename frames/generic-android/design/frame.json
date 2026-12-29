@@ -2,6 +2,12 @@
   "id": "generic-android",
   "kind": "device",
   "name": "Generic Android",
+  "gather": [
+    {
+      "title": "Check Android hardware",
+      "steps": ["model", "port", "adb-version", "adb-platform", "adb-memory", "adb-display", "adb-features"]
+    }
+  ],
   "brand": "Generic",
   "aka": "Tablets, old phones, other Android panels",
   "status": "stable",

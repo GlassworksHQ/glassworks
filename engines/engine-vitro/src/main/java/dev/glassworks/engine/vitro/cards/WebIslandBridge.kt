@@ -436,7 +436,7 @@ abstract class WebIslandBridge internal constructor(
                 val id = msg.optString("entity_id", "")
                 if (id.isNotBlank()) ctx.main.post { ctx.openMoreInfo(id) }
             }
-            "action", "pageControl", "toast" -> islandActions.receive(msg, send)
+            "action", "pageControl", "toast", "code", "cancelCode" -> islandActions.receive(msg, send)
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
                 // resolved on the main thread against the current view URL, dropping accidental island leaks.

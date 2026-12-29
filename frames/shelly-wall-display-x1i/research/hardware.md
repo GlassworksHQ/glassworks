@@ -40,7 +40,7 @@ Two findings from public sources shape the entire bring-up plan:
 1. **1 GB RAM on 64-bit Android 11.** Shelly's official Knowledge Base lists **1 GB RAM** and 8 GB flash — half
    the RAM of the Wall Display XL, Aqara S1 Plus, and NSPanel Pro 120. On 64-bit Android 11, GeckoView + a
    full Home Assistant web dashboard will hit severe `lowmemorykiller` pressure (similar to what we measured on
-   the 1.5 GB lululemon Studio Mirror in
+   the 1 GB lululemon Studio Mirror in
    [mirror-memory.md](../../lululemon-mirror/research/mirror-memory.md)). **Vitro** is likely essential
    on this panel and should be benchmarked on Day 2 as a potential default engine candidate.
 2. **Firmware 2.8.4–2.8.7 UI/ADB hardening vs. RockUSB Loader.** Community reports on the sibling XL and X2i

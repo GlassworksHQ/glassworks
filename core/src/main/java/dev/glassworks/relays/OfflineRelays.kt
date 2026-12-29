@@ -52,6 +52,7 @@ class OfflineRelays(
     private var asked: String? = null
     /** The dashboard failed to load while there was no Home Assistant to ask: setup still covers the screen. */
     private var failedEarly = false
+    private var hadNetwork = true
     private var checking = false
     /** The check whose answer counts. */
     private var round = 0
@@ -97,6 +98,8 @@ class OfflineRelays(
         lit = screenOn
         if (base != asked) { asked = base; reach.reset(); forget() }
         if (base != null && failedEarly) { failedEarly = false; reach.pageFailed() }
+        if (hasNetwork && !hadNetwork) reach.recoverySignal()
+        hadNetwork = hasNetwork
         if (base != null && reach.due(screenOn, patient = relays.isEmpty())) {
             // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up,
             // nor the first one once the network is back.
@@ -123,6 +126,11 @@ class OfflineRelays(
         failedEarly = false
         failedMeanwhile = false
         reach.pageLoaded()
+    }
+
+    /** Vitro can sign back in on the same page without a page load. */
+    fun dashboardConnection(connected: Boolean) {
+        if (connected) reach.recoverySignal()
     }
 
     private fun tell(switchers: List<LocalRelays>, away: Boolean) {

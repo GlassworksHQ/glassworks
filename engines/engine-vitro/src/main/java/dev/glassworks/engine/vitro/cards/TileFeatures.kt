@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.CardSpill
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -278,16 +277,13 @@ internal class HaControlSelect(
         selected = value
         color = featureColor
         disabled = unavailable
-        fill.setColor(withAlpha(background, 0.2f))
+        fill.setColor(inkOpacity(background, 0.2f))
         paint()
     }
 
-    private fun disabledColor(): Int =
-        ctx.theme.color("disabled-color")
-
     private fun paint() {
-        val selectColor = if (disabled) disabledColor() else color
-        val text = if (disabled) disabledColor() else ctx.primaryInk
+        val selectColor = if (disabled) ctx.featureDisabled else color
+        val text = if (disabled) selectColor else ctx.primaryInk
         options.forEachIndexed { i, o ->
             val (box, icon, label) = views[i]
             val on = o.value == selected

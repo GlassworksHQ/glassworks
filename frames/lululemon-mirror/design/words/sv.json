@@ -102,7 +102,7 @@
       "inPlace.fastboot.again": "**Stäng av Mirror** med vippbrytaren.\n**Håll in VOL− (SW3)** på det lilla gröna kortet.\n**Fortsätt hålla in den medan du slår på Mirror**, och i ungefär 5 sekunder till. Skärmen förblir mörk.",
       "inPlace.coverNote": "Du behöver VOL− en gång till, när Kiln har kopierat det som behövs. Låt bakstycket vara av tills installationen är klar.",
       "inPlace.changes": "Spara den första återställningspunkten. Den innehåller de systemfiler som Kiln ändrar. Om du ångrar installationen raderas appdata på Mirror igen.",
-      "inPlace.startOver": "Kiln lägger till konfigurationshjälpen igen, och Mirrors appdata börjar om från början igen. lululemons system förblir som det är."
+      "inPlace.startOver": "Kiln lägger till konfigurationshjälpen igen och raderar alla appdata på Mirror på nytt. Systemet från lululemon ändras inte."
     },
     "silent": {
       "on": {

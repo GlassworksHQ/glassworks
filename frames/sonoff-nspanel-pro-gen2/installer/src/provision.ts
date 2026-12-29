@@ -1,7 +1,7 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
 import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
-import type { AppPhase, AppResult } from '@glassworks/kiln-core';
+import { LauncherError, type AppPhase, type AppResult, type GiveBackResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
 export interface ProvisionOptions {
@@ -84,19 +84,19 @@ export async function unprovision(
   lastMs = LAST_MS,
   radioMs = RADIO_OFF_MS,
   radioPollMs = RADIO_POLL_MS,
-): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
+): Promise<GiveBackResult> {
   const r = new Steps(p, on);
   // Restore the EFR32MG24 back to Zigbee NCP before removing Glassworks or handing HOME back to eWeLink.
   await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
   r.step('Glassworks');
-  if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
+  if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', launcher: 'not-tried', adminRetained: true, note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`));
   if (!removed) {
     const disOut = await r.try(`pm disable-user --user 0 ${GEN2_APP.package}`);
     const isDisabled = /new state: disabled/i.test(disOut) ||
       (await r.try(`pm list packages -d ${GEN2_APP.package}`)).includes(`package:${GEN2_APP.package}`);
     if (!isDisabled) {
-      return { app: 'running', note: 'Glassworks could not be removed or turned off.' };
+      return { app: 'running', launcher: 'not-tried', note: 'Glassworks could not be removed or turned off.' };
     }
   }
   r.step('SONOFF\'s app');
@@ -107,18 +107,22 @@ export async function unprovision(
     const t = setTimeout(() => { res('timeout'); }, lastMs);
     stop = () => { clearTimeout(t); };
   });
-  const outcome = await Promise.race([
-    p.run(`pm enable ${vendor}`).then((x) => ({ kind: 'done' as const, out: x.out, code: x.code })),
-    gone.then(() => ({ kind: 'timeout' as const })),
-  ]).finally(() => { stop(); });
-  if (outcome.kind === 'timeout') {
-    r.detail('adb went quiet as SONOFF\'s app started (it turns USB debugging off)');
-  } else {
+  const app = removed ? 'removed' : 'disabled';
+  const note = removed ? 'Glassworks is removed.' : 'Glassworks is turned off but still installed.';
+  try {
+    const outcome = await Promise.race([
+      p.run(`pm enable ${vendor}`).then((x) => ({ kind: 'done' as const, out: x.out, code: x.code })),
+      gone.then(() => ({ kind: 'timeout' as const })),
+    ]).finally(() => { stop(); });
+    if (outcome.kind === 'timeout') {
+      r.detail('adb went quiet while enabling eWeLink (status unconfirmed)');
+      return { app, launcher: 'unconfirmed', note: `${note} Could not confirm whether eWeLink was enabled.` };
+    }
     const enabled = outcome.code === 0 && outcome.out.includes(`Package ${vendor} new state: enabled`);
     r.detail(`${enabled ? 'enabled  ' : 'skip/err '} ${vendor}`);
     if (!enabled) throw new Error('SONOFF\'s app could not be re-enabled; reconnect and try again.');
+    return { app, launcher: 'enabled', note: `${note} Android enabled eWeLink.` };
+  } catch (cause) {
+    throw new LauncherError(app, cause);
   }
-  return removed
-    ? { app: 'removed', note: 'Glassworks is removed, and eWeLink is ready once the original software is restored.' }
-    : { app: 'disabled', note: 'Glassworks is turned off, and eWeLink is ready once the original software is restored.' };
 }

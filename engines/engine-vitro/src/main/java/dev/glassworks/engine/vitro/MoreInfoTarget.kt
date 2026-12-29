@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,6 +39,18 @@ internal class MoreInfoTarget(view: String?, val parents: List<String> = emptyLi
         if (kind == null && parents.isEmpty() && fields == null) return null
         return MoreInfoContinuation(this, owner)
     }
+}
+
+/**
+ * Opens HA's dialog for [entityId] over the current dashboard, on [moreInfoView] or the default tab.
+ * Returns false without closing the native sheet if the page or [VitroView.onMoreInfoInFrontend] is missing.
+ */
+internal fun VitroView.moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String, fields: ScriptFields? = null): Boolean {
+    val inFrontend = onMoreInfoInFrontend ?: return false
+    val shown = dashboard?.views?.getOrNull(currentViewIndex) ?: return false
+    closeMoreInfo()
+    inFrontend(shown, entityId, reason, MoreInfoTarget(moreInfoView, fields = fields))
+    return true
 }
 
 /** Only the first matching document may take the request. Stop its delayed dialog imports on navigation or sign-out. */

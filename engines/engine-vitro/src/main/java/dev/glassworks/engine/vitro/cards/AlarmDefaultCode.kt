@@ -53,18 +53,12 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
         val mine = ++requests
         request = mine
         ctx.main.removeCallbacks(tooSlow)
-        ctx.main.postDelayed(tooSlow, WAIT_MS)
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
-            val options = (result as? JSONObject).takeIf { ok }?.optJSONObject("options")
-            val code = options?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
-            val offline = error.isOffline()
-            ctx.main.post {
-                if (mine != request) return@post
-                ctx.main.removeCallbacks(tooSlow)
-                // Without a connection nothing can be sent, and the reconnect asks again: what's known stays. Any other
-                // failure is no "yes": HA's card then has no entry and shows the keypad too.
-                if (ok || !offline) set(!code.isNullOrEmpty())
-            }
+        ctx.main.postDelayed(tooSlow, ALARM_DEFAULT_WAIT_MS)
+        lookupAlarmDefault(ctx, entityId) { stored ->
+            if (mine != request) return@lookupAlarmDefault
+            ctx.main.removeCallbacks(tooSlow)
+            // A reconnect asks again. Until then keep what was known.
+            if (stored != null) set(stored)
         }
     }
 
@@ -76,10 +70,20 @@ internal class AlarmDefaultCode(private val ctx: VitroCardContext, private val e
     }
 
     private companion object {
-        /** How long a "yes" from before stands while HA doesn't answer. */
-        const val WAIT_MS = 1_500L
-
         val answers = WeakHashMap<EntityStore, HashMap<String, Boolean>>()
         var requests = 0
+    }
+}
+
+/** How long to wait before showing the keypad when Home Assistant has not answered. */
+internal const val ALARM_DEFAULT_WAIT_MS = 1_500L
+
+/** Only the presence of a default leaves the callback. Null means the connection went away. */
+internal fun lookupAlarmDefault(ctx: VitroCardContext, entityId: String, answer: (Boolean?) -> Unit) {
+    ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
+        val options = (result as? JSONObject).takeIf { ok }?.optJSONObject("options")
+        val code = options?.optJSONObject("alarm_control_panel")?.opt("default_code") as? String
+        val stored = if (!ok && error.isOffline()) null else !code.isNullOrEmpty()
+        ctx.main.post { answer(stored) }
     }
 }

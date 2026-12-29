@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Otwieranie aparatu…",
+  "scanner.hold": "Przytrzymaj kod kreskowy lub QR przed panelem",
+  "scanner.nocamera": "Aparat jest niedostępny. Czy przełącznik prywatności jest włączony?",
+  "scanner.mirror": "Odbicie lustrzane",
+  "scanner.mirror.detail": "Widzisz ruch dłoni jak w lustrze. Kody można skanować w obu trybach.",
+  "scanner.note": "Aparat działa tylko wtedy, gdy widać kartę skanowania. Obrazy nie są zapisywane ani wysyłane."
+}

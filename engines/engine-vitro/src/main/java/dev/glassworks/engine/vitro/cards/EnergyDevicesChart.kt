@@ -72,19 +72,22 @@ internal object DeviceBars {
         val written = devices.map { font.cut(it.name, most) }
         val names = (written.maxOfOrNull(font::width) ?: 0f) + ChartText.LABEL_PAD_X
         val top = devices.maxOfOrNull { max(it.value, it.compared ?: 0.0) } ?: 0.0
-        val scale = ECharts.valueScale(0.0, max(0.0, top), null, null, 0.0)
+        val bottom = devices.minOfOrNull { it.value } ?: 0.0
+        val scale = ECharts.valueScale(min(0.0, bottom), max(0.0, top), null, null, 0.0)
+        val span = scale.max - scale.min
+        fun fraction(v: Double) = (v - scale.min) / span
         // `layOutGridByOuterBounds`: over the grid as configured first, less what the names and the numbers' ends take from it.
         val whole = widthCss - EDGE - RIGHT
         val numbers = scale.ticks.map { it to font.width(plain(it)) }
-        var shown = numbersShown(numbers, scale.max, whole, null)
-        val past = shown.maxOfOrNull { (v, w) -> (v / scale.max).toFloat().let { at -> if (at > 0f) (w / 2 + ChartText.LABEL_PAD_X - whole * (1 - at)) / at else 0f } }?.coerceAtLeast(0f) ?: 0f
+        var shown = numbersShown(numbers, span, whole, null)
+        val past = shown.maxOfOrNull { (v, w) -> fraction(v).toFloat().let { at -> if (at > 0f) (w / 2 + ChartText.LABEL_PAD_X - whole * (1 - at)) / at else 0f } }?.coerceAtLeast(0f) ?: 0f
         val before = names + NAME_GAP
         val room = whole - before - past
         // `expandOrShrinkRect`: with no room left the grid is a line where the two would meet by their shares.
         val left = EDGE + if (room >= 0f) before else whole * before / (before + past)
         val grid = RectF(left, EDGE, left + max(0f, room), heightCss - 8f - ChartText.X_LABEL_H)
-        shown = numbersShown(numbers, scale.max, grid.width(), shown)
-        fun x(v: Double) = (grid.left + v / scale.max * grid.width()).toFloat()
+        shown = numbersShown(numbers, span, grid.width(), shown)
+        fun x(v: Double) = (grid.left + fraction(v) * grid.width()).toFloat()
         fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
         fun line(x0: Float, y0: Float, x1: Float, y1: Float) = s.stroke(ChartScene.Stroke(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, t.dividerColor, 1f, null))
         // One by one, as ECharts draws them: on a grid without room they're all in one place, and darker for it.
@@ -97,7 +100,7 @@ internal object DeviceBars {
         // Two bars, a tenth of one apart.
         val first = if (compared) -bar * 1.05f else -bar / 2
         fun bar(d: DeviceSlice, middle: Float, from: Float, value: Double, fill: Int, border: Int): RectF {
-            val box = RectF(grid.left, middle + from, x(value), middle + from + bar)
+            val box = RectF(x(0.0), middle + from, x(value), middle + from + bar).apply { sort() }
             val r = min(4f, box.width())
             val path = Path().apply { addRoundRect(box, floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f), Path.Direction.CW) }
             // A bar of nothing is still its border, a line on the axis.
@@ -124,9 +127,9 @@ internal object DeviceBars {
      * `fixMinMaxLabelShow` for the axis' [numbers] (each with its width) on a grid [width] wide: the first and the last give way
      * to the one beside them where the two touch, and stay away when [before], the pass over the wider grid, dropped them.
      */
-    private fun numbersShown(numbers: List<Pair<Double, Float>>, top: Double, width: Float, before: List<Pair<Double, Float>>?): List<Pair<Double, Float>> {
+    private fun numbersShown(numbers: List<Pair<Double, Float>>, span: Double, width: Float, before: List<Pair<Double, Float>>?): List<Pair<Double, Float>> {
         val gone = HashSet<Pair<Double, Float>>()
-        fun at(n: Pair<Double, Float>) = (n.first / top * width).toFloat()
+        fun at(n: Pair<Double, Float>) = (n.first / span * width).toFloat()
         fun outmost(out: Pair<Double, Float>?, inner: Pair<Double, Float>?) {
             if (out == null || inner == null) return
             if (before != null && out !in before) gone += out
@@ -139,7 +142,7 @@ internal object DeviceBars {
     }
 
     /** ECharts' own number: the decimals it needs, thousands between commas, in any language. */
-    private fun plain(v: Double): String = java.math.BigDecimal(v.toString()).stripTrailingZeros().toPlainString().let { text ->
+    private fun plain(v: Double): String = if (v < 0) "-" + plain(-v) else java.math.BigDecimal(v.toString()).stripTrailingZeros().toPlainString().let { text ->
         text.substringBefore('.').reversed().chunked(3).joinToString(",").reversed() + if ('.' in text) "." + text.substringAfter('.') else ""
     }
 
@@ -196,7 +199,7 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
                 d to if (end - start < LEAST_ANGLE) Double.NaN else (start + end) / 2
             }
         }
-        val named = ring(devices.map { it to it.value }, inner, r, 0x7F, 0xFF).filter { !it.second.isNaN() }
+        val named = ring(devices.filter { it.value >= 0.0 }.map { it to it.value }, inner, r, 0x7F, 0xFF).filter { !it.second.isNaN() }
         if (compared) ring(devices.filter { it.compared != null }.map { it to it.compared!! }, size * 0.3, size * 0.5, 0x32, 0x7F)
         val names = labels(named, cx, cy, r, widthCss.toDouble(), heightCss.toDouble(), DeviceText(ctx.dp)).map { Named(it, large[it.slice] ?: 0.0, box(it)) }
         // The total is the name of a circle inside the ring, and gives way to a larger slice's or takes a smaller one's place.

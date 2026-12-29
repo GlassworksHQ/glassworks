@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.TextUtils
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -44,12 +45,14 @@ private val ALARM_DISARM_ONLY_STATES = setOf("triggered", "arming", "pending")
  */
 internal class SelectMenuControl(
     val box: HaSelectMenuBox,
+    private val fill: GradientDrawable,
     val leadingIcon: MdiIconView?,
     val valueView: TextView,
     val arrowIcon: MdiIconView,
 ) {
     fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
-        val fg = if (unavailable) disabledColor(ctx) else ctx.primaryInk
+        fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+        val fg = if (unavailable) ctx.featureDisabled else ctx.primaryInk
         // `ha-control-select-menu` only disables itself while unavailable: the value the caller passes stays, greyed.
         valueView.setTextIfChanged(text)
         valueView.setTextColor(fg)
@@ -76,7 +79,8 @@ internal fun buildSelectMenuControl(
     var leading: MdiIconView? = null
     lateinit var arrow: MdiIconView
     // `.select-anchor` is a flex row: the icon on the right in a right-to-left page and the arrow on the left (#3104).
-    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+    val fill = featureFill(ctx)
+    val box = object : HaSelectMenuBox(ctx.context, fill), ReadsTileOriginY {
         private val insets = FeatureIconInsets(ctx)
 
         // `.icon` is a flex box, so its icon is in the row's middle whatever draws it.
@@ -105,7 +109,7 @@ internal fun buildSelectMenuControl(
         addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
         setGuardedClickListener { if (isEnabled) onTap(this) }
     }
-    return SelectMenuControl(box, leading, valueView, arrow)
+    return SelectMenuControl(box, fill, leading, valueView, arrow)
 }
 
 /**
@@ -254,7 +258,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                 }
                 val current = supportedModes.firstOrNull { it == s.state }
                 val color = HaStateColor.of(ctx, s) ?: featureColor(s)
-                select.bind(current, color, s.state == "unavailable", background = disabledColor(ctx))
+                select.bind(current, color, s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
     }
@@ -391,7 +395,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
                         },
                     )
                 }
-                select.bind(s.state, featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+                select.bind(s.state, featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
         return select
@@ -484,7 +488,7 @@ internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId
                     },
                 )
             }
-            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
         }
     }
     return select
