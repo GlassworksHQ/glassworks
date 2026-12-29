@@ -54,7 +54,7 @@ for (const [id, load] of Object.entries(KILN)) {
       it(`${id} ${recipe.id} install`, () => images(entry, recipe, false), 30000);
       if (recipe.mode === 'in-place') {
         it(`${id} ${recipe.id} Undo`, () => images(entry, recipe, true), 30000);
-        known(`${id} #5053 Undo waits for stock startup`, /Done without observed stock startup/, () => images(entry, recipe, true, true));
+        it(`${id} #5053 Undo waits for stock startup`, () => images(entry, recipe, true, true), 30000);
       }
     }
   }

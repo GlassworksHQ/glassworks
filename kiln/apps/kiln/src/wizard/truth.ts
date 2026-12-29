@@ -435,6 +435,7 @@ export function imageStageTruth(
     case 'undo': {
       const u = s.undo ?? { at: 'start' as const };
       if (u.at === 'done') return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' };
+      if (u.at === 'startup' || u.at === 'restart-error') return { kind: 'panel', screen: 'dark', lamp: u.at === 'startup' ? 'warm' : 'off', aside: 'none' };
       if (u.at === 'working') return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' };
       if (u.refused) return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
       if (u.at === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: u.source ? 'kept' : 'none', asideLabel: 'original' };

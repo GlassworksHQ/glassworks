@@ -810,6 +810,8 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     // Point 5: in-place undo refused or start with undo.error never shows "No copy yet"
     expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', refused: 'bad' } }, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' });
     expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', error: 'read failed' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'startup' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'restart-error' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'off' });
     expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'done' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
 
     // Point 6: Mirror keeps panel drawing on image/download/keep/restarted fastboot/adb; by-hand fastboot uses RecoveryStage
