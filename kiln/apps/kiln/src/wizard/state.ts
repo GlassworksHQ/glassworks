@@ -100,6 +100,8 @@ export interface Failure {
     installedSha256?: string;
     summary?: string;
     diffs?: readonly string[];
+    /** True when a restore of this same backup stopped partway in this tab after writing had begun. */
+    interrupted?: boolean;
   };
 }
 

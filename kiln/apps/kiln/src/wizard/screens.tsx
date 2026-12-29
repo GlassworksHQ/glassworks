@@ -1184,6 +1184,7 @@ export function UndoRemove({ s, session, frame }: P) {
     : stopped && u.tried
       ? t('undo.remove.bootOnly')
       : t('undo.remove.bootOnlyStart');
+  const busy = Boolean(s.busy || u.checking || u.checkingId);
 
   return (
     <section className="card" aria-labelledby="h">
@@ -1196,14 +1197,14 @@ export function UndoRemove({ s, session, frame }: P) {
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
         </Note>
       )}
-      {!canGoOn && !(stopped && u.tried) && (
+      {!canGoOn && !(stopped && u.tried) && (!u.firmwareMismatch || fwAnywayOpen) && (
         <div className={x.waitingAsk}>
           <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
             {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
           </BrowserAsk>
         </div>
       )}
-      {!canGoOn && canSkip && (
+      {!canGoOn && canSkip && !u.firmwareMismatch && (
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
@@ -1214,46 +1215,46 @@ export function UndoRemove({ s, session, frame }: P) {
                 <button
                   type="button"
                   className="btn ember"
-                  disabled={!!s.busy}
+                  disabled={busy}
                   onClick={() => { void session.undoUseMatchingBackup(u.firmwareMismatch!.matchingId!); }}
                 >
-                  {t('undo.fwMismatch.useMatching')}
+                  {u.checkingId ? t('undo.backup.checkingRow') : t('undo.fwMismatch.useMatching')}
                 </button>
-                <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.openUndo(); }}>
+                <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.openUndo(); }}>
                   {t('failure.chooseAnotherBackup')}
                 </button>
               </>
             ) : (
-              <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.openUndo(); }}>
+              <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.openUndo(); }}>
                 {t('failure.chooseAnotherBackup')}
               </button>
             )}
           </>
         ) : canGoOn ? (
           <>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}>
+            <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}>
               {t('undo.remove.toRecovery')}
             </button>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {t('common.tryAgain')}
             </button>
           </>
         ) : stopped && u.tried && canFactory ? (
           <>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+            <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {t('common.tryAgain')}
             </button>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.click('undo-factory', () => session.undoSwitchToFactory()); }}>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-factory', () => session.undoSwitchToFactory()); }}>
               {t('undo.remove.toFactory')}
             </button>
           </>
         ) : (
           <>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+            <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {stopped ? t('common.tryAgain') : t('undo.remove.title', { app: frame.app })}
             </button>
             {canSkip && (
-              <button type="button" className={x.quietLink} disabled={!!s.busy} onClick={() => { void session.click('undo-skip', () => session.undoSkipRemove()); }}>
+              <button type="button" className={x.quietLink} disabled={busy} onClick={() => { void session.click('undo-skip', () => session.undoSkipRemove()); }}>
                 {skipLabel}
               </button>
             )}
@@ -1262,13 +1263,13 @@ export function UndoRemove({ s, session, frame }: P) {
       </div>
       {u.firmwareMismatch && (
         <Collapsible.Root open={fwAnywayOpen} onOpenChange={setFwAnywayOpen} className={x.restoreAnyway}>
-          <Collapsible.Trigger className={x.quietLink}>{t('undo.fwMismatch.anywayToggle')}</Collapsible.Trigger>
+          <Collapsible.Trigger className={x.quietLink} disabled={busy}>{t('undo.fwMismatch.anywayToggle')}</Collapsible.Trigger>
           <Collapsible.Content className={x.restoreAnywayBox}>
             <p className="small">{t('undo.fwMismatch.anywayBody')}</p>
             <button
               type="button"
               className="btn ghost"
-              disabled={!!s.busy}
+              disabled={busy}
               onClick={() => {
                 setFwAnywayOpen(false);
                 void session.click('undo-remove', () => session.undoRemove({ ignoreFirmwareMismatch: true }));
@@ -1280,7 +1281,7 @@ export function UndoRemove({ s, session, frame }: P) {
         </Collapsible.Root>
       )}
       <div className={x.undoFootWrap}>
-        <Foot busy={!!s.busy} />
+        <Foot busy={busy} />
       </div>
     </section>
   );
@@ -1376,21 +1377,6 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
         </div>
       )}
-      {f.bootCheckStop && restoreAnyway && (
-        <Collapsible.Root open={anywayOpen} onOpenChange={setAnywayOpen} className={x.restoreAnyway}>
-          <Collapsible.Trigger className={x.quietLink}>
-            {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.toggle') : t('failure.restoreAnyway.toggle')}
-          </Collapsible.Trigger>
-          <Collapsible.Content className={x.restoreAnywayBox}>
-            <p className="small">
-              {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.body') : t('failure.restoreAnyway.body')}
-            </p>
-            <button type="button" className="btn ghost" onClick={restoreAnyway}>
-              {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.confirm') : t('failure.restoreAnyway.confirm')}
-            </button>
-          </Collapsible.Content>
-        </Collapsible.Root>
-      )}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
@@ -1412,6 +1398,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               pendingResetHelp ? (
                 <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
               ) : null
+            ) : advice.primaryAction === 'continue-restore' && restoreAnyway ? (
+              <button type="button" className="btn ember" onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
             ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
@@ -1423,6 +1411,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             ) : (
               <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
             )}
+            {advice.secondaryChooseBackup && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>}
             {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
             {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
@@ -1434,13 +1423,28 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Collapsible.Content className="more">
           <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
+          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
           {help && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>
+      {f.bootCheckStop && !f.bootCheckStop.interrupted && restoreAnyway && (
+        <Collapsible.Root open={anywayOpen} onOpenChange={setAnywayOpen} className={x.restoreAnyway}>
+          <Collapsible.Trigger className={x.quietLink}>
+            {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.toggle') : t('failure.restoreAnyway.toggle')}
+          </Collapsible.Trigger>
+          <Collapsible.Content className={x.restoreAnywayBox}>
+            <p className="small">
+              {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.body') : t('failure.restoreAnyway.body')}
+            </p>
+            <button type="button" className="btn ghost" onClick={restoreAnyway}>
+              {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.confirm') : t('failure.restoreAnyway.confirm')}
+            </button>
+          </Collapsible.Content>
+        </Collapsible.Root>
+      )}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
         {!f.wrote && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         <TroubleReport />

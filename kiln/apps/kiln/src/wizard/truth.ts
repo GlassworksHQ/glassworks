@@ -15,7 +15,7 @@ import type { DoneState, WizardState } from './state';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand' | 'finish-factory' | 'help';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'continue-restore' | 'choose-undo' | 'by-hand' | 'finish-factory' | 'help';
 export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
@@ -566,6 +566,7 @@ export interface FailureAdvice {
   primaryAction: FailurePrimaryAction;
   secondaryUndo: boolean;
   secondaryRetry: boolean;
+  secondaryChooseBackup: boolean;
   /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
   secondaryByHand: boolean;
   title: string;
@@ -603,6 +604,7 @@ export function failureAdvice(
       primaryAction: 'retry',
       secondaryUndo: false,
       secondaryRetry: false,
+      secondaryChooseBackup: false,
       secondaryByHand: false,
       title: '',
       happened: '',
@@ -741,10 +743,14 @@ export function failureAdvice(
   let primaryAction: FailurePrimaryAction;
   let secondaryUndo = false;
   let secondaryRetry = false;
+  let secondaryChooseBackup = false;
   let secondaryByHand = false;
 
   if (pendingReset) {
     primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+  } else if (f.bootCheckStop?.interrupted) {
+    primaryAction = 'continue-restore';
+    secondaryChooseBackup = true;
   } else if (isBootCheckStop) {
     primaryAction = 'choose-backup';
   } else if (isBackupRefused) {
@@ -773,6 +779,7 @@ export function failureAdvice(
     primaryAction,
     secondaryUndo,
     secondaryRetry,
+    secondaryChooseBackup,
     secondaryByHand,
     title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
     happened,

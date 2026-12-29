@@ -23,7 +23,7 @@ import { sonoffGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
-import { BackupStore, backupFile, backupZip, type BackupMeta } from '@glassworks/kiln-core';
+import { BackupStore, backupFile, backupZip, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
@@ -485,6 +485,278 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('done');
     expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    s.close();
+  });
+
+  it('Round 2 Point 9: on Remove Glassworks, BrowserAsk is hidden during version stop and comes back with "Use this one anyway"', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('adb-r2-point9-db');
+    const oldBackup = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x31, '4.5.80');
+    const adbPanel = {
+      run: vi.fn(async (cmd: string) => ({ out: cmd === 'getprop ro.build.display.id' ? '4.6.20\n' : '', code: 0 })),
+      push: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    };
+    const s = new Session({
+      recipe: { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } },
+      frame: { ...s1PlusUi, giveBack: vi.fn(async () => ({ app: 'removed' as const, note: 'Glassworks is removed.' })) },
+      requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb: async () => adbPanel,
+      },
+    }, initial('undo'));
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    await new Promise((r) => setTimeout(r));
+    await act(() => s.undoContinue());
+    expect(s.store.state.undo.selectedId).toBe(oldBackup.meta.id);
+    await act(() => s.undoRemove());
+    expect(s.store.state.undo.firmwareMismatch).toEqual({ panel: '4.6.20', backup: '4.5.80' });
+
+    expect(screen.queryByText('Your browser asks next')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this one anyway…' }));
+    expect(screen.getByText('Your browser asks next')).toBeTruthy();
+    s.close();
+  });
+
+  it('Round 2 Point 6: "Use matching backup" clears confirmedUndo, keeps step busy during slow read (ignoring Remove/Skip), and re-confirms earlier on failure', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('adb-r2-point6-db');
+    const oldBackup = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x31, '4.5.80');
+    const matchingBackup = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x32, '4.6.20');
+
+    const giveBack = vi.fn(async () => ({ app: 'removed' as const, note: 'Glassworks is removed.' }));
+    const adbPanel = {
+      run: vi.fn(async (cmd: string) => ({ out: cmd === 'getprop ro.build.display.id' ? '4.6.20\n' : '', code: 0 })),
+      push: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    };
+    const requestAdb = vi.fn(async () => adbPanel);
+    const s = new Session({
+      recipe: { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } },
+      frame: { ...s1PlusUi, giveBack },
+      requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb,
+      },
+    }, initial('undo'));
+
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    await new Promise((r) => setTimeout(r));
+    s.store.dispatch({ type: 'undo', patch: { depth: 'factory' } });
+    // Pick oldBackup (4.5.80), advance to Remove, trigger ADB mismatch (panel is 4.6.20)
+    await act(() => s.undoSelectBrowser(oldBackup.meta.id));
+    await act(() => s.undoContinue());
+    await act(() => s.undoRemove());
+    expect(s.store.state.undo.firmwareMismatch).toEqual({ panel: '4.6.20', backup: '4.5.80', matchingId: matchingBackup.meta.id });
+
+    // Gate the matching backup read so it stays slow
+    let releaseMatch!: () => void;
+    const origFiles = store.files.bind(store);
+    const spy = vi.spyOn(store, 'files').mockImplementationOnce(async (meta) => {
+      await new Promise<void>((r) => { releaseMatch = r; });
+      return origFiles(meta);
+    });
+
+    let switching!: Promise<void>;
+    await act(async () => {
+      switching = s.undoUseMatchingBackup(matchingBackup.meta.id);
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(releaseMatch).toBeDefined());
+
+    // confirmedUndo was cleared immediately, step is busy, and Remove / Skip are NOT shown and cannot fire!
+    expect((s as unknown as { confirmedUndo?: unknown }).confirmedUndo).toBeUndefined();
+    expect(screen.queryByRole('button', { name: /^Remove Glassworks$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Skip/ })).toBeNull();
+    // Even direct programmatic calls to undoRemove / undoSkipRemove during slow read are ignored
+    const adbCallsBefore = requestAdb.mock.calls.length;
+    await act(() => s.undoRemove());
+    await act(() => s.undoSkipRemove());
+    expect(requestAdb.mock.calls.length).toBe(adbCallsBefore);
+    expect(s.store.state.screen).toBe('undo-remove');
+
+    // Finish the slow read -> matching backup is confirmed and firmwareMismatch clears
+    releaseMatch();
+    await act(() => switching);
+    expect(s.store.state.undo.selectedId).toBe(matchingBackup.meta.id);
+    expect(s.store.state.undo.firmwareMismatch).toBeUndefined();
+    expect((s as unknown as { confirmedUndo?: { id?: string } }).confirmedUndo?.id).toBe(matchingBackup.meta.id);
+    spy.mockRestore();
+
+    // Now test the failure branch: pick oldBackup, corrupt matchingBackup in storage BEFORE clicking Use matching backup -> fails on lazy read, re-confirms oldBackup with a sentence
+    await act(() => s.openUndo());
+    await act(() => s.undoSelectBrowser(oldBackup.meta.id));
+    await act(() => s.undoContinue());
+    const raw = idb.fake.rawStore('adb-r2-point6-db', 'files');
+    const bootM = raw.get(`${matchingBackup.meta.id}/boot`) as BackupFile;
+    const tampered = new Uint8Array(bootM.data); tampered[200]! ^= 0xff;
+    raw.set(`${matchingBackup.meta.id}/boot`, { ...bootM, data: tampered });
+
+    await act(() => s.undoRemove());
+    expect(s.store.state.undo.firmwareMismatch?.matchingId).toBe(matchingBackup.meta.id);
+    await act(() => s.undoUseMatchingBackup(matchingBackup.meta.id));
+    expect(s.store.state.undo.selectedId).toBe(oldBackup.meta.id);
+    expect((s as unknown as { confirmedUndo?: { id?: string } }).confirmedUndo?.id).toBe(oldBackup.meta.id);
+    expect(s.store.state.undo.note?.sub).toContain('damaged');
+    expect(s.store.state.undo.firmwareMismatch).toEqual({ panel: '4.6.20', backup: '4.5.80' });
+    s.close();
+  });
+
+  it('Round 2 Point 8: on the boot mismatch screen, "Restore this one anyway…" sits below the main "Choose another backup" button', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('recovery-r2-point8-db');
+    await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11);
+
+    const uboot = new FakeUboot([
+      ['boot', makeBoot(0x22)],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => new Fastboot(uboot),
+        requestFastboot: async () => new Fastboot(uboot),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    await act(() => s.undoContinue());
+    await act(() => s.undoSkipRemove());
+    await act(() => s.connectFel());
+
+    const mainBtn = screen.getByRole('button', { name: 'Choose another backup' });
+    const anywayTrigger = screen.getByRole('button', { name: 'Restore this one anyway…' });
+    // anywayTrigger must come AFTER mainBtn in DOM order
+    expect(Boolean(mainBtn.compareDocumentPosition(anywayTrigger) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    s.close();
+  });
+
+  it('Round 2 Point 7: a restore that stopped partway after writing offers "Your restore stopped partway" + "Continue this restore" on retry with the same backup', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('recovery-r2-point7-db');
+    const b1 = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x11);
+    const b2 = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x33);
+
+    const stockBoot = makeBoot(0x11);
+    const halfWrittenBoot = makeBoot(0x11);
+    halfWrittenBoot.fill(0xff, 4096 + 128, 4096 + 256); // intact header, half-written kernel -> compares as mismatch
+
+    const uboot = new FakeUboot([
+      ['boot', stockBoot.slice()],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    // First attempt: simulate USB cable slipping mid-boot-write (leaves halfWrittenBoot on panel)
+    let dropFirstWrite = true;
+    const makeFb = () => {
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', Math.floor(data.length / 2), data.length);
+          // Leave half-written bytes on the panel and throw a USB disconnect
+          await origFlash('boot', halfWrittenBoot);
+          uboot.flashed.length = 0;
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return fb;
+    };
+
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    expect(s.store.state.undo.selectedId).toBe(b1.meta.id);
+    await act(() => s.undoContinue());
+    await act(() => s.undoSkipRemove());
+
+    // Attempt 1: cable slips mid-boot write
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+
+    // User clicks Try again -> goes back to Connect with the same backup b1
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(s.store.state.screen).toBe('connect');
+
+    // Attempt 2: compareBoot sees half-written boot -> mismatch, recognized as THIS same interrupted restore!
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Your restore stopped partway' })).toBeTruthy();
+    expect(screen.getAllByText(/Kiln was putting this backup back when it stopped, so your panel's software is half finished\. Continue with the same backup\./).length).toBeGreaterThan(0);
+    const contBtn = screen.getByRole('button', { name: 'Continue this restore' });
+    const otherBtn = screen.getByRole('button', { name: 'Choose another backup' });
+    expect(contBtn.className).toContain('ember');
+    expect(otherBtn.className).toContain('ghost');
+    expect(screen.queryByRole('button', { name: 'Restore this one anyway…' })).toBeNull();
+
+    // Clicking "Continue this restore" binds the override and completes the restore cleanly!
+    fireEvent.click(contBtn);
+    expect(s.store.state.screen).toBe('connect');
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('done');
+    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+
+    // Finished restore cleared interruptedRestoreId: a later mismatch with b2 shows normal mismatch, not interrupted
+    await act(() => s.openUndo());
+    await act(() => s.undoSelectBrowser(b2.meta.id));
+    await act(() => s.undoContinue());
+    await act(() => s.undoSkipRemove());
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBeFalsy();
+    expect(screen.getByRole('heading', { name: "This backup doesn't match your panel" })).toBeTruthy();
     s.close();
   });
 });

@@ -97,7 +97,15 @@ const cleanTips = (): [string, string][] => [
 export type Written = 'none' | 'maybe' | 'verified' | 'putBack';
 
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
-export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1): Failure {
+export function explain(
+  e: unknown,
+  at: number,
+  written: Written,
+  installed = false,
+  earlier?: Changed,
+  pickAt = 1,
+  opts?: { interruptedSameBackup?: boolean },
+): Failure {
   const raw = e instanceof Error ? e.message : String(e);
   const known = earlier === 'written' || earlier === 'apps';
   const none = written === 'none' || written === 'putBack';
@@ -124,11 +132,12 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
       pendingReset: { kind: e.kind, command: e.command },
     };
   }
+  const interrupted = Boolean(opts?.interruptedSameBackup);
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const bootCheckStop: Failure['bootCheckStop'] = e instanceof BootMismatchError
-    ? { kind: 'mismatch', installedSha256: e.installedSha256, summary: e.summary, diffs: e.diffs }
+    ? { kind: 'mismatch', installedSha256: e.installedSha256, summary: e.summary, diffs: e.diffs, ...(interrupted ? { interrupted: true } : {}) }
     : e instanceof BootUnreadableError
-      ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}) }
+      ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}), ...(interrupted ? { interrupted: true } : {}) }
       : undefined;
   const rule = installed && named('NotFoundError')(e)
     ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
@@ -144,16 +153,18 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : t('explain.said.nothing');
   // a refused backup or boot comparison stop: the way on is another backup (or bound override), not this one blindly.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
-  const fix = (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed
-    ? rule!.fix
-    : before && named('NotFoundError')(e) && at === pickAt
-    ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])
-    : changed
-      ? t('explain.fix.undo')
-      : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+  const fix = bootCheckStop?.interrupted
+    ? t('explain.bootInterrupted.fix')
+    : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed
+      ? rule!.fix
+      : before && named('NotFoundError')(e) && at === pickAt
+        ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])
+        : changed
+          ? t('explain.fix.undo')
+          : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
   const connectHelp = !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
-    title: rule?.title ?? (changed ? t('explain.title.writing') : t('explain.title.other')),
+    title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : rule?.title ?? (changed ? t('explain.title.writing') : t('explain.title.other')),
     body: t('explain.body', { said, fix }, ['said', 'fix']),
     happened: said,
     fix,
