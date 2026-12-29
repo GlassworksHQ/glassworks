@@ -6,11 +6,29 @@ package dev.glassworks.pocket.setup
 
 import dev.glassworks.auth.OAuth
 import dev.glassworks.discovery.HaUrls
+import dev.glassworks.i18n.Catalog
 import java.net.InetAddress
 import java.net.URI
 
 /** The address someone types for their Home Assistant, and where it may answer. Pure. */
 internal object TypedAddress {
+    private val T = Catalog("onboarding")
+
+    /** Check the original input before origin parsing drops the path. Keep bare names bare and never echo user info. */
+    fun serverPart(typed: String): String? {
+        val text = typed.trim()
+        val bare = !text.startsWith("http://", true) && !text.startsWith("https://", true)
+        val uri = runCatching { URI(if (bare) "http://$text" else text) }.getOrNull() ?: return null
+        if ((uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") && uri.rawQuery == null && uri.rawFragment == null) return null
+        val host = uri.rawAuthority?.substringAfterLast('@') ?: return null
+        if (bare && host.endsWith(':')) return null // A different scheme, such as ftp://.
+        return if (bare) host else "${uri.scheme}://$host"
+    }
+
+    fun serverHint(typed: String) = serverPart(typed)?.let { T("onboarding.serverAddress", "address" to it) }
+
+    fun serverCandidates(typed: String) = if (serverPart(typed) == null) candidates(typed) else emptyList()
+
     private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
     private val HOME_NAMES = listOf(".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".fritz.box")
 

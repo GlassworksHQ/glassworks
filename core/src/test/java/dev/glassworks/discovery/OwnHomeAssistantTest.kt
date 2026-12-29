@@ -221,6 +221,15 @@ class OwnHomeAssistantTest {
         return q.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
     }
 
+    @Test fun aPastedDashboardIsNeverProbedOrSavedAsAHome() {
+        assertEquals(HaDiscovery.Typed.FOUND, type(TEST).first)
+        asked.clear()
+        assertEquals(Triple(HaDiscovery.Typed.NOT_ONE, null, null), type("$HOME/lovelace/0"))
+        d.setManual("$HOME/ha") { ok, url -> assertFalse(ok); assertNull(url) }
+        assertTrue(asked.isEmpty())
+        assertEquals(TEST, prefs.haUrl)
+    }
+
     @Test fun aTypedAddressSaysWhatWasWrongWithIt() {
         assertEquals(Triple(HaDiscovery.Typed.NOT_ONE, null, null), type("http://"))
         assertEquals(Triple(HaDiscovery.Typed.NOT_THERE, null, NoHome.SILENT), type("192.0.2.99"))

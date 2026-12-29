@@ -225,6 +225,7 @@
   "onboarding.loading.other": "C’è un’altra istanza di Home Assistant sulla tua rete. Puoi sceglierla nelle impostazioni del pannello.",
   "onboarding.offline.no_bluetooth": "{why}. Prova invece con Kiln su un computer. Se non funziona nient’altro, anche {settings} nel menu del pannello ha una pagina Wi-Fi, ma aprirla fa dimenticare al pannello le reti salvate.",
   "onboarding.wifi.reason.kept_password": "Un'altra app ha salvato questa rete: il pannello non può cambiarne la password, e quella salvata non funziona. Scegli un'altra rete.",
+  "onboarding.serverAddress": "Inserisci solo {address}. Scegli la tua plancia dopo l’accesso. I server che richiedono un percorso non sono supportati.",
   "onboarding.connecting": "Connessione a {home}",
   "onboarding.find.still.title": "Sto ancora cercando",
   "onboarding.find.still.body": "Home Assistant può metterci un attimo a rispondere.",
