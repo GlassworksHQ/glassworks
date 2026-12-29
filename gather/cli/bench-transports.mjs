@@ -160,24 +160,25 @@ export function parseBenchTarget(transport, target) {
 // Fail closed on any numbered partition row that does not parse so an adjacent partition is never silently absorbed.
 export function parseRockusbGpt(text) {
   const entries = [];
+  const hexLba = /^[0-9a-fA-F]{4,8}$/;
+  const optHex = /^(?:0x)?[0-9a-fA-F]+$/;
+  const partName = /^[A-Za-z0-9_.-]+$/;
   for (const line of lines(String(text ?? ''))) {
     const trimmed = line.trim();
     if (/^(?:\*+|-{3,}|NO\b|Partition\b)/i.test(trimmed)) continue;
-    const std = /^\d+\s+([0-9a-fA-F]{4,8})\s+([A-Za-z0-9_.-]+)$/.exec(trimmed);
-    if (std) {
-      entries.push({ startLba: parseInt(std[1], 16), name: std[2].toLowerCase() });
+    const cols = trimmed.split(/\s+/);
+    if (!/^\d+$/.test(cols[0] ?? '')) continue;
+    if (cols.length === 3 && hexLba.test(cols[1]) && partName.test(cols[2])) {
+      entries.push({ startLba: parseInt(cols[1], 16), name: cols[2].toLowerCase() });
       continue;
     }
-    const alt = /^\d+\s+([A-Za-z0-9_.-]+)\s+(?:0x)?([0-9a-fA-F]+)(?:\s+(?:0x)?([0-9a-fA-F]+))?$/.exec(trimmed);
-    if (alt) {
-      const startLba = parseInt(alt[2], 16);
-      const sectors = alt[3] ? parseInt(alt[3], 16) : undefined;
-      entries.push({ startLba, ...(sectors ? { sectors } : {}), name: alt[1].toLowerCase() });
+    if ((cols.length === 3 || cols.length === 4) && partName.test(cols[1]) && optHex.test(cols[2]) && (!cols[3] || optHex.test(cols[3]))) {
+      const startLba = parseInt(cols[2].replace(/^0x/i, ''), 16);
+      const sectors = cols[3] ? parseInt(cols[3].replace(/^0x/i, ''), 16) : undefined;
+      entries.push({ startLba, ...(sectors ? { sectors } : {}), name: cols[1].toLowerCase() });
       continue;
     }
-    if (/^\d+\s+/.test(trimmed)) {
-      fail('Could not parse a numbered row in rkdeveloptool ppt; refusing fail-open storage write.');
-    }
+    fail('Could not parse a numbered row in rkdeveloptool ppt; refusing fail-open storage write.');
   }
   entries.sort((a, b) => a.startLba - b.startLba);
   for (let i = 0; i < entries.length; i += 1) {

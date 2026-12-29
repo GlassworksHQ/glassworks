@@ -14,7 +14,11 @@ const child = spawn(process.execPath, [resolveCliEntry(), ...process.argv.slice(
 const forward = (signal: NodeJS.Signals) => {
   if (!child.killed) child.kill(signal);
 };
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => forward(sig));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.on(sig, () => {
+    forward(sig);
+  });
+}
 
 child.on('error', (err) => {
   console.error(err.message);
@@ -23,7 +27,7 @@ child.on('error', (err) => {
 
 child.on('exit', (code, signal) => {
   if (signal) {
-    const num = osConstants.signals[signal] ?? 15;
+    const num = Object.hasOwn(osConstants.signals, signal) ? osConstants.signals[signal] : 15;
     process.exit(128 + num);
   }
   process.exit(code ?? 1);

@@ -39,7 +39,8 @@ function commands({ check, source, rows }) {
   return result;
 }
 
-const isoDate = /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d:\d\d(?:\.\d{1,6})?Z)?$/;
+const isoDay = /^\d{4}-\d\d-\d\d$/;
+const isoStamp = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/;
 // eslint-disable-next-line no-control-regex -- reject control characters in single-line fields
 const controlChars = /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 const validKinds = new Set(['check', 'step', 'mode-switch', 'screencap', 'pull', 'backup', 'ram-boot', 'write', 'restore', 'install']);
@@ -53,7 +54,7 @@ function isSingleLine(v, max = 300) {
 }
 
 function isIsoDate(v) {
-  if (typeof v !== 'string' || !isoDate.test(v)) return false;
+  if (typeof v !== 'string' || (!isoDay.test(v) && !isoStamp.test(v))) return false;
   const d = v.slice(0, 10);
   return Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 }
