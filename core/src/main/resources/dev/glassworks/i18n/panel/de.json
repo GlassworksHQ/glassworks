@@ -4,7 +4,7 @@
   "panel.relays.one": "Relais",
   "panel.relays.title": "Relais",
   "panel.relays.relay": "Relais {n}",
-  "panel.relays.unknown": "Status unbekannt",
+  "panel.relays.unknown": "Gerade nicht lesbar",
   "panel.offline.now": "Offline",
   "panel.offline.since": "Offline seit {time}",
   "panel.offline.returns": "Dein Dashboard erscheint automatisch wieder.",
