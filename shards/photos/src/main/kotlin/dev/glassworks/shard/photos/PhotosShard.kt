@@ -51,7 +51,7 @@ class PhotosShard internal constructor(
 
     override fun start(context: ShardContext) {
         shard = context
-        room = RoomLight(context.appContext) { showing?.updateNight() }
+        room = RoomLight(context.appContext, context::roomLux) { showing?.updateNight() }
         // 1.0 had "This panel", which read photos pushed into the app's own folder; it reads as Home Assistant now.
         val saved = context.prefs.getString(PhotoKeys.SOURCE, null)
         if (saved != null && saved != PhotoKeys.source(saved)) context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.HA).apply()

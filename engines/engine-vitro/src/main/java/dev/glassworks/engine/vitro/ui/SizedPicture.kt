@@ -21,14 +21,26 @@ internal class SizedPicture(
     private val ctx: VitroCardContext,
     val view: View,
     private val public: Boolean = false,
-    private val box: () -> PictureBox?,
+    box: () -> PictureBox?,
 ) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
+    private val measured = box
+
+    // A tiny button may still crop a panorama. Once its shape is known, promote that crop
+    // to the same page budget as a wide card if the ordinary sample would stretch.
+    private fun box(): PictureBox? {
+        val at = measured() ?: return null
+        if (!at.small) return at
+        val (w, h) = natural ?: return at
+        return if (at.longSide(w, h) > usualLong()) at.copy(small = false) else at
+    }
+
     private val pictures get() = ctx.session.bigPictures(ctx.context)
     internal val picturesForTests: BigPictures get() = pictures
     private var url: String? = null
     private var show: ((Bitmap?) -> Unit)? = null
     private var refused: () -> Unit = {}
     private var asked = 0
+    private val sourceSlot = PictureSlot()
     private var first: (() -> Unit)? = null
 
     /** The long side of what's shown, and the picture's own size, px. */
@@ -123,6 +135,7 @@ internal class SizedPicture(
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
     fun load(url: String, refused: () -> Unit = {}, keepCover: Boolean = false, done: (Bitmap?) -> Unit) {
         val ask = ++asked
+        sourceSlot.clear()
         this.url = url
         show = done
         this.refused = refused
@@ -152,6 +165,7 @@ internal class SizedPicture(
     /** Shows nothing more, and lets go of what it holds. */
     fun clear() {
         asked++
+        sourceSlot.clear()
         url = null
         show = null
         first = null
@@ -225,7 +239,13 @@ internal class SizedPicture(
 
     private fun begin(ask: Int) {
         val url = url ?: return
-        val at = if (near() && !isCamera(url)) box() else null
+        val at = if (isCamera(url)) null else box()?.takeIf { it.small || near() }
+        if (at?.small == true) {
+            ctx.loadImage(url, view, public = public, box = at, slot = sourceSlot, refused = { if (ask == asked) refused() }) {
+                got(ask, it, fullRequested = false, key = null)
+            }
+            return
+        }
         val key = smallKey()
         if (at != null && key != null && at.maxPixels > 0) {
             val small = VitroImageCache.getBitmap(key)
@@ -248,7 +268,7 @@ internal class SizedPicture(
             }
             token != 0
         }
-        ctx.loadImage(url, view, public = public, fullColor = token != 0, choose = choose, box = at, refused = { if (ask == asked && shown == 0) refused() }) {
+        ctx.loadImage(url, view, public = public, fullColor = token != 0, choose = choose, box = at, slot = sourceSlot, refused = { if (ask == asked && shown == 0) refused() }) {
             if (ask == asked) releaseFull(token)
             got(ask, it, token != 0, fullKey(at))
         }
@@ -389,6 +409,7 @@ internal class SizedPicture(
         }
         val (w, h) = natural ?: return false
         if (plan && PlanPng.size(at, w, h) != null) return !pictures.tight
+        if (at.small) return true
         if (!wantsSize(at)) return canTakeFull(at)
         val long = at.longSide(w, h).toLong()
         return pictures.fits(this, long * long * min(w, h) / max(w, h) * least * 101 / 100)
@@ -491,6 +512,10 @@ internal class SizedPicture(
             if (resizing) return false
             PlanPng.size(at, w, h)?.let { return shrinking == null && it != size && it != tried }
         }
+        if (at.small) {
+            val side = max(w, h) / at.part(w, h)
+            return shrinking == null && kotlin.math.abs(side - shown) > 2
+        }
         val want = if (at.maxPixels > 0) {
             ImageBody.decodedLongSide(w, h, VitroCardContext.MAX_IMAGE_DIM, at, 4)
         } else {
@@ -504,7 +529,9 @@ internal class SizedPicture(
     private fun wants(): Boolean {
         if (natural == null || shown == 0 || isCamera(url ?: return false)) return false
         val at = box() ?: return false
-        return wantsSize(at) || (wantsColor() && canTakeFull(at))
+        // A read before layout can have the right dimensions but only 16-bit color.
+        // A small box gets full color from ImageBody without a page reservation.
+        return wantsSize(at) || (wantsColor() && (at.small || canTakeFull(at)))
     }
 
     /** Reads it at its size now, what's shown staying until it's there. */
@@ -522,9 +549,9 @@ internal class SizedPicture(
             return
         }
         val needsSize = wantsSize(at)
-        val token = reserveFull(at)
+        val token = if (at.small) 0 else reserveFull(at)
         val full = token != 0
-        if (!needsSize && !full) {
+        if (!needsSize && !full && !at.small) {
             pictures.await(this)
             return
         }
@@ -545,7 +572,9 @@ internal class SizedPicture(
                 if (!resizing && wants()) whenDue()
                 return@loadImage
             }
-            if (sharper != null && (target != null || max(sharper.width, sharper.height) > shown || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
+            val side = sharper?.let { max(it.width, it.height) } ?: 0
+            val resized = side > shown || (at.small && side < shown)
+            if (sharper != null && (target != null || resized || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
                 resetSharpenFails()
                 got(ask, sharper, full, fullKey(at))
             } else {
@@ -617,6 +646,11 @@ internal class SizedPicture(
                 if (wants()) whenDue()
             }
         } else if (wants()) whenDue()
+    }
+
+    /** CSS can resize a picture inside a card whose bounds stayed the same. */
+    fun resizedBox() {
+        if (wants()) whenDue()
     }
 
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
