@@ -326,9 +326,10 @@ public class VoiceAssistantController(
                 State.STARTING -> keepForLater(pcm)
                 State.STREAMING -> {
                     if (leftForGood(this) || checkTimedOut()) return@locked
-                    if (leaving != null) return@locked keepForLater(pcm)
-                    // Sent under the lock so chunks can't overtake the pre-roll flush.
-                    sendRun(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, pcm))
+                    // Under the lock, and after what still waits: chunks never overtake each other.
+                    keepForLater(pcm)
+                    if (leaving != null) return@locked
+                    sendKept()
                     if (clock() - stateSince > maxStreamMs) endStream("max stream ${maxStreamMs} ms", this)
                 }
                 else -> Unit
@@ -341,8 +342,16 @@ public class VoiceAssistantController(
         while (preroll.size > MAX_PREROLL_CHUNKS) preroll.removeFirst()
     }
 
+    /**
+     * What a send refuses stays: the server drops a subscription just before it says so here ([onSubscribe]), and the chunk
+     * goes to the next one. A send that finds the connection gone ends the run right here, and the chunks with it.
+     */
     private fun sendKept() {
-        while (preroll.isNotEmpty()) sendRun(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, preroll.removeFirst()))
+        while (true) {
+            val chunk = preroll.firstOrNull() ?: return
+            if (!sendRun(Msg.VOICE_ASSISTANT_AUDIO, ProtoWriter().bytes(1, chunk))) return
+            preroll.removeFirst()
+        }
     }
 
     /** Stops streaming locally: tells HA the audio ended (`VoiceAssistantAudio{end}` -> handle_stop). */
@@ -459,14 +468,15 @@ public class VoiceAssistantController(
                 if (before != null && !subscription.sameClient(before)) endRunOfLostClient(this)
                 leaving = null
                 if (runOwner != null) runOwner = subscription
-                if (state == State.STREAMING) sendKept()
+                this@VoiceAssistantController.subscribed = true
+                if (state == State.STREAMING) sendKept() // last: it can end this subscription ([sendKept])
             } else {
                 if (subscription !== current) return@locked
+                this@VoiceAssistantController.subscribed = false
                 this@VoiceAssistantController.subscription = null
                 if (!subscription.connected) endRunOfLostClient(this)
                 else if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) leaving = subscription to clock()
             }
-            this@VoiceAssistantController.subscribed = subscribed
         }
     }
 
@@ -493,7 +503,7 @@ public class VoiceAssistantController(
             }
             setState(State.STREAMING)
             sendKept()
-            add { emit(VoiceEvent.Listening) }
+            if (state == State.STREAMING) add { emit(VoiceEvent.Listening) }
         }
     }
 

@@ -395,4 +395,64 @@ class VoiceAssistantControllerTest {
         assertEquals(requestsBefore, requests().size)
         assertEquals(1, events.count { it == VoiceEvent.Idle })
     }
+
+    /** A subscription as the server hands it out. [onSend] decides what a send does; by default it takes everything. */
+    private class FakeSubscription(override val flags: Int = 12) : VoiceSubscription {
+        override var active = true
+        override var connected = true
+        val audio = ArrayList<Int>()
+        var onSend: () -> Boolean = { true }
+        override fun sameClient(other: VoiceSubscription) = true
+        override fun send(type: Int, payload: ProtoWriter): Boolean {
+            if (!active || !onSend()) return false
+            if (type == Msg.VOICE_ASSISTANT_AUDIO) audio += ProtoMessage(payload.toByteArray()).bytes(1)[0].toInt()
+            return true
+        }
+    }
+
+    private fun startCheckOn(subscription: FakeSubscription) {
+        controller.onSubscribe(subscription, true)
+        val match = WakeWordMatch(subscription, "okay_nabu", 1f, 0.97f, byteArrayOf(1, 0), byteArrayOf(2, 0))
+        assertTrue(controller.onWakeWord("Okay Nabu", match))
+    }
+
+    /** #5323: the server swaps the subscription before it tells the controller, and a frame can arrive in between. */
+    @Test
+    fun aFrameRefusedJustBeforeTheSwitchGoesToTheNextSubscriptionInOrder() {
+        val old = FakeSubscription()
+        startCheckOn(old)
+        controller.onMicAudio(byteArrayOf(3, 0))
+        old.active = false
+        controller.onMicAudio(byteArrayOf(4, 0))
+        controller.onSubscribe(old, false)
+        controller.onMicAudio(byteArrayOf(5, 0))
+        val next = FakeSubscription(flags = 4)
+        controller.onSubscribe(next, true)
+        controller.onMicAudio(byteArrayOf(6, 0))
+        assertEquals(listOf(1, 2, 3), old.audio)
+        assertEquals(listOf(4, 5, 6), next.audio)
+        assertEquals(0, controller.keptChunks)
+    }
+
+    /** Sending what was kept can find the queue full: the server closes the connection and says so within the call. */
+    @Test
+    fun aConnectionThatClosesWhileTheKeptSoundGoesOutStaysGone() {
+        val old = FakeSubscription()
+        startCheckOn(old)
+        old.active = false
+        controller.onSubscribe(old, false)
+        controller.onMicAudio(byteArrayOf(3, 0))
+        val next = FakeSubscription()
+        next.onSend = {
+            next.active = false
+            next.connected = false
+            controller.onSubscribe(next, false)
+            false
+        }
+        controller.onSubscribe(next, true)
+        assertFalse(controller.isSubscribed)
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals(0, controller.keptChunks)
+        assertEquals("nothing was shown", emptyList<VoiceEvent>(), events)
+    }
 }

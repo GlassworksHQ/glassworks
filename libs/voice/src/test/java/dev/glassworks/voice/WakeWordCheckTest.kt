@@ -276,28 +276,46 @@ class WakeWordCheckTest {
         ha.received()
         frame() // falls between the two messages
         assertEquals("kept, not sent", 0, ha.received().size)
-        subscribe(4)
+        ha.subscribe(4)
+        val kept = ha.received().pcm()
+        assertArrayEquals("the frame in between", numbered(from, fed).toPcm(), kept)
         frame()
-        assertArrayEquals("nothing lost, nothing twice", numbered(from + 1280, fed).toPcm(), ha.received().pcm())
+        assertArrayEquals("nothing lost, nothing twice", numbered(from, fed).toPcm(), kept + ha.received().pcm())
         assertEquals(emptyList<VoiceEvent>(), panel.events.toList())
         ha.event(VoiceEventType.WAKE_WORD_END)
         ha.received()
         assertEquals(listOf(VoiceEvent.Listening), panel.events.toList())
-        ha.unsubscribe(); subscribe(12) // and back on during the command
+        val command = fed
+        ha.unsubscribe() // and back on during the command
+        ha.received()
         frame()
-        assertArrayEquals(numbered(fed - 1280, fed).toPcm(), ha.received().pcm())
+        ha.subscribe(12)
+        val between = ha.received().pcm()
+        frame()
+        assertArrayEquals(numbered(command, fed).toPcm(), between + ha.received().pcm())
         assertEquals(State.STREAMING, controller.currentState)
     }
 
     @Test fun aCommandWithoutACheckSurvivesTheSwitchToo() {
         start(flags = 4)
         frame(wake = 640)
-        ha.unsubscribe(); subscribe(12)
-        ha.startResponse()
         ha.received()
         val from = fed
         frame()
-        assertArrayEquals(numbered(from, fed).toPcm(), ha.received().pcm())
+        ha.unsubscribe()
+        ha.received()
+        frame()
+        ha.subscribe(12)
+        assertEquals("not before the answer", 0, ha.received().size)
+        ha.startResponse()
+        val waited = ha.received().pcm()
+        ha.unsubscribe()
+        ha.received()
+        frame()
+        ha.subscribe(4)
+        val between = ha.received().pcm()
+        frame()
+        assertArrayEquals(numbered(from, fed).toPcm(), waited + between + ha.received().pcm())
         assertEquals(listOf(VoiceEvent.WakeDetected, VoiceEvent.Listening), panel.events.toList())
     }
 
