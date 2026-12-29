@@ -402,6 +402,26 @@ export class BackupStore {
     return Promise.all(meta.files.map((want, i) => verifyStoredFile(want, raw[i], meta.id)));
   }
 
+  /**
+   * Reads one stored file for `meta` and checks its part name, byte length, and live SHA-256 against `meta`.
+   * Returns `undefined` when `meta` does not list `part` or lacks a recorded hash (older backups).
+   */
+  async file(meta: BackupMeta, part: string): Promise<BackupFile | undefined> {
+    const want = meta.files.find((f) => f.part === part);
+    if (!want || !want.sha256) return undefined;
+    const db = await this.open();
+    let raw: BackupFile | undefined;
+    try {
+      const store = db.transaction('files').objectStore('files');
+      raw = await new Promise<BackupFile | undefined>((resolve, reject) => {
+        const r = store.get(`${meta.id}/${want.part}`);
+        r.onsuccess = () => resolve(r.result as BackupFile | undefined);
+        r.onerror = () => reject(r.error);
+      });
+    } finally { db.close(); }
+    return verifyStoredFile(want, raw, meta.id);
+  }
+
   /** All unpatched, non-checkpoint backups, newest first. */
   async originals(): Promise<BackupMeta[]> {
     return (await this.list())

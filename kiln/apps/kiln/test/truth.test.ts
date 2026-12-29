@@ -238,7 +238,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(advUnlocked.primaryAction).toBe('choose-backup');
     expect(advUnlocked.secondaryByHand).toBe(true);
     expect(advUnlocked.secondaryRetry).toBe(false);
-    expect(advUnlocked.fix).toContain('first install');
+    expect(advUnlocked.fix).toContain('current firmware');
     expect(advUnlocked.fix).not.toContain('use Undo with your saved backup');
 
     const undoAppsBack = run(
@@ -262,7 +262,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     const advInstall = failureAdvice(installCheckpoint, 'win', x1iFrame, t, tx, true);
     expect(advInstall.primaryAction).toBe('retry');
     expect(advInstall.fix).toContain('try again');
-    expect(advInstall.fix).not.toContain('first install');
+    expect(advInstall.fix).not.toContain('current firmware');
   });
 
   it('a loader copy that fails its check is never blamed on the backup to restore, on Undo either, even with the apps given back', () => {
@@ -530,7 +530,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                   }
 
                   // Rule: a refused loader copy isn't about the backup to restore: try again, in every state
-                  if (fc.id === 'loaderCopy' && (enFirst.primaryAction !== 'retry' || enFirst.secondaryByHand || /backup/i.test(enFirst.title) || (flow === 'undo' && /first install/i.test(enFirst.fix)))) {
+                  if (fc.id === 'loaderCopy' && (enFirst.primaryAction !== 'retry' || enFirst.secondaryByHand || /backup/i.test(enFirst.title) || (flow === 'undo' && /current firmware/i.test(enFirst.fix)))) {
                     violations.push(`[loader-copy] ${ctx}: ${enFirst.title} ${enFirst.primaryAction} ${enFirst.fix}`);
                   }
 

@@ -6,7 +6,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
-import { isMagiskPatched, loadCompressor } from '@glassworks/bootpatch';
+import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
 import { Assets, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, WipeRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
@@ -21,7 +21,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -250,12 +250,21 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     ? withAppStreams(await sim.android(), { online: true, radio: false })
     : panel;
   let adbAllowed = which !== 'run'; // the static states start on an installed panel
-  const makeDemoMeta = (suffix: string, created: string, firmware?: string, seed = 1): BackupMeta => ({
+  const demoVbmeta = (flags: number): Uint8Array => {
+    const v = new Uint8Array(4096);
+    v.set(new TextEncoder().encode('AVB0'), 0);
+    v[256] = 0x20;
+    return flags ? withVbmetaFlags(v, flags) : v;
+  };
+  const makeDemoMeta = (suffix: string, created: string, firmware?: string, seed = 1, partSeeds?: Record<string, number>): BackupMeta => ({
     id: `${frame.recipe.backup.idPrefix}-${suffix}`,
     created,
     ...(firmware ? { firmware } : {}),
     bootWasPatched: false,
-    files: parts.map((part, idx) => ({ part, size: 4096, sha256: `${seed.toString(16).padStart(2, '0')}${idx.toString(16).padStart(2, '0')}`.repeat(16) })),
+    files: parts.map((part, idx) => {
+      const s = partSeeds?.[part] ?? seed;
+      return { part, size: 4096, sha256: `${s.toString(16).padStart(2, '0')}${idx.toString(16).padStart(2, '0')}`.repeat(16) };
+    }),
   });
   const demoBackups: BackupMeta[] = which === 'undo-many'
     ? [
@@ -268,9 +277,26 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
           makeDemoMeta('20261220-164500', '2026-12-20T16:45:00Z', '4.6.20', 3),
           makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
         ]
-      : which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed'
-        ? [makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1)]
-        : [];
+      : which === 'undo-earlier'
+        ? [
+            makeDemoMeta('20261220-164500', '2026-12-20T16:45:00Z', '4.6.20', 2, { vbmeta: 3 }),
+            makeDemoMeta('20261220-164000', '2026-12-20T16:40:00Z', '4.6.20', 2, { vbmeta: 2 }),
+            makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
+          ]
+        : which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed'
+          ? [makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1)]
+          : [];
+  const demoFilesFor = (meta: BackupMeta): BackupFile[] => (
+    saved.find((s) => s.meta.id === meta.id)?.files ?? parts.map((part) => {
+      const data = part === 'boot' || part === 'boot_b'
+        ? demoBootImage(64 << 10)
+        : part === 'vbmeta' && which === 'undo-earlier'
+          ? demoVbmeta(meta.id === demoBackups[0]?.id ? 3 : 0)
+          : new Uint8Array(4096);
+      const entry = meta.files.find((f) => f.part === part);
+      return { part, data, sha256: entry?.sha256 ?? '', crc: 0 };
+    })
+  );
   const deps: SessionDeps = {
     recipe: sim.recipe,
     frame,
@@ -292,8 +318,9 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
         if (which === 'undo-damaged' && meta.id === demoBackups[0]?.id) {
           throw new BackupIntegrityError('damaged');
         }
-        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: part === 'boot' || part === 'boot_b' ? demoBootImage(64 << 10) : new Uint8Array(4096), sha256: '', crc: 0 }));
+        return demoFilesFor(meta);
       },
+      file: async (meta, part) => (await deps.backups.files(meta)).find((f) => f.part === part),
     },
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
@@ -456,6 +483,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'undo':
     case 'undo-many':
     case 'undo-damaged':
+    case 'undo-earlier':
     case 'undo-none':
       await session.openUndo();
       return;

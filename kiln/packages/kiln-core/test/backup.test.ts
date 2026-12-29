@@ -255,4 +255,32 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect(isBackupIdTaken(rejected.reason)).toBe(true);
     expect((await tab1.files(r1.meta))[0]!.data).toEqual(new Uint8Array([0x11]));
   });
+
+  it('file(meta, part) reads and hash-checks a single part without reading the others, and returns undefined without a hash', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('single-part-db');
+    const rec = await makeRecord('panel-backup-20261220-100000', '2026-12-20T10:00:00Z', {
+      boot: new Uint8Array([1, 2, 3, 4]),
+      vbmeta: new Uint8Array([9, 8, 7, 6]),
+    });
+    await store.save(rec.meta, rec.files);
+
+    // Corrupt boot, but vbmeta is still intact: single-part read of vbmeta succeeds without touching boot.
+    const raw = idb.fake.rawStore('single-part-db', 'files');
+    const bootEntry = raw.get(`${rec.meta.id}/boot`) as BackupFile;
+    raw.set(`${rec.meta.id}/boot`, { ...bootEntry, data: new Uint8Array([0, 0, 0, 0]) });
+
+    const vb = await store.file(rec.meta, 'vbmeta');
+    expect(vb?.data).toEqual(new Uint8Array([9, 8, 7, 6]));
+
+    // Corrupt vbmeta -> throws BackupIntegrityError just like files()
+    const vbEntry = raw.get(`${rec.meta.id}/vbmeta`) as BackupFile;
+    raw.set(`${rec.meta.id}/vbmeta`, { ...vbEntry, data: new Uint8Array([9, 8, 7, 0]) });
+    await expect(store.file(rec.meta, 'vbmeta')).rejects.toBeInstanceOf(BackupIntegrityError);
+
+    // Missing part or hashless legacy metadata -> returns undefined
+    expect(await store.file(rec.meta, 'nonexistent')).toBeUndefined();
+    const noHash: BackupMeta = { ...rec.meta, files: rec.meta.files.map((f) => ({ ...f, sha256: '' })) };
+    expect(await store.file(noHash, 'vbmeta')).toBeUndefined();
+  });
 });

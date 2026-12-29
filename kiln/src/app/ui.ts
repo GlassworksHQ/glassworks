@@ -1152,7 +1152,7 @@ class Installer {
       const total = r.meta.files.reduce((n, f) => n + f.size, 0);
       $('#bk-info').textContent = `${r.meta.id}.zip · ${r.meta.files.length} partitions · ${fmtSize(total)}${r.meta.bootWasPatched ? ' · from an already-installed panel' : ' · original software'}`;
       $('#bk-hint').textContent = r.meta.bootWasPatched
-        ? 'This panel already had Glassworks, so this backup is not the original software. Keep the backup from your first install.'
+        ? "This panel already had Glassworks, so this backup is not the original software. Keep the backup made before Glassworks was installed on your panel's current firmware."
         : 'Keep this first backup: it\'s the only copy of the original software. It is also kept in this browser.';
     }
     $('#done-undo').hidden = false;

@@ -403,12 +403,12 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
   const missing = plan.restore.filter((p) => !files.get(p));
   if (missing.length) throw new BackupRefused(`this backup is missing ${missing.join(' and ')}`);
   const bootPart = plan.restoreBoot ?? 'boot';
-  if (await plan.isPatched(files.get(bootPart)!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  if (await plan.isPatched(files.get(bootPart)!)) throw new BackupRefused("this backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware");
   if (bootPart !== 'boot' && files.get('boot') && await plan.isPatched(files.get('boot')!)) {
-    throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+    throw new BackupRefused("this backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware");
   }
   for (const [part, { what, is }] of Object.entries(plan.ours ?? {})) {
-    if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup from your first install`);
+    if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup made before Glassworks was installed on your panel's current firmware`);
   }
 }
 

@@ -30,6 +30,7 @@ export interface SessionDeps {
     save: BackupStore['save'];
     original: BackupStore['original'];
     files: BackupStore['files'];
+    file?: BackupStore['file'];
     list?: BackupStore['list'];
     originals?: BackupStore['originals'];
     setFirmware?: BackupStore['setFirmware'];
@@ -610,7 +611,7 @@ export class Session extends StandardSession {
       this.dispatch({ type: 'undo', patch: { hasBrowserBackups: true, inBrowser: firstLabel } });
       return;
     }
-    await this.loadBrowserBackups(groups, mine, stepStarted ? prevSelectedId : undefined);
+    await this.loadBrowserBackups(groups, mine, stepStarted && !u.autoPicked ? prevSelectedId : undefined);
   }
 
   /**
@@ -716,6 +717,65 @@ export class Session extends StandardSession {
       : groups.map((_, i) => i);
 
     let skippedProblem: 'damaged' | 'unreadable' | 'refused' | undefined;
+    const skippedNote = (problem: 'damaged' | 'unreadable' | 'refused') => (
+      problem === 'damaged'
+        ? t('undo.backup.skippedDamaged')
+        : problem === 'unreadable'
+          ? t('undo.backup.skippedUnreadable')
+          : t('undo.backup.skippedUnusable')
+    );
+    const selectGroup = (
+      group: { primary: BackupMeta; members: BackupMeta[] },
+      res: { meta: BackupMeta; files: BackupFile[]; fileMap: Map<string, Uint8Array> },
+      fallbackNote: string | undefined,
+    ) => {
+      const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
+      this.undoBackup = { meta: res.meta, files: res.files };
+      this.undoFiles = res.fileMap;
+      this.lastGoodUndo = {
+        source: 'browser',
+        selectedId: group.primary.id,
+        selectedDate: group.primary.created,
+        selectedFirmware: group.primary.firmware,
+        inBrowser: label,
+      };
+      this.dispatch({
+        type: 'undo',
+        patch: {
+          source: 'browser',
+          hasBrowserBackups: true,
+          inBrowser: label,
+          selectedId: group.primary.id,
+          selectedDate: group.primary.created,
+          selectedFirmware: group.primary.firmware,
+          browserBackups: [...options],
+          autoPicked: true,
+          fallbackNote,
+          ready: true,
+          checking: false,
+          checkingId: undefined,
+          note: undefined,
+        },
+      });
+    };
+    const groupOf = new Map(groups.map((g) => [g.primary, g]));
+    const readPart = async (meta: BackupMeta, part: string): Promise<Uint8Array | undefined> => {
+      if (!this.d.backups.file) return undefined;
+      const members = groupOf.get(meta)?.members ?? [meta];
+      for (const member of members) {
+        if (mine !== this.choice) return undefined;
+        try {
+          const f = await this.d.backups.file(member, part);
+          return f?.data;
+        } catch (e) {
+          if (e instanceof BackupIntegrityError) continue;
+          return undefined;
+        }
+      }
+      return undefined;
+    };
+    const plan = this.d.recipe.backup;
+
     // Show the list right away from metadata while checking the first candidate.
     this.dispatch({
       type: 'undo',
@@ -732,46 +792,44 @@ export class Session extends StandardSession {
 
     for (const idx of order) {
       if (mine !== this.choice) return;
+      if (options[idx]?.problem) continue;
       const group = groups[idx]!;
       this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: [...options] } });
+
+      // Before doing a full backup read, let the frame's plan prefer a strictly older same-firmware copy
+      // when this candidate shows signs of an unfinished install (reading only small parts).
+      if (idx !== prefIdx && plan.preferEarlier && this.d.backups.file) {
+        const older = groups
+          .slice(idx + 1)
+          .filter((_, off) => !options[idx + 1 + off]?.problem)
+          .map((g) => g.primary);
+        if (older.length > 0) {
+          const preferred = await plan.preferEarlier({ candidate: group.primary, older, readPart });
+          if (mine !== this.choice) return;
+          for (const prefMeta of preferred) {
+            const pIdx = groups.findIndex((g) => g.primary.id === prefMeta.id);
+            if (pIdx <= idx || options[pIdx]?.problem) continue;
+            const pGroup = groups[pIdx]!;
+            this.dispatch({ type: 'undo', patch: { checkingId: pGroup.primary.id, browserBackups: [...options] } });
+            const pRes = await this.readGroup(pGroup, mine, true);
+            if (pRes.kind === 'stale' || mine !== this.choice) return;
+            if (pRes.kind === 'ok') {
+              const fallbackNote = skippedProblem ? skippedNote(skippedProblem) : t('undo.backup.skippedIncomplete');
+              selectGroup(pGroup, pRes, fallbackNote);
+              return;
+            }
+            options[pIdx] = { ...options[pIdx]!, problem: pRes.problem };
+          }
+          if (preferred.length > 0) {
+            this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: [...options] } });
+          }
+        }
+      }
+
       const res = await this.readGroup(group, mine, true);
       if (res.kind === 'stale' || mine !== this.choice) return;
       if (res.kind === 'ok') {
-        const label = t('undo.file.inBrowser', { id: group.primary.id, count: group.primary.files.length });
-        this.undoBackup = { meta: res.meta, files: res.files };
-        this.undoFiles = res.fileMap;
-        this.lastGoodUndo = {
-          source: 'browser',
-          selectedId: group.primary.id,
-          selectedDate: group.primary.created,
-          selectedFirmware: group.primary.firmware,
-          inBrowser: label,
-        };
-        const fallbackNote = skippedProblem === 'damaged'
-          ? t('undo.backup.skippedDamaged')
-          : skippedProblem === 'unreadable'
-            ? t('undo.backup.skippedUnreadable')
-            : skippedProblem === 'refused'
-              ? t('undo.backup.skippedUnusable')
-              : undefined;
-        this.dispatch({
-          type: 'undo',
-          patch: {
-            source: 'browser',
-            hasBrowserBackups: true,
-            inBrowser: label,
-            selectedId: group.primary.id,
-            selectedDate: group.primary.created,
-            selectedFirmware: group.primary.firmware,
-            browserBackups: [...options],
-            autoPicked: true,
-            fallbackNote,
-            ready: true,
-            checking: false,
-            checkingId: undefined,
-            note: undefined,
-          },
-        });
+        selectGroup(group, res, skippedProblem ? skippedNote(skippedProblem) : undefined);
         return;
       }
       options[idx] = { ...options[idx]!, problem: res.problem };
@@ -987,7 +1045,6 @@ export class Session extends StandardSession {
   async undoFromBrowser(): Promise<void> {
     if (this.givingBack) return;
     const prev = this.snapshotActiveBackup() ?? this.lastGoodUndo;
-    const prevId = this.s.undo.selectedId;
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     // Immediately mark not-ready until the browser read finishes so Continue can never race a pending read.
@@ -1019,7 +1076,7 @@ export class Session extends StandardSession {
     }
     const groups = this.groupBrowserBackups(candidates);
     this.browserGroups = groups;
-    await this.loadBrowserBackups(groups, mine, prevId, prev);
+    await this.loadBrowserBackups(groups, mine, undefined, prev);
   }
 
   /**
