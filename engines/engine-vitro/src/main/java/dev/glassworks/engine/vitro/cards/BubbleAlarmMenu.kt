@@ -6,10 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
-import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
@@ -25,7 +22,7 @@ internal class BubbleAlarmMenu(
     override fun close() = popup.dismiss()
     override fun refresh() { current?.refresh() }
 
-    private fun panel() = ctx.store[id]?.takeIf { it.entityId == id && !it.isUnavailable }
+    private fun panel() = ctx.store[id]?.takeIf { it.entityId == id && AlarmModes.available(it) }
 
     override fun open() {
         if (popup.isOpen || !ctx.haConnected()) return
@@ -106,9 +103,7 @@ internal class BubbleAlarmMenu(
         private fun interrupted(connected: Boolean) {
             val service = selection?.mode?.let(AlarmModes::service)
             if (service != null && !sending && anchor.isAttachedToWindow) {
-                val message = if (connected) HaText.ui("ui.notification_toast.action_failed", "service" to "alarm_control_panel/$service")
-                    else ServiceCallFailure.message("alarm_control_panel", service, null, null)
-                ctx.showToast(HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
+                AlarmModes.interrupted(ctx, service, offline = !connected)
             }
             close()
         }
@@ -160,18 +155,18 @@ internal class BubbleAlarmMenu(
 
         private fun send(choice: Pick) {
             if (selection !== choice || sending || live() == null) return
-            val service = AlarmModes.service(choice.mode) ?: return close()
             val data = JSONObject().put("entity_id", id)
             keypad?.let { if (!it.consumeInto(data)) return }
             sending = true
-            ctx.callServiceWithOutcome("alarm_control_panel", service, data, null, expectedConnection = connection) { outcome ->
-                if (selection !== choice || !sending || live() == null) return@callServiceWithOutcome
+            val queued = AlarmModes.send(ctx, id, choice.mode, data, connection, choice::matches) reply@{ outcome ->
+                if (selection !== choice || !sending || live() == null) return@reply
                 val pad = keypad
                 if (pad != null && outcome == ServiceCallOutcome.REFUSED) {
                     sending = false
                     pad.refused()
                 } else close()
             }
+            if (!queued) close()
         }
     }
 }

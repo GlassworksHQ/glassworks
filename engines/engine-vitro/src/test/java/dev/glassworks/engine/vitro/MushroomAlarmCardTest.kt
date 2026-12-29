@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -123,6 +125,47 @@ class MushroomAlarmCardTest {
         put("triggered")
         assertNull(card.pulse?.animator)
         assertEquals(1f, shape.alpha)
+    }
+
+    @Test fun mushroomDisarmsUnknownAndRetiresAnInterruptedPrompt() {
+        val calls = mutableListOf<String>()
+        val notices = mutableListOf<String>()
+        fun change(state: String) {
+            store.putLocal(EntityState("alarm_control_panel.a", state, mapOf("code_format" to "number")))
+            idleMainLooper()
+        }
+        change("unknown")
+        val ctx = testContext(activity, store, session = testSession(store,
+            callService = { _, service, data, _ ->
+                assertEquals("alarm_control_panel.a", data?.optString("entity_id"))
+                assertTrue(data?.optString("code") == "1")
+                calls += service
+            },
+            callWs = { _, done -> done(true, JSONObject(), null) },
+            showToast = { notices += it.message },
+        ))
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-alarm-control-panel-card","entity":"alarm_control_panel.a","states":["armed_home"]}"""))
+        val alarm = MushroomAlarmControlPanelCardView(ctx, config)
+        activity.setContentView(alarm)
+        showWindow(alarm)
+        idleMainLooper()
+        val disarm = all(alarm).first { it.isClickable && it.contentDescription == "Disarm" }
+        for (state in listOf("disarmed", "unavailable", "unknown")) {
+            change("unknown")
+            assertTrue(disarm.isShown && disarm.isEnabled)
+            disarm.performClick()
+            idleMainLooper()
+            val dialog = HaCodeDialog.lastView!!
+            dialog.keys.getValue("1").performClick()
+            if (state == "unknown") dialog.keys.getValue("submit").performClick() else change(state)
+            idleMainLooper()
+            assertFalse(HaCodeDialog.lastShown!!.isShowing)
+            assertTrue(dialog.code.isEmpty())
+            if (state == "unavailable") assertFalse(disarm.isEnabled)
+            if (state != "unknown") assertEquals(emptyList<String>(), calls)
+        }
+        assertEquals(1, notices.size)
+        assertEquals(listOf("alarm_disarm"), calls)
     }
 
     /** A press waits for the registry's default code: under another sign-in or Home Assistant, its answer does nothing. */

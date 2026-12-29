@@ -213,6 +213,17 @@ class ButtonCardModelTest {
     }
 
     @Test
+    fun aDisabledHoldStillReadsTimingButNotItsPayload() {
+        val paths = ButtonCardJs.paths(JSONObject("""{
+            "triggers_update": "[[[ return 'all' ]]]",
+            "hold_action": {"action":"none", "repeat":"[[[ return 300 ]]]", "data":{"value":"[[[ return 1 ]]]"}},
+            "icon_hold_action": {"action":"none", "repeat_limit":"[[[ return 2 ]]]"},
+            "tap_action": {"action":"call-service", "data":{"triggers_update":"[[[ return 1 ]]]"}}
+        }"""))
+        assertEquals(listOf("hold_action.repeat", "icon_hold_action.repeat_limit", "tap_action.data.triggers_update"), paths)
+    }
+
+    @Test
     fun javascriptTemplatesAndTheirEscapes() {
         assertTrue(ButtonCardJs.isJs("[[[ return entity.state ]]]"))
         assertTrue(ButtonCardJs.isJs("  [[[\n  return 1;\n]]]  "))
