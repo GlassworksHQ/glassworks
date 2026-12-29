@@ -3252,13 +3252,18 @@ class PocketModeTest {
         val second = secondInBrowser()
         signOut()
         assertEquals("the other one is still signed in", second.id, KioskPrefs(app).homeId)
+        assertEquals(second.id, session.settings.contextId)
         signOut()
         assertEquals(second.id, KioskPrefs(app).homeId)
+        val secondLogin = session.settings.contextId
+        assertNotNull(secondLogin)
+        assertTrue("the second home left its old storage", secondLogin != second.id)
         back(a)
         tap(a, "192.0.2.10") // the first home has no name of its own
         assertEquals(first, KioskPrefs(app).homeId)
         assertTrue(loads().last(), "/auth/authorize?" in loads().last())
-        assertNull("in its own browser storage", session.settings.contextId)
+        assertNotNull("the first home left the default context", session.settings.contextId)
+        assertTrue("each login has its own browser storage", session.settings.contextId != secondLogin)
     }
 
     @Test fun aHomeNobodySignedInToIsGoneWhicheverWaySomeoneLeavesIt() {
