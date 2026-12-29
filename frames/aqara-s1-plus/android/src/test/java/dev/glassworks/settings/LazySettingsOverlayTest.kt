@@ -126,6 +126,7 @@ class LazySettingsOverlayTest {
         try {
             h.signIn(ha)
             assertNull("not built at start", h.menuOrNull())
+            assertNull("no setup screen on a configured start", field("setupOverlay", h.activity))
 
             // Back, home intent, screen off/on, and idle ticks must not build it.
             @Suppress("DEPRECATION")
@@ -163,6 +164,8 @@ class LazySettingsOverlayTest {
             h.controller.resume()
             h.idle()
 
+            assertNull("no setup during the dashboard session", field("setupOverlay", h.activity))
+
             // Saving state and recreating (rotation / locale) must not build it.
             val saved = Bundle()
             h.controller.saveInstanceState(saved)
@@ -170,6 +173,7 @@ class LazySettingsOverlayTest {
             h.advance(2_500)
 
             assertNull("still never built", h.menuOrNull())
+            assertNull("no setup screen after passive queries or recreation", field("setupOverlay", h.activity))
         } finally {
             SetupSignals.onPhone(null)
             Language.setProfile(previousLang)
@@ -266,7 +270,7 @@ class LazySettingsOverlayTest {
             assertNotNull("built from offline screen settings button", menu)
             assertTrue("showing", menu!!.isShowing)
             assertTrue("above OfflineRelayScreen", menu.elevation > screen.elevation)
-            assertTrue("above SetupOverlay", menu.elevation > h.setup().elevation)
+            assertTrue("above SetupOverlay when present", h.rootChildren().filterIsInstance<SetupOverlay>().all { menu.elevation > it.elevation })
             assertTrue("below ThreadJoinOverlay", menu.elevation < h.threadJoin().elevation)
             assertTrue("below CameraDot", h.threadJoin().elevation < h.cameraDot().elevation)
         }
@@ -301,6 +305,8 @@ class LazySettingsOverlayTest {
                 p.haSeen = true
             }).use { h ->
                 assertNull("not built at start", h.menuOrNull())
+                h.newIntent(Intent().putExtra("show_setup", true).putExtra("setup_step", "wifi"))
+                h.newIntent(Intent().putExtra("show_setup", false))
                 // PIN is set after launch (e.g. from Manage) before Settings was ever opened.
                 assertEquals(null, lock.set("2580"))
                 // Locked Wi-Fi action on Setup routes to showSettings() -> builds at PIN keypad.
@@ -424,7 +430,12 @@ class LazySettingsOverlayTest {
         assertTrue("above TimerOverlay", menu.elevation > timers.elevation)
         assertTrue("above NotificationOverlay", menu.elevation > notifications.elevation)
         assertTrue("above VoiceOverlay", menu.elevation > voice.elevation)
+        assertTrue("no setup needed for Settings", kids.none { it is SetupOverlay })
+        h.newIntent(Intent().putExtra("show_setup", true).putExtra("setup_step", "wifi"))
+        // Showing setup calls bringToFront(). Elevation still puts it between the panes and Settings.
+        assertTrue("setup above the panes", h.setup().elevation > voice.elevation)
         assertTrue("above SetupOverlay", menu.elevation > h.setup().elevation)
+        h.newIntent(Intent().putExtra("show_setup", false))
         assertTrue("below ThreadJoinOverlay", menu.elevation < h.threadJoin().elevation)
         assertTrue("ThreadJoinOverlay below CameraDot", h.threadJoin().elevation < h.cameraDot().elevation)
 

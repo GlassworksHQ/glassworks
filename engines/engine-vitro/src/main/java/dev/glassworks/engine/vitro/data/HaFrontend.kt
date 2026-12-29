@@ -57,18 +57,15 @@ object HaFrontend {
      */
     private val lock = Any()
 
-    /** The (origin, language) last installed into [HaText], the one being fetched, and the one asked for last. */
-    private var installed: Pair<String, String>? = null
-    private var wanted: Pair<String, String>? = null
-    private var latest: Pair<String, String>? = null
+    /** Reconnects can replace a queued request in place, up to the moment the worker takes it under [lock]. */
+    private class Read(val key: Pair<String, String>, var epoch: Long, var done: () -> Unit) {
+        var started = false
+    }
 
-    /**
-     * Counts every read [ensure] queues; [wantedRead] is the one [wanted] waits for. A read that ends clears [wanted]
-     * only when it is that one: an older read of the same key ending first would leave [wanted] empty while the newer
-     * one is still queued, and the next [ensure] would queue a third.
-     */
-    private var reads = 0L
-    private var wantedRead = 0L
+    /** The (origin, language) last installed into [HaText], the outstanding read, and the key asked for last. */
+    private var installed: Pair<String, String>? = null
+    private var wanted: Read? = null
+    private var latest: Pair<String, String>? = null
 
     /**
      * The client whose requests may install strings ([claim]): a retired client's download, finishing late, leaves
@@ -121,8 +118,8 @@ object HaFrontend {
     /**
      * The strings for [language] from HA at [origin] (`http(s)://host:port`), fetched off the caller's thread;
      * [done] runs after they are installed. Asking again for what is installed or on its way does nothing, unless
-     * [revalidate] (a reconnect: HA may have been upgraded) has HA's index read again; an unchanged frontend reuses
-     * its cached files.
+     * [revalidate] requests a fresh index after a reconnect. Keep at most one follow-up for the same language
+     * behind a slow read. The newest epoch supplies its callback and receives the start-page result.
      */
     fun ensure(
         requester: Any,
@@ -133,25 +130,35 @@ object HaFrontend {
         done: () -> Unit,
     ) {
         val key = origin to language
-        val mine = synchronized(lock) {
+        synchronized(lock) {
             if (owner !== requester) return
             latest = key
-            if (!revalidate && (installed == key || wanted == key)) return
-            wanted = key
-            wantedRead = ++reads
-            wantedRead
-        }
-        executor.execute {
-            // A read no one waits for any more (another client claimed the requests, or another language was asked
-            // for since) reads nothing: a slow or unreachable Home Assistant would hold every later read behind it,
-            // up to its timeouts for each file.
-            val stale = synchronized(lock) {
-                (owner !== requester || latest != key).also { if (it && wanted == key && wantedRead == mine) wanted = null }
+            val pending = wanted
+            if (!revalidate && (installed == key || pending?.key == key)) return
+            if (pending != null && pending.key == key && !pending.started) {
+                // A reconnect replaces the queued read in place so afterRead still waits for it.
+                if (readEpoch >= pending.epoch) {
+                    pending.epoch = readEpoch
+                    pending.done = done
+                }
+                return
             }
-            if (stale) return@execute
-            val r = runCatching { read(requester, origin, language, readEpoch) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
-            synchronized(lock) { if (wanted == key && wantedRead == mine) wanted = null }
-            if (r != null && install(requester, key, r)) done()
+            val mine = Read(key, readEpoch, done)
+            wanted = mine
+            executor.execute {
+                synchronized(lock) {
+                    if (wanted !== mine) return@execute
+                    if (owner !== requester || latest != key) {
+                        wanted = null
+                        return@execute
+                    }
+                    mine.started = true
+                }
+                val r = runCatching { read(requester, origin, language, mine.epoch) }.getOrNull()
+                    ?: runCatching { readCached(origin, language) }.getOrNull()
+                synchronized(lock) { if (wanted === mine) wanted = null }
+                if (r != null && install(requester, key, r)) mine.done()
+            }
         }
     }
 

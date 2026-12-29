@@ -196,7 +196,7 @@ class CoreSettings(
     private fun screen(): List<SettingsItem> {
         val level = brightness()
         // While the panel follows the room, the number is what the room made it; set there, it's by hand again.
-        val dial = LampDial(level, label = { if (byHand()) BRIGHTNESS_TITLE else settingsText("settings.screen.byRoom") })
+        val dial = LampDial(level, settingsText("settings.screen.byRoom"), showAlternate = { !byHand() })
         val rows = listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
             idle(),
             switch(RETURN_TO_DASHBOARD, settingsText("settings.screen.returnToDashboardHint"), { prefs.returnToDashboardOnIdle }) {
@@ -318,7 +318,7 @@ class CoreSettings(
             v.set(x / 100f)
             done(null)
         }
-        val dial = LampDial(level, label = { if (v.muted) settingsText("settings.sound.muted") else VOLUME_TITLE }, lit = { !v.muted })
+        val dial = LampDial(level, settingsText("settings.sound.muted"), showAlternate = { v.muted }, lit = { !v.muted })
         return LampRows(dial, listOf(level, switch(MUTE_TITLE, MUTE_DETAIL, { v.muted }) { v.mute(it) }, SettingsItem.Note { SOUND_NOTE }))
     }
 
