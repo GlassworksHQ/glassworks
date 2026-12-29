@@ -14,7 +14,14 @@ internal sealed interface OverLamp
  * A number: what [slider] sets, from 0 to its top, the lamp as high as it says and out while it isn't [lit]. [label]: what it is,
  * or who set it.
  */
-internal class LampDial(val slider: SettingsItem.Slider, val label: () -> String, val lit: () -> Boolean = { true }) : OverLamp
+internal class LampDial(
+    val slider: SettingsItem.Slider,
+    val alternate: String,
+    private val showAlternate: () -> Boolean,
+    val lit: () -> Boolean = { true },
+) : OverLamp {
+    fun label() = if (showAlternate()) alternate else slider.title
+}
 
 /** A word about how things stand [now], the lamp as high as it means. */
 internal class LampSays(val now: () -> Said) : OverLamp {
