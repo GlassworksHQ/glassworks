@@ -196,6 +196,21 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect(parseBackupDate({ id: 'panel-backup-nodate', created: 'not-a-date' })).toBeUndefined();
     expect(parseBackupDate({ id: 'panel-backup-nodate', created: '2026-02-30T10:00:00Z' })).toBeUndefined();
 
+    // Every ISO form a backup can carry, and its limits
+    for (const [created, want] of [
+      ['2026-12-20', '2026-12-20T00:00:00.000Z'],
+      ['2026-12-20T16:45Z', '2026-12-20T16:45:00.000Z'],
+      ['2026-12-20T16:45:09Z', '2026-12-20T16:45:09.000Z'],
+      ['2026-12-20T16:45:09.123Z', '2026-12-20T16:45:09.123Z'],
+      ['2026-12-20T16:45:09+02:00', '2026-12-20T14:45:09.000Z'],
+    ] as const) expect(parseBackupDate({ id: 'panel-backup-nodate', created })?.toISOString()).toBe(want);
+    expect(parseBackupDate({ id: 'panel-backup-nodate', created: '2026-12-20T24:00:00Z' })).toBeUndefined();
+
+    // A long junk string is never read as a date: the id's own date counts
+    const junk = `2026-12-20T16:45:09.${'1'.repeat(200_000)}x`;
+    expect(parseBackupDate({ id: 'panel-backup-nodate', created: junk })).toBeUndefined();
+    expect(parseBackupDate({ id: 'panel-backup-20261112-090000', created: junk })?.getMonth()).toBe(10);
+
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('date-order-db');
     const validOld = await makeRecord('panel-backup-20250101-080000', '2025-01-01T08:00:00Z', { boot: new Uint8Array([1]) });

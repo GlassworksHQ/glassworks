@@ -254,10 +254,9 @@ export function undoTruth(
   const appsBack = Boolean(u.appsBack);
   const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || appsBack);
   const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
-  const hasPickerList = Boolean(
-    (u.source === 'browser' && (u.browserBackups?.length ?? 0) > 1)
-    || (!u.source && (u.browserBackups?.length ?? 0) > 0 && ((u.browserBackups?.length ?? 0) > 1 || u.browserBackups!.some((o) => o.problem))),
-  );
+  const saved = u.browserBackups ?? [];
+  const hasPickerList = (u.source === 'browser' && saved.length > 1)
+    || (!u.source && (saved.length > 1 || saved.some((o) => o.problem)));
   const hasBackupCard = Boolean(
     (u.source === 'browser' && u.inBrowser)
     || (u.source === 'file' && u.ready && u.file)

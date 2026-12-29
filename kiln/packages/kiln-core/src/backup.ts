@@ -44,16 +44,36 @@ export function backupId(prefix: string, d = new Date()): string {
   return `${prefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** Longer than any date text a backup carries; anything past it isn't read as a date. */
+const MAX_DATE_TEXT = 100;
+
+interface IsoParts { y: number; mo: number; day: number; h: number; mi: number; s: number }
+
+/** The numbers in `YYYY-MM-DD`, optionally with `THH:MM[:SS[.fraction]]` and a zone. Undefined for any other text. */
+function isoParts(text: string): IsoParts | undefined {
+  const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (!date) return undefined;
+  const day = { y: Number(date[1]), mo: Number(date[2]), day: Number(date[3]) };
+  let rest = text.slice(date[0].length);
+  if (!rest) return { ...day, h: 0, mi: 0, s: 0 };
+  const time = /^[T ](\d{2}):(\d{2})/.exec(rest);
+  if (!time) return undefined;
+  rest = rest.slice(time[0].length);
+  const sec = /^:(\d{2})/.exec(rest);
+  if (sec) rest = rest.slice(sec[0].length).replace(/^\.\d+/, '');
+  if (rest && rest !== 'Z' && !/^[+-]\d{2}:?\d{2}$/.test(rest)) return undefined;
+  return { ...day, h: Number(time[1]), mi: Number(time[2]), s: sec ? Number(sec[1]) : 0 };
+}
+
 /**
  * Date a backup was taken: from `meta.created` when it parses as a real calendar date, else from the
  * `-YYYYMMDD-HHMMSS` suffix of `meta.id` (local time, as `backupId` builds it). Undefined if neither parses.
  */
 export function parseBackupDate(meta: Pick<BackupMeta, 'id' | 'created'>): Date | undefined {
-  if (meta.created) {
-    const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(meta.created.trim());
+  if (meta.created && meta.created.length <= MAX_DATE_TEXT) {
+    const iso = isoParts(meta.created.trim());
     if (iso) {
-      const y = Number(iso[1]), mo = Number(iso[2]), day = Number(iso[3]);
-      const h = iso[4] ? Number(iso[4]) : 0, mi = iso[5] ? Number(iso[5]) : 0, s = iso[6] ? Number(iso[6]) : 0;
+      const { y, mo, day, h, mi, s } = iso;
       const validParts = mo >= 1 && mo <= 12 && day >= 1 && day <= 31 && h <= 23 && mi <= 59 && s <= 59;
       if (validParts) {
         const check = new Date(Date.UTC(y, mo - 1, day));
@@ -305,6 +325,14 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
   return { id, files };
 }
 
+/** What an IndexedDB request answers. */
+function answer<T>(r: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    r.onsuccess = () => { resolve(r.result); };
+    r.onerror = () => { reject(r.error ?? new Error('this browser could not read its saved backups')); };
+  });
+}
+
 /** IndexedDB: one record per backup (meta + files). */
 export class BackupStore {
   constructor(private readonly db: string) {}
@@ -329,12 +357,14 @@ export class BackupStore {
     try {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(['meta', 'files'], 'readwrite', { durability: 'strict' });
-        let firstErr: unknown;
+        let firstErr: Error | undefined;
         const watch = (req: IDBRequest) => {
-          req.onerror = () => { firstErr ??= req.error; };
+          req.onerror = () => { firstErr ??= req.error ?? undefined; };
         };
-        tx.oncomplete = () => resolve();
-        tx.onerror = tx.onabort = () => reject(firstErr ?? tx.error ?? new Error('could not save the backup in this browser (out of space?)'));
+        const fail = () => { reject(firstErr ?? tx.error ?? new Error('could not save the backup in this browser (out of space?)')); };
+        tx.oncomplete = () => { resolve(); };
+        tx.onerror = fail;
+        tx.onabort = fail;
         try {
           const metaStore = tx.objectStore('meta');
           const fileStore = tx.objectStore('files');
@@ -346,9 +376,9 @@ export class BackupStore {
             for (const f of files) watch(fileStore.add(f, `${meta.id}/${f.part}`));
           }
         } catch (err) {
-          firstErr ??= err;
+          firstErr ??= err instanceof Error ? err : new Error(String(err), { cause: err });
           try { tx.abort(); } catch { /* transaction may already be aborting or inactive */ }
-          reject(err);
+          fail();
         }
       });
     } finally { db.close(); }
@@ -370,8 +400,10 @@ export class BackupStore {
           if (!cur) return;
           store.put({ ...cur, firmware });
         };
-        tx.oncomplete = () => resolve();
-        tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('could not update backup metadata'));
+        tx.oncomplete = () => { resolve(); };
+        const fail = () => { reject(tx.error ?? new Error('could not update backup metadata')); };
+        tx.onerror = fail;
+        tx.onabort = fail;
       });
     } finally { db.close(); }
   }
@@ -379,11 +411,8 @@ export class BackupStore {
   async list(): Promise<BackupMeta[]> {
     const db = await this.open();
     try {
-      return await new Promise((resolve, reject) => {
-        const r = db.transaction('meta').objectStore('meta').getAll();
-        r.onsuccess = () => resolve((r.result as BackupMeta[]).sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
-        r.onerror = () => reject(r.error);
-      });
+      const all = await answer<BackupMeta[]>(db.transaction('meta').objectStore('meta').getAll());
+      return all.sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     } finally { db.close(); }
   }
 
@@ -393,11 +422,7 @@ export class BackupStore {
     let raw: (BackupFile | undefined)[];
     try {
       const store = db.transaction('files').objectStore('files');
-      raw = await Promise.all(meta.files.map((f) => new Promise<BackupFile | undefined>((resolve, reject) => {
-        const r = store.get(`${meta.id}/${f.part}`);
-        r.onsuccess = () => resolve(r.result as BackupFile | undefined);
-        r.onerror = () => reject(r.error);
-      })));
+      raw = await Promise.all(meta.files.map((f) => answer<BackupFile | undefined>(store.get(`${meta.id}/${f.part}`))));
     } finally { db.close(); }
     return Promise.all(meta.files.map((want, i) => verifyStoredFile(want, raw[i], meta.id)));
   }
@@ -413,11 +438,7 @@ export class BackupStore {
     let raw: BackupFile | undefined;
     try {
       const store = db.transaction('files').objectStore('files');
-      raw = await new Promise<BackupFile | undefined>((resolve, reject) => {
-        const r = store.get(`${meta.id}/${want.part}`);
-        r.onsuccess = () => resolve(r.result as BackupFile | undefined);
-        r.onerror = () => reject(r.error);
-      });
+      raw = await answer<BackupFile | undefined>(store.get(`${meta.id}/${want.part}`));
     } finally { db.close(); }
     return verifyStoredFile(want, raw, meta.id);
   }

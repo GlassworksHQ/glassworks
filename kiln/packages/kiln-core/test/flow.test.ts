@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupStore, InstallFlow, LOADER_PUT_BACK, restoreFromBackup,
+  BackupIntegrityError, BackupRefused, BackupStore, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
   type BackupMeta, type BackupPlan, type FlowUi, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -133,6 +133,17 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     await expect(restoreFromBackup(plan, new Fastboot(u), new Map([['boot', new Uint8Array(4096)]]), () => {}))
       .rejects.toThrow('this backup is missing vbmeta');
     expect(u.flashed).toEqual([]);
+  });
+
+  it.each(['boot', 'vbmeta'])('refuses, never skips, a check on %s when its data is gone after the first look', async (part) => {
+    const files = new Map([['boot', new Uint8Array(4096)], ['vbmeta', new Uint8Array(4096)]]);
+    let looks = 0;
+    const get = files.get.bind(files);
+    files.get = (p) => (p === part && ++looks > 1 ? undefined : get(p));
+    const withOurs: BackupPlan = { ...plan, ours: { vbmeta: { what: 'vbmeta', is: async () => false } } };
+    const refused = checkRestorable(withOurs, files);
+    await expect(refused).rejects.toBeInstanceOf(BackupRefused);
+    await expect(refused).rejects.toThrow(`this backup is missing ${part}`);
   });
 
   it('asks the recipe whether boot is patched, for the backup and for undo', async () => {
