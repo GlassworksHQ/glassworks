@@ -1442,9 +1442,17 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             dev.glassworks.engine.vitro.cards.ChartTips.run { owner?.let { islandTexts[it] = showing!!.words } }
             val bmp: Bitmap = when {
                 islands -> try {
+                    // island-shot.mjs fixes Date at ref.now. A frozen VitroClock would also inject the
+                    // device clock, advancing it 1 ms per read and changing the graph history requests.
+                    if (ref != null) VitroClock.reset()
                     val (shot, why) = ParityIslands.shoot(
                         view, frame.density, case.dark, ref,
-                        relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts,
+                        relayout = {
+                            // The pages have finished. Pin native clock cards again before the final layout.
+                            if (ref != null) VitroClock.freeze(ref.now)
+                            settle(view, ref, w, h)
+                        },
+                        bitmapAfter = ::draw, texts = islandTexts,
                     )
                     shot ?: error("${case.id}: islands: $why")
                 } finally {
