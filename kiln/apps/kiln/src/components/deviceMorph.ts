@@ -2,7 +2,7 @@
 // One piece of hardware flows smoothly from the old frame's dimensions, corner radii, bezels, finish and side
 // buttons into the new frame's exact geometry: old screen goes dark, glass warms and softens at its edges,
 // flows with a light single-overshoot spring, cools, and wakes the new screen (~520 ms total).
-import type { FrameModel } from '@glassworks/frame-card';
+import { isSilvered, type FrameModel } from '@glassworks/frame-card';
 
 type ButtonPart = Extract<NonNullable<FrameModel['parts']>[number], { kind: 'button' }>;
 
@@ -164,7 +164,7 @@ export function poseFromModel(id: string, model: FrameModel, bounds: StageBounds
     bezelLeft,
     screenRadius,
     slitWidth,
-    silvered: model.finish === 'mirror' ? 1 : 0,
+    silvered: isSilvered(model.finish) ? 1 : 0,
     faceLight: model.face ? 1 : 0,
     buttonPresence: buttons.length > 0 ? 1 : 0,
     buttons,

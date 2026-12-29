@@ -15,6 +15,9 @@ export interface DarkLook {
 }
 
 /** The device's look in millimetres; the site and Kiln draw the 3D mockup from it. */
+/** True when a frame's front finish is silvered (reflective). Keeps Kiln's stage frame-neutral. */
+export const isSilvered = (finish: FrameModel['finish']) => finish === 'mirror';
+
 export interface FrameModel {
   body: { shape: 'rect'; width: number; height: number; depth: number; radius: number };
   /** frame around the screen, mm */
