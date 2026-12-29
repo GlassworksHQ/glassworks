@@ -3,11 +3,12 @@ import csv
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -74,15 +75,23 @@ class Configuration(unittest.TestCase):
             self.assertNotIn(command, dry_run)
         self.assertNotIn('tolgee.py overwrite', pull)
 
-    def test_a_text_that_cannot_be_published_stops_nothing_and_still_turns_the_run_red(self):
+    def test_only_refused_english_lets_a_run_go_on_and_it_still_ends_red(self):
         workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
         steps = workflow.split('\n  push:\n', 2)[-1].split('\n  dry-run:\n')[0].split('\n      - ')
         publish = next(step for step in steps if 'tolgee.py publish' in step)
         self.assertIn('id: publish', publish)
-        self.assertIn('continue-on-error: true', publish)
-        self.assertIn("if: steps.publish.outcome == 'failure'", steps[-1])
+        self.assertNotIn('continue-on-error', '\n'.join(steps))
+        self.assertIn("if: steps.publish.outputs.refused == 'true'", steps[-1])
         self.assertIn('exit 1', steps[-1])
-        self.assertEqual(1, '\n'.join(steps).count('continue-on-error'))
+        # The step's own shell script, as Actions runs it, with publish ending each way it can.
+        script = '\n'.join(line[10:] for line in publish.split('run: |\n')[1].splitlines())
+        for ends, status, output in [(0, 0, ''), (tolgee.ONLY_REFUSED, 0, 'refused=true\n'), (1, 1, ''), (2, 2, '')]:
+            with self.subTest(ends), tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, 'output').touch()
+                Path(tmp, 'step.sh').write_text(f'python3() {{ return {ends}; }}\nGITHUB_OUTPUT=output\n{script}\n',
+                                                encoding='utf-8', newline='\n')
+                done = subprocess.run([shutil.which('bash'), '-e', 'step.sh'], cwd=tmp)
+                self.assertEqual((status, output), (done.returncode, Path(tmp, 'output').read_text(encoding='utf-8')))
 
     def test_workflow_puts_no_expression_into_a_shell_command(self):
         workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
@@ -228,7 +237,7 @@ class Pull(Sync):
 
     def test_an_old_catalog_that_is_no_catalog_is_ignored(self):
         self.commit(title='Alt')
-        for broken in ('[]', '"Alt"', 'null', '{'):
+        for broken in ('[]', '"Alt"', 'null', '{', '[' * 100_000):
             write(self.folder, 'de.json', broken)
             self.git('add', '-A', '--', 'panes')
             self.git('commit', '-qm', 'broken')
@@ -353,12 +362,12 @@ class FakeTolgee:
     def answer(self, *lines):
         return mock.Mock(returncode=0, stdout='\n'.join([*lines, '✅ Done!']))
 
-    def overwrite(self, staged, meanwhile=lambda: None):
+    def overwrite(self, repo, meanwhile=lambda: None):
         """Run overwrite on this Tolgee. [meanwhile] happens in each pause after a server error."""
         out = io.StringIO()
         with mock.patch.object(tolgee.subprocess, 'run', self.run), redirect_stdout(out), \
                 mock.patch.object(tolgee.time, 'sleep', side_effect=lambda _: meanwhile()):
-            return tolgee.overwrite(staged), out.getvalue()
+            return tolgee.overwrite(repo / 'staged', repo / 'download'), out.getvalue()
 
 
 class Push(Sync):
@@ -385,13 +394,13 @@ class Push(Sync):
         with tempfile.TemporaryDirectory() as tmp:
             summary = Path(tmp, 'summary')
             with mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}):
-                failed, log = server.overwrite(self.root / 'staged')
-            self.assertEqual(['texts that were not replaced: 1'], failed)
+                failed, log = server.overwrite(self.root)
+            self.assertEqual(["texts that don't have Git's version after the overwrite: 1"], failed)
             told = summary.read_text(encoding='utf-8')
         self.assertEqual({'title': 'Alt', 'other': 'Noch {n, plural, one {#} other {#}} da', 'third': 'Neu drei'},
                          self.held(server))
-        self.assertIn('Not replaced: 1\n  de demo.title in demo/de.json', log)
-        self.assertIn('Not replaced', told)
+        self.assertIn('Not as replaced: 1\n  de demo.title in demo/de.json', log)
+        self.assertIn('Not as replaced', told)
         self.assertNotIn('third', told)
 
     def test_a_text_tolgee_only_writes_differently_counts_as_replaced(self):
@@ -399,23 +408,83 @@ class Push(Sync):
         answer, server.answer = server.answer, lambda *lines: (server.texts.update({
             where: '{n, plural, other {Noch # da}}' for where, text in server.texts.items() if text.startswith('Noch')}),
             answer(*lines))[1]
-        self.assertEqual([], server.overwrite(self.root / 'staged')[0])
+        self.assertEqual([], server.overwrite(self.root)[0])
 
     def test_an_edit_since_the_comparison_is_left_alone(self):
         server = self.older()
         server.texts['de', 'demo', 'demo.title'] = 'Von der Community'
         del server.texts['de', 'demo', 'demo.third']
-        failed, log = server.overwrite(self.root / 'staged')
+        failed, log = server.overwrite(self.root)
         self.assertEqual([], failed)
         self.assertEqual([('de', 'demo', 'demo.other')], server.pushed)
         self.assertEqual({'title': 'Von der Community', 'other': 'Noch {n, plural, one {#} other {#}} da'},
                          self.held(server))
-        self.assertIn('Edited in Tolgee during this run: 2', log)
+        self.assertIn('Edited in Tolgee during this run: 1\n  de demo.title in', log)
+        self.assertIn('Deleted or missing in Tolgee: 1\n  de demo.third in', log)
+
+    def test_a_download_without_a_file_or_most_of_it_replaces_nothing_and_fails(self):
+        whole = self.older().texts
+        for gone in (['title', 'other'], ['title', 'other', 'third']):
+            with self.subTest(len(gone)):
+                server = FakeTolgee()
+                server.texts = dict(whole)
+                for key in gone:
+                    del server.texts['de', 'demo', f'demo.{key}']
+                failed, log = server.overwrite(self.root)
+                self.assertEqual(['de'], failed)
+                self.assertEqual([], server.pushed)
+                self.assertIn(f'demo/de.json lacks {len(gone)} of the 3 texts', log)
+                self.assertIn('Deleted or missing in Tolgee: 0', log)
+
+    def test_a_result_that_cannot_be_downloaded_whole_is_no_success(self):
+        server = self.older()
+        run = server.run
+
+        def cli(command, **how):
+            if server.pushed:
+                server.texts.clear()
+            return run(command, **how)
+        server.run = cli
+        failed, log = server.overwrite(self.root)
+        self.assertEqual(['the check of the result'], failed)
+        self.assertIn('Not as replaced: 0', log)
+
+    def test_an_edit_or_a_deletion_right_after_the_overwrite_is_not_called_protection(self):
+        server = self.older()
+        run = server.run
+
+        def cli(command, **how):
+            if server.pushed:
+                server.texts['de', 'demo', 'demo.title'] = 'Von der Community'
+                server.texts.pop(('de', 'demo', 'demo.third'), None)
+            return run(command, **how)
+        server.run = cli
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(tolgee, 'read_export', wraps=tolgee.read_export) as read:
+            summary = Path(tmp, 'summary')
+            with mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}):
+                failed, log = server.overwrite(self.root)
+            told = summary.read_text(encoding='utf-8')
+        self.assertEqual(["texts that don't have Git's version after the overwrite: 2"], failed)
+        self.assertIn('It may protect them, or someone edited or deleted them right after the overwrite.', told)
+        # The staged file, the first export, the look before the import and the one after it.
+        self.assertEqual(4, read.call_count)
+
+    def test_an_edit_an_earlier_try_found_is_still_reported_if_the_last_one_fails(self):
+        server = self.older()
+        server.busy = 1
+        server.texts['de', 'demo', 'demo.title'] = 'Von der Community'
+
+        def down():
+            server.answer = lambda *_: mock.Mock(returncode=1, stdout='[status: 403]')
+        failed, log = server.overwrite(self.root, down)
+        self.assertEqual(['de'], failed)
+        self.assertIn('Edited in Tolgee during this run: 1\n  de demo.title in', log)
 
     def test_an_edit_while_waiting_after_a_server_error_is_left_alone(self):
         server = self.older()
         server.busy = 1
-        failed, _ = server.overwrite(self.root / 'staged', lambda: server.texts.update(
+        failed, _ = server.overwrite(self.root, lambda: server.texts.update(
             {('de', 'demo', 'demo.title'): 'Von der Community'}))
         self.assertEqual([], failed)
         self.assertEqual({'title': 'Von der Community', 'other': 'Noch {n, plural, one {#} other {#}} da',
@@ -424,7 +493,7 @@ class Push(Sync):
     def test_a_language_that_cannot_be_downloaded_is_not_overwritten(self):
         server = self.older()
         server.answer = lambda *_: mock.Mock(returncode=1, stdout='[status: 403]')
-        self.assertEqual(['de'], server.overwrite(self.root / 'staged')[0])
+        self.assertEqual(['de'], server.overwrite(self.root)[0])
         self.assertEqual([], server.pushed)
 
     def staged(self):
@@ -456,7 +525,7 @@ class Push(Sync):
         self.exported(title='Community')
         self.assertEqual({'tolgeerc.json'}, set(self.staged()['replace']))
         with mock.patch.object(tolgee, 'run_cli', side_effect=AssertionError):
-            self.assertEqual([], tolgee.overwrite(self.root / 'staged'))
+            self.assertEqual([], tolgee.overwrite(self.root / 'staged', self.export))
 
     def test_a_plural_that_would_make_tolgee_rewrite_other_texts_is_held(self):
         self.commit('en', title='{n} timers')
@@ -560,7 +629,7 @@ class Retries(unittest.TestCase):
 
     def test_each_language_is_its_own_import_and_a_failure_costs_only_that_one(self):
         failed, calls, _ = self.run_with(lambda: tolgee.publish(REPO), '', '[status: 400]', '[status: 500]')
-        self.assertEqual(['de'], failed)
+        self.assertEqual((['de'], False), failed)
         expected = [f'tolgee push --force-mode KEEP --languages {tag}'
                     for tag in ('de', 'fr', 'es', 'nl', 'it', 'pt-BR', 'pl', 'sv')]
         self.assertEqual(['tolgee push', expected[0], expected[1], *expected[1:]], calls)
@@ -574,11 +643,18 @@ class Retries(unittest.TestCase):
         with mock.patch.object(tolgee.subprocess, 'run', cli), redirect_stdout(io.StringIO()):
             failed = tolgee.publish(REPO)
         self.assertEqual(9, len(calls))
-        self.assertEqual(1, len(failed))
-        self.assertIn('English', failed[0])
+        self.assertEqual(([], True), failed)
+
+    def test_publish_ends_differently_only_when_nothing_but_english_was_refused(self):
+        for result, status in ((([], False), 0), (([], True), tolgee.ONLY_REFUSED), ((['de'], True), 1),
+                               ((['en'], False), 1)):
+            with self.subTest(result), mock.patch.object(tolgee, 'publish', return_value=result), \
+                    redirect_stderr(io.StringIO()):
+                self.assertEqual(status, tolgee.main(['publish']))
 
     def test_translations_wait_for_english(self):
-        self.assertEqual((['en'], ['tolgee push'], []), self.run_with(lambda: tolgee.publish(REPO), '[status: 400]'))
+        self.assertEqual(((['en'], False), ['tolgee push'], []),
+                         self.run_with(lambda: tolgee.publish(REPO), '[status: 400]'))
 
 
 class Glossary(unittest.TestCase):

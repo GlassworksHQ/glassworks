@@ -81,11 +81,18 @@ jobs:
       - run: echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Publish English and fill in missing translations
         id: publish
-        # One text that Tolgee protects must not stop the rest. The last step turns the run red.
-        continue-on-error: true
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
-        run: python3 tools/i18n/tolgee.py publish
+        # 3: everything went through but English texts that Tolgee protects. They must not stop the overwrite, so the
+        # last step turns the run red. Any other failure ends it here.
+        run: |
+          status=0
+          python3 tools/i18n/tolgee.py publish || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+            status=0
+          fi
+          exit "$status"
       # Off until a maintainer has read a dry run and set the variable (docs/i18n.md).
       - name: Download everything Tolgee has
         if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
@@ -111,11 +118,11 @@ jobs:
         if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
-        run: python3 tools/i18n/tolgee.py overwrite "$RUNNER_TEMP/tolgee/staged"
-      - name: Fail if something was not published
-        if: steps.publish.outcome == 'failure'
+        run: python3 tools/i18n/tolgee.py overwrite "$RUNNER_TEMP/tolgee/staged" "$RUNNER_TEMP/tolgee/export"
+      - name: Fail if Tolgee kept its own English
+        if: steps.publish.outputs.refused == 'true'
         run: |
-          echo "::error::Not everything was published. See the step that publishes English."
+          echo "::error::Tolgee protects some English texts and kept its own. The step that publishes English names them."
           exit 1
 
   # Reads from Tolgee and writes to neither side.
