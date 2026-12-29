@@ -140,7 +140,7 @@ class BlockInUseTest {
     @Test
     fun aTapOnATileActs() {
         tap(all(open()).filterIsInstance<TileCardView>().single())
-        val call = server.commands("call_service").single()
+        val call = server.callsSent(main) { later(20) }.single()
         assertEquals("light", call.getString("domain"))
         assertTrue(call.toString(), "light.desk" in call.toString())
         handle.close()

@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,6 +33,11 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ButtonCardAnimationTest {
+    private val pendingImagesBefore = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
+
+    // The opacity test asks for an entity picture. Its size request ends on this test's looper (#5119).
+    @After fun imageLoadsSettle() = awaitImageLoads(pendingImagesBefore)
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     /**
@@ -59,6 +65,33 @@ class ButtonCardAnimationTest {
     ))).also { activity.setContentView(it); shadowOf(activity.mainLooper).idle() }
 
     private fun CustomButtonCardView.animator() = javaClass.getDeclaredField("cardAnimator").apply { isAccessible = true }.get(this) as ValueAnimator?
+
+    @Test fun aHiddenButtonAndItsIconTakeNoAnimationFrames() {
+        stopTheClock()
+        val button = CustomButtonCardView(testContext(activity), LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:button-card","icon":"mdi:fan","rotate":true,"styles":{"card":[{"animation":"blink 8s linear infinite"}]}}""",
+        )))
+        val parent = android.widget.FrameLayout(activity).apply { visibility = View.GONE; addView(button) }
+        activity.setContentView(parent)
+        val icon = button.javaClass.getDeclaredField("iconAnimator").apply { isAccessible = true }.get(button) as ValueAnimator
+        val animations = listOf(icon, button.animator()!!)
+        var updates = 0
+        animations.forEach { it.addUpdateListener { updates++ } }
+        repeat(3) { frames() }
+        assertEquals("attached behind a condition", 0, updates)
+        for (hidden in listOf(parent, button)) {
+            hidden.visibility = View.VISIBLE
+            repeat(3) { frames() }
+            assertEquals(2, animations.count { it.isStarted && !it.isPaused })
+            assertTrue(updates > 0)
+            hidden.visibility = View.GONE
+            frames()
+            updates = 0
+            repeat(3) { frames() }
+            assertEquals(0, updates)
+            hidden.visibility = View.VISIBLE
+        }
+    }
 
     @Test fun itRunsAsOftenAsItSays() {
         assertEquals(0, card("blink 2s ease").animator()!!.repeatCount)

@@ -49,12 +49,13 @@ class MoreInfoCameraMenuTest {
         idleMainLooper()
     }
 
-    private fun open(admin: Boolean, initial: String, dark: Boolean = false): MoreInfoSheet {
+    private fun open(admin: Boolean, initial: String, dark: Boolean = false, version: String = "2026.12.2"): MoreInfoSheet {
         state(initial)
         val ctx = VitroCardContext(
             context = activity, store = store, haBase = FakeHaServer.BASE,
             theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             haUser = { JSONObject().put("is_admin", admin) },
+            haConfig = { JSONObject().put("version", version) },
             accessToken = { requests++; null }, callService = { _, _, _, _ -> requests++ },
             callWs = { _, _ -> requests++ }, navigate = { requests++ }, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -290,6 +291,16 @@ class MoreInfoCameraMenuTest {
         }
         assertEquals("Non pris en charge sur Glassworks", HaToast.unsupported("fr-CA").message)
         assertEquals("Not supported on Glassworks", HaToast.unsupported("und").message)
+    }
+
+    @Test @Config(qualifiers = "w1200dp-h800dp")
+    fun theSnapshotMenuStartsInNovember() {
+        val october = open(false, "streaming", version = "2026.10.5")
+        val views = ArrayList<View>()
+        october.headerChromeView.findViewsWithText(views, "Menu", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        assertTrue(views.none { it.isShown })
+        val november = open(false, "streaming", version = "2026.11.1")
+        assertTrue(menu(november).contentView.control("Download snapshot").isShown)
     }
 
     @Test @Config(qualifiers = "w1200dp-h800dp")

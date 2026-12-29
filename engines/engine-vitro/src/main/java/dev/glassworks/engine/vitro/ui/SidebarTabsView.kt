@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -66,7 +67,7 @@ class SidebarTabsView internal constructor(
     private fun option(label: String, sidebar: Boolean) = TextView(ctx.context).apply {
         text = label
         contentDescription = label
-        textSize = ctx.scaledSp(14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
         includeFontPadding = false
         gravity = Gravity.CENTER

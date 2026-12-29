@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.useTestSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -899,6 +901,35 @@ class ParityHarnessSelfTest {
         }
     }
 
+    @Test fun aTickDuringCaptureKeepsTheReferenceMinute() {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val case = ParityCase.parse("clock", JSONObject().put("card", JSONObject().put("type", "clock").put("time_zone", "UTC")))
+        val ref = ParityReference(File(root, "none.png"), JSONObject().put("now", 539_900L))
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().use { controller ->
+            val renderer = ParityRenderer(controller.get(), frame, root, null)
+            var checked = false
+            renderer.afterLayout = { view ->
+                val clock = ParityViews.all(view).filterIsInstance<ClockCardView>().single()
+                clock.renderAt(java.util.Date(ref.now))
+                val pinned = clock.renderedTime
+                // Both instants are 100 ms from a minute. Let the attached card's own tick run.
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals(pinned, clock.renderedTime)
+                checked = true
+                renderer.afterLayout = null
+            }
+            VitroClock.freeze(59_900L)
+            try {
+                renderer.render(case, ref)
+                assertTrue(checked)
+                assertFalse(VitroClock.isFrozen)
+            } finally {
+                VitroClock.reset()
+            }
+        }
+    }
+
     private fun tileRender(): VitroRender {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
@@ -1373,9 +1404,9 @@ class ParityHarnessSelfTest {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f }
         val custom = object : android.view.View(ctx), dev.glassworks.engine.vitro.cards.DrawnTextSource {
-            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText> {
+            override fun drawnTexts(): List<dev.glassworks.engine.vitro.cards.DrawnText> {
                 val layout = android.text.StaticLayout.Builder.obtain("Canvas run", 0, 10, paint, 120).build()
-                return listOf(dev.glassworks.engine.vitro.cards.EntityRowView.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
+                return listOf(dev.glassworks.engine.vitro.cards.DrawnText("Canvas run", layout, 4, 2, paint, 120, 24))
             }
         }
         val slot = android.widget.FrameLayout(ctx).apply { addView(custom, android.widget.FrameLayout.LayoutParams(140, 40)) }

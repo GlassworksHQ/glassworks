@@ -383,7 +383,7 @@ class PinGateTest {
             h.progress.onPageStart(h.session, "http://homeassistant.local:8123/lovelace/0")
             h.progress.onPageStop(h.session, false)
             h.advance(60_000)
-            assertFalse("setup screen stays hidden while offline with PIN", h.setup.isShowing)
+            assertTrue("a touch frame locks Wi-Fi before setup is built", h.rootChildren().none { it is SetupOverlay })
             assertTrue("loading screen stays neutral", h.loading.state is LoadingOverlay.State.Connecting)
             assertEquals("${OfflineText.CONNECTING_TITLE} · ${OfflineText.CONNECTING_DETAIL}", h.loading.lineText)
             assertFalse("no Set up Wi-Fi button", views(h.loading).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == OfflineText.SETUP_ACTION })

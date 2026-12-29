@@ -95,6 +95,7 @@ class SetupOverlay(
     /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
     private val shards: ShardsInSetup? = null,
     warmLamp: SetupLamp? = null,
+    input: Input? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -187,7 +188,7 @@ class SetupOverlay(
      * from a computer (the setup page over the network, #34), and no card has a button. Sign in shows its phone code
      * instead once Home Assistant has added the panel, and once signed in, Add it waits for Home Assistant (#484).
      */
-    val input: Input = frame.input
+    val input: Input = input ?: frame.input
 
     /** The frame has its own presence sensor ([dev.glassworks.screen.PresenceRelay.ownSensor]). The frame's, unless a test sets it. */
     var presenceSensor: Boolean = runCatching { context.glassworks.presence.ownSensor(context) }.getOrDefault(true)

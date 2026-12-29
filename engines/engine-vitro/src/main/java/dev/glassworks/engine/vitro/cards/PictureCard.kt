@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +34,7 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.coverPadding
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
@@ -71,6 +73,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
     private val img: ImageView = PhotoView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
+    private var footer: View? = null
     private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
     private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE
     private val glanceOff = ctx.cssVarColor("ha-picture-icon-button-color") ?: GLANCE_INACTIVE
@@ -84,7 +87,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val caption = GeckoCutText(ctx.context).apply {
         pageParagraph = true
         val scaled = ctx.scaledSp(13f)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(barText)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         includeFontPadding = false
@@ -280,7 +283,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" && (showName || showState)) {
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
-            caption.textSize = ctx.scaledSp(largeCss)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(largeCss))
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(largeCss))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = if (showName && showState) {
@@ -296,13 +299,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             bar.setBackgroundColor(barFill)
             bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            footer = bar
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type == "picture-glance") {
             // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, as tall as what's in it (48 px with icons,
             // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
             // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
             // `justify-content: space-between` does.
-            caption.textSize = ctx.scaledSp(largeCss)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(largeCss))
             caption.cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(largeCss))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val cardShowState = config.raw.opt("show_state") == true
@@ -318,6 +322,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
+            footer = bar
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
@@ -528,7 +533,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 GeckoCutText(ctx.context).apply {
                     pageParagraph = true
                     val scaled = ctx.scaledSp(12f)
-                    textSize = scaled
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                     setTextColor(barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                     includeFontPadding = false
@@ -564,8 +569,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
                 target.isClickable = true
                 target.isFocusable = true
-                val name = s?.friendlyName ?: entry.entity
-                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
+                val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
+                target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
                 val tint = if (s != null && HaStateActive.of(s)) glanceOn else glanceOff
@@ -600,6 +605,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     override var changesInDefiniteHeight = false
         private set
+
+    // .footer and .box have left, right and bottom zero. Only the image stays in the content box.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        footer?.let { coverPadding(it) }
+    }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)

@@ -149,6 +149,25 @@ test('isCacheableWebResult rejects blank, unready, camera batches, and overflowi
   assert.equal(isCacheableWebResult(sampleBatch({ cases: ['a'] }), { ...good, dump: { dpr: 1.5, viewY: 0, slots: [{ x: 0, y: 5300, w: 100, h: 200 }] } }), true);
 });
 
+test('a stored horizontal panel stack needs the child corners from the settled page (#4541)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'webcache-stack-'));
+  try {
+    const png = join(dir, 'web.png');
+    writeFileSync(png, 'png');
+    const batch = sampleBatch({ view: { type: 'panel', cards: [{ type: 'horizontal-stack' }] } });
+    const key = 'a'.repeat(40);
+    for (const corners of [undefined, [12, 12, 12, 12]]) {
+      const result = { ready: true, dump: { slots: [{ type: 'hui-horizontal-stack-card', y: 0, h: 100, corners }] } };
+      assert.equal(isCacheableWebResult(batch, result), !!corners);
+      writeWebCache(dir, key, png, result);
+      assert.equal(!!readWebCache(dir, key, batch), !!corners);
+      assert.ok(readWebCache(dir, key, sampleBatch()), 'a stack outside a panel needs no corners');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a render HA's page drew without its texts is neither stored nor read (#3777)", () => {
   const dir = mkdtempSync(join(tmpdir(), 'webcache-texts-'));
   try {

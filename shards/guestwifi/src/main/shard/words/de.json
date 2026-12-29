@@ -3,6 +3,7 @@
   "wifi.title": "Gäste-WLAN",
   "wifi.scan": "Zum Verbinden mit der Handykamera scannen",
   "wifi.none": "Trage zuerst in den Einstellungen dieses Shards den Netzwerknamen ein.",
+  "wifi.long": "Der Netzwerkname oder das Passwort ist zu lang für einen QR-Code. Prüfe beides in den Shard-Einstellungen.",
   "wifi.network": "Netzwerkname",
   "wifi.password": "Passwort",
   "wifi.hidden": "Verstecktes Netzwerk",

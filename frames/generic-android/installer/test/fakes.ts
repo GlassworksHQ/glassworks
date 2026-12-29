@@ -39,6 +39,7 @@ export interface FakeAndroidOptions {
   hardwareFails?: boolean;
   /** the app's versionCode when it is installed already */
   installed?: number;
+  play?: boolean;
   /** pm install's answer, when it isn't Success */
   installFails?: string;
   /** permissions whose `pm grant` the vendor build refuses (and doesn't grant) */
@@ -135,6 +136,7 @@ export class FakeAndroid implements PanelShell {
     if (cmd === 'getprop ro.hardware' && o.hardwareFails) return { out: '', code: 1 };
     if ((m = /^getprop (\S+)$/.exec(cmd))) return ok(`${props[m[1]!] ?? ''}\n`);
     if (cmd.startsWith('cmd ') && sdk < 24) return { out: '/system/bin/sh: cmd: not found\n', code: 127 };
+    if (cmd === 'pm list packages dev.glassworks.play') return ok(o.play ? 'package:dev.glassworks.play\n' : '');
     if (cmd === `dumpsys package ${PKG}`) {
       if (!this.installed) return ok('');
       const perms = [...this.granted].map((p) => `      ${p}: granted=true\n`).join('');

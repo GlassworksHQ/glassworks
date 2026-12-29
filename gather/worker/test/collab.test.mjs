@@ -354,3 +354,49 @@ test('file names cannot escape a folder, spoof a header or carry an address', ()
   assert.equal(fileName('  '), 'file');
   assert.ok(!fileName('dump 192.0.2.10.log').includes('192.0.2.10'));
 });
+
+test('team frames persist without a room, gain PRs, and keep scripts when the id is on main', async () => {
+  const save = (body) =>
+    mf.dispatchFetch(origin + '/workspace/frame', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const list = async () => (await (await mf.dispatchFetch(origin + '/workspace')).json()).frames;
+  const frame = {
+    id: 'example-panel',
+    name: 'Example Panel',
+    body: { width: 230, height: 154, depth: 10, bezel: 7, radius: 6 },
+    display: { width: 1280, height: 800 },
+  };
+  const entry = { title: 'Day 0', steps: ['model', 'port', 'usb'] };
+  assert.equal((await save({ ...frame, scripts: [entry] })).status, 200);
+  const draft = (await list()).find((f) => f.id === frame.id);
+  assert.equal(draft.draft, true);
+  assert.equal(draft.kiln, null);
+  assert.equal(draft.pr, undefined);
+  assert.equal(draft.scripts.length, 1);
+  assert.equal((await save({ id: frame.id, name: frame.name, pr: 17 })).status, 200);
+  const linked = (await list()).filter((f) => f.id === frame.id);
+  assert.equal(linked.length, 1);
+  assert.equal(linked[0].pr, 17);
+  assert.equal(linked[0].body.depth, 10);
+  assert.deepEqual(linked[0].display, frame.display);
+  assert.deepEqual(linked[0].scripts, draft.scripts);
+  const room = await create({ frame: frame.id });
+  assert.ok(room.key);
+  const known = (await list()).find((f) => f.id === 'generic-android');
+  assert.ok(known.model.body.width);
+  assert.equal(
+    (await save({ id: known.id, name: 'Wrong name', scripts: [entry, { ...entry, title: known.scripts[0].title }] }))
+      .status,
+    200,
+  );
+  const merged = (await list()).find((f) => f.id === known.id);
+  assert.equal(merged.name, known.name);
+  assert.equal(merged.kiln, known.kiln);
+  assert.equal(merged.scripts.length, 2);
+  assert.ok(merged.scripts.some((s) => s.id === known.scripts[0].id));
+  for (const bad of [{ id: '../bad' }, { kiln: '/other' }, { scripts: [{ ...entry, steps: ['unknown'] }] }, { pr: -1 }])
+    assert.equal((await save({ ...frame, ...bad })).status, 400);
+});

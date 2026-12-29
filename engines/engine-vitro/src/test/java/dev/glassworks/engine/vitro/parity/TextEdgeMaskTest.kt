@@ -55,7 +55,7 @@ class TextEdgeMaskTest {
         val diff = ParityDiff.compare(ref, candidate, sw, sh)
         val runs = if (reverse) edges(boxes[10], boxes[2]) else edges(boxes[2], boxes[10])
         val mask = TextEdgeMask.forInk(boxes, runs, a, b, w, height, sw, sh)
-        return ParityGates.inkShare(ParityDiff.downsample(ref, sw, sh), ParityDiff.downsample(candidate, sw, sh), diff.differs, mask)
+        return ParityGates.inkShare(ParityDiff.downsample(ref, sw, sh), ParityDiff.downsample(candidate, sw, sh), diff.differs, sw, mask)
     }
 
     @Test fun theLastStrokeOfHumidityBelongsToTextAtBothCropHeights() {
@@ -124,7 +124,7 @@ class TextEdgeMaskTest {
         val ref = bitmap(a)
         val actual = bitmap(b)
         val diff = ParityDiff.compare(ref, actual, 12, 6)
-        return ParityGates.inkShare(ParityDiff.downsample(ref, 12, 6), ParityDiff.downsample(actual, 12, 6), diff.differs, mask)
+        return ParityGates.inkShare(ParityDiff.downsample(ref, 12, 6), ParityDiff.downsample(actual, 12, 6), diff.differs, 12, mask)
     }
 
     @Test fun extraInkInOnlyTheOverhangSampleFails() {

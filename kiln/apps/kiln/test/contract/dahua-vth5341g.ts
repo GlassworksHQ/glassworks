@@ -187,8 +187,8 @@ function world(k: Knobs): World {
       fetchAhead: assets.fetchAhead,
       backups: {
         save: async (meta, files) => { saved.push({ meta, files }); },
-        original: async () => saved[0]?.meta,
-        files: async () => saved[0]?.files ?? [],
+        original: async () => saved[saved.length - 1]?.meta,
+        files: async (meta) => saved.find((s) => s.meta.id === meta.id)?.files ?? [],
       },
       loadKey: async () => ({ publicKey: 'QAAAAcontract kiln@contract' }) as never,
       openTab: () => null,

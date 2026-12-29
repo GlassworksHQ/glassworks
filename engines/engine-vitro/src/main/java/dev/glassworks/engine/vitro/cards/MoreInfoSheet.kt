@@ -9,7 +9,7 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -24,13 +24,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -1210,53 +1208,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // computeShowLogBookComponent: the Activity section after the history (`ha-more-info-logbook`).
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
         if (stateRow) {
-            // state-info: a 40 px badge with its 24 px icon and the name over the time.
-            val badge = MoreInfoBadge(ctx, id)
-            fun label(color: Int) = cssText(ctx, 14f, color).apply {
-                if (this is GeckoCutText) pageParagraph = true
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
-            }
-            val name = label(theme.primaryTextColor)
-            val time = label(theme.secondaryTextColor)
-            val times = StateTimesTip(ctx, time)
-            val number = id.substringBefore('.') in NUMBER_DOMAINS
-            var control: EntityRowControls.Control? = null
-            var stateCard: MoreInfoStateCard? = null
-            val row = ctx.cssRow(MATCH_PARENT, bottom = if (historyLoaded() || logbook) 16f else 0f).apply {
+            val card = MoreInfoStateCard(ctx, id)
+            body.addView(card, ctx.cssRow(MATCH_PARENT, bottom = if (historyLoaded() || logbook) 16f else 0f).apply {
                 marginStart = side
                 marginEnd = side
-            }
-            if (number) {
-                // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
-                // in the `.flex` that takes the rest of the row.
-                val labels = StateInfoLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
-                val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
-                val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
-                    rowWidthCss = { card.rowWidthPx / ctx.dp }, flexWidthCss = { card.flexWidthPx / ctx.dp })
-                control = c
-                card.setControl(c.view)
-                body.addView(card, row)
-            } else {
-                // Every other domain's row ([MoreInfoStateCard]): the state on the right, or a select's menu, a button's
-                // Press, an alert's toggle, an event's time and type.
-                val card = MoreInfoStateCard(ctx, id)
-                stateCard = card
-                body.addView(card, row)
-            }
-            update = update@{ s ->
-                stateCard?.let { it.bind(s); return@update }
-                control?.update?.invoke(s)
-                badge.bind(s)
-                // formatEntityName(stateObj, { type: "entity" }): the entity's own name, else its device's.
-                val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
-                name.text = parts.entity ?: parts.device ?: s?.friendlyName ?: id
-                // No age without a last change (0: HA never sent one), as ha-relative-time shows nothing then. state-info's
-                // is `capitalize`d (state-info.ts): "Yesterday", where a tile's reads "yesterday".
-                time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
-                times.bind(s)
-            }
+            })
+            update = card::bind
         }
         // computeShowHistoryComponent: no history section when HA runs without its `history` integration.
         val withHistory = historyLoaded()
@@ -1283,7 +1240,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 builtStateless = false
                 if (logbookView == null && HaLogbook.shows(id, st, ctx.haConfig())) addActivity(id, stateRow, withHistory)
             }
-            logbookView?.tick()
+            logbookView?.statePresent(st != null)
+            if (st != null) logbookView?.tick()
         }
     }
 
@@ -1354,7 +1312,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun text(sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
         (if (cut) dev.glassworks.engine.vitro.ui.GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
-        textSize = sp
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
         setTextColor(color)
         pageFont(ctx, weight)
         includeFontPadding = false
@@ -1419,9 +1377,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** The bottom sheet's top gap: `100vh - max(var(--safe-area-inset-top), 48px)`. */
         const val SHEET_TOP = 48f
-
-        /** The domains whose state row is a slider or a box (`state-card-number`, `state-card-input_number`). */
-        val NUMBER_DOMAINS = setOf("number", "input_number")
 
         /** Below this viewport height (dp) the sheet uses its compact landscape sizes. */
         const val COMPACT_HEIGHT_DP = 580

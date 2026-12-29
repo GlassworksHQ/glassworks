@@ -6,6 +6,8 @@ package dev.glassworks.auth
 
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.dashboard.DashboardCheck
+import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
@@ -101,7 +103,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
 
     /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
     internal fun checkDashboards(
-        base: String, token: String, paths: List<String>, current: () -> Boolean, publish: (String, Int) -> Unit,
+        base: String, token: String, paths: List<String>, current: () -> Boolean, publish: (String, DashboardCheck) -> Unit,
         plan: (userId: String, resources: JSONArray, config: JSONObject) -> Int?,
     ) {
         val start = System.nanoTime()
@@ -122,15 +124,16 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
                 val user = read("auth/current_user") as? JSONObject ?: return@signedIn Unit
                 val userId = (user.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: return@signedIn Unit
                 val panels = read("get_panels") as? JSONObject ?: return@signedIn Unit
-                val resources = read("lovelace/resources") as? JSONArray ?: return@signedIn Unit
+                val resources = read("lovelace/resources") as? JSONArray
                 for (path in paths) {
                     val panel = panels.optJSONObject(path) ?: continue
                     if (panel.optString("component_name") != "lovelace") continue
                     if (panel.optBoolean("require_admin") && !user.optBoolean("is_admin")) continue
                     if (!active()) break
                     val config = read("lovelace/config", path) as? JSONObject ?: continue
-                    val count = try { plan(userId, resources, config) } catch (_: Exception) { null }
-                    if (count != null && active()) publish(path, count)
+                    val outline = try { DashboardOutline.of(config, userId) } catch (_: Exception) { null }
+                    val count = try { resources?.let { plan(userId, it, config) } } catch (_: Exception) { null }
+                    if (active()) publish(path, DashboardCheck(count, outline))
                 }
             }
         } catch (_: StackOverflowError) {

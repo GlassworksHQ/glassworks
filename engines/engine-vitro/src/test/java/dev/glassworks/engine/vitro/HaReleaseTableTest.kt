@@ -93,8 +93,10 @@ class HaReleaseTableTest {
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "OUTLINED_ICON_BUTTON_COLOR" to "2026.11",
+            "COMBO_BOX_HEADLINE_COLOR" to "2026.11",
             "MORE_INFO_DIAL_SYNC" to "2026.11",
             "ASSIST_CHIP_LABEL_COLOR" to "2026.11",
+            "HIDE_FIRST_SECTION_DIVIDER" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
             "ELEMENT_PICTURE_RADII" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
@@ -103,7 +105,9 @@ class HaReleaseTableTest {
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
             "HOME_AREA_NAMES" to "2026.11",
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
+            "MORE_INFO_CAMERA_SNAPSHOT" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
+            "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
         )
         val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)

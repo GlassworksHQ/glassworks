@@ -136,7 +136,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     // `--ha-font-size-m`) bold on a 16 px line, in the badge's white (`--tile-badge-icon-color`).
     val badgeText = TextView(ctx.context).apply {
         val size = 0.8f * dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX
-        textSize = size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         setTextColor(Color.WHITE)
         cssTypeface = VitroFonts.typeface(ctx.context, 700, size)
         includeFontPadding = false
@@ -145,7 +145,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         visibility = GONE
     }
     val badge = object : FrameLayout(ctx.context) {
-        // Let badgeText keep its natural height under large system fontScale instead of clamping to 16 dp.
+        // Keep the font's full ascent and descent even when they extend past the 16 px badge.
         override fun measureChildWithMargins(
             child: android.view.View,
             parentWidthMeasureSpec: Int,
@@ -467,7 +467,7 @@ internal fun TileCardView.buildMushroomTemplate() {
             val area = if (raw.isNull("area")) null else raw.opt("area")?.toString()
             val user = ctx.haUser().optString("name", "")
             val sent = withTemplateCardVariables(tpl, entityId, area, user, templateCardConfigVariable(raw))
-            renewing { ctx.whileShown.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
+            renewing { ctx.whileShown.subscribeTemplate(sent, tpl) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
         } else {
             apply(tpl)
         }

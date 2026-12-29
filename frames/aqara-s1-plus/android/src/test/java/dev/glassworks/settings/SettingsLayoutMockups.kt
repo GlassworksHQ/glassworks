@@ -149,11 +149,13 @@ class SettingsLayoutMockups {
                 t.clearFocus()
             }
             if (w < 600 && bad && Mockup.dir != null) {
-                // As long as the button's words get in German, not in the catalogs yet (#4470).
-                Mockup.label(o, "Open settings").text = "Einstellungen öffnen"
+                // Keep exercising the long label even when the catalog uses a shorter one.
+                val caption = dev.glassworks.i18n.Catalog("manage")("manage.overview.openSettings")
+                val button = Mockup.label(o, caption)
+                button.text = "Einstellungen öffnen"
                 Mockup.layout(o, w, h)
                 Mockup.save("$shot-long", o, w, h)
-                Mockup.label(o, "Einstellungen öffnen").text = "Open settings"
+                button.text = caption
             }
             if (w < 600) {
                 o.previewSection(dev.glassworks.manage.SettingsNav.OVERVIEW)

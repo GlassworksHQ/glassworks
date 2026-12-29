@@ -22,6 +22,8 @@ const config: NextConfig = {
   // rule 4 is checking the deployed function's files (PR #104, "Before merge").
   images: { unoptimized: true },
   async rewrites() {
+    // Refract allows the production origin. A beta uses the same fixed download service via its own origin.
+    if (process.env.NEXT_PUBLIC_KILN_BETA) return [{ source: '/__beta-refract/:path*', destination: 'https://refract.glassworks.dev/:path*' }];
     if (process.env.NEXT_PUBLIC_KILN_BENCH !== '1') return [];
     const port = Number(process.env.PUBLIC_PORT || 8788);
     return [
@@ -32,6 +34,10 @@ const config: NextConfig = {
   // The same caching as kiln/vercel.json: the manifest is always fresh, a blob for five minutes.
   async headers() {
     return [
+      ...(process.env.NEXT_PUBLIC_KILN_BETA ? [{ source: '/:path*', headers: [
+        { key: 'X-Kiln-Beta', value: process.env.NEXT_PUBLIC_KILN_BETA },
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+      ] }] : []),
       { source: '/assets/manifest.json', headers: [{ key: 'cache-control', value: 'no-cache' }] },
       { source: '/assets/blobs/:path*', headers: [{ key: 'cache-control', value: 'public, max-age=300' }] },
     ];

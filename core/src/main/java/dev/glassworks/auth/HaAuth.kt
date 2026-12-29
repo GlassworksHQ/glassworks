@@ -32,13 +32,14 @@ import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.Where
 import dev.glassworks.pocket.replaceRoute
 import dev.glassworks.pocket.setup.TypedAddress
+import dev.glassworks.relays.HomeAssistantReach
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.platform.PanelAddress
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
-import dev.glassworks.dashboard.DashboardOutline
+import dev.glassworks.dashboard.DashboardCheck
 import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
@@ -48,6 +49,7 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -968,7 +970,7 @@ object HaAuth {
     }
 
     /**
-     * Home Assistant answered 403 (`access_denied` or plain 403) for the current sign-in: the sign-in stays stored,
+     * Home Assistant refused this sign-in, or the panel exhausted its dashboard auth retries. The sign-in stays stored,
      * the screen shows "Not allowed" (with optional reason description), and retries are capped. Cleared on a
      * successful token refresh, sign-in change, sign-out, or home switch.
      */
@@ -1064,6 +1066,52 @@ object HaAuth {
     private var manualRetryAllowed = false
     private var refreshInFlight = false
 
+    /** One continuous denial. A successful refresh ends it even if the same sign-in is denied again. */
+    private class PanelDenial(val epoch: Long, val base: String) {
+        var sawForbidden = false
+        var nextManifestRetry = 0L
+    }
+    @Volatile private var panelDenial: PanelDenial? = null
+
+    /** Manage's authenticated Reload dashboard is the Try again button on a panel without touch. */
+    internal fun reloadDeniedPanel(): Boolean = synchronized(homeLock) {
+        val denial = panelDenial ?: return@synchronized false
+        if (prefs.pocket || prefs.haBase != denial.base) return@synchronized false
+        if (retryNow()) accessToken(true, null, denial, fromManifest = false) {}
+        true
+    }
+
+    /** Watch the panel's existing public GET, even asleep. A restart can fit between two checks. */
+    internal fun panelManifest(base: String): ((HomeAssistantReach.Answer) -> Unit)? {
+        val denial = panelDenial?.takeIf { it.base == base } ?: return null
+        return { answer ->
+            synchronized(homeLock) {
+                if (panelDenial !== denial || prefs.pocket || prefs.haBase != base) return@synchronized
+                when (answer) {
+                    HomeAssistantReach.Answer.FORBIDDEN -> denial.sawForbidden = true
+                    HomeAssistantReach.Answer.MANIFEST -> if (!refreshInFlight && denial.canRetryManifestLocked(clock())) {
+                        accessToken(true, null, denial, fromManifest = true) {}
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun PanelDenial.canRetryManifestLocked(now: Long) =
+        sawForbidden && now >= nextManifestRetry && !manualRetryAllowed && wakeRetryDueLocked(now)
+
+    /** Check again on the auth thread. Only an actual wake retry spends the 403 and starts the daily limit. */
+    private fun PanelDenial.allowRetryLocked(auth: StoredAuth, fromManifest: Boolean, now: Long): Boolean {
+        if (auth.haBase != base || auth.refreshToken != knownRefreshToken) return false
+        if (!fromManifest) return manualRetryAllowed
+        if (!canRetryManifestLocked(now)) return false
+        sawForbidden = false
+        nextManifestRetry = now + TimeUnit.DAYS.toMillis(1)
+        wakeRetryAllowed = true
+        return true
+    }
+
     /** Remaining wait before the next automatic retry (`Long.MAX_VALUE` once the 3 automatic 4xx tries are exhausted). */
     internal fun nextRetryWaitMs(): Long = synchronized(homeLock) {
         when {
@@ -1103,6 +1151,7 @@ object HaAuth {
     }
 
     private fun clearBackoffLocked() {
+        panelDenial = null
         retryAfter = 0L
         authFailures = 0
         serverBackoffMs = 0L
@@ -1146,10 +1195,11 @@ object HaAuth {
             retryAfter = 0L
             backoffCode = null
         }
-        if (authFailures > 0 && (lastWakeRetryAt == Long.MIN_VALUE || now - lastWakeRetryAt >= WAKE_RETRY_MIN_MS)) {
-            wakeRetryAllowed = true
-        }
+        if (wakeRetryDueLocked(now)) wakeRetryAllowed = true
     }
+
+    private fun wakeRetryDueLocked(now: Long) =
+        authFailures > 0 && (lastWakeRetryAt == Long.MIN_VALUE || now - lastWakeRetryAt >= WAKE_RETRY_MIN_MS)
 
     /** Explicit user button press ("Try again"): always permits one request unless one is already running. */
     fun retryNow(): Boolean = synchronized(homeLock) {
@@ -1255,23 +1305,29 @@ object HaAuth {
         return DashboardSession(auth, epoch)
     }
 
+    // A fast scroll can replace several windows before the first socket answers. Keep only the newest waiting one.
+    private val dashboardWorker by lazy {
+        ThreadPoolExecutor(
+            0, 1, 10L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(1),
+            { task -> Thread(task, "ha-dashboard-checks").apply { isDaemon = true } },
+            ThreadPoolExecutor.DiscardOldestPolicy(),
+        )
+    }
+
     internal fun checkDashboards(
-        session: DashboardSession, paths: List<String>, planner: DashboardPlanner,
-        current: () -> Boolean, publish: (String, Int) -> Unit,
+        session: DashboardSession, paths: List<String>, planner: DashboardPlanner?,
+        current: () -> Boolean, publish: (String, DashboardCheck) -> Unit,
     ) {
         val context = app ?: return
         val home = home()
         accessToken(force = false, home) { access ->
             if (access !is Access.Ok || access.signIn != session.epoch || !current()) return@accessToken
-            Thread({
-                val origin = OAuth.origin(session.auth.haBase)?.takeIf { stillFor(access, it, home) } ?: return@Thread
-                // One after the other, on this thread: what was read last is what's published next.
-                var outline: List<String>? = null
-                dashboardGateway(access).checkDashboards(origin, access.accessToken, paths, current, { path, count -> DashboardCompatibility.looks(path, outline); publish(path, count) }) { user, resources, config ->
-                    outline = DashboardOutline.of(config)
-                    planner.openingView(context, origin, user, resources, config)
+            dashboardWorker.execute {
+                val origin = OAuth.origin(session.auth.haBase)?.takeIf { stillFor(access, it, home) } ?: return@execute
+                dashboardGateway(access).checkDashboards(origin, access.accessToken, paths, current, publish) { user, resources, config ->
+                    planner?.openingView(context, origin, user, resources, config)
                 }
-            }, "ha-dashboard-checks").apply { isDaemon = true }.start()
+            }
         }
     }
 
@@ -1325,7 +1381,10 @@ object HaAuth {
     }
 
     /** [accessToken] for the page of [home] ([KioskPrefs.homeId] as it opened): never another home's token. */
-    internal fun accessToken(force: Boolean, asked: String?, done: (Access) -> Unit) {
+    internal fun accessToken(force: Boolean, asked: String?, done: (Access) -> Unit) =
+        accessToken(force, asked, null, false, done)
+
+    private fun accessToken(force: Boolean, asked: String?, denial: PanelDenial?, fromManifest: Boolean, done: (Access) -> Unit) {
         val requested = signInGeneration
         onAuthThread {
             var epoch = 0L
@@ -1340,6 +1399,8 @@ object HaAuth {
                 epoch = cache.generation()
                 // Panel requests have no home id. Never start one with a replacement sign-in's credentials.
                 if (asked == null && epoch != requested) return@synchronized Access.Failed("sign_in_changed", signedOut = false, signIn = requested)
+                if (denial != null && (panelDenial !== denial || epoch != denial.epoch || accessDenied == null ||
+                    prefs.pocket || prefs.haBase != denial.base)) return@synchronized ANOTHER_HOME
                 val read = prefs.authState()
                 val a = (read as? AuthRead.Present)?.auth
                 auth = a
@@ -1364,6 +1425,7 @@ object HaAuth {
                     else -> {
                         val now = clock()
                         val trigger = when {
+                            denial != null && !denial.allowRetryLocked(a, fromManifest, now) -> null
                             manualRetryAllowed -> { manualRetryAllowed = false; false }
                             wakeRetryAllowed -> { wakeRetryAllowed = false; lastWakeRetryAt = now; false }
                             retryAfter > now -> null
@@ -1487,8 +1549,11 @@ object HaAuth {
                             if (stillHome(home) && cache.generation() == epoch) {
                                 recordAuthErrorLocked(r.code, automatic, refresh.fallback)
                                 // A backup can throttle this refresh, but only the dashboard can deny its own page.
-                                if (atDashboard && r.isDenied) {
-                                    val reason = if (r.code == "access_denied" || r.code == "invalid_request") sanitizeDeniedReason(r.description) else ""
+                                // A proxy can spend the last try too. Offer Try again without displaying its text.
+                                val panel = home == null && !prefs.pocket
+                                if (atDashboard && (r.isDenied || panel && retryAfter == Long.MAX_VALUE)) {
+                                    if (panel && panelDenial == null) panelDenial = PanelDenial(epoch, signIn.haBase)
+                                    val reason = if (r.isDenied && (r.code == "access_denied" || r.code == "invalid_request")) sanitizeDeniedReason(r.description) else ""
                                     deniedChanged = accessDenied != reason
                                     accessDenied = reason
                                     deniedDesc = reason

@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -65,6 +66,7 @@ internal class TileInfoStyle(
     private val ctx: VitroCardContext,
     private val own: Boolean = true,
     mushroom: MushroomSizes? = null,
+    plainTile: Boolean = false,
 ) {
     /** [ha]: the line's height is HA's own for its size, which is what a card's places are worked out with. */
     class Line(val size: Float, val weight: Int, val line: Float, val spacingEm: Float, val color: Int, val ha: Boolean = true) {
@@ -73,8 +75,21 @@ internal class TileInfoStyle(
             GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
-    val primary = mushroom?.primary ?: line("ha-tile-info-primary", PageSize.M, PageWeight.MEDIUM, "ha-line-height-normal", if (own) 22.4f else 20f, 0.1f)
-    val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", PageSize.S, PageWeight.NORMAL, "ha-line-height-condensed", if (own) 14.4f else 16f, 0.4f)
+    class Lines(val theme: ResolvedTheme, val primary: Line, val secondary: Line)
+
+    val primary: Line
+    val secondary: Line
+
+    init {
+        // A local color can follow a live template, or inherit the surrounding card's ink.
+        val build = ctx.scope.build.takeIf { plainTile && ctx.cardVars.isEmpty() && ctx.scope.colors == null && ctx.scope.hostInk == null }
+        val cached = build?.tileLines?.takeIf { it.theme === ctx.theme }
+        primary = cached?.primary ?: mushroom?.primary
+            ?: line("ha-tile-info-primary", PageSize.M, PageWeight.MEDIUM, "ha-line-height-normal", if (own) 22.4f else 20f, 0.1f)
+        secondary = cached?.secondary ?: mushroom?.secondary
+            ?: line("ha-tile-info-secondary", PageSize.S, PageWeight.NORMAL, "ha-line-height-condensed", if (own) 14.4f else 16f, 0.4f)
+        if (build != null && cached == null) build.tileLines = Lines(ctx.theme, primary, secondary)
+    }
 
     fun follow(first: TextView, second: TextView) {
         if (!own) return
@@ -238,7 +253,10 @@ internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>
             v.setTextColor(ctx.titleColor(ctx.scope.title.colorBefore ?: v.currentTextColor.also { ctx.scope.title.colorBefore = it }))
             val newFace = v.tag === CARD_TITLE && v.typeface !== face
             if (newFace) v.cssTypeface = face
-            if (size != old) if (old > 0f) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, v.textSize * size / old) else v.textSize = ctx.scaledSp(size)
+            if (size != old) {
+                val px = if (old > 0f) v.textSize * size / old else ctx.scaledSp(size) * ctx.dp
+                v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            }
             if (newFace || size != old) {
                 changed = true
                 // The line box is made from the font's own measures.

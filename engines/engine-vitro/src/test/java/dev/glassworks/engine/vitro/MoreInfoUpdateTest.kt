@@ -51,6 +51,7 @@ class MoreInfoUpdateTest {
     private val ws = ArrayList<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
     private val store = EntityStore()
     private val watched = ArrayList<String>()
+    private val toasts = ArrayList<String>()
     /** The display data the sheet asked for (VitroSession.loadDisplay), and whether the fake says it's on its way. */
     private val asked = ArrayList<List<String>>()
     private var wordsOnTheirWay = false
@@ -62,6 +63,7 @@ class MoreInfoUpdateTest {
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callWs = { msg, done -> ws += msg to done },
         watchEntity = { watched += it },
+        showToast = { toasts += it.message },
         loadDisplay = { ids -> asked += ids.toList(); wordsOnTheirWay },
         now = { NOW },
     )
@@ -308,6 +310,22 @@ class MoreInfoUpdateTest {
         assertTrue(s.button("Update").isEnabled)
     }
 
+    @Test fun emptyVersionsDoNotCountAsSkipped() {
+        val s = sheet("off", INSTALL or SPECIFIC_VERSION, "latest_version" to "", "skipped_version" to "")
+        assertFalse(s.button("Update").isEnabled)
+        assertFalse(s.button("Skip").isEnabled)
+    }
+
+    @Test fun anEmptyVersionIsOmittedFromTheInstallCall() {
+        sheet("on", INSTALL or SPECIFIC_VERSION, "latest_version" to "").button("Update").performClick()
+        val call = ws.single { it.first.optString("type") == "call_service" }.first
+        assertEquals("update", call.getString("domain"))
+        assertEquals("install", call.getString("service"))
+        val data = call.getJSONObject("service_data")
+        assertEquals(setOf("entity_id"), data.keys().asSequence().toSet())
+        assertEquals(ID, data.getString("entity_id"))
+    }
+
     @Test
     fun upToDateNothingToSkipOrInstall() {
         val s = sheet("off", INSTALL)
@@ -323,6 +341,42 @@ class MoreInfoUpdateTest {
         assertFalse("loading", s.button("Update").isEnabled)
     }
 
+    @Test fun theInstallerTranslatesTheIntegrationsExceptionAndFillsItsPlaceholders() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(language = "fr"), notify = false)
+            val s = sheet("on", INSTALL)
+            s.button("Update").performClick()
+            val install = ws.single { it.first.optString("type") == "call_service" }
+            install.second(false, null, JSONObject().put("message", "Device offline")
+                .put("translation_domain", "lamp").put("translation_key", "offline")
+                .put("translation_placeholders", JSONObject().put("name", "Salon")))
+            idle()
+            val (request, reply) = ws.single { it.first.optString("type") == "frontend/get_translations" }
+            assertEquals("exceptions", request.getString("category"))
+            assertEquals("fr", request.getString("language"))
+            assertEquals("lamp", request.getJSONArray("integration").getString(0))
+            reply(true, JSONObject().put("resources", JSONObject()
+                .put("component.lamp.exceptions.offline.message", "{name} est hors ligne")), null)
+            idle()
+            assertTrue(all(s).filterIsInstance<TextView>().any { it.visible() && "Salon est hors ligne" in it.text })
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test fun aMissingTranslationAfterClosingFallsBackToTheInstallMessageInAToast() {
+        val s = sheet("on", INSTALL)
+        s.button("Update").performClick()
+        ws.single { it.first.optString("type") == "call_service" }.second(false, null,
+            JSONObject().put("message", "Device offline").put("translation_domain", "lamp").put("translation_key", "offline"))
+        idle()
+        s.dismiss()
+        ws.single { it.first.optString("type") == "frontend/get_translations" }.second(false, null, null)
+        idle()
+        assertTrue("Device offline" in toasts.single())
+    }
+
     @Test
     fun aFailedInstallSaysWhy() {
         val s = sheet("on", INSTALL)
@@ -330,6 +384,15 @@ class MoreInfoUpdateTest {
         ws.single { it.first.optString("type") == "call_service" }.second(false, null, JSONObject().put("code", "home_assistant_error").put("message", "Device offline"))
         idle()
         assertTrue(all(s).filterIsInstance<TextView>().any { it.visible() && "Device offline" in it.text })
+    }
+
+    @Test
+    fun anInstallFailureWithOnlyACodeShowsThatCode() {
+        val s = sheet("on", INSTALL)
+        s.button("Update").performClick()
+        ws.single { it.first.optString("type") == "call_service" }.second(false, null, JSONObject().put("code", "service_not_found"))
+        idle()
+        assertTrue(all(s).filterIsInstance<TextView>().any { it.visible() && "service_not_found" in it.text })
     }
 
     @Test

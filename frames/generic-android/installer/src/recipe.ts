@@ -17,7 +17,7 @@ import { Steps, apkInfo, apkPermissions, compileInBackground, dropAdmin, kioskVe
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
-import { OwnFrameRefused, Refused } from '@glassworks/kiln-core';
+import { OwnFrameRefused, Refused, type UsbUndoResult } from '@glassworks/kiln-core';
 import { identifyAdb, ownFrame, type Identified } from './devices';
 
 /** What adb reads off the device before anything changes. */
@@ -499,7 +499,7 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
  * Undo: the app's device admin taken back, the app removed. Android then opens the home app it had, or
  * asks. Throws if the app stays installed.
  */
-export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void> } = {}): Promise<{ removed: GenericApp[] }> {
+export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void> } = {}): Promise<UsbUndoResult> {
   const r = new Steps(p, o.onStep);
   const removed: GenericApp[] = [];
   for (const app of APPS) {
@@ -511,6 +511,17 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
     if (!/Success/.test(out)) throw new Error(`${app.name} could not be removed: ${firstLine(out) || 'no answer'}. Open Settings → Security → Device admin apps, turn ${app.name} off, then try again.`);
     removed.push(app);
   }
-  if (!removed.length) r.step('Glassworks is not on this device');
+  if (!removed.length) r.step('Neither the standard nor the legacy Glassworks APK was found.');
+  // Play has its own package. Check it only for the report, never as an uninstall target.
+  const play = 'dev.glassworks.play';
+  const check = await p.run(`pm list packages ${play}`).catch(() => undefined);
+  if (check?.code !== 0) {
+    r.step('Could not check the Google Play version. If installed, remove it in Android Settings.');
+    return { removed, left: [{ what: 'google-play', why: 'unknown' }] };
+  }
+  if (check.out.split(/\r?\n/).includes(`package:${play}`)) {
+    r.step('The Google Play version is still installed. Remove it in Android Settings.');
+    return { removed, left: [{ what: 'google-play', why: 'manual' }] };
+  }
   return { removed };
 }

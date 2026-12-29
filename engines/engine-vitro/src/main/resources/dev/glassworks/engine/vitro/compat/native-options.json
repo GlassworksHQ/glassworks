@@ -2,6 +2,7 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "bubbleMenus": {
+    "alarm_control_panel": ["alarm_modes"],
     "select": [""],
     "input_select": [""],
     "climate": ["hvac_modes", "fan_modes", "swing_modes", "swing_horizontal_modes", "preset_modes"],
@@ -1646,11 +1647,59 @@
         "not": {"keys": {"condition": "any", "conditions": "@bubbleSubConditions"}}
       }
     },
+    "bubbleInlineSlider": {
+      "note": "Bubble Card 3.4.3 components/sub-button/types/slider/index.js replaces the host, including its actions, with the slider. It passes only the slider options listed here.",
+      "required": ["always_visible"],
+      "why": "Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card.",
+      "keys": {
+        "sub_button_type": "any",
+        "always_visible": {"values": [true], "why": "Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card."},
+        "show_button_info": "@bool",
+        "entity": "@bubbleEntity",
+        "name": "@bubbleName",
+        "icon": "@bubbleIcon",
+        "show_name": "@bool",
+        "show_icon": "@bool",
+        "show_state": "@bool",
+        "show_attribute": "@bool",
+        "attribute": "@bubbleSubAttribute",
+        "show_last_changed": "@bool",
+        "show_last_updated": "@bool",
+        "state_content": {"list": "@bubbleSubContent"},
+        "scrolling_effect": "@bool",
+        "fill_width": "@bool",
+        "width": {"range": [0, null], "exclusive": ["min"], "why": "Vitro reads a sub-button's width as a number"},
+        "custom_height": {"range": [0, null], "exclusive": ["min"]},
+        "hide_when_parent_unavailable": "@bool",
+        "visibility": {"list": "@bubbleSubCondition"},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action",
+        "light_slider_type": {"values": ["brightness", "hue", "saturation", "white_temp"]},
+        "cover_slider_type": {"values": ["position", "tilt_position"]},
+        "min_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "max_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "hue_force_saturation_value": {"range": [null, null], "why": "Vitro reads a slider's numbers as numbers"},
+        "step": {"range": [0, null], "exclusive": ["min"]},
+        "light_transition_time": {"range": [0, null]},
+        "tap_to_slide": "@bool",
+        "relative_slide": "@bool",
+        "read_only_slider": "@bool",
+        "slider_live_update": "@bool",
+        "allow_light_slider_to_0": "@bool",
+        "light_transition": "@bool",
+        "invert_slider_value": "@bool",
+        "hue_force_saturation": "@bool",
+        "slider_fill_orientation": {"values": ["left", "right", "top", "bottom"]},
+        "slider_value_position": {"values": ["right", "left", "center", "hidden", "inline-end", "inline-start"]},
+        "use_accent_color": "@bool"
+      }
+    },
     "bubbleSubButton": {
       "by": "sub_button_type",
       "default": "default",
-      "why": "Vitro draws Bubble's plain sub-buttons and its menus, not its sliders",
-      "cases": {"default": "@bubblePlainSubButton", "select": "@bubblePlainSubButton"}
+      "why": "Vitro draws plain sub-buttons, supported menus and always-visible sliders",
+      "cases": {"default": "@bubblePlainSubButton", "select": "@bubblePlainSubButton", "slider": "@bubbleInlineSlider"}
     },
     "bubbleSubItem": {
       "anyOf": [
@@ -1666,8 +1715,7 @@
         }
       ]
     },
-    "bubbleSubMenu": {"gap": "a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have"},
-    "bubbleMenuStack": {"gap": "a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow"},
+    "bubbleSubMenu": {"gap": "a sub-button's menu of a list this kind of entity doesn't have"},
     "bubbleShortStack": {"gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"},
     "bubbleSubLayout": {"values": ["inline", "rows"]},
     "bubbleSubButtons": {
@@ -1749,7 +1797,7 @@
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint", "--bubble-line-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-sub-slider-background-color": "@bubblePaint", "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "cursor": "@bubbleCursor"
     }},
@@ -1757,7 +1805,7 @@
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-sub-slider-background-color": "@bubblePaint", "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
       "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint", "--bubble-backdrop-background-color": "@bubblePaint",
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx",
@@ -1769,7 +1817,7 @@
       "--bubble-main-background-color": "@bubblePaint", "--bubble-button-main-background-color": "@bubblePaint", "--bubble-secondary-background-color": "@bubblePaint",
       "--bubble-icon-background-color": "@bubblePaint", "--bubble-button-icon-background-color": "@bubblePaint",
       "--bubble-accent-color": "@bubblePaint", "--bubble-button-accent-color": "@bubblePaint", "--bubble-icon-color": "@bubblePaint", "--bubble-light-color": "@bubblePaint", "--bubble-light-white-color": "@bubblePaint",
-      "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
+      "--bubble-sub-slider-background-color": "@bubblePaint", "--bubble-sub-button-background-color": "@bubblePaint", "--bubble-sub-button-light-text-color": "@bubblePaint", "--bubble-sub-button-dark-text-color": "@bubblePaint",
       "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint",
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx"
@@ -3512,7 +3560,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders inside them stay in the island. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",

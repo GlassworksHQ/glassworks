@@ -45,7 +45,7 @@ GPT (`rkdeveloptool ppt` + `rl 0x0 0x40`):
 | `uboot` | `0x00004000` | 4 MiB | two identical 2 MiB unsigned (`signTag=0`) legacy `LOADER` copies (`Copy A == Copy B`, SHA-256 `33e32f4d...`) |
 | `trust` | `0x00006000` | 4 MiB | untouched |
 | `misc` | `0x00008000` | 4 MiB | backed up |
-| `dtbo` | `0x0000a000` | 4 MiB | backed up |
+| `dtbo` | `0x0000a000` | 4 MiB | bench backup only (not in Kiln's backup ZIP) |
 | `vbmeta` | `0x0000c000` | 1 MiB | `AVB0`, `flags=2` (verification disabled from factory) |
 | `boot` | `0x0000c800` | 40 MiB | Android boot `hdr_ver=2`, `page=2048`, gzip ramdisk, `arm64-v8a` `/init` (`0xb7`), no AVB footer |
 | `recovery` | `0x00020800` | 96 MiB | backed up |
@@ -59,7 +59,7 @@ GPT (`rkdeveloptool ppt` + `rl 0x0 0x40`):
 
 Stock `uboot` enforces the standard Rockchip 32 MiB (`LBA 0x10000`) `0xCC` read wall. `@glassworks/rockusb`'s
 `inspectLoaderImage` and `patchLoaderReadLimit(copyA, { autoLoader: true })` matched and patched Copy A on the first
-try, allowing full read-back verified backup of `boot`, `recovery`, `misc`, and `dtbo` and verified restoration of
+try, allowing full read-back verified bench backup of `boot`, `recovery`, `misc`, and `dtbo` (Kiln's own backup stores `gpt`, `uboot`, `uboot_a`, `boot`, `recovery`, and `misc`) and verified restoration of
 stock Copy A.
 
 **`ns_relay_4.10.0` boot image (verified offline on one owner's dump, 2026-12-28; install untested).** The

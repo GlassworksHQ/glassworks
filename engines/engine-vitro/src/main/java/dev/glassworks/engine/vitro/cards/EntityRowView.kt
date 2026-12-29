@@ -16,7 +16,6 @@ import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.icons.IconSets
@@ -32,7 +31,6 @@ import kotlin.math.ceil
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.NativeCut
-import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.needsElegantFace
 
@@ -154,28 +152,6 @@ internal class EntityRowView(
         val endW = if (showingSwitch) CssMinContent.naturalWidthPx(toggle!!) else state?.desiredWidth(stateDir()) ?: 0
         return padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + name.desiredWidth(textDir()) + nameMarginEnd + endW
     }
-
-    /**
-     * A text the row draws: its words, its layout, where the layout sits in the row, px, and the clip used by
-     * [drawRowLine] or [RowText.drawLines] (tests, the parity harness).
-     */
-    internal class DrawnText(
-        val text: CharSequence, val layout: Layout, val left: Int, val top: Int, val paint: TextPaint,
-        val clipWidth: Int, val clipHeight: Int,
-        /**
-         * How far below its place in [layout] each line is drawn, px: a state that wraps is drawn a line every
-         * 22.4 CSS px ([RowText.drawLines]), where its layout stacks them at the font's own height.
-         */
-        val lineShift: (Int) -> Float = { 0f },
-        /**
-         * For a name cut bare at its box ([squeezes]): where GeckoView lays its chars out and where its clip ends, for
-         * reading which letters show ([GeckoBareCut]). Null for a text read where Android lays it out.
-         */
-        val exact: ExactTextClip? = null,
-        /** Where the clip starts, px: [left], but for a name squeezed right to left, clipped left of its layout's start. */
-        val clipLeft: Int = left,
-        val clipTop: Int = top,
-    )
 
     /** The name and the state as drawn, once laid out. */
     override fun drawnTexts(): List<DrawnText> {
@@ -876,11 +852,10 @@ internal class EntityRowView(
          * text color in its regular weight, sized and set up as a TextView sets up its own. One for every row of a card.
          */
         fun paint(ctx: VitroCardContext): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            val dm = ctx.context.resources.displayMetrics
-            density = dm.density
-            val sp = ctx.scaledSp(ctx.pageSize(PageSize.M))
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            density = ctx.dp
+            val size = ctx.pageCssPx(PageSize.M)
+            textSize = size * density
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             isElegantTextHeight = false
             color = ctx.cardInk
         }

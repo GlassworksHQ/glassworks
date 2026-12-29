@@ -312,10 +312,10 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { account }, { panels?.components }, { panelsAnswered }) { ready ->
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { account }, { panels?.components }, { panelsAnswered }, { ready ->
         ensureStrings()
         HaFrontend.afterRead(ready)
-    }
+    }) { listener.onEnergyPrefs(it) }
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -714,7 +714,9 @@ internal class HaBootstrapMetadata(
     }
 
     /** Before the client's first connection: the browser's language and formats, and HA's strings as cached. */
-    fun beforeFirstConnection() {
+    fun beforeFirstConnection(): Unit = storeWriteLock.locked {
+        // A start racing close must not reclaim the frontend after close released it.
+        if (closed.get()) return@locked
         // A new client may be another Home Assistant, or another user: back to the browser's language and formats
         // until this one's profile answers. A reconnect of this client keeps them, as HA's page does.
         HaLocale.reset()
@@ -872,6 +874,7 @@ internal class HaBootstrapMetadata(
 
     /** The client closed: no user, role or panel list carries over, and the Bubble Card probe stops. */
     fun close() {
+        HaFrontend.release(requester)
         accessLock.locked {
             account = null
             lastAccount = null

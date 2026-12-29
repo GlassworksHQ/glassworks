@@ -210,6 +210,13 @@ internal class CardAsks(private val session: VitroSession, private val gate: Car
     /** [VitroSession.subscribeTemplate]. */
     fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit = hold { session.subscribeTemplate(template, onRendered) }
 
+    /** Mushroom and modern-circular-gauge show the original field on refusal, without
+     * the variable definitions prepended to the request. A disconnected client keeps waiting. */
+    fun subscribeTemplate(template: String, fallback: String, onRendered: (String) -> Unit): () -> Unit =
+        refusable({ error -> if (error != null) onRendered(fallback) }) { failed ->
+            session.subscribeTemplateWithError(template, onRendered, failed)
+        }
+
     /** [VitroSession.subscribeForecast]. */
     fun subscribeForecast(entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit): () -> Unit =
         hold { session.subscribeForecast(entityId, forecastType, onForecast) }

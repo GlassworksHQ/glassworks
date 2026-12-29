@@ -146,6 +146,39 @@ internal class KeptViews(private val owner: VitroView) {
     private fun lastCard(v: View): View =
         if (v is ViewGroup && v !is CardSurface && v.childCount > 0) lastCard(v.getChildAt(v.childCount - 1)) else v
 
+    // A tab switch shouldn't have to walk the view tree looking for the handful of cards that can hold drafts.
+    private val editors = java.util.WeakHashMap<Draft, Unit>()
+    fun noteEditor(editor: Draft) { editors[editor] = Unit }
+
+    fun startAtTop(index: Int, key: String) {
+        val cache = owner.viewCache
+        if (!cache.droppedDrafts[key].isNullOrEmpty()) return
+        cache.droppedScrolls.remove(key)
+        val tree = cache[index] ?: return
+        val scroll = scrollOf(tree) as? ViewportCull.Scroller ?: return
+        if (scroll.scrollY == 0 && scroll.cancelRestore == null) return
+        for (editor in editors.keys) {
+            var v = editor as? View
+            while (v != null) {
+                if (v === tree || v === cache.overlayFrames[index]) {
+                    if (editor.draft.isNotBlank()) return
+                    break
+                }
+                v = v.parent as? View
+            }
+        }
+        scroll.startAtTop()
+    }
+
+    fun scrollToTop(index: Int) {
+        (scrollOf(owner.viewCache[index]) as? ViewportCull.Scroller)?.startAtTop()
+    }
+
+    private fun ViewportCull.Scroller.startAtTop() {
+        cancelRestore?.invoke()
+        scrollTo(0, 0)
+    }
+
     /** View [index] is being built: it goes back to where it was scrolled as it was dropped, as soon as it's tall enough. */
     fun built(index: Int) {
         val y = owner.dashboard?.views?.getOrNull(index)?.let { owner.viewCache.droppedScrolls[owner.viewCache.viewKey(it)] } ?: return

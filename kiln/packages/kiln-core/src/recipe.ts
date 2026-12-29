@@ -4,6 +4,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
+import type { BackupMeta } from './backup';
 
 /**
  * The device the connect step opens: FEL by default, or the frame's own (`FrameCode.usb.requestLoader`, e.g. a RockUSB
@@ -127,6 +128,18 @@ export interface BackupPlan {
    * matches the connected device's untouched backup copy). Throw to refuse the backup before writing boot.
    */
   checkUndo?(fb: InstallerLink, files: ReadonlyMap<string, Uint8Array>): Promise<void>;
+  /**
+   * Optional default-pick tie-breaker when a newer candidate shows signs of an unfinished install (e.g. a partition
+   * written by `writesBeforeBoot` before `boot` was touched). Given `candidate` and strictly `older` saved candidates
+   * (newest first), returns the older ones (newest first) that match the same firmware without those signs.
+   * Read only small parts through `readPart` (which checks the stored hash) so at most one full backup stays in
+   * memory, and return `[]` whenever metadata hashes are absent or a part can't be read.
+   */
+  preferEarlier?(args: {
+    candidate: BackupMeta;
+    older: readonly BackupMeta[];
+    readPart(meta: BackupMeta, part: string): Promise<Uint8Array | undefined>;
+  }): Promise<readonly BackupMeta[]>;
 }
 
 export interface PatchContext<A extends string> {

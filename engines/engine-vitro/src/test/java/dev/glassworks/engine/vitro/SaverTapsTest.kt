@@ -103,7 +103,7 @@ class SaverTapsTest {
         return shown!!
     }
 
-    private fun calls() = server.commands("call_service").map { it.optString("domain") + "." + it.optString("service") }
+    private fun calls() = server.callsSent(main) { later(20) }.map { it.optString("domain") + "." + it.optString("service") }
 
     /** The middle of [v], in the window. */
     private fun at(v: View): Pair<Float, Float> = IntArray(2).also(v::getLocationInWindow).let { it[0] + v.width / 2f to it[1] + v.height / 2f }
@@ -125,7 +125,7 @@ class SaverTapsTest {
         later(40)
         send(MotionEvent.ACTION_UP, to)
         later(1_000)
-        awaitCondition("sent", tick = { later(20) }) { wakes > 0 || calls().isNotEmpty() }
+        awaitCondition("sent", tick = { later(20) }) { wakes > 0 || server.commands("call_service").isNotEmpty() }
     }
 
     private fun tile(entity: String, action: String = """{"action": "toggle"}""") = """{"type": "tile", "entity": "$entity", "tap_action": $action, "icon_tap_action": $action}"""
@@ -206,7 +206,7 @@ class SaverTapsTest {
         later(3_000)
         assertEquals("it waits for the answer", 0, wakes)
         server.release("get_services")
-        awaitCondition("run", tick = { later(20) }) { calls().isNotEmpty() || wakes > 0 }
+        awaitCondition("run", tick = { later(20) }) { server.commands("call_service").isNotEmpty() || wakes > 0 }
         later(1_000)
         assertEquals(listOf("script.turn_on"), calls())
         assertEquals(0, wakes)
@@ -294,6 +294,7 @@ class SaverTapsTest {
             "EarlyTouches.kt", // a dialog's
             "ControlSwitchGestures.kt", // a toggle: the frame round the cards ends a finger that slides
             "BubbleMediaPlayer.kt", // the room between its parts
+            "BubbleAlarmKeypad.kt", // only the gaps between keys in a popup that cannot open over the screensaver
             "CalendarMonthTap.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
             "CameraPlayerOverlay.kt", "CameraStreamBadge.kt", "CameraStreamInfo.kt", // no live camera there
         )
