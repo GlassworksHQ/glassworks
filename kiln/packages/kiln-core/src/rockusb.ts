@@ -189,6 +189,18 @@ async function writeChanged(dev: RockUsbDevice, lba: number, have: Uint8Array, w
   }
 }
 
+// writeLbaAndVerify reports the final acknowledged write at exactly half of its total sectors.
+// The first read may fail before reporting any bytes, so announce that transition here.
+function partitionProgress(report: Parameters<InstallerLink['flashVerified']>[2]) {
+  if (!report) return undefined;
+  return (done: number, total: number) => {
+    const sectors = total / 2;
+    const bytes = sectors * SECTOR_SIZE;
+    if (done <= sectors) report('write', done * SECTOR_SIZE, bytes);
+    if (done >= sectors) report('verify', (done - sectors) * SECTOR_SIZE, bytes);
+  };
+}
+
 /**
  * The install step's link: the device back in the temporary loader, answering fastboot's calls. Partitions by their GPT
  * name, plus `gpt` (the table, read-only), the loader partition (read-only: the stock loader, both copies, as Copy B
@@ -263,10 +275,7 @@ export class RockUsbInstaller implements InstallerLink {
     // the whole partition, so the read-back covers every byte of it
     const whole = new Uint8Array(p.bytes);
     whole.set(data);
-    await this.dev.writeLbaAndVerify(p.startLba, whole, onProgress && ((d, t) => {
-      const half = t / 2;
-      if (d <= half) onProgress('write', d * SECTOR_SIZE, p.bytes); else onProgress('verify', (d - half) * SECTOR_SIZE, p.bytes);
-    }));
+    await this.dev.writeLbaAndVerify(p.startLba, whole, partitionProgress(onProgress));
   }
 
   /** Copy A back to stock: only bytes equal to Copy B, the changed sectors written, Copy A and Copy B read back whole. */
@@ -276,6 +285,7 @@ export class RockUsbInstaller implements InstallerLink {
     const sectors = this.l.loader.copyBytes / SECTOR_SIZE;
     const now = await this.dev.readLba(f.loaderLba, sectors);
     await writeChanged(this.dev, f.loaderLba, now, data, (x) => onProgress?.('write', x * data.length, data.length));
+    onProgress?.('verify', 0, data.length);
     const a = await this.dev.readLba(f.loaderLba, sectors);
     if (!equal(a, data)) throw new Error(`Copy A read back differs from the stock loader at byte 0x${firstDiff(a, data).toString(16)}. Copy B is still stock: Try again.`);
     const b = await this.dev.readLba(f.loaderLba + sectors, sectors);
@@ -486,10 +496,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
     if (data.length > p.bytes) throw new Error(`${name} is ${data.length} bytes, more than its ${p.bytes}-byte partition. Nothing was written.`);
     const whole = new Uint8Array(p.bytes);
     whole.set(data);
-    await this.dev.writeLbaAndVerify(p.startLba, whole, onProgress && ((d, t) => {
-      const half = t / 2;
-      if (d <= half) onProgress('write', d * SECTOR_SIZE, p.bytes); else onProgress('verify', (d - half) * SECTOR_SIZE, p.bytes);
-    }));
+    await this.dev.writeLbaAndVerify(p.startLba, whole, partitionProgress(onProgress));
   }
 
   async reboot(): Promise<void> {
