@@ -4,8 +4,8 @@ import java.util.concurrent.Executor
 
 /**
  * One blocking operation at a time. Callers share the result and can leave while Android is still
- * blocked. The worker captures only the operation, never the first player or its view. [done] runs
- * on that worker, with the result held until every caller has had a chance to take a reference.
+ * blocked. The worker captures only the operation, never the first player or its view. Callbacks
+ * run on that worker, with the result held until every caller has had a chance to take a reference.
  */
 internal class SharedPreparation<T>(
     private val executor: Executor,
