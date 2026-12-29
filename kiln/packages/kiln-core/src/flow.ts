@@ -576,7 +576,7 @@ export class BootMismatchError extends Error {
     readonly corrupt = false,
     readonly loaderKept = false,
   ) {
-    super(`This backup does not match the software on the panel (${summary}). Nothing was written.`);
+    super(`This backup does not match the software on the panel (${summary}). The boot image was not written.`);
     this.name = 'BootMismatchError';
   }
 }
@@ -589,7 +589,7 @@ export class BootUnreadableError extends Error {
     readonly interrupted = false,
     readonly loaderKept = false,
   ) {
-    super(`Could not verify whether this backup matches the panel (${reason}). Nothing was written.`);
+    super(`Could not verify whether this backup matches the panel (${reason}). The boot image was not written.`);
     this.name = 'BootUnreadableError';
   }
 }

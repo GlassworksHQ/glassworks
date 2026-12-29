@@ -1504,5 +1504,13 @@
   "undo.checkingBoot.title": "Kontrollerar att den här säkerhetskopian passar din panel",
   "undo.fwMismatch.anywayToggle": "Använd den här ändå…",
   "undo.fwMismatch.anywayBody": "Fortsätt bara om du är säker på att den här säkerhetskopian tillhör din panel. Kiln kontrollerar fortfarande programvaran på panelen i återställningsläge innan något skrivs.",
-  "undo.fwMismatch.anywayConfirm": "Använd den här ändå"
+  "undo.fwMismatch.anywayConfirm": "Använd den här ändå",
+  "explain.said.bootStopRemoved": "Kiln tog bort {app} och stannade innan panelens systemprogramvara ändrades. Panelen kan stanna på ”{app} startar” tills du slutför återställningen eller installerar {app} igen.",
+  "explain.said.bootStopDisabled": "Kiln stängde av {app} och stannade innan panelens systemprogramvara ändrades. Panelen kan stanna på ”{app} startar” tills du slutför återställningen eller installerar {app} igen.",
+  "explain.said.bootStopRemovedLoaderKept": "Kiln tog bort {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet, så skärmen förblir mörk tills du slutför återställningen.",
+  "explain.said.bootStopDisabledLoaderKept": "Kiln stängde av {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet, så skärmen förblir mörk tills du slutför återställningen.",
+  "explain.said.bootStopRemovedRecoveryOpen": "Kiln tog bort {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet i den här fliken tills du slutför återställningen.",
+  "explain.said.bootStopDisabledRecoveryOpen": "Kiln stängde av {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet i den här fliken tills du slutför återställningen.",
+  "explain.bootMismatch.fixAfterRemove": "Välj säkerhetskopian från versionen som din panel kör för att slutföra återställningen.",
+  "explain.bootUnreadable.fixAfterRemove": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Välj rätt säkerhetskopia för att slutföra återställningen, eller återställ den här om du är säker på att den tillhör panelen."
 }

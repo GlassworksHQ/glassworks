@@ -157,6 +157,8 @@ export interface UndoState {
   depth?: UndoDepth;
   /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
+  /** Verified outcome of the app step when `appsBack` is true (`'removed'` or `'disabled'`); undefined if skipped or failed. */
+  appOutcome?: 'removed' | 'disabled';
   /** Kept separately from transient USB messages when returning to backup selection. */
   removal?: UndoState['note'];
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
@@ -346,7 +348,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
           touched: false,
           putBack: true,
           changed: s.changedAtStart,
-          undo: s.undo.inRecovery ? { ...s.undo, inRecovery: false } : s.undo,
+          undo: (s.undo.appsBack || s.undo.inRecovery) ? { ...s.undo, appsBack: false, inRecovery: false } : s.undo,
         };
       }
       if (a.line.endsWith(LOADER_KEPT)) {

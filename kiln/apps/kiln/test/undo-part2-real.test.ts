@@ -76,7 +76,7 @@ const GEN2_ASSETS: Record<string, Uint8Array> = {
 };
 
 describe('real Gen 2 recipe with loader write and put-back', () => {
-  it('clears inRecovery when LOADER_PUT_BACK runs after a boot mismatch, while keeping appsBack true', async () => {
+  it('clears both inRecovery and appsBack when LOADER_PUT_BACK runs after a boot mismatch, while keeping appOutcome for truthful copy', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('gen2-point22-db');
     const panel = await fakeGen2({ layout: SIM_LAYOUT });
@@ -149,9 +149,10 @@ describe('real Gen 2 recipe with loader write and put-back', () => {
     expect(session.store.state.log.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
     expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
     expect(Buffer.from(panel.part('boot')).equals(patchedBoot)).toBe(true);
-    // LOADER_PUT_BACK cleared inRecovery (panel is back in Android), while appsBack stays true!
+    // LOADER_PUT_BACK restarted the panel into Android -> clears both inRecovery and appsBack so the next try runs unprovision again!
     expect(session.store.state.undo.inRecovery).toBe(false);
-    expect(session.store.state.undo.appsBack).toBe(true);
+    expect(session.store.state.undo.appsBack).toBe(false);
+    expect(session.store.state.undo.appOutcome).toBe('removed');
     session.close();
   });
 

@@ -22,6 +22,7 @@ export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
 export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'> & {
+  app?: KilnFrame['app'];
   wayBack?: KilnFrame['wayBack'];
   undo?: KilnFrame['undo'];
 };
@@ -588,7 +589,7 @@ export interface FailureAdvice {
  */
 export function failureAdvice(
   s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
-    undo?: Partial<Pick<WizardState['undo'], 'ready'>>;
+    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'appsBack' | 'appOutcome'>>;
   },
   os: ClientOs,
   frame: Partial<TruthFrame> | undefined,
@@ -623,10 +624,6 @@ export function failureAdvice(
   const happenedKey = madeKey(f.happened);
   const fixKey = madeKey(f.fix);
 
-  const happened = s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
-    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
-    : tx(f.happened ?? '');
-
   const connectNotFound = isConnectNotFound(f, s.flow);
   const isDenied = titleKey === 'explain.denied.title';
   const isClaimed = titleKey === 'explain.claimed.title';
@@ -639,6 +636,34 @@ export function failureAdvice(
     || titleKey === 'explain.bootMismatch.title'
     || titleKey === 'explain.bootUnreadable.title',
   );
+  const appOutcome = s.undo?.appOutcome;
+  const appRemovedBootStop = Boolean(
+    s.flow === 'undo'
+    && isBootCheckStop
+    && !f.bootCheckStop?.interrupted
+    && (appOutcome === 'removed' || appOutcome === 'disabled')
+    && !s.wrote
+    && !s.touched
+    && happenedKey !== 'explain.said.written'
+    && happenedKey !== 'explain.said.maybe'
+    && happenedKey !== 'explain.said.earlierWrote',
+  );
+  const appName = frame?.app ?? t('landing.android.brandPrefix');
+  const happened = appRemovedBootStop
+    ? (f.loaderKept || f.bootCheckStop?.loaderKept
+      ? (appOutcome === 'disabled'
+        ? t('explain.said.bootStopDisabledLoaderKept', { app: appName })
+        : t('explain.said.bootStopRemovedLoaderKept', { app: appName }))
+      : f.recoveryOpen
+        ? (appOutcome === 'disabled'
+          ? t('explain.said.bootStopDisabledRecoveryOpen', { app: appName })
+          : t('explain.said.bootStopRemovedRecoveryOpen', { app: appName }))
+        : (appOutcome === 'disabled'
+          ? t('explain.said.bootStopDisabled', { app: appName })
+          : t('explain.said.bootStopRemoved', { app: appName })))
+    : s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
+    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
+    : tx(f.happened ?? '');
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
@@ -684,7 +709,11 @@ export function failureAdvice(
       fix = t('explain.pendingReset.other.fix');
     }
   } else if (isBootCheckStop) {
-    fix = tx(f.fix ?? '');
+    fix = appRemovedBootStop
+      ? (f.bootCheckStop?.kind === 'unreadable' || titleKey === 'explain.bootUnreadable.title'
+        ? t('explain.bootUnreadable.fixAfterRemove')
+        : t('explain.bootMismatch.fixAfterRemove'))
+      : tx(f.fix ?? '');
   } else if (f.loaderKept && s.flow === 'install') {
     fix = tx(f.fix ?? '');
   } else if (isBackupRefused) {

@@ -24,7 +24,7 @@ import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
 import { KILN } from '@glassworks/frames/kiln';
-import { BackupStore, backupFile, backupZip, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { BackupRefused, BackupStore, backupFile, backupZip, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { frame as s1PlusUi } from './s1-frame';
 import { wizardDiagnostic } from '../src/report/sessionDiagnostic';
@@ -502,7 +502,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('give back -> recovery boot mismatch -> pick another backup -> straight to recovery (no second ADB) -> restored', async () => {
+  it('give back -> recovery boot mismatch -> pick another backup -> re-runs Remove Glassworks -> restored', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-point10-db');
     const right = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x22);
@@ -552,17 +552,20 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s.store.state.screen).toBe('error');
     expect(uboot.flashed).toEqual([]);
 
-    // Click "Choose another backup" -> appsBack STAYS true!
+    // Click "Choose another backup" -> appsBack was cleared on recovery stop (link closed), so picking right goes back through Remove Glassworks!
     fireEvent.click(screen.getByRole('button', { name: 'Choose another backup' }));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('undo'));
     await vi.waitFor(() => expect(s.store.state.undo.ready).toBe(true));
-    expect(s.store.state.undo.appsBack).toBe(true);
+    expect(s.store.state.undo.appsBack).toBe(false);
 
-    // Pick `right` (0x22) and click Continue -> goes STRAIGHT to Recovery without ADB!
+    // Pick `right` (0x22) and click Continue -> goes to Remove Glassworks so unprovision runs again before writing boot!
     await act(() => s.undoSelectBrowser(right.meta.id));
     await act(() => s.undoContinue());
+    expect(s.store.state.screen).toBe('undo-remove');
+    await act(() => s.undoRemove());
+    expect(giveBack).toHaveBeenCalledTimes(2);
+    expect(requestAdb).toHaveBeenCalledTimes(2);
     expect(s.store.state.screen).toBe('connect');
-    expect(requestAdb).toHaveBeenCalledTimes(1); // never asked for ADB a second time!
 
     // Connect and restore -> succeeds!
     await act(() => s.connectFel());
@@ -2233,6 +2236,320 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       expect(s.store.state.screen).toBe('firing');
       expect(s.store.state.done).toBeUndefined();
       expect(dispatchesAfterClose).toBe(0);
+    }
+  });
+
+  it('boot stop copy after Remove Glassworks, skipped removal, retry after removal, disabled outcome, and inRecovery put-back vs kept', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('boot-stop-after-remove-db');
+    await saveBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', 0x11);
+    const wrong2 = await saveBackup(store, 's1-backup-20261202-120000', '2026-12-02T12:00:00Z', 0x33);
+
+    const makePanel = () => ({
+      run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })),
+      push: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    });
+
+    // 1. Real order: Remove Glassworks (removed, inRecovery: true) -> Loader -> mismatch (loader put back & restarted)
+    //    -> appsBack & inRecovery cleared -> Choose another backup -> unprovision runs again before boot is written!
+    {
+      const right = await saveBackup(store, 's1-backup-20261203-120000', '2026-12-03T12:00:00Z', 0x22);
+      const uboot = new FakeUboot([
+        ['boot', makeBoot(0x22)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      let loaderRestored = 0;
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => { loaderRestored++; },
+      };
+      const giveBack = vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed and the panel is restarting into recovery mode.' }));
+      const frame = { ...s1PlusUi, recipe, giveBack };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+
+      render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+      await act(() => s.openUndo());
+      await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+      await act(() => s.undoContinue());
+      await act(() => s.undoRemove());
+      expect(s.store.state.screen).toBe('connect');
+      expect(s.store.state.undo.appsBack).toBe(true);
+      expect(s.store.state.undo.appOutcome).toBe('removed');
+      expect(s.store.state.undo.inRecovery).toBe(true);
+
+      await act(() => s.connectFel());
+      expect(loaderRestored).toBe(1);
+      expect(s.store.state.screen).toBe('error');
+      // Put-back restarted the panel into Android -> both appsBack and inRecovery cleared!
+      expect(s.store.state.undo.appsBack).toBe(false);
+      expect(s.store.state.undo.inRecovery).toBe(false);
+      expect(screen.getByText('Kiln removed Glassworks, then stopped before changing your panel\'s system software. Your panel may stay on "Glassworks is starting" until you finish Undo or install Glassworks again.')).toBeTruthy();
+      expect(screen.getByText('Choose the backup from the version your panel is running to finish Undo.')).toBeTruthy();
+      expect(screen.queryByText(/This try wrote nothing/)).toBeNull();
+      expect(s.store.state.failure?.raw).toContain('The boot image was not written.');
+      expect(s.store.state.failure?.raw).not.toContain('Nothing was written.');
+
+      // Retry #1 with another wrong backup -> goes back to Remove Glassworks -> Loader -> mismatch #2 STILL shows truthful copy
+      await act(() => s.undo());
+      await act(() => s.undoSelectBrowser(wrong2.meta.id));
+      await act(() => s.undoContinue());
+      expect(s.store.state.screen).toBe('undo-remove');
+      await act(() => s.undoRemove());
+      expect(giveBack).toHaveBeenCalledTimes(2);
+      expect(s.store.state.screen).toBe('connect');
+
+      await act(() => s.connectFel());
+      expect(loaderRestored).toBe(2);
+      expect(s.store.state.screen).toBe('error');
+      expect(s.store.state.undo.appsBack).toBe(false);
+      expect(s.store.state.undo.inRecovery).toBe(false);
+      expect(screen.getByText('Kiln removed Glassworks, then stopped before changing your panel\'s system software. Your panel may stay on "Glassworks is starting" until you finish Undo or install Glassworks again.')).toBeTruthy();
+
+      // Retry #2 with the RIGHT backup -> goes through Remove Glassworks again, then restores boot!
+      await act(() => s.undo());
+      await act(() => s.undoSelectBrowser(right.meta.id));
+      await act(() => s.undoContinue());
+      expect(s.store.state.screen).toBe('undo-remove');
+      await act(() => s.undoRemove());
+      expect(giveBack).toHaveBeenCalledTimes(3);
+      await act(() => s.connectFel());
+      expect(s.store.state.screen).toBe('done');
+      expect(uboot.flashed).toContain('boot');
+      s.close();
+      cleanup();
+    }
+
+    // 2. Disabled outcome ("turned off") -> says turned off, not removed
+    {
+      const uboot = new FakeUboot([
+        ['boot', makeBoot(0x22)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => {},
+      };
+      const frame = {
+        ...s1PlusUi,
+        recipe,
+        giveBack: vi.fn(async () => ({ app: 'disabled' as const, note: 'Glassworks is turned off.' })),
+      };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+
+      render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+      await act(() => s.openUndo());
+      await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+      await act(() => s.undoContinue());
+      await act(() => s.undoRemove());
+      await act(() => s.connectFel());
+      expect(screen.getByText('Kiln turned off Glassworks, then stopped before changing your panel\'s system software. Your panel may stay on "Glassworks is starting" until you finish Undo or install Glassworks again.')).toBeTruthy();
+      s.close();
+      cleanup();
+    }
+
+    // 3. Removal skipped -> NEVER claims Glassworks was removed or turned off
+    {
+      const uboot = new FakeUboot([
+        ['boot', makeBoot(0x22)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => {},
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+
+      render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+      await act(() => s.openUndo());
+      await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+      await act(() => s.undoContinue());
+      await act(() => s.undoSkipRemove());
+      await act(() => s.connectFel());
+      expect(s.store.state.screen).toBe('error');
+      expect(screen.queryByText(/Kiln (removed|turned off) Glassworks/)).toBeNull();
+      s.close();
+      cleanup();
+    }
+
+    // 4. Other stops between unprovision and boot write (refused backup, pending reset, USB lost before unlock)
+    //    all clear appsBack & inRecovery when no openLink is kept; unreadable boot with openLink kept preserves
+    //    both until openLink is dropped.
+    {
+      for (const kind of ['refusedBackup', 'pendingReset', 'usbLostBeforeUnlock'] as const) {
+        const uboot = new FakeUboot([
+          ['boot', makeBoot(0x22)],
+          ['vbmeta', new Uint8Array(4096)],
+          ['bootloader', new Uint8Array(4096)],
+          ['misc', new Uint8Array(4096)],
+          ['super', 0x60000000],
+        ]);
+        if (kind === 'pendingReset') uboot.data('misc').set(wipeMessage(), 0);
+        const recipe = {
+          ...s1Plus,
+          fel: kind === 'usbLostBeforeUnlock'
+            ? { ...s1Plus.fel, boot: async () => { throw new Error('transfer error: device lost'); } }
+            : s1Plus.fel,
+          backup: {
+            ...s1Plus.backup,
+            isPatched: async () => false,
+            ...(kind === 'refusedBackup' ? { checkUndo: async () => { throw new BackupRefused('wrong Copy B'); } } : {}),
+          },
+          restoreLoader: async () => {},
+        };
+        const frame = {
+          ...s1PlusUi,
+          recipe,
+          giveBack: vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed.' })),
+        };
+        const s = new Session({
+          recipe, frame,
+          requestFel: async () => new FelDevice(new FakeBrom()),
+          asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+          hasAsset: async () => true,
+          backups: store,
+          loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+          sleep: async () => {},
+          devices: {
+            knownFastboot: async () => new Fastboot(uboot),
+            requestFastboot: async () => new Fastboot(uboot),
+            knownAdb: async () => undefined,
+            requestAdb: async () => makePanel(),
+          },
+        }, initial('undo'));
+
+        await s.openUndo();
+        await s.undoSelectBrowser('s1-backup-20261201-120000');
+        await s.undoContinue();
+        await s.undoRemove();
+        expect(s.store.state.undo.appsBack, kind).toBe(true);
+        expect(s.store.state.undo.inRecovery, kind).toBe(true);
+
+        await s.connectFel();
+        expect(s.store.state.screen, kind).toBe('error');
+        expect(s.store.state.undo.appsBack, kind).toBe(false);
+        expect(s.store.state.undo.inRecovery, kind).toBe(false);
+        if (kind === 'pendingReset') {
+          expect(s.store.state.undo.resetWaiting).toBe(true);
+        } else {
+          await s.openUndo();
+          await s.undoContinue();
+          expect(s.store.state.screen, kind).toBe('undo-remove');
+        }
+        s.close();
+      }
+    }
+
+    // 5. Loader KEPT (unreadable boot after Remove Glassworks with inRecovery: true) -> openLink + inRecovery + appsBack stay true,
+    //    copy combines app-removed + dark-screen recovery-kept warning, and dropping openLink clears appsBack + inRecovery!
+    {
+      const uboot = new FakeUboot([
+        ['boot', new Uint8Array(64 << 10).fill(0xaa)],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => { throw new Error('must not restore loader on unreadable boot'); },
+      };
+      const frame = {
+        ...s1PlusUi,
+        recipe,
+        giveBack: vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed and the panel is restarting into recovery mode.' })),
+      };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+
+      render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+      await act(() => s.openUndo());
+      await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+      await act(() => s.undoContinue());
+      await act(() => s.undoRemove());
+      await act(() => s.connectFel());
+      expect(s.store.state.screen).toBe('error');
+      expect(s.store.state.loaderKept).toBe(true);
+      // Loader was kept (no restart) -> inRecovery and appsBack stay true while openLink is alive!
+      expect(s.store.state.undo.inRecovery).toBe(true);
+      expect(s.store.state.undo.appsBack).toBe(true);
+      expect(screen.getByText("Kiln removed Glassworks, then stopped before changing your panel's system software. Recovery mode is still open, so its screen stays dark until you finish Undo.")).toBeTruthy();
+      expect(screen.getByText("Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel.")).toBeTruthy();
+      // Dropping openLink clears appsBack and inRecovery so a fresh reconnect goes through Remove Glassworks
+      await act(() => { s.retryConnection(); });
+      expect(s.store.state.undo.appsBack).toBe(false);
+      expect(s.store.state.undo.inRecovery).toBe(false);
+      s.close();
+      cleanup();
     }
   });
 });

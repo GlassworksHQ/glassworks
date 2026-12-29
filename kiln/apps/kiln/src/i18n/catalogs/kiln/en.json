@@ -1680,5 +1680,13 @@
   "undo.checkingBoot.title": "Checking that this backup fits your panel",
   "undo.fwMismatch.anywayToggle": "Use this one anyway…",
   "undo.fwMismatch.anywayBody": "Only continue if you're sure this backup belongs to your panel. Kiln will still check the software on your panel in recovery mode before writing anything.",
-  "undo.fwMismatch.anywayConfirm": "Use this one anyway"
+  "undo.fwMismatch.anywayConfirm": "Use this one anyway",
+  "explain.said.bootStopRemoved": "Kiln removed {app}, then stopped before changing your panel's system software. Your panel may stay on \"{app} is starting\" until you finish Undo or install {app} again.",
+  "explain.said.bootStopDisabled": "Kiln turned off {app}, then stopped before changing your panel's system software. Your panel may stay on \"{app} is starting\" until you finish Undo or install {app} again.",
+  "explain.said.bootStopRemovedLoaderKept": "Kiln removed {app}, then stopped before changing your panel's system software. Recovery mode is still open, so its screen stays dark until you finish Undo.",
+  "explain.said.bootStopDisabledLoaderKept": "Kiln turned off {app}, then stopped before changing your panel's system software. Recovery mode is still open, so its screen stays dark until you finish Undo.",
+  "explain.said.bootStopRemovedRecoveryOpen": "Kiln removed {app}, then stopped before changing your panel's system software. Recovery mode is still open in this tab until you finish Undo.",
+  "explain.said.bootStopDisabledRecoveryOpen": "Kiln turned off {app}, then stopped before changing your panel's system software. Recovery mode is still open in this tab until you finish Undo.",
+  "explain.bootMismatch.fixAfterRemove": "Choose the backup from the version your panel is running to finish Undo.",
+  "explain.bootUnreadable.fixAfterRemove": "Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel."
 }

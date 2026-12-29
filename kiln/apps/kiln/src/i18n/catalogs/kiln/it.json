@@ -1504,5 +1504,13 @@
   "undo.checkingBoot.title": "Verifica che questo backup corrisponda al tuo pannello",
   "undo.fwMismatch.anywayToggle": "Usa comunque questo…",
   "undo.fwMismatch.anywayBody": "Continua solo se sei sicuro che questo backup appartenga al tuo pannello. Kiln controllerà comunque il software sul pannello in modalità ripristino prima di scrivere qualsiasi cosa.",
-  "undo.fwMismatch.anywayConfirm": "Usa comunque questo"
+  "undo.fwMismatch.anywayConfirm": "Usa comunque questo",
+  "explain.said.bootStopRemoved": "Kiln ha rimosso {app} e si è fermato prima di modificare il software di sistema del pannello. Il pannello potrebbe restare su «{app} si sta avviando» finché non completi il ripristino o reinstalli {app}.",
+  "explain.said.bootStopDisabled": "Kiln ha disattivato {app} e si è fermato prima di modificare il software di sistema del pannello. Il pannello potrebbe restare su «{app} si sta avviando» finché non completi il ripristino o reinstalli {app}.",
+  "explain.said.bootStopRemovedLoaderKept": "Kiln ha rimosso {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta, quindi lo schermo rimane spento finché non completi il ripristino.",
+  "explain.said.bootStopDisabledLoaderKept": "Kiln ha disattivato {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta, quindi lo schermo rimane spento finché non completi il ripristino.",
+  "explain.said.bootStopRemovedRecoveryOpen": "Kiln ha rimosso {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta in questa scheda finché non completi il ripristino.",
+  "explain.said.bootStopDisabledRecoveryOpen": "Kiln ha disattivato {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta in questa scheda finché non completi il ripristino.",
+  "explain.bootMismatch.fixAfterRemove": "Scegli il backup della versione installata sul pannello per completare il ripristino.",
+  "explain.bootUnreadable.fixAfterRemove": "Kiln non ha potuto verificare se questo backup corrisponde al pannello. Scegli il backup giusto per completare il ripristino, oppure ripristina questo se sei sicuro che appartenga a questo pannello."
 }

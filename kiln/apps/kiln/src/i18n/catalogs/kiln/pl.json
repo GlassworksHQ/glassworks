@@ -1504,5 +1504,13 @@
   "undo.checkingBoot.title": "Sprawdzanie, czy ta kopia pasuje do twojego panelu",
   "undo.fwMismatch.anywayToggle": "Użyj tej mimo wszystko…",
   "undo.fwMismatch.anywayBody": "Kontynuuj tylko wtedy, gdy masz pewność, że ta kopia należy do twojego panelu. Kiln i tak sprawdzi oprogramowanie panelu w trybie odzyskiwania, zanim cokolwiek zapisze.",
-  "undo.fwMismatch.anywayConfirm": "Użyj tej mimo wszystko"
+  "undo.fwMismatch.anywayConfirm": "Użyj tej mimo wszystko",
+  "explain.said.bootStopRemoved": "Kiln usunął {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Panel może pozostać na ekranie „{app} się uruchamia”, dopóki nie dokończysz cofania lub nie zainstalujesz {app} ponownie.",
+  "explain.said.bootStopDisabled": "Kiln wyłączył {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Panel może pozostać na ekranie „{app} się uruchamia”, dopóki nie dokończysz cofania lub nie zainstalujesz {app} ponownie.",
+  "explain.said.bootStopRemovedLoaderKept": "Kiln usunął {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Tryb odzyskiwania pozostaje otwarty, więc ekran pozostanie ciemny do zakończenia cofania.",
+  "explain.said.bootStopDisabledLoaderKept": "Kiln wyłączył {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Tryb odzyskiwania pozostaje otwarty, więc ekran pozostanie ciemny do zakończenia cofania.",
+  "explain.said.bootStopRemovedRecoveryOpen": "Kiln usunął {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Tryb odzyskiwania pozostaje otwarty w tej karcie do zakończenia cofania.",
+  "explain.said.bootStopDisabledRecoveryOpen": "Kiln wyłączył {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Tryb odzyskiwania pozostaje otwarty w tej karcie do zakończenia cofania.",
+  "explain.bootMismatch.fixAfterRemove": "Wybierz kopię zapasową z wersji działającej na panelu, aby dokończyć cofanie.",
+  "explain.bootUnreadable.fixAfterRemove": "Kiln nie mógł sprawdzić, czy ta kopia pasuje do panelu. Wybierz właściwą kopię, aby dokończyć cofanie, lub przywróć tę, jeśli masz pewność, że należy do tego panelu."
 }

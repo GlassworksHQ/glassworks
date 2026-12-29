@@ -1504,5 +1504,13 @@
   "undo.checkingBoot.title": "Vérification de la compatibilité de cette sauvegarde avec ton panneau",
   "undo.fwMismatch.anywayToggle": "Utiliser celle-ci quand même…",
   "undo.fwMismatch.anywayBody": "Ne continue que si tu es sûr que cette sauvegarde appartient à ton panneau. Kiln vérifiera encore le logiciel du panneau en mode récupération avant de rien écrire.",
-  "undo.fwMismatch.anywayConfirm": "Utiliser celle-ci quand même"
+  "undo.fwMismatch.anywayConfirm": "Utiliser celle-ci quand même",
+  "explain.said.bootStopRemoved": "Kiln a supprimé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Ton panneau peut rester sur « {app} démarre » jusqu’à la fin de la restauration ou une nouvelle installation de {app}.",
+  "explain.said.bootStopDisabled": "Kiln a désactivé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Ton panneau peut rester sur « {app} démarre » jusqu’à la fin de la restauration ou une nouvelle installation de {app}.",
+  "explain.said.bootStopRemovedLoaderKept": "Kiln a supprimé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Le mode récupération reste ouvert, donc l’écran reste noir jusqu’à la fin de la restauration.",
+  "explain.said.bootStopDisabledLoaderKept": "Kiln a désactivé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Le mode récupération reste ouvert, donc l’écran reste noir jusqu’à la fin de la restauration.",
+  "explain.said.bootStopRemovedRecoveryOpen": "Kiln a supprimé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Le mode récupération reste ouvert dans cet onglet jusqu’à la fin de la restauration.",
+  "explain.said.bootStopDisabledRecoveryOpen": "Kiln a désactivé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Le mode récupération reste ouvert dans cet onglet jusqu’à la fin de la restauration.",
+  "explain.bootMismatch.fixAfterRemove": "Choisis la sauvegarde de la version installée sur ton panneau pour terminer la restauration.",
+  "explain.bootUnreadable.fixAfterRemove": "Kiln n’a pas pu vérifier si cette sauvegarde correspond à ton panneau. Choisis la bonne sauvegarde pour terminer la restauration, ou restaure celle-ci si tu es sûr qu’elle appartient à ce panneau."
 }

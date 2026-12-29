@@ -203,6 +203,9 @@ export class Session extends StandardSession {
   }
 
   override retryConnection(): void {
+    if (this.openLink) {
+      this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
+    }
     void this.dropOpenLink();
     super.retryConnection();
   }
@@ -355,6 +358,9 @@ export class Session extends StandardSession {
       await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});
       if (this.sessionClosed()) return;
+      if (flowKind === 'undo') {
+        this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
+      }
       this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
@@ -526,6 +532,9 @@ export class Session extends StandardSession {
         this.openLink = { fb, hadTemporaryLoader: hadTemporaryLoader || loaderKept };
       } else {
         await fb.close?.().catch(() => {});
+        if (!this.s.touched && !this.s.wrote) {
+          this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
+        }
       }
       this.fail(3, e, false, stop);
     }
@@ -1034,6 +1043,7 @@ export class Session extends StandardSession {
     const keepSkipped = Boolean((fromBootCheckStop || this.openLink) && u.skipped);
     const keptPanel = {
       appsBack: u.appsBack,
+      appOutcome: u.appOutcome,
       inRecovery: this.openLink ? true : (u.appsBack ? u.inRecovery : undefined),
       tried: Boolean(u.appsBack || u.giveBackStarted || keepSkipped),
       giveBackStarted: u.giveBackStarted,
@@ -1789,7 +1799,7 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { ...note, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, note } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, appOutcome: r.app, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
       if (e instanceof LauncherError && this.d.frame.undoLauncher) {

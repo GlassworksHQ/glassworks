@@ -1504,5 +1504,13 @@
   "undo.checkingBoot.title": "Es wird geprüft, ob dieses Backup zu deinem Panel passt",
   "undo.fwMismatch.anywayToggle": "Trotzdem dieses verwenden…",
   "undo.fwMismatch.anywayBody": "Fahre nur fort, wenn du sicher bist, dass dieses Backup zu deinem Panel gehört. Kiln prüft die Software auf deinem Panel im Wiederherstellungsmodus noch einmal, bevor etwas geschrieben wird.",
-  "undo.fwMismatch.anywayConfirm": "Trotzdem dieses verwenden"
+  "undo.fwMismatch.anywayConfirm": "Trotzdem dieses verwenden",
+  "explain.said.bootStopRemoved": "Kiln hat {app} entfernt und vor dem Ändern der Systemsoftware deines Panels angehalten. Dein Panel bleibt möglicherweise bei „{app} wird gestartet“, bis du das Rückgängigmachen abschließt oder {app} neu installierst.",
+  "explain.said.bootStopDisabled": "Kiln hat {app} ausgeschaltet und vor dem Ändern der Systemsoftware deines Panels angehalten. Dein Panel bleibt möglicherweise bei „{app} wird gestartet“, bis du das Rückgängigmachen abschließt oder {app} neu installierst.",
+  "explain.said.bootStopRemovedLoaderKept": "Kiln hat {app} entfernt und vor dem Ändern der Systemsoftware deines Panels angehalten. Der Wiederherstellungsmodus bleibt offen, daher bleibt der Bildschirm dunkel, bis das Rückgängigmachen fertig ist.",
+  "explain.said.bootStopDisabledLoaderKept": "Kiln hat {app} ausgeschaltet und vor dem Ändern der Systemsoftware deines Panels angehalten. Der Wiederherstellungsmodus bleibt offen, daher bleibt der Bildschirm dunkel, bis das Rückgängigmachen fertig ist.",
+  "explain.said.bootStopRemovedRecoveryOpen": "Kiln hat {app} entfernt und vor dem Ändern der Systemsoftware deines Panels angehalten. Der Wiederherstellungsmodus bleibt in diesem Tab offen, bis das Rückgängigmachen fertig ist.",
+  "explain.said.bootStopDisabledRecoveryOpen": "Kiln hat {app} ausgeschaltet und vor dem Ändern der Systemsoftware deines Panels angehalten. Der Wiederherstellungsmodus bleibt in diesem Tab offen, bis das Rückgängigmachen fertig ist.",
+  "explain.bootMismatch.fixAfterRemove": "Wähle das Backup der Version auf deinem Panel, um das Rückgängigmachen abzuschließen.",
+  "explain.bootUnreadable.fixAfterRemove": "Kiln konnte nicht prüfen, ob dieses Backup zu deinem Panel passt. Wähle das passende Backup, um das Rückgängigmachen abzuschließen, oder stelle dieses wieder her, wenn du sicher bist."
 }
