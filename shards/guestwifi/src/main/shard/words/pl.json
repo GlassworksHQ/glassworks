@@ -1,0 +1,14 @@
+{
+  "wifi.title": "Wi-Fi dla gości",
+  "wifi.scan": "Zeskanuj kod aparatem telefonu, aby się połączyć",
+  "wifi.none": "Najpierw wpisz nazwę sieci w ustawieniach tego shardu.",
+  "wifi.long": "Nazwa sieci lub hasło nie mieści się w kodzie QR. Sprawdź oba pola w ustawieniach tego shardu.",
+  "wifi.network": "Nazwa sieci",
+  "wifi.password": "Hasło",
+  "wifi.hidden": "Ukryta sieć",
+  "wifi.hidden.detail": "Gdy sieć nie rozgłasza swojej nazwy.",
+  "wifi.readable": "Pokaż też hasło",
+  "wifi.readable.detail": "Dla gości, którzy muszą je wpisać. Każdy przy panelu będzie mógł je odczytać.",
+  "wifi.try": "Zobacz na panelu",
+  "wifi.try.label": "Pokaż"
+}

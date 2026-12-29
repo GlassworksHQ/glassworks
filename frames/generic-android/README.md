@@ -56,7 +56,9 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 ## Status
 
-**Status: stable.** You can install Glassworks on any Android 8+ tablet or phone straight from Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android), with a separate legacy build available for Android 6 and 7 devices (including the lululemon Studio Mirror). On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified; hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
+**Status: stable.** [Download Glassworks on your phone or tablet](https://kiln.glassworks.dev/android/tablet). It needs support for 32-bit or 64-bit ARM apps. Choose the standard build for Android 8 or newer and the legacy build for Android 6 or 7.
+
+On a Google Pixel Tablet, dashboard loading, Home Assistant ESPHome adoption, automatic pane hiding, and in-place updates are all verified. Hardware testing for wake words, Sendspin audio, and the ambient light sensor is still underway.
 
 **Tested devices:** the [Google Pixel Tablet](../google-pixel-tablet/README.md), tested by Glassworks on stock Android, the [Samsung Galaxy Tab A 10.1 (2016)](../samsung-galaxy-tab-a-10-1-2016/README.md), tested by the community on LineageOS, and the [Samsung Galaxy Tab A 10.1 (2019)](../samsung-galaxy-tab-a-10-1-2019/README.md), Wi-Fi, tested by the community on stock Android 11. Tried Glassworks on another device? Tell us how it went with a [device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml), even if everything worked: it's how a device becomes a tested device. If you installed with Kiln, **Tell us how it goes** on its Done screen sends one for you, without a GitHub account.
 
@@ -66,7 +68,7 @@ This folder defines the **Generic Android** frame (`design/frame.json`, [format]
 
 The app bundles Glassworks Core with the hardware-neutral panes: **Assist** (with **Timers**), **Sendspin**, **Notifications**, **Bluetooth proxy**, **Camera**, and **Diagnostics**. Any pane whose required hardware is missing (such as a microphone, speaker, Bluetooth LE, or camera) is hidden automatically from setup, settings, the Manage page, and Home Assistant.
 
-Both builds offer **Vitro (Beta)**, which draws supported dashboard cards with Android views. Choose it during setup or in *Settings → Home Assistant & dashboard*. Browser stays the default. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
+Both builds offer **Vitro (beta)**, which draws supported dashboard cards with Android views. Wall panels start with Browser. Pocket starts with Vitro. On a wall panel, choose during setup or in *Settings → Home Assistant & dashboard*. The legacy build has seen the least testing so far. [Try Vitro](../../docs/vitro.md) explains how to turn it on and off, and what happens if it fails.
 
 Key behaviors to know on non-rooted Android tablets and phones:
 
@@ -101,7 +103,7 @@ The app automatically adapts to the device without requiring custom per-device c
 - **Phone screens:** On a phone, setup and settings rearrange to fit, whichever way it's held. Held upright, setup shows its steps across the top and stacks its buttons. Settings opens on its list of pages and goes back to it with **‹ Settings** or the Back button.
 - **Touchless setup:** When no touchscreen input device is detected, first-boot setup automatically switches to network setup from a phone or computer ([Set up over the network](../../docs/manage.md#set-up-over-the-network)).
 
-Neither build is distributed on Google Play because Glassworks manages its own updates from GitHub Releases and requests privileged permissions (`INSTALL_PACKAGES`, `REBOOT`, `WRITE_SECURE_SETTINGS`) needed for dedicated hardware like the Mirror.
+The standard and legacy APKs get their updates from GitHub Releases. On Android 8 or newer, the [Google Play closed beta](#the-google-play-build) is a separate app.
 
 ## Hardware
 
@@ -146,7 +148,7 @@ If you sideload the APK directly on your tablet without using Kiln over USB, fir
 
 If you tap **Not now**, both options stay available anytime on the **Device** settings page. When Kiln configures both over adb, setup skips this step automatically.
 
-**Uninstalling later:** Android prevents uninstalling an app while it is an active device admin. Open Android's Settings, search for **Device admin apps**, and turn off Glassworks first (or release device owner if configured below), then uninstall normally. Kiln's **Undo** handles this automatically.
+**Uninstalling later:** If you made Glassworks the [device owner](#device-owner), release that role first. In Android Settings, search for **Device admin apps** and turn off Glassworks if it’s active. Then uninstall the app. Kiln’s **Undo** tries to deactivate device admin and remove the standard and legacy APKs. Uninstall the Play version separately in Android.
 
 ## Choosing a wall mount
 
@@ -163,7 +165,7 @@ Updates arrive in Home Assistant under **Settings → Updates** just like on the
 | Generic Android (Android 8+) | `generic-android-v1.2.3` | `glassworks-generic-android-arm64-v8a-1.2.3.apk`, `glassworks-generic-android-armeabi-v7a-1.2.3.apk` |
 | Legacy build (Android 6–7) | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-arm64-v8a-1.2.3.apk`, `…-armeabi-v7a-…` |
 | Aqara S1 Plus | `aqara-s1-plus-v1.2.3` or `v1.2.3` | `s1-kiosk-1.2.3.apk`, `s1-kiosk-arm64-v8a-1.2.3.apk` |
-| Google Play build (Android 8+, coming) | `generic-android-v1.2.3`, once Play serves it | none: Play installs it. The release's `google-play-1.2.3.txt` says Play has it |
+| Google Play build (Android 8+, closed beta) | `generic-android-v1.2.3` for the matching release | Google Play handles installation and updates. The release’s `google-play-1.2.3.txt` tracks availability on the production track. |
 
 You can opt into pre-releases by changing **Update channel** from **Stable** to **Beta** on the panel's Device settings page or the [Manage page](../../docs/manage.md). Switching back to Stable waits for a newer stable release rather than downgrading.
 
@@ -202,7 +204,8 @@ While active, Android Settings notes the device is managed and prevents uninstal
 
 ### The Google Play build
 
-`dev.glassworks.play` is this app as Google Play installs it (the `play` build type, #1499). It isn't on Play yet.
+The Google Play closed beta for Android 8 or newer uses a separate app, `dev.glassworks.play` (the `play` build type, #1499). See [the README](../../README.md) for the tester group and opt-in links.
+
 Play's policy bans an app installing its own updates, so this build has none of that. It has no Install unknown apps,
 no Silent updates and no Update channel (Play has its own testing tracks), and Android's privileged-app permissions
 are taken out. Home Assistant's update card still shows a new version, with its notes, once Play serves it:

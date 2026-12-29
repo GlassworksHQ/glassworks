@@ -64,6 +64,7 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `project` | Optional. `{ name, href }` of the frame's own project |
 | `kiln` | Optional. Kiln's route, once the frame installs from Kiln |
 | `model` | The device's look in mm, for the 3D mockup (below) |
+| `gather` | Optional [Gather scripts](../gather/README.md#publish-a-frame) for owners to run without a live session. Each entry has a unique `title`, a list of reviewed `steps` and an optional `modeSwitch`. |
 | `recovery` | Optional. The recovery drawing data's file, next to this one |
 | `render` | The screen's render, a `.webp` next to this one: Home Assistant's real frontend drawing the shared showcase dashboard at the frame's screen size ([below](#the-render)) |
 | `abis` | The ABIs the device's userspace runs, preferred first, as Android names them (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`). The app's release builds one APK for every ABI some frame lists (below) |
