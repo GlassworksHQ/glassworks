@@ -377,6 +377,47 @@ describe('Shelly XL checkpoint reuse and storage-full error page through Session
     }
   });
 
+  it('a second connect reuses the loader copy in the real browser store instead of saving another', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('xl-reuse-db');
+    const panel = await fakeXl({ layout: XL_SIM });
+    const stockLoader = new Uint8Array(panel.copyB());
+    const recipe = xlRecipe({ layout: XL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const frame = { ...xlFrame, recipe };
+    const session = new Session({
+      recipe,
+      frame,
+      requestFel: async () => new RockUsbLoader(panel.device),
+      asset: async () => new Uint8Array(16),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? RockUsbInstaller.open(panel.device, XL_SIM, xlTemporaryLoader) : undefined),
+        requestFastboot: async () => RockUsbInstaller.open(panel.device, XL_SIM, xlTemporaryLoader),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: '', code: 0 }), push: async () => {} }),
+      },
+    });
+    // The chosen backup carries another loader, so its own copy can't stand in and the restore is refused after connecting.
+    const otherLoader = new Uint8Array(stockLoader.length).fill(0x55);
+    const connect = async () => {
+      const priv = session as unknown as { confirmedUndo?: { id?: string; files: Map<string, Uint8Array> } };
+      priv.confirmedUndo = { id: 'other-backup', files: new Map([['boot', panel.boot], ['uboot_a', otherLoader]]) };
+      session.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+      await session.connectFel();
+      expect(session.store.state.screen).toBe('error');
+    };
+    await connect();
+    const saved = await store.list();
+    expect(saved.map((m) => m.checkpoint)).toEqual([true]);
+    await connect();
+    expect(await store.list()).toEqual(saved);
+    expect(Buffer.from(panel.copyB()).equals(stockLoader)).toBe(true);
+    session.close();
+  });
+
   it('full store + Undo with a backup carrying the same loader reuses it and completes restore with zero saves', async () => {
     const panel = await fakeXl({ layout: XL_SIM });
     const stockBoot = new Uint8Array(panel.boot);

@@ -98,8 +98,10 @@ export class Session extends StandardSession {
   }
 
   private getFlow(key: AdbKey) {
-    const listBackups = this.d.backups.list;
-    const fileBackup = this.d.backups.file;
+    const { backups } = this.d;
+    // bound: BackupStore's methods need their own store
+    const list = backups.list?.bind(backups);
+    const file = backups.file?.bind(backups);
     this.flow ??= new InstallFlow<string, unknown, AppResult, LoaderDevice>(this.d.recipe, {
       asset: (n, p) => this.d.asset(n, p),
       hasAsset: (n) => this.d.hasAsset(n),
@@ -108,8 +110,8 @@ export class Session extends StandardSession {
         save: (meta, files) => this.d.backups.save(meta, files),
         files: (meta) => this.d.backups.files(meta),
         original: () => this.d.backups.original(),
-        ...(listBackups ? { list: () => listBackups() } : {}),
-        ...(fileBackup ? { file: (meta, part) => fileBackup(meta, part) } : {}),
+        ...(list ? { list } : {}),
+        ...(file ? { file } : {}),
       },
       onBackupVerified: (meta) => {
         if (this.closed || meta.checkpoint) return;
