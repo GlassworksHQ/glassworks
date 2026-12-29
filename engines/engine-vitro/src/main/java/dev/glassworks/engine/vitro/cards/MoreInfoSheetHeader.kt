@@ -68,9 +68,8 @@ internal class MoreInfoSheetHeader(
     }
 
     val historyButton: FrameLayout = iconButton(historyIcon, "mdi:chart-box-outline").apply {
-        // HA's header button between the controls and the history: pressed while the history shows.
-        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, "History") { isShowingHistory() }
-        setOnGuardedClick { onHistory() }
+        VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.dialogs.more_info_control.history").ifEmpty { "History" })
+        setOnGuardedClick { if (!isShowingHistory()) onHistory() }
     }
 
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
