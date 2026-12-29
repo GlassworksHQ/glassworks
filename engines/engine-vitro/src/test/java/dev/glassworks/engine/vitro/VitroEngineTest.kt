@@ -2035,6 +2035,13 @@ class VitroEngineTest {
         assertEquals("$base/energy/electricity", buildViewUrl("$base/", "energy", "electricity", "$base/energy"))
         assertEquals("$base/energy/electricity?historyBack=1&backPath=/home",
             buildViewUrl("$base/", "energy", "electricity", "$base/energy?historyBack=1&backPath=/home"))
+        // The rest of an address under the view it opens stays; another view's doesn't.
+        assertEquals("$base/wall-test/living/logs", buildViewUrl(base, "wall-test", "living", "$base/wall-test/living/logs?x=1#a"))
+        assertEquals("$base/wall-test/K%C3%BCche%20plan/a%20b", buildViewUrl(base, "wall-test", "Küche plan", "$base/wall-test/K%C3%BCche%20plan/a%20b"))
+        assertEquals("$base/wall-test/kitchen", buildViewUrl(base, "wall-test", "kitchen", "$base/wall-test/living/logs"))
+        assertEquals("$base/wall-test/living", buildViewUrl(base, "wall-test", "living", "$base/other/living/logs"))
+        assertEquals("$base/wall-test/living", buildViewUrl(base, "wall-test", "living", "http://192.0.2.7:8123/wall-test/living/logs"))
+        assertEquals("$base/light", buildViewUrl(base, "light", "0", "$base/light/0/x"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.
@@ -3016,6 +3023,19 @@ class VitroEngineTest {
             val missing = islandWith(store, """{"type": "custom:button-card", "entity": "light.gone"}""")
             store.markSnapshot(setOf("light.gone"), owner)
             assertTrue(missing.statesComplete())
+            // One Home Assistant couldn't send ends the wait as well (2027.1), without a word that it's gone.
+            val failed = islandWith(store, """{"type": "custom:button-card", "entity": "sensor.giant"}""")
+            assertFalse(failed.statesComplete())
+            store.recordFailure(setOf("sensor.giant"), owner)!!.invoke()
+            assertTrue(failed.statesComplete())
+            assertFalse(store.isMissing("sensor.giant"))
+            // Nor does a card without entities wait for a page whose only read failed.
+            val clock = islandWith(store, """{"type": "custom:clock-card"}""")
+            val retried = Any()
+            store.resetSnapshot(retried)
+            assertFalse(clock.statesComplete())
+            store.recordFailure(setOf("sensor.giant"), retried)!!.invoke()
+            assertTrue(clock.statesComplete())
         } finally {
             server.stop()
         }

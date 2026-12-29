@@ -243,6 +243,47 @@ class ClimateRangeTest {
         }
     }
 
+    /** The store can be ahead of what the dial was last bound with: another panel's newer end is never overwritten. */
+    @Test fun aJanuaryDragDecidesAgainstTheStoreNotTheLastBind() {
+        release = "2027.1.0"
+        for ((highThen, high) in listOf(28.0 to 28.0, 22.0 to 26.0)) {
+            for (moreInfo in listOf(false, true)) {
+                calls.clear()
+                val st = store(heatCool())
+                val view: View = if (moreInfo) MoreInfoSheet(context(st)) {}.apply { show("climate.hall") }
+                    else ThermostatCardView(context(st), card("""{"type":"thermostat","entity":"climate.hall"}"""))
+                ShadowLooper.idleMainLooper()
+                val dial = view.dial()
+                dial.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY))
+                dial.layout(0, 0, 320, 320)
+                touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+                touch(dial, MotionEvent.ACTION_MOVE, 26.0)
+                // The store has it, the bind is still in the queue.
+                st.putLocal(heatCool("target_temp_high" to highThen))
+                touch(dial, MotionEvent.ACTION_UP, 26.0)
+                assertRange(calls.single(), 26.0, high)
+            }
+        }
+    }
+
+    /** The user's own press on the other end isn't another panel's: it goes with the drag. */
+    @Test fun aQueuedPressOnTheOtherEndStaysWhenTheStoreMovesOn() {
+        release = "2027.1.0"
+        val st = store(heatCool())
+        val view = ThermostatCardView(context(st), card("""{"type":"thermostat","entity":"climate.hall"}"""))
+        ShadowLooper.idleMainLooper()
+        val dial = view.dial()
+        dial.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY))
+        dial.layout(0, 0, 320, 320)
+        dial.select(ClimateHandle.HIGH)
+        dial.nudge(1)
+        touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+        touch(dial, MotionEvent.ACTION_MOVE, 21.0)
+        st.putLocal(heatCool("target_temp_high" to 28.0))
+        touch(dial, MotionEvent.ACTION_UP, 21.0)
+        assertRange(calls.single(), 21.0, 24.5)
+    }
+
     @Test fun januaryThermostatCommitsBothEndsWhenAKeyPushesToTheLimit() {
         release = "2027.1.0"
         val st = store(heatCool())

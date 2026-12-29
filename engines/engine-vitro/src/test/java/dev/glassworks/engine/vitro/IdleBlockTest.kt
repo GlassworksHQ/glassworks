@@ -159,6 +159,28 @@ class IdleBlockTest {
         }
     }
 
+    /** 2027.1's Energy settings can hold what Vitro doesn't total: the block goes when they come, as a page's view does. */
+    @Test
+    fun aTableThatWouldLeaveOutHeatLeavesWithTheEnergySettings() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.energyPrefs = januaryWithHeat()
+        server.dashboardConfigs = server.dashboardConfigs + ("energy-idle" to JSONObject("""{"views": [
+            {"title": "Table", "path": "table", "cards": [{"type": "energy-sources-table"}]},
+            {"title": "Use", "path": "use", "cards": [{"type": "energy-usage-graph"}]}]}"""))
+        server.dashboards.put(JSONObject().put("url_path", "energy-idle").put("title", "Energy").put("require_admin", false))
+        ready()
+        for ((view, problem) in listOf("use" to null, "table" to ViewProblem.NEEDS_WEB)) {
+            val a = ask(view, dashboard = "energy-idle")
+            awaitCondition("an answer", tick = { later(50) }) { a.times > 0 }
+            // Its card reads the settings once it's on screen.
+            a.view?.let { (page.view.parent as ViewGroup).addView(it) }
+            awaitCondition("$view: ${a.problem}", tick = { later(100) }) { a.problem == problem && main.session!!.energyResources != null }
+            a.view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            a.handle.close()
+        }
+    }
+
     @Test
     fun theCardsGoOnWhileTheDashboardUnderThemRests() {
         ready()

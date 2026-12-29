@@ -734,6 +734,25 @@ class TileCoreFeaturesSlice4Test {
         }
     }
 
+    /** The tile can be built before Home Assistant says its version: each edit follows the version known then. */
+    @Test fun aTileBuiltBeforeTheVersionStopsAtTheOtherEndOnceItsHaIsOlder() {
+        for ((version, expected) in listOf("2026.12.0" to 76.0, "2027.1.0" to 79.0)) {
+            release = ""
+            calls.clear()
+            val (tile, _) = rangeTile("slider")
+            release = version
+            sliderProgress(tile.all().filterIsInstance<HaHorizontalSliderView>().first { it.isShown }, 95f)
+            assertRangeCall(expected, 76.0.coerceAtLeast(expected))
+        }
+        release = ""
+        calls.clear()
+        val (tile, store) = rangeTile("buttons")
+        release = "2026.12.0"
+        store.putLocal(hallRange(70.0, 70.0))
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        assertFalse(tile.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.isEnabled)
+    }
+
     @Test fun januaryTileButtonsCanPushFromEqualTargetsAtTheMinimum() {
         release = "2027.1.0"
         val (tile, store) = rangeTile("buttons")

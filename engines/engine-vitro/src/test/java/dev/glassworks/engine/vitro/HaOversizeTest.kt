@@ -266,6 +266,47 @@ class HaOversizeTest {
     private fun giantChange(entity: String): JSONObject = JSONObject().put("c", JSONObject().put(entity,
         JSONObject().put("+", JSONObject().put("s", "off").put("a", JSONObject().put("raw", "x".repeat(5 * 1024 * 1024))))))
 
+    /** A dialog had the entity before the page followed it: its old answer can't vouch for a page read that failed. */
+    @Test
+    fun januaryASiblingsSnapshotDoesNotTurnAFailedReadIntoAMissingEntity() {
+        server.haVersion = "2027.1.0"
+        val home = JSONObject(FakeHaServer.ENTITIES_JSON).put("sensor.giant", priceSensor(0))
+        server.initialEntities = home
+        val c = client()
+        c.followEntities(setOf("light.lounge_lamp"))
+        c.start(null)
+        awaitCondition("the page's own") { store["light.lounge_lamp"] != null && store.anyAnswered }
+        val end = c.followWhile(setOf("sensor.giant"))
+        awaitCondition("the dialog's") { store["sensor.giant"] != null }
+        server.initialEntities = JSONObject(home.toString()).put("sensor.giant", priceSensor(0, extraBytes = 5 * 1024 * 1024))
+        c.followEntities(setOf("light.lounge_lamp", "sensor.giant"), additive = true)
+        awaitCondition("the page's read failed", timeoutMs = 20_000) { store.isFailed("sensor.giant") && store["sensor.giant"] == null }
+        c.followEntities(setOf("light.lounge_lamp", "sensor.giant", "sensor.kitchen_temp"), additive = true)
+        awaitCondition("a sibling's snapshot") { store["sensor.kitchen_temp"] != null && !c.hasPendingEntitySnapshots() }
+        assertEquals(false, store.isMissing("sensor.giant"))
+        assertTrue(store.isFailed("sensor.giant"))
+        end()
+    }
+
+    /** An entity only a dialog follows, too large to read: a failed read since January, a missing one before. */
+    @Test
+    fun aDialogsUnreadableEntityIsOnlyMissingBeforeJanuary() {
+        for (version in listOf("2026.12.0", "2027.1.0")) {
+            server.haVersion = version
+            server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON).put("sensor.giant", priceSensor(0, extraBytes = 5 * 1024 * 1024))
+            store.clear()
+            val c = client()
+            c.followEntities(setOf("light.lounge_lamp"))
+            c.start(null)
+            awaitCondition("the page's own") { store["light.lounge_lamp"] != null && store.anyAnswered }
+            val end = c.followWhile(setOf("sensor.giant"))
+            awaitCondition("$version: settled", timeoutMs = 20_000) { store.isSettled("sensor.giant") }
+            assertEquals(version, version.startsWith("2026"), store.isMissing("sensor.giant"))
+            end()
+            c.close()
+        }
+    }
+
     @Test
     fun januaryAReplacementReadCanFailAfterTheSameSubscriptionDeliveredAState() {
         val id = "light.lounge_lamp"

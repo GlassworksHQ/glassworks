@@ -2792,6 +2792,29 @@ class VitroFallbackReturnTest {
         assertEquals(living, fb.fallbackPage().loads.last())
     }
 
+    @Test fun aSidebarRowBelowAViewStaysSelectedAfterTheNavigation() {
+        server.haConfig.put("version", "2027.1.0")
+        server.otherPanels = mapOf("wall-test/living" to "lovelace", "wall-test/living/logs" to "lovelace")
+        server.panelTitles = mapOf("wall-test" to "Wall", "wall-test/living" to "Living", "wall-test/living/logs" to "Logs")
+        val page = readyPage(RecordingEngine())
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
+        val view = vitroView(page)
+        fun selected(): List<Any?> {
+            idle()
+            view.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 1280, 800)
+            return all(view.sidebar).filter { it.tag is String && it.isSelected }.map { it.tag }
+        }
+        awaitMain("the rows") { selected() == listOf("wall-test/living") }
+        page.load("$base/wall-test/living/logs")
+        assertEquals(listOf("wall-test/living/logs"), selected())
+        assertEquals("$base/wall-test/living/logs", host.locations.last())
+        page.load(living)
+        assertEquals(listOf("wall-test/living"), selected())
+        page.load(wall)
+        assertEquals(listOf("wall-test"), selected())
+    }
+
     @Test fun januaryEnergyOnlyHandsTheDashboardViewWithTheIncompleteTotalToHa() {
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
         server.energyPrefs = januaryWithHeat()

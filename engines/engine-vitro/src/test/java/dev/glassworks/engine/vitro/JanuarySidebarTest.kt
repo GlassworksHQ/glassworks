@@ -47,6 +47,7 @@ class JanuarySidebarTest {
     private val store = EntityStore()
     private lateinit var owner: VitroView
     private var dashboard = "board"
+    private var url: String? = null
     private val visits = mutableListOf<String>()
     private var user = "Sam Rivera"
     private val panels = checkNotNull(HaPanels.parse(JSONObject("""{"success":true,"result":{
@@ -78,7 +79,7 @@ class JanuarySidebarTest {
             sidebar.panels = { panels }
             useTestSession(testSession(store, haConfig = { JSONObject().put("version", version) },
                 haUser = { JSONObject().put("id", "sam").put("name", user).put("is_admin", true) },
-                pageStorage = { storage }, navigate = { visits += it },
+                pageUrl = { url }, pageStorage = { storage }, navigate = { visits += it },
                 subscribeWs = { msg, callback, _ ->
                     if (msg.optString("key") == "sidebar") {
                         callback(JSONObject("""{"value":{"hiddenPanels":["board/storage"]}}"""))
@@ -142,6 +143,26 @@ class JanuarySidebarTest {
         owner.sidebar.selectionChanged()
         selected()
         assertTrue(all(owner.sidebar).none { it.tag in listOf("board/storage", "board/detail", "board/private") })
+    }
+
+    /** A row below a view's own path: the page's address says it, as the view alone would light its parent. */
+    @Test fun theDeepestRowOfTheAddressIsSelectedUntilTheViewChanges() {
+        mount()
+        fun open(path: String, view: String) {
+            url = "http://homeassistant.local:8123/$path"
+            assertTrue(owner.navigateToView(view))
+            layout()
+        }
+        open("board/lab/logs?kiosk=1#top", "lab")
+        selected("board/lab/logs")
+        open("board/lab", "lab")
+        selected("board/lab")
+        open("board/lab/logs/today", "lab")
+        selected("board/lab/logs")
+        // A tab tap picks the view before the address follows it.
+        assertTrue(owner.navigateToView("laboratory"))
+        layout()
+        selected("board")
     }
 
     @Test fun nestedPathsStayOnTheSameHomeAssistantAndLegacyErrorsAreIgnored() {

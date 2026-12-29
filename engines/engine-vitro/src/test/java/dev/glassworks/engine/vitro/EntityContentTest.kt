@@ -50,6 +50,18 @@ class EntityContentTest {
         }
     }
 
+    /** entity-time-format-config.ts: a row's old `format` is its `time_format`, unless it has one, an empty one too. */
+    @Test fun theOldFormatOptionStillFormatsANewSecondary() {
+        val state = sensor.copy(lastChanged = 1_700_000_000.0)
+        fun row(options: String) = EntityContent.rowSecondary(JSONObject("""{"secondary":[{"type":"state","state":"last_changed"}]$options}"""))!!
+            .display(state, 1_700_000_000_000L + 3_600_000L, config).text
+        val date = row(""","time_format":"date"""")
+        assertEquals(date, row(""","format":"date""""))
+        assertEquals(date, row(""","format":"relative","time_format":"date""""))
+        assertEquals(row(""), row(""","format":"date","time_format":"""""))
+        assertEquals(false, date == row(""))
+    }
+
     @Test fun newAndResavedTilesKeepTheSameContent() {
         assertEquals("Room", primary("{}"))
         assertEquals("Room North", primary("""{"name":[{"type":"entity"},{"type":"text","text":"North"}]}"""))
