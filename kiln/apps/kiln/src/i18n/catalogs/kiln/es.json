@@ -1483,8 +1483,17 @@
   "undo.fwMismatch.matchBody": "Esta copia corresponde al firmware {backup}, pero tu panel tiene {panel}. No se ha cambiado nada. Tienes una copia guardada de {panel}.",
   "undo.fwMismatch.useMatching": "Usar copia coincidente",
   "explain.bootMismatch.title": "Esta copia no coincide con tu panel",
-  "explain.bootMismatch.fix": "El software de tu panel difiere de esta copia ({summary}). Elige otra copia guardada o un archivo ZIP del firmware actual del panel.",
+  "explain.bootMismatch.fix": "Esta copia pertenece a otra versión del software de tu panel. Elige otra copia guardada o un archivo ZIP de copia de la versión que ejecuta ahora.",
   "failure.restoreAnyway.toggle": "Restaurar esta de todos modos…",
-  "failure.restoreAnyway.body": "Úsalo solo si un intento anterior se detuvo a medias con la copia equivocada. Restaurar una copia de otra versión de firmware puede impedir que el panel arranque.",
-  "failure.restoreAnyway.confirm": "Restaurar esta de todos modos"
+  "failure.restoreAnyway.body": "Usa esto si una restauración anterior con esta misma copia se detuvo a mitad, o si estás seguro de que esta copia pertenece a tu panel. Restaurar una copia de otra versión puede impedir que el panel arranque.",
+  "failure.restoreAnyway.confirm": "Restaurar esta de todos modos",
+  "explain.bootUnreadable.title": "Kiln no pudo comprobar esta copia con tu panel",
+  "explain.bootUnreadable.fix": "Kiln no pudo comprobar si esta copia encaja con tu panel. Esto puede pasar si una restauración anterior se detuvo a mitad. Elige otra copia o restaura esta si estás seguro de que pertenece a este panel.",
+  "failure.restoreUnreadable.toggle": "Restaurar esta copia…",
+  "failure.restoreUnreadable.body": "Continúa solo si estás seguro de que esta copia pertenece a tu panel, por ejemplo si una restauración anterior se detuvo a mitad.",
+  "failure.restoreUnreadable.confirm": "Restaurar esta copia",
+  "undo.checkingBoot.title": "Comprobando que esta copia encaja con tu panel",
+  "undo.fwMismatch.anywayToggle": "Usar esta de todos modos…",
+  "undo.fwMismatch.anywayBody": "Continúa solo si estás seguro de que esta copia pertenece a tu panel. Kiln volverá a comprobar el software del panel en modo de recuperación antes de escribir nada.",
+  "undo.fwMismatch.anywayConfirm": "Usar esta de todos modos"
 }

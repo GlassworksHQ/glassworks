@@ -162,6 +162,53 @@ describe('compareBootImages patch invariance across all wizard frame boot format
 
     expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
   });
+
+  it('header v1 with a non-empty recovery DTBO that moves after ramdisk growth still matches', async () => {
+    const dtbo = pattern(3200, 77);
+    const stock = bootImage({
+      version: 1, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
+      kernel: pattern(8192, 70), ramdisk: ramdiskFor(0x28), recoveryDtbo: dtbo,
+    });
+    new DataView(stock.buffer).setUint32(44, osVersionWord(9, 0, 0, 2024, 6), true);
+    const { image: patched } = await patchBootImage({ boot: stock, magisk: arm32Magisk, overlay });
+    // Confirm the ramdisk grew and shifted recoveryDtbo's offset in the patched image
+    const stockRamdisk = new DataView(stock.buffer).getUint32(16, true);
+    const patchedRamdisk = new DataView(patched.buffer).getUint32(16, true);
+    expect(patchedRamdisk).not.toBe(stockRamdisk);
+    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+
+    // Changing a byte in recoveryDtbo is detected as a mismatch
+    const diffDtbo = bootImage({
+      version: 1, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
+      kernel: pattern(8192, 70), ramdisk: ramdiskFor(0x28), recoveryDtbo: pattern(3200, 78),
+    });
+    new DataView(diffDtbo.buffer).setUint32(44, osVersionWord(9, 0, 0, 2024, 6), true);
+    expect(compareBootImages(diffDtbo, stock)).toMatchObject({ status: 'mismatch', diffs: ['recovery-dtbo'] });
+  });
+
+  it('single-logo Gen 2 image (4.10.0) matches its own patched image but mismatches a 2-logo Gen 2 image (point 23)', async () => {
+    const oneLogo = bootImage({
+      version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
+      kernel: pattern(8192, 85), ramdisk: ramdiskFor(0xb7),
+      second: rsce([{ name: 'rk-kernel.dtb', data: dtb(86) }, { name: 'logo.bmp', data: stockLogo }]),
+      dtb: dtb(87),
+    });
+    const twoLogos = bootImage({
+      version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
+      kernel: pattern(8192, 85), ramdisk: ramdiskFor(0xb7),
+      second: rsce([
+        { name: 'rk-kernel.dtb', data: dtb(86) },
+        { name: 'logo.bmp', data: stockLogo },
+        { name: 'logo_kernel.bmp', data: stockLogo },
+      ]),
+      dtb: dtb(87),
+    });
+    const splashedOne = await replaceBootRsceLogos(oneLogo, newLogo, ['logo.bmp']);
+    const { image: patchedOne } = await patchBootImage({ boot: splashedOne, magisk: arm64Magisk, overlay });
+    expect(compareBootImages(patchedOne, oneLogo)).toEqual({ status: 'match', stockAlready: false });
+    // Different set of logo entry names (even with identical kernel/DTB/non-logo RSCE) -> mismatch!
+    expect(compareBootImages(patchedOne, twoLogos)).toMatchObject({ status: 'mismatch', diffs: ['resources'] });
+  });
 });
 
 describe('compareBootImages detects firmware mismatches and handles unreadable boots safely', () => {
@@ -178,13 +225,18 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     return img;
   };
 
-  it('detects a different kernel', () => {
+  it('detects a different kernel and treats a half-written kernel (intact header) as a kernel mismatch (point 21)', () => {
     const backup = baseBoot();
     const installed = backup.slice();
     installed[2048 + 100]! ^= 0xff; // inside kernel block
     const res = compareBootImages(installed, backup);
     expect(res).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
     if (res.status === 'mismatch') expect(res.summary).toContain('kernel');
+
+    // Half-written kernel: header intact, second half of kernel zeroed (e.g. interrupted Undo write)
+    const halfWritten = backup.slice();
+    halfWritten.fill(0, 2048 + 4096, 2048 + 8192);
+    expect(compareBootImages(halfWritten, backup)).toMatchObject({ status: 'mismatch', diffs: ['kernel'] });
   });
 
   it('detects a different os_version / security patch level and formats it clearly', () => {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupZip, isBackupIdTaken,
-  parseBackupDate, readBackupZip, readFirmwareVersion, sha256sums, type BackupFile, type BackupMeta,
+  parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, sha256sums, type BackupFile, type BackupMeta,
 } from '../src/backup';
 import { crc32, zipBlob } from '../src/zip';
 import { installFakeIdb } from './fakeIdb';
@@ -137,10 +137,30 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect((await store.files(all[0]!))[0]!.data).toEqual(new Uint8Array([8, 9, 10]));
     expect((await store.files(all[1]!))[0]!.data).toEqual(new Uint8Array([5, 6, 7]));
 
-    // ZIP backup.json carries firmware automatically when present
+    // ZIP backup.json carries firmware automatically when present, and readBackupZip returns it (DeepSeek check)
     const zip = backupZip(all[0]!, await store.files(all[0]!));
     const text = new TextDecoder().decode(await zip.arrayBuffer());
     expect(text).toContain('"firmware": "NSPanel120P_3.7.0"');
+    const parsed = await readBackupZip(zip, 'panel-backup');
+    expect(parsed.firmware).toBe('NSPanel120P_3.7.0');
+    // Older ZIP without firmware leaves parsed.firmware undefined
+    const oldZip = backupZip(all[1]!, await store.files(all[1]!));
+    expect((await readBackupZip(oldZip, 'panel-backup')).firmware).toBeUndefined();
+  });
+
+  it('reads all readable firmware properties in order for multi-property matching (point 24)', async () => {
+    const panel = {
+      run: async (cmd: string) => {
+        const prop = cmd.replace(/^getprop /, '');
+        if (prop === 'ro.build.display.id') return { out: '4.7.0\n', code: 0 };
+        if (prop === 'ro.product.version') return { out: 'ns_relay_4.7.0\n', code: 0 };
+        return { out: 'err\n', code: 1 };
+      },
+    };
+    expect(await readAllFirmwareVersions(panel, ['ro.build.display.id', 'ro.product.version', 'ro.broken'])).toEqual([
+      '4.7.0',
+      'ns_relay_4.7.0',
+    ]);
   });
 
   it('reads firmware version using frame props with ro.build.display.id fallback, ignores non-zero exit codes, and bounds each property separately', async () => {

@@ -1483,8 +1483,17 @@
   "undo.fwMismatch.matchBody": "Dieses Backup ist für Firmware {backup}, aber auf deinem Panel läuft {panel}. Es wurde nichts geändert. Du hast ein gespeichertes Backup für {panel}.",
   "undo.fwMismatch.useMatching": "Passendes Backup verwenden",
   "explain.bootMismatch.title": "Dieses Backup passt nicht zu deinem Panel",
-  "explain.bootMismatch.fix": "Die Software auf deinem Panel unterscheidet sich von diesem Backup ({summary}). Wähle ein anderes gespeichertes Backup oder eine Backup-ZIP-Datei für die aktuelle Firmware deines Panels.",
+  "explain.bootMismatch.fix": "Dieses Backup stammt von einer anderen Version der Software deines Panels. Wähle ein anderes gespeichertes Backup oder eine Backup-ZIP-Datei von der aktuell laufenden Version.",
   "failure.restoreAnyway.toggle": "Dieses trotzdem wiederherstellen…",
-  "failure.restoreAnyway.body": "Nutze das nur, wenn ein früheres Rückgängigmachen mit dem falschen Backup mittendrin abgebrochen ist. Ein Backup einer anderen Firmware-Version kann verhindern, dass das Panel startet.",
-  "failure.restoreAnyway.confirm": "Dieses trotzdem wiederherstellen"
+  "failure.restoreAnyway.body": "Verwende dies, wenn ein früheres Rückgängigmachen mit demselben Backup unterwegs abgebrochen wurde oder du sicher bist, dass dieses Backup zu deinem Panel gehört. Ein Backup von einer anderen Software-Version kann verhindern, dass dein Panel startet.",
+  "failure.restoreAnyway.confirm": "Dieses trotzdem wiederherstellen",
+  "explain.bootUnreadable.title": "Kiln konnte dieses Backup nicht mit deinem Panel vergleichen",
+  "explain.bootUnreadable.fix": "Kiln konnte nicht prüfen, ob dieses Backup zu deinem Panel passt. Das kann passieren, wenn ein früheres Rückgängigmachen unterwegs abgebrochen wurde. Wähle ein anderes Backup oder stelle dieses Backup wieder her, wenn du sicher bist, dass es zu diesem Panel gehört.",
+  "failure.restoreUnreadable.toggle": "Dieses Backup wiederherstellen…",
+  "failure.restoreUnreadable.body": "Fahre nur fort, wenn du sicher bist, dass dieses Backup zu deinem Panel gehört, zum Beispiel wenn ein früheres Rückgängigmachen unterwegs abgebrochen wurde.",
+  "failure.restoreUnreadable.confirm": "Dieses Backup wiederherstellen",
+  "undo.checkingBoot.title": "Es wird geprüft, ob dieses Backup zu deinem Panel passt",
+  "undo.fwMismatch.anywayToggle": "Trotzdem dieses verwenden…",
+  "undo.fwMismatch.anywayBody": "Fahre nur fort, wenn du sicher bist, dass dieses Backup zu deinem Panel gehört. Kiln prüft die Software auf deinem Panel im Wiederherstellungsmodus noch einmal, bevor etwas geschrieben wird.",
+  "undo.fwMismatch.anywayConfirm": "Trotzdem dieses verwenden"
 }

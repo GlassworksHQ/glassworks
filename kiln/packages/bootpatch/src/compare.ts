@@ -3,10 +3,11 @@
 //
 // Compares an installed boot image against a backup boot image across only the parts that Kiln's
 // boot patch (Magisk ramdisk repack + optional Rockchip RSCE splash replacement) never changes:
-// header version, page size, os_version/patch level, kernel bytes, DTB, recovery DTBO, and either
-// every non-logo RSCE entry in `second` (such as rk-kernel.dtb) or the raw `second` block.
-// Pure and synchronous (no WASM / ramdisk decompression). Unreadable, half-written, or unknown
-// boot formats return `unreadable` so recovery is never blocked when the panel needs rescue.
+// header version, page size, os_version/patch level, kernel bytes, DTB, recovery DTBO, RSCE logo
+// entry names, and either every non-logo RSCE entry in `second` (such as rk-kernel.dtb) or the raw
+// `second` block. Pure and synchronous (no WASM / ramdisk decompression). Images whose header or
+// blocks cannot be parsed return `unreadable`; a half-written boot whose header is still intact
+// compares as a `mismatch`.
 
 import { isRsce, parseRsce } from './rsce';
 
@@ -37,6 +38,7 @@ interface ParsedBoot {
   kernel: Uint8Array;
   second: Uint8Array;
   rsceKeep?: { path: string; data: Uint8Array }[];
+  rsceLogoNames?: string[];
   recoveryDtbo: Uint8Array;
   dtb: Uint8Array;
 }
@@ -94,6 +96,7 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
   const dtb = version === 2 ? blocks[4]! : new Uint8Array(0);
 
   let rsceKeep: { path: string; data: Uint8Array }[] | undefined;
+  let rsceLogoNames: string[] | undefined;
   if (second.length >= 4 && isRsce(second)) {
     try {
       const r = parseRsce(second);
@@ -101,12 +104,18 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
         .filter((e) => !SPLASH_LOGO.test(e.path))
         .map((e) => ({ path: e.path, data: e.data }))
         .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      // Our patch replaces splash picture bytes while keeping the same entry names; different firmware
+      // variants (e.g. single-logo Gen 2 4.10.0 vs 2-logo earlier Gen 2, or 4-logo X1i/X2i) differ here.
+      rsceLogoNames = r.entries
+        .filter((e) => SPLASH_LOGO.test(e.path))
+        .map((e) => e.path)
+        .sort();
     } catch {
       return 'unreadable RSCE resource block';
     }
   }
 
-  return { version, pageSize, osVersion, kernel, second, rsceKeep, recoveryDtbo, dtb };
+  return { version, pageSize, osVersion, kernel, second, rsceKeep, rsceLogoNames, recoveryDtbo, dtb };
 }
 
 function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {
@@ -115,6 +124,12 @@ function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {
     for (let i = 0; i < a.rsceKeep.length; i++) {
       if (a.rsceKeep[i]!.path !== b.rsceKeep[i]!.path) return false;
       if (!sameBytes(a.rsceKeep[i]!.data, b.rsceKeep[i]!.data)) return false;
+    }
+    const la = a.rsceLogoNames ?? [];
+    const lb = b.rsceLogoNames ?? [];
+    if (la.length !== lb.length) return false;
+    for (let i = 0; i < la.length; i++) {
+      if (la[i] !== lb[i]) return false;
     }
     return true;
   }

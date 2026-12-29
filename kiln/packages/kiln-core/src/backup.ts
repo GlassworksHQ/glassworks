@@ -207,6 +207,36 @@ export async function readFirmwareVersion(
   return undefined;
 }
 
+/**
+ * Reads every readable non-empty firmware property from `[...props, 'ro.build.display.id']`
+ * (accepting only commands with exit code 0, each with its own short timeout).
+ * Used during Undo so a backup captured from a fallback property still matches the same panel
+ * when the preferred property is readable later.
+ */
+export async function readAllFirmwareVersions(
+  panel: Pick<PanelShell, 'run'>,
+  props: readonly string[] = [],
+  o?: AbortSignal | { signal?: AbortSignal; perPropMs?: number },
+): Promise<string[]> {
+  const outer = o instanceof AbortSignal ? o : o?.signal;
+  const perPropMs = o instanceof AbortSignal ? 2_000 : (o?.perPropMs ?? 2_000);
+  const candidates = [...new Set([...props, 'ro.build.display.id'])];
+  const values: string[] = [];
+  for (const prop of candidates) {
+    if (outer?.aborted) break;
+    if (!/^[A-Za-z0-9._-]+$/.test(prop)) continue;
+    try {
+      const r = await panel.run(`getprop ${prop}`, propSignal(perPropMs, outer));
+      if (r.code !== 0) continue;
+      const val = r.out.replace(/\r/g, '').split('\n')[0]?.trim() ?? '';
+      if (val && val.toLowerCase() !== 'unknown' && !values.includes(val)) values.push(val);
+    } catch {
+      /* try next property */
+    }
+  }
+  return values;
+}
+
 /** Same format as `shasum -a 256 *.img` (fel-install.sh), so the CLI's --undo accepts the unzipped backup. */
 export function sha256sums(files: { part: string; sha256: string }[]): string {
   return [...files].sort((a, b) => (a.part < b.part ? -1 : 1)).map((f) => `${f.sha256}  ${f.part}.img\n`).join('');

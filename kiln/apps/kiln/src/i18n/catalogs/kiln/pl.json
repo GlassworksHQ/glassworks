@@ -1483,8 +1483,17 @@
   "undo.fwMismatch.matchBody": "Ta kopia jest z wersji {backup}, a na panelu działa {panel}. Nic nie zmieniono. Masz zapisaną kopię dla wersji {panel}.",
   "undo.fwMismatch.useMatching": "Użyj pasującej kopii",
   "explain.bootMismatch.title": "Ta kopia nie pasuje do tego panelu",
-  "explain.bootMismatch.fix": "Oprogramowanie na panelu różni się od tej kopii ({summary}). Wybierz inną zapisaną kopię lub plik ZIP z obecnej wersji panelu.",
+  "explain.bootMismatch.fix": "Ta kopia pochodzi z innej wersji oprogramowania twojego panelu. Wybierz inną zapisaną kopię lub plik ZIP z wersji, która działa teraz.",
   "failure.restoreAnyway.toggle": "Przywróć mimo to…",
-  "failure.restoreAnyway.body": "Użyj tego tylko wtedy, gdy wcześniejsze przywracanie przerwało się w połowie z niewłaściwą kopią. Przywrócenie kopii z innej wersji może uniemożliwić uruchomienie panelu.",
-  "failure.restoreAnyway.confirm": "Przywróć mimo to"
+  "failure.restoreAnyway.body": "Użyj tego, jeśli wcześniejsze przywracanie tej samej kopii przerwało się w połowie, lub jeśli masz pewność, że ta kopia należy do twojego panelu. Przywrócenie kopii z innej wersji oprogramowania może uniemożliwić uruchomienie panelu.",
+  "failure.restoreAnyway.confirm": "Przywróć mimo to",
+  "explain.bootUnreadable.title": "Kiln nie mógł porównać tej kopii z twoim panelem",
+  "explain.bootUnreadable.fix": "Kiln nie mógł sprawdzić, czy ta kopia pasuje do twojego panelu. Tak się zdarza, gdy wcześniejsze przywracanie przerwało się w połowie. Wybierz inną kopię albo przywróć tę, jeśli masz pewność, że należy do tego panelu.",
+  "failure.restoreUnreadable.toggle": "Przywróć tę kopię…",
+  "failure.restoreUnreadable.body": "Kontynuuj tylko wtedy, gdy masz pewność, że ta kopia należy do twojego panelu, na przykład gdy wcześniejsze przywracanie przerwało się w połowie.",
+  "failure.restoreUnreadable.confirm": "Przywróć tę kopię",
+  "undo.checkingBoot.title": "Sprawdzanie, czy ta kopia pasuje do twojego panelu",
+  "undo.fwMismatch.anywayToggle": "Użyj tej mimo wszystko…",
+  "undo.fwMismatch.anywayBody": "Kontynuuj tylko wtedy, gdy masz pewność, że ta kopia należy do twojego panelu. Kiln i tak sprawdzi oprogramowanie panelu w trybie odzyskiwania, zanim cokolwiek zapisze.",
+  "undo.fwMismatch.anywayConfirm": "Użyj tej mimo wszystko"
 }

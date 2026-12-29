@@ -510,7 +510,13 @@ export function Firing({ s, session, frame }: P) {
   const elapsedSec = s.progress.started ? Math.max(0, Math.floor((now - s.progress.started) / 1000)) : 0;
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
-  const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: tx(m.text), state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next', ...(time(m) ? { time: time(m) } : {}) }));
+  const rows: ProgressRow[] = steps.map((m, i) => ({
+    id: m.text,
+    label: tx(m.text),
+    state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next',
+    ...(time(m) ? { time: time(m) } : {}),
+    ...(undo && i === at && s.progress.phase === 'boot' && s.progress.overall > 0.05 && s.progress.title ? { note: tx(s.progress.title) } : {}),
+  }));
   const safety = firingSafetyNote(s, frame, t);
   const remainingText = s.ask ? '' : remainingTimeText(t, s, now);
   const showUndoChecking = safety.truth.undoVerifying;
@@ -1159,6 +1165,8 @@ export function UndoRemove({ s, session, frame }: P) {
   const giving = u.note?.kind === 'busy';
   const canGoOn = undoGivenBack(u, frame);
   const stopped = !giving && !canGoOn && u.note?.kind === 'err';
+  const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
+  useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
   if (giving) {
     return (
       <section className="card" aria-labelledby="h">
@@ -1252,6 +1260,25 @@ export function UndoRemove({ s, session, frame }: P) {
           </>
         )}
       </div>
+      {u.firmwareMismatch && (
+        <Collapsible.Root open={fwAnywayOpen} onOpenChange={setFwAnywayOpen} className={x.restoreAnyway}>
+          <Collapsible.Trigger className={x.quietLink}>{t('undo.fwMismatch.anywayToggle')}</Collapsible.Trigger>
+          <Collapsible.Content className={x.restoreAnywayBox}>
+            <p className="small">{t('undo.fwMismatch.anywayBody')}</p>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={!!s.busy}
+              onClick={() => {
+                setFwAnywayOpen(false);
+                void session.click('undo-remove', () => session.undoRemove({ ignoreFirmwareMismatch: true }));
+              }}
+            >
+              {t('undo.fwMismatch.anywayConfirm')}
+            </button>
+          </Collapsible.Content>
+        </Collapsible.Root>
+      )}
       <div className={x.undoFootWrap}>
         <Foot busy={!!s.busy} />
       </div>
@@ -1349,13 +1376,17 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
         </div>
       )}
-      {f.bootMismatch && restoreAnyway && (
+      {f.bootCheckStop && restoreAnyway && (
         <Collapsible.Root open={anywayOpen} onOpenChange={setAnywayOpen} className={x.restoreAnyway}>
-          <Collapsible.Trigger className={x.quietLink}>{t('failure.restoreAnyway.toggle')}</Collapsible.Trigger>
+          <Collapsible.Trigger className={x.quietLink}>
+            {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.toggle') : t('failure.restoreAnyway.toggle')}
+          </Collapsible.Trigger>
           <Collapsible.Content className={x.restoreAnywayBox}>
-            <p className="small">{t('failure.restoreAnyway.body')}</p>
+            <p className="small">
+              {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.body') : t('failure.restoreAnyway.body')}
+            </p>
             <button type="button" className="btn ghost" onClick={restoreAnyway}>
-              {t('failure.restoreAnyway.confirm')}
+              {f.bootCheckStop.kind === 'unreadable' ? t('failure.restoreUnreadable.confirm') : t('failure.restoreAnyway.confirm')}
             </button>
           </Collapsible.Content>
         </Collapsible.Root>

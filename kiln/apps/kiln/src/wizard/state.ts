@@ -94,8 +94,13 @@ export interface Failure {
   connectHelp?: boolean;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
-  /** Set when recovery-mode boot comparison stopped a mismatched backup before writing anything. */
-  bootMismatch?: { summary: string; diffs: readonly string[] };
+  /** Set when recovery-mode boot comparison stopped before writing (mismatch or unreadable installed boot). */
+  bootCheckStop?: {
+    kind: 'mismatch' | 'unreadable';
+    installedSha256?: string;
+    summary?: string;
+    diffs?: readonly string[];
+  };
 }
 
 export interface UndoBackupOption {
@@ -159,8 +164,6 @@ export interface UndoState {
   resetWaiting?: true;
   /** Set when adb read a different firmware version on the panel than the chosen backup's recorded version. */
   firmwareMismatch?: { panel: string; backup: string; matchingId?: string };
-  /** Set after the user explicitly confirms "Restore this one anyway" for the current backup after a boot mismatch. */
-  allowBootMismatch?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
@@ -317,8 +320,18 @@ export function reduce(s: WizardState, a: Action): WizardState {
     }
     case 'log': {
       const log = [...s.log, a.line].slice(-LOG_LIMIT);
-      // the temporary loader went back on, verified: this attempt left the panel as it found it
-      if (a.line.endsWith(LOADER_PUT_BACK)) return { ...s, log, wrote: false, touched: false, putBack: true, changed: s.changedAtStart };
+      // the temporary loader went back on, verified: this attempt left the panel as it found it, and it restarted into Android
+      if (a.line.endsWith(LOADER_PUT_BACK)) {
+        return {
+          ...s,
+          log,
+          wrote: false,
+          touched: false,
+          putBack: true,
+          changed: s.changedAtStart,
+          undo: s.undo.inRecovery ? { ...s.undo, inRecovery: false } : s.undo,
+        };
+      }
       const wrote = s.wrote || /(flashed|restored) and verified/.test(a.line);
       return { ...s, log, wrote, changed: wrote ? 'written' : s.changed };
     }

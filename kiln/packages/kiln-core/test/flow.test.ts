@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
+  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
   type BackupMeta, type BackupPlan, type FlowUi, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -294,16 +294,20 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
 describe('restoreFromBackup recovery-mode boot comparison', () => {
   const backupFiles = () => new Map([['boot', new Uint8Array(4096).fill(1)], ['vbmeta', new Uint8Array(4096).fill(2)]]);
 
-  it('logs a match and restores normally when compareBoot returns match', async () => {
+  it('logs a match, reports check progress (point 12), and restores normally when compareBoot returns match', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
+    const checks: [number, number][] = [];
     const p: BackupPlan = { ...plan, compareBoot: () => ({ status: 'match', stockAlready: false }) };
-    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l));
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, {
+      onCheckProgress: (done, total) => checks.push([done, total]),
+    });
     expect(u.flashed).toEqual(['boot', 'vbmeta']);
+    expect(checks.length).toBeGreaterThan(0);
     expect(logs.some((l) => l.includes('boot matches this backup'))).toBe(true);
   });
 
-  it('stops with nothing written, throws BootMismatchError, and restores the RockUSB loader on mismatch', async () => {
+  it('stops with nothing written, throws BootMismatchError with installedSha256, and restores the RockUSB loader on mismatch', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
     let loaderRestored = false;
@@ -311,35 +315,110 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
       ...plan,
       compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
     };
-    await expect(
-      restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, async () => { loaderRestored = true; }),
-    ).rejects.toBeInstanceOf(BootMismatchError);
+    const err = await restoreFromBackup(
+      p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, async () => { loaderRestored = true; },
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(BootMismatchError);
+    expect((err as BootMismatchError).installedSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(u.flashed).toEqual([]);
     expect(loaderRestored).toBe(true);
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
   });
 
-  it('allows restore when allowBootMismatch is explicitly confirmed', async () => {
+  it('bound bootOverride always re-reads installed boot and proceeds ONLY when both backupId and installedSha256 match (point 19)', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
+    let compareCalls = 0;
     const p: BackupPlan = {
       ...plan,
-      compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
+      compareBoot: () => { compareCalls++; return { status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }; },
     };
-    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, { allowBootMismatch: true });
+    const err = await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, { backupId: 'b-1' })
+      .catch((e) => e) as BootMismatchError;
+    expect(err).toBeInstanceOf(BootMismatchError);
+
+    // Wrong backupId -> STILL stops!
+    await expect(restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, {
+      backupId: 'b-2',
+      bootOverride: { kind: 'mismatch', backupId: 'b-1', installedSha256: err.installedSha256 },
+    })).rejects.toBeInstanceOf(BootMismatchError);
+    expect(u.flashed).toEqual([]);
+
+    // Wrong installedSha256 (a different panel plugged in!) -> STILL stops!
+    await expect(restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, {
+      backupId: 'b-1',
+      bootOverride: { kind: 'mismatch', backupId: 'b-1', installedSha256: 'ff'.repeat(32) },
+    })).rejects.toBeInstanceOf(BootMismatchError);
+    expect(u.flashed).toEqual([]);
+
+    // Exact backupId AND installedSha256 -> re-reads boot and proceeds!
+    const beforeCalls = compareCalls;
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, {
+      backupId: 'b-1',
+      bootOverride: { kind: 'mismatch', backupId: 'b-1', installedSha256: err.installedSha256 },
+    });
+    expect(compareCalls).toBe(beforeCalls + 1);
     expect(u.flashed).toEqual(['boot', 'vbmeta']);
     expect(logs.some((l) => l.includes('despite boot mismatch'))).toBe(true);
   });
 
-  it('logs and continues restoring when boot cannot be compared (unreadable / half-written)', async () => {
+  it('retries USB read error once, then throws connection error with loader put-back if second read fails (point 20)', async () => {
+    const u = new FakeUboot();
+    const fb = new Fastboot(u);
+    const origRead = fb.readPartition.bind(fb);
+    let bootReads = 0;
+    let compared = false;
+    fb.readPartition = async (part, on) => {
+      if (!compared && part === 'boot') {
+        bootReads++;
+        if (bootReads === 1) throw new Error('transfer error');
+      }
+      return origRead(part, on);
+    };
+    const p: BackupPlan = { ...plan, compareBoot: () => { compared = true; return { status: 'match', stockAlready: false }; } };
+    await restoreFromBackup(p, fb, backupFiles(), () => {});
+    expect(bootReads).toBe(2);
+    expect(u.flashed).toEqual(['boot', 'vbmeta']);
+
+    const u2 = new FakeUboot();
+    const fb2 = new Fastboot(u2);
+    let failAttempts = 0;
+    fb2.readPartition = async () => { failAttempts++; throw new Error('transfer error: disconnected'); };
+    const logs: string[] = [];
+    let loaderRestored = false;
+    await expect(restoreFromBackup(p, fb2, backupFiles(), (l) => logs.push(l), undefined, async () => { loaderRestored = true; }))
+      .rejects.toThrow(/transfer error/);
+    expect(failAttempts).toBe(2);
+    expect(u2.flashed).toEqual([]);
+    expect(loaderRestored).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+  });
+
+  it('throws BootUnreadableError on unreadable boot with loader put-back, and proceeds only with matching bound override (point 20)', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
+    let loaderRestored = false;
     const p: BackupPlan = {
       ...plan,
       compareBoot: () => ({ status: 'unreadable', reason: 'missing ANDROID! header' }),
     };
-    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l));
+    const err = await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, async () => { loaderRestored = true; }, undefined, undefined, { backupId: 'b-1' })
+      .catch((e) => e) as BootUnreadableError;
+    expect(err).toBeInstanceOf(BootUnreadableError);
+    expect(err.installedSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(u.flashed).toEqual([]);
+    expect(loaderRestored).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+
+    await expect(restoreFromBackup(p, new Fastboot(u), backupFiles(), () => {}, undefined, undefined, undefined, undefined, {
+      backupId: 'b-1',
+      bootOverride: { kind: 'unreadable', backupId: 'b-1', installedSha256: 'aa'.repeat(32) },
+    })).rejects.toBeInstanceOf(BootUnreadableError);
+
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, {
+      backupId: 'b-1',
+      bootOverride: { kind: 'unreadable', backupId: 'b-1', installedSha256: err.installedSha256 },
+    });
     expect(u.flashed).toEqual(['boot', 'vbmeta']);
-    expect(logs.some((l) => l.includes('could not compare boot'))).toBe(true);
   });
 });

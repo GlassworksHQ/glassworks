@@ -3,12 +3,12 @@ export { webUsbDevices } from './devices';
 export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBody, retryAfterMs, type ResumeOptions } from './download';
 export {
   BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
-  isBackupIdTaken, namedBackupZip, parseBackupDate, readBackupZip, readFirmwareVersion, readNamedBackupZip,
-  sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
+  isBackupIdTaken, namedBackupZip, parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion,
+  readNamedBackupZip, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, BootMismatchError, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
-  type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
+  BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
+  type AskKind, type Bar, type BootOverride, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
 } from './flow';
 export type { BackupPlan, BootCompareResult, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
 export {

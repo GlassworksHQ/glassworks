@@ -1483,8 +1483,17 @@
   "undo.fwMismatch.matchBody": "Den här säkerhetskopian är för {backup}, men panelen kör {panel}. Inget har ändrats. Du har en sparad säkerhetskopia från {panel}.",
   "undo.fwMismatch.useMatching": "Använd matchande säkerhetskopia",
   "explain.bootMismatch.title": "Den här säkerhetskopian stämmer inte med din panel",
-  "explain.bootMismatch.fix": "Programvaran på panelen skiljer sig från den här säkerhetskopian ({summary}). Välj en annan sparad säkerhetskopia eller en ZIP-fil från panelens nuvarande programvara.",
+  "explain.bootMismatch.fix": "Den här säkerhetskopian kommer från en annan version av panelens programvara. Välj en annan sparad säkerhetskopia eller en ZIP-fil från versionen som körs nu.",
   "failure.restoreAnyway.toggle": "Återställ den här ändå…",
-  "failure.restoreAnyway.body": "Använd bara detta om en tidigare återställning avbröts halvvägs med fel säkerhetskopia. Att återställa en kopia från en annan version kan hindra panelen från att starta.",
-  "failure.restoreAnyway.confirm": "Återställ den här ändå"
+  "failure.restoreAnyway.body": "Använd det här om en tidigare återställning med samma säkerhetskopia avbröts halvvägs, eller om du är säker på att den tillhör din panel. Att återställa en kopia från en annan programvaruversion kan göra att panelen inte startar.",
+  "failure.restoreAnyway.confirm": "Återställ den här ändå",
+  "explain.bootUnreadable.title": "Kiln kunde inte kontrollera säkerhetskopian mot din panel",
+  "explain.bootUnreadable.fix": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Det kan hända om en tidigare återställning avbröts halvägs. Välj en annan säkerhetskopia eller återställ den här om du är säker på att den tillhör den här panelen.",
+  "failure.restoreUnreadable.toggle": "Återställ den här säkerhetskopian…",
+  "failure.restoreUnreadable.body": "Fortsätt bara om du är säker på att den här säkerhetskopian tillhör din panel, till exempel om en tidigare återställning avbröts halvvägs.",
+  "failure.restoreUnreadable.confirm": "Återställ den här säkerhetskopian",
+  "undo.checkingBoot.title": "Kontrollerar att den här säkerhetskopian passar din panel",
+  "undo.fwMismatch.anywayToggle": "Använd den här ändå…",
+  "undo.fwMismatch.anywayBody": "Fortsätt bara om du är säker på att den här säkerhetskopian tillhör din panel. Kiln kontrollerar fortfarande programvaran på panelen i återställningsläge innan något skrivs.",
+  "undo.fwMismatch.anywayConfirm": "Använd den här ändå"
 }

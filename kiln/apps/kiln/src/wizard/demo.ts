@@ -7,7 +7,7 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
-import { Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -21,7 +21,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -522,6 +522,35 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.openUndo();
       dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'busy', title: frame.undo.giveBack.giving, sub: `Removing ${frame.app} and turning the original apps back on…` } } });
       dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-fw-mismatch': // step 2: ADB version mismatch with no matching saved backup
+      await session.openUndo();
+      dispatch({
+        type: 'undo',
+        patch: {
+          depth: 'keep',
+          firmwareMismatch: { panel: '4.7.0', backup: '4.5.80' },
+          note: { kind: 'err', title: t('undo.fwMismatch.title'), sub: t('undo.fwMismatch.body', { backup: '4.5.80', panel: '4.7.0' }) },
+        },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-fw-mismatch-match': // step 2: ADB version mismatch with a matching saved backup available
+      await session.openUndo();
+      dispatch({
+        type: 'undo',
+        patch: {
+          depth: 'keep',
+          firmwareMismatch: { panel: '4.6.20', backup: '4.5.80', matchingId: `${plan.idPrefix}-20261220-164500` },
+          note: { kind: 'err', title: t('undo.fwMismatch.title'), sub: t('undo.fwMismatch.matchBody', { backup: '4.5.80', panel: '4.6.20' }) },
+        },
+      });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'error-boot-mismatch':
+      await session.openUndo();
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new BootMismatchError(['kernel'], 'a different kernel', '00'.repeat(32)), 3, 'putBack', false, undefined, 2) });
       return;
     case 'undo-disabled':
     case 'undo-launcher-unknown':

@@ -43,6 +43,7 @@ const TITLES: [Demo, string][] = [
   ['error-not-started', 'Your panel is taking a while to start'],
   ['error-adb-held', 'Another program is using your panel'],
   ['error-backup-refused', 'This backup can\'t undo the install'],
+  ['error-boot-mismatch', 'This backup doesn\'t match your panel'],
   ['error-nothing-picked', 'Nothing was picked'],
   ['error-earlier', 'Your panel disconnected'],
   ['error-unknown', 'Kiln couldn\'t finish'],

@@ -1483,8 +1483,17 @@
   "undo.fwMismatch.matchBody": "This backup is from firmware {backup}, but your panel is running {panel}. Nothing was changed. You have a saved backup from {panel}.",
   "undo.fwMismatch.useMatching": "Use matching backup",
   "explain.bootMismatch.title": "This backup doesn't match your panel",
-  "explain.bootMismatch.fix": "The software on your panel has {summary} compared with this backup. Pick another saved backup or a backup ZIP from this panel's current firmware.",
+  "explain.bootMismatch.fix": "This backup is from a different version of your panel's software. Pick another saved backup, or a backup ZIP from the version it's running now.",
   "failure.restoreAnyway.toggle": "Restore this one anyway…",
-  "failure.restoreAnyway.body": "Only use this if an earlier Undo stopped partway with the wrong backup. Restoring a backup from a different firmware version can stop your panel from starting.",
-  "failure.restoreAnyway.confirm": "Restore this one anyway"
+  "failure.restoreAnyway.body": "Use this if an earlier Undo with this same backup stopped partway, or if you're sure this backup belongs to your panel. Restoring a backup from a different software version can stop your panel from starting.",
+  "failure.restoreAnyway.confirm": "Restore this one anyway",
+  "explain.bootUnreadable.title": "Kiln couldn't check this backup against your panel",
+  "explain.bootUnreadable.fix": "Kiln couldn't check whether this backup fits your panel. That can happen if an earlier Undo stopped partway. Choose another backup, or restore this backup if you're sure it belongs to this panel.",
+  "failure.restoreUnreadable.toggle": "Restore this backup…",
+  "failure.restoreUnreadable.body": "Only continue if you're sure this backup belongs to your panel, for example if an earlier Undo stopped partway.",
+  "failure.restoreUnreadable.confirm": "Restore this backup",
+  "undo.checkingBoot.title": "Checking that this backup fits your panel",
+  "undo.fwMismatch.anywayToggle": "Use this one anyway…",
+  "undo.fwMismatch.anywayBody": "Only continue if you're sure this backup belongs to your panel. Kiln will still check the software on your panel in recovery mode before writing anything.",
+  "undo.fwMismatch.anywayConfirm": "Use this one anyway"
 }

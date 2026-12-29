@@ -1483,8 +1483,17 @@
   "undo.fwMismatch.matchBody": "Deze back-up is voor firmware {backup}, maar op je paneel draait {panel}. Er is niets veranderd. Je hebt een opgeslagen back-up voor {panel}.",
   "undo.fwMismatch.useMatching": "Gebruik passende back-up",
   "explain.bootMismatch.title": "Deze back-up past niet bij je paneel",
-  "explain.bootMismatch.fix": "De software op je paneel verschilt van deze back-up ({summary}). Kies een andere opgeslagen back-up of een ZIP-bestand van de huidige firmware van het paneel.",
+  "explain.bootMismatch.fix": "Deze back-up hoort bij een andere versie van de software van je paneel. Kies een andere opgeslagen back-up of een back-up-ZIP van de versie die er nu op draait.",
   "failure.restoreAnyway.toggle": "Deze toch terugzetten…",
-  "failure.restoreAnyway.body": "Gebruik dit alleen als een eerdere poging halverwege stopte met de verkeerde back-up. Een back-up van een andere firmwareversie kan voorkomen dat het paneel opstart.",
-  "failure.restoreAnyway.confirm": "Deze toch terugzetten"
+  "failure.restoreAnyway.body": "Gebruik dit als een eerdere herstelactie met dezelfde back-up halverwege stopte, of als je zeker weet dat deze back-up bij je paneel hoort. Een back-up van een andere softwareversie terugzetten kan voorkomen dat je paneel opstart.",
+  "failure.restoreAnyway.confirm": "Deze toch terugzetten",
+  "explain.bootUnreadable.title": "Kiln kon deze back-up niet met je paneel vergelijken",
+  "explain.bootUnreadable.fix": "Kiln kon niet controleren of deze back-up bij je paneel past. Dat kan gebeuren als een eerdere herstelactie halverwege stopte. Kies een andere back-up of zet deze terug als je zeker weet dat hij bij dit paneel hoort.",
+  "failure.restoreUnreadable.toggle": "Deze back-up terugzetten…",
+  "failure.restoreUnreadable.body": "Ga alleen door als je zeker weet dat deze back-up bij je paneel hoort, bijvoorbeeld als een eerdere herstelactie halverwege stopte.",
+  "failure.restoreUnreadable.confirm": "Deze back-up terugzetten",
+  "undo.checkingBoot.title": "Controleren of deze back-up bij je paneel past",
+  "undo.fwMismatch.anywayToggle": "Toch deze gebruiken…",
+  "undo.fwMismatch.anywayBody": "Ga alleen door als je zeker weet dat deze back-up bij je paneel hoort. Kiln controleert de software op je paneel nog in de herstelmodus voordat er iets wordt geschreven.",
+  "undo.fwMismatch.anywayConfirm": "Toch deze gebruiken"
 }

@@ -404,10 +404,30 @@ export class BootMismatchError extends Error {
   constructor(
     readonly diffs: readonly string[],
     readonly summary: string,
+    readonly installedSha256: string,
   ) {
     super(`This backup does not match the software on the panel (${summary}). Nothing was written.`);
     this.name = 'BootMismatchError';
   }
+}
+
+/** Raised before the first write on Undo when the panel's installed boot image cannot be parsed to verify a match. */
+export class BootUnreadableError extends Error {
+  constructor(
+    readonly reason: string,
+    readonly installedSha256?: string,
+  ) {
+    super(`Could not verify whether this backup matches the panel (${reason}). Nothing was written.`);
+    this.name = 'BootUnreadableError';
+  }
+}
+
+/** Explicit confirmation bound to one panel's installed boot SHA-256 and one backup id. */
+export interface BootOverride {
+  kind: 'mismatch' | 'unreadable';
+  backupId?: string;
+  /** SHA-256 of the installed boot bytes read when confirmed; omitted only when no bytes were available to hash. */
+  installedSha256?: string;
 }
 
 /**
@@ -445,38 +465,64 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
   restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string,
-  pendingResetPart?: string, opts?: { allowBootMismatch?: boolean }): Promise<void> {
+  pendingResetPart?: string, opts?: {
+    backupId?: string;
+    bootOverride?: BootOverride;
+    onCheckProgress?: (done: number, total: number) => void;
+  }): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
     await plan.checkUndo?.(fb, files);
-    if (plan.compareBoot && !opts?.allowBootMismatch) {
+    if (plan.compareBoot) {
       const bootPart = plan.restoreBoot ?? 'boot';
       const backupBoot = files.get(bootPart);
       if (backupBoot) {
-        let installedBoot: Uint8Array | undefined;
+        // Always read installed boot even when an override was confirmed so an override for one panel
+        // can never skip comparison on another panel. On USB read error, try once more, then fail cleanly.
+        const readOnce = () => fb.readPartition(bootPart, (done, total) => opts?.onCheckProgress?.(done, total));
+        let installedBoot: Uint8Array;
         try {
-          installedBoot = await fb.readPartition(bootPart);
-        } catch (readErr) {
-          log(`could not read ${bootPart} to check against this backup (${readErr instanceof Error ? readErr.message : String(readErr)}); continuing restore`);
+          installedBoot = await readOnce();
+        } catch (firstErr) {
+          log(`could not read ${bootPart} to check against this backup (${firstErr instanceof Error ? firstErr.message : String(firstErr)}); trying once more`);
+          installedBoot = await readOnce();
         }
-        if (installedBoot) {
-          const cmp = await plan.compareBoot(installedBoot, backupBoot);
-          if (cmp.status === 'match') {
-            log(cmp.stockAlready
-              ? `${bootPart} already matches this backup`
-              : `${bootPart} matches this backup`);
-          } else if (cmp.status === 'mismatch') {
-            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup');
+        const liveSha = installedBoot.length > 0 ? (await backupFile(bootPart, installedBoot)).sha256 : undefined;
+        const cmp = await plan.compareBoot(installedBoot, backupBoot);
+        if (cmp.status === 'match') {
+          log(cmp.stockAlready
+            ? `${bootPart} already matches this backup`
+            : `${bootPart} matches this backup`);
+        } else if (cmp.status === 'mismatch') {
+          const ov = opts?.bootOverride;
+          const confirmed = Boolean(
+            ov?.kind === 'mismatch'
+            && ov.backupId === opts?.backupId
+            && liveSha !== undefined
+            && ov.installedSha256 === liveSha,
+          );
+          if (confirmed) {
+            log('continuing restore despite boot mismatch (confirmed for this panel and backup)');
           } else {
-            log(`could not compare ${bootPart} (${cmp.reason ?? 'unknown format'}); continuing restore`);
+            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '');
+          }
+        } else {
+          const ov = opts?.bootOverride;
+          const confirmed = Boolean(
+            ov?.kind === 'unreadable'
+            && ov.backupId === opts?.backupId
+            && (liveSha === undefined ? ov.installedSha256 === undefined : ov.installedSha256 === liveSha),
+          );
+          if (confirmed) {
+            log(`continuing restore after unreadable ${bootPart} (${cmp.reason ?? 'unknown format'}; confirmed)`);
+          } else {
+            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha);
           }
         }
       }
-    } else if (plan.compareBoot && opts?.allowBootMismatch) {
-      log('continuing restore despite boot mismatch (confirmed)');
     }
   } catch (err) {
     // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
