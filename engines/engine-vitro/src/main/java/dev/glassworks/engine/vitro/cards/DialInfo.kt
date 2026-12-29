@@ -13,7 +13,6 @@ import android.util.TypedValue
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.NumberText
@@ -24,8 +23,18 @@ import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 
+/** Resolve CSS once on build or a template answer, never on each frame of a drag. */
+internal class DialColors(ctx: VitroCardContext) {
+    val ink = ctx.cardInk
+    val primary = ctx.primaryInk
+    val secondary = ctx.secondaryInk
+    val track = ctx.colorOverride("disabled-color") ?: ctx.theme.color("disabled-color")
+    val clear = ctx.colorOverride("clear-background-color") ?: ctx.theme.color("clear-background-color")
+}
+
 /** What the dial shows now, as [DialInfo] reads it: a finger or a key moves the targets before HA hears about it. */
 internal interface DialReadings {
+    val ink: Int
     val target: Double?
     val low: Double?
     val high: Double?
@@ -366,7 +375,7 @@ internal class DialInfo(
                 y += numberH + gap
             }
             Primary.STATE -> {
-                offPaint.color = ctx.theme.primaryTextColor
+                offPaint.color = dial.ink
                 canvas.drawText(dial.stateLabel, infoCx, lineBaseline(y, stateLine, offPaint), offPaint)
                 y += stateLine + gap
             }
@@ -518,9 +527,9 @@ internal class DialInfo(
             val highX = dotX + dotW + spaceW
             canvas.drawText(DOT, dotX, baseline, curPaint)
             curPaint.letterSpacing = 0f
-            curPaint.color = CardSurface.withAlpha(color, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA)
+            curPaint.color = inkOpacity(color, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA)
             canvas.drawText(low, lowX, baseline, curPaint)
-            curPaint.color = CardSurface.withAlpha(color, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA)
+            curPaint.color = inkOpacity(color, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA)
             canvas.drawText(high, highX, baseline, curPaint)
             curPaint.letterSpacing = spacing
             val reach = TOUCH_DP * dp / 2f
@@ -569,7 +578,7 @@ internal class DialInfo(
      */
     private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
         val top = rowTop + numberTopOffset
-        val color = CardSurface.withAlpha(ctx.theme.primaryTextColor, alpha)
+        val color = inkOpacity(dial.ink, alpha)
         bigPaint.color = color
         unitPaint.color = color
         decPaint.color = color

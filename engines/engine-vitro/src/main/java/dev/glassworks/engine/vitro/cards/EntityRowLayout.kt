@@ -55,7 +55,8 @@ internal class TwoLineLabels(
         addView(second)
     }
 
-    private val line: Float get() = 16f * ctx.theme.fontScale
+    private val bodyCss: Float get() = ctx.pageCssPx(PageSize.M)
+    private val lineScale: Float get() = bodyCss / PageSize.M.css
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val content = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(0)
@@ -80,15 +81,15 @@ internal class TwoLineLabels(
             }
             v.measure(MeasureSpec.makeMeasureSpec(if (squeezed) box else content, MeasureSpec.EXACTLY), unspecified)
         }
-        setMeasuredDimension(content, ((3f + line + 6.39f + line + 3.39f) * ctx.dp).roundToInt())
+        setMeasuredDimension(content, ((3f + 16f + 6.39f + 16f + 3.39f) * lineScale * ctx.dp).roundToInt())
     }
 
     /**
-     * The box's height as GeckoView stacks it, unrounded, in px: the two lines and 12.8 px, 44.8 at the default text
-     * size (67.2 device px at 1.5: the device run's `entities-secondary-info` has its rows' names exactly 79.2 px apart,
-     * the row and the 8 px gap, where a whole 67 put the seventh row's name 1.4 px high). Chromium makes it 44.78.
+     * The box's height as GeckoView stacks it, unrounded, in px: two `1.6 * --ha-font-size-m` line boxes (`44.8` CSS
+     * px at the default 14 px, `64.0` at 20 px; 67.2 device px at 1.5: the device run's `entities-secondary-info` has
+     * its rows' names exactly 79.2 px apart, the row and the 8 px gap). Chromium makes it 44.78 at 14 px.
      */
-    val exactHeight: Float get() = (line + line + 12.8f) * ctx.dp
+    val exactHeight: Float get() = 2f * 1.6f * bodyCss * ctx.dp
 
     /**
      * Puts the two lines on the baselines GeckoView draws them at, from the row's unrounded top [exactAu] (app units
@@ -115,8 +116,9 @@ internal class TwoLineLabels(
             val left = if (rtl) (r - l) - v.measuredWidth else 0
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
-        place(first, 3f + line / 2f)
-        place(second, 3f + line + 6.39f + line / 2f)
+        val scale = lineScale
+        place(first, (3f + 8f) * scale)
+        place(second, (3f + 16f + 6.39f + 8f) * scale)
     }
 }
 
@@ -129,7 +131,7 @@ internal class TwoLineLabels(
 internal class EntityRowLayout(
     context: Context,
     private val endPadPx: Int,
-    private val fontScale: Float,
+    private val bodyCssPx: Float,
     private val badgeInsetAu: Int,
 ) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
@@ -273,7 +275,7 @@ internal class EntityRowLayout(
     private fun contentHeight(): Float {
         val dp = resources.displayMetrics.density
         val minimum = maxOf(40f, controlHeightDp?.invoke() ?: 0f) * dp
-        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, fontScale)
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, bodyCssPx)
         return maxOf(minimum, labels?.takeIf { it.visibility != GONE }?.exactHeight ?: 0f, endH)
     }
 
@@ -368,9 +370,9 @@ internal class EntityRowLayout(
         local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
         contentWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         val dp = resources.displayMetrics.density
-        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, dp, fontScale) }
+        wrapEnd?.let { EntityRowSupport.applyEndWrap(it, contentWidth, dp, bodyCssPx) }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, fontScale)
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, bodyCssPx)
         if (endH > measuredHeight) setMeasuredDimension(measuredWidth, endH.roundToInt())
         if (empty) setMeasuredDimension(measuredWidth, 0)
     }
@@ -428,3 +430,10 @@ internal fun View.keepsTouchesFromRow() {
     isClickable = true
     VitroAccess.notAControl(this)
 }
+
+/**
+ * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
+ * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
+ * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
+ */
+internal class RowButtonLabel(context: Context) : GeckoCutText(context)

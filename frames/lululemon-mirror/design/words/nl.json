@@ -96,12 +96,12 @@
       "inPlace.receive.ble": "Kopiëren via Bluetooth. Dit duurt ongeveer vijf minuten, dus houd deze computer in de buurt van de Mirror.",
       "inPlace.receive.file": "Open de downloadpagina van de Mirror, sla het bestand op en kies het dan hier.",
       "inPlace.restorePoint.lede": "Voordat Kiln iets aan het systeem verandert, bewaart het precies de delen die het gaat veranderen, uit de eigen kopie van je Mirror. Ze worden in deze browser opgeslagen, en jij houdt ook een kopie.",
-      "inPlace.confirm.lede": "Kiln zet een kleine installatiehulp in de app-opslag van de Mirror. Het systeem van lululemon wordt nog niet aangeraakt, en er verandert niets aan tot je een herstelpunt hebt opgeslagen.",
+      "inPlace.confirm.lede": "Kiln wist de appgegevens van de Mirror om een klein hulpprogramma te installeren. Je slaat een herstelpunt op voordat Kiln het systeem van lululemon wijzigt.",
       "inPlace.appInstall.lede": "Daarna installeert Kiln Glassworks, verbergt het de apps van lululemon en laat het Glassworks zijn eigen updates installeren.",
       "inPlace.wayBack": "Kiln schrijft het herstelpunt over de delen die het heeft veranderd, zodat het systeem van lululemon weer is zoals het was. De app-gegevens van de Mirror beginnen in beide gevallen opnieuw.",
       "inPlace.fastboot.again": "**Zet de Mirror uit** met de tuimelschakelaar.\n**Houd VOL− (SW3) ingedrukt** op het kleine groene printplaatje.\n**Blijf hem ingedrukt houden terwijl je de Mirror aanzet**, en nog ongeveer 5 seconden langer. Het scherm blijft zwart.",
       "inPlace.coverNote": "Je hebt VOL− nog één keer nodig, nadat Kiln heeft gekopieerd wat het nodig heeft. Laat de achterkant eraf tot de installatie klaar is.",
-      "inPlace.changes": "De app-gegevens van de Mirror beginnen opnieuw, terwijl het systeem van lululemon blijft staan. Alleen de delen die Kiln in het herstelpunt heeft bewaard veranderen, dus je kunt altijd terug.",
+      "inPlace.changes": "Bewaar het eerste herstelpunt. Het bevat de systeembestanden die Kiln wijzigt. Als je de installatie ongedaan maakt, worden de appgegevens van de Mirror opnieuw gewist.",
       "inPlace.startOver": "Kiln voegt de installatiehulp opnieuw toe, en de app-gegevens van de Mirror beginnen weer opnieuw. Het systeem van lululemon blijft zoals het is."
     },
     "silent": {
@@ -161,6 +161,6 @@
       "Een micro-USB-datakabel",
       "Bij een eerste installatie vanaf de software van lululemon: een schroevendraaier voor de achterkant"
     ],
-    "wayBack": "Twee manieren om te installeren. De ene behoudt het systeem van lululemon en slaat eerst een herstelpunt op. De andere vervangt het definitief."
+    "wayBack": "Bij installatie op het systeem van lululemon worden eerst de appgegevens gewist en wordt daarna een herstelpunt voor het systeem opgeslagen. De volledige image vervangt het systeem van lululemon definitief."
   }
 }
