@@ -419,6 +419,28 @@ class SectionsViewChromeTest {
         assertEquals("the row gap, the content, the pill's room and the row gap", 24 + grid.height + 68 + 24, frame.height)
     }
 
+    /** `ha-control-select` is a flex row: a right-to-left page has the content's tab at the right (#1893). */
+    @Test fun theTabsRunFromThePagesOwnSide() {
+        val before = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            for (dpi in listOf(160, 213, 240, 320, 420)) for (language in listOf("en", "he")) {
+                org.robolectric.RuntimeEnvironment.setQualifiers("w480dp-h480dp-port-${dpi}dpi")
+                dev.glassworks.engine.vitro.data.HaLocale.set(before.copy(language = language))
+                val side = 480 * dpi / 160
+                val vv = render(labelled(), w = side, h = side)
+                val tabs = vv.tabs()!!
+                val (devices, activity) = tabs.option("Devices") to tabs.option("Activity")
+                val (first, last) = if (language == "he") activity to devices else devices to activity
+                assertTrue("$language at $dpi dpi", first.right < last.left)
+                assertTrue("$language at $dpi dpi: the same room at both ends", kotlin.math.abs(first.left - (tabs.width - last.right)) <= 1)
+                activity.performClick()
+                assertTrue("$language at $dpi dpi: the tapped tab is chosen", tabs.sidebarChosen && activity.background != null)
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(before)
+        }
+    }
+
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     @Test fun theSidebarTabShowsTheSidebarWhereTheContentWas() {
         val vv = render(labelled(), w = 400, h = 800)
