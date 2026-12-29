@@ -382,13 +382,13 @@ class MasonryPreparationTest {
     @Test fun januaryCardsStayQuietUntilOpening() {
         val store = EntityStore()
         val finishes = java.time.Instant.ofEpochMilli(VitroClock.now() + 600_000L).toString()
-        fun put(id: String, state: String, vararg attributes: Pair<String, Any>) = store.putLocal(EntityState(id, state, mapOf(*attributes)))
-        put("timer.oven", "active", "duration" to "0:10:00", "remaining" to "0:10:00", "finishes_at" to finishes)
+        fun put(id: String, state: String, attributes: Map<String, Any> = emptyMap()) = store.putLocal(EntityState(id, state, attributes))
+        put("timer.oven", "active", mapOf("duration" to "0:10:00", "remaining" to "0:10:00", "finishes_at" to finishes))
         put("datetime.alarm", "2027-01-04T07:30:00+00:00")
-        put("person.sam", "home", "entity_picture" to "/api/image/serve/sam/512x512")
-        put("media_player.den", "playing", "entity_picture" to "/api/media_player_proxy/den", "media_title" to "Song")
-        put("sensor.temp", "21", "unit_of_measurement" to "°C")
-        put("light.shelf", "on", "supported_color_modes" to listOf("brightness"), "brightness" to 128)
+        put("person.sam", "home", mapOf("entity_picture" to "/api/image/serve/sam/512x512"))
+        put("media_player.den", "playing", mapOf("entity_picture" to "/api/media_player_proxy/den", "media_title" to "Song"))
+        put("sensor.temp", "21", mapOf("unit_of_measurement" to "°C"))
+        put("light.shelf", "on", mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 128))
         val cards = """
             {"type":"tile","entity":"timer.oven","features":[{"type":"timer-progress"}]},
             {"type":"tile","entity":"datetime.alarm","features":[{"type":"time-set"}]},
