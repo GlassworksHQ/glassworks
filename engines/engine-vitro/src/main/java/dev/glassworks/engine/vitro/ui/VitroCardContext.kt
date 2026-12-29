@@ -332,7 +332,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     callService(domain, name, action.serviceData, action.target)
                 }
             }
-            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate) ?: missing("ui.panel.lovelace.cards.actions.no_url")
+            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let { navigate(navigationPath(it, pageUrl()) ?: it) }
+                ?: missing("ui.panel.lovelace.cards.actions.no_url")
             // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
             "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
         }
