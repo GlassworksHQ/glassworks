@@ -335,7 +335,7 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
       sums = new TextDecoder().decode(data);
     } else if (base === 'backup.json') {
       try {
-        const parsed = JSON.parse(new TextDecoder().decode(data)) as { firmware?: unknown };
+        const parsed = JSON.parse(new TextDecoder().decode(data)) as { firmware?: unknown } | null;
         if (typeof parsed?.firmware === 'string' && parsed.firmware.trim()) firmware = parsed.firmware.trim();
       } catch { /* ignore unreadable backup.json */ }
     } else if (base?.endsWith('.img')) {

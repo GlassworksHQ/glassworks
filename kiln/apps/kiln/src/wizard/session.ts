@@ -319,39 +319,34 @@ export class Session extends StandardSession {
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const baseOverall = this.d.recipe.backup.compareBoot ? 0.09 : 0.05;
-    let wroteRestore = false;
-    try {
-      await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
-        if (phase === 'write') wroteRestore = true;
-        if (depth !== 'factory' && this.s.undo.resetWaiting) {
-          this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
-        }
-        const at = before(part);
-        const write = (at + (phase === 'write' ? done : size)) / total;
-        const verify = (at + (phase === 'verify' ? done : 0)) / total;
-        this.ui.progress({
-          overall: baseOverall + (0.98 - baseOverall) * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
-          phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
-          sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
-        });
-      }, this.d.recipe.restoreLoader, wipe, pendingResetPart, {
-        backupId: confirmed.id,
-        bootOverride,
-        onCheckProgress: (done, totalBoot) => {
-          const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
-          this.ui.progress({
-            overall: 0.05 + 0.04 * frac,
-            phase: 'boot',
-            phasePct: frac,
-            title: t('undo.checkingBoot.title'),
-            sub: '',
-          });
-        },
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+      // From the first byte on, a stop leaves this backup half restored; cleared below once all of it is back.
+      if (phase === 'write' && confirmed.id) this.interruptedRestoreId = confirmed.id;
+      if (depth !== 'factory' && this.s.undo.resetWaiting) {
+        this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
+      }
+      const at = before(part);
+      const write = (at + (phase === 'write' ? done : size)) / total;
+      const verify = (at + (phase === 'verify' ? done : 0)) / total;
+      this.ui.progress({
+        overall: baseOverall + (0.98 - baseOverall) * (write + verify) / 2, phase: phase === 'write' ? 'flash' : 'verify',
+        phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
+        sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    } catch (e) {
-      if (wroteRestore && confirmed.id) this.interruptedRestoreId = confirmed.id;
-      throw e;
-    }
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, {
+      backupId: confirmed.id,
+      bootOverride,
+      onCheckProgress: (done, totalBoot) => {
+        const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
+        this.ui.progress({
+          overall: 0.05 + 0.04 * frac,
+          phase: 'boot',
+          phasePct: frac,
+          title: t('undo.checkingBoot.title'),
+          sub: '',
+        });
+      },
+    });
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     this.confirmedUndo = undefined;

@@ -137,7 +137,7 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect((await store.files(all[0]!))[0]!.data).toEqual(new Uint8Array([8, 9, 10]));
     expect((await store.files(all[1]!))[0]!.data).toEqual(new Uint8Array([5, 6, 7]));
 
-    // ZIP backup.json carries firmware automatically when present, and readBackupZip returns it (DeepSeek check)
+    // ZIP backup.json carries firmware automatically when present, and readBackupZip returns it
     const zip = backupZip(all[0]!, await store.files(all[0]!));
     const text = new TextDecoder().decode(await zip.arrayBuffer());
     expect(text).toContain('"firmware": "NSPanel120P_3.7.0"');
@@ -150,7 +150,7 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect((await readBackupZip(oldZip, 'panel-backup')).firmware).toBeUndefined();
   });
 
-  it('reads all readable firmware properties in order for multi-property matching (point 24)', async () => {
+  it('reads all readable firmware properties in order for multi-property matching', async () => {
     const panel = {
       run: async (cmd: string) => {
         const prop = cmd.replace(/^getprop /, '');
@@ -181,13 +181,13 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     }), ['ro.product.version'])).toBe('4.7.0');
     expect(await readFirmwareVersion(panel({}), ['ro.product.version'])).toBeUndefined();
 
-    // Point 18: non-zero exit code is ignored even if stdout has text
+    // Non-zero exit code is ignored even if stdout has text
     expect(await readFirmwareVersion(panel({
       'ro.product.version': { out: 'error: permission denied', code: 1 },
       'ro.build.display.id': { out: '4.7.0', code: 0 },
     }), ['ro.product.version'])).toBe('4.7.0');
 
-    // Point 18: one slow property hitting its per-property timeout never cancels the remaining properties
+    // One slow property hitting its per-property timeout never cancels the remaining properties
     const slowFirst = {
       run: (cmd: string, signal?: AbortSignal) => new Promise<{ out: string; code: number }>((resolve, reject) => {
         if (cmd === 'getprop ro.slow.prop') {
@@ -204,13 +204,13 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     const a = await makeRecord('panel-backup-20261112-090000', '2026-11-12T09:00:00Z', { boot: new Uint8Array([1, 2]), vbmeta: new Uint8Array([3]), env: new Uint8Array([10]) });
     const b = await makeRecord('panel-backup-20261220-164500', '2026-12-20T16:45:00Z', { vbmeta: new Uint8Array([3]), boot: new Uint8Array([1, 2]), env: new Uint8Array([99]) });
     const c = await makeRecord('panel-backup-20261221-164500', '2026-12-21T16:45:00Z', { boot: new Uint8Array([9, 9]), vbmeta: new Uint8Array([3]), env: new Uint8Array([99]) });
-    // Full-file fingerprint sees env difference; restore-parts fingerprint collapses a and b (point 5)
+    // Full-file fingerprint sees env difference; restore-parts fingerprint collapses a and b
     expect(backupContentKey(a.meta)).not.toBe(backupContentKey(b.meta));
     expect(backupContentKey(a.meta, ['boot', 'vbmeta'])).toBe(backupContentKey(b.meta, ['boot', 'vbmeta']));
     expect(backupContentKey(a.meta, ['boot', 'vbmeta'])).not.toBe(backupContentKey(c.meta, ['boot', 'vbmeta']));
     expect(backupContentKey(a.meta, ['boot', 'vbmeta', 'missing'])).toBeUndefined();
 
-    // Point 17: impossible dates rejected, unknown dates always sort last behind any real date
+    // Impossible dates rejected, unknown dates always sort last behind any real date
     expect(parseBackupDate({ id: 'panel-backup-20261112-090000', created: '' })?.getFullYear()).toBe(2026);
     expect(parseBackupDate({ id: 'panel-backup-20261301-090000', created: '' })).toBeUndefined(); // month 13
     expect(parseBackupDate({ id: 'panel-backup-20260230-090000', created: '' })).toBeUndefined(); // Feb 30
@@ -253,7 +253,7 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
       vbmeta: new Uint8Array([4, 5, 6]),
     });
 
-    // Point 16: synchronous throw on the second file's add() must abort the whole tx so neither meta nor boot commits
+    // Synchronous throw on the second file's add() must abort the whole tx so neither meta nor boot commits
     idb.fake.faults.onSyncWrite = (storeName, _op, key) => {
       if (storeName === 'files' && key.endsWith('/vbmeta')) {
         throw new DOMException('Data cannot be cloned', 'DataCloneError');

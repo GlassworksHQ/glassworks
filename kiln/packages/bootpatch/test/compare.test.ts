@@ -187,7 +187,7 @@ describe('compareBootImages patch invariance across all wizard frame boot format
     expect(compareBootImages(diffDtbo, stock)).toMatchObject({ status: 'mismatch', diffs: ['recovery-dtbo'] });
   });
 
-  it('single-logo Gen 2 image (4.10.0) matches its own patched image but mismatches a 2-logo Gen 2 image (point 23)', async () => {
+  it('single-logo Gen 2 image (4.10.0) matches its own patched image but mismatches a 2-logo Gen 2 image', async () => {
     const oneLogo = bootImage({
       version: 2, pageSize: 2048, size: 128 << 10, avb: false, id: 'sha1',
       kernel: pattern(8192, 85), ramdisk: ramdiskFor(0xb7),
@@ -226,7 +226,7 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     return img;
   };
 
-  it('detects a different kernel and treats a half-written kernel (intact header) as a kernel mismatch (point 21)', () => {
+  it('detects a different kernel and treats a half-written kernel (intact header) as a kernel mismatch', () => {
     const backup = baseBoot();
     const installed = backup.slice();
     installed[2048 + 100] = (installed.at(2048 + 100) ?? 0) ^ 0xff; // inside kernel block

@@ -294,7 +294,7 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
 describe('restoreFromBackup recovery-mode boot comparison', () => {
   const backupFiles = () => new Map([['boot', new Uint8Array(4096).fill(1)], ['vbmeta', new Uint8Array(4096).fill(2)]]);
 
-  it('logs a match, reports check progress (point 12), and restores normally when compareBoot returns match', async () => {
+  it('logs a match, reports check progress, and restores normally when compareBoot returns match', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
     const checks: [number, number][] = [];
@@ -325,7 +325,7 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
   });
 
-  it('bound bootOverride always re-reads installed boot and proceeds ONLY when both backupId and installedSha256 match (point 19)', async () => {
+  it('bound bootOverride always re-reads installed boot and proceeds ONLY when both backupId and installedSha256 match', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
     let compareCalls = 0;
@@ -362,7 +362,7 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(logs.some((l) => l.includes('despite boot mismatch'))).toBe(true);
   });
 
-  it('retries USB read error once, then throws connection error with loader put-back if second read fails (point 20)', async () => {
+  it('retries USB read error once, then throws connection error with loader put-back if second read fails', async () => {
     const u = new FakeUboot();
     const fb = new Fastboot(u);
     const origRead = fb.readPartition.bind(fb);
@@ -394,7 +394,7 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
   });
 
-  it('throws BootUnreadableError on unreadable boot with loader put-back, and proceeds only with matching bound override (point 20)', async () => {
+  it('throws BootUnreadableError on unreadable boot with loader put-back, and proceeds only with matching bound override', async () => {
     const u = new FakeUboot();
     const logs: string[] = [];
     let loaderRestored = false;

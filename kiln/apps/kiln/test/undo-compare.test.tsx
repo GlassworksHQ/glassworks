@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// Part 2 (#5146 + fix round 1):
-// - ADB firmware mismatch stop + matching-backup offer + two-step "Use this one anyway" (point 9) + file backup stop (DeepSeek)
-// - Multi-property firmware comparison avoids false mismatch (point 24)
-// - appsBack preserved across recovery boot mismatch -> pick another -> straight to recovery -> restored (point 10)
-// - Plain mismatch copy without English {summary} in fix + interrupted-Undo guidance under Restore anyway (points 11 & 21)
-// - Progress shown while reading boot ("Checking that this backup fits your panel", point 12)
-// - Bound bootOverride cleared on cancelled USB picker and rejects different panel hash (point 19)
-// - Unreadable boot stops visibly with "Restore this backup" and "Choose another backup" (point 20)
+// Undo compares the backup with the panel before it writes (#5146):
+// - ADB firmware mismatch stop + matching-backup offer + two-step "Use this one anyway" + file backup stop
+// - Multi-property firmware comparison avoids false mismatch
+// - appsBack preserved across recovery boot mismatch -> pick another -> straight to recovery -> restored
+// - Plain mismatch copy without English {summary} in fix + interrupted-Undo guidance under Restore anyway
+// - Progress shown while reading boot ("Checking that this backup fits your panel")
+// - Bound bootOverride cleared on cancelled USB picker and rejects different panel hash
+// - Unreadable boot stops visibly with "Restore this backup" and "Choose another backup"
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -95,8 +95,8 @@ describe('every wizard frame wires recovery-mode boot comparison', () => {
   });
 });
 
-describe('ADB firmware check in Remove Glassworks (points 9, 24, and file backup)', () => {
-  it('stops before giving back when firmware differs, offers matching backup AND two-step "Use this one anyway" (point 9)', async () => {
+describe('ADB firmware check in Remove Glassworks', () => {
+  it('stops before giving back when firmware differs, offers matching backup AND two-step "Use this one anyway"', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('adb-mismatch-db');
     const fwOld = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11, '4.5.80');
@@ -140,7 +140,7 @@ describe('ADB firmware check in Remove Glassworks (points 9, 24, and file backup
     s.close();
   });
 
-  it('with one backup and no match, two-step "Use this one anyway" passes the ADB stop while recovery boot comparison still runs (point 9)', async () => {
+  it('with one backup and no match, two-step "Use this one anyway" passes the ADB stop while recovery boot comparison still runs', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('adb-mismatch-anyway-db');
     await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11, '4.5.80');
@@ -202,7 +202,7 @@ describe('ADB firmware check in Remove Glassworks (points 9, 24, and file backup
     s.close();
   });
 
-  it('a file backup with firmware in backup.json also triggers the ADB version stop (DeepSeek check)', async () => {
+  it('a file backup with firmware in backup.json also triggers the ADB version stop', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('adb-file-fw-db');
     const saved = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11, '4.5.80');
@@ -236,7 +236,7 @@ describe('ADB firmware check in Remove Glassworks (points 9, 24, and file backup
     s.close();
   });
 
-  it('compares against all firmwareProps so a fallback-recorded value never causes a false mismatch (point 24)', async () => {
+  it('compares against all firmwareProps so a fallback-recorded value never causes a false mismatch', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('adb-multiprop-db');
     // Backup recorded fallback ro.product.version = 'ns_relay_4.7.0'
@@ -275,8 +275,8 @@ describe('ADB firmware check in Remove Glassworks (points 9, 24, and file backup
   });
 });
 
-describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and appsBack preservation (points 10, 11, 12, 19, 20, 21)', () => {
-  it('plain mismatch copy drops {summary} from fix, mentions interrupted Undo under Restore anyway, clears bound override on cancel, and rejects a different panel (points 11, 12, 19, 21)', async () => {
+describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and appsBack preservation', () => {
+  it('plain mismatch copy drops {summary} from fix, mentions interrupted Undo under Restore anyway, clears bound override on cancel, and rejects a different panel', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-bound-db');
     await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11);
@@ -327,7 +327,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
 
-    // First attempt: boot mismatch stops before any write; progress reported checking boot (point 12)
+    // First attempt: boot mismatch stops before any write; progress reported checking boot
     await act(() => s.connectFel());
     expect(uboot.flashed).toEqual([]);
     expect(progressTitles).toContain('Checking that this backup fits your panel');
@@ -336,7 +336,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s.store.state.failure?.fix).not.toContain('kernel');
     expect(s.store.state.failure?.raw).toContain('a different kernel');
 
-    // Expand two-step "Restore this one anyway": mentions interrupted Undo with this same backup (point 21)
+    // Expand two-step "Restore this one anyway": mentions interrupted Undo with this same backup
     fireEvent.click(screen.getByRole('button', { name: 'Restore this one anyway…' }));
     expect(screen.getByText(/earlier Undo with this same backup stopped partway/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Restore this one anyway' }));
@@ -371,7 +371,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('unreadable boot stops visibly with Choose another backup and bound Restore this backup (point 20)', async () => {
+  it('unreadable boot stops visibly with Choose another backup and bound Restore this backup', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-unreadable-db');
     await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11);
