@@ -63,5 +63,9 @@ internal class HaPanels private constructor(
     }
 }
 
-internal fun HaDashboardClient.todoAllowed() =
-    accessKnown() && panels()?.allowsTodo(currentUser.optBoolean("is_admin")) == true
+/** A panel must belong to this user on the current connection. */
+internal fun HaDashboardClient?.panelListed(path: String): Boolean {
+    if (this == null || !accessKnown()) return false
+    if (path == "todo") return panels()?.allowsTodo(currentUser.optBoolean("is_admin")) == true
+    return !StrategyPanels.unlisted(path, panels()?.components)
+}

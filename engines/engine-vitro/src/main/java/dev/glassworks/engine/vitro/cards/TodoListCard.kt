@@ -232,16 +232,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         topMargin = ctx.px(10f); bottomMargin = ctx.px(10f)
     }
 
-    // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
-    private fun headerCss(h: LinearLayout): Float {
-        // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
-        val em = if (h is TodoHeaderRow) ctx.pageCssPx(PageSize.M) else 14f
-        val margin = (0.83f * em * 60f).roundToInt() / 60f
-        val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
-        return if (h.getChildAt(1).visibility == VISIBLE) maxOf(48f, title) else title
-    }
-
-    private fun headerPx(h: LinearLayout) = (headerCss(h) * ctx.dp).roundToInt()
+    private fun headerPx(h: LinearLayout) = (todoHeaderCss(ctx, h) * ctx.dp).roundToInt()
 
     /**
      * A section header (44.2 px: the 14 px / 500 title on a 21 px line, 11.6 px above and below) and its menu, which
@@ -264,6 +255,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
     }
 
+    /** Made while [rows] may not be yet (the headers are the card's first fields). */
     private fun sectionTitle(): TextView = if (modern) {
         cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
     } else {
@@ -590,7 +582,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
         fun header(h: LinearLayout) {
             if (h.visibility != VISIBLE) return
-            box(h, headerCss(h) * d)
+            box(h, todoHeaderCss(ctx, h) * d)
         }
         fun boxes(b: LinearLayout, css: FloatArray): Boolean {
             if (b.visibility != VISIBLE) return true
@@ -789,6 +781,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// area
+// ---------------------------------------------------------------------------------------------
 
 internal object TodoListCardSpec : CardSpec(
     type = "todo-list",
