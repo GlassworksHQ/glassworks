@@ -86,6 +86,47 @@ class HaConfigErrorsTest {
     }
 
     @Test
+    fun onlyOptionsTheServerDrawsNeedItsPage() {
+        fun config(version: String) = JSONObject().put("version", version)
+        fun view(card: String) = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[$card]}]}""")).views.single()
+        val tile = """{"type":"tile","entity":"light.a","primary":[{"type":"text","text":"Desk"}]}"""
+        val january = config("2027.1.0b0")
+        for ((key, json) in listOf(
+            "primary" to """{"type":"grid","cards":[$tile]}""",
+            "secondary" to """{"type":"tile","entity":"sensor.a","secondary":[]}""",
+            "placeholder" to """{"type":"empty-state","placeholder":true}""",
+        )) {
+            val parsed = view(json)
+            assertNull("older releases ignore $key", parsed.webFallback)
+            for (version in listOf("2026.10.4", "2026.11.0", "2026.12.3", "")) {
+                assertNull("$version $key", NewerCards.decision(parsed, config(version)))
+            }
+            for (server in listOf(january, config("2027.2.0"))) {
+                val decision = NewerCards.decision(parsed, server)
+                assertTrue("$key $decision", decision?.reason?.contains(key) == true)
+                assertEquals(WebFallback.Rule.CARD_OPTIONS, decision?.rule)
+            }
+        }
+        for (json in listOf(
+            """{"type":"tile","entity":"light.a","name":"Lamp","state_content":"state","primary_typo":true}""",
+            """{"type":"tile","entity":"light.a","secondary":null,"placeholder":true}""",
+            """{"type":"empty-state","placeholder":false}""",
+            """{"type":"entities","entities":[{"entity":"sensor.a","secondary_info":"last-changed"}]}""",
+        )) {
+            val parsed = view(json)
+            assertNull(json, parsed.webFallback ?: NewerCards.decision(parsed, january))
+        }
+        val row = view("""{"type":"entities","entities":[{"entity":"sensor.a","secondary":[{"type":"state"}]}]}""")
+        assertNotNull("the row needs HA's page", row.webFallback ?: NewerCards.decision(row, january))
+
+        val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#k","cards":[$tile]}"""
+        assertNull(NewerCards.decision(view(popUp), january))
+        val content = BubblePopUps.ownCards(card(popUp))
+        assertNull(NewerCards.popUpReason(content, config("2026.12.3")))
+        assertTrue(NewerCards.popUpReason(content, january)?.contains("primary") == true)
+    }
+
+    @Test
     fun graphCardsRefuseNoEntitiesAsTheirSetConfigDoes() {
         // hui-history-graph-card and hui-statistics-graph-card at frontend 20261125.1 (#1037, #1038).
         for (type in listOf("history-graph", "statistics-graph")) {
