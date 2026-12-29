@@ -25,7 +25,6 @@
   "panel.wifi_settings_forget": "Użycie systemowych ustawień Wi-Fi na tym urządzeniu spowodowałoby usunięcie zapisanych sieci. Aby połączyć się z inną siecią, prześlij jej dane przez Bluetooth lub za pomocą Kiln.",
   "panel.find.preview": "Podgląd: nic nie zostało zapisane.",
   "panel.find.starting": "Glassworks wciąż się uruchamia. Spróbuj ponownie za chwilę.",
-  "panel.find.none": "Home Assistant nie odpowiedział pod tym adresem. Sprawdź go i spróbuj ponownie.",
   "panel.dock.docked": "W stacji",
   "panel.dock.on_its_dock": "W swojej stacji dokującej",
   "panel.dock.not_docked": "Poza stacją dokującą",

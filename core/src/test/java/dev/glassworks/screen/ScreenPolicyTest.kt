@@ -2159,13 +2159,98 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
-    @Test fun backlightOffAManualValueBelowTheFloorIsLifted() {
-        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.6f), sleepMode = SleepMode.BACKLIGHT_OFF)
+    @Config(sdk = [23, 34])
+    @Test fun everyManualStepReachesTheWindowSubjectToAndroidsMinimum() {
+        val least = WindowBrightness.least(context)
+        for (mode in listOf(SleepMode.BACKLIGHT_OFF, SleepMode.LOCK)) {
+            val screen = policy(settings = Settings(autoBrightness = false), sleepMode = mode)
+            screen.start(context)
+            var window = -1f
+            screen.onBrightness = { window = it }
+            for (step in 0..100) {
+                val level = step.coerceAtLeast(1) / 100f
+                screen.setManualBrightness(step / 100f)
+                assertEquals("$mode at $step%", maxOf(least, level), window, 0f)
+                assertEquals(level, screen.currentBrightness(), 0f)
+            }
+            screen.stop()
+        }
+    }
+
+    @Config(sdk = [23])
+    @Test fun setupAndManageCodesTemporarilyLiftASavedDimLevel() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.01f), sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
-        val brightness = mutableListOf<Float>()
-        screen.onBrightness = { brightness += it }
-        screen.setManualBrightness(0.01f)
-        assertEquals(listOf(0.6f, ScreenPolicy.VISIBLE_FLOOR), brightness)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        assertEquals(0.01f, window, 0f)
+        screen.sleep("home assistant")
+        screen.setManualBrightness(0.05f)
+        screen.stayReadable("setup", true)
+        assertEquals(0f, window, 0f)
+        screen.wake("setup")
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+        screen.stayReadable("code", true)
+        screen.stayReadable("setup", false)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+        assertEquals(0.05f, screen.currentBrightness(), 0f)
+        screen.stayReadable("code", false)
+        assertEquals(0.05f, window, 0f)
+        screen.sleep("home assistant")
+        screen.wake("home assistant")
+        assertEquals(0.05f, window, 0f)
+        screen.stop()
+    }
+
+    @Test fun anAlertLiftsADimScreenUntilTheLastHoldEnds() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.05f), sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        screen.hold("alert")
+        assertEquals(0.1f, window, 0f)
+        screen.hold("timer")
+        screen.release("alert")
+        assertEquals(0.1f, window, 0f)
+        screen.release("timer")
+        assertEquals(0.05f, window, 0f)
+        screen.stop()
+    }
+
+    @Test fun movingTheSystemSliderBelowTheFloorEndsADimManualOverride() {
+        systemAdaptiveBrightness(false)
+        val settings = Settings(autoBrightness = false, manualBrightness = 0.05f)
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        advance(31_000)
+        assertEquals(0.05f, window, 0f)
+        systemBrightness(5)
+        assertEquals(0f, settings.manualBrightness, 0f)
+        assertEquals(0.1f, window, 0f)
+        assertEquals(0.1f, screen.currentBrightness(), 0f)
+        screen.stop()
+    }
+
+    @Test fun onlyAutomaticBrightnessKeepsTheFloorAtTheSameLevel() {
+        val light = FakeSource()
+        val settings = Settings().apply { maxBrightness = 0.05f }
+        val screen = policy(light = light, settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        light.lux!!(0f)
+        assertTrue(settings.autoBrightness)
+        assertEquals(0.05f, screen.brightness, 0f)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+        screen.setManualBrightness(0.05f)
+        assertFalse(settings.autoBrightness)
+        assertEquals(0.05f, screen.brightness, 0f)
+        assertEquals(0.05f, window, 0f)
+        settings.autoBrightness = true
+        screen.refreshBrightness()
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
         screen.stop()
     }
 
@@ -2327,14 +2412,14 @@ class ScreenPolicyTest {
         val mirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
         mirror.start(context)
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
-        // A manual value below the floor is lifted to the floor too.
+        // A manual value below the system floor keeps its slider position.
         mirror.setManualBrightness(0.01f)
-        assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
+        assertEquals(0.01f, mirror.currentBrightness(), 0.0001f)
         mirror.stop()
 
-        // Before start(), savedManual is honored (and lifted to visibleFloor on Mirror).
+        // Before start(), savedManual is honored.
         val unstartedMirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
-        assertEquals(ScreenPolicy.VISIBLE_FLOOR, unstartedMirror.currentBrightness(savedManual = 0.01f), 0.0001f)
+        assertEquals(0.01f, unstartedMirror.currentBrightness(savedManual = 0.01f), 0.0001f)
         assertEquals(0.65f, unstartedMirror.currentBrightness(savedManual = 0.65f), 0.0001f)
     }
 

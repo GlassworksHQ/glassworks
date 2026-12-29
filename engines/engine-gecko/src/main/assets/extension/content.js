@@ -1,4 +1,4 @@
-/* global browser, cloneInto, exportFunction */
+/* global browser, cloneInto, exportFunction, continueMoreInfo */
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
@@ -282,14 +282,22 @@
   // Plain GeckoView never requests this listener, even on a More Info deep link.
   if (port && window === window.top && params.has("more-info-entity-id")) {
     let watching = false;
+    let stop;
+    let visit;
+    port.onDisconnect.addListener(() => stop?.());
     portListeners.push((m) => {
-      if (watching || m?.type !== "watchMoreInfo") return;
+      if (m?.type === "cancelMoreInfo" && visit === m.visit) stop?.();
+      if (watching || visit !== undefined || m?.type !== "watchMoreInfo") return;
       watching = true;
-      const visit = m.visit; // the app's number for this dialog, given back with the answer
+      visit = m.visit;
+      if (Number.isInteger(visit) && m.continuation?.entityId === params.get("more-info-entity-id")) {
+        stop = continueMoreInfo(m.continuation);
+      }
       window.addEventListener("dialog-closed", (event) => {
         if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
         // ha-more-info-dialog.ts fires from the dialog itself. A card can send the same detail.
         if (event.composedPath()[0]?.localName !== "ha-more-info-dialog") return;
+        stop?.();
         watching = false;
         // Closed, or on the way to another page? HA closes its dialog first, looks after every turn of the event loop whether its
         // history entry is gone (500 ms at most), and then goes (navigate.ts, ensureDialogsClosed). So look as it does, and a

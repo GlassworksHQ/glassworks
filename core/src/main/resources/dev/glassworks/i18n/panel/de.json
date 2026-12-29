@@ -25,7 +25,6 @@
   "panel.wifi_settings_forget": "Wenn du die WLAN-Einstellungen des Geräts öffnest, vergisst das Panel seine gespeicherten Netzwerke. Sende die Zugangsdaten für ein anderes WLAN über Bluetooth oder mit Kiln.",
   "panel.find.preview": "Vorschau: Es wurde nichts gespeichert.",
   "panel.find.starting": "Glassworks startet noch. Versuche es gleich noch einmal.",
-  "panel.find.none": "Home Assistant hat dort nicht geantwortet. Prüfe die Adresse und versuche es noch mal.",
   "panel.dock.docked": "Angedockt",
   "panel.dock.on_its_dock": "In seiner Halterung",
   "panel.dock.not_docked": "Nicht angedockt",

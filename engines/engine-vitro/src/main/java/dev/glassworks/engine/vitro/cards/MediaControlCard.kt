@@ -123,6 +123,17 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // HA lays the card out from its outer edge only for the background; the player sits inside the border.
     init {
         addView(background, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ctx.onColors(player) {
+            // The artwork owns both colors. Leave controls, gestures and playback progress in place.
+            if (colors?.foreground == null) {
+                val fg = ctx.liveColor("text-primary-color")
+                stateIcon.tintColor = fg
+                moreIcon.tintColor = fg
+                paintLabels(fg)
+                background.recolor(primary())
+                progress.indicator = ctx.playerAccent()
+            }
+        }
 
         nameRow.apply {
             orientation = LinearLayout.HORIZONTAL
@@ -220,9 +231,18 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     /** An `ha-icon-button`: a [sizeDp] circle with its ripple, the icon [iconDp] in the middle, as GeckoView snaps it. */
     private fun button(icon: MdiIconView, sizeDp: Float, iconDp: Float): FrameLayout = GeckoCenterFrame(ctx.context).apply {
         isClickable = true
+        ctx.onColors(icon) { if (colors?.foreground == null) icon.tintColor = ctx.liveColor("text-primary-color") }
         addView(icon, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         applyHaRipple(this, sizeDp / 2f * ctx.dp, ctx.theme.dark)
     }
+
+    private fun paintLabels(fg: Int) {
+        nameView.setTextColor(fg)
+        titleView.setTextColor(fg)
+        descriptionView.setTextColor(fg)
+    }
+
+    private fun primary() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
 
     private fun render(s: EntityState?) {
         last = s
@@ -236,10 +256,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         loadArtwork(image)
         val art = if (image != null && image == colors?.url) colors else null
 
-        // Colors: the artwork's, else white text on the primary color.
-        val fg = art?.foreground ?: TEXT_PRIMARY
+        // The artwork supplies both colors when present.
+        val fg = art?.foreground ?: ctx.liveColor("text-primary-color")
         background.apply(
-            color = art?.background ?: ctx.theme.primaryColor,
+            color = art?.background ?: primary(),
             artwork = if (image != null && !off && !unavailableLook) art?.bitmap else null,
             // HA's .unavailable hides .no-img even when the player is off and has no TURN_ON.
             showPlaceholder = !unavailableLook && (image == null || off),
@@ -247,7 +267,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         )
 
         stateIcon.setIcon(if (s != null) MdiIcons.resolveIconName(null, s) else "mdi:cast", fg)
-        nameView.setTextColor(fg)
+        paintLabels(fg)
         val name = config.name(s) ?: s?.displayName ?: eid.orEmpty()
         if (nameView.text.toString() != name) {
             nameView.text = name
@@ -269,10 +289,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
         mediaInfo.visibility = if (description.isEmpty() && title == null) GONE else VISIBLE
         titleView.text = title ?: description
-        titleView.setTextColor(fg)
         descriptionView.text = if (title != null) description else ""
         descriptionView.visibility = if (title != null && description.isNotEmpty()) VISIBLE else GONE
-        descriptionView.setTextColor(fg)
 
         start.removeAllViews()
         end.removeAllViews()
@@ -313,7 +331,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                     setGuardedClickListener { eid?.let { if (ctx.scope.lookOnly) ctx.openMoreInfo(it) else GroupSpeakersDialog.show(ctx, it) } }
                 }
                 val members = (s.attributes["group_members"] as? List<*>)?.size ?: 0
-                if (members > 1) join.addView(groupBadge(members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))
+                if (members > 1) join.addView(label(12f, Inter.REGULAR).showGroupCount(ctx, members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))
                 end.addView(join, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
         }
@@ -322,7 +340,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         controls.setPadding(0, pad, pad, if (showProgress) pad else 0)
 
         progress.visibility = if (showProgress) VISIBLE else GONE
-        progress.indicator = art?.foreground ?: ctx.theme.accentColor
+        progress.indicator = art?.foreground ?: ctx.playerAccent()
         // HA's ha-slider seeks only for a player with SEEK; for the rest it just shows the position.
         progress.duration = if (s != null && featuresOf(s) and SEEK != 0) (s.attributes["media_duration"] as? Number)?.toDouble() ?: 0.0 else 0.0
         updateProgress(s)
@@ -351,18 +369,6 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         applyHaRipple(more, size / 2f * ctx.dp, ctx.theme.dark)
     }
 
-    private fun groupBadge(count: Int): TextView = label(12f, Inter.REGULAR).apply {
-        text = count.toString()
-        gravity = Gravity.CENTER
-        minWidth = ctx.px(16f)
-        setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
-        setTextColor(TEXT_PRIMARY)
-        background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = ctx.px(10f).toFloat()
-            setColor(ctx.theme.accentColor)
-        }
-    }
-
     private fun call(action: String) {
         val id = eid ?: return
         ctx.callService("media_player", action, JSONObject().put("entity_id", id), null)
@@ -381,7 +387,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (bmp == null || imageUrl != url) return@loadImage
             // On reveal a cached cover can draw this frame, before the worker has its palette.
             if (hidden) {
-                colors = ArtworkColors.Result(url, bmp, ctx.theme.primaryColor, TEXT_PRIMARY)
+                colors = ArtworkColors.Result(url, bmp, null, null)
                 background.preview(bmp)
             }
             pendingColorExtractions.incrementAndGet()
@@ -483,6 +489,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         fun preview(bitmap: Bitmap) {
             if (!gray) apply(color, bitmap, showPlaceholder = false, gray = false)
         }
+
+        fun recolor(color: Int) = apply(color, artwork, showPlaceholder, gray)
 
         fun apply(color: Int, artwork: Bitmap?, showPlaceholder: Boolean, gray: Boolean) {
             if (color == this.color && artwork === this.artwork && showPlaceholder == this.showPlaceholder && gray == this.gray) return
@@ -718,7 +726,6 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         private const val PLACEHOLDER_URL = "/static/images/card_media_player_bg.png"
         /** The placeholder is drawn at its own pixel size in CSS px (`background-size: initial`). */
         private const val PLACEHOLDER_DENSITY = 1f
-        private const val TEXT_PRIMARY = Color.WHITE
         /** `--ha-slider-track-color: rgba(200, 200, 200, 0.5)`. */
         private val TRACK = Color.argb(128, 200, 200, 200)
         private val MAIN_ACTIONS = setOf("media_play", "media_play_pause", "media_pause", "media_stop")
@@ -855,7 +862,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
  */
 object ArtworkColors {
     /** What the card keeps for one artwork. */
-    class Result(val url: String, val bitmap: Bitmap, val background: Int, val foreground: Int)
+    class Result(val url: String, val bitmap: Bitmap, val background: Int?, val foreground: Int?)
 
     private const val SIGBITS = 5
     private const val RSHIFT = 8 - SIGBITS

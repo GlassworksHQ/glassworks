@@ -8,7 +8,8 @@ evidence: verified
 **Status (2026-12-15): working.** Kiln's install holds on 4.5.3, and the 4.10.0 update can't install over it. SONOFF's
 app downloads updates by itself, and the frame agent now keeps that app stopped while Glassworks is HOME. On 4.x
 SONOFF's Zigbee stack lives inside that app. The radio speaks EZSP v14 (EmberZNet 8.0.2), which ZHA supports, and the
-stock radio firmware is on the `oem` partition, unencrypted. Thread is possible on this radio but not tried.
+stock radio firmware is on the `oem` partition, unencrypted. We hadn't tried Thread during this probe.
+[Later tests on 4.5.3](../docs/radio.md) verified Thread routing and forwarding through the border router.
 
 Device: NSPanel Pro 120, board V1.2, Samsung 7296 MB eMMC, stock 4.5.3 then Kiln-installed (frame 0.3.0 boot image).
 Tools: `rkdeveloptool` 1.32, adb (key-authenticated, Kiln's key), Magisk 31.1 `su` for adb (granted on the panel for
@@ -145,7 +146,7 @@ there to its UART pins.
 | Can 4.10.0 install over a Kiln install? | No: it stops at its `boot` check before writing anything (step 3). It also can't get root from Magisk (step 8). |
 | Can Kiln install on 4.10.0? | Its U-Boot patches exactly like 4.5.3's and its `boot` keeps the same layout (step 3). Untested on a panel. |
 | Does Zigbee over TCP work on 4.x? | The radio speaks EZSP v14 / EmberZNet 8.0.2 at 115200 (step 5), which ZHA supports. The radio script now treats SONOFF's app as the 4.x stack. ZHA forming a network through the bridge is untested. |
-| Thread? | The radio (EFR32MG21, Gecko bootloader, pins above) can run an OpenThread RCP, and reflashing SONOFF's GBL undoes it. Not tried: needs an RCP built for these pins, a way back into the bootloader from it, and an OK to write the radio. |
+| Thread? | The [radio tests](../docs/radio.md) verified switching to the OpenThread RCP and back to SONOFF's coordinator firmware on 4.5.3. Stock 3.x supports only Off and Zigbee coordinator mode. |
 | Why the boot loop? | Hard resets, most likely power (step 1). Not proven. |
 
 ## How to reproduce
@@ -166,6 +167,5 @@ there to its UART pins.
 - The reset cause: a direct supply instead of the hub, and the hardware watchdog's state, would separate power from
   watchdog.
 - The 4.11.0 app: what its HOME activity, update and remote-install paths look like (not opened yet).
-- Thread: an RCP image for PD01/PD00/PC03/PC04, whether it supports "reset to bootloader", and whether the board
-  wires `uart5`'s CTS/RTS to the radio.
+- Whether the board wires `uart5`'s CTS/RTS to the radio.
 - Whether the app (or the factory) flashed the radio from `/oem/firmware`, and on what condition.

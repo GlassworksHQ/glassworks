@@ -629,8 +629,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // The tile icon's own hold and double tap (getTileIconActionConfig); a Mushroom card's icon drawn here has no action.
         val iconHoldAction = if (isTile) ActionConfig.parse(config.raw.actionOf("icon_hold_action"), "none") else ActionConfig("none")
         val iconDoubleTap = if (isTile) ActionConfig.doubleTap(config.raw, "icon_double_tap_action") else null
-        // hasTileIconAction: any of the icon's three.
-        iconInteractive = iconTapAction.action != "none" || iconHoldAction.action != "none" || iconDoubleTap != null
+        // hasTileIconAction: any of the icon's three from 2026.11; 2026.10 tests icon_tap_action alone (_hasIconAction).
+        iconInteractive = iconTapAction.action != "none" ||
+            (HaRelease.has(HaChange.TILE_ICON_GESTURE_ACTIONS, ctx.haConfig()) && (iconHoldAction.action != "none" || iconDoubleTap != null))
         iconToggles = iconTapAction.action == "toggle"
         // getTileActionDefaults gives the tile no hold action: HA's action handler takes a long press as a tap.
         val holdAction = base?.hold ?: ActionConfig.parse(config.raw.actionOf("hold_action"), "none")
