@@ -174,9 +174,13 @@ public class VoiceAssistantController(
     /** Home Assistant has not said yet whether it heard the wake word: nothing may show, sound or move. */
     internal val checking: Boolean get() = synchronized(lock) { checkSince != null }
 
+    /** Chunks waiting for Home Assistant. None once the microphone's part of a run is over. */
+    internal val keptChunks: Int get() = synchronized(lock) { preroll.size }
+
     private fun setState(s: State) {
         if (s != state) VoiceLog.d("voice: $state -> $s")
         if (s != State.STREAMING) checkSince = null
+        if (s != State.STARTING && s != State.STREAMING) preroll.clear() // nobody gets that sound any more
         if (s != State.STARTING && s != State.STREAMING && s != State.AWAITING) leaving = null
         if (s != State.STREAMING && s != State.AWAITING) runOwner = null
         state = s

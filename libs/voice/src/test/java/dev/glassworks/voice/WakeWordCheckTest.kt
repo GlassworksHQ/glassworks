@@ -314,6 +314,33 @@ class WakeWordCheckTest {
         assertQuietAndIdle()
     }
 
+    /** Sound that waits for the new subscription goes with the run, however that ends. */
+    @Test fun soundKeptDuringTheSwitchGoesWhenTheRunEnds() {
+        start()
+        fun gap() {
+            wake()
+            ha.unsubscribe()
+            ha.received()
+            frame()
+            assertEquals(1, controller.keptChunks)
+        }
+        gap()
+        engine.setMuted(true)
+        assertEquals("muted", 0, controller.keptChunks)
+        assertQuietAndIdle()
+        engine.setMuted(false)
+        subscribe(12)
+        gap()
+        panel.now += 1_000
+        controller.tick()
+        assertEquals("not subscribed again", 0, controller.keptChunks)
+        assertQuietAndIdle()
+        subscribe(12)
+        gap()
+        controller.cancel()
+        assertEquals("cancelled", 0, controller.keptChunks)
+    }
+
     @Test fun mutingEndsACheckAndOverwritesTheSound() {
         start()
         repeat(5) { frame() }
