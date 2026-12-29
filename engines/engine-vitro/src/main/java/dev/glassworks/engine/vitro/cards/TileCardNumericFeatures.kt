@@ -324,12 +324,12 @@ internal fun TileCardView.buildNumericInputFeature(cfg: JSONObject?, entityId: S
     show = { st, v ->
         buttons.bind(labelOf(st), v, v?.let { HaDisplay.formatValue(it) }, st.unit.orEmpty(), num(st, "min"), num(st, "max"), st.state == "unavailable")
     }
-    featureBinders += { s ->
+    featureBinders += PendingFeature { s, colorsOnly ->
         val supported = s != null && (s.domain == "input_number" || s.domain == "number")
         buttons.visibility = if (supported) VISIBLE else GONE
         if (s != null && supported) {
-            pending = null
-            show(s, s.state.toDoubleOrNull())
+            if (!colorsOnly) pending = null
+            show(s, pending ?: s.state.toDoubleOrNull())
         }
     }
     return buttons

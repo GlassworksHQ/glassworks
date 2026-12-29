@@ -114,11 +114,15 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
     fun isOpenState(s: EntityState): Boolean =
         s.state == "open" || s.state == "closing" || s.state == "opening"
 
-    fun paintSwitch(checked: Boolean, s: EntityState) {
-        switchChecked = checked
+    fun tintSwitch(s: EntityState) {
         val color = featureColor(s)
         switchTrack.setColor(inkOpacity(color, 0.2f))
         (knob.background as GradientDrawable).setColor(color)
+    }
+
+    fun paintSwitch(checked: Boolean, s: EntityState) {
+        switchChecked = checked
+        tintSwitch(s)
         (knob.layoutParams as FrameLayout.LayoutParams).gravity = if (checked) Gravity.END else Gravity.START
         knob.requestLayout()
         knobIcon.setIcon(if (checked) "mdi:valve-open" else "mdi:valve-closed", Color.WHITE)
@@ -207,8 +211,12 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
         addView(buttonRow, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
-    featureBinders += { s ->
-        switchGen++
+    featureBinders += PendingFeature { s, colorsOnly ->
+        if (colorsOnly && s != null && switchBar.visibility == VISIBLE) {
+            tintSwitch(s)
+            return@PendingFeature
+        }
+        if (!colorsOnly) switchGen++
         val supported = s != null &&
             s.domain == "valve" &&
             (supports(s, ValveLogic.OPEN) || supports(s, ValveLogic.CLOSE))

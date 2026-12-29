@@ -11,7 +11,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ControlNumberButtons
 import dev.glassworks.engine.vitro.cards.HaControlSelect
@@ -46,7 +48,12 @@ class TileControlInkTest {
     private val store = EntityStore()
     private val view = VitroView(activity, store, Color.BLACK)
     private var answer: ((String) -> Unit)? = null
-    private val session = view.useTestSession(subscribeTemplate = { _, send -> answer = send; { answer = null } })
+    private val calls = mutableListOf<String>()
+    private val replies = mutableListOf<(Boolean) -> Unit>()
+    private val session = view.useTestSession(testSession(store,
+        subscribeTemplate = { _, send -> answer = send; { answer = null } },
+        callServiceThen = { _, service, _, _, done -> calls += service; replies += done },
+    ))
     private val ctx = testContext(activity, store, session = session)
 
     private inline fun <reified T> View.all() = ParityViews.all(this).filterIsInstance<T>().toList()
@@ -159,6 +166,73 @@ class TileControlInkTest {
         change()
         assertEquals(before, colors())
         assertEquals(question, button.contentDescription)
+    }
+
+    @Test fun mushroomTemplateButtonDropsTheParentColorWithoutAStateChange() = probe(
+        EntityState("button.test", "unknown", emptyMap()), """{"type":"button"}""", type = "custom:mushroom-template-card",
+    ) { root, change ->
+        val label = root.all<FeatureTextButton>().single().all<TextView>().single()
+        val before = label.currentTextColor
+        change()
+        assertEquals(Color.RED, label.currentTextColor)
+        change()
+        assertEquals(before, label.currentTextColor)
+    }
+
+    private fun pendingSwitch(state: EntityState, feature: String, open: String, close: String) =
+        probe(state, """{"type":"$feature"}""") { root, change ->
+            val holder = root.findViewWithTag<FrameLayout>("tile-feature:$feature")
+            val bar = holder.getChildAt(0) as FrameLayout
+            val knob = bar.getChildAt(0)
+            fun side() = (knob.layoutParams as FrameLayout.LayoutParams).gravity
+            assertEquals(Gravity.START, side())
+            bar.performClick()
+            assertEquals(Gravity.END, side())
+            change()
+            assertEquals(Gravity.END, side())
+            assertEquals(state, store[state.entityId])
+            bar.performClick()
+            assertEquals(listOf(open, close), calls)
+            assertEquals(Gravity.START, side())
+            change()
+            assertEquals(Gravity.START, side())
+            // A refusal after a color answer still rolls the pending choice back to HA's state.
+            bar.performClick()
+            change()
+            replies.last()(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Gravity.START, side())
+        }
+
+    @Test fun valveKeepsPendingChoiceAndFailureCallbackThroughColorAnswers() = pendingSwitch(
+        EntityState("valve.water", "closed", mapOf("supported_features" to 3)), "valve-open-close", "open_valve", "close_valve",
+    )
+
+    @Test fun toggleKeepsPendingChoiceAndFailureCallbackThroughColorAnswers() = pendingSwitch(
+        EntityState("switch.pump", "off", emptyMap()), "toggle", "turn_on", "turn_off",
+    )
+
+    @Test fun colorChangeBetweenTwoValveFavoritesDoesNotSwallowTheReturnToClosed() = probe(
+        EntityState("valve.water", "closed", mapOf("supported_features" to 4, "current_position" to 0)),
+        """{"type":"valve-position-favorite"}""",
+    ) { root, change ->
+        val select = root.all<HaControlSelect>().single()
+        select.getChildAt(3).performClick()
+        change()
+        select.getChildAt(0).performClick()
+        assertEquals(listOf("set_valve_position", "set_valve_position"), calls)
+    }
+
+    @Test fun numericStepSurvivesAColorChange() = probe(
+        EntityState("input_number.level", "2", mapOf("min" to 0, "max" to 10, "step" to 1)),
+        """{"type":"numeric-input","style":"buttons"}""",
+    ) { root, change ->
+        val buttons = root.all<ControlNumberButtons>().single()
+        val plus = buttons.icon("plus").parent as View
+        plus.performClick()
+        change()
+        plus.performClick()
+        assertEquals("4", buttons.all<TextView>().single().text.toString())
     }
 
     @Test fun assumedValveKeepsItsSelectedGlyphWhite() = probe(
