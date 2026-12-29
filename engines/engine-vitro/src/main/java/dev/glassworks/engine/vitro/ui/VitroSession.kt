@@ -303,6 +303,7 @@ class VitroSession(
 
     /** When the cards draw the states that come in ([StateDraws]). */
     internal val stateDraws = StateDraws(main)
+    internal var loadingSlots: LoadingSlots? = null
 
     /** When its graphs draw the data that comes in ([GraphTurns]). */
     internal val graphTurns = GraphTurns(main)

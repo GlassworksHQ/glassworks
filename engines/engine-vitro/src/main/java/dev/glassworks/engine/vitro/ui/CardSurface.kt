@@ -44,6 +44,7 @@ interface SpillsPastEdges
  */
 open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.context) {
     internal var loadingSlot: LoadingSlot? = null
+    internal var loadingClosed = false
     internal var surfaceCorners: SurfaceCorners? = null
     internal val surfaceContext: VitroCardContext get() = ctx
     internal val cardScope: CardScope get() = ctx.scope
@@ -517,6 +518,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val saved = canvas.saveCount
         try {
             loadingSlot?.let { it.draw(canvas); return }
+            loadingClosed = true
             if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
             surfaceCorners?.drawReplacedShadow(canvas, this)
             drawBehindSurface(canvas)
@@ -1138,6 +1140,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * its setup ends, as a detach would end it.
      */
     internal fun endSubscriptions() {
+        loadingSlot?.cancelRead()
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
         subscriptions.removeAll { !it.renewable }
         subscriptionsDropped = true

@@ -372,7 +372,8 @@ class VitroView(
         set(value) {
             field?.energyChecks?.remove(this)
             field?.scriptForms?.leave(this)
-            if (field != null && field !== value) scheduler.loading.clear()
+            if (field != null && field !== value) { field?.loadingSlots = null; scheduler.loading.clear() }
+            value?.loadingSlots = scheduler.loading
             field = value.also(::followIcons)
             value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }

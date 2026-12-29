@@ -33,10 +33,14 @@ internal class LoadingSlots(private val page: VitroView) {
     private val waits = HashMap<Int, FirstStates>()
     private val sizes = android.util.LruCache<SlotKey, List<Piece>>(100)
 
-    fun begin(index: Int, config: ViewConfig, refs: Set<String>): Boolean {
+    private fun enabled(): Boolean {
         val session = page.session ?: return false
         val ha = session.haConfig()
-        if (!ha.has("version") || !HaRelease.has(HaChange.CARD_PLACEHOLDERS, ha)) return false
+        return ha.has("version") && HaRelease.has(HaChange.CARD_PLACEHOLDERS, ha)
+    }
+
+    fun begin(index: Int, config: ViewConfig, refs: Set<String>): Boolean {
+        if (!enabled()) return false
         val pending = refs.filterTo(HashSet()) { !page.store.isSettled(it) }
         val cards = CardRouter.viewRoots(config).map { it.card }
         val local = cards.filter { it.type in LOCAL && it.entity in pending }
@@ -47,15 +51,28 @@ internal class LoadingSlots(private val page: VitroView) {
         for (card in cards + config.badges) (card.visibility + card.conditionalConditions()).forEach { it.referencedEntities(conditions) }
         if (conditions.any { it in pending }) return false
         waits[index]?.stop()
-        waits[index] = FirstStates(page, page.viewCache.viewKey(config), pending, sizes,
-            config.background == null && config.backgroundObject == null)
+        waits[index] = first(config, pending)
         return true
+    }
+
+    private fun first(config: ViewConfig, pending: MutableSet<String>) =
+        FirstStates(page, page.viewCache.viewKey(config), pending, sizes,
+            config.background == null && config.backgroundObject == null)
+
+    fun forRead(card: CardSurface, config: CardConfig): LoadingSlot? {
+        val index = card.cardScope.build.viewIndex
+        val view = page.dashboard?.views?.getOrNull(index) ?: return null
+        if (!enabled()) return null
+        val wait = waits.getOrPut(index) { first(view, HashSet()) }
+        val pending = config.entity?.takeIf { it in wait.pending && !page.store.isSettled(it) }
+        return LoadingSlot(wait, card, config, pending).also { card.loadingSlot = it }
     }
 
     fun inPlace(index: Int, card: CardConfig): Boolean =
         waits[index]?.let { card.type in LOCAL && card.entity in it.pending } == true
 
     fun bind(index: Int, config: CardConfig, card: CardSurface) {
+        if (card.loadingSlot != null || card.loadingClosed) return
         val wait = waits[index] ?: return
         val id = config.entity ?: return
         if (id !in wait.pending || config.type !in LOCAL || page.store.isSettled(id)) return
@@ -125,6 +142,7 @@ internal class FirstStates(
     fun stop() {
         stopped = true
         page.mainHandler.removeCallbacks(reveal)
+        attached.toList().forEach { it.cancelRead() }
         attached.clear()
     }
 }
@@ -134,8 +152,10 @@ internal class LoadingSlot(
     private val wait: FirstStates,
     private val card: CardSurface,
     private val config: CardConfig,
-    private val id: String,
+    private val id: String?,
 ) : View.OnAttachStateChangeListener {
+    private var read: InitialRead? = null
+    private var stateReady = id == null
     private val accessibility = card.importantForAccessibility
     private val focusable = card.isFocusable
     private val descendants = card.descendantFocusability
@@ -149,25 +169,45 @@ internal class LoadingSlot(
         card.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         card.isFocusable = false
         card.addOnAttachStateChangeListener(this)
+        if (card.isAttachedToWindow) wait.add(this)
     }
 
     override fun onViewAttachedToWindow(v: View) {
-        if (ctx.store.isSettled(id)) updated(id) else wait.add(this)
+        wait.add(this)
+        if (id != null && ctx.store.isSettled(id)) updated(id)
     }
 
-    override fun onViewDetachedFromWindow(v: View) = wait.remove(this)
+    override fun onViewDetachedFromWindow(v: View) {
+        wait.remove(this)
+        cancelRead()
+    }
+
+    fun beginRead(): () -> Unit {
+        val current = read ?: InitialRead(ctx.session, ::finish).also { read = it }
+        return current.begin()
+    }
+
+    fun cancelRead() { if (read != null) finish() }
 
     fun updated(entity: String) {
-        if (entity != id || !ctx.store.isSettled(id)) return
-        wait.pending.remove(id)
+        if (entity != id || !ctx.store.isSettled(entity)) return
+        wait.pending.remove(entity)
+        stateReady = true
+        if (read?.pending != true) finish()
+    }
+
+    private fun finish(force: Boolean = true) {
+        if (card.loadingSlot !== this || !force && !stateReady) return
+        read?.close()
         wait.remove(this)
         card.removeOnAttachStateChangeListener(this)
         card.loadingSlot = null
+        card.loadingClosed = true
         card.importantForAccessibility = accessibility
         card.descendantFocusability = descendants
         card.isFocusable = focusable
         card.invalidate()
-        if (ctx.store[id] != null && plain()) {
+        if (id?.let { ctx.store[it] != null } != false && plain() && card.isAttachedToWindow) {
             if (!card.isLayoutRequested && card.isLaidOut) return remember()
             card.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -193,13 +233,15 @@ internal class LoadingSlot(
         (card.background as? HaCardDrawable)?.solidColor?.let { Color.alpha(it) == 255 } == true
 
     fun reveal() {
-        if (ctx.store.isSettled(id) || !card.isShown) return
+        if (answered() || !card.isShown) return
         wait.announce()
         card.invalidate()
     }
 
+    private fun answered() = read?.pending != true && id != null && ctx.store.isSettled(id)
+
     fun draw(canvas: Canvas) {
-        if (!wait.elapsed || wait.stopped || !plain() || ctx.store.isSettled(id)) return
+        if (!wait.elapsed || wait.stopped || !plain() || answered()) return
         val previous = measured
         if (previous == null || previous.width != card.width || previous.height != card.height ||
             previous.rtl != (card.layoutDirection == View.LAYOUT_DIRECTION_RTL)) {
