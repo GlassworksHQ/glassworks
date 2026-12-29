@@ -220,8 +220,12 @@ internal class BubbleColors private constructor(
 
     /** What a slider button's sub-buttons step away from: its fill (`updateBackground`), the accent color under a light's gradient. */
     fun behindOnSlider(s: EntityState?, card: JSONObject): Int =
-        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") page.accent(false)
-        else page.sliderFill(s, card).first
+        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") accent(false)
+        else sliderFill(s, card).first
+
+    /** Only a nested slider reads the fill variable on the page instead of its computed color. */
+    fun behindInlineSlider(s: EntityState?, card: JSONObject): Int? =
+        if (s != null && isStateOn(s)) page.behindOnSlider(s, card) else null
 
     /** A sub-button's corners: `--bubble-sub-button-border-radius`, `--bubble-border-radius`, else round. */
     fun subButtonRadius(): Float = px("bubble-sub-button-border-radius") ?: px("bubble-border-radius") ?: 18f

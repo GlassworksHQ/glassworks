@@ -284,7 +284,7 @@ internal class BubbleSubButtonView(
         if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
         if (slider != null) {
             val host = cardEntity?.let { ctx.store[it] }
-            val behind = if (card.opt("button_type") == "slider" && (host == null || !colors.isStateOn(host))) null else cardColor
+            val behind = if (card.opt("button_type") == "slider") colors.behindInlineSlider(host, card) else cardColor
             slider.render(s, behind, lightHost = colors.lightSliderHost(card, host))
             fitNumber()
             val color = ctx.theme.primaryTextColor
