@@ -14,17 +14,20 @@ import {
   ROCKUSB_READ_WALL_SECTORS,
   execStep,
   fail,
+  inspectAdbRegularFile,
   installApk,
+  killActiveTools,
   parseBenchTarget,
   pinAdb,
   probeRockusbReadWall,
   ramBoot,
+  readRockusbGpt,
   readTarget,
   runTool,
   writeTarget,
 } from './bench-transports.mjs';
 
-export { BenchError };
+export { BenchError, killActiveTools };
 export const benchVersion = 'gather-bench-v1';
 
 const safeId = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -36,9 +39,51 @@ const UBOOT_A_START = 0x4000;
 const UBOOT_B_START = 0x5000;
 const UBOOT_B_END = 0x6000;
 
-// Sensitive identifier commands that must never leak bare serials or device IDs into logs/sessions.
-const sensitiveCommand =
-  /^(?:getprop(?:\s+(?:ro\.(?:boot\.)?serialno|ro\.ril\.oem\.sno|persist\.radio\.serialno|ril\.serialnumber))?|settings get secure (?:android_id|bluetooth_address|wifi_mac))$/i;
+const FORBIDDEN_GPT_PARTITIONS = new Set([
+  'gpt',
+  'parameter',
+  'idbloader',
+  'trust',
+  'vbmeta',
+  'vbmeta_a',
+  'vbmeta_b',
+  'misc',
+  'recovery',
+  'resource',
+  'kernel',
+  'dtbo',
+  'super',
+  'userdata',
+  'security',
+  'frp',
+  'keypart',
+  'stsn',
+  'stback',
+  'smatek',
+  'dhstorage',
+  'baseparameter',
+  'backup',
+  'cache',
+  'metadata',
+  'oem',
+]);
+const ALLOWED_GPT_PARTITIONS = new Set(['boot', 'boot_a', 'boot_b', 'bootlogo', 'uboot', 'uboot_a']);
+
+// Pattern-based identifier guard: blocks bare getprop and properties/settings/dumpsys that return serials, MACs, IDs or secrets.
+const sensitivePropPattern =
+  /(?:serial|macaddr|btmac|wifimac|btaddr|mac$|cpuid|imei|meid|imsi|iccid|hostname|android_id|uuid|udid|dsn|bssid|ssid|token|secret|password)/i;
+const sensitiveDumpsys = /^dumpsys\s+(?:iphonesubinfo|telecom|wifi|bluetooth_manager|account|user|clipboard)\b/i;
+
+function isSensitiveCommand(command) {
+  const c = command.trim();
+  if (c === 'getprop') return true;
+  const prop = /^getprop\s+([A-Za-z0-9_.-]+)$/.exec(c);
+  if (prop && sensitivePropPattern.test(prop[1])) return true;
+  const setting = /^settings get (?:system|secure|global)\s+([A-Za-z0-9_.-]+)$/.exec(c);
+  if (setting && sensitivePropPattern.test(setting[1])) return true;
+  if (sensitiveDumpsys.test(c)) return true;
+  return false;
+}
 
 export function listSteps(transport) {
   const runnable = catalogSteps.filter(
@@ -69,9 +114,26 @@ function redactPaths(text, extraPaths = []) {
   return clean(out);
 }
 
-function redactLines(text, extraPaths = [], maxChars = 8192) {
+function redactLines(text, extraPaths = [], maxChars = 4096) {
   const safe = redactPaths(text, extraPaths).trim();
   return safe.length > maxChars ? safe.slice(0, maxChars) + '\n[truncated]' : safe;
+}
+
+function boundTitle(text, max = 160) {
+  const s = String(text ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 3) + '...' : s;
+}
+
+function targetsOverlap(transport, targetA, targetB) {
+  if (targetA === targetB) return true;
+  if (transport !== 'rockusb') return false;
+  try {
+    const a = parseBenchTarget('rockusb', targetA);
+    const b = parseBenchTarget('rockusb', targetB);
+    return a.startLba < b.startLba + b.sectors && b.startLba < a.startLba + a.sectors;
+  } catch {
+    return false;
+  }
 }
 
 async function inspectLocalFile(filePath, { prefixLength } = {}) {
@@ -130,7 +192,7 @@ async function inspectLocalFile(filePath, { prefixLength } = {}) {
   }
 }
 
-async function computeCombinedSha256(imagePath, backupPath, imageSize) {
+async function computeCombinedSha256(imagePath, basePath, imageSize) {
   const hash = createHash('sha256');
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- verified image file
   const imgFh = await open(imagePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -139,15 +201,15 @@ async function computeCombinedSha256(imagePath, backupPath, imageSize) {
   } finally {
     await imgFh.close();
   }
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- verified backup file inside session
-  const bkpFh = await open(backupPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- verified pre-write read file
+  const baseFh = await open(basePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const st = await bkpFh.stat();
+    const st = await baseFh.stat();
     if (imageSize < st.size) {
-      for await (const chunk of bkpFh.createReadStream({ start: imageSize, autoClose: false })) hash.update(chunk);
+      for await (const chunk of baseFh.createReadStream({ start: imageSize, autoClose: false })) hash.update(chunk);
     }
   } finally {
-    await bkpFh.close();
+    await baseFh.close();
   }
   return hash.digest('hex');
 }
@@ -158,7 +220,7 @@ async function readSessionFile(sessionDir) {
   const fh = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const st = await fh.stat();
-    if (!st.isFile() || st.size > 4 * 1024 * 1024) fail('Invalid bench session file.');
+    if (!st.isFile() || st.size > 16 * 1024 * 1024) fail('Invalid bench session file.');
     const data = JSON.parse(await fh.readFile('utf8'));
     if (!isBenchSession(data)) fail('Expected a gather-bench-v1 session.json file.');
     return data;
@@ -190,7 +252,8 @@ async function checkRockusbReadWall(sessionDir, parsed, run) {
   try {
     await probeRockusbReadWall(probeTmp, run);
     const probe = await inspectLocalFile(probeTmp);
-    if (probe.size !== ROCKUSB_READ_WALL_SECTORS * 512 || probe.allCC || probe.filler) {
+    // Only uniform 0xCC (the Rockchip stock loader read wall) triggers refusal; an all-zero sector past 32 MiB is not a 0xCC wall.
+    if (probe.size !== ROCKUSB_READ_WALL_SECTORS * 512 || probe.allCC) {
       fail(
         'RockUSB 32 MiB read wall detected at LBA 65536 (0xCC filler). Stock U-Boot Loader cannot read past 32 MiB; refusing range crossing LBA 65536. Use Kiln or a read-wall-free loader.',
       );
@@ -198,6 +261,10 @@ async function checkRockusbReadWall(sessionDir, parsed, run) {
   } finally {
     await rm(probeTmp, { force: true }).catch(() => {});
   }
+}
+
+function overlapsUbootA(parsed) {
+  return parsed.transport === 'rockusb' && parsed.startLba < UBOOT_B_START && parsed.startLba + parsed.sectors > UBOOT_A_START;
 }
 
 function checkProtectedRockusbRange(parsed, allowUbootA = false) {
@@ -209,12 +276,41 @@ function checkProtectedRockusbRange(parsed, allowUbootA = false) {
   if (parsed.startLba < UBOOT_B_END && endLba > UBOOT_B_START) {
     fail('Refusing RockUSB write overlapping U-Boot Copy B (LBA 0x5000..0x5fff). Never overwrite the fallback bootloader copy.');
   }
-  if (parsed.startLba < UBOOT_B_START && endLba > UBOOT_A_START) {
+  if (overlapsUbootA(parsed)) {
     if (!allowUbootA || parsed.startLba !== UBOOT_A_START || parsed.sectors > 4096) {
       fail(
         'Refusing RockUSB write overlapping U-Boot Copy A (LBA 0x4000..0x4fff). Use BOOT_START BOOT_SECTORS from rockusb-gpt, or pass --allow-uboot-a for a <= 2 MiB Copy A write.',
       );
     }
+  }
+}
+
+async function checkRockusbGptRange(parsed, allowUbootA, run) {
+  if (parsed.transport !== 'rockusb') return;
+  const gpt = await readRockusbGpt(run);
+  if (!gpt.length) fail('RockUSB partition table returned no entries; refusing blind storage write.');
+  const endLba = parsed.startLba + parsed.sectors;
+  const overlapping = gpt.filter((p) => {
+    const pEnd = p.sectors !== undefined ? p.startLba + p.sectors : Number.MAX_SAFE_INTEGER;
+    return parsed.startLba < pEnd && endLba > p.startLba;
+  });
+  for (const part of overlapping) {
+    if (FORBIDDEN_GPT_PARTITIONS.has(part.name)) {
+      fail('Refusing RockUSB write overlapping protected partition "' + part.name + '".');
+    }
+  }
+  if (overlapping.length !== 1) {
+    fail('RockUSB write range must stay inside a single partition from rkdeveloptool ppt.');
+  }
+  const targetPart = overlapping[0];
+  if (!ALLOWED_GPT_PARTITIONS.has(targetPart.name)) {
+    fail('Refusing RockUSB write to partition "' + targetPart.name + '" (only boot/bootlogo or uboot Copy A with --allow-uboot-a are permitted).');
+  }
+  if ((targetPart.name === 'uboot' || targetPart.name === 'uboot_a') && !allowUbootA) {
+    fail('Refusing RockUSB write to "' + targetPart.name + '" without --allow-uboot-a.');
+  }
+  if (targetPart.sectors !== undefined && endLba > targetPart.startLba + targetPart.sectors) {
+    fail('RockUSB write range extends past the end of partition "' + targetPart.name + '".');
   }
 }
 
@@ -262,7 +358,7 @@ export async function recordCheckInSession(sessionDir, evidence) {
     at: new Date().toISOString(),
     kind: 'check',
     impact: 'read-only',
-    title: evidence.script?.version ?? 'gather-check',
+    title: boundTitle(evidence.script?.version ?? 'gather-check'),
     status: 'ok',
     confidence: evidence.source === 'CLI' ? 'verified' : 'read',
     evidence,
@@ -272,6 +368,7 @@ export async function recordCheckInSession(sessionDir, evidence) {
 }
 
 function isAllowedBenchCommand(transport, command) {
+  if ((transport === 'rockusb' || transport === 'fel') && /^read\b/.test(command)) return false;
   if (readsOnly(transport, [command])) return true;
   if (transport === 'adb' && (command === 'screencap-blob' || /^reboot(?::(?:bootloader|loader|recovery))?$/.test(command))) {
     return true;
@@ -306,12 +403,12 @@ export async function runBenchStep(
   if (prohibited(resolvedTransport, resolvedCommands)) {
     fail('Refused by Gather device policy: prohibited command.');
   }
-  if (resolvedCommands.some((c) => sensitiveCommand.test(c.trim()))) {
-    fail('Refused: reading device serial numbers or hardware identifiers is blocked by Gather privacy rules.');
+  if (resolvedCommands.some((c) => isSensitiveCommand(c))) {
+    fail('Refused: reading device serial numbers, MACs, or hardware identifiers is blocked by Gather privacy rules.');
   }
   if (!stepId && resolvedCommands.some((c) => !isAllowedBenchCommand(resolvedTransport, c))) {
     fail(
-      'Refused: bench step only runs catalog steps, read-only commands, screencap-blob, or explicit reboots. Use bench backup/flash/restore/install for storage or app changes.',
+      'Refused: bench step only runs catalog steps, supported read-only commands, screencap-blob, or explicit reboots. Use bench backup/flash/restore/install for binary reads, storage or app changes.',
     );
   }
 
@@ -351,7 +448,7 @@ export async function runBenchStep(
     ...(stepName ? { stepId: stepName } : {}),
     transport: resolvedTransport,
     impact,
-    title: resolvedTitle ?? resolvedCommands.join('; '),
+    title: boundTitle(resolvedTitle ?? resolvedCommands.join('; ')),
     commands: resolvedCommands,
     status: ok ? 'ok' : partial ? 'partial' : 'failed',
     confidence: ok ? 'verified' : 'untested',
@@ -388,7 +485,7 @@ export async function runBenchPull(sessionDir, { path: remotePath, out, wait = 0
     kind: 'pull',
     transport: 'adb',
     impact: 'read-only',
-    title: 'Pull ' + parsed.target,
+    title: boundTitle('Pull ' + parsed.target),
     target: parsed.target,
     status: ok ? 'ok' : 'failed',
     confidence: ok ? 'verified' : 'untested',
@@ -420,7 +517,10 @@ export async function runBenchBackup(
   if (!safeId.test(id)) fail('Use a plain alphanumeric --name for the backup.');
 
   const hasPriorWrite = session.entries.some(
-    (e) => (e.kind === 'write' || e.kind === 'restore') && e.transport === parsed.transport && e.target === parsed.target,
+    (e) =>
+      (e.kind === 'write' || e.kind === 'restore') &&
+      e.transport === parsed.transport &&
+      targetsOverlap(parsed.transport, e.target, parsed.target),
   );
   const origin = hasPriorWrite ? 'post-write' : 'stock';
 
@@ -434,6 +534,11 @@ export async function runBenchBackup(
   try {
     await checkRockusbReadWall(sessionDir, parsed, run);
     const pinnedAdbId = parsed.transport === 'adb' ? await pinAdb(run, { wait, transportId }) : undefined;
+    let remoteMode;
+    if (parsed.transport === 'adb') {
+      const info = await inspectAdbRegularFile(parsed.target, { pinnedAdbId }, run);
+      remoteMode = info.mode;
+    }
     await readTarget(parsed, tmp1, { pinnedAdbId }, run);
     const first = await inspectLocalFile(tmp1);
     if (parsed.size !== undefined && first.size !== parsed.size) {
@@ -469,6 +574,7 @@ export async function runBenchBackup(
       file: 'backups/' + id + '.bin',
       size: first.size,
       sha256: first.sha256,
+      ...(remoteMode ? { remoteMode } : {}),
       readTwice: true,
       verifiedAt: new Date().toISOString(),
     };
@@ -487,7 +593,7 @@ export async function runBenchBackup(
     kind: 'backup',
     transport: parsed.transport,
     impact: 'read-only',
-    title: 'Backup (' + origin + ') ' + parsed.transport + ' ' + parsed.target,
+    title: boundTitle('Backup (' + origin + ') ' + parsed.transport + ' ' + parsed.target),
     target: parsed.target,
     origin,
     status: ok ? 'ok' : 'failed',
@@ -523,7 +629,7 @@ export async function runBenchRamBoot(sessionDir, { transport, image, spl = fals
     kind: 'ram-boot',
     transport,
     impact: 'ram-only',
-    title: 'RAM boot via ' + transport + (spl ? ' (SPL)' : ''),
+    title: boundTitle('RAM boot via ' + transport + (spl ? ' (SPL)' : '')),
     status: ok ? 'ok' : 'failed',
     confidence: ok ? 'verified' : 'untested',
     size: meta.size,
@@ -566,13 +672,26 @@ function expectedHashesForTarget(session, backup, parsed) {
   return hashes;
 }
 
+function hasPendingOrFailedWrite(session, parsed) {
+  return session.entries.some(
+    (e) =>
+      (e.kind === 'write' || e.kind === 'restore') &&
+      e.transport === parsed.transport &&
+      targetsOverlap(parsed.transport, e.target, parsed.target) &&
+      (e.status === 'started' || e.status === 'failed' || e.readBackMatched === false),
+  );
+}
+
 async function writeAndVerify(
   sessionDir,
   session,
-  { parsed, backup, backupPath, imagePath, kind, title, wait, transportId },
+  { parsed, backup, backupPath, imagePath, kind, title, allowUbootA = false, forceRestore = false, wait, transportId },
   run,
 ) {
   const imageMeta = await inspectLocalFile(imagePath);
+  if (kind === 'write' && (imageMeta.filler || imageMeta.ccWallTail)) {
+    fail('Refusing to flash a uniform filler or 0xCC-tailed image.');
+  }
   if (imageMeta.size > backup.size) {
     fail('Image is larger than the verified backup (' + backup.size + ' bytes). Refusing write.');
   }
@@ -580,129 +699,164 @@ async function writeAndVerify(
     fail('RockUSB write image size must be a multiple of 512 bytes.');
   }
 
-  // Probe 32 MiB read wall BEFORE touching storage, and pin ADB once for the entire operation.
+  // Probe 32 MiB read wall and verify GPT partition boundaries BEFORE touching storage.
   await checkRockusbReadWall(sessionDir, parsed, run);
+  await checkRockusbGptRange(parsed, allowUbootA, run);
   const pinnedAdbId = parsed.transport === 'adb' ? await pinAdb(run, { wait, transportId }) : undefined;
 
-  // Tie session to the connected panel: confirm live bytes match the backup or last verified write.
+  // Pre-write read: tie flashes to the session's panel, and capture the live tail for partial-size writes.
+  // For `restore`, NEVER strand the panel after a torn/mismatched/interrupted write or missing ADB file.
   const preTmp = join(sessionDir, 'backups', '.pre-' + randomBytes(6).toString('hex') + '.tmp');
   let preHash;
+  let preMeta;
+  let preReadMissing = false;
+  const recovering = kind === 'restore' && (forceRestore || hasPendingOrFailedWrite(session, parsed));
   try {
-    await readTarget(parsed, preTmp, { pinnedAdbId, expectedSize: backup.size }, run);
-    const preMeta = await inspectLocalFile(preTmp);
-    preHash = preMeta.sha256;
+    try {
+      await readTarget(parsed, preTmp, { pinnedAdbId, expectedSize: backup.size }, run);
+      preMeta = await inspectLocalFile(preTmp, { prefixLength: imageMeta.size });
+      preHash = preMeta.sha256;
+    } catch (err) {
+      if (kind === 'restore' && parsed.transport === 'adb' && recovering) {
+        preReadMissing = true;
+      } else if (kind === 'restore' && !recovering) {
+        fail('Pre-restore read failed. Pass --force-restore to overwrite the target anyway.');
+      } else {
+        throw err;
+      }
+    }
+
+    const expected = expectedHashesForTarget(session, backup, parsed);
+    if (!preReadMissing && !expected.has(preHash)) {
+      if (kind === 'write') {
+        fail(
+          'Attached panel target contents do not match this session’s backup or last verified write. Confirm the same panel is connected before writing.',
+        );
+      }
+      if (!recovering) {
+        fail(
+          'Attached panel target contents do not match this session’s backup or last verified write. If recovering from an unexpected state, pass --force-restore.',
+        );
+      }
+    }
+
+    const expectedFullSha256 =
+      parsed.transport === 'rockusb' && imageMeta.size < backup.size && preMeta
+        ? await computeCombinedSha256(imagePath, preTmp, imageMeta.size)
+        : imageMeta.sha256;
+    const expectedTailSha256 = parsed.transport === 'rockusb' && imageMeta.size < backup.size ? preMeta?.tailSha256 : undefined;
+
+    // Persist a `started` entry BEFORE writing so Ctrl+C or a crash never leaves an unrecorded mutation.
+    const entry = {
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind,
+      transport: parsed.transport,
+      impact: 'write',
+      title: boundTitle(title),
+      target: parsed.target,
+      backupId: backup.id,
+      backupOrigin: backup.origin ?? 'stock',
+      size: imageMeta.size,
+      sha256Prefix: imageMeta.sha256.slice(0, 12),
+      writeOk: false,
+      readBackMatched: false,
+      status: 'started',
+      confidence: 'untested',
+    };
+    session.entries.push(entry);
+    await writeSessionFile(sessionDir, session);
+
+    let writeOk = false;
+    let readBackMatched = false;
+    let failurePhase = '';
+    let failureReason = '';
+    let storageState;
+    const verifyTmp = join(sessionDir, 'backups', '.verify-' + randomBytes(6).toString('hex') + '.tmp');
+    const ubootFlag = overlapsUbootA(parsed) ? ' --allow-uboot-a' : '';
+    const restoreHint =
+      'Do NOT reboot yet. Restore verified backup with: gather bench restore --session DIR --backup ' +
+      backup.id +
+      ubootFlag +
+      ' --confirm';
+
+    try {
+      await writeTarget(
+        parsed,
+        imagePath,
+        {
+          pinnedAdbId,
+          expectedSize: imageMeta.size,
+          allowMissing: kind === 'restore' && recovering,
+          restoreMode: kind === 'restore' ? backup.remoteMode : undefined,
+        },
+        run,
+      );
+      writeOk = true;
+      await checkRockusbReadWall(sessionDir, parsed, run);
+      await readTarget(parsed, verifyTmp, { pinnedAdbId, expectedSize: backup.size }, run);
+      if (parsed.transport === 'rockusb' && imageMeta.size < backup.size) {
+        const readBack = await inspectLocalFile(verifyTmp, { prefixLength: imageMeta.size });
+        const prefixOk = readBack.size === backup.size && readBack.prefixSha256 === imageMeta.sha256;
+        const tailOk = expectedTailSha256 === undefined || readBack.tailSha256 === expectedTailSha256;
+        if (!prefixOk || !tailOk) {
+          failurePhase = 'verify';
+          failureReason =
+            (!prefixOk
+              ? 'Read-back prefix SHA-256 did not match written image. '
+              : 'Untouched tail after written image changed unexpectedly. ') + restoreHint;
+        } else {
+          readBackMatched = true;
+        }
+      } else {
+        const readBack = await inspectLocalFile(verifyTmp);
+        if (readBack.size !== imageMeta.size || readBack.sha256 !== imageMeta.sha256) {
+          failurePhase = 'verify';
+          failureReason = 'Read-back SHA-256 did not match written image. ' + restoreHint;
+        } else {
+          readBackMatched = true;
+        }
+      }
+    } catch (err) {
+      failurePhase = writeOk ? 'verify' : 'write';
+      const cleanErr = redactLines(err.message, [imagePath, backupPath, sessionDir, process.cwd()]);
+      if (!writeOk) {
+        try {
+          await readTarget(parsed, verifyTmp, { pinnedAdbId, expectedSize: backup.size }, run);
+          const afterMeta = await inspectLocalFile(verifyTmp);
+          storageState = preHash && afterMeta.sha256 === preHash ? 'unchanged' : 'changed';
+        } catch {
+          storageState = 'unknown';
+        }
+        failureReason =
+          cleanErr +
+          ' (storage state: ' +
+          storageState +
+          '). ' +
+          (storageState === 'unchanged' ? 'Storage appears unchanged.' : restoreHint);
+      } else {
+        failureReason = cleanErr + '. ' + restoreHint;
+      }
+    } finally {
+      await rm(verifyTmp, { force: true }).catch(() => {});
+    }
+
+    const ok = writeOk && readBackMatched;
+    entry.writeOk = writeOk;
+    entry.readBackMatched = readBackMatched;
+    entry.status = ok ? 'ok' : 'failed';
+    entry.confidence = ok ? 'verified' : 'untested';
+    if (ok) entry.postFullSha256 = expectedFullSha256;
+    if (failurePhase) {
+      entry.failurePhase = failurePhase;
+      entry.error = failureReason;
+    }
+    if (storageState) entry.storageState = storageState;
+    await writeSessionFile(sessionDir, session);
+    return { session, entry, ok };
   } finally {
     await rm(preTmp, { force: true }).catch(() => {});
   }
-  const expected = expectedHashesForTarget(session, backup, parsed);
-  if (!expected.has(preHash)) {
-    fail(
-      'Attached panel target contents do not match this session’s backup or last verified write. Confirm the same panel is connected before writing.',
-    );
-  }
-
-  const expectedFullSha256 =
-    parsed.transport === 'rockusb' && imageMeta.size < backup.size
-      ? await computeCombinedSha256(imagePath, backupPath, imageMeta.size)
-      : imageMeta.sha256;
-  const backupTailMeta =
-    parsed.transport === 'rockusb' && imageMeta.size < backup.size
-      ? await inspectLocalFile(backupPath, { prefixLength: imageMeta.size })
-      : undefined;
-
-  // Persist a `started` entry BEFORE writing so Ctrl+C or a crash never leaves an unrecorded mutation.
-  const entry = {
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind,
-    transport: parsed.transport,
-    impact: 'write',
-    title,
-    target: parsed.target,
-    backupId: backup.id,
-    backupOrigin: backup.origin ?? 'stock',
-    size: imageMeta.size,
-    sha256Prefix: imageMeta.sha256.slice(0, 12),
-    writeOk: false,
-    readBackMatched: false,
-    status: 'started',
-    confidence: 'untested',
-  };
-  session.entries.push(entry);
-  await writeSessionFile(sessionDir, session);
-
-  let writeOk = false;
-  let readBackMatched = false;
-  let failurePhase = '';
-  let failureReason = '';
-  let storageState;
-  const verifyTmp = join(sessionDir, 'backups', '.verify-' + randomBytes(6).toString('hex') + '.tmp');
-  const restoreHint = 'Do NOT reboot yet. Restore verified backup with: gather bench restore --session DIR --backup ' + backup.id + ' --confirm';
-
-  try {
-    await writeTarget(parsed, imagePath, { pinnedAdbId, expectedSize: imageMeta.size }, run);
-    writeOk = true;
-    await checkRockusbReadWall(sessionDir, parsed, run);
-    await readTarget(parsed, verifyTmp, { pinnedAdbId, expectedSize: backup.size }, run);
-    if (parsed.transport === 'rockusb' && imageMeta.size < backup.size) {
-      const readBack = await inspectLocalFile(verifyTmp, { prefixLength: imageMeta.size });
-      const prefixOk = readBack.size === backup.size && readBack.prefixSha256 === imageMeta.sha256;
-      const tailOk = readBack.tailSha256 === backupTailMeta.tailSha256;
-      if (!prefixOk || !tailOk) {
-        failurePhase = 'verify';
-        failureReason =
-          (!prefixOk ? 'Read-back prefix SHA-256 did not match written image. ' : 'Untouched tail after written image changed unexpectedly. ') +
-          restoreHint;
-      } else {
-        readBackMatched = true;
-      }
-    } else {
-      const readBack = await inspectLocalFile(verifyTmp);
-      if (readBack.size !== imageMeta.size || readBack.sha256 !== imageMeta.sha256) {
-        failurePhase = 'verify';
-        failureReason = 'Read-back SHA-256 did not match written image. ' + restoreHint;
-      } else {
-        readBackMatched = true;
-      }
-    }
-  } catch (err) {
-    failurePhase = writeOk ? 'verify' : 'write';
-    const cleanErr = redactLines(err.message, [imagePath, backupPath, sessionDir, process.cwd()]);
-    if (!writeOk) {
-      // Best-effort post-failure read-back probe to check whether storage was partially modified.
-      try {
-        await readTarget(parsed, verifyTmp, { pinnedAdbId, expectedSize: backup.size }, run);
-        const afterMeta = await inspectLocalFile(verifyTmp);
-        storageState = afterMeta.sha256 === preHash ? 'unchanged' : 'changed';
-      } catch {
-        storageState = 'unknown';
-      }
-      failureReason =
-        cleanErr +
-        ' (storage state: ' +
-        storageState +
-        '). ' +
-        (storageState === 'unchanged' ? 'Storage appears unchanged.' : restoreHint);
-    } else {
-      failureReason = cleanErr + '. ' + restoreHint;
-    }
-  } finally {
-    await rm(verifyTmp, { force: true }).catch(() => {});
-  }
-
-  const ok = writeOk && readBackMatched;
-  entry.writeOk = writeOk;
-  entry.readBackMatched = readBackMatched;
-  entry.status = ok ? 'ok' : 'failed';
-  entry.confidence = ok ? 'verified' : 'untested';
-  if (ok) entry.postFullSha256 = expectedFullSha256;
-  if (failurePhase) {
-    entry.failurePhase = failurePhase;
-    entry.error = failureReason;
-  }
-  if (storageState) entry.storageState = storageState;
-  await writeSessionFile(sessionDir, session);
-  return { session, entry, ok };
 }
 
 export async function runBenchFlash(
@@ -740,6 +894,7 @@ export async function runBenchFlash(
       imagePath: image,
       kind: 'write',
       title: 'Flash ' + parsed.transport + ' ' + parsed.target + ' (stock backup ' + backup.id + ')',
+      allowUbootA,
       wait,
       transportId,
     },
@@ -749,7 +904,7 @@ export async function runBenchFlash(
 
 export async function runBenchRestore(
   sessionDir,
-  { backupId, allowUbootA = false, confirm = false, wait = 0, transportId },
+  { backupId, allowUbootA = false, forceRestore = false, confirm = false, wait = 0, transportId },
   run = runTool,
 ) {
   if (!confirm) fail('Restoring writes the verified backup back to storage. Pass --confirm to proceed.');
@@ -773,6 +928,8 @@ export async function runBenchRestore(
       imagePath: backupPath,
       kind: 'restore',
       title: 'Restore ' + originLabel + ' backup ' + backup.id + ' (' + parsed.transport + ' ' + parsed.target + ')',
+      allowUbootA,
+      forceRestore,
       wait,
       transportId,
     },
@@ -792,28 +949,40 @@ export async function runBenchInstall(
   for (const pkg of disablePkgs) {
     if (!packagePattern.test(pkg)) fail('Invalid --disable-pkg package name.');
   }
+  if (disablePkgs.length > 0 && !setHome) {
+    fail('Refusing --disable-pkg without --set-home: confirm a replacement HOME launcher before disabling packages.');
+  }
+  if (setHome && disablePkgs.includes(setHome.split('/')[0])) {
+    fail('Refusing to disable the same package being set as HOME.');
+  }
+
   const session = await readSessionFile(sessionDir);
   const meta = await inspectLocalFile(apk);
-  const { steps: results, undoCommands } = await installApk({ apk, deviceOwner, setHome, disablePkgs }, { wait, transportId }, run);
-  const extraPaths = [apk, sessionDir, process.cwd()];
-  const formatted = results.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
-  const ok = formatted.length > 0 && formatted.every((r) => r.ok);
-
   const entry = {
     id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
     at: new Date().toISOString(),
     kind: 'install',
     transport: 'adb',
     impact: 'write',
-    title: 'Install debug APK' + (deviceOwner ? ' + Device Owner' : '') + (setHome ? ' + HOME' : ''),
+    title: boundTitle('Install debug APK' + (deviceOwner ? ' + Device Owner' : '') + (setHome ? ' + HOME' : '')),
     size: meta.size,
     sha256Prefix: meta.sha256.slice(0, 12),
-    status: ok ? 'ok' : 'failed',
-    confidence: ok ? 'verified' : 'untested',
-    results: formatted,
-    ...(undoCommands.length ? { undoCommands } : {}),
+    status: 'started',
+    confidence: 'untested',
+    results: [],
   };
   session.entries.push(entry);
+  await writeSessionFile(sessionDir, session);
+
+  const { steps: results, undoCommands } = await installApk({ apk, deviceOwner, setHome, disablePkgs }, { wait, transportId }, run);
+  const extraPaths = [apk, sessionDir, process.cwd()];
+  const formatted = results.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
+  const ok = formatted.length > 0 && formatted.every((r) => r.ok);
+
+  entry.status = ok ? 'ok' : formatted.some((r) => r.ok) ? 'partial' : 'failed';
+  entry.confidence = ok ? 'verified' : 'untested';
+  entry.results = formatted;
+  if (undoCommands.length) entry.undoCommands = undoCommands;
   await writeSessionFile(sessionDir, session);
   return { session, entry, ok };
 }

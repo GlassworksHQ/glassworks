@@ -14,12 +14,23 @@ export const ROCKUSB_READ_WALL_SECTORS = 16;
 export const ROCKUSB_READ_WALL_FILL = 0xcc;
 
 const lines = (text) => text.split(/\r?\n/).filter((s) => s.trim());
+const activeChildren = new Set();
+
+export function killActiveTools(signal = 'SIGTERM') {
+  for (const child of activeChildren) {
+    try {
+      child.kill(signal);
+    } catch {
+      // Ignore already-exited child processes.
+    }
+  }
+}
 
 // Fixed native bench binaries only; no shell invocation, no arbitrary executables.
 export function runTool(bin, args, { timeout = 15000, binary = false, maxBuffer = 16 * 1024 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
     // eslint-disable-next-line security/detect-child-process -- fixed native device tools only, shell disabled
-    execFile(
+    const child = execFile(
       bin,
       args,
       {
@@ -31,6 +42,7 @@ export function runTool(bin, args, { timeout = 15000, binary = false, maxBuffer 
         killSignal: 'SIGKILL',
       },
       (err, stdout, stderr) => {
+        activeChildren.delete(child);
         const stderrText = Buffer.isBuffer(stderr) ? stderr.toString('utf8') : stderr;
         if (err && err.code === 'ENOENT') {
           return reject(new BenchError('Required tool "' + bin + '" was not found in PATH.'));
@@ -41,6 +53,7 @@ export function runTool(bin, args, { timeout = 15000, binary = false, maxBuffer 
         resolve({ ok: !err, stdout, stderr: stderrText });
       },
     );
+    activeChildren.add(child);
   });
 }
 
@@ -143,6 +156,38 @@ export function parseBenchTarget(transport, target) {
   fail('Unsupported transport for target.');
 }
 
+// Parse `rkdeveloptool ppt` lines (e.g. "01  00004000  uboot" or "04 boot 0000c800 00000002").
+export function parseRockusbGpt(text) {
+  const entries = [];
+  for (const line of lines(String(text ?? ''))) {
+    const std = /^\d+\s+([0-9a-fA-F]{4,8})\s+([A-Za-z0-9_.-]+)$/.exec(line.trim());
+    if (std) {
+      entries.push({ startLba: parseInt(std[1], 16), name: std[2].toLowerCase() });
+      continue;
+    }
+    const alt = /^\d+\s+([A-Za-z0-9_.-]+)\s+(?:0x)?([0-9a-fA-F]+)(?:\s+(?:0x)?([0-9a-fA-F]+))?$/.exec(line.trim());
+    if (alt) {
+      const startLba = parseInt(alt[2], 16);
+      const sectors = alt[3] ? parseInt(alt[3], 16) : undefined;
+      entries.push({ startLba, ...(sectors ? { sectors } : {}), name: alt[1].toLowerCase() });
+    }
+  }
+  entries.sort((a, b) => a.startLba - b.startLba);
+  for (let i = 0; i < entries.length; i += 1) {
+    if (entries[i].sectors === undefined && entries[i + 1]) {
+      entries[i].sectors = entries[i + 1].startLba - entries[i].startLba;
+    }
+  }
+  return entries;
+}
+
+export async function readRockusbGpt(run = runTool) {
+  await requireRockusb(run, 'loader');
+  const ppt = await run('rkdeveloptool', ['ppt'], { timeout: 10000 });
+  if (!ppt.ok) fail('Could not read RockUSB partition table (rkdeveloptool ppt).');
+  return parseRockusbGpt(ppt.stdout);
+}
+
 async function execAdbCommand(run, id, command) {
   if (command === 'screencap-blob') {
     const res = await run('adb', ['-t', id, 'exec-out', 'screencap', '-p'], { timeout: 15000, binary: true });
@@ -224,7 +269,8 @@ export async function execStep(transport, commands, opts = {}, run = runTool) {
       else if (transport === 'fastboot') entry = await execFastbootCommand(run, command);
       else if (transport === 'rockusb') entry = await execRockusbCommand(run, command);
       else entry = await execFelCommand(run, command);
-    } catch {
+    } catch (err) {
+      if (err instanceof BenchError && /Unsupported .* step command/.test(err.message)) throw err;
       // Preserve earlier completed steps instead of losing the whole batch on timeout/disconnect.
       results.push({ ok: false, disconnected: true, command, output: 'Command timed out or lost connection.' });
       break;
@@ -245,16 +291,37 @@ export async function probeRockusbReadWall(probeFile, run = runTool) {
   if (!res.ok) fail('RockUSB read-wall probe at LBA 65536 failed.');
 }
 
-export async function assertAdbNotSymlink(target, opts = {}, run = runTool) {
+function parseModeBits(lsLine) {
+  const m = /^([-dlbcps])([r-])([w-])([xSs-])([r-])([w-])([xSs-])([r-])([w-])([xTt-])/.exec(lsLine);
+  if (!m) return;
+  const type = m[1];
+  const exec = /[xXsStT]/.test(m[4] + m[7] + m[10]);
+  const u = (m[2] === 'r' ? 4 : 0) + (m[3] === 'w' ? 2 : 0) + (/[xs]/.test(m[4]) ? 1 : 0);
+  const g = (m[5] === 'r' ? 4 : 0) + (m[6] === 'w' ? 2 : 0) + (/[xs]/.test(m[7]) ? 1 : 0);
+  const o = (m[8] === 'r' ? 4 : 0) + (m[9] === 'w' ? 2 : 0) + (/[xt]/.test(m[10]) ? 1 : 0);
+  return { type, exec, octal: '0' + u + g + o };
+}
+
+// Fail closed: require ls -ld to succeed and prove a non-executable regular file (unless allowMissing on restore).
+export async function inspectAdbRegularFile(target, { allowMissing = false, ...opts } = {}, run = runTool) {
   const id = await pinAdb(run, opts);
   const res = await run('adb', ['-t', id, 'shell', 'ls -ld ' + target], { timeout: 8000 });
-  const text = String(res.stdout ?? '').trim();
-  if (/^l/.test(text)) {
-    fail('Refusing ADB write to a symlink target (adb push unlinks symlinks instead of writing the target).');
+  const text = (String(res.stdout ?? '') + '\n' + String(res.stderr ?? '')).trim();
+  if (!res.ok || /Permission denied|Operation not permitted/i.test(text)) {
+    if (allowMissing && /No such file/i.test(text)) return { missing: true };
+    fail('Could not verify ADB target file type (refusing fail-open write).');
   }
-  if (/^d/.test(text)) {
-    fail('Refusing ADB write to a directory target.');
+  if (/No such file/i.test(text)) {
+    if (allowMissing) return { missing: true };
+    fail('ADB target file does not exist.');
   }
+  const firstLine = lines(text)[0] ?? '';
+  const mode = parseModeBits(firstLine);
+  if (!mode) fail('Could not parse ADB target file type from ls -ld.');
+  if (mode.type === 'l') fail('Refusing ADB write to a symlink target (adb push unlinks symlinks instead of writing the target).');
+  if (mode.type !== '-') fail('Refusing ADB write to a non-regular file target.');
+  if (mode.exec) fail('Refusing ADB backup/write on an executable target (adb push does not preserve execute/ownership metadata safely).');
+  return { missing: false, mode: mode.octal };
 }
 
 export async function readTarget(parsed, destFile, opts = {}, run = runTool) {
@@ -290,9 +357,12 @@ export async function writeTarget(parsed, imageFile, opts = {}, run = runTool) {
   }
   if (parsed.transport === 'adb') {
     const id = await pinAdb(run, opts);
-    await assertAdbNotSymlink(parsed.target, { ...opts, pinnedAdbId: id }, run);
+    await inspectAdbRegularFile(parsed.target, { ...opts, pinnedAdbId: id, allowMissing: Boolean(opts.allowMissing) }, run);
     const res = await run('adb', ['-t', id, 'push', imageFile, parsed.target], { timeout });
     if (!res.ok) fail('ADB push failed.');
+    if (opts.restoreMode && /^0[0-7]{3}$/.test(opts.restoreMode)) {
+      await run('adb', ['-t', id, 'shell', 'chmod ' + opts.restoreMode + ' ' + parsed.target], { timeout: 8000 });
+    }
     return;
   }
   fail('Persistent write with read-back verification is supported on rockusb and adb.');
@@ -322,47 +392,75 @@ export async function ramBoot(transport, { image, spl = false }, _opts = {}, run
 
 const shellFailure = /\b(?:Error|Exception|Failure|Unknown|SecurityException|Not allowed|not found|already)\b/i;
 
+async function safeShell(run, id, command, timeout = 10000) {
+  try {
+    return await run('adb', ['-t', id, 'shell', command], { timeout });
+  } catch (err) {
+    return { ok: false, stdout: '', stderr: err?.message || 'Command timed out.' };
+  }
+}
+
 export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }, opts = {}, run = runTool) {
   const id = await pinAdb(run, opts);
   const steps = [];
   const undoCommands = [];
 
-  const inst = await run('adb', ['-t', id, 'install', '-r', apk], { timeout: 120000 });
+  let previousHome;
+  if (setHome) {
+    const prev = await safeShell(
+      run,
+      id,
+      'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME',
+    );
+    const prevLine = lines(String(prev.stdout ?? '')).at(-1);
+    if (prev.ok && /^[A-Za-z0-9._]+\/[A-Za-z0-9._$]+$/.test(prevLine ?? '')) previousHome = prevLine;
+  }
+
+  let inst;
+  try {
+    inst = await run('adb', ['-t', id, 'install', '-r', apk], { timeout: 120000 });
+  } catch (err) {
+    inst = { ok: false, stdout: '', stderr: err?.message || 'Install timed out.' };
+  }
   const instOut = (String(inst.stdout) + '\n' + String(inst.stderr)).trim();
   const instOk = inst.ok && /\bSuccess\b/.test(instOut) && !/\bFailure\b/i.test(instOut);
   steps.push({ command: 'adb install -r [apk]', ok: instOk, output: instOut });
   if (!instOk) return { steps, undoCommands };
 
   if (deviceOwner) {
-    const res = await run('adb', ['-t', id, 'shell', 'dpm set-device-owner ' + deviceOwner], { timeout: 10000 });
+    const res = await safeShell(run, id, 'dpm set-device-owner ' + deviceOwner);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const ok = res.ok && /\bSuccess\b/i.test(out) && !shellFailure.test(out);
     steps.push({ command: 'dpm set-device-owner ' + deviceOwner, ok, output: out });
-    if (!ok) return { steps, undoCommands };
+    if (ok) undoCommands.push('adb shell dpm remove-active-admin ' + deviceOwner);
+    else return { steps, undoCommands };
   }
 
   // Set and confirm HOME BEFORE disabling any stock launcher so the panel is never left without a launcher.
   if (setHome) {
-    const res = await run('adb', ['-t', id, 'shell', 'cmd package set-home-activity ' + setHome], { timeout: 10000 });
+    const res = await safeShell(run, id, 'cmd package set-home-activity ' + setHome);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const setOk = res.ok && !shellFailure.test(out);
     steps.push({ command: 'cmd package set-home-activity ' + setHome, ok: setOk, output: out });
     if (!setOk) return { steps, undoCommands };
 
-    const check = await run(
-      'adb',
-      ['-t', id, 'shell', 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'],
-      { timeout: 10000 },
+    const check = await safeShell(
+      run,
+      id,
+      'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME',
     );
     const resolved = String(check.stdout ?? '').trim();
     const pkgPrefix = setHome.split('/')[0] + '/';
     const homeConfirmed = check.ok && (resolved.includes(setHome) || resolved.includes(pkgPrefix));
     steps.push({ command: 'verify HOME activity', ok: homeConfirmed, output: resolved || 'HOME not resolved' });
+    if (homeConfirmed && previousHome && previousHome !== setHome) {
+      undoCommands.push('adb shell cmd package set-home-activity ' + previousHome);
+    }
     if (!homeConfirmed) return { steps, undoCommands };
   }
 
   for (const pkg of disablePkgs) {
-    const res = await run('adb', ['-t', id, 'shell', 'pm disable-user --user 0 ' + pkg], { timeout: 10000 });
+    const res = await safeShell(run, id, 'pm disable-user --user 0 ' + pkg);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const ok = res.ok && /new state:\s*disabled/i.test(out) && !shellFailure.test(out);
     steps.push({ command: 'pm disable-user --user 0 ' + pkg, ok, output: out });

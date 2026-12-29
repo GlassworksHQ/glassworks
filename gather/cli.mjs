@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { constants as osConstants } from 'node:os';
 import { parseArgs } from 'node:util';
 import { profiles, label, questions, scriptFile, connections } from './checks/new-device.mjs';
 import { androidResults, commands, layoutResults, report } from './checks/recipes.mjs';
@@ -11,6 +12,7 @@ import { promptOwner } from './cli/questions.mjs';
 import {
   formatStatus,
   initSession,
+  killActiveTools,
   listSteps,
   loadSession,
   recordCheckInSession,
@@ -22,6 +24,13 @@ import {
   runBenchRestore,
   runBenchStep,
 } from './cli/bench.mjs';
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    killActiveTools(sig);
+    process.exit(128 + (osConstants.signals[sig] ?? 15));
+  });
+}
 
 const usage = [
   'Gather · local bring-up and bench runner',
@@ -40,7 +49,7 @@ const usage = [
   '  gather bench backup --session DIR --transport rockusb|adb|fel --target TARGET [--name LABEL]',
   '  gather bench ram-boot --session DIR --transport fastboot|rockusb|fel --image FILE [--spl] --confirm',
   '  gather bench flash --session DIR --transport rockusb|adb --target TARGET --image FILE [--backup ID] [--allow-uboot-a] --confirm',
-  '  gather bench restore --session DIR --backup ID [--allow-uboot-a] --confirm',
+  '  gather bench restore --session DIR --backup ID [--allow-uboot-a] [--force-restore] --confirm',
   '  gather bench install --session DIR --apk FILE [--device-owner C] [--set-home C] [--disable-pkg P ...] --confirm',
   '',
   'SCRIPT is day0, a profile, a Gather /check link, a saved script, or - for stdin.',
@@ -97,6 +106,7 @@ Object.assign(options, {
   confirm: { type: 'boolean' },
   spl: { type: 'boolean' },
   'allow-uboot-a': { type: 'boolean' },
+  'force-restore': { type: 'boolean' },
   answer: { type: 'string', multiple: true },
   cmd: { type: 'string', multiple: true },
   'disable-pkg': { type: 'string', multiple: true },
@@ -254,7 +264,7 @@ async function handleBench(sub, args, opts) {
     backup: ['session', 'transport', 'target', 'name', 'wait', 'transport-id', 'json'],
     'ram-boot': ['session', 'transport', 'image', 'spl', 'confirm', 'json'],
     flash: ['session', 'transport', 'target', 'image', 'backup', 'allow-uboot-a', 'confirm', 'wait', 'transport-id', 'json'],
-    restore: ['session', 'backup', 'allow-uboot-a', 'confirm', 'wait', 'transport-id', 'json'],
+    restore: ['session', 'backup', 'allow-uboot-a', 'force-restore', 'confirm', 'wait', 'transport-id', 'json'],
     install: ['session', 'apk', 'device-owner', 'set-home', 'disable-pkg', 'confirm', 'wait', 'transport-id', 'json'],
   };
   requireThat(sub && Object.hasOwn(allowed, sub), 'Unknown bench subcommand. Use --help.');
@@ -365,6 +375,7 @@ async function handleBench(sub, args, opts) {
     const { entry, ok } = await runBenchRestore(opts.session, {
       backupId: opts.backup,
       allowUbootA: Boolean(opts['allow-uboot-a']),
+      forceRestore: Boolean(opts['force-restore']),
       confirm: Boolean(opts.confirm),
       wait,
       transportId,
@@ -395,7 +406,11 @@ async function handleBench(sub, args, opts) {
       undefined,
       opts.json
         ? pretty(entry)
-        : [entry.id + ' [' + entry.status + '] ' + entry.title, ...entry.results.map((r) => '  ' + (r.ok ? 'ok' : 'failed') + ' · ' + r.command)].join('\n'),
+        : [
+            entry.id + ' [' + entry.status + '] ' + entry.title,
+            ...entry.results.map((r) => '  ' + (r.ok ? 'ok' : 'failed') + ' · ' + r.command),
+            ...(entry.undoCommands?.length ? ['Undo commands:', ...entry.undoCommands.map((c) => '  ' + c)] : []),
+          ].join('\n'),
     );
   }
 }
