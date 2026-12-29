@@ -44,7 +44,7 @@ for (const [id, load] of Object.entries(KILN)) {
       it(`${id} ${recipe.id} install`, () => images(entry, recipe, false), 30000);
       if (recipe.mode === 'in-place') {
         it(`${id} ${recipe.id} Undo`, () => images(entry, recipe, true), 30000);
-        known(`${id} #5053 Undo waits for stock startup`, /Done without observed stock startup/, () => images(entry, recipe, true, true));
+        it(`${id} #5053 Undo waits for stock startup`, () => images(entry, recipe, true, true), 30000);
       }
     }
   }
@@ -70,7 +70,7 @@ for (const [id, load] of Object.entries(KILN)) {
     }
     if (frame.wayBack?.wipe) {
       for (const retry of ['keep', 'install'] as const) {
-        known(`#5189 refuses ${retry} after disconnect before factory restart`, /^settings erased$/, async () => {
+        it(`#5189 refuses ${retry} after disconnect before factory restart`, async () => {
           const device = await fixture(frame);
           const installed = await run(frame, device, 'install');
           const { trace, parts } = await run(frame, device, 'factory', installed);
