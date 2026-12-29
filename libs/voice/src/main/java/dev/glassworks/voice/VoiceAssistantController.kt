@@ -38,7 +38,7 @@ public interface WakeWordCatalog {
  * ```
  * dev -> VoiceAssistantRequest{..., wake_word_id, wake_word_audio_bytes, score, cutoff}, VoiceAssistantAudio{the wake word},
  *        VoiceAssistantAudio{live}...                  (at once, without waiting for VoiceAssistantResponse)
- * HA  -> WAKE_WORD_END: the run goes on, Listening   |   WAKE_WORD_REJECTED, no answer in 3 s: it ends without an event
+ * HA  -> WAKE_WORD_END: the run goes on, Listening   |   WAKE_WORD_REJECTED, no answer in 6 s: it ends without an event
  * ```
  * Pure JVM and thread-safe. Give it to the esphome-api `ApiServer` (`server.voice = controller`) and to
  * the [VoiceInput] (`input.controller = controller`), and call [tick] about once a second.
@@ -92,10 +92,11 @@ public class VoiceAssistantController(
         private const val CHUNK_BYTES = 2_560 // 80 ms
 
         /**
-         * How long a check may take, from the last byte of the wake word sent. Home Assistant gives its own checker 2 s,
-         * on a clock that starts later than this one, and then accepts (voice_support/client.py).
+         * How long a check may take, from the last byte of the wake word sent. Home Assistant accepts by itself when its
+         * checker is slow, after up to 5 s: 1 s to connect, 1 s to start the run, 1 s to send and 2 s for the verdict
+         * (voice_support/client.py, 2026.12.4). Giving up earlier would lose a real wake word; waiting shows nothing.
          */
-        internal const val CHECK_TIMEOUT_MS = 3_000L
+        internal const val CHECK_TIMEOUT_MS = 6_000L
         private val IGNORED_ERRORS = setOf("wake-word-timeout", "wake_word_detection_aborted", "no_wake_word")
         private val ERROR_CODE = Regex("[a-z0-9_-]{1,64}")
     }

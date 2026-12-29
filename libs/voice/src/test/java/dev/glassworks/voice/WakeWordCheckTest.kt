@@ -47,8 +47,8 @@ class WakeWordCheckTest {
     private lateinit var engine: VoiceEngine
     private lateinit var ha: HaClient
 
-    private fun start(word: String = "okay_nabu", flags: Int = 12) {
-        val config = VoiceConfig(threshold = 0.97f, refractoryMs = 0, modelsDir = Files.createTempDirectory("models").toFile())
+    private fun start(word: String = "okay_nabu", flags: Int = 12, custom: CustomWords? = null) {
+        val config = VoiceConfig(threshold = 0.97f, refractoryMs = 0, modelsDir = Files.createTempDirectory("models").toFile(), customWords = custom)
         engine = VoiceEngine(RuntimeEnvironment.getApplication(), config, word, onActiveWordChanged = {}, launchMicrophone = {}) { detector }
         engine.controller = controller
         engine.start(muted = false)
@@ -166,10 +166,10 @@ class WakeWordCheckTest {
         assertArrayEquals("only sound since the rejection", numbered(maxOf(from, fed - 640 - 24_000), fed).toPcm(), again.pcm())
     }
 
-    @Test fun withoutAnAnswerItStopsAfterThreeSecondsAndALateOneIsIgnored() {
+    @Test fun withoutAnAnswerItStopsAfterSixSecondsAndALateOneIsIgnored() {
         start()
         wake()
-        panel.now += 2_999
+        panel.now += 5_999
         frame()
         controller.tick()
         assertTrue(controller.checking)
@@ -184,7 +184,7 @@ class WakeWordCheckTest {
 
         // The microphone notices it too, without waiting for the tick.
         wake()
-        panel.now += 3_000
+        panel.now += 6_000
         frame()
         assertEquals(1, ha.received().stops())
         assertEquals(State.IDLE, controller.currentState)
@@ -295,15 +295,28 @@ class WakeWordCheckTest {
         assertNull(engine.wakeAudio.samples)
     }
 
-    /** Home Assistant asks for every word; one it has no model for goes the way it always did. */
-    @Test fun aLegacyWordSkipsTheCheck() {
-        start(word = "computer_v0.1")
+    /** Even if Home Assistant asks, one of these goes the way it always did. */
+    @Test fun aLegacyWordSkipsTheCheck() = skipsTheCheck("Computer") { start(word = "computer_v0.1") }
+
+    /** Also one whose phrase is an official word's, which Home Assistant would ask for by its name. */
+    @Test fun aCustomWordSkipsTheCheck() = skipsTheCheck("Hey Jarvis") {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("custom", 0)
+        val word = CustomWord("http://192.0.2.1/hey_jarvis.json", MicroModel("custom_hey_jarvis", "Hey Jarvis", "0".repeat(64), 0.9f, 5))
+        prefs.edit().putString(CustomWords.KEY, word.toJson()).commit()
+        val words = CustomWords(Files.createTempDirectory("custom").toFile(), prefs)
+        assertTrue(WakeWords.parse(word.model.id, words.word) is WakeWord.Custom)
+        start(word = word.model.id, custom = words)
+    }
+
+    private fun skipsTheCheck(phrase: String, start: () -> Unit) {
+        start()
         repeat(3) { frame() }
         assertNull(engine.wakeAudio.samples)
         frame(wake = 640)
-        val request = ha.received().single().message
-        assertEquals("Computer", request.string(5))
-        assertEquals("", request.string(6))
+        val sent = ha.received().single()
+        // The whole message: no fields 6 to 9.
+        val said = "2a%02x".format(phrase.length) + phrase.toByteArray().joinToString("") { "%02x".format(it) }
+        assertEquals("90:0801180122051d0000803f$said", sent.toString())
         assertEquals(listOf(VoiceEvent.WakeDetected), panel.events.toList())
     }
 

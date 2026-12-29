@@ -49,7 +49,7 @@ Home Assistant can check a wake word a second time before the panel reacts, so a
 
 What changes while it's on:
 
-- **The panel waits for the answer.** The screen stays as it is, and music keeps playing, until Home Assistant says it heard the wake word too. You can keep talking without a pause: your command is already on its way. If Home Assistant says no, or doesn't answer within 3 seconds, nothing happens at all.
+- **The panel waits for the answer.** The screen stays as it is, and music keeps playing, until Home Assistant says it heard the wake word too. You can keep talking without a pause: your command is already on its way. If Home Assistant says no, or doesn't answer within 6 seconds, nothing happens at all. If your wake word seems to do nothing while the preview is on, tap **Start listening** once: that shows you if something is wrong with the pipeline.
 - **No wake sound.** The chime would end up in what you say, so the panel skips it for these wake-ups.
 - **Home Assistant also hears the wake word.** After the panel hears the wake word, it sends the 1.5 seconds of sound up to that moment, then your command. To have them ready, the panel keeps the last 1.5 seconds in memory. They are never stored or logged, are overwritten all the time, and are erased when you mute the microphone, turn Voice off, or turn the preview off in Home Assistant. Without the preview the panel keeps nothing and sends only your command.
 - **Only the four official wake words are checked,** and only those the Voice Support app has a model for. [Your own wake word](#adding-your-own-wake-word) and the older `(openWakeWord)` ones skip the check and work as before.

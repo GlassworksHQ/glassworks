@@ -427,7 +427,7 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 | HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake word live and persists `wake_word` |
 | panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT) |
 | panel → HA | `VoiceAssistantRequest` fields 6 to 9 | With flag 8 and an official wake word: its id, the bytes of audio up to the detection (at most 48,000, 1.5 s), its score and the threshold. That audio follows at once, then the live audio, without waiting for the response |
-| HA → panel | `WAKE_WORD_END` (10), `WAKE_WORD_REJECTED` (13) | The verdict on that audio. Until 10 the panel shows, plays and pauses nothing. 13, an error, a lost connection or 3 seconds without an answer end the run silently |
+| HA → panel | `WAKE_WORD_END` (10), `WAKE_WORD_REJECTED` (13) | The verdict on that audio. Until 10 the panel shows, plays and pauses nothing. 13, an error, a lost connection or 6 seconds without an answer end the run silently |
 | HA → panel | `VoiceAssistantResponse{port=0}` | Begins streaming microphone audio over the API |
 | HA → panel | `RUN_START`, `STT_VAD_END`, `INTENT_PROGRESS`, `INTENT_END`, `TTS_END`, `RUN_END`, `ERROR` | Drives overlay states, streaming TTS playback, and 5-minute continued conversations |
 | panel → HA | `VoiceAssistantAnnounceFinished` | Signals playback completion (re-triggers listening automatically when `continue_conversation` is set) |

@@ -12,7 +12,7 @@ publish the matching section below as the release notes.
   `VoiceFeature.WAKE_WORD_AUDIO` in the device's flags and `server.voice = controller`, `VoiceEngine` keeps the last 1.5
   seconds of sound in memory while Home Assistant asks for it, and sends them ahead of the command after an official wake
   word. `VoiceAssistantController` emits nothing until Home Assistant accepts the word, then `Listening` without
-  `WakeDetected`. A rejected word, or no answer in 3 seconds, ends without an event. Custom and openWakeWord words
+  `WakeDetected`. A rejected word, or no answer in 6 seconds, ends without an event. Custom and openWakeWord words
   skip the check, and without the flag nothing changes.
 
 ### Changed
