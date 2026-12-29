@@ -254,18 +254,21 @@ node gather/cli.mjs research dumps/panel-bench/session.json --out draft.md
   Prohibited commands (eFuses, OTP, RPMB, `partconf`, `saveenv`, etc.), bare serial/device-ID reads, and
   arbitrary shell mutations are refused. Non-read-only steps require `--confirm`.
 - **RockUSB 32 MiB read-wall & protected-range guards:** ranges crossing LBA `65536` (32 MiB) are probed
-  first and refused if the stock loader’s `0xCC` read wall is active. Writes overlapping GPT/idbloader
-  (`< 0x4000`) or U-Boot Copy B (`0x5000..0x5fff`) are always refused; U-Boot Copy A (`0x4000..0x4fff`)
-  requires `--allow-uboot-a` and at most 2 MiB. ADB writes refuse `/dev/*` and symlink targets.
+  first and refused if the stock loader’s `0xCC` read wall is active. RockUSB writes check the live GPT
+  (`rkdeveloptool ppt`) and only permit single-partition writes inside `boot`/`bootlogo` (or U-Boot Copy A
+  with `--allow-uboot-a`, at most 2 MiB); GPT/idbloader, U-Boot Copy B, `trust`, `vbmeta`, `super`, and
+  unit-unique partitions are always refused. ADB backups/writes refuse `/dev/*`, symlinks, and executable
+  files (and preserve non-executable file modes via `chmod`).
 - **Backup before write + panel-match + read-back verification:** `bench backup` runs two independent reads,
   rejects filler or `0xCC` read-wall tails and SHA-256 mismatches, marks whether it is `stock` or
   `post-write`, and saves verified copies read-only (`0400`). `bench flash` defaults to the earliest
   `stock` backup, checks that the live panel matches the session’s backup or last verified write before
   writing, records a `started` entry before touching storage, and verifies the written bytes and untouched
   tail via immediate SHA-256 read-back (`writeOk` and `readBackMatched` are recorded separately).
-- **Undo and research drafts:** `bench restore` verifies the saved backup hash, writes it back, and checks
-  read-back. `research` strictly validates `gather-bench-v1` sessions and `gather-evidence-v1` reports and
-  omits raw step stdout, local paths, and device serials.
+- **Undo and research drafts:** `bench restore` verifies the saved backup hash, proceeds automatically
+  after an unresolved `started` or torn/mismatched write (or with `--force-restore` for unexpected states),
+  writes the backup back, and checks read-back. `research` strictly validates `gather-bench-v1` sessions
+  and `gather-evidence-v1` reports and omits raw step stdout, local paths, and device serials.
 
 ## Publish a frame
 

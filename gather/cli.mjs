@@ -10,6 +10,7 @@ import { clean, research } from './cli/research.mjs';
 import { trialAnswers } from './cli/beta.mjs';
 import { promptOwner } from './cli/questions.mjs';
 import {
+  cleanupTempFiles,
   formatStatus,
   initSession,
   killActiveTools,
@@ -28,6 +29,7 @@ import {
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
     killActiveTools(sig);
+    cleanupTempFiles();
     process.exit(128 + (osConstants.signals[sig] ?? 15));
   });
 }

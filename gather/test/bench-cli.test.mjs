@@ -725,3 +725,182 @@ test('RAM-only trials work for Fastboot, RockUSB MaskROM, and FEL with --confirm
   assert.match(combined, /Studio Mirror 1.1 bring-up/);
   assert.match(combined, /RAM boot via fastboot/);
 });
+
+test('H-A, M-A, M-B, M-C & L-A..L-F: ADB chmod on flash + executable restore, scoped recovery gate, fail-closed GPT rows, per-step install flush', async (t) => {
+  const dir = await makeTemp(t);
+
+  // H-A + L-B: ADB flash applies backup.remoteMode; restore can overwrite an executable regular file; failed chmod fails restore.
+  const adbDir = join(dir, 'adb-mode');
+  await initSession(adbDir, { device: 'Example Panel' });
+  const stockCfg = makePattern(512, 5);
+  const newCfg = join(dir, 'exec-mode.cfg');
+  await writeFile(newCfg, makePattern(512, 7));
+  let remoteBuf = Buffer.from(stockCfg);
+  let remoteLs = '-rw-r--r-- 1 root root 512 /data/local/tmp/cfg\n';
+  let failChmod = false;
+  const chmodCalls = [];
+  const adbRunner = async (_bin, args) => {
+    if (args[0] === 'devices') return ok('List of devices attached\nD1 device usb:1-1 transport_id:1\n');
+    if (args[2] === 'shell' && args[3].startsWith('ls -ld ')) return ok(remoteLs);
+    if (args[2] === 'shell' && args[3].startsWith('chmod ')) {
+      chmodCalls.push(args[3]);
+      if (failChmod) return failRes('chmod: Operation not permitted');
+      remoteLs = '-rw-r--r-- 1 root root 512 /data/local/tmp/cfg\n';
+      return ok('');
+    }
+    if (args[2] === 'pull') {
+      await writeFile(args[4], remoteBuf);
+      return ok();
+    }
+    if (args[2] === 'push') {
+      remoteBuf = await readFile(args[3]);
+      remoteLs = '-rwxrwxrwx 1 root root 512 /data/local/tmp/cfg\n';
+      return ok();
+    }
+    return failRes();
+  };
+  const cfgBkp = await runBenchBackup(adbDir, { transport: 'adb', target: '/data/local/tmp/cfg', name: 'cfg' }, adbRunner);
+  assert.equal(cfgBkp.ok, true);
+  const cfgFlash = await runBenchFlash(adbDir, { transport: 'adb', target: '/data/local/tmp/cfg', image: newCfg, confirm: true }, adbRunner);
+  assert.equal(cfgFlash.ok, true);
+  assert.equal(chmodCalls[0], 'chmod 0644 /data/local/tmp/cfg');
+
+  // Even if remote file somehow became executable (0777), restore succeeds and re-applies 0644.
+  remoteLs = '-rwxrwxrwx 1 root root 512 /data/local/tmp/cfg\n';
+  const cfgUndo = await runBenchRestore(adbDir, { backupId: cfgBkp.backup.id, confirm: true }, adbRunner);
+  assert.equal(cfgUndo.ok, true);
+  assert.equal(remoteLs.startsWith('-rw-r--r--'), true);
+
+  // L-B: Failed chmod makes restore fail instead of reporting ok.
+  failChmod = true;
+  const badChmod = await runBenchRestore(adbDir, { backupId: cfgBkp.backup.id, confirm: true }, adbRunner);
+  assert.equal(badChmod.ok, false);
+
+  // M-A: After a torn flash AND a subsequent verified restore, attaching a DIFFERENT panel refuses restore without --force-restore!
+  // Also an `unchanged` failed write does NOT turn off the wrong-panel check!
+  const maDir = join(dir, 'ma-check');
+  await initSession(maDir, { device: 'Example Panel' });
+  const stockBoot = makePattern(1024, 3);
+  const imgBoot = join(dir, 'b.bin');
+  await writeFile(imgBoot, makePattern(1024, 11));
+  let disk = Buffer.from(stockBoot);
+  let tearWrite = false;
+  let failWithoutChange = false;
+  const rkRunner = async (_bin, args) => {
+    if (args[0] === 'ld') return ok('DevNo=1\tLoader\n');
+    if (args[0] === 'ppt') return ok(SAMPLE_PPT);
+    if (args[0] === 'rl') {
+      await writeFile(args[3], disk);
+      return ok();
+    }
+    if (args[0] === 'wl') {
+      if (failWithoutChange) return failRes('immediate USB error');
+      const incoming = await readFile(args[2]);
+      if (tearWrite) {
+        incoming.subarray(0, 128).copy(disk, 0);
+        return failRes('mid-write error');
+      }
+      incoming.copy(disk, 0);
+      return ok();
+    }
+    return failRes();
+  };
+  const maBkp = await runBenchBackup(maDir, { transport: 'rockusb', target: '0xc800 2', name: 'boot' }, rkRunner);
+  tearWrite = true;
+  assert.equal((await runBenchFlash(maDir, { transport: 'rockusb', target: '0xc800 2', image: imgBoot, confirm: true }, rkRunner)).ok, false);
+  tearWrite = false;
+  assert.equal((await runBenchRestore(maDir, { backupId: maBkp.backup.id, confirm: true }, rkRunner)).ok, true);
+  // Now attach a DIFFERENT panel -> must refuse without --force-restore!
+  disk = makePattern(1024, 91);
+  await assert.rejects(runBenchRestore(maDir, { backupId: maBkp.backup.id, confirm: true }, rkRunner), /--force-restore/);
+
+  // Also test `unchanged` failed write does NOT unlock wrong-panel restore.
+  disk = Buffer.from(stockBoot);
+  failWithoutChange = true;
+  const unchangedFail = await runBenchFlash(maDir, { transport: 'rockusb', target: '0xc800 2', image: imgBoot, confirm: true }, rkRunner);
+  assert.equal(unchangedFail.entry.storageState, 'unchanged');
+  failWithoutChange = false;
+  disk = makePattern(1024, 92);
+  await assert.rejects(runBenchRestore(maDir, { backupId: maBkp.backup.id, confirm: true }, rkRunner), /--force-restore/);
+
+  // M-B: Unparseable numbered row in rkdeveloptool ppt fails closed instead of extending previous partition.
+  const badPptRunner = async (_bin, args) => {
+    if (args[0] === 'ld') return ok('DevNo=1\tLoader\n');
+    if (args[0] === 'ppt') return ok('00  0000c800  boot\n01  0000c802  vendor data\n');
+    if (args[0] === 'rl') {
+      await writeFile(args[3], makePattern(1024, 5));
+      return ok();
+    }
+    return ok();
+  };
+  const mbDir = join(dir, 'mb-check');
+  await initSession(mbDir, { device: 'Example Panel' });
+  await runBenchBackup(mbDir, { transport: 'rockusb', target: '0xc800 2', name: 'boot' }, badPptRunner);
+  await assert.rejects(
+    runBenchFlash(mbDir, { transport: 'rockusb', target: '0xc800 2', image: imgBoot, confirm: true }, badPptRunner),
+    /Could not parse a numbered row/,
+  );
+
+  // M-C + L-E + L-F: Install flushes session.json after EVERY step (with undo recorded BEFORE running), skips ResolverActivity, and leaves no started entry if ADB is missing.
+  const mcDir = join(dir, 'mc-check');
+  await initSession(mcDir, { device: 'Example Panel' });
+  const apk = join(dir, 'a.apk');
+  await writeFile(apk, Buffer.from('PK\x03\x04apk'));
+  // L-F: missing ADB leaves 0 entries!
+  await assert.rejects(
+    runBenchInstall(mcDir, { apk, confirm: true }, async () => ok('List of devices attached\n')),
+    /No single authorized ADB device/,
+  );
+  assert.equal((await loadSession(mcDir)).entries.length, 0);
+
+  let midSessionUndo = [];
+  const mcRes = await runBenchInstall(
+    mcDir,
+    {
+      apk,
+      deviceOwner: 'dev.glassworks.kiosk/.Admin',
+      setHome: 'dev.glassworks.kiosk/.Main',
+      disablePkgs: ['com.vendor.a', 'com.vendor.b'],
+      confirm: true,
+    },
+    async (_bin, args) => {
+      if (args[0] === 'devices') return ok('List of devices attached\nD1 device usb:1-1 transport_id:1\n');
+      if (args[2] === 'install') return ok('Success\n');
+      if (args[2] === 'shell' && args[3].startsWith('dpm set-device-owner')) return ok('Success\n');
+      if (args[2] === 'shell' && args[3].startsWith('cmd package set-home-activity')) return ok('Success\n');
+      if (args[2] === 'shell' && args[3].startsWith('cmd package resolve-activity')) {
+        // First call returns ResolverActivity (L-E: must NOT become undo command), second returns confirmed HOME.
+        const currentEntries = (await loadSession(mcDir)).entries[0].results.length;
+        return ok(currentEntries === 0 ? 'android/com.android.internal.app.ResolverActivity\n' : 'dev.glassworks.kiosk/.Main\n');
+      }
+      if (args[2] === 'shell' && args[3] === 'pm disable-user --user 0 com.vendor.a') {
+        return ok('Package com.vendor.a new state: disabled-user\n');
+      }
+      if (args[2] === 'shell' && args[3] === 'pm disable-user --user 0 com.vendor.b') {
+        // Snapshot session.json ON DISK BEFORE this step returns -> must ALREADY contain undo for dpm, com.vendor.a, AND com.vendor.b!
+        midSessionUndo = (await loadSession(mcDir)).entries[0].undoCommands ?? [];
+        throw Error('timeout');
+      }
+      return ok();
+    },
+  );
+  assert.equal(mcRes.ok, false);
+  assert.deepEqual(midSessionUndo, [
+    'adb shell dpm remove-active-admin dev.glassworks.kiosk/.Admin',
+    'adb shell pm enable com.vendor.a',
+    'adb shell pm enable com.vendor.b',
+  ]);
+  assert.ok(!midSessionUndo.some((c) => c.includes('ResolverActivity')));
+
+  // L-A: Extra identifier patterns blocked.
+  for (const cmd of [
+    'getprop ro.boot.sn',
+    'getprop persist.sys.sn',
+    'getprop persist.service.bdroid.bdaddr',
+    'getprop ro.boot.mac_address',
+    'getprop ro.boot.ethaddr',
+    'settings get secure bluetooth_address',
+  ]) {
+    await assert.rejects(runBenchStep(mcDir, { transport: 'adb', commands: [cmd] }, async () => ok('VAL')), /privacy rules/, cmd);
+  }
+});

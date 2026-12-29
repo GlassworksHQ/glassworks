@@ -157,19 +157,26 @@ export function parseBenchTarget(transport, target) {
 }
 
 // Parse `rkdeveloptool ppt` lines (e.g. "01  00004000  uboot" or "04 boot 0000c800 00000002").
+// Fail closed on any numbered partition row that does not parse so an adjacent partition is never silently absorbed.
 export function parseRockusbGpt(text) {
   const entries = [];
   for (const line of lines(String(text ?? ''))) {
-    const std = /^\d+\s+([0-9a-fA-F]{4,8})\s+([A-Za-z0-9_.-]+)$/.exec(line.trim());
+    const trimmed = line.trim();
+    if (/^(?:\*+|-{3,}|NO\b|Partition\b)/i.test(trimmed)) continue;
+    const std = /^\d+\s+([0-9a-fA-F]{4,8})\s+([A-Za-z0-9_.-]+)$/.exec(trimmed);
     if (std) {
       entries.push({ startLba: parseInt(std[1], 16), name: std[2].toLowerCase() });
       continue;
     }
-    const alt = /^\d+\s+([A-Za-z0-9_.-]+)\s+(?:0x)?([0-9a-fA-F]+)(?:\s+(?:0x)?([0-9a-fA-F]+))?$/.exec(line.trim());
+    const alt = /^\d+\s+([A-Za-z0-9_.-]+)\s+(?:0x)?([0-9a-fA-F]+)(?:\s+(?:0x)?([0-9a-fA-F]+))?$/.exec(trimmed);
     if (alt) {
       const startLba = parseInt(alt[2], 16);
       const sectors = alt[3] ? parseInt(alt[3], 16) : undefined;
       entries.push({ startLba, ...(sectors ? { sectors } : {}), name: alt[1].toLowerCase() });
+      continue;
+    }
+    if (/^\d+\s+/.test(trimmed)) {
+      fail('Could not parse a numbered row in rkdeveloptool ppt; refusing fail-open storage write.');
     }
   }
   entries.sort((a, b) => a.startLba - b.startLba);
@@ -302,8 +309,8 @@ function parseModeBits(lsLine) {
   return { type, exec, octal: '0' + u + g + o };
 }
 
-// Fail closed: require ls -ld to succeed and prove a non-executable regular file (unless allowMissing on restore).
-export async function inspectAdbRegularFile(target, { allowMissing = false, ...opts } = {}, run = runTool) {
+// Fail closed: require ls -ld to succeed and prove a regular file (non-executable unless allowExecutable on restore).
+export async function inspectAdbRegularFile(target, { allowMissing = false, allowExecutable = false, ...opts } = {}, run = runTool) {
   const id = await pinAdb(run, opts);
   const res = await run('adb', ['-t', id, 'shell', 'ls -ld ' + target], { timeout: 8000 });
   const text = (String(res.stdout ?? '') + '\n' + String(res.stderr ?? '')).trim();
@@ -320,7 +327,9 @@ export async function inspectAdbRegularFile(target, { allowMissing = false, ...o
   if (!mode) fail('Could not parse ADB target file type from ls -ld.');
   if (mode.type === 'l') fail('Refusing ADB write to a symlink target (adb push unlinks symlinks instead of writing the target).');
   if (mode.type !== '-') fail('Refusing ADB write to a non-regular file target.');
-  if (mode.exec) fail('Refusing ADB backup/write on an executable target (adb push does not preserve execute/ownership metadata safely).');
+  if (mode.exec && !allowExecutable) {
+    fail('Refusing ADB backup/write on an executable target (adb push does not preserve execute/ownership metadata safely).');
+  }
   return { missing: false, mode: mode.octal };
 }
 
@@ -357,11 +366,19 @@ export async function writeTarget(parsed, imageFile, opts = {}, run = runTool) {
   }
   if (parsed.transport === 'adb') {
     const id = await pinAdb(run, opts);
-    await inspectAdbRegularFile(parsed.target, { ...opts, pinnedAdbId: id, allowMissing: Boolean(opts.allowMissing) }, run);
+    await inspectAdbRegularFile(
+      parsed.target,
+      { ...opts, pinnedAdbId: id, allowMissing: Boolean(opts.allowMissing), allowExecutable: Boolean(opts.allowExecutable) },
+      run,
+    );
     const res = await run('adb', ['-t', id, 'push', imageFile, parsed.target], { timeout });
     if (!res.ok) fail('ADB push failed.');
     if (opts.restoreMode && /^0[0-7]{3}$/.test(opts.restoreMode)) {
-      await run('adb', ['-t', id, 'shell', 'chmod ' + opts.restoreMode + ' ' + parsed.target], { timeout: 8000 });
+      const ch = await run('adb', ['-t', id, 'shell', 'chmod ' + opts.restoreMode + ' ' + parsed.target], { timeout: 8000 });
+      const chOut = (String(ch.stdout ?? '') + '\n' + String(ch.stderr ?? '')).trim();
+      if (!ch.ok || /Error|Operation not permitted|Permission denied|No such file/i.test(chOut)) {
+        fail('ADB chmod failed while applying target permissions.');
+      }
     }
     return;
   }
@@ -402,8 +419,16 @@ async function safeShell(run, id, command, timeout = 10000) {
 
 export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }, opts = {}, run = runTool) {
   const id = await pinAdb(run, opts);
+  const onProgress = opts.onProgress;
   const steps = [];
   const undoCommands = [];
+  const emit = async () => {
+    if (onProgress) await onProgress(steps, undoCommands);
+  };
+  const addUndo = async (cmd) => {
+    if (!undoCommands.includes(cmd)) undoCommands.push(cmd);
+    await emit();
+  };
 
   let previousHome;
   if (setHome) {
@@ -413,7 +438,9 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
       'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME',
     );
     const prevLine = lines(String(prev.stdout ?? '')).at(-1);
-    if (prev.ok && /^[A-Za-z0-9._]+\/[A-Za-z0-9._$]+$/.test(prevLine ?? '')) previousHome = prevLine;
+    if (prev.ok && /^[A-Za-z0-9._]+\/[A-Za-z0-9._$]+$/.test(prevLine ?? '') && !prevLine.startsWith('android/')) {
+      previousHome = prevLine;
+    }
   }
 
   let inst;
@@ -425,23 +452,30 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
   const instOut = (String(inst.stdout) + '\n' + String(inst.stderr)).trim();
   const instOk = inst.ok && /\bSuccess\b/.test(instOut) && !/\bFailure\b/i.test(instOut);
   steps.push({ command: 'adb install -r [apk]', ok: instOk, output: instOut });
+  await emit();
   if (!instOk) return { steps, undoCommands };
 
   if (deviceOwner) {
+    // Record undo BEFORE running the mutating step so timeouts or Ctrl+C never lose recovery commands.
+    await addUndo('adb shell dpm remove-active-admin ' + deviceOwner);
     const res = await safeShell(run, id, 'dpm set-device-owner ' + deviceOwner);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const ok = res.ok && /\bSuccess\b/i.test(out) && !shellFailure.test(out);
     steps.push({ command: 'dpm set-device-owner ' + deviceOwner, ok, output: out });
-    if (ok) undoCommands.push('adb shell dpm remove-active-admin ' + deviceOwner);
-    else return { steps, undoCommands };
+    await emit();
+    if (!ok) return { steps, undoCommands };
   }
 
   // Set and confirm HOME BEFORE disabling any stock launcher so the panel is never left without a launcher.
   if (setHome) {
+    if (previousHome && previousHome !== setHome) {
+      await addUndo('adb shell cmd package set-home-activity ' + previousHome);
+    }
     const res = await safeShell(run, id, 'cmd package set-home-activity ' + setHome);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const setOk = res.ok && !shellFailure.test(out);
     steps.push({ command: 'cmd package set-home-activity ' + setHome, ok: setOk, output: out });
+    await emit();
     if (!setOk) return { steps, undoCommands };
 
     const check = await safeShell(
@@ -453,19 +487,18 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
     const pkgPrefix = setHome.split('/')[0] + '/';
     const homeConfirmed = check.ok && (resolved.includes(setHome) || resolved.includes(pkgPrefix));
     steps.push({ command: 'verify HOME activity', ok: homeConfirmed, output: resolved || 'HOME not resolved' });
-    if (homeConfirmed && previousHome && previousHome !== setHome) {
-      undoCommands.push('adb shell cmd package set-home-activity ' + previousHome);
-    }
+    await emit();
     if (!homeConfirmed) return { steps, undoCommands };
   }
 
   for (const pkg of disablePkgs) {
+    await addUndo('adb shell pm enable ' + pkg);
     const res = await safeShell(run, id, 'pm disable-user --user 0 ' + pkg);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const ok = res.ok && /new state:\s*disabled/i.test(out) && !shellFailure.test(out);
     steps.push({ command: 'pm disable-user --user 0 ' + pkg, ok, output: out });
-    if (ok) undoCommands.push('adb shell pm enable ' + pkg);
-    else return { steps, undoCommands };
+    await emit();
+    if (!ok) return { steps, undoCommands };
   }
   return { steps, undoCommands };
 }

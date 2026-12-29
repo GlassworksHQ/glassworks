@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, rmSync } from 'node:fs';
 import { chmod, lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { prohibited, readsOnly } from '../../tools/remote-bench/device-policy.mjs';
@@ -29,6 +29,19 @@ import {
 
 export { BenchError, killActiveTools };
 export const benchVersion = 'gather-bench-v1';
+
+const activeTempFiles = new Set();
+export function cleanupTempFiles() {
+  for (const file of activeTempFiles) {
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- tracked temporary file created by this process
+      rmSync(file, { force: true });
+    } catch {
+      // Ignore cleanup failures during signal exit.
+    }
+  }
+  activeTempFiles.clear();
+}
 
 const safeId = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const componentPattern = /^[A-Za-z0-9._]+\/[A-Za-z0-9._]+$/;
@@ -71,7 +84,7 @@ const ALLOWED_GPT_PARTITIONS = new Set(['boot', 'boot_a', 'boot_b', 'bootlogo', 
 
 // Pattern-based identifier guard: blocks bare getprop and properties/settings/dumpsys that return serials, MACs, IDs or secrets.
 const sensitivePropPattern =
-  /(?:serial|macaddr|btmac|wifimac|btaddr|mac$|cpuid|imei|meid|imsi|iccid|hostname|android_id|uuid|udid|dsn|bssid|ssid|token|secret|password)/i;
+  /(?:serial|macaddr|mac_address|btmac|wifimac|btaddr|bdaddr|ethaddr|bluetooth_address|wifi_mac|mac$|cpuid|imei|meid|imsi|iccid|hostname|android_id|uuid|udid|dsn|bssid|ssid|token|secret|password|(?:^|[._])sn(?:$|[._]))/i;
 const sensitiveDumpsys = /^dumpsys\s+(?:iphonesubinfo|telecom|wifi|bluetooth_manager|account|user|clipboard)\b/i;
 
 function isSensitiveCommand(command) {
@@ -306,8 +319,11 @@ async function checkRockusbGptRange(parsed, allowUbootA, run) {
   if (!ALLOWED_GPT_PARTITIONS.has(targetPart.name)) {
     fail('Refusing RockUSB write to partition "' + targetPart.name + '" (only boot/bootlogo or uboot Copy A with --allow-uboot-a are permitted).');
   }
-  if ((targetPart.name === 'uboot' || targetPart.name === 'uboot_a') && !allowUbootA) {
-    fail('Refusing RockUSB write to "' + targetPart.name + '" without --allow-uboot-a.');
+  if (targetPart.name === 'uboot' || targetPart.name === 'uboot_a') {
+    if (!allowUbootA) fail('Refusing RockUSB write to "' + targetPart.name + '" without --allow-uboot-a.');
+    if (parsed.startLba !== targetPart.startLba || parsed.sectors > 4096) {
+      fail('Refusing RockUSB write past U-Boot Copy A (first 2 MiB of uboot). Never overwrite Copy B.');
+    }
   }
   if (targetPart.sectors !== undefined && endLba > targetPart.startLba + targetPart.sectors) {
     fail('RockUSB write range extends past the end of partition "' + targetPart.name + '".');
@@ -672,14 +688,17 @@ function expectedHashesForTarget(session, backup, parsed) {
   return hashes;
 }
 
+// Only consider overlapping writes SINCE the most recent verified write/restore, and ignore `unchanged` failures.
 function hasPendingOrFailedWrite(session, parsed) {
-  return session.entries.some(
-    (e) =>
-      (e.kind === 'write' || e.kind === 'restore') &&
-      e.transport === parsed.transport &&
-      targetsOverlap(parsed.transport, e.target, parsed.target) &&
-      (e.status === 'started' || e.status === 'failed' || e.readBackMatched === false),
-  );
+  for (let i = session.entries.length - 1; i >= 0; i -= 1) {
+    const e = session.entries[i];
+    if ((e.kind !== 'write' && e.kind !== 'restore') || e.transport !== parsed.transport) continue;
+    if (!targetsOverlap(parsed.transport, e.target, parsed.target)) continue;
+    if (e.status === 'ok' && e.readBackMatched === true) return false;
+    if (e.status === 'started') return true;
+    if (e.status === 'failed' && e.storageState !== 'unchanged') return true;
+  }
+  return false;
 }
 
 async function writeAndVerify(
@@ -707,6 +726,7 @@ async function writeAndVerify(
   // Pre-write read: tie flashes to the session's panel, and capture the live tail for partial-size writes.
   // For `restore`, NEVER strand the panel after a torn/mismatched/interrupted write or missing ADB file.
   const preTmp = join(sessionDir, 'backups', '.pre-' + randomBytes(6).toString('hex') + '.tmp');
+  activeTempFiles.add(preTmp);
   let preHash;
   let preMeta;
   let preReadMissing = false;
@@ -717,7 +737,7 @@ async function writeAndVerify(
       preMeta = await inspectLocalFile(preTmp, { prefixLength: imageMeta.size });
       preHash = preMeta.sha256;
     } catch (err) {
-      if (kind === 'restore' && parsed.transport === 'adb' && recovering) {
+      if (kind === 'restore' && (forceRestore || (parsed.transport === 'adb' && recovering))) {
         preReadMissing = true;
       } else if (kind === 'restore' && !recovering) {
         fail('Pre-restore read failed. Pass --force-restore to overwrite the target anyway.');
@@ -773,6 +793,7 @@ async function writeAndVerify(
     let failureReason = '';
     let storageState;
     const verifyTmp = join(sessionDir, 'backups', '.verify-' + randomBytes(6).toString('hex') + '.tmp');
+    activeTempFiles.add(verifyTmp);
     const ubootFlag = overlapsUbootA(parsed) ? ' --allow-uboot-a' : '';
     const restoreHint =
       'Do NOT reboot yet. Restore verified backup with: gather bench restore --session DIR --backup ' +
@@ -788,7 +809,8 @@ async function writeAndVerify(
           pinnedAdbId,
           expectedSize: imageMeta.size,
           allowMissing: kind === 'restore' && recovering,
-          restoreMode: kind === 'restore' ? backup.remoteMode : undefined,
+          allowExecutable: kind === 'restore' && Boolean(backup.remoteMode),
+          restoreMode: backup.remoteMode,
         },
         run,
       );
@@ -838,6 +860,7 @@ async function writeAndVerify(
         failureReason = cleanErr + '. ' + restoreHint;
       }
     } finally {
+      activeTempFiles.delete(verifyTmp);
       await rm(verifyTmp, { force: true }).catch(() => {});
     }
 
@@ -855,6 +878,7 @@ async function writeAndVerify(
     await writeSessionFile(sessionDir, session);
     return { session, entry, ok };
   } finally {
+    activeTempFiles.delete(preTmp);
     await rm(preTmp, { force: true }).catch(() => {});
   }
 }
@@ -958,6 +982,9 @@ export async function runBenchInstall(
 
   const session = await readSessionFile(sessionDir);
   const meta = await inspectLocalFile(apk);
+  // Pin ADB before recording `started` so a missing device never leaves a bogus started entry.
+  const pinnedAdbId = await pinAdb(run, { wait, transportId });
+  const extraPaths = [apk, sessionDir, process.cwd()];
   const entry = {
     id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
     at: new Date().toISOString(),
@@ -974,8 +1001,16 @@ export async function runBenchInstall(
   session.entries.push(entry);
   await writeSessionFile(sessionDir, session);
 
-  const { steps: results, undoCommands } = await installApk({ apk, deviceOwner, setHome, disablePkgs }, { wait, transportId }, run);
-  const extraPaths = [apk, sessionDir, process.cwd()];
+  const onProgress = async (steps, undoCommands) => {
+    entry.results = steps.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
+    if (undoCommands.length) entry.undoCommands = [...undoCommands];
+    await writeSessionFile(sessionDir, session);
+  };
+  const { steps: results, undoCommands } = await installApk(
+    { apk, deviceOwner, setHome, disablePkgs },
+    { pinnedAdbId, onProgress },
+    run,
+  );
   const formatted = results.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
   const ok = formatted.length > 0 && formatted.every((r) => r.ok);
 
