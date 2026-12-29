@@ -6,6 +6,7 @@ package dev.glassworks.generic
 
 import android.content.Intent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +17,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.glassworksRuntime
 
 /**
  * CodeRabbit on #364: another app on the device must not change a setting through MainActivity's extras. The
@@ -44,10 +46,35 @@ class ExtrasGuardTest {
     private fun url() = KioskPrefs(app).urlSetting
 
     @Test fun aStartThroughTheLauncherAliasChangesNoSetting() {
-        GeckoPinHarness(start(GenericParts.LAUNCHER), prefs = { it.urlSetting = before }).use { h ->
+        GeckoPinHarness(start(GenericParts.LAUNCHER).putExtra("screen", "on"), prefs = { it.urlSetting = before }).use { h ->
             assertEquals("the alias reaches MainActivity", GenericParts.LAUNCHER, h.activity.intent.component?.className)
             assertEquals(before, url())
+            assertFalse("wake (intent)" in h.logs("Glassworks.Screen"))
             assertTrue(h.logs("Glassworks").any { it.startsWith("ignored the extras of a start through") })
+        }
+    }
+
+    @Test fun aColdScreenOnWakesOnceAndLoadsTheDashboard() {
+        GeckoPinHarness(start(MainActivity::class.java.name).putExtra("screen", "on")).use { h ->
+            assertTrue("the requested dashboard loads", h.events.any { ".load $sent" in it })
+            assertTrue(h.app.glassworksRuntime.screen.screenOn)
+            assertEquals(1, h.logs("Glassworks.Screen").count { it == "wake (intent)" })
+            h.newIntent(Intent().putExtra("screen", "off"))
+            assertTrue(h.app.glassworksRuntime.screen.offByRequest)
+            h.newIntent(Intent().putExtra("screen", "on"))
+            assertFalse(h.app.glassworksRuntime.screen.offByRequest)
+        }
+    }
+
+    @Test fun aColdScreenOffDoesNotReplayOverANewerWakeOnRecreation() {
+        GeckoPinHarness(start(MainActivity::class.java.name).putExtra("screen", "off")).use { h ->
+            val screen = h.app.glassworksRuntime.screen
+            assertTrue(screen.offByRequest)
+            screen.hold("notification")
+            h.controller.recreate()
+            h.idle()
+            assertFalse(screen.offByRequest)
+            screen.release("notification")
         }
     }
 

@@ -102,12 +102,14 @@ public final class dev/glassworks/shard/testing/FakePanelControls : dev/glasswor
 	public final fun getAllowed ()Z
 	public final fun getKeepsScreenOn ()Z
 	public final fun getListening ()Ljava/util/Set;
+	public fun getRoomLight ()Ldev/glassworks/shard/PanelLight;
 	public final fun getViews ()Ljava/util/List;
 	public final fun getVoiceTurns ()I
 	public final fun getWakes ()I
 	public fun letScreenSleep ()V
 	public fun listen (Ljava/util/Set;)V
 	public final fun setAllowed (Z)V
+	public fun setRoomLight (Ldev/glassworks/shard/PanelLight;)V
 	public fun showView (Ljava/lang/String;)Z
 	public fun startVoiceTurn ()Z
 	public fun wakeScreen ()Z

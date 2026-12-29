@@ -10,10 +10,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Checks direct window creation sites in app modules (`Activity` subclasses, `Dialog`, `AlertDialog.Builder`,
+ * Checks direct window creation sites in app modules (`Activity` subclasses, `Dialog`, `AlertDialog`, `AlertDialog.Builder`,
  * `PopupWindow`, and `WindowManager` overlays) so each site:
  * 1. Guards its root against Android 11's missing-autofill crash (#4660).
- * 2. Opens secondary windows (`Dialog`, `AlertDialog.Builder`, `PopupWindow`) through `showForPanel` /
+ * 2. Opens secondary windows (`Dialog`, `AlertDialog`, `AlertDialog.Builder`, `PopupWindow`) through `showForPanel` /
  *    `showPanelDialog` so Android's system bars follow the owning activity's policy without flashing (#4800).
  *
  * This is a source scan of direct sites, not a runtime check of dynamic reflection or third-party shard dialogs.
@@ -22,7 +22,7 @@ class WindowAutofillGuardTest {
     private val activityDecl = Regex("""\bclass\s+(\w+)[^{]*:\s*(?:android\.app\.)?Activity\s*\(""")
     private val javaActivityDecl = Regex("""\bclass\s+(\w+)[^{]*\bextends\s+(?:android\.app\.)?Activity\b""")
     private val dialogSite = Regex("""(?<!\w)(?:android\.app\.)?Dialog\s*\(""")
-    private val alertSite = Regex("""(?<!\w)(?:android\.app\.)?AlertDialog\.Builder\s*\(""")
+    private val alertSite = Regex("""(?<!\w)(?:android\.app\.)?AlertDialog(?:\.Builder)?\s*\(""")
     private val popupSite = Regex("""(?<!\w)(?:android\.widget\.)?PopupWindow\s*\(""")
     private val wmBinding = Regex("""(?:val|var)\s+(\w+)\s*(?::\s*(?:android\.view\.)?WindowManager\b[^=\n]*|[^=\n]*=\s*[^\n]*(?:WindowManager::class|WINDOW_SERVICE|windowManager))""")
     private val wmParam = Regex("""\b(\w+)\s*:\s*(?:android\.view\.)?WindowManager\b""")
@@ -158,7 +158,10 @@ class WindowAutofillGuardTest {
         val (problems, counts) = scan(sources.map { RepoFiles.rel(it) to it.readText() })
         assertEquals("unguarded windows found:\n${problems.joinToString("\n")}", emptyList<String>(), problems)
         assertTrue("expected >= 7 activities, found ${counts.activities}", counts.activities >= 7)
-        assertTrue("expected >= 14 dialog sites, found ${counts.dialogs}", counts.dialogs >= 14)
+        // The license list and document share one AlertDialog subclass, down from two builders.
+        assertTrue("expected >= 13 dialog sites, found ${counts.dialogs}", counts.dialogs >= 13)
+        val licences = sources.single { RepoFiles.rel(it) == "core/src/main/java/dev/glassworks/Licences.kt" }
+        assertEquals(1, scan(listOf(licences.name to licences.readText())).second.dialogs)
         assertTrue("expected >= 6 popup sites, found ${counts.popups}", counts.popups >= 6)
         assertTrue("expected >= 4 overlay sites, found ${counts.overlays}", counts.overlays >= 4)
     }
@@ -187,6 +190,7 @@ class WindowAutofillGuardTest {
     @Test
     fun scannerJudgesEachSiteAndCatchesQualifiedNamesAndOrdering() {
         val bad = listOf(
+            "a/UnguardedAlert.kt" to "class Page(c: Context) : android.app.AlertDialog(c) { fun open() { show() } }",
             "a/BadActivity.kt" to "class BadActivity : Activity() { override fun onCreate(b: Bundle?) { super.onCreate(b) } }",
             "a/TwoAlertsOneMissing.kt" to """
                 import android.app.AlertDialog

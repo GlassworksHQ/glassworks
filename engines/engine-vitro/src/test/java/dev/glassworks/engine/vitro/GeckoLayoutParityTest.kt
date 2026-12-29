@@ -46,6 +46,8 @@ import kotlin.math.abs
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths and font metrics
 class GeckoLayoutParityTest {
+    @org.junit.After fun resetClock() = VitroClock.reset()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
@@ -316,6 +318,7 @@ class GeckoLayoutParityTest {
         ))
         val holder = FrameLayout(activity).apply { addView(clock, FrameLayout.LayoutParams((150 * dp).toInt(), (120 * dp).toInt())) }
         activity.setContentView(holder)
+        VitroClock.freeze(monday.time)
         clock.renderAt(monday)
         // Frames are paused: 50 ms of them lay the card out, and the marquee has barely moved.
         org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)

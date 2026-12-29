@@ -221,6 +221,8 @@
   "onboarding.wifi.more.cable": "Avec un câble",
   "onboarding.wifi.more.cable.text": "Si ton panneau a une prise réseau, branche le câble. La configuration continue toute seule.",
   "onboarding.pin": "Les paramètres sont verrouillés par un code PIN. Change cela dans les Paramètres du panneau, ou active « Autoriser la configuration via le réseau » dans Sécurité.",
+  "onboarding.signin.chosen": "Scanne ce code QR avec ton téléphone pour te connecter à l’instance de Home Assistant que tu as choisie.",
+  "onboarding.loading.other": "Une autre instance de Home Assistant est disponible sur ton réseau. Tu peux la choisir dans les paramètres de ce panneau.",
   "onboarding.offline.no_bluetooth": "{why}. Essaie plutôt avec Kiln sur un ordinateur. Si rien d’autre ne marche, {settings} dans le menu du panneau a aussi une page Wi-Fi, mais l’ouvrir fait oublier au panneau ses réseaux enregistrés.",
   "onboarding.wifi.reason.kept_password": "Une autre appli a enregistré ce réseau : le panneau ne peut pas changer son mot de passe, et celui qu'il a ne marche pas. Choisis un autre réseau.",
   "onboarding.connecting": "Connexion à {home}",

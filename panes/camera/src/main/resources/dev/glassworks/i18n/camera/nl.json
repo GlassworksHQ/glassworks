@@ -14,6 +14,7 @@
   "camera.problem.denied": "Android heeft de camera niet toegestaan",
   "camera.problem.error": "camerafout {error}",
   "camera.problem.first": "geen eerste frame in {seconds} s",
+  "camera.problem.never": "Volgens Android heeft dit apparaat een camera, maar het paneel heeft die nog nooit kunnen openen. De camera is pas beschikbaar in Home Assistant als dat lukt",
   "camera.problem.noCamera": "dit apparaat heeft geen camera",
   "camera.problem.none": "geen camera: {reason}",
   "camera.problem.open": "kon de camera niet openen: {reason}",

@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -95,6 +96,46 @@ class IdentifyThenWatchedTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertFalse(policy.screenOn)
         assertEquals(false, attachedAtBlackout)
+    }
+
+    @Test fun identifyDoesNotPutANewerAlertBackToSleep() {
+        nameOnADarkPanel()
+        val window = WindowInspector.getGlobalWindowViews().last()
+        policy.hold("notification")
+        val covered = window.isAttachedToWindow
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))
+        assertTrue("the alert still has the screen", policy.screenOn)
+        assertFalse("the name no longer takes the alert's taps", covered)
+        policy.release("notification")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        assertFalse("the idle timeout works again", policy.screenOn)
+    }
+
+    @Test fun identifyCannotCoverAnUrgentNotification() {
+        policy.hold("notification")
+        assertNotNull(panel.identify("Kitchen panel"))
+        policy.release("notification")
+        nameOnADarkPanel()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))
+        assertFalse(policy.screenOn)
+    }
+
+    @Test fun anAlertBeatsAnIdentifyStillInTheQueue() {
+        val before = WindowInspector.getGlobalWindowViews()
+        assertNull(panel.identify("Kitchen panel"))
+        policy.hold("notification")
+        idle()
+        assertEquals(before, WindowInspector.getGlobalWindowViews())
+        policy.release("notification")
+    }
+
+    @Test fun aNewerWakeSurvivesASecondIdentify() {
+        nameOnADarkPanel()
+        policy.wake("home assistant")
+        assertNull(panel.identify("Kitchen panel"))
+        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))
+        assertTrue(policy.screenOn)
     }
 
     private fun banners() = WindowInspector.getGlobalWindowViews().filter {

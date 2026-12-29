@@ -6,7 +6,7 @@ package dev.glassworks.device
 
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.assist.ExoAudioPlayer
-import dev.glassworks.assist.TtsPlayer
+import dev.glassworks.assist.AudioOutput
 import java.util.concurrent.ScheduledExecutorService
 
 /**
@@ -34,7 +34,7 @@ interface DeviceHost {
     val announcing: Boolean
 
     /** The chime player, made on first use (from the ESPHome, voice or main thread). */
-    fun chimes(): TtsPlayer
+    fun chimes(): AudioOutput
 
     /** Cuts the chime player's sound, if it has been made. */
     fun silenceChimes()

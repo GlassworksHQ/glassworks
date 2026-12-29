@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Kort indrukken schakelt het relais · led volgt het relais",
   "relay.buttons.none": "Home Assistant krijgt elke knopdruk als gebeurtenis",
   "relay.detail": "Netrelais, wandschakelaar, knoppen en leds",
+  "relay.detail.no_buttons": "Netrelais en bedrade wandschakelaar",
   "relay.button": "Knop {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relais",
@@ -23,5 +24,6 @@
   "relay.link.detail": "De bedrade wandschakelaar omzetten schakelt het relais lokaal, ook zonder Home Assistant",
   "relay.bezel": "Randknoppen",
   "relay.title": "Relais",
-  "relay.off_note": "De relaismodule staat uit. Het relais blijft zoals het is, en het relais, de wandschakelaar, knoppen en leds zijn niet beschikbaar in Home Assistant tot je hem aanzet."
+  "relay.off_note": "De relaismodule staat uit. Het relais blijft zoals het is, en het relais, de wandschakelaar, knoppen en leds zijn niet beschikbaar in Home Assistant tot je hem aanzet.",
+  "relay.off_note.no_buttons": "De relaismodule staat uit. Het relais blijft in dezelfde stand. Het relais en de wandschakelaar zijn pas weer beschikbaar in Home Assistant als je de module aanzet."
 }
