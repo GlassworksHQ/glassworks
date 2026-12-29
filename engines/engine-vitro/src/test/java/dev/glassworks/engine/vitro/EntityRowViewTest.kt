@@ -369,6 +369,29 @@ class EntityRowViewTest {
         assertEquals(List(3) { listOf(true, false) }.flatten(), portraits())
     }
 
+    @Test fun explicitButtonImageWinsOverTheIconAndNeedsAStateButNoEntityPicture() {
+        val picture = pictureUrl(18)
+        put("sensor.a", "1")
+        put("person.sam", "home", "entity_picture" to picture)
+        put("person.pat", "away")
+        val (card, _) = render(
+            """{"type":"entities","entities":["sensor.a",{"type":"buttons","entities":[
+                {"entity":"person.pat","image":"$picture","icon":"mdi:star"},
+                {"entity":"person.sam","image":""},
+                {"entity":"person.missing","image":"$picture"},
+                {"entity":"person.pat","image":"$picture"}
+            ]}]}""",
+        )
+        showWindow(activity.window.decorView)
+        idle()
+        val chips = all(card).filterIsInstance<ButtonChip>()
+        fun portraits() = chips.map { chip -> pixels(chip).any { it == Color.MAGENTA } }
+        assertEquals(listOf(true, false, false, true), portraits())
+        put("person.missing", "home")
+        idle()
+        assertEquals(listOf(true, false, true, true), portraits())
+    }
+
     private fun assertPictureBounds(row: View) {
         val drawn = pixels(row)
         val ink = drawn.indices.filter { drawn[it] == Color.MAGENTA }
