@@ -319,8 +319,8 @@ object StatisticsChartData {
                 if (id !in hidden) lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }
             }
         }
-        // One statistic: the base chart's legend lists every series; several: one entry per statistic.
-        val legend = if (input.hideLegend) emptyList() else if (input.ids.size > 1) statLegend else legendItems
+        // HA groups by statistic only if several statistics supplied the requested types.
+        val legend = if (input.hideLegend) emptyList() else if (statLegend.size > 1) statLegend else legendItems
         if (minX > maxX) { minX = everyMin; maxX = everyMax }
         return Built(out, legend, input.picked?.start ?: minX, input.picked?.end ?: maxX)
     }
