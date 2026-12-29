@@ -1,4 +1,4 @@
-export { Assets, STALL_MS, type AssetEntry, type Manifest } from './assets';
+export { AssetError, Assets, STALL_MS, type AssetEntry, type Manifest } from './assets';
 export { webUsbDevices } from './devices';
 export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBody, retryAfterMs, type ResumeOptions } from './download';
 export {
@@ -7,8 +7,8 @@ export {
   sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
-  type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
+  BackupRefused, InstallFlow, LOADER_PUT_BACK, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
+  type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type InstallStop, type PartState, type Phase, type Progress,
 } from './flow';
 export type { BackupPlan, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
 export {
@@ -21,7 +21,7 @@ export {
   type CopyAState, type LoaderRead, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
 } from './rockusb';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
-export { BCB_BYTES, WipeFailed, WipeRefused, checkWipe, queueWipe, wipeMessage } from './wipe';
+export { BCB_BYTES, PendingReset, WipeFailed, WipeRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, wipeMessage, type PendingResetKind } from './wipe';
 export { RestoreRefused, checkRestorePoint, deviceFileState, recordRestoreFiles, restoreFileRecord, type DeviceFileState, type RestoreCheckInput, type RestoreFileRecord, type RestoredFile } from './restore';
 export {
   BundleSignatureError, IdbBundleCache, hmacSha256Hex, memoryBundleCache, parseGwsbBundle, sha256Hex, verifyGwsbBundle,

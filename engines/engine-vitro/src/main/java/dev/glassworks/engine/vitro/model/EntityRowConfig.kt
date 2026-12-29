@@ -44,7 +44,7 @@ data class EntityRowConfig(
      * [ERROR_ROW] for a row HA can't make, its message in [name].
      */
     val rowType: String = "entity",
-    /** A special row's own config, as HA's `hui-*-row` reads it (null for entity rows). */
+    /** The source for special rows and for the secondary line on a regular entity row. */
     val raw: JSONObject? = null,
     /** A `conditional` row's `conditions`. */
     val conditions: List<VisibilityCondition> = emptyList(),
@@ -326,7 +326,7 @@ data class EntityRowConfig(
                 tapAction = item.takeIf { it.has("tap_action") }?.actionOr("tap_action", "more-info"),
                 holdAction = item.actionOf("hold_action")?.let { ActionConfig.parse(it) },
                 doubleTapAction = ActionConfig.doubleTap(item),
-                rowType = rowType, raw = if (keepRaw) item else null, confirmation = ActionConfig.parseConfirmation(item),
+                rowType = rowType, raw = if (keepRaw || item.has("secondary") || item.has("secondary_info")) item else null, confirmation = ActionConfig.parseConfirmation(item),
                 hidesState = item.opt("show_state") == false,
                 showsState = item.opt("show_state") == true,
                 attribute = item.str("attribute"),

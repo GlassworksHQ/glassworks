@@ -491,6 +491,29 @@ class EnergyChartsTest {
     }
 
     @Test
+    fun aQuotedDeviceLimitLeavesOnlyTheLargestAndTheRestIsUntracked() {
+        withDevices()
+        val detail = show(card("energy-devices-detail-graph", ",max_devices:'1'"))
+        val first = at(detail, 0).orEmpty()
+        assertTrue(first, "Car: 1 kWh" in first && "Untracked consumption: 1.05 kWh" in first)
+        assertFalse(first, "Oven" in first || "TV" in first)
+        val summary = show(card("energy-devices-graph", ",max_devices:'1',modes:['bar']"))
+        assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+    }
+
+    @Test
+    fun aFractionalLimitComparesTheDeviceRankInDetailButTruncatesTheSummary() {
+        withDevices()
+        val detail = show(card("energy-devices-detail-graph", ",max_devices:1.5"))
+        val first = at(detail, 0).orEmpty()
+        assertTrue(first, "Oven: 0.5 kWh" in first && "TV" !in first)
+        val summary = show(card("energy-devices-graph", ",max_devices:1.5,modes:['bar']"))
+        assertEquals("Car 2.5 kWh", chart(summary).contentDescription.toString().replace('\u00A0', ' '))
+        val empty = show(card("energy-devices-graph", ",max_devices:0.5,modes:['bar']"))
+        assertTrue("splice(0.5) removes every bar", chart(empty).builtScene!!.fills.isEmpty())
+    }
+
+    @Test
     fun hiddenDevicesStayHiddenTheNextTime() {
         withDevices()
         val c = show(card("energy-devices-detail-graph"))
@@ -504,6 +527,18 @@ class EnergyChartsTest {
         // A name in its legend opens the device.
         all(again).filterIsInstance<TextView>().first { it.text.toString() == "Car" }.performClick()
         assertEquals(listOf("sensor.car"), opened)
+    }
+
+    @Test
+    fun aBarLabelOpensARecordedDeviceWithoutAStateButSkipsExternalStatistics() {
+        devices = JSONArray(listOf("sensor.old_pump", "meter:external").map { JSONObject().put("stat_consumption", it) })
+        growth = growth + mapOf("sensor.old_pump" to listOf(2.0), "meter:external" to listOf(1.0))
+        ctx.store.markSnapshot(setOf("sensor.old_pump"))
+        val bars = show(card("energy-devices-graph", ",modes:['bar']"))
+        assertTrue(chart(bars).contentDescription.toString().contains("sensor.old_pump"))
+        tap(bars, 12f, 24f)
+        tap(bars, 12f, 64f)
+        assertEquals(listOf("sensor.old_pump"), opened)
     }
 
     @Test
@@ -601,6 +636,21 @@ class EnergyChartsTest {
     // ------------------------------------------------------------------ the devices' bars and donut
 
     @Test
+    fun aCorrectionCountsInUseButTakesNoSliceWhenCompoundDevicesAreHidden() {
+        sources = JSONArray().put(sources!!.getJSONObject(0))
+        devices = JSONArray(listOf("sensor.car", "sensor.oven").map { JSONObject().put("stat_consumption", it) })
+        growth = mapOf("sensor.in" to listOf(10.0), "sensor.car" to listOf(5.0), "sensor.oven" to listOf(-1.0))
+        val pie = show(card("energy-devices-graph", ",modes:['pie'],hide_compound_stats:true"))
+        val said = chart(pie).contentDescription.toString().replace('\u00A0', ' ').replace('\u202F', ' ')
+        assertTrue(said, "Untracked consumption 6 kWh" in said)
+        assertFalse(names(480f, "Car" to 5.0, "Oven" to -1.0).contains("Oven"))
+        val bars = show(card("energy-devices-graph", ",modes:['bar'],hide_compound_stats:true"))
+        assertTrue(chart(bars).builtScene!!.texts.any { it.text.startsWith("-") })
+        val normal = show(card("energy-devices-graph", ",modes:['bar']"))
+        assertFalse(chart(normal).builtScene!!.texts.any { it.text.startsWith("-") })
+    }
+
+    @Test
     fun theDevicesChartRemembersItsShapeAndSaysADevicesShare() {
         withDevices()
         val c = show(card("energy-devices-graph"))
@@ -673,6 +723,21 @@ class EnergyChartsTest {
         assertEquals(listOf(2972.944707039902, 2381.845380638401, 2972.9447070399033, 2972.9447070399037, 2381.8453806384023, 2972.9447070399056), boxes(290, 200, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
         assertEquals(listOf(4259.834041252815, 4259.834041252816, 4259.834041252814, 4259.834041252813), boxes(464, 184, 1.0, 1.0, 1.0, 1.0))
         for ((mine, theirs) in boxes(116, 108, 3.1, 2.83, 2.35, 0.49, 0.38, 0.1) zip listOf(2181.7416724836658, 1569.906223820942, 1236.9647327276407, 247.48868967930673, 176.0497741849328, 59.87587427347534)) assertEquals(theirs, mine, 1e-9)
+    }
+
+    @Test
+    fun correctionsAloneDrawToTheLeftOfZero() {
+        val devices = listOf(DeviceSlice("Oven", 0, -5.0, null, null), DeviceSlice("Car", 0, 0.0, null, null))
+        val bars = DeviceBars.scene(devices, false, 480f, 200f, false, ctx)
+        val labels = bars.scene.texts
+        val ticks = labels.filter { it.text.toDoubleOrNull() != null }
+        assertEquals("-5", ticks.first().text)
+        assertEquals("0", ticks.last().text)
+        val zero = ticks.last().x
+        val y = labels.single { it.text == "Oven" }.cy
+        assertSame(devices.first(), bars.at(ticks.first().x + 1f, y)?.slice)
+        assertSame(devices.first(), bars.at(zero - 1f, y)?.slice)
+        assertNull(bars.at(zero + 1f, y))
     }
 
     /** ECharts makes room for the longest name as it's drawn, and 3 px, not for the width it may have at most. */
@@ -1165,6 +1230,20 @@ class EnergyChartsTest {
     }
 
     @Test
+    fun comparisonWithoutTheMeterShowsTheNoDataMessage() {
+        sources = JSONArray().put(sources!!.getJSONObject(0))
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        assertTrue(texts(show(card("energy-gas-graph"))).isEmpty())
+        collection.setCompare(CompareMode.PREVIOUS)
+        collection.refresh()
+        idle()
+        for (type in listOf("energy-gas-graph", "energy-water-graph", "energy-solar-graph")) {
+            val words = texts(show(card(type))).joinToString(" ").replace('\n', ' ')
+            assertTrue("$type $words", "There is no data to show" in words)
+        }
+    }
+
+    @Test
     fun aChartWithNothingToDrawSaysHomeAssistantsWords() {
         growth = emptyMap()
         val words = "There is no data to show. It can take up to 2 hours for new data to arrive after you configure your energy dashboard."
@@ -1184,11 +1263,19 @@ class EnergyChartsTest {
     /** `position: absolute`: at 150 px HA's words are as wide as their longest one, and the card as tall as without them. */
     @Test
     fun theWordsOfAnEmptyChartNeitherBreakNorMakeANarrowCardTaller() {
+        val readings = growth
         growth = emptyMap()
         val empty = show(card("energy-usage-graph"), 150f)
         val said = all(empty).filterIsInstance<TextView>().single { it.isShown && it.contentDescription?.startsWith("There is no data") == true }
         assertTrue(said.text.toString(), "dashboard." in said.text.split('\n') && "configure" in said.text.split('\n', ' '))
         assertTrue("${said.height} px of words in ${empty.height}", empty.height < said.height)
+        assertTrue(empty.contentSpills)
+        assertFalse(show(empty).contentSpills)
+        assertTrue(show(empty, 150f).contentSpills)
+        growth = readings
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        assertFalse(empty.contentSpills)
     }
 
     /** `.card-header`'s flex row at 150 px, as GeckoView lays it out: the total on two lines beside a title on two. */

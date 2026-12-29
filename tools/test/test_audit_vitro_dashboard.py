@@ -40,6 +40,14 @@ class AuditVitroDashboardTest(unittest.TestCase):
                      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code"):
             self.assertEqual(0, code(text), text)
 
+    def test_empty_views_route_only_the_cards_ha_shows(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        for case in json.loads(path.read_text(encoding="utf-8"))["views"]:
+            if case["what"].startswith("#5210:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"views": [case["view"]]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
@@ -437,6 +445,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
         ):
             with self.subTest(css=css):
                 self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
+
+    def test_bubble_card_state_items(self):
+        card = {"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk"}
+        def reasons(items):
+            return auditor.option_reasons(dict(card, state_content=items), card["type"])
+
+        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes"]))
+        for item in ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]:
+            with self.subTest(item=item):
+                self.assertIn("state_content", reasons(["state", item])[0])
 
     def test_standalone_bottom_buttons_and_fixed_footers(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

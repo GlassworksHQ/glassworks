@@ -705,6 +705,11 @@ object HaTimelineChart {
      */
     fun stateColor(ctx: VitroCardContext, entityId: String, state: String): Int {
         val st = ctx.store[entityId] ?: return Color.TRANSPARENT
+        return stateColor(ctx, st, state)
+    }
+
+    /** A logbook row keeps the entity it was drawn with, even if it disappears before a color answer. */
+    fun stateColor(ctx: VitroCardContext, st: EntityState, state: String): Int {
         if (state == "unavailable") return Color.TRANSPARENT
         if (state == "unknown") return 0xFF606060.toInt()
         // A person's or tracker's zone (any state but home and not_home): its own `--state-<domain>-<zone>-color` when

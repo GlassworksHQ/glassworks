@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.MoreInfoTarget
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -25,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -151,6 +153,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     private var selectedTheme: ProfileTheme? = null
+    private var drawnConfig: org.json.JSONObject? = null
     private var warningTheme: ProfileTheme? = null
     private var preferredDark: Boolean? = null
     private var effectiveDark = androidTheme.dark
@@ -290,9 +293,6 @@ class VitroView(
     /** The Bubble Card pop-up open over the view, if any. */
     internal val popUps = PopUpHost(this)
 
-    /** The engine knows when a panel needs HA's editor. Prefer that reason over a generic strategy handoff. */
-    internal var panelFrontendReason: ((ViewConfig) -> String?)? = null
-
     /**
      * The origin of the Home Assistant this dashboard is from, or null while none: an `iframe` card of a page on it goes
      * to HA's frontend ([WebFallback.haIframeReason]). The engine sets it.
@@ -370,14 +370,13 @@ class VitroView(
     /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
     internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
 
-    /**
-     * The page's [VitroSession] for the Home Assistant it shows: every view build, More Info sheet and backdrop makes
-     * its cards' contexts on it ([cardContext]). The engine sets it when the page's origin changes, and clears it when
-     * the page goes. Main thread.
-     */
+    /** Every [cardContext] uses this session. The engine replaces it on origin changes and clears it on close. */
     var session: VitroSession? = null
         set(value) {
+            field?.energyChecks?.remove(this)
+            field?.scriptForms?.leave(this)
             field = value.also(::followIcons)
+            value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
@@ -397,7 +396,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration, ::headerTheme,
-            onFrontend = { webViewIndex == viewIndex }, cardTheme = themes()::card)
+            onFrontend = { webViewIndex == viewIndex }, cardTheme = themes()::card, viewTheme = theme)
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebar = SidebarNow({ sidebar.docked }, { sidebar.dock })))
     }
 
@@ -631,19 +630,19 @@ class VitroView(
         updateTheme(themeCatalog)
     }
 
-    // themes-mixin.ts:101-113. These colors belong to the current server state, never the saved profile.
     internal fun applyThemeConfig(config: org.json.JSONObject) {
-        val warning = when {
-            config.optBoolean("recovery_mode") -> ProfileTheme("default", null, "#db4437", "#ffca28")
-            config.optBoolean("safe_mode") -> ProfileTheme("default", null, "#e48629", "#db4437")
-            else -> null
-        }
-        if (warning == warningTheme) return
+        val warning = ProfileTheme.warning(config)
+        val before = drawnConfig.also { drawnConfig = config }
+        val changed = HaRelease.drawnBy(before) != HaRelease.drawnBy(config)
+        // Nothing to draw again, but only a known release can say that a view needs Home Assistant's page.
+        if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
+        if (warning == warningTheme && !changed) return
         warningTheme = warning
-        updateTheme(themeCatalog)
+        // The release's base theme now, with everything else of it: the themes, asked for apart, then change nothing.
+        updateTheme(if (changed) themeCatalog.forRelease(config) else themeCatalog, changed)
     }
 
-    private fun updateTheme(themes: ThemeCatalog) {
+    private fun updateTheme(themes: ThemeCatalog, releaseChanged: Boolean = false) {
         val profile = warningTheme?.copy(dark = selectedTheme?.dark) ?: selectedTheme
         val catalog = themes.copy(profile = profile)
         // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
@@ -660,14 +659,17 @@ class VitroView(
         }
         // A one-mode backend theme stays selected even when its mode differs from the preference.
         val nextName = if (preferred != nextDark) picked else name
-        if (catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
+        if (!releaseChanged && catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
         userThemeName = nextName
         effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A view beside this one may use a theme that this dashboard doesn't.
-        if (before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
+        if (releaseChanged || before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) {
+            session?.haConfig?.invoke()?.let { drawnConfig = it }
+            rebuildForTheme()
+        }
         onRestyled?.invoke()
     }
 
@@ -695,6 +697,7 @@ class VitroView(
         onRestyled?.invoke()
         if (dashboard == null) return
         localeRebuilds++
+        drawnConfig = session?.haConfig?.invoke()
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
         val parents = moreInfo?.parents
@@ -712,6 +715,7 @@ class VitroView(
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
         moreInfoRequest++
+        drawnConfig = session?.haConfig?.invoke()
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
@@ -796,6 +800,10 @@ class VitroView(
 
     /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
+        set(value) {
+            session?.scriptForms?.leave(this)
+            field = value
+        }
 
     /** The request whose script is still being read, and whether that is the last one: its More Info is yet to open. */
     private var moreInfoRead = -1
@@ -845,33 +853,20 @@ class VitroView(
     /**
      * Opens More Info for an entity in Home Assistant's own frontend, over the view on screen (its URL's
      * `more-info-entity-id`), with the reason Vitro's sheet can't show it as HA does ([MoreInfoRoute]), or a script
-     * with fields, whose form only HA's dialog has. Its last argument is the dialog's view (`more-info-view`:
-     * `history` for an Activity entry on the History tab), or null for its default. Null (a view with no page): Vitro's
-     * sheet, for every entity, whose Run then never starts such a script, and whose Activity entries open nothing.
+     * with fields, whose form only HA's dialog has. The target carries the requested tab or child and the
+     * parent entities for Back. Without a page Vitro shows its sheet and leaves frontend actions unavailable.
      */
-    var onMoreInfoInFrontend: ((ViewConfig, String, String, String?) -> Unit)? = null
-
-    /**
-     * HA's own More Info dialog for [entityId], on its view [moreInfoView] (null: its default), in HA's frontend over the
-     * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: editing a light's favorite colors). Closes
-     * an open sheet first. False when there's no page for it (no [onMoreInfoInFrontend], no view): nothing happens.
-     */
-    internal fun moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String): Boolean {
-        val inFrontend = onMoreInfoInFrontend ?: return false
-        val shown = dashboard?.views?.getOrNull(currentViewIndex) ?: return false
-        closeMoreInfo()
-        inFrontend(shown, entityId, reason, moreInfoView)
-        return true
-    }
+    internal var onMoreInfoInFrontend: ((ViewConfig, String, String, MoreInfoTarget) -> Unit)? = null
 
     /** [trace]: what Clarity's harness follows of the sheet ([MoreInfoSheet.Trace]). */
     internal fun openMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, onRoute: ((Boolean, () -> Unit) -> Unit)? = null) {
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
         fun route(toFrontend: Boolean, open: () -> Unit) = onRoute?.invoke(toFrontend, open) ?: open()
-        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, String?) -> Unit) = route(true) {
+        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, MoreInfoTarget) -> Unit) = route(true) {
+            val destination = MoreInfoTarget(null, parentsFor(entityId))
             closeMoreInfo()
-            target(v, entityId, reason, null)
+            target(v, entityId, reason, destination)
         }
         fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
@@ -902,10 +897,14 @@ class VitroView(
     /** [entityId]'s details (a link's `more-info-view=details`), which are Vitro's own for every entity. */
     internal fun openMoreInfoDetails(entityId: String) = showMoreInfo(entityId, null, details = true)
 
+    // HA's _handleMoreInfoEvent applies to both native and web members.
+    private fun parentsFor(entityId: String) = backToParents ?: moreInfo?.let {
+        it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId })
+    }.orEmpty()
+
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, details: Boolean = false) {
-        // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
         val before = moreInfo
-        val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
+        val parents = parentsFor(entityId)
         moreInfo = null
         closeMoreInfo()
         moreInfoEntityId = entityId
@@ -939,7 +938,7 @@ class VitroView(
                 val inFrontend = onMoreInfoInFrontend
                 if (shown != null && inFrontend != null && moreInfo === sheet) {
                     closeMoreInfo()
-                    inFrontend(shown, id, reason, moreInfoView.takeIf { it != "info" })
+                    inFrontend(shown, id, reason, MoreInfoTarget(moreInfoView, parents))
                 }
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
@@ -970,6 +969,7 @@ class VitroView(
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
     fun userChanged() {
         idlePreparer.onUserChanged()
+        session?.scriptForms?.userChanged()
         refreshHeader()
     }
 
@@ -1141,7 +1141,7 @@ class VitroView(
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
+        if (view.type == "panel") return buildPanelView(view, ctx)
         val widthDp = viewport.widthDp
         val layoutCard = view.layoutCardType
         val container: View = when {

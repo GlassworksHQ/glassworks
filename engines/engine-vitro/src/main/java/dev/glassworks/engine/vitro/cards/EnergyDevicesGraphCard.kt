@@ -126,7 +126,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val v = (if (at.compared) d.compared else d.value) ?: return
         val locale = HaLocale.current
         val used = HaFormat.formatNumberWithUnit(v, "kWh", locale, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
-        val share = if (mode != PIE) null else percent(shown.map { (if (at.compared) it.compared else it.value) ?: 0.0 }, shown.indexOf(d))
+        val share = if (mode != PIE) null else percent(shown.map { (if (at.compared) it.compared else it.value)?.coerceAtLeast(0.0) ?: 0.0 }, shown.indexOf(d))
         val said = if (share == null || share == 0.0) used else used + " (" + HaFormat.formatNumberWithUnit(share, "%", locale) + ")"
         val name = HaText.ui(PREFIX + if (at.compared) "previous_energy_usage" else "energy_usage")
         val row = ChartTip.Row(EnergyChart.see(d.color, if (at.compared) 0x32 else 0x7F), name, said)
@@ -200,14 +200,15 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val all = EnergyDeviceGraphs.totals(input, hideCompound = truthy(config.raw.opt("hide_compound_stats")), untracked = pie)
         val hidden = choices.hiddenInPie
         val total = all.filter { it.id !in hidden }.fold(0.0) { sum, it -> sum + it.value }
-        val most = (config.raw.opt("max_devices") as? Number)?.toInt()?.takeIf { it > 0 } ?: all.size
+        val most = config.raw.optDouble("max_devices").takeIf { it > 0 }?.toInt() ?: all.size
         val listed = all.sortedByDescending { it.value }.take(most)
         val slices = listed.map { v ->
             val id = v.id
             val left = id == EnergyDeviceGraphs.UNTRACKED
             DeviceSlice(
                 if (left) HaText.ui(PREFIX + "untracked_consumption") else called(id), v.color.of(ctx.theme), v.value, v.compared,
-                id.takeIf { !left && ':' !in it && ctx.store[it] != null }, id.takeIf { !left },
+                // HA opens a bar label from the recorded ID. Pie labels and the legend also need a current state.
+                id.takeIf { !left && ':' !in it && (!pie || ctx.store[it] != null) }, id.takeIf { !left },
             )
         }
         entries = listed.size

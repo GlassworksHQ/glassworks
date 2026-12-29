@@ -59,6 +59,7 @@ internal class A11ySurfaces(
         if (case.panel != null && device?.generated != true) {
             val panel = checkNotNull(v.nativePanel)
             if (case.panelAction == "add_target") {
+                check(panel is dev.glassworks.engine.vitro.panels.RecorderPanelView)
                 val picker = checkNotNull(panel.shownPicker)
                 val controls = walk("picker", picker)
                 if (controls.firstOrNull() !is EditText || picker.findFocus() !is EditText) {

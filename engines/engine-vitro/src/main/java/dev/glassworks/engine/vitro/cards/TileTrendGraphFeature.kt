@@ -330,8 +330,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
      * this doesn't know, so it's drawn where the view lays it out.
      */
     private fun exactTopIn(card: View): Double {
-        val rows = featureRowsToBottom(card)
-        if (rows == 0) return Double.NaN
+        val below = featureHeightToBottomCss(card)
+        if (below == 0f) return Double.NaN
         val height = if (card is TileCardView) card.tileExactCardHeightPx() else Double.NaN
         if (height.isNaN()) return Double.NaN
         val surface = card as? CardSurface
@@ -344,7 +344,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
             theme.drawnBorderPx(dp) == border -> theme.drawnBorderDp
             else -> border / dp
         }
-        return height - exactPaddingBottomPx(card, ctx) - (borderCss + rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)) * dp.toDouble()
+        return height - exactPaddingBottomPx(card, ctx) - (borderCss + below) * dp.toDouble()
     }
 
     /** Tests: the whole px the path is drawn off this view's top. */

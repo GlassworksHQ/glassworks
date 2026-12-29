@@ -29,9 +29,21 @@
 Using its images on this board could leave the Mirror unable to boot.
 
 [Kiln](https://kiln.glassworks.dev/lululemon-mirror-1.1) installs Glassworks on the NXP i.MX8M Mini Mirror 1.1
-(`mirror_v1_1`) and keeps its **stock Android 10**, without touching `boot0` or `super`. The full browser install is
-verified on a real Mirror 1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard.
-Undo is built and covered by tests, but we haven't confirmed it on a real Mirror 1.1 yet.
+(`mirror_v1_1`) and keeps its **stock Android 10**, without touching `boot0` or `super`. No Raspberry Pi is
+needed—Glassworks reuses the Mirror's built-in Android board. The display has **no touchscreen**, so you control
+dashboards through Home Assistant, voice, or automations. The full browser install is verified on a real Mirror
+1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard. Undo is built and covered by
+tests, but we haven't confirmed it on a real Mirror 1.1 yet.
+
+## Which Mirror do I have?
+
+Screen size (40" vs 43"), purchase year, and "Studio" branding [cannot identify the board](../lululemon-mirror/research/revisions.md):
+
+- **Mirror 1.1 (this page, alpha):** NXP i.MX8M Mini board on stock Android 10. Look for the `A53_UART` and
+  `M4_UART` 4-pin headers next to the NXP chip (shown below).
+- **[Original Mirror](../lululemon-mirror/README.md) (stable):** Qualcomm MSM8916 board on Android 6.0.1.
+
+![Close-up of the lululemon Studio Mirror 1.1 NXP board showing the 1.8 V A53_UART header next to M4_UART, with GND, RX, TX, and the unused square 1.8 V pad labeled](research/board-recovery.webp)
 
 ## What we've verified so far
 
@@ -73,8 +85,6 @@ Undo is built and covered by tests, but we haven't confirmed it on a real Mirror
 - **Browser install, boot animation and signed frame updates (2026-12-12 onward):** Kiln's persistent install runs
   end to end on a real Mirror 1.1. Later frame releases fixed SELinux access and a stock app that kept restarting
   ([changelog](FRAME-CHANGELOG.md)).
-
-Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
 
 ## Extraction tools
 

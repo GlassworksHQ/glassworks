@@ -6,11 +6,15 @@ package dev.glassworks.notifications
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
+import dev.glassworks.frame.SleepMode
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.screen.ScreenSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -19,7 +23,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.DeviceIdentity
@@ -42,6 +48,7 @@ class NotificationsPaneTest {
     private var onEmit: ((PanelEvent) -> Unit)? = null
     private var published = 0
     private val screen = mutableListOf<String>()
+    private val readable = mutableListOf<Boolean>()
     private val played = mutableListOf<Sound>()
     private var silenced = 0
     private var playFails = false
@@ -67,6 +74,7 @@ class NotificationsPaneTest {
             override fun wake() { screen += "wake" }
             override fun hold() { screen += "hold" }
             override fun release() { screen += "release" }
+            override fun stayReadable(on: Boolean) { readable += on }
         },
         play = { s, done -> if (playFails) error("speaker failed"); played += s; if (holdDone) pending += done else done() },
         silence = { silenced++ },
@@ -543,5 +551,122 @@ class NotificationsPaneTest {
         assertEquals("critical keeps the screen", listOf("hold", "release", "hold"), screen)
         assertEquals(listOf("Water leak"), hub.state.cards.map { it.notification.message })
         dnd.command(ProtoMessage(ProtoWriter().bool(2, false).toByteArray()))
+    }
+
+    @Test
+    fun anAlertPastTenMinutesStaysReadableOnADimMirrorUntilItEnds() {
+        val settings = object : ScreenSettings {
+            override var autoBrightness = false
+            override var manualBrightness = 0.05f
+            override var screenMode = "presence"
+            override val wakeOnApproach = true
+            override var idleOffSec = 30
+            override val presenceRangeM = 0f
+            override val minBrightness = 0.1f
+            override var maxBrightness = 1f
+            override var screenOffByRequest = false
+        }
+        val policy = ScreenPolicy(
+            null, null, admin = Application::class.java, settings = { settings },
+            logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = SleepMode.BACKLIGHT_OFF,
+        )
+        policy.start(app)
+        var window = -1f
+        policy.onBrightness = { window = it }
+        val localHub = NotificationsHub()
+        val localTimers = mutableListOf<Triple<Long, () -> Unit, CompletableFuture<Unit>>>()
+        val mirrorPane = NotificationsPane(
+            PaneContext(
+                app, { error("no prefs") },
+                DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
+                publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+                fireEvent = {},
+                build = AppBuild("1.0.0", 10000, debug = false),
+            ),
+            prefs, localHub,
+            screen = object : NotificationScreen {
+                override fun wake() = policy.wake("notification")
+                override fun hold() = policy.hold("notification")
+                override fun release() = policy.release("notification")
+                override fun stayReadable(on: Boolean) = policy.stayReadable("notification", on, keepOn = false)
+            },
+            play = { _, done -> done() },
+            silence = {},
+            schedule = { ms, action -> CompletableFuture<Unit>().also { localTimers += Triple(ms, action, it) } as Future<*> },
+            haBase = { "http://homeassistant.local:8123" },
+            now = { t },
+        )
+        fun send(message: String, data: String = "") {
+            val action = mirrorPane.entities().first { it.objectId == "notify" } as ApiAction
+            val run = ApiAction::class.java.getDeclaredField("run").apply { isAccessible = true }.get(action)
+            @Suppress("UNCHECKED_CAST")
+            (run as (ActionCall) -> String?)(ActionCall(action, mapOf("message" to message, "title" to "", "data" to data), false))
+        }
+        try {
+            assertEquals(0.05f, window, 0f)
+            mirrorPane.start()
+
+            // Past the 10-minute hold while still awake: stays at 10%, then returns to 5% on dismiss.
+            send("Garage door open", """{"priority":"high"}""")
+            assertEquals(0.1f, window, 0f)
+            assertTrue(policy.held)
+            localTimers.last { it.first == NotificationsPane.HOLD_MAX_MS && live(it) }.second()
+            assertFalse("ten-minute hold ended", policy.held)
+            assertTrue("panel is still awake", policy.screenOn)
+            assertEquals("alert still visible stays readable", 0.1f, window, 0f)
+
+            // The ten-minute keep-awake cap still lets idle sleep turn a Mirror black.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
+            assertTrue("Mirror went to blackout sleep", policy.blackout)
+            assertEquals("black Mirror stays black", 0f, window, 0f)
+            policy.wake("presence")
+            assertEquals("waking while alert is still up keeps 10%", 0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.single().id)
+            assertEquals("alert dismissed: back to 5%", 0.05f, window, 0f)
+
+            // Timed out: returns to 5%.
+            send("Door open", """{"priority":"high","timeout":30}""")
+            assertEquals(0.1f, window, 0f)
+            t += 30_000
+            localTimers.last { it.first == 30_000L && live(it) }.second()
+            assertEquals("alert timed out: back to 5%", 0.05f, window, 0f)
+
+            // Replaced by a non-urgent notification with the same tag: returns to 5%.
+            send("Garage open", """{"priority":"high","tag":"garage"}""")
+            assertEquals(0.1f, window, 0f)
+            send("Garage closed", """{"priority":"normal","tag":"garage"}""")
+            assertEquals("alert replaced by normal: back to 5%", 0.05f, window, 0f)
+
+            // Cleared while sleeping: black Mirror stays black, and wakes back at 5%.
+            send("Leak", """{"priority":"critical","tag":"leak"}""")
+            assertEquals(0.1f, window, 0f)
+            policy.sleep("home assistant")
+            assertEquals(0f, window, 0f)
+            send("clear_notification", """{"tag":"leak"}""")
+            assertEquals("clearing while asleep keeps blackout", 0f, window, 0f)
+            policy.wake("home assistant")
+            assertEquals("wakes back at 5%", 0.05f, window, 0f)
+
+            // Second alert arriving while the first is up keeps 10% until the last urgent alert leaves.
+            send("Leak 1", """{"priority":"critical","tag":"leak1"}""")
+            send("Leak 2", """{"priority":"critical","tag":"leak2"}""")
+            assertEquals(0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.first { it.notification.message == "Leak 1" }.id)
+            assertEquals("second alert still up keeps 10%", 0.1f, window, 0f)
+            localTimers.last { it.first == NotificationsPane.HOLD_MAX_MS && live(it) }.second()
+            assertFalse("second alert ten-minute hold ended", policy.held)
+            assertEquals("second alert past ten minutes still stays at 10%", 0.1f, window, 0f)
+            localHub.dismiss(localHub.state.cards.first { it.notification.message == "Leak 2" }.id)
+            assertEquals("last alert dismissed: back to 5%", 0.05f, window, 0f)
+
+            // Pane stopped/removed while alert is visible: returns to 5%.
+            send("Alarm", """{"priority":"critical"}""")
+            assertEquals(0.1f, window, 0f)
+            mirrorPane.stop()
+            assertEquals("pane stopped: back to 5%", 0.05f, window, 0f)
+        } finally {
+            mirrorPane.stop()
+            policy.stop()
+        }
     }
 }

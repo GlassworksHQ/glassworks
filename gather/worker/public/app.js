@@ -17,6 +17,11 @@ let pendingFrame = location.search === '?frame' ? location.hash.slice(1) : '';
 let key = pendingFrame ? '' : location.hash.slice(1);
 const invited = !!key && !location.search;
 try {
+  const approval = sessionStorage.getItem('gather.approval');
+  if (!location.hash && !location.search && /^[a-f0-9]{64}$/.test(approval ?? '')) {
+    sessionStorage.removeItem('gather.approval');
+    location.replace('/access#' + approval);
+  }
   if (!key && !location.search) pendingFrame ||= sessionStorage.getItem('gather.frame') || '';
   sessionStorage.removeItem('gather.frame');
   // Signing in again returns a maintainer to the room they were in.
@@ -35,6 +40,8 @@ let socket,
   room,
   stopped = false;
 const show = (id) => {
+  el('kilnInbox').hidden = id !== 'start';
+  el('agentAccess').hidden = id !== 'start';
   el('theme').hidden = id === 'room';
   if (id === 'room') document.documentElement.dataset.theme = 'dark';
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
@@ -395,8 +402,8 @@ function renderThread(scroll = false) {
         (room.agent?.stage === 'connected' ? ' · Gather AI can read and reply' : '') +
         (room.observers ? ' · Observers can read' + (room.observers.chat ? ' and write' : '') : ''),
     direct:
-      'Only ' + (owner ? 'you and the maintainers' : 'maintainers and the owner') + '. Never shared with Gather AI.',
-    notes: 'Only maintainers can read these. Hidden from the owner and Gather AI.',
+      'Only the owner, maintainers and their authorized coding agents. Hidden from room guests.',
+    notes: 'Only maintainers and their authorized coding agents. Hidden from the owner and room guests.',
     requests: 'Open and past requests. Kiln diagnostics are approved inside Kiln.',
     files: 'Shared with the maintainer and any approved AI. Files expire with the session.',
     device: owner

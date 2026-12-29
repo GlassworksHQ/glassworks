@@ -271,13 +271,14 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
                 play = { assist.timerChime(chimes.timer) },
                 silence = chimes.timer::cancel,
-            ),
+            ).also { assist.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(
                 paneContext, NotificationsPrefs(paneFile(ctx, "notifications")), notifications,
                 screen = object : NotificationScreen {
                     override fun wake() = ui { screen.wake("notification") }
                     override fun hold() = ui { screen.hold("notification") }
                     override fun release() = ui { screen.release("notification") }
+                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable("notification", on, keepOn = false) }
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)

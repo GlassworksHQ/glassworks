@@ -32,15 +32,15 @@ class EntityFilterConditionsCacheTest {
             "light.b" to EntityState("light.b", "off", emptyMap()),
         )
         val before = EntityFilterConfig.conditionParsesForTests
-        assertEquals(listOf("light.a"), shown(EntityFilterConfig.settledCard(outer) { states[it] }))
+        assertEquals(listOf("light.a"), shown(EntityFilterConfig.settledCard(outer, january = false) { states[it] }))
         assertEquals("one parse per entity", 2, EntityFilterConfig.conditionParsesForTests - before)
         // A state changes: the next run sees it, with the conditions it already has.
         states["light.b"] = EntityState("light.b", "on", emptyMap())
-        assertEquals(listOf("light.a", "light.b"), shown(EntityFilterConfig.settledCard(outer) { states[it] }))
+        assertEquals(listOf("light.a", "light.b"), shown(EntityFilterConfig.settledCard(outer, january = false) { states[it] }))
         assertEquals("no parse on a later run", 2, EntityFilterConfig.conditionParsesForTests - before)
         // Another config (an equal one too) has its own: nothing carries across cards.
         val other = LovelaceParser.parseCard(JSONObject(config.replace("\"on\"", "\"off\"")))
-        assertEquals(emptyList<String>(), shown(EntityFilterConfig.settledCard(other) { states[it] }))
+        assertEquals(emptyList<String>(), shown(EntityFilterConfig.settledCard(other, january = false) { states[it] }))
         assertEquals(4, EntityFilterConfig.conditionParsesForTests - before)
     }
 }

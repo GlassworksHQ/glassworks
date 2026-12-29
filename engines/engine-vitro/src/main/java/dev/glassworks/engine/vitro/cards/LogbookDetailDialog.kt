@@ -140,8 +140,8 @@ internal class LogbookDetailDialog(
 
     /** HA's page has every entity's state and name; one that isn't here yet is asked for, and the rows are drawn again with it. */
     private fun follow(ids: List<String>) {
-        ids.forEach(ctx.watchEntity)
-        if (snapshot != null || ids.all(ctx.store::isAnswered)) return
+        ids.forEach(ctx::watchEntity)
+        if (snapshot != null || ids.all(ctx.store::isSettled)) return
         snapshot = ctx.store.subscribeSnapshot {
             ctx.main.post {
                 snapshot?.invoke() ?: return@post

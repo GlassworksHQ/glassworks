@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.A11yRole
 import kotlin.math.ceil
@@ -253,6 +254,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 })
             val label = cssText(ctx, 12f, if (off) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor).apply {
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
+                cssNoOptionalLigatures()
                 text = it.name
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END

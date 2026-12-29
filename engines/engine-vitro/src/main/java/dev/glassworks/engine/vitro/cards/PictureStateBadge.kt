@@ -88,7 +88,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private val labelWeight = ctx.pageWeight(PageWeight.MEDIUM)
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        color = Color.WHITE
+        color = ctx.componentInk("ha-label-badge-label-color") ?: Color.WHITE
         cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -100,6 +100,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     init {
         ctx.onColors(this) {
             titlePaint.color = ctx.primaryInk
+            labelPaint.color = ctx.componentInk("ha-label-badge-label-color") ?: Color.WHITE
             invalidate()
         }
     }
@@ -306,12 +307,12 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val outer = OUTER * dp
         val inner = INNER * dp
         val cy = outer / 2f
-        val ring = if (s.domain == "binary_sensor") ctx.theme.color("label-badge-blue") else ctx.theme.color("label-badge-red")
-        val text = ctx.theme.color("label-badge-text-color")
+        val ring = if (s.domain == "binary_sensor") ctx.liveColor("label-badge-blue") else ctx.liveColor("label-badge-red")
+        val text = ctx.liveColor("label-badge-text-color")
         // The ring, then the badge's fill (or its picture, covering it) inside it.
         fill.color = ring
         canvas.drawCircle(cx, cy, outer / 2f, fill)
-        fill.color = ctx.theme.color("label-badge-background-color")
+        fill.color = ctx.liveColor("label-badge-background-color")
         canvas.drawCircle(cx, cy, inner / 2f, fill)
         picture?.let { bmp ->
             canvas.save()

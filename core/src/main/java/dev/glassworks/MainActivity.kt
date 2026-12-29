@@ -42,6 +42,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
@@ -460,7 +461,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
         // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
         val noTouchSetup = input == Input.NONE && setupShowing && !setupPreview
-        glassworks.screen.stayOn(SETUP_NO_TOUCH, noTouchSetup)
+        glassworks.screen.stayReadable(SETUP_NO_TOUCH, noTouchSetup)
         // Someone past the PIN types on their phone, not here: the screen going off would lock Wi-Fi setup under them.
         glassworks.screen.stayOn(WIFI_SETUP, wifiSetupUnlocked && setupHotspotRuns())
         val wakeForSetup = noTouchSetup || (!presenceSensor && setupShowing && setupOverlay?.needsHomeAssistant == true && !setupPreview)
@@ -1768,14 +1769,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val screen = setupOverlay ?: return
         if (setupPreview) return screen.manualResult(T("panel.find.preview"))
         val d = glassworks.discovery ?: return screen.manualResult(T("panel.find.starting"))
-        d.type(raw) { how, url ->
+        d.type(raw) { how, url, why ->
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 screen.manualResult(when (how) {
                     HaDiscovery.Typed.FOUND -> null
                     HaDiscovery.Typed.NOT_SAVED -> T("panel.find.not_saved")
                     // A name in .local is only for an Android that can look it up.
-                    HaDiscovery.Typed.SILENT -> if (dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else T("panel.find.none")
+                    HaDiscovery.Typed.NOT_THERE -> if (why == NoHome.NAME && dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else (why ?: NoHome.SILENT).text
                     HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
                 })
                 if (url != null) { insteadOfTheSetOne(url); onHaFound(url) }
@@ -2753,6 +2754,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
         }
 
+        override fun onDashboardConnection(connected: Boolean) = offlineRelays.dashboardConnection(connected)
+
         override fun onPageStop(success: Boolean) {
             if (deniedShown) return
             if (webPageStarted) glassworks.afterFirstFrame.reached(if (success) "page loaded" else "page failed")
@@ -2908,7 +2911,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.onIdleTimeout = null
         glassworks.screen.onBlackout = null
         glassworks.screen.stayOn(NOT_READY, false)
-        glassworks.screen.stayOn(SETUP_NO_TOUCH, false)
+        glassworks.screen.stayReadable(SETUP_NO_TOUCH, false)
         glassworks.screen.stayOn(WIFI_SETUP, false)
         glassworks.commandSink = null
         // Only this activity's own: a recreated one may have given its already.

@@ -14,10 +14,8 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
-import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.cards.ToggleCommands
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
@@ -27,7 +25,6 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONObject
@@ -239,7 +236,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     ) -> () -> Unit get() = session.subscribeWsStarted
     val now: () -> Long get() = session.now
     val pageUrl: () -> String? get() = session.pageUrl
-    val watchEntity: (entityId: String) -> Unit get() = scope.gate?.watchEntity ?: session.watchEntity
     val loadDisplay: (entityIds: Collection<String>) -> Boolean get() = session.loadDisplay
     val watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchRegistries
     val watchToken: (onChange: () -> Unit) -> () -> Unit get() = session.watchToken
@@ -256,6 +252,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val main: Handler get() = session.main
 
     // The session's per-view hooks, for the view this card was built in ([CardScope.build]).
+    fun watchEntity(entityId: String) {
+        // A prepared view keeps the names until it opens ([CardGate.watchEntity]).
+        scope.gate?.watchEntity?.let { return it(entityId) }
+        val view = scope.build
+        if (view.viewIndex < 0) session.watchEntity(entityId) else session.watchViewEntity(view, entityId)
+    }
+
     val watchAllEntities: () -> Unit get() = { session.watchAllEntities(scope.build) }
     val needsFrontend: (card: CardConfig, tags: List<String>, owners: List<String>) -> Unit
         get() = { card, tags, owners -> session.needsFrontend(scope.build, card, tags, owners) }
@@ -315,34 +318,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (prompt != null && action.action != "none" && asks(prompt)) {
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) { guarded { runAction(action, defaultEntityId) } }
         } else runAction(action, defaultEntityId)
-    }
-
-    private fun runAction(action: ActionConfig, defaultEntityId: String?) {
-        if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.haUser().optBoolean("is_admin")) return
-        // HA's handleAction tells in a toast when an action has nothing to act on.
-        fun missing(key: String) = showToast(HaToast(HaText.ui(key)))
-        when (action.action) {
-            "none" -> Unit
-            "toggle" -> defaultEntityId?.let(::toggleEntity) ?: missing("ui.panel.lovelace.cards.actions.no_entity_toggle")
-            "assist" -> { scope.beside?.opens?.invoke(CardScope.Opens.ASSIST); session.openAssist(action.startListening, action.pipelineId) }
-            // HA's handleAction: the action's own `entity`, else the card's.
-            "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
-            "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }
-                ?.let(if (action.replace) navigateReplace else navigate)
-                ?: missing("ui.panel.lovelace.cards.actions.no_navigation_path")
-            "call-service", "perform-action" -> {
-                val svc = action.service?.takeIf { it.isNotEmpty() } ?: return missing("ui.panel.lovelace.cards.actions.no_action")
-                val domain = svc.substringBefore('.', "")
-                val name = svc.substringAfter('.', "")
-                if (domain.isNotEmpty() && name.isNotEmpty()) {
-                    callService(domain, name, action.serviceData, action.target)
-                }
-            }
-            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let { navigate(navigationPath(it, pageUrl()) ?: it) }
-                ?: missing("ui.panel.lovelace.cards.actions.no_url")
-            // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
-            "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
-        }
     }
 
     /**
@@ -416,11 +391,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cur = store[entityId]
         // HA reads the entity's state before anything else: one that isn't there is left alone, not closed or locked.
         if (cur == null && (domain in OPENING_DOMAINS || domain == "lock" || store.isMissing(entityId))) return
-        // toggle-entity.ts: a state in STATES_OFF is turned on, any other off, an unknown one too, each with the domain's own
-        // command (getToggleAction; a group's is `homeassistant`'s). A `<domain>.toggle` leaves it to HA core, which turns an
-        // unknown light on. Only for an entity the page hasn't heard of yet is that all there is.
+        // toggle-entity.ts: Core can stop a moving cover or valve. Keep the previous fallback for
+        // an entity the page hasn't heard of yet. Groups still use homeassistant.turn_on or turn_off.
         val turnOn = cur?.state in ToggleCommands.STATES_OFF
-        val service = if (cur == null && domain in TOGGLE_DOMAINS) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
+        val toggle = if (cur == null) domain in TOGGLE_DOMAINS else ToggleCommands.usesToggle(domain, haConfig())
+        val service = if (toggle) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
         val targetDomain = if (domain == "group") "homeassistant" else domain
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = cur?.takeIf { domain != "script" && it.state in setOf("on", "off") }?.copy(state = if (turnOn) "on" else "off")

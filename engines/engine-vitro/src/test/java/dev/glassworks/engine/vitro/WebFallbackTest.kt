@@ -489,27 +489,25 @@ class WebFallbackTest {
     }
 
     /**
-     * The Home panel's overview stays native. An admin opening Other devices gets HA's assignment dialog in place.
-     * HA's page going around the panel (its subviews, its root, the
+     * HA's page opened from the Home panel (a device's own page) and going around the panel (its subviews, its root, the
      * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun anAdminOpensOtherDevicesFromNativeHomeWithoutReloadingTheFrontend() {
+    @Test fun homeAssistantsPageGoingAroundTheHomePanelStaysItsPageAndIsNeverLoadedAgain() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
         p.load("$base/wall-test/living")
         awaitMain("ready") { host.messages("ready").isNotEmpty() }
         val readies = host.messages("ready").size
-        p.load("$base/home")
-        awaitMain("the overview, or HA's frontend for it") { host.messages("ready").size > readies || pageFallback()?.loads?.isNotEmpty() == true }
-        val vv = vitroView(p)
-        assertNull("the overview drawn natively: ${pageFallback()?.loads} ${vv.dashboard?.views?.firstOrNull()?.let { WebFallback.viewReason(it) }}", pageFallback())
-        assertEquals(View.VISIBLE, vv.visibility)
-        assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
         p.load("$base/home/other-devices")
-        awaitMain("Other devices in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        awaitMain("Other devices, or HA's frontend for it") { host.messages("ready").size > readies || pageFallback()?.loads?.isNotEmpty() == true }
+        val vv = vitroView(p)
+        assertNull("an administrator's is native: ${pageFallback()?.loads}", pageFallback())
+        assertEquals("other-devices", vv.dashboard!!.views[vv.currentViewIndex].path)
+        val opened = "$base/config/devices/device/desk"
+        p.load(opened)
+        awaitMain("the device in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
         val fp = pageFallback()!!
-        assertEquals(listOf("$base/home/other-devices"), fp.loads.toList())
         assertEquals(View.GONE, vv.visibility)
         for (url in listOf("$base/home/overview", "$base/home/areas-lounge", "$base/home", "$base/home/media-players",
             "$base/home/other-devices", "$base/home/areas-attic", "$base/home/overview?edit=1")) {
@@ -519,7 +517,7 @@ class WebFallbackTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         Thread.sleep(300)
         idle()
-        assertEquals("loaded once, never again", listOf("$base/home/other-devices"), fp.loads.toList())
+        assertEquals("loaded once, never again", listOf(opened), fp.loads.toList())
         assertEquals("never restarted", 0, fp.restarts)
         assertEquals(View.GONE, vv.visibility)
     }
@@ -888,7 +886,7 @@ class WebFallbackTest {
 
     private val bubbleSubButtons = """{"title": "Bubble", "path": "bubble", "cards": [
         {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp",
-          "sub_button": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}]}]}"""
+          "sub_button": {"bottom": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}}]}]}"""
     private val bubblePlain = """{"title": "Plain", "path": "plain", "cards": [
         {"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp"}]}"""
 

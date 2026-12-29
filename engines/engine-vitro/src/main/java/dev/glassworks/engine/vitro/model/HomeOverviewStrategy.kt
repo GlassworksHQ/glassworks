@@ -55,7 +55,10 @@ object HomeOverviewStrategy {
         val energyPrefs: JSONObject? = null,
         /** `hass.user.is_admin`. */
         val isAdmin: Boolean = false,
+        /** January's per-panel hidden lists. Null for the earlier strategy. */
+        val hidden: Map<String, Set<String>>? = null,
     ) {
+        fun visible(key: String, ids: List<String>): List<String> = hidden?.get(key)?.let { ids.filterNot(it::contains) } ?: ids
         private val stateIds = entityIds.toHashSet()
         fun hasState(id: String) = id in stateIds
         fun ui(key: String) = localize(key, emptyMap())
@@ -125,10 +128,14 @@ object HomeOverviewStrategy {
         fun sized(card: JSONObject, columns: Int) = JSONObject(card.toString()).put("grid_options", JSONObject().put("columns", columns))
         val summaryHeading = JSONObject().put("type", "heading").put("heading", inputs.ui("ui.panel.lovelace.strategy.home.summaries"))
             .put("heading_style", "title")
-        val alertsCard = if (alertSeverityEntities.isEmpty()) null else JSONObject().put("type", "home-summary").put("summary", "alerts")
-            .put("alert_entities", JSONArray().also { a -> alertSeverityEntities.forEach { a.put(it) } })
-            .put("tap_action", navigate("/security?historyBack=1"))
-            .put("visibility", JSONArray().put(JSONObject().put("condition", "or").put("conditions", alertActiveConditions)))
+        // January's card resolves implicit severities live. Only an explicit warning can never become an alert.
+        val potential = if (inputs.hidden == null) alertSeverityEntities else alertItems.filter { (it as? JSONObject)?.opt("severity") != "warning" }
+        val alertsCard = if (potential.isEmpty()) null else JSONObject().put("type", "home-summary").put("summary", "alerts")
+            .put("alert_entities", JSONArray(potential))
+            .put("tap_action", navigate("/security?historyBack=1")).apply {
+                if (inputs.hidden != null) put("hide_empty", true)
+                else put("visibility", JSONArray().put(JSONObject().put("condition", "or").put("conditions", alertActiveConditions)))
+            }
         val mobileAlertsSection = alertsCard?.let {
             grid(listOf(sized(it, 6))).put("column_span", MAX_COLUMNS).put("visibility", JSONArray().put(smallScreen()))
         }
@@ -144,11 +151,12 @@ object HomeOverviewStrategy {
         if (floorsSections.isEmpty() && alertsCard == null && favoritesSection == null && !hasVisibleSummaryCards) {
             return JSONObject().put("type", "panel").put("cards", JSONArray().put(emptyState))
         }
-        val emptyStateSection = if (floorsSections.isEmpty() && favoritesSection == null && !hasVisibleSummaryCards && alertSeverityEntities.isNotEmpty()) {
+        val emptyStateSection = if (floorsSections.isEmpty() && favoritesSection == null && !hasVisibleSummaryCards && alertsCard != null) {
             val notAlerting = JSONObject().put("condition", "not").put("conditions",
                 JSONArray().put(JSONObject().put("condition", "or").put("conditions", alertActiveConditions)))
-            grid(listOf(JSONObject().put("type", "conditional").put("conditions", JSONArray().put(notAlerting)).put("card", emptyState)))
-                .put("column_span", MAX_COLUMNS)
+            val card = if (alertActiveConditions.length() == 0) emptyState else
+                JSONObject().put("type", "conditional").put("conditions", JSONArray().put(notAlerting)).put("card", emptyState)
+            grid(listOf(card)).put("column_span", MAX_COLUMNS)
         } else {
             null
         }
@@ -273,20 +281,30 @@ object HomeOverviewStrategy {
             filters.map { HomeEntityFilters.filter(it.entityFilter, reg, inputs.deviceClass, inputs::hasState) })
         val panels = inputs.panels
         val homePanel = jsTruthy(strategy.opt("home_panel"))
-        fun summary(key: String, path: String) = JSONObject().put("type", "home-summary").put("summary", key).put("tap_action", navigate(path))
+        fun summary(key: String, path: String) = JSONObject().put("type", "home-summary").put("summary", key).put("tap_action", navigate(path)).apply {
+            inputs.hidden?.get(key)?.takeIf { it.isNotEmpty() }?.let { put("hidden_entities", JSONArray(it)) }
+        }
+        val maintenance = inputs.hidden?.let { HomeSummaries.Exclusions(it["maintenance"].orEmpty(), HomeSummaries.homeBatteries(inputs.energyPrefs)) }
         val weather = inputs.entityIds.filter(HomeEntityFilters.filter(
             HomeEntityFilters.EntityFilter(domains = setOf("weather"), categories = setOf("none")), reg, inputs.deviceClass, inputs::hasState,
         )).sorted().firstOrNull()
-        // `energyPrefs?.energy_sources.some(…)`: a grid source that counts energy from the grid.
-        val energySources = inputs.energyPrefs?.optJSONArray("energy_sources")
+        // January describes the grid as an electricity meter in `sources`.
+        val energySources = inputs.energyPrefs?.optJSONArray(if (inputs.hidden == null) "energy_sources" else "sources")
         val hasEnergy = "energy" in panels && energySources != null && (0 until energySources.length()).any { i ->
-            energySources.optJSONObject(i)?.let { it.opt("type") == "grid" && jsTruthy(it.opt("stat_energy_from")) } == true
+            val source = energySources.optJSONObject(i) ?: return@any false
+            val grid = if (inputs.hidden == null) source.opt("type") == "grid" else
+                source.opt("type") == "meter" && source.opt("resource") == "electricity"
+            grid && jsTruthy(source.opt("stat_energy_from"))
         }
         return mapOf(
-            "light" to { summary("light", "/light?historyBack=1").takeIf { "light" in panels && find(HomeSummaries.LIGHT).isNotEmpty() } },
+            "light" to {
+                summary("light", "/light?historyBack=1").takeIf {
+                    "light" in panels && inputs.visible("light", find(HomeSummaries.LIGHT)).isNotEmpty()
+                }
+            },
             "climate" to { summary("climate", "/climate?historyBack=1").takeIf { "climate" in panels && hasClimateEntities(inputs) } },
             "security" to {
-                if ("security" in panels && find(HomeSummaries.SECURITY).isNotEmpty()) {
+                if ("security" in panels && inputs.visible("security", find(HomeSummaries.SECURITY)).isNotEmpty()) {
                     summary("security", "/security?historyBack=1").also { if (alertEntities.length() > 0) it.put("alert_entities", alertEntities) }
                 } else {
                     null
@@ -295,7 +313,11 @@ object HomeOverviewStrategy {
             "media_players" to { summary("media_players", "media-players").takeIf { find(HomeSummaries.MEDIA_PLAYERS).isNotEmpty() } },
             "maintenance" to {
                 summary("maintenance", if (homePanel) "/maintenance?historyBack=1&backPath=/home" else "/maintenance?historyBack=1")
-                    .takeIf { "maintenance" in panels && find(HomeSummaries.MAINTENANCE).isNotEmpty() }
+                    .takeIf {
+                        "maintenance" in panels && find(HomeSummaries.MAINTENANCE).any { id ->
+                            maintenance == null || maintenance.allows(id, reg.entities[id]?.platform)
+                        }
+                    }
             },
             "weather" to {
                 weather?.let {
@@ -322,8 +344,13 @@ object HomeOverviewStrategy {
     /** `hasClimateEntities`: an area's temperature or humidity sensor that has a state, else any climate entity. */
     private fun hasClimateEntities(inputs: Inputs): Boolean {
         val reg = inputs.registries
-        if (reg.areas.values.any { a -> a.temperatureEntityId?.let(inputs::hasState) == true || a.humidityEntityId?.let(inputs::hasState) == true }) return true
-        return CLIMATE.any { f -> inputs.entityIds.any(HomeEntityFilters.filter(f.entityFilter, reg, inputs.deviceClass, inputs::hasState)) }
+        val hidden = inputs.hidden?.get("climate").orEmpty()
+        fun has(id: String?) = id != null && id !in hidden && inputs.hasState(id)
+        if (reg.areas.values.any { a -> has(a.temperatureEntityId) || has(a.humidityEntityId) }) return true
+        return CLIMATE.any { f ->
+            val matches = HomeEntityFilters.filter(f.entityFilter, reg, inputs.deviceClass, inputs::hasState)
+            inputs.entityIds.any { it !in hidden && matches(it) }
+        }
     }
 
     /** The empty state's card: HA's welcome, with its add-device and edit-areas buttons for an administrator on the Home panel. */

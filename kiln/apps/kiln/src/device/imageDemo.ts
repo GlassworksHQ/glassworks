@@ -20,7 +20,7 @@ export const IMAGE_DEMOS = ['flash-image', 'flash-release', 'flash-release-downl
   'image-wifi', 'image-wifi-writing', 'image-adb', 'image-done-wifi', 'image-done-wifi-unconfirmed',
   ...['place-choose', 'place-start', 'place-fastboot', 'place-confirm', 'place-stage', 'place-join-wifi', 'place-joined', 'place-wifi-unreachable', 'place-receive-lan', 'place-receive-ble', 'place-lna-denied', 'place-receive-file', 'place-restore-point', 'place-restore-offered', 'place-restore-copied',
     'place-fastboot-again', 'place-working', 'place-connect', 'place-first-start', 'place-installing', 'place-done', 'place-error-bundle', 'place-error-lost', 'place-error-not-taken', 'place-error-write',
-    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-done', 'place-undo-refused', 'place-run', 'place-resume', 'place-resume-staged',
+    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-run', 'place-resume', 'place-resume-staged',
     'place-reinstall-no-bluetooth', 'place-reinstall-no-address'] as const] as const;
 export type ImageDemo = (typeof IMAGE_DEMOS)[number];
 
@@ -239,6 +239,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
   let userdataWrites = 0;
   const fastboot = () => {
     const fb = device.fastboot();
+    if (undoing && name === 'place-undo-restart-error') return { ...fb, reboot: async () => { throw new Error('Fastboot refused the restart'); } };
     // place-working: the second session's system write, held at half way; place-error-write: it fails there
     // place-undo-working / -error: the way back's write, held at 40 %, or failing
     if (name === 'place-working' || name === 'place-undo-working') return { ...fb, flashBlob: async (p: string, b: Blob, on?: (x: number) => void) => { if (p === 'system' && (name === 'place-working' || undoing)) { on?.(name === 'place-working' ? 0.5 : 0.4); return held<void>(); } return fb.flashBlob(p, b, on); } };
@@ -346,6 +347,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     const restoring = image.undoFlash();
     if (name === 'place-undo-working') { await waitFor(() => image.state.undo?.at === 'working' && (image.state.undo?.x ?? 0) > 0); return done; }
     await restoring;
+    if (name === 'place-undo-done') image.confirmUndoStartup();
     return done;
   }
   if (name === 'place-first-start' || name === 'place-installing') { void image.connectAdb(); await waitFor(() => image.state.adbWaiting === true || image.state.work?.step === 'first-boot'); return done; }

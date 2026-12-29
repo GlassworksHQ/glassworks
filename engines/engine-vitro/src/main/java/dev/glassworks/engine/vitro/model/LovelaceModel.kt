@@ -135,12 +135,8 @@ data class ViewConfig(
     /** Whether a card in it has an `@media` ([dev.glassworks.engine.vitro.ui.ViewMedia]): asked once per config, so a view without one pays nothing more. */
     internal val asksMedia: Boolean by lazy { (CardRouter.viewRoots(this).map { it.card } + badges).any { CssMedia.asks(it.raw) } }
 
-    /**
-     * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
-     * card, a footer card, or badges (which HA's sections view draws in its header, laid out by `header` and checked
-     * against its columns).
-     */
-    val isSectionsLayout: Boolean get() = type == "sections" && (sections.isNotEmpty() || sidebar != null || header.card != null || footer.card != null || badges.isNotEmpty())
+    /** hui-sections-view shows imported top-level cards only in edit mode, even when the grid is empty. */
+    val isSectionsLayout: Boolean get() = type == "sections"
 
     /** The view's sections, then its sidebar's: every section it draws. */
     val allSections: List<SectionConfig> get() = sections + sidebar?.sections.orEmpty()
@@ -156,7 +152,7 @@ data class ViewConfig(
     internal val layoutGrids: List<LayoutGrid> by lazy { layoutGridsOf(this) }
 
     /** Its Bubble Card pop-ups by hash ([BubblePopUps.of]): a tap asks for them several times, and their cards are parsed here once (#3596). */
-    internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card) }.associateBy { it.hash } }
+    internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card, inGridSection = it.section != null) }.associateBy { it.hash } }
 
     /**
      * True when a card the view builds is (or holds) `custom:auto-entities`, whose matches are checked at run time
@@ -279,6 +275,8 @@ data class ActionConfig(
     val replace: Boolean = false,
     /** A `fire-dom-event`'s `home_panel.type`, the Home panel's own event ([HomeDashboardStrategy.eventPath]), or null. */
     val homePanelEvent: String? = null,
+    /** Its `home_panel.device_id`, the device an `assign_area` is about. */
+    val homePanelDevice: String? = null,
     /** `handle-action.ts` opens Assist silently on the last used pipeline unless the action says otherwise. */
     val startListening: Boolean = false,
     val pipelineId: String = "last_used",
@@ -352,6 +350,7 @@ data class ActionConfig(
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),
                 homePanelEvent = raw.optJSONObject("home_panel")?.text("type"),
+                homePanelDevice = raw.optJSONObject("home_panel")?.text("device_id"),
                 startListening = raw.optBoolean("start_listening", false),
                 pipelineId = raw.text("pipeline_id") ?: "last_used",
             )
@@ -569,7 +568,7 @@ object CardRouter {
      * first card, a sections view's section cards, or else the view's own cards (masonry).
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
-        view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
+        view.type == "panel" -> listOfNotNull(view.cards.firstOrNull()?.let { ViewRoot(null, 0, it) })
         // The grid's sections, then the sidebar's (each numbered within its part), then the header's and footer's cards.
         view.isSectionsLayout ->
             view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +

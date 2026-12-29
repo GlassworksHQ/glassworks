@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
@@ -109,8 +110,7 @@ internal object VacuumCleanAreas {
         initialEntry: JSONObject? = null,
     ) {
         val ctx = host.ctx
-        // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
-        val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
+        val configure = { host.inFrontend(entityId, MoreInfoKind.SEGMENT_MAPPING.key, "More Info: mapping a vacuum's segments to areas") }
         val view = VacuumCleanAreasView(ctx, entityId, !host.bottomSheet, configure, initialPicked, initialEntry) { host.closeChild() }
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas"),

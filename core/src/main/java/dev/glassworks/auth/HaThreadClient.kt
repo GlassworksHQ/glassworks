@@ -6,6 +6,7 @@ package dev.glassworks.auth
 
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.SocketConnector
+import dev.glassworks.platform.HttpsTrust
 import dev.glassworks.pocket.HomeConnection
 import org.json.JSONArray
 import org.json.JSONException
@@ -199,7 +200,7 @@ class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsC
         ): WsHaSocket {
             val connection = connector as? HomeConnection
             connection?.checkSocket(url)
-            return WsHaSocket(dev.glassworks.sendspin.WsClient.connect(url, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs, openSocket = connector::connect), connection)
+            return WsHaSocket(dev.glassworks.sendspin.WsClient.connect(url, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs, tls = HttpsTrust.sockets, openSocket = connector::connect), connection)
         }
     }
 }

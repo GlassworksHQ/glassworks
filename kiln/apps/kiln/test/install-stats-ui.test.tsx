@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { StatsChoice } from '../src/report/StatsChoice';
+import { sharesInstalls } from '../src/report/installs';
+import { validOutcome } from '../../../../gather/worker/public/install-stats.mjs';
+import { INSTALLERS } from '@glassworks/frames/catalog';
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+it('offers the opt-out, remembers it on remount and follows other tabs without a request', () => {
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev' });
+  const network = vi.fn();
+  vi.stubGlobal('fetch', network);
+  const control = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Share anonymous install stats' });
+  render(<StatsChoice />);
+  expect(control().checked).toBe(true);
+  fireEvent.click(screen.getByText('What’s shared?'));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.textContent).toContain('firmware or OS build');
+  expect(dialog.textContent).not.toContain('Gather');
+  for (const name of ['Success', 'Failure', 'Tablet']) {
+    fireEvent.click(within(dialog).getByRole('button', { name }));
+    const data = JSON.parse(dialog.querySelector('pre')!.textContent!);
+    expect(validOutcome(data, INSTALLERS)).toBe(true);
+    expect(data.result).toBe(name === 'Failure' ? 'failure' : 'success');
+    expect(name === 'Tablet' ? data.android : data.firmware).toBeTruthy();
+  }
+  expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
+    'https://www.glassworks.dev/privacy#kiln-stats',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  fireEvent.click(control());
+  expect(sharesInstalls()).toBe(false);
+  cleanup();
+  render(<StatsChoice />);
+  expect(control().checked).toBe(false);
+  localStorage.setItem('kiln:share-install-counts:v1', 'yes');
+  fireEvent(window, new StorageEvent('storage'));
+  expect(control().checked).toBe(true);
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps the hosted setting out of standalone and LAN builds', () => {
+  vi.stubGlobal('location', { origin: 'http://192.0.2.4' });
+  render(<StatsChoice />);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});

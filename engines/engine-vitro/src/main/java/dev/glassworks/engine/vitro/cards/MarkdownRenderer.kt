@@ -705,9 +705,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             lineHeightFactor = (vars["ha-line-height-normal"] ?: "1.6").trim().toFloatOrNull() ?: 1.6f
             lineHeight = lineHeightFactor * fontSize
         }
-        color = ctx.theme.primaryTextColor
+        color = ctx.primaryInk
         // Clock and Markdown inherit custom properties through the cards around them, before their own sheets.
-        custom = if (ctx.cardVars.isEmpty()) emptyMap() else ctx.cardVars.mapValues { (_, v) -> v.takeUnless { it.equals("initial", true) } }
+        custom = ctx.markdownVars()
     }
 
     /**

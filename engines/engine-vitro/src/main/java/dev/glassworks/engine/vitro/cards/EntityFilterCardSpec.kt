@@ -21,7 +21,7 @@ internal object EntityFilterCardSpec : CardSpec(
         val inner = if (innerStateless) {
             LovelaceParser.parseCard(EntityFilterConfig.baseCard(raw))
         } else {
-            EntityFilterConfig.settledCard(card) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
+            EntityFilterConfig.settledCard(card, januaryConditions) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
         }
         size(inner, state, shown, stateless)
     },

@@ -54,6 +54,14 @@ describe('Assets', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it('distinguishes a network failure from a bad size or digest even when the exception text is misleading', async () => {
+    const get = (response: () => Promise<Response>) => new Assets('/a/', fakeFetch(response).f).get('blob');
+    await expect(get(async () => { throw new Error('transfer failed'); })).rejects.toMatchObject({ check: 'assetDownload' });
+    await expect(get(async () => new Response(null, { status: 503 }))).rejects.toMatchObject({ check: 'assetDownload', asset: 'blob', status: 503 });
+    await expect(get(async () => new Response(BLOB.slice(1)))).rejects.toMatchObject({ check: 'assetMismatch' });
+    await expect(get(async () => new Response(BLOB.slice().reverse()))).rejects.toMatchObject({ check: 'assetMismatch' });
+  });
+
   it('gives the blob once it arrives whole and matches its hash', async () => {
     const { f } = fakeFetch(async () => new Response(body([BLOB.slice(0, 3), BLOB.slice(3)], false)));
     expect(await new Assets('/a/', f).get('blob')).toEqual(BLOB);

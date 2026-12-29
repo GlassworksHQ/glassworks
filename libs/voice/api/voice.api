@@ -230,7 +230,7 @@ public abstract interface class dev/glassworks/voice/UrlPlayer {
 	public abstract fun stop ()V
 }
 
-public final class dev/glassworks/voice/VoiceAssistantController : dev/glassworks/esphome/VoiceAssistantHandler {
+public final class dev/glassworks/voice/VoiceAssistantController : dev/glassworks/esphome/VoiceSubscriptionHandler {
 	public fun <init> (Lkotlin/jvm/functions/Function2;Ldev/glassworks/voice/UrlPlayer;Ldev/glassworks/voice/WakeWordCatalog;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function2;Ldev/glassworks/voice/UrlPlayer;Ldev/glassworks/voice/WakeWordCatalog;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun cancel ()Z
@@ -238,15 +238,20 @@ public final class dev/glassworks/voice/VoiceAssistantController : dev/glasswork
 	public fun configuration ()Ldev/glassworks/esphome/VoiceConfiguration;
 	public final fun getActiveTimers ()Ljava/util/List;
 	public final fun getCurrentState ()Ldev/glassworks/voice/VoiceAssistantController$State;
+	public final fun getWakeWordTaken ()Lkotlin/jvm/functions/Function0;
 	public final fun isSubscribed ()Z
 	public fun onAnnounce (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
 	public fun onEvent (ILjava/util/Map;)V
+	public fun onEvent (Ldev/glassworks/esphome/VoiceSubscription;ILjava/util/Map;)V
 	public final fun onMicAudio ([B)V
 	public fun onStartResponse (IZ)V
+	public fun onStartResponse (Ldev/glassworks/esphome/VoiceSubscription;IZ)V
+	public fun onSubscribe (Ldev/glassworks/esphome/VoiceSubscription;Z)V
 	public fun onSubscribe (Z)V
 	public fun onTimer (ILjava/lang/String;Ljava/lang/String;IIZ)V
 	public final fun onWakeWord (Ljava/lang/String;)Z
 	public fun setActiveWakeWords (Ljava/util/List;)V
+	public final fun setWakeWordTaken (Lkotlin/jvm/functions/Function0;)V
 	public final fun startListening ()Z
 	public final fun tick ()V
 }

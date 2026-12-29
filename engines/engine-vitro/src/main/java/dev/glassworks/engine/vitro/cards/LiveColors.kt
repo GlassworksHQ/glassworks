@@ -125,6 +125,9 @@ internal fun VitroCardContext.componentInk(name: String): Int? {
     return CssColors.parse(computed) ?: primaryInk
 }
 
+/** Card-local value or the theme default. Pass a literal name so ThemeDefaultsTest checks both modes. */
+internal fun VitroCardContext.liveColor(name: String): Int = colorOverride(name) ?: theme.color(name)
+
 internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color")
     ?: if (scope.hostInk != null && "primary-text-color" in theme.themeDeclared && CssColors.parse(theme.vars["primary-text-color"].orEmpty()) == null) {
         scope.hostInk?.invoke() ?: theme.hostText

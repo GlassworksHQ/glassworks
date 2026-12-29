@@ -25,7 +25,7 @@ internal class DashboardHandBack(
     private val main: Handler, private val sidebarInView: () -> Boolean, private val isPanel: (path: String) -> Boolean,
     private val back: (url: String, closedDialogView: String?) -> Unit, private val hasHistory: () -> Boolean,
 ) {
-    private class Visit(val view: String, target: String, val number: Int) {
+    private class Visit(val view: String, target: String, val number: Int, val continuation: MoreInfoContinuation?) {
         private val initial = Uri.parse(target)
         val entity = initial.getQueryParameter(ENTITY)
         val tab = initial.getQueryParameter(TAB)
@@ -47,19 +47,32 @@ internal class DashboardHandBack(
     val active: Boolean get() = visit != null
     val opening: Boolean get() = visit?.shown == false
 
-    fun openDialog(view: String, target: String) {
+    fun openDialog(view: String, target: String, request: MoreInfoTarget? = null, owner: String? = null) {
         clear()
-        visit = Visit(view, target, ++visits)
+        visit = Visit(view, target, ++visits, request?.continuation(owner))
     }
 
-    fun connect(port: PagePort) {
+    fun cancelContinuation() { visit?.let { it.continuation?.cancel(it.number) } }
+
+    fun userChanged(user: String?) {
+        if (visit?.continuation?.owner != user) cancelContinuation()
+    }
+
+    fun connect(port: PagePort, user: String? = null) {
         val dialog = visit ?: return
         val url = port.url ?: return
         if (!port.topLevel || !samePage(dialog.view, url)) return
         val link = Uri.parse(url)
         if (link.getQueryParameter(ENTITY) != dialog.entity || link.getQueryParameter(TAB) != dialog.tab) return
+        if (dialog.document != null) cancelContinuation()
         dialog.document = port
-        port.post(JSONObject().put("type", "watchMoreInfo").put("visit", dialog.number))
+        val message = MoreInfoMessage().put("type", "watchMoreInfo").put("visit", dialog.number)
+        dialog.continuation?.attach(port, user, dialog.entity, message)
+        try {
+            port.post(message)
+        } finally {
+            message.optJSONObject("continuation")?.remove("scriptFields")
+        }
     }
 
     // A restored History URL can be identical to the initial deep link, which Gecko
@@ -68,6 +81,7 @@ internal class DashboardHandBack(
     fun closed(port: PagePort, message: JSONObject) {
         val dialog = visit ?: return
         if (dialog.document !== port || message.optInt("visit") != dialog.number) return
+        cancelContinuation()
         dialog.shown = true
         dialog.ended = true
         val to = if (message.isNull("to")) null else message.optString("to")
@@ -187,6 +201,7 @@ internal class DashboardHandBack(
     }
 
     fun clear() {
+        cancelContinuation()
         cancelPending()
         visit = null
         loading = false

@@ -4,6 +4,7 @@
 // the rest of Kiln (docs/design/kiln): one idea per screen, one ember button, the log one click away. What the device
 // is called and what only it needs said come from the frame (DeviceFrame `the`, `short`, `words`).
 import { Outcome } from '../components/Outcome';
+import { StoppedInstall } from '../report/CheckDetails';
 import { fmtSize, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { useContext, useMemo, useState } from 'react';
@@ -57,9 +58,12 @@ function inPlaceAt(s: ImageState, done: number): number {
 export function imageRail(s: ImageState, f: Pick<DeviceFrame, 'short' | 'id'>, community = false, inPlace = false): RailStep[] {
   // the way back has its own short rail: a restore isn't an install's step
   if (s.screen === 'undo') {
-    const undo = [t('image.rail.restorePoint'), t('image.rail.fastboot'), t('image.rail.restore'), t('wizard.rail.done')];
-    const at = ({ start: 0, fastboot: 1, working: 2, error: 2, done: 3 } as const)[s.undo?.at ?? 'start'];
-    return undo.map((name, i): RailStep => ({ name, mark: i < at || s.undo?.at === 'done' ? 'done' : i > at ? 'todo' : s.undo?.at === 'error' ? 'bad' : 'now' }));
+    const step = s.undo?.at ?? 'start';
+    const last = step === 'startup' || step === 'restart-error' ? t('image.undo.startup.check') : t('wizard.rail.done');
+    const undo = [t('image.rail.restorePoint'), t('image.rail.fastboot'), t('image.rail.restore'), last];
+    const at = ({ start: 0, fastboot: 1, working: 2, error: 2, 'restart-error': 3, startup: 3, done: 3 } as const)[step];
+    const failed = step === 'error' || step === 'restart-error';
+    return undo.map((name, i): RailStep => ({ name, mark: i < at || step === 'done' ? 'done' : i > at ? 'todo' : failed ? 'bad' : 'now' }));
   }
   const names = [...imageSteps(f, false, inPlace), ...(community ? [] : [t('wizard.rail.setUp')]), t('wizard.rail.done')];
   const at = inPlace ? inPlaceAt(s, names.length)
@@ -605,6 +609,7 @@ export function ImageError({ f, s, d = f.frame }: P) {
       {/* Back to the download, when the step that stopped can start over from it; Start over and the restore point are the rail's */}
       <Foot back={!s.wifiOnFailed && !f.inPlace && f.tryAgainLands() !== 'image' ? { run: () => f.retry() } : undefined} backLabel={t('image.error.backToDownload')}>
         <span className="links">
+          {!restoreOnly && !s.undo && !f.recipe.community && <StoppedInstall frame={f.frame.id} log={s.log} />}
           {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <button type="button" className="btn ghost" onClick={() => f.retryWithoutFill()}>{t('image.error.noFill')}</button>}
           {s.wifiOnFailed && <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.connectAdb()}>{t('image.error.connectAgain')}</button>}
         </span>
@@ -667,11 +672,28 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const tx = useText();
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
+  if (u.at === 'startup' || u.at === 'restart-error') {
+    const failed = u.at === 'restart-error';
+    return (
+      <section className="card" aria-labelledby="h">
+        <h2 id="h">{failed ? t('image.undo.startup.failed') : t('image.undo.startup.check')}</h2>
+        <p className="lede">{cap(t('image.undo.startup.written', { the: d.the }))} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
+        <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
+        {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
+        <Foot back={null} busy={s.connecting}>
+          {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => { void f.undoFlash(); }}>{t('common.tryAgain')}</button>
+            : <Link className="btn ghost" href="/">{t('done.backToKiln')}</Link>}
+          <button type="button" className="btn ember" disabled={s.connecting} onClick={() => { f.confirmUndoStartup(); }}>{t('image.undo.startup.confirm')}</button>
+        </Foot>
+        <Log s={s} />
+      </section>
+    );
+  }
   if (u.at === 'done') {
     return (
       <section className="card" aria-labelledby="h">
-        <Outcome>{cap(t('image.undo.done.title', { the: d.the }))}</Outcome>
-        <p className="lede">{t('image.undo.done.lede', { the: d.the })}</p>
+        <Outcome>{t('image.undo.done.title')}</Outcome>
+        <p className="lede">{t('image.undo.startup.seen')}</p>
         {/* the restore's exception to read-back (AGENTS.md hard rule 1): checked before the write, not after it */}
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         <Foot back={null}>

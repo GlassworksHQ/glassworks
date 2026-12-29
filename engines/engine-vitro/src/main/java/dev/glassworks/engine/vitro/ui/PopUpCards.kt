@@ -115,7 +115,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             val cards = popUp.content
             val inherited = look.popUpContentVars(popUp.card, ctx.bubblePageTheme, ctx.theme, ctx.cardVars)
             val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited, ctx.cardLayout))
-            val states = CardStates(owner.store)
+            val states = CardStates(owner.store, haConfig = contentCtx.haConfig())
             val firstScreenDp = (owner.viewport.heightPx / contentCtx.dp).toDouble()
             if (popUp.old) {
                 val gapDp = look.popUpGap(old = true) ?: BubblePopUps.OLD_GAP

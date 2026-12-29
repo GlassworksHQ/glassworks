@@ -18,6 +18,7 @@ import { kilnText, useKilnT } from '../i18n/kiln';
 import { useBench, type BenchDetails } from '../report/progress';
 import type { Diagnostic } from '../report/diagnostics';
 import { ReportProblem } from '../report/ProblemDialog';
+import { StatsChoice } from '../report/StatsChoice';
 import { browserLine, whereLine } from '../report/problem';
 
 /** A flow's own action (Start over, Restore the original system): under the rail, and in the phone's Steps sheet. */
@@ -294,6 +295,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
                 {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
                 {report}
                 <AdbKeyControl />
+                <StatsChoice />
               </div>
             </main>
             <aside className={u.stageCol}>
@@ -362,6 +364,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
             </div>
           )}
           <div className="report-under phone-only">{reportUnder}<AdbKeyControl /></div>
+          <StatsChoice />
         </main>
       </div>
     </div>

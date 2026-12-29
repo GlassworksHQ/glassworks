@@ -4,9 +4,8 @@
   top: 0;
   z-index: 40;
   width: 100%;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
 }
 
 .home, .ink {
@@ -18,7 +17,6 @@
   --glass: #241d46;
   background: var(--bg);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   color: var(--fg);
 }
 
@@ -64,7 +62,8 @@
   align-items: center;
   gap: 10px;
   text-decoration: none;
-  padding: 6px 4px;
+  min-height: 44px;
+  padding: 0 4px;
 }
 
 .mark {
@@ -83,24 +82,24 @@
 .nav {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .link {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 13px;
   border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 400;
+  font-size: 14px;
   color: var(--muted);
   text-decoration: none;
+  white-space: nowrap;
   transition:
     color 0.18s ease,
     background 0.18s ease;
-  white-space: nowrap;
 }
 
 .link:hover {
@@ -108,25 +107,88 @@
   background: var(--hover);
 }
 
-.active {
+.link:is([aria-current], .active),
+.nav > div:has(:popover-open) .link {
   color: var(--fg);
-  font-weight: 500;
 }
 
-.active::after {
+.link:is([aria-current], .active)::after {
   content: "";
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 2px;
+  inset: auto 14px 7px;
   height: 1.5px;
   border-radius: 999px;
   background: var(--lit-gradient);
 }
 
+.nav button {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.link svg {
+  width: 12px;
+  height: 12px;
+  margin: 1px -3px 0 -2px;
+  transition: rotate 0.18s ease;
+}
+
+.nav > div:has(:popover-open) .link svg {
+  rotate: 180deg;
+}
+
+/* a menu of the bar: a popover under its button; without anchor positioning, under the middle of the bar */
+.menu {
+  position: fixed;
+  inset: 66px 0 auto;
+  width: max-content;
+  max-width: min(420px, 100vw - 32px);
+  margin: 0 auto;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 18px 50px #0000002e;
+}
+
+@supports (left: anchor(left)) {
+  .menu {
+    right: auto;
+    left: anchor(left);
+    margin: 0;
+  }
+}
+
+.item {
+  display: grid;
+  gap: 1px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  text-decoration: none;
+}
+
+.item:hover,
+.item[aria-current] {
+  background: var(--hover);
+}
+
+.item b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.item span {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
 .freshDot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--lit-gradient);
   flex: none;
@@ -136,56 +198,43 @@
   justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
 }
 
-.iconLink {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  border: 1px solid var(--edge);
-  color: var(--muted);
-  text-decoration: none;
-  transition:
-    color 0.18s ease,
-    background 0.18s ease;
+.actions .kilnPill {
+  margin-left: 10px;
 }
 
-.iconLink:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
-
-/* the languages: a globe like the other icons, with the browser's own list opening from it */
+/* 44 px to press, with no ring of their own: Install is the one button in the bar */
+.iconLink,
 .lang {
   position: relative;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
-  border: 1px solid var(--edge);
   color: var(--muted);
   transition:
     color 0.18s ease,
     background 0.18s ease;
 }
 
+.iconLink:hover,
 .lang:hover {
   color: var(--fg);
   background: var(--hover);
 }
 
+.iconLink svg,
+.lang svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* the languages: a globe like the other icons, with the browser's own list opening from it */
 .lang:focus-within:has(:focus-visible) {
   outline: 2px solid var(--sky);
   outline-offset: 2px;
-}
-
-.lang svg {
-  width: 16px;
-  height: 16px;
 }
 
 .lang select {
@@ -204,28 +253,32 @@
   color: CanvasText;
 }
 
-.iconLink svg {
-  width: 15px;
-  height: 15px;
-}
-
 /* Quiet Ember-bordered pill: unmistakable Kiln accent without shouting */
 .kilnPill {
   display: inline-flex;
   align-items: center;
+  position: relative;
   gap: 7px;
-  padding: 7px 14px;
+  min-height: 38px;
+  padding: 0 15px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--ember-b) 48%, var(--edge));
   background: color-mix(in srgb, var(--ember-b) 8%, var(--glass));
   color: var(--fg);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   transition:
     border-color 0.18s ease,
     background 0.18s ease;
+}
+
+/* 44 px to press */
+.kilnPill::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .kilnPill:hover {
@@ -244,17 +297,15 @@
   color: color-mix(in srgb, var(--ember-b) 82%, var(--fg));
 }
 
-.mobileActions {
-  display: none;
-}
-
 .menuBtn {
-  display: grid;
+  position: relative;
+  display: none;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  border: 1px solid var(--edge);
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--fg);
   cursor: pointer;
@@ -262,15 +313,169 @@
 }
 
 .menuBtn svg {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
 
-.drawer {
+.menuBtn .freshDot {
+  position: absolute;
+  top: 8px;
+  right: 7px;
+}
+
+/* the lines become a cross while the menu is open, by the browser's own state */
+.cross,
+.inner:has(.drawer:popover-open) :is(.lines, .menuBtn .freshDot) {
   display: none;
 }
 
-@media (max-width: 1240px) {
+.inner:has(.drawer:popover-open) .cross {
+  display: inline;
+}
+
+/* the mobile menu: a popover under the bar, which always sits at the top of the window */
+.drawer {
+  position: fixed;
+  inset: 62px 0 auto;
+  width: auto;
+  max-height: calc(100dvh - 62px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-block: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 24px 40px #0003;
+}
+
+/* a browser without popovers would show the menus all the time, under buttons that do nothing; the footer has every page */
+@supports not selector(:popover-open) {
+  .menu,
+  .nav button,
+  .drawer,
+  .menuBtn {
+    display: none !important;
+  }
+}
+
+.drawerNav {
+  display: grid;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+}
+
+.drawerLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  text-decoration: none;
+  font-size: 18px;
+  color: var(--fg);
+}
+
+.drawerLink:hover,
+.drawerLink[aria-current] {
+  background: var(--hover);
+}
+
+.drawerLink[aria-current] {
+  font-weight: 500;
+}
+
+.drawerLink span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawerLink svg {
+  width: 16px;
+  height: 16px;
+}
+
+.drawerGroup + .drawerGroup {
+  margin-top: 8px;
+}
+
+.drawerGroup p {
+  margin: 0;
+  padding: 6px 12px 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.drawerGroup .drawerLink {
+  min-height: 44px;
+  font-size: 17px;
+}
+
+.drawerMore {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge);
+}
+
+.drawerMore .drawerLink {
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.freshPill {
+  font: 600 10px/1 var(--f-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--lit-gradient);
+  color: var(--night);
+}
+
+.drawerKiln {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ember-b) 55%, var(--edge));
+  background: color-mix(in srgb, var(--ember-b) 10%, var(--glass));
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.drawerKiln svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu:popover-open,
+  .drawer:popover-open {
+    animation: drop 0.16s ease-out;
+  }
+
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+}
+
+/* Swedish, the widest, needs 909 px for all of it */
+@media (max-width: 959px) {
   .inner {
     height: 62px;
     grid-template-columns: auto auto;
@@ -279,105 +484,17 @@
   }
 
   .nav,
-  .actions {
+  .actions > a {
     display: none;
   }
 
-  .mobileActions {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .drawerOpen {
-    display: block;
-    border-top: 1px solid var(--edge);
-    border-bottom: 1px solid var(--edge);
-    background: color-mix(in srgb, var(--bg) 94%, transparent);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-  }
-
-  .drawerNav {
+  .menuBtn {
     display: grid;
-    gap: 2px;
-    padding: 12px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
   }
+}
 
-  .drawerLink {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 44px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    text-decoration: none;
-    font-size: 15px;
-    color: var(--muted);
-  }
-
-  .drawerLink:hover {
-    background: var(--hover);
-    color: var(--fg);
-  }
-
-  .drawerActive {
-    color: var(--fg);
-    font-weight: 500;
-    background: var(--glass);
-  }
-
-  .freshPill {
-    font: 600 10px/1 var(--f-sans);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 4px 8px;
-    border-radius: 999px;
-    background: var(--lit-gradient);
-    color: var(--night);
-  }
-
-  .drawerDivider {
-    height: 1px;
-    background: var(--edge);
-    margin: 6px 8px;
-  }
-
-  .drawerGitHub {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .drawerGitHub svg {
-    width: 15px;
-    height: 15px;
-  }
-
-  .drawerMeta {
-    font-size: 13px;
-    color: var(--faint);
-  }
-
-  .drawerKiln {
-    margin-top: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 11px 16px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--ember-b) 55%, var(--edge));
-    background: color-mix(in srgb, var(--ember-b) 10%, var(--glass));
-    color: var(--fg);
-    font-size: 14.5px;
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .drawerKiln svg {
-    width: 16px;
-    height: 16px;
+@media (min-width: 960px) {
+  .drawer {
+    display: none;
   }
 }

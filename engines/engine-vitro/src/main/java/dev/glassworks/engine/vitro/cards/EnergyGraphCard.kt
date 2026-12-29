@@ -93,6 +93,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
     private val message = NoData(ctx, words)
+    private val messageSpill = CardSpill(message)
     private val choices = if (kind == Kind.DEVICES) EnergyChoices(ctx) else null
 
     /** The series hidden by the legend, by HA's ids. */
@@ -129,6 +130,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        if (message.visibility == View.VISIBLE && words.measuredHeight > message.measuredHeight) messageSpill.spill() else messageSpill.unspill()
     }
 
     override fun stop() {
@@ -182,8 +184,9 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         fun make(): EnergyGraph = when {
             meter != null -> EnergyMeterGraph.of(meter, input, forecasts)
             kind == Kind.USAGE -> EnergyUsageGraph.of(input, ctx.haConfig().optString("location_name"))
+            // HA compares each zero-based rank to the limit. The summary instead truncates it with splice.
             kind == Kind.DEVICES -> EnergyDeviceGraphs.detail(
-                input, (config.raw.opt("max_devices") as? Number)?.toInt(), { EnergySums.kWh(it, HaLocale.current) }, { ':' !in it && ctx.store[it] != null },
+                input, config.raw.optDouble("max_devices").takeIf { it.isFinite() && it > 0 }?.let { ceil(it).toInt() }, { EnergySums.kWh(it, HaLocale.current) }, { ':' !in it && ctx.store[it] != null },
             )
             else -> EnergyPowerGraph.of(input, today, ::watts)
         }
@@ -197,7 +200,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val axis = input.axis(fine = kind == Kind.POWER)
         tips = EnergyChartWords(kind, input, g.unit, ctx.theme, if (kind == Kind.POWER) null else { v -> said(v, g.unit, gasOptions(d)) })
         redraw = { EnergyChart(g.series, axis, g.unit, hidden) }
-        if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx.watchEntity) }
+        if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx::watchEntity) }
         showChips(g, d)
         showChart()
         sayNoData(g, d)
@@ -209,8 +212,12 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     /** The "no data" words, while there is none. */
     private fun sayNoData(g: EnergyGraph, d: EnergyData) {
         if (awaited) return
-        // HA's solar, gas and water cards say so only until their first data: they always have a series, empty or not.
-        message.visibility = if (kind.meter == null && kind != Kind.DEVICES && g.series.all { it.points.isEmpty() }) View.VISIBLE else View.GONE
+        val empty = when (kind) {
+            Kind.DEVICES -> false
+            Kind.USAGE, Kind.POWER -> g.series.all { it.points.isEmpty() }
+            else -> g.series.isEmpty()
+        }
+        message.visibility = if (empty) View.VISIBLE else View.GONE
         say(d.start)
     }
 

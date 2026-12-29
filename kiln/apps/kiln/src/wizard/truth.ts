@@ -12,15 +12,19 @@ import { madeFrom } from '../i18n/made';
 import type { useKilnT } from '../i18n/kiln';
 import type { useText } from '../i18n/I18n';
 import type { DoneState, WizardState } from './state';
+import { needsReview } from './diagnosis';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand' | 'review' | 'finish-factory' | 'help';
 export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'>;
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'> & {
+  wayBack?: KilnFrame['wayBack'];
+  undo?: KilnFrame['undo'];
+};
 
 const EN_KEY_BY_TEXT = new Map<string, string>(
   Object.entries(en as Record<string, string>).map(([k, v]) => [v, k]),
@@ -435,6 +439,7 @@ export function imageStageTruth(
     case 'undo': {
       const u = s.undo ?? { at: 'start' as const };
       if (u.at === 'done') return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' };
+      if (u.at === 'startup' || u.at === 'restart-error') return { kind: 'panel', screen: 'dark', lamp: u.at === 'startup' ? 'warm' : 'off', aside: 'none' };
       if (u.at === 'working') return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' };
       if (u.refused) return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
       if (u.at === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: u.source ? 'kept' : 'none', asideLabel: 'original' };
@@ -628,6 +633,13 @@ export function failureAdvice(
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
+  const pendingReset = f.pendingReset;
+  const canFinishFactory = Boolean(
+    pendingReset?.kind === 'own-wipe'
+    && canUndo
+    && frame?.wayBack?.wipe
+    && frame.wayBack.depths.includes('factory'),
+  );
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
   const serialRefused = isSerialConnect && (isDenied || isClaimed);
 
@@ -654,7 +666,15 @@ export function failureAdvice(
   // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
   let fix = tx(f.fix ?? '');
-  if (isBackupRefused) {
+  if (pendingReset) {
+    if (pendingReset.kind === 'own-wipe') {
+      fix = canFinishFactory
+        ? t('explain.pendingReset.own.fix')
+        : t('explain.pendingReset.own.fixNoUndo');
+    } else {
+      fix = t('explain.pendingReset.other.fix');
+    }
+  } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
     fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
@@ -717,7 +737,9 @@ export function failureAdvice(
   let secondaryRetry = false;
   let secondaryByHand = false;
 
-  if (isBackupRefused) {
+  if (pendingReset) {
+    primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+  } else if (isBackupRefused) {
     primaryAction = 'choose-backup';
     secondaryByHand = true;
   } else if (isWipeRefused) {
@@ -725,6 +747,8 @@ export function failureAdvice(
   } else if (copyRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
+  } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {
+    primaryAction = 'review';
   } else {
     primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
     secondaryUndo = wroteBeforeBackup && canUndo;

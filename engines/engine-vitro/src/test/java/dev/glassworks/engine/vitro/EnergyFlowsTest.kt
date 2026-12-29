@@ -21,10 +21,13 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EnergyGridBalanceCardView
 import dev.glassworks.engine.vitro.cards.EnergySankeyCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
+import dev.glassworks.engine.vitro.cards.SankeyLines
+import dev.glassworks.engine.vitro.cards.ZrText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyColor
 import dev.glassworks.engine.vitro.energy.Sankey
@@ -35,6 +38,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SaverTaps
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,12 +97,13 @@ class EnergyFlowsTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD").put("unit_system", JSONObject().put("length", if (metric) "km" else "mi").put("volume", "L")) },
+            haConfig = { JSONObject().put("version", version).put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD").put("unit_system", JSONObject().put("length", if (metric) "km" else "mi").put("volume", "L")) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
         )
     }
 
+    private var version = "2026.12.0"
     private var metric = false
     private val zone = java.util.TimeZone.getDefault()
 
@@ -160,8 +166,9 @@ class EnergyFlowsTest {
     private fun tips(card: View, last: String? = null): Set<String> {
         val chart = chart(card)
         val said = LinkedHashSet<String>()
+        var at = SystemClock.uptimeMillis()
         for (y in 4 until chart.height step 12) for (x in 4 until chart.width step 12) {
-            val at = SystemClock.uptimeMillis()
+            at += 301 // Independent taps, past the double-tap interval.
             for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(at, at, action, x.toFloat(), y.toFloat(), 0).let { chart.dispatchTouchEvent(it); it.recycle() }
             idle()
             tip()?.let { said += it }
@@ -317,6 +324,21 @@ class EnergyFlowsTest {
     }
 
     @Test
+    fun aTextLimitDoesNotApplyTheDefaultSankeyCap() {
+        for (i in 1..20) {
+            val id = "sensor.light_$i"
+            devices.put(JSONObject().put("stat_consumption", id))
+            growth = growth + (id to 0.1)
+            put(id, "Light $i")
+        }
+        fun names(option: String) = plain(chart(show(card("energy-sankey", option))).contentDescription)
+        assertTrue("Other" in names(""))
+        val uncapped = names(",max_devices:'1'")
+        assertFalse(uncapped, "Other" in uncapped)
+        assertTrue(uncapped, "Light 20" in uncapped && "Car" in uncapped)
+    }
+
+    @Test
     fun aTapOnAFlowSaysWhatItCarries() {
         val said = tips(show(card("energy-sankey")))
         assertTrue(said.toString(), "Home\n5.55 kWh" in said)
@@ -324,6 +346,169 @@ class EnergyFlowsTest {
         assertTrue("what no device took", "Untracked consumption\n3.55 kWh" in said)
         assertFalse("a device opens its entity instead", "Car\n2 kWh" in said)
         assertEquals(setOf("sensor.car"), opened.toSet())
+    }
+
+    private fun finger(chart: ChartView, action: Int, at: Long, x: Float = 2f, y: Float = 2f) {
+        val e = MotionEvent.obtain(at, at, action, x, y, 0)
+        chart.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun tap(chart: ChartView, at: Long, x: Float = 2f, y: Float = 2f) {
+        finger(chart, MotionEvent.ACTION_DOWN, at, x, y)
+        finger(chart, MotionEvent.ACTION_UP, at + 30, x, y)
+    }
+
+    @Test
+    fun zoomedLabelsKeepTheFontLimitAndWrapLikeTheStaticChartAtEveryDensity() {
+        for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(dp)
+            for (text in listOf("Lights and everything else upstairs", "Low tariff exported", "Kitchen\n\u200E3.1\u00A0kWh", "מים חמים")) {
+                val label = SankeyLines(text, au)
+                for (room in listOf(13.44f, 64f, 139.667f)) for (height in listOf(9f, 18f, 36f, 150f)) {
+                    val size = label.fit(room, height, true)
+                    val expected = ZrText.fit(text, 12f, room, height, au)
+                    assertEquals("$text $dp $room $height", expected, size, 0.001f)
+                    assertTrue(size <= 12f)
+                    label.wrap(room.toDouble(), size)
+                    val lines = (0 until label.count).map { text.substring(label.start(it), label.end(it)) }
+                    assertEquals(ZrText.wrap(text, room.toDouble()) { ZrText.charWidth(it, size, au) }, lines)
+                }
+                assertEquals("October used unwrapped height", 12f, label.fit(10f, 40f, false), 0f)
+            }
+        }
+    }
+
+    @Test
+    fun allSixFlowsZoomAndAReadingKeepsTheViewingPosition() {
+        fun zoom(type: String): View {
+            val c = show(card(type, ",collection_key:'energy_$type'"))
+            val chart = chart(c)
+            val t = SystemClock.uptimeMillis()
+            tap(chart, t)
+            tap(chart, t + 100)
+            assertTrue(type, resetButton(c).isShown)
+            return c
+        }
+        zoom("energy-sankey")
+        val powerCard = zoom("power-sankey")
+        val before = chart(powerCard).builtScene
+        power(grid = "-100", sun = "1500", car = "600")
+        later()
+        assertTrue(before !== chart(powerCard).builtScene)
+        assertTrue(resetButton(powerCard).isShown)
+        power(grid = "0", sun = "0", car = "0")
+        later()
+        assertFalse(resetButton(powerCard).isShown)
+        meters()
+        growth = growth + mapOf("sensor.gas" to 12.0, "sensor.boiler" to 8.0)
+        for (type in listOf("water-sankey", "water-flow-sankey", "gas-sankey", "gas-flow-sankey")) zoom(type)
+    }
+
+    private fun resetButton(card: View) = all(card).single {
+        it.contentDescription == HaText.ui("ui.components.history_charts.zoom_reset")
+    }
+
+    @Test
+    fun theSecondTapZoomsOnReleaseInOctoberAndOnPressSinceNovember() {
+        for (month in 10..12) {
+            version = "2026.$month.0"
+            val c = show(card("energy-sankey"))
+            val chart = chart(c)
+            val scene = chart.builtScene
+            val button = resetButton(c)
+            assertFalse(button.isShown)
+            val t = SystemClock.uptimeMillis()
+            tap(chart, t)
+            tap(chart, t + 330)
+            assertFalse("300 ms is too late", button.isShown)
+            finger(chart, MotionEvent.ACTION_DOWN, t + 410)
+            assertEquals(version, month >= 11, button.isShown)
+            finger(chart, MotionEvent.ACTION_UP, t + 440)
+            assertTrue(button.isShown)
+            assertEquals(ctx.px(if (month == 10) 4f else 16f), chart.width - button.right)
+            tap(chart, t + 900)
+            tap(chart, t + 1000)
+            assertFalse(button.isShown)
+            assertTrue("gestures keep the original scene", chart.builtScene === scene)
+        }
+    }
+
+    @Test
+    fun aDeviceNodeLeavesTheTapToTheScreensaverButOpensOnTheDashboard() {
+        val card = show(card("energy-sankey", ",layout:'horizontal'"))
+        val chart = chart(card)
+        val scene = requireNotNull(chart.builtScene)
+        val car = scene.texts.single { it.text == "Car" }
+        val node = scene.rects.single { it.rect.contains(car.x - 10, car.cy) }.rect
+        val x = node.centerX() * ctx.dp
+        val y = node.centerY() * ctx.dp
+        val origin = IntArray(2).also(card::getLocationInWindow)
+        val plot = IntArray(2).also(chart::getLocationInWindow)
+        assertFalse(SaverTaps.takes(card, x + plot[0] - origin[0], y + plot[1] - origin[1]))
+        tap(chart, SystemClock.uptimeMillis(), x, y)
+        assertEquals(listOf("sensor.car"), opened)
+    }
+
+    @Test
+    fun aZoomedFlowOpensTheNodeUnderTheFingerAndShowsTheLinksValue() {
+        val c = show(card("energy-sankey", ",layout:'horizontal'"))
+        val chart = chart(c)
+        val scene = requireNotNull(chart.builtScene)
+        // Bring the car into the middle at 2x. It starts in the last column.
+        val car = scene.texts.single { it.text == "Car" }
+        val node = scene.rects.single { it.rect.contains(car.x - 10, car.cy) }.rect
+        val w = chart.width / ctx.dp
+        val columns = scene.rects.map { it.rect.left }.distinct().size
+        val center = (w - (w / columns - 30f)) / 2
+        val dx = (w / 2 - (2 * node.centerX() - center)) * ctx.dp
+        val dy = chart.height - 2 * node.centerY() * ctx.dp
+        val t = SystemClock.uptimeMillis()
+        tap(chart, t)
+        tap(chart, t + 120)
+        val x = chart.width / 2f
+        val y = chart.height / 2f
+        finger(chart, MotionEvent.ACTION_DOWN, t + 600, x, y)
+        finger(chart, MotionEvent.ACTION_MOVE, t + 640, x + dx, y + dy)
+        finger(chart, MotionEvent.ACTION_UP, t + 660, x + dx, y + dy)
+        assertTrue(opened.isEmpty())
+        tap(chart, t + 900, x, y)
+        assertEquals(listOf("sensor.car"), opened)
+        tap(chart, t + 1400, x - 24 * ctx.dp, y)
+        assertEquals("Home → Car\n2 kWh", tip())
+        assertTrue(chart.builtScene === scene)
+    }
+
+    @Test
+    fun resettingRestoresTheSamePictureOnNarrowAndWideFlows() {
+        MdiIcons.init(activity)
+        assertTrue(MdiIcons.catalogSize() > 0)
+        for (dark in listOf(false, true)) for (vertical in listOf(false, true)) {
+            val layout = if (vertical) "vertical" else "horizontal"
+            val config = LovelaceParser.parseCard(JSONObject("{type:'energy-sankey',layout:'$layout',show_values:true}"))
+            val themed = ctx.withTheme(ThemeResolver.resolve(ThemeCatalog(), dark))
+            val c = show(EnergySankeyCardView(themed, config, EnergySankeyCardView.Kind.ENERGY), ctx.px(if (vertical) 360f else 900f))
+            val chart = chart(c)
+            fun picture() = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
+            settleChartLabels()
+            val before = picture()
+            val t = SystemClock.uptimeMillis()
+            tap(chart, t)
+            tap(chart, t + 100)
+            val after = picture()
+            assertTrue(resetButton(c).performClick())
+            assertFalse(resetButton(c).isShown)
+            val restored = picture()
+            System.getProperty("vitro.mockupDir")?.let { dir ->
+                for ((state, image) in listOf("before" to before, "after" to after, "reset" to restored)) {
+                    val file = java.io.File(dir, "flow-$layout-dark-$dark-$state.png")
+                    file.parentFile?.mkdirs()
+                    file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+            assertFalse(before.sameAs(after))
+            assertTrue("reset $layout dark=$dark", before.sameAs(restored))
+        }
     }
 
     /** HA sorts the places along a flow as text, and draws its tenth before its second. */

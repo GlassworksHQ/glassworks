@@ -11,7 +11,8 @@ import dev.glassworks.engine.vitro.cards.HaMotion
  * they do with the screen off: no live change is drawn and no clock ticks, and all are current again before [set] with
  * false returns, while the screensaver still covers them.
  *
- * States, the connection, web cards and live video keep going. An open sheet keeps the cards drawing too.
+ * States and the connection keep going. Photos leave dashboard feeds and web cards running. Blackout pauses them.
+ * An open sheet keeps the cards drawing and its own player running.
  * A hidden camera's More Info mutes playback and ends Talk even when the video stays live. Main thread.
  */
 internal class DashboardCover(private val owner: VitroView) {
@@ -21,6 +22,35 @@ internal class DashboardCover(private val owner: VitroView) {
     /** The panel sleeps by drawing black over the page ([dev.glassworks.engine.Page.setDark]). */
     var dark = false
         private set
+
+    // The wake gesture uncovers the page on touch down. The black layer keeps the gesture until finger up.
+    var mediaAsleep = false
+        private set
+
+    // Only attached feeds and web cards listen. Nothing searches cached dashboard trees on sleep or wake.
+    private val media = mutableSetOf<Media>()
+
+    class Media(val refresh: () -> Unit) {
+        private var cover: DashboardCover? = null
+        val asleep get() = cover?.mediaAsleep == true
+
+        fun attach(owner: VitroView?) {
+            cover = owner?.cover
+            cover?.media?.add(this)
+        }
+
+        fun detach() {
+            cover?.media?.remove(this)
+            cover = null
+        }
+    }
+
+    private fun sleepMedia(asleep: Boolean) {
+        if (mediaAsleep == asleep) return
+        mediaAsleep = asleep
+        // Closing a stream can detach a view.
+        for (item in media.toList()) if (item in media) item.refresh()
+    }
 
     /** True while HA's Assist dialog covers the dashboard ([dev.glassworks.engine.vitro.AssistDialog]). */
     var assistCovering = false
@@ -38,9 +68,10 @@ internal class DashboardCover(private val owner: VitroView) {
     private fun notifyHidden() = onHidden(covered || dark || assistCovering)
 
     fun setDark(dark: Boolean) {
-        if (this.dark == dark) return
+        if (this.dark == dark && mediaAsleep == dark) return
         this.dark = dark
         notifyHidden()
+        sleepMedia(dark)
         OpenWindows.follow(owner)
         owner.idlePreparer.onScreenStateChanged()
     }
@@ -59,6 +90,8 @@ internal class DashboardCover(private val owner: VitroView) {
             owner.updateCardsHidden()
             owner.followPeriodicChecks()
         }
+        // Apply the latest entity pictures before restarting their feeds.
+        if (!covered) sleepMedia(false)
         owner.idlePreparer.onScreenStateChanged()
     }
 }

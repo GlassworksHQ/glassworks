@@ -68,6 +68,9 @@ EXACT = re.compile(r'=\d+$')
 class Parsed:
     arguments: set = field(default_factory=set)
     plurals: list = field(default_factory=list)  # each plural's option keys
+    # What the text says: ('text', words), ('arg', name), ('number', name) for `{n, number}` and a plural's `#`, and
+    # ('plural' or 'select', name, {option: nodes}). tolgee.py compares texts by it.
+    tree: list = field(default_factory=list)
 
 
 def parse(src: str) -> Parsed:
@@ -93,12 +96,21 @@ def parse(src: str) -> Parsed:
         return src[start:i]
 
     def message(nested, in_plural):
+        """The nodes up to the end, or to the `}` that closes this option. [in_plural] is the argument `#` stands for."""
         nonlocal i
+        nodes, text = [], []
+
+        def flush():
+            if text:
+                nodes.append(('text', ''.join(text)))
+                text.clear()
+
         while i < len(src):
             c = src[i]
             if c == "'":
                 nxt = src[i + 1] if i + 1 < len(src) else ''
                 if nxt == "'":
+                    text.append("'")
                     i += 2
                     continue
                 if nxt in ('{', '}') or (in_plural and nxt == '#'):
@@ -108,24 +120,36 @@ def parse(src: str) -> Parsed:
                             fail('unclosed quote')
                         if src[i] == "'":
                             if i + 1 < len(src) and src[i + 1] == "'":
+                                text.append("'")
                                 i += 2
                                 continue
                             i += 1
                             break
+                        text.append(src[i])
                         i += 1
                     continue
+                text.append(c)
                 i += 1
                 continue
             if c == '}':
                 if nested:
-                    return
+                    flush()
+                    return nodes
                 fail('unmatched }')
             if c == '{':
-                argument(in_plural)
+                flush()
+                nodes.append(argument(in_plural))
                 continue
+            if c == '#' and in_plural:
+                flush()
+                nodes.append(('number', in_plural))
+            else:
+                text.append(c)
             i += 1
         if nested:
             fail('unclosed {')
+        flush()
+        return nodes
 
     def argument(in_plural):
         nonlocal i
@@ -136,7 +160,7 @@ def parse(src: str) -> Parsed:
         ws()
         if i < len(src) and src[i] == '}':
             i += 1
-            return
+            return 'arg', name
         if i >= len(src) or src[i] != ',':
             fail('expected , or }')
         i += 1
@@ -147,13 +171,13 @@ def parse(src: str) -> Parsed:
             if i >= len(src) or src[i] != '}':
                 fail('a number takes no style')
             i += 1
-            return
+            return 'number', name
         if kind not in ('plural', 'select'):
             fail(f'unknown type {kind}')
         if i >= len(src) or src[i] != ',':
             fail('expected ,')
         i += 1
-        keys = []
+        keys, options = [], {}
         while True:
             ws()
             if i < len(src) and src[i] == '}':
@@ -173,14 +197,15 @@ def parse(src: str) -> Parsed:
             if i >= len(src) or src[i] != '{':
                 fail('expected {')
             i += 1
-            message(True, kind == 'plural' or in_plural)
+            options[key] = message(True, name if kind == 'plural' else in_plural)
             i += 1
         if 'other' not in keys:
             fail(f'{kind} needs other')
         if kind == 'plural':
             out.plurals.append(keys)
+        return kind, name, options
 
-    message(False, False)
+    out.tree = message(False, '')
     return out
 
 
@@ -341,22 +366,7 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
                 continue
             texts = read_catalog(f, problems, root) or {}
             for k, v in texts.items():
-                if v.strip() == 'undefined':
-                    problems.append(f'{where}: {k} contains the literal "undefined" instead of a translation')
-                if k not in en:
-                    problems.append(f'{where}: {k} is not in en.json')
-                    continue
-                try:
-                    p = parse(v)
-                except MessageError as e:
-                    problems.append(f'{where}: {k}: {e} in {json.dumps(v, ensure_ascii=False)}')
-                    continue
-                if k in parsed_en and not same_arguments(p.arguments, parsed_en[k].arguments,
-                                                         languages[lang]['forms'] if shared_keys else set()):
-                    problems.append(f'{where}: {k} uses {sorted(p.arguments)}, English {sorted(parsed_en[k].arguments)}'
-                                    + (f' (forms {lang} has: {", ".join(sorted(languages[lang]["forms"]))})'
-                                       if shared_keys and languages[lang]['forms'] else ''))
-                problems += plural_problems(where, k, p, lang, languages)
+                problems += translation_problems(where, k, v, en, parsed_en, lang, languages, shared_keys)
         if not shared_keys:
             problems += usage_problems(c, set(en), root)
     if shared_keys and catalogs:
@@ -365,6 +375,28 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
         problems += usage_problems(Catalog(rel(c.folder.parent, root), c.folder.parent, c.used, c.where, c.prefixes),
                                    set(english_all), root)
     return problems
+
+
+def translation_problems(where: str, k: str, v: str, en: dict, parsed_en: dict, lang: str, languages: dict,
+                         shared_keys: bool) -> list[str]:
+    """What is wrong with one translation, [v] of key [k]. tolgee.py asks this of each text before it lands."""
+    problems = []
+    if v.strip() == 'undefined':
+        problems.append(f'{where}: {k} contains the literal "undefined" instead of a translation')
+    if k not in en:
+        problems.append(f'{where}: {k} is not in en.json')
+        return problems
+    try:
+        p = parse(v)
+    except MessageError as e:
+        problems.append(f'{where}: {k}: {e} in {json.dumps(v, ensure_ascii=False)}')
+        return problems
+    if k in parsed_en and not same_arguments(p.arguments, parsed_en[k].arguments,
+                                             languages[lang]['forms'] if shared_keys else set()):
+        problems.append(f'{where}: {k} uses {sorted(p.arguments)}, English {sorted(parsed_en[k].arguments)}'
+                        + (f' (forms {lang} has: {", ".join(sorted(languages[lang]["forms"]))})'
+                           if shared_keys and languages[lang]['forms'] else ''))
+    return problems + plural_problems(where, k, p, lang, languages)
 
 
 def same_arguments(translated: set, english: set, forms: set) -> bool:

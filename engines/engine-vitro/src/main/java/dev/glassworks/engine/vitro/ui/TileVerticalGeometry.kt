@@ -64,6 +64,8 @@ internal data class TileVerticalInput(
     val svgInsetPx: Double,
     val dp: Float,
     val metrics: TileRowMetrics = TileRowMetrics.ha(dp, vertical, fixedInfo),
+    /** Mushroom templates retain their minimum content height even inside a smaller padded slot. */
+    val keepNaturalHeight: Boolean = false,
 )
 
 /** Card-relative vertical positions and snapped `.info` clip bounds computed by [tileVerticalGeometry]. */
@@ -80,6 +82,8 @@ internal data class TileVerticalLayout(
     val secondaryBaseline: Int,
     /** Snapped `.info` clip top, device px from card top. */
     val infoClipTop: Int,
+    /** Unsnapped top for laying out wrapped lines before the card is drawn. */
+    val infoTopPx: Double,
     /** Snapped `.info` clip bottom, device px from card top. */
     val infoClipBottom: Int,
 )
@@ -104,7 +108,7 @@ internal fun tileVerticalGeometry(input: TileVerticalInput): TileVerticalLayout 
     val secondaryTop: Double
 
     if (!input.vertical) {
-        val naturalRow = maxOf(m.minRowHeightPx, linesSum)
+        val naturalRow = maxOf(m.minRowHeightPx, m.padTopPx + linesSum + m.padBottomPx)
         val rowHeight = if (input.allocatedRowHeightPx.isNaN()) naturalRow else maxOf(input.allocatedRowHeightPx, naturalRow)
         shapeTop = input.contentTopPx + (rowHeight - m.shapeSizePx) / 2.0
         infoHeight = linesSum
@@ -124,11 +128,11 @@ internal fun tileVerticalGeometry(input: TileVerticalInput): TileVerticalLayout 
             infoHeight = linesSum
         }
         val inner = m.shapeSizePx + m.gapPx + infoHeight
-        shapeTop = if (input.allocatedRowHeightPx.isNaN()) {
-            input.contentTopPx + m.padTopPx
-        } else {
-            input.contentTopPx + m.padTopPx + (input.allocatedRowHeightPx - m.padTopPx - m.padBottomPx - inner) / 2.0
-        }
+        val natural = m.padTopPx + inner + m.padBottomPx
+        val allocated = input.allocatedRowHeightPx
+        val room = if (allocated.isNaN()) natural else allocated
+        val height = if (input.keepNaturalHeight) maxOf(room, natural, m.minRowHeightPx) else room
+        shapeTop = input.contentTopPx + m.padTopPx + (height - natural) / 2.0
         infoTop = shapeTop + m.shapeSizePx + m.gapPx
         if (input.fixedInfo) {
             val innerOffset = (infoHeight - innerInfo) / 2.0
@@ -147,6 +151,7 @@ internal fun tileVerticalGeometry(input: TileVerticalInput): TileVerticalLayout 
         primaryBaseline = ExactOrigin.snap(f, primaryTop + input.primary.abovePx),
         secondaryBaseline = ExactOrigin.snap(f, secondaryTop + input.secondary.abovePx),
         infoClipTop = ExactOrigin.snap(f, infoTop),
+        infoTopPx = infoTop,
         infoClipBottom = ExactOrigin.snap(f, infoTop + infoHeight),
     )
 }

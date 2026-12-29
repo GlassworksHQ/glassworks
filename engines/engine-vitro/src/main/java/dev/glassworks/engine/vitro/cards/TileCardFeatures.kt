@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.filledErrorCard
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -47,7 +48,7 @@ import kotlin.math.roundToInt
 private val TileCardView.ctx: VitroCardContext get() = cardContext
 
 internal const val FEATURE_HEIGHT_CSS = 42f
-internal const val FEATURE_GAP_CSS = 12f // `hui-card-features`' gap, and its padding under the last
+internal const val FEATURE_BOTTOM_PAD_CSS = 12f
 internal const val FEATURE_SIDE_PAD_CSS = 12f
 private const val COVER_BUTTON_GAP_CSS = 12f
 
@@ -113,8 +114,20 @@ internal fun TileCardView.buildFeatures(
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
     if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && (it is CoverRow || it is ForecastFeatureView)) }) featureTracks = views
+    // Both a tile and a Mushroom template host this column. A CSS answer is not a new HA state.
+    if (entityId != null && featureBinders.isNotEmpty()) ctx.onColors(rootCol) { repaintFeatures(ctx.store[entityId]) }
     refreshFeatureLayout = rootCol::syncRows
     return views
+}
+
+/** A control that keeps a choice locally until HA answers must distinguish a repaint from a state update. */
+internal class PendingFeature(val bind: (EntityState?, colorsOnly: Boolean) -> Unit) : (EntityState?) -> Unit {
+    override fun invoke(state: EntityState?) = bind(state, false)
+}
+
+internal fun TileCardView.repaintFeatures(state: EntityState?) {
+    if (state == null) return
+    featureBinders.forEach { if (it is PendingFeature) it.bind(state, true) else it(state) }
 }
 
 /** Keeps [features] ([buildFeatures]) current with [s], the entity's state. */
@@ -246,6 +259,8 @@ private fun TileCardView.buildFeatureView(
         "counter-actions" -> buildCounterActionsFeature(cfg, entityId)
         "date-set" -> buildDateSetFeature(entityId)
         "timer-actions" -> buildTimerActionsFeature(cfg, entityId)
+        "time-set" -> if (HaRelease.has(HaChange.TILE_TIME_SET, ctx.haConfig())) buildTimeSet(cfg, entityId) else null
+        "timer-progress" -> if (HaRelease.has(HaChange.TILE_TIMER_PROGRESS, ctx.haConfig())) buildTimerProgress() else null
         "timer-presets" -> buildTimerPresetsFeature(cfg, entityId)
         "update-actions" -> buildUpdateActionsFeature(cfg, entityId)
         "lawn-mower-commands" -> buildLawnMowerCommandsFeature(cfg, entityId)
@@ -387,7 +402,7 @@ private fun TileCardView.buildFeatureView(
                     }
                     first = false
                     val enabled = when (b.bit) {
-                        COVER_OPEN -> CoverState.canOpen(state, modern)
+                        COVER_OPEN -> CoverState.canOpen(state, modern, HaRelease.has(HaChange.COVER_OPEN_NO_STOP, ctx.haConfig()))
                         COVER_CLOSE -> CoverState.canClose(state)
                         else -> state.state != "unavailable"
                     }
@@ -438,8 +453,12 @@ private fun TileCardView.buildFeatureView(
             slider
         }
         "light-color" -> {
-            val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
-            TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
+            if (!HaRelease.has(HaChange.LIGHT_COLOR_FEATURE, ctx.haConfig())) {
+                filledErrorCard(ctx)
+            } else {
+                val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
+                TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
+            }
         }
         "light-color-temp" -> {
             val bar = HaColorTempBarView(ctx) { kelvin ->
@@ -465,7 +484,10 @@ private fun TileCardView.buildFeatureView(
                 if (s != null && supported) {
                     val minK = num(s, "min_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
                     val maxK = num(s, "max_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
-                    bar.bind(minK, maxK, num(s, "color_temp_kelvin")?.roundToInt(), HaStateActive.of(s), s.state == "unavailable")
+                    bar.bind(
+                        minK, maxK, num(s, "color_temp_kelvin")?.roundToInt(), HaStateActive.of(s), s.state == "unavailable",
+                        dimInactive = haHas(HaChange.LIGHT_COLOR_TEMP_INACTIVE_DIM),
+                    )
                 }
             }
             bar
@@ -563,9 +585,7 @@ private fun TileCardView.buildFeatureView(
                 settle?.let { ctx.main.removeCallbacks(it) }
                 settle = null
             }
-            fun paint(on: Boolean) {
-                switchChecked = on
-                val st = ctx.store[entityId]
+            fun tint(on: Boolean, st: EntityState?) {
                 val color = when {
                     tintsFeatures -> featureColor(st)
                     on -> st?.lightTintColor() ?: ctx.theme.activeColor(domain)
@@ -573,6 +593,11 @@ private fun TileCardView.buildFeatureView(
                 }
                 track.setColor(inkOpacity(color, 0.2f))
                 (knob.background as GradientDrawable).setColor(color)
+            }
+            fun paint(on: Boolean) {
+                switchChecked = on
+                val st = ctx.store[entityId]
+                tint(on, st)
                 (knob.layoutParams as LayoutParams).gravity = if (on) Gravity.END else Gravity.START
                 knob.requestLayout()
                 knobIcon.setIcon(toggleFeatureIcon(domain, on), Color.WHITE)
@@ -620,8 +645,12 @@ private fun TileCardView.buildFeatureView(
                     cancelSwitchGesture()
                 })
             }
-            featureBinders += { s ->
-                if (s !== lastBound) {
+            featureBinders += PendingFeature { s, colorsOnly ->
+                if (colorsOnly && bar.visibility == VISIBLE) {
+                    tint(switchChecked, s)
+                    return@PendingFeature
+                }
+                if (!colorsOnly && s !== lastBound) {
                     lastBound = s
                     toggleGen++
                     cancelSettle()
@@ -660,8 +689,7 @@ private fun TileCardView.buildFeatureView(
             holder
         }
         "media-player-playback" -> {
-            val controls = cfg.optJSONArray("controls")
-                ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in MEDIA_CONTROL_FEATURES } }
+            val controls = cfg.configuredStringList("controls")?.filter { it in MEDIA_CONTROL_FEATURES }
             val hideDisabled = cfg.optBoolean("hide_disabled_controls") == true
             val group = ButtonGroup(ctx, forWidth = ::playbackForWidth)
             featureBinders += { s ->
@@ -693,8 +721,7 @@ private fun TileCardView.buildFeatureView(
             group
         }
         "vacuum-commands" -> {
-            val commands = cfg.optJSONArray("commands")
-                ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in VACUUM_COMMAND_FEATURES } }
+            val commands = cfg.configuredStringList("commands")?.filter { it in VACUUM_COMMAND_FEATURES }
                 ?: VACUUM_DEFAULT_COMMANDS
             val group = ButtonGroup(ctx)
             featureBinders += { s ->

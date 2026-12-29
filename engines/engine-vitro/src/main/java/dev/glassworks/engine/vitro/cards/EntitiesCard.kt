@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.showTimestampOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.januaryConditions
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
@@ -64,6 +65,18 @@ class EntitiesCardView(
         if (col.visibility == GONE || headerFooter?.none != true) return 0
         return CssMinContent.naturalWidthPx(col) + paddingLeft + paddingRight
     }
+
+    // The sidebar asks for max-content before dividing its space. Entity rows take all
+    // the width offered, so limit that first pass to their natural single-line width.
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val preferred = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) maxContentWidthPx() else 0
+        val widthSpec = if (preferred > 0) {
+            val width = resolveSize(maxOf(preferred, suggestedMinimumWidth), widthMeasureSpec)
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+        } else widthMeasureSpec
+        super.measureCard(widthSpec, heightMeasureSpec)
+    }
+
     /** The header's height and the title's place in it, by the title's size now. */
     private var fitTitle: () -> Unit = {}
     override fun onTitleFont() = fitTitle()
@@ -290,10 +303,11 @@ class EntitiesCardView(
         // evaluateStateFilter ([EntityFilterConfig.meets]) or `conditions` aimed at each row's entity.
         val filterArr = filter?.optJSONArray("state_filter")
         val filterConditions = filter?.optJSONArray("conditions")?.takeIf { filterArr == null }
+        val january = filterConditions != null && ctx.januaryConditions()
         val rowFilter: ((String, EntityState?) -> Boolean)? = when {
             filterArr != null -> { _, st -> st != null && (0 until filterArr.length()).any { EntityFilterConfig.meets(st, filterArr.opt(it)) } }
             filterConditions != null -> HashMap<String, List<dev.glassworks.engine.vitro.model.VisibilityCondition>>().let { aimed -> { id, st -> // each row's aimed once
-                st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
+                st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate(ctx.store::get, january = january) } } }
             else -> null
         }
         // Rows that a number may hide, this card's own filter's or an entity filter's around it, draw each one at once ([StateDraws]).
@@ -505,7 +519,8 @@ class EntitiesCardView(
         fun entityRow(rowCfg: EntityRowConfig): View {
             if (rowCfg.rowType == "entity" && rowCfg.entity.startsWith("weather.")) return weatherRow(rowCfg)
             val mode = EntityRowSupport.rowMode(rowCfg)
-            val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
+            val content = ContentLine.row(ctx, rowCfg)
+            val hasSecondary = content?.visible ?: EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
@@ -631,6 +646,7 @@ class EntitiesCardView(
                 if (secondaryView != null && control?.secondary != null) {
                     (control.view as? ReadsMore)?.let { more -> ctx.showRelativeOr(secondaryView, s, control.secondary.invoke(s), more.secondLineTicker) } ?: run { secondaryView.text = control.secondary.invoke(s) }
                 }
+                else if (secondaryView != null && content != null) content.bind(secondaryView, s)
                 else if (secondaryView != null) {
                     val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
                     ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)

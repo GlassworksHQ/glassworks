@@ -1,0 +1,324 @@
+{
+ "areas": [
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "garage",
+   "name": "Garage",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "attic",
+   "name": "Attic"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0
+  }
+ ],
+ "devices": [],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.security.devices": "Devices",
+  "ui.panel.lovelace.strategy.security.other_devices": "Other devices",
+  "ui.panel.lovelace.strategy.security.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.security.active_alerts": "Active alerts",
+  "ui.panel.lovelace.strategy.security.activity": "Activity",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "panel": "security",
+ "components": [
+  "logbook"
+ ],
+ "states": [
+  {
+   "entity_id": "lock.front",
+   "state": "locked",
+   "attributes": {
+    "friendly_name": "Front door"
+   }
+  },
+  {
+   "entity_id": "lock.side",
+   "state": "locked",
+   "attributes": {
+    "friendly_name": "Side door"
+   }
+  },
+  {
+   "entity_id": "cover.gate",
+   "state": "closed",
+   "attributes": {
+    "device_class": "garage"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.window",
+   "state": "off",
+   "attributes": {
+    "device_class": "window"
+   }
+  },
+  {
+   "entity_id": "camera.yard",
+   "state": "idle",
+   "attributes": {}
+  },
+  {
+   "entity_id": "person.anna",
+   "state": "home",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "lock.front",
+    "ai": "hall"
+   },
+   {
+    "ei": "lock.side",
+    "ai": "hall"
+   },
+   {
+    "ei": "cover.gate",
+    "ai": "garage"
+   },
+   {
+    "ei": "binary_sensor.window",
+    "ai": "attic"
+   },
+   {
+    "ei": "camera.yard"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "security": {
+  "alert_entities": [
+   {
+    "entity": "lock.side"
+   },
+   {
+    "entity": "cover.gate"
+   }
+  ],
+  "favorite_entities": [
+   "lock.side",
+   "lock.front"
+  ],
+  "hidden": [
+   "lock.side",
+   "cover.gate",
+   "camera.yard",
+   "person.anna",
+   "lock.gone"
+  ]
+ },
+ "expected": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Favorites",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "lock.side",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front",
+      "state_content": [
+       "state",
+       "area_name"
+      ],
+      "show_entity_picture": true
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "lock.front"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Attic",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-attic"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.window"
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "visibility": [
+      {
+       "condition": "or",
+       "conditions": [
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "lock.side",
+           "state": [
+            "jammed",
+            "unlocked",
+            "open"
+           ]
+          }
+         ]
+        },
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "cover.gate",
+           "state": "open"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Active alerts",
+       "heading_style": "title"
+      },
+      {
+       "type": "alert",
+       "entity": "lock.side",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "lock.side",
+         "state": [
+          "jammed",
+          "unlocked",
+          "open"
+         ]
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      },
+      {
+       "type": "alert",
+       "entity": "cover.gate",
+       "alert_color": "amber",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "cover.gate",
+         "state": "open"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Activity",
+       "heading_style": "title"
+      },
+      {
+       "type": "logbook",
+       "target": {
+        "entity_id": [
+         "lock.front",
+         "binary_sensor.window",
+         "person.anna"
+        ]
+       },
+       "hours_to_show": 24,
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "content_label": "Devices",
+   "sidebar_label": "Activity"
+  }
+ },
+ "frontend": "20261223.0"
+}

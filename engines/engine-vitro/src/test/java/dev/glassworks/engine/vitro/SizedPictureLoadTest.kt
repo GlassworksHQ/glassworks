@@ -551,7 +551,7 @@ class SizedPictureLoadTest {
     }
 
     /** A picture-entity card of [width] px whose gate has a picture for each state, as high as they are, or [height] px. */
-    private inner class Gate(a: Activity, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
+    private inner class Gate(a: Activity, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, photo: ByteArray? = null) {
         private val store = EntityStore()
         private val session = VitroSession(
             haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
@@ -562,7 +562,7 @@ class SizedPictureLoadTest {
         val size get() = (ParityViews.all(card).filterIsInstance<ImageView>().first().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
 
         init {
-            files["/open.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+            files["/open.jpg"] = photo ?: image(1920, 1080, Bitmap.CompressFormat.JPEG)
             files["/closed.jpg"] = image(1280, 1280, Bitmap.CompressFormat.JPEG)
             files["/bad.jpg"] = ByteArray(200) // not a picture
             session.big = BigPictures(64L shl 20)
@@ -586,27 +586,79 @@ class SizedPictureLoadTest {
         }
     }
 
+    @Test fun twoNearbyPhotoWidthsShareTheSamePageLimit() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        files["/same.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
+        val store = EntityStore()
+        val session = testSession(store, haBase = "http://localhost:${server.address.port}")
+        val limit = 1_300_000L // Room for two dithered copies or one full-color image, including graphics memory.
+        val budget = BigPictures(limit)
+        session.big = budget
+        val ctx = testContext(a.get(), store, session = session)
+        val row = LinearLayout(a.get()).also { a.get().setContentView(it) }
+        val seen = arrayOfNulls<Bitmap>(2)
+        for ((i, width) in listOf(496, 499).withIndex()) {
+            val view = View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(width, 100)) }
+            SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, jpegHeight = 0) }.load("/same.jpg") { seen[i] = it }
+            awaitCondition("photo $i", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { seen[i] != null }
+        }
+        // The first card gives up full color on the picture thread. Its old pixels count through the next frame.
+        assertTrue(seen.filterNotNull().count { it.config == Bitmap.Config.ARGB_8888 } < 2)
+        awaitCondition("both reduced copies displayed", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) {
+            seen.all { it?.config == Bitmap.Config.RGB_565 } && !budget.releasing
+        }
+        assertEquals(listOf(496, 499), seen.map { it?.width })
+        assertTrue("page holds ${budget.used} bytes", budget.used in 1..limit)
+    }
+
+    /** #5032: the browser scales this JPEG once. A second filter blurs the window grids and sun. */
+    @Test fun thePhotographIsDrawnOneToOneAfterTheSidebarSettles() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val gate = Gate(a.get(), 498, photo = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes())
+        val image = ParityViews.all(gate.card).filterIsInstance<ImageView>().first()
+        fun settle() {
+            gate.until { gate.size != null && gate.size == (image.width to image.height) }
+            assertEquals("one bitmap pixel per view pixel", image.width to image.height, gate.size)
+            assertEquals(ImageView.ScaleType.FIT_XY, image.scaleType)
+            assertTrue(image.imageMatrix.isIdentity)
+        }
+        settle()
+        fun slide(width: Int) {
+            val start = gate.card.width
+            val before = asked.size
+            val shown = gate.size
+            for (i in 1..12) {
+                gate.card.layoutParams = gate.card.layoutParams.apply { this.width = start + (width - start) * i / 12 }
+                ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+                assertEquals("keep the last picture during the slide", shown, gate.size)
+            }
+            settle()
+            assertEquals(width, gate.card.width)
+            assertTrue("at most one read at the settled width", asked.size - before <= 1)
+        }
+        slide(754)
+        slide(498)
+    }
+
     /** The pictures of a `state_image` are as sharp as a card's own (#4500), and each is read by its own shape: a square one before it made the card higher. */
     @Test fun aStatesPictureIsReadByItsOwnShape() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
-        gate.await("open", 640 to 360)
+        gate.await("open", 598 to 336)
         val door = java.util.concurrent.CountDownLatch(1)
         held["/closed.jpg"] = door
         try {
             gate.turns("closed")
             gate.until { "/closed.jpg" in asked }
             assertTrue("/closed.jpg" in asked)
-            assertEquals("the last one stays till it's there", 640 to 360, gate.size)
+            assertEquals("the last one stays till it's there", 598 to 336, gate.size)
         } finally {
             door.countDown()
         }
         gate.await("closed", 640 to 640)
         gate.turns("open")
-        gate.await("open again, no larger", 640 to 360)
+        gate.await("open again, no larger", 598 to 336)
         gate.turns("stuck")
         gate.until { "/bad.jpg" in asked }
         gate.turns("open")
-        gate.await("and after a broken one", 640 to 360)
+        gate.await("and after a broken one", 598 to 336)
     }
 
     /** In a card that's as high as its place, the picture covers that, whatever was there before. */
@@ -622,16 +674,16 @@ class SizedPictureLoadTest {
     /** A state that comes back before the other one's picture is there: the card goes on with the one it shows, which gets sharper as the card grows. */
     @Test fun aStateThatComesBackAtOnceKeepsItsPicture() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
-        gate.await("open", 640 to 360)
+        gate.await("open", 598 to 336)
         val door = java.util.concurrent.CountDownLatch(1)
         held["/closed.jpg"] = door
         gate.turns("closed")
         gate.until { "/closed.jpg" in asked }
         gate.turns("open")
         door.countDown()
-        gate.await("still open", 640 to 360)
+        gate.await("still open", 598 to 336)
         gate.card.layoutParams = gate.card.layoutParams.apply { width = 1200 }
-        gate.await("sharper in a wider card", 1216 to 684)
+        gate.await("sharper in a wider card", 1198 to 674)
     }
 
     private inner class Plans(activity: Activity) {

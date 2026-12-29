@@ -534,6 +534,57 @@ class AssistPaneTest {
         }
     }
 
+    /**
+     * #5333: a finished timer shows and the wake word is heard. No chime, no overlay, no music paused, no Listening, nothing
+     * sent to Home Assistant; then the next one runs.
+     */
+    @Test
+    fun aWakeWordThatDismissedATimerIsNotHeardAnywhere() {
+        val p = started()
+        var timer = true
+        p.wakeWordTaken = { timer.also { timer = false } }
+        val sent = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val server = ApiServer(0, { identity }, emptyList(), null as dev.glassworks.esphome.NoiseKeys?, java.net.InetAddress.getLoopbackAddress())
+        p.bind(server)
+        server.start()
+        try {
+            java.net.Socket(java.net.InetAddress.getLoopbackAddress(), server.localPort).use { s ->
+                val out = s.getOutputStream()
+                out.write(frame(dev.glassworks.esphome.Msg.HELLO_REQUEST, ProtoWriter().string(1, "Home Assistant 2026.12.0").uint32(2, 1).uint32(3, 10).toByteArray()))
+                out.write(frame(dev.glassworks.esphome.Msg.SUBSCRIBE_VOICE_ASSISTANT_REQUEST, ProtoWriter().bool(1, true).toByteArray()))
+                out.flush()
+                val c = input.controller!!
+                val end = System.currentTimeMillis() + 5_000
+                while (!c.isSubscribed && System.currentTimeMillis() < end) Thread.sleep(10)
+                assertTrue("Home Assistant subscribed", c.isSubscribed)
+                speaker.playing = true
+                val reader = Thread {
+                    val i = s.getInputStream()
+                    fun varint(): Int { var r = 0; var n = 0; while (true) { val b = i.read(); if (b < 0) throw java.io.EOFException(); r = r or ((b and 0x7F) shl n); if (b < 0x80) return r; n += 7 } }
+                    runCatching { while (i.read() == 0) { val size = varint(); sent += varint(); repeat(size) { i.read() } } }
+                }.apply { isDaemon = true; start() }
+
+                assertFalse(c.onWakeWord("hey jarvis"))
+                assertEquals(emptyList<VoiceEvent>(), heard)
+                assertEquals(emptyList<PanelEvent>(), events)
+                assertEquals(0, chimes)
+                assertEquals(0, speaker.pauses)
+                assertEquals("Idle", p.satellite)
+
+                assertTrue("the next one runs", c.onWakeWord("hey jarvis"))
+                assertEquals(1, chimes)
+                assertEquals("Listening", p.satellite)
+                val until = System.currentTimeMillis() + 5_000
+                while (dev.glassworks.esphome.Msg.VOICE_ASSISTANT_REQUEST !in sent && System.currentTimeMillis() < until) Thread.sleep(10)
+                assertEquals("one run asked for: $sent", 1, sent.count { it == dev.glassworks.esphome.Msg.VOICE_ASSISTANT_REQUEST })
+                s.close()
+                reader.join(5_000)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private val identity = DeviceIdentity(
         name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
         compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,

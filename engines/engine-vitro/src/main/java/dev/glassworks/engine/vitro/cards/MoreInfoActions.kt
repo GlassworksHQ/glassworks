@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.cards.MoreInfoRows.Row
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
@@ -104,7 +105,12 @@ internal class MoreInfoActions(
         // The panel never asks for a snapshot, nor keeps one.
         Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) { ctx.showToast(HaToast.unsupported()) }
         Row.ADD_TO -> view(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item"), "add_to")
-        Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) { hand("info", EDITS_FAVORITES) }
+        Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) {
+            // The user's role or the registry entry can change while the menu is open.
+            if (now()?.second?.groups?.any { row in it } == true) {
+                MoreInfoKind.editor(about.domain)?.let { hand(it.key, EDITS_FAVORITES) }
+            }
+        }
         Row.DEVICE, Row.SERVICE -> MoreInfoMenu.Item(row, if (row == Row.SERVICE) "transit-connection-variant" else "devices", deviceInfo(row == Row.SERVICE)) {
             id?.let { HaDisplay.registry[it]?.deviceId }?.let { go("/config/devices/device/$it") }
         }

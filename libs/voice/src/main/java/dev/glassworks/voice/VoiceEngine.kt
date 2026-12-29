@@ -57,8 +57,10 @@ public class VoiceEngine internal constructor(
     public constructor(context: Context, config: VoiceConfig, initialWord: String, onActiveWordChanged: (String) -> Unit) :
         this(context, config, initialWord, onActiveWordChanged, loadDetector = null)
 
-    /** A loaded model and the word it detects. */
-    private class Loaded(val id: String, val phrase: String, val detector: WakeDetector, val version: String = "")
+    /** A loaded model and the word it detects. [checkable]: an official one, which Home Assistant may check a second time. */
+    private class Loaded(
+        val id: String, val phrase: String, val detector: WakeDetector, val version: String = "", val checkable: Boolean = false,
+    )
 
     @Volatile override var controller: VoiceAssistantController? = null
     @Volatile override var threshold: Float = config.threshold
@@ -96,6 +98,7 @@ public class VoiceEngine internal constructor(
     private var runSumSq = 0.0
     private var runSamples = 0L
     @Volatile private var muted = false
+    internal val wakeAudio = WakeWordAudio()
     @Volatile private var running = false
     @Volatile private var receivedAudio = false
     override val microphoneReady: Boolean get() = running && !muted && receivedAudio
@@ -137,6 +140,7 @@ public class VoiceEngine internal constructor(
         running = false
         exec.shutdownNow()
         closeMic()
+        wakeAudio.free()
         clear()
         // Stopped, it reads Starting again, as before start; a new start reports afresh.
         model = VoiceReadiness.Starting
@@ -152,7 +156,12 @@ public class VoiceEngine internal constructor(
     override fun setMuted(m: Boolean) {
         if (m == muted || !running) return
         muted = m
-        if (m) receivedAudio = false
+        if (m) {
+            receivedAudio = false
+            // [muted] is set first: a frame on its way either sees it and wipes too, or is wiped here.
+            wakeAudio.wipe()
+            controller?.dropCheck()
+        }
         VoiceLog.i("Microphone ${if (m) "muted (released)" else "unmuted"}")
         later { if (m) stopMic() else startMic() }
     }
@@ -286,7 +295,7 @@ public class VoiceEngine internal constructor(
         // Every load, even one that finds its model and downloads nothing.
         ModelFetcher.sweep(if (word is WakeWord.Micro) microDir else modelsDir)
         val failed: Pair<String, (Long) -> VoiceReadiness> = try {
-            val next = Loaded(id, word.phrase, load(word), versionOf(word))
+            val next = Loaded(id, word.phrase, load(word), versionOf(word), checkable = word is WakeWord.Micro)
             if (!install(next)) { closeQuietly(next); return }
             lastError = null
             failures = 0
@@ -394,7 +403,7 @@ public class VoiceEngine internal constructor(
                     return
                 }
             }
-            // onMicFrame copies what it keeps (toBytes for HA, the detectors' own buffers) before it returns: one frame array.
+            // onMicFrame copies what it keeps (toPcm for HA, [wakeAudio], the detectors' own buffers) before it returns: one frame array.
             val m = Microphone(
                 gain = gain, allowed = ::micAllowed, onError = ::error, onFrame = ::onMicFrame,
                 onOpenFailed = ::micOpenFailed, onReadFailed = ::micReadFailed, reuseFrame = true, awaitReader = awaitMicReader,
@@ -419,6 +428,7 @@ public class VoiceEngine internal constructor(
             (mic?.stop() ?: true).also { if (it) mic = null }
         }
         receivedAudio = false
+        wakeAudio.wipe()
         micProblem = null
         micReadFailures = 0
         onMicLevel?.invoke(0f)
@@ -431,6 +441,7 @@ public class VoiceEngine internal constructor(
      */
     internal fun micReadFailed(code: Int) {
         receivedAudio = false
+        wakeAudio.wipe() // the sound after a gap doesn't belong to the sound before it
         if (++micReadFailures < MIC_READ_FAILURES) { VoiceLog.w("Microphone read error $code"); return }
         if (micProblem == VoiceReadiness.MicrophoneUnavailable) return
         micProblem = VoiceReadiness.MicrophoneUnavailable
@@ -461,9 +472,9 @@ public class VoiceEngine internal constructor(
         val state = c?.currentState
         val streaming = state == VoiceAssistantController.State.STARTING || state == VoiceAssistantController.State.STREAMING
         if (streaming) {
-            c?.onMicAudio(toBytes(frame))
+            c?.onMicAudio(frame.toPcm())
             // For an orb or a meter (after micGain, i.e. what Home Assistant receives).
-            onMicLevel?.invoke(MicLevel.fromRms(MicLevel.rms(frame)))
+            if (c?.checking != true) onMicLevel?.invoke(MicLevel.fromRms(MicLevel.rms(frame)))
             for (v in frame) {
                 val a = kotlin.math.abs(v.toInt())
                 if (a > runPeak) runPeak = a
@@ -479,38 +490,44 @@ public class VoiceEngine internal constructor(
             runPeak = 0; runSumSq = 0.0; runSamples = 0
         }
         val t0 = nowMs()
-        var phrase = ""
+        val word: Loaded
+        var scoredAt = 0
         val score = synchronized(wwLock) {
-            val l = loaded ?: return
-            phrase = l.phrase
+            word = loaded ?: run { wakeAudio.wipe(); return }
             try {
-                l.detector.process(frame)
+                word.detector.process(frame).also { scoredAt = word.detector.scoredAt }
             } catch (e: Exception) {
                 VoiceLog.w("wake word inference failed", e)
+                wakeAudio.wipe()
                 return
             }
         }
         val now = nowMs()
         if (now - t0 > 60 && ++slowFrames % 50 == 1) VoiceLog.w("Wake word inference slow: ${now - t0} ms per ${frame.size / 16} ms frame")
-        if (!muted && running && score >= threshold && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE) {
+        val cutoff = threshold
+        val detected = !muted && running && score >= cutoff && now >= refractoryUntil && state == VoiceAssistantController.State.IDLE
+        // The client that asked for the sound before a wake word, if this word can be checked.
+        val asker = if (word.checkable) c?.wakeWordAudioSubscription else null
+        // The audio before the command ends where the word was recognized, inside this frame.
+        val end = if (detected) minOf(scoredAt, frame.size) else frame.size
+        if (asker == null) wakeAudio.free()
+        else if (state != VoiceAssistantController.State.IDLE) wakeAudio.wipe()
+        else wakeAudio.add(frame, end, asker, word)
+        if (muted || !running) wakeAudio.wipe()
+        if (detected) {
             beforeWake?.invoke()
             synchronized(wakeAdmission) {
                 if (muted || !running) return
                 refractoryUntil = now + config.refractoryMs
-                VoiceLog.i("Wake word '$phrase' detected (score %.3f)".format(score))
-                c?.onWakeWord(phrase)
+                VoiceLog.i("Wake word '${word.phrase}' detected (score %.3f)".format(score))
+                if (asker == null) {
+                    c?.onWakeWord(word.phrase)
+                } else {
+                    c?.onWakeWord(word.phrase, WakeWordMatch(asker, word.id, score, cutoff, wakeAudio.take(), frame.toPcm(end)))
+                    if (muted || !running) c?.dropCheck()
+                }
             }
         }
-    }
-
-    private fun toBytes(frame: ShortArray): ByteArray {
-        val out = ByteArray(frame.size * 2)
-        for (i in frame.indices) {
-            val s = frame[i].toInt()
-            out[2 * i] = s.toByte()
-            out[2 * i + 1] = (s shr 8).toByte()
-        }
-        return out
     }
 }
 

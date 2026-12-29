@@ -141,7 +141,17 @@ internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolea
  * is in a scroller, so tall panels scroll instead of clipping, and is as tall as the view where HA's is ([fillsPanel]).
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
-    val card = view.cards.first()
+    val frame = view.cards.firstOrNull()?.let { panelContent(view, ctx, it) } ?: FrameLayout(context)
+    // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
+    if (!view.subview) return frame
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+}
+
+private fun VitroView.panelContent(view: ViewConfig, ctx: VitroCardContext, card: CardConfig): FrameLayout {
     // The warning over a card scrolls with it: the card's own height isn't known apart there.
     val alone = view.cards.size == 1
     val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }?.let(card::panelStyle)
@@ -153,7 +163,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
     val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
     // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
     // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-    val frame: FrameLayout = if (island) {
+    return if (island) {
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
@@ -163,13 +173,6 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             layerPanelCards(card, built, wrapped, this, panel)
         }
-    }
-    // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
-    if (!view.subview) return frame
-    return LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 }
 
@@ -558,7 +561,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val inputs = viewCache.preparedNative[scheduler.buildingIndex]
     val mixed = scheduler.sliceAll && inputs != null && cards.any { !it.simpleToPrepare() }
     // Reading a deferred card's size must not register a missing-state watch for it.
-    val states = if (mixed) CardStates(store) else CardStates(store, ::stateForBuild)
+    val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())
     val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
     // A view over the screensaver has a width of its own ([widthDp]).
     val ofPage = scheduler.buildingIndex >= 0
@@ -647,7 +650,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val side = if (split) cardColumn(ctx) else main
     val deferred = scheduler.pendingSteps?.takeIf { scheduler.sliceAll }
     val viewIndex = scheduler.buildingIndex
-    val states = CardStates(store, ::stateForBuild)
+    val states = CardStates(store, ::stateForBuild, ctx.haConfig())
     val margin = cardMargin(ctx)
     val viewportDp = (viewport.heightPx / dp).toDouble()
     var mainTop = 4.0

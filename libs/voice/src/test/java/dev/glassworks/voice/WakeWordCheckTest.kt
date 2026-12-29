@@ -1,0 +1,504 @@
+package dev.glassworks.voice
+
+import android.app.Application
+import dev.glassworks.esphome.Msg
+import dev.glassworks.esphome.VoiceEventType
+import dev.glassworks.esphome.VoiceSubscription
+import dev.glassworks.voice.VoiceAssistantController.State
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Home Assistant's second check of a wake word (#5323), from the microphone frame to the bytes on the connection: the real
+ * engine, controller and API server, with [HaClient] as Home Assistant. Every sample has its own number.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class WakeWordCheckTest {
+    /** Hears the word when told, [at] samples into the frame. */
+    private class Scripted : WakeDetector {
+        @Volatile var at: Int? = null
+        private var last = Int.MAX_VALUE
+        override fun process(frame: ShortArray): Float {
+            val hit = at
+            at = null
+            last = hit ?: frame.size
+            return if (hit != null) 0.98f else 0f
+        }
+        override val scoredAt get() = last
+        override fun close() = Unit
+    }
+
+    private val panel = VoicePanel()
+    private val controller = panel.controller
+    private val detector = Scripted()
+    private var fed = 0
+    private lateinit var engine: VoiceEngine
+    private lateinit var ha: HaClient
+
+    private fun start(word: String = "okay_nabu", flags: Int = 12, custom: CustomWords? = null) {
+        val config = VoiceConfig(threshold = 0.97f, refractoryMs = 0, modelsDir = Files.createTempDirectory("models").toFile(), customWords = custom)
+        engine = VoiceEngine(RuntimeEnvironment.getApplication(), config, word, onActiveWordChanged = {}, launchMicrophone = {}) { detector }
+        engine.controller = controller
+        engine.start(muted = false)
+        engine.exec.submit {}.get(5, TimeUnit.SECONDS)
+        ha = panel.connect()
+        subscribe(flags)
+    }
+
+    private fun subscribe(flags: Int, client: HaClient = ha) { client.subscribe(flags); client.received() }
+
+    @After fun stop() {
+        engine.stop()
+        ha.close()
+        panel.close()
+    }
+
+    private fun numbered(from: Int, until: Int) = ShortArray(until - from) { ((from + it) % 30_000 + 1).toShort() }
+
+    /** One 80 ms microphone frame; [wake]: the word is recognized after that many of its samples. */
+    private fun frame(wake: Int? = null) {
+        detector.at = wake
+        engine.onMicFrame(numbered(fed, fed + 1280))
+        fed += 1280
+    }
+
+    /** Twenty quiet frames, then the word 640 samples into the next. Returns what Home Assistant got. */
+    private fun wake(): List<HaClient.Frame> {
+        repeat(20) { frame() }
+        frame(wake = 640)
+        return ha.received()
+    }
+
+    private fun List<HaClient.Frame>.pcm() = filter { it.type == Msg.VOICE_ASSISTANT_AUDIO }.fold(ByteArray(0)) { all, f -> all + f.message.bytes(1) }
+    private fun List<HaClient.Frame>.requests() = filter { it.type == Msg.VOICE_ASSISTANT_REQUEST }.map { it.message }
+    private fun List<HaClient.Frame>.stops() = requests().count { !it.bool(1) }
+
+    private fun assertNothingKept() = assertTrue("sound left in memory", engine.wakeAudio.samples?.all { it == 0.toShort() } ?: true)
+
+    /** Nothing was shown, played or paused, and the panel waits for the next wake word. */
+    private fun assertQuietAndIdle() {
+        assertEquals(emptyList<VoiceEvent>(), panel.events.toList())
+        assertEquals(State.IDLE, controller.currentState)
+        assertFalse(controller.checking)
+        assertNothingKept()
+    }
+
+    @Test fun theWakeWordGoesFirstThenTheCommandWithoutAGapOrARepeat() {
+        start()
+        val first = wake()
+        val end = 20 * 1280 + 640
+        val request = first.first().message
+        assertEquals(Msg.VOICE_ASSISTANT_REQUEST, first.first().type)
+        assertTrue(request.bool(1))
+        assertEquals("Okay Nabu", request.string(5))
+        assertEquals("okay_nabu", request.string(6))
+        assertEquals("a second and a half", 48_000, request.uint32(7))
+        assertEquals(0.98f, request.float(8))
+        assertEquals(0.97f, request.float(9))
+        assertEquals("one microphone", 0, request.uint32(10))
+        assertNothingKept()
+        assertTrue("before any answer", controller.checking)
+
+        frame()
+        val sent = first.pcm() + ha.received().pcm()
+        assertArrayEquals(numbered(end - 24_000, fed).toPcm(), sent)
+        assertArrayEquals("the announced bytes end with the word",
+            numbered(end - 24_000, end).toPcm(), sent.copyOf(request.uint32(7)))
+
+        // The answers that say nothing about the word change nothing.
+        ha.startResponse()
+        ha.event(VoiceEventType.RUN_START, "url" to "http://192.0.2.1/tts.mp3")
+        ha.event(VoiceEventType.STT_START)
+        ha.received()
+        assertEquals(emptyList<VoiceEvent>(), panel.events.toList())
+
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        assertEquals("no WakeDetected, so no chime", listOf(VoiceEvent.Listening), panel.events.toList())
+        val from = fed
+        frame()
+        assertArrayEquals(numbered(from, fed).toPcm(), ha.received().pcm())
+        ha.event(VoiceEventType.STT_VAD_END)
+        ha.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/tts.mp3")
+        ha.received()
+        assertEquals(State.RESPONDING, controller.currentState)
+        panel.finishPlayback!!(true)
+        assertEquals("the reply is reported as ever", listOf(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED), ha.received().map { it.type })
+    }
+
+    @Test fun rightAfterTheStartItSendsOnlyWhatItHeard() {
+        start()
+        frame()
+        frame(wake = 160)
+        val sent = ha.received()
+        assertEquals((1280 + 160) * 2, sent.first().message.uint32(7))
+        assertArrayEquals(numbered(0, 2560).toPcm(), sent.pcm())
+    }
+
+    @Test fun aRejectedWordEndsWithoutATraceAndTheNextOneWorks() {
+        start()
+        wake()
+        ha.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.event(VoiceEventType.RUN_END)
+        assertEquals("Home Assistant ended it itself", 0, ha.received().requests().size)
+        assertQuietAndIdle()
+        // Whatever still comes from that run isn't spoken.
+        ha.event(VoiceEventType.STT_END, "text" to "from the TV")
+        ha.event(VoiceEventType.TTS_START, "text" to "Sorry")
+        ha.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/late.mp3")
+        ha.received()
+        assertQuietAndIdle()
+        assertEquals(emptyList<List<String>>(), panel.played.toList())
+        val from = fed
+        val again = wake()
+        assertArrayEquals("only sound since the rejection", numbered(maxOf(from, fed - 640 - 24_000), fed).toPcm(), again.pcm())
+    }
+
+    @Test fun withoutAnAnswerItStopsAfterSixSecondsAndALateOneIsIgnored() {
+        start()
+        wake()
+        panel.now += 5_999
+        frame()
+        controller.tick()
+        assertTrue(controller.checking)
+        assertEquals(0, ha.received().stops())
+        panel.now += 1
+        controller.tick()
+        assertEquals(1, ha.received().stops())
+        assertQuietAndIdle()
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        assertQuietAndIdle()
+
+        // The microphone notices it too, without waiting for the tick.
+        wake()
+        panel.now += 6_000
+        frame()
+        assertEquals(1, ha.received().stops())
+        assertEquals(State.IDLE, controller.currentState)
+    }
+
+    @Test fun anErrorOrARefusedRunBeforeTheVerdictIsQuiet() {
+        start()
+        wake()
+        ha.event(VoiceEventType.ERROR, "code" to "duplicate_wake_up_detected", "message" to "Another panel heard it")
+        ha.received()
+        assertQuietAndIdle()
+        wake()
+        ha.send(Msg.VOICE_ASSISTANT_RESPONSE, dev.glassworks.esphome.ProtoWriter().bool(2, true))
+        ha.received()
+        assertQuietAndIdle()
+    }
+
+    @Test fun aLostConnectionEndsTheCheckAndTheNextClientGetsNoneOfIt() {
+        start()
+        wake()
+        val mid = fed
+        ha.close()
+        val until = System.currentTimeMillis() + 5_000
+        while (controller.checking) { assertTrue(System.currentTimeMillis() < until); Thread.sleep(5) }
+        assertQuietAndIdle()
+        frame()
+        ha = panel.connect()
+        subscribe(12)
+        assertEquals(emptyList<HaClient.Frame>(), ha.received())
+        frame(wake = 1280)
+        assertArrayEquals(numbered(mid + 1280, fed).toPcm(), ha.received().pcm())
+    }
+
+    @Test fun ofTwoConnectionsOnlyTheOneThatAskedHearsAndDecides() {
+        start()
+        wake()
+        panel.connect().use { other ->
+            subscribe(12, other)
+            assertQuietAndIdle()
+            frame()
+            assertEquals("the check ended with its client", 0, other.received().size + ha.received().size)
+            val from = fed
+            frame(wake = 1280)
+            assertEquals(0, ha.received().size)
+            assertArrayEquals("only what was heard for it", numbered(from - 1280, fed).toPcm(), other.received().pcm())
+            ha.event(VoiceEventType.WAKE_WORD_END)
+            ha.received()
+            assertEquals("the first client can't accept it", emptyList<VoiceEvent>(), panel.events.toList())
+            other.event(VoiceEventType.WAKE_WORD_END)
+            other.received()
+            assertEquals(listOf(VoiceEvent.Listening), panel.events.toList())
+        }
+    }
+
+    @Test fun switchedOnAndOffWhileConnectedItFollows() {
+        start(flags = 4)
+        repeat(3) { frame() }
+        assertNull("not asked: nothing kept, nothing allocated", engine.wakeAudio.samples)
+
+        ha.unsubscribe(); subscribe(12) // as Home Assistant switches: off the old way, on the new
+        val on = fed
+        frame(wake = 1280)
+        val checked = ha.received()
+        assertEquals("okay_nabu", checked.requests().single().string(6))
+        assertArrayEquals("nothing from before it was asked", numbered(on, fed).toPcm(), checked.pcm())
+
+        ha.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.unsubscribe(); subscribe(4)
+        assertQuietAndIdle()
+        frame()
+        assertNull(engine.wakeAudio.samples)
+        frame(wake = 640)
+        val plain = ha.received().single().message
+        assertEquals("Okay Nabu", plain.string(5))
+        assertEquals("", plain.string(6))
+        assertEquals(0, plain.uint32(7))
+        assertEquals(listOf(VoiceEvent.WakeDetected), panel.events.toList())
+    }
+
+    /**
+     * The checker stopped answering: Home Assistant 2026.12.4 switches the flag off first, then accepts, and the run goes
+     * on (seen on a real one, with Voice Support paused).
+     */
+    @Test fun switchedOffInTheMiddleOfACheckTheWordStillCounts() {
+        start()
+        wake()
+        val from = fed
+        ha.unsubscribe()
+        ha.received()
+        frame() // falls between the two messages
+        assertEquals("kept, not sent", 0, ha.received().size)
+        ha.subscribe(4)
+        val kept = ha.received().pcm()
+        assertArrayEquals("the frame in between", numbered(from, fed).toPcm(), kept)
+        frame()
+        assertArrayEquals("nothing lost, nothing twice", numbered(from, fed).toPcm(), kept + ha.received().pcm())
+        assertEquals(emptyList<VoiceEvent>(), panel.events.toList())
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        assertEquals(listOf(VoiceEvent.Listening), panel.events.toList())
+        val command = fed
+        ha.unsubscribe() // and back on during the command
+        ha.received()
+        frame()
+        ha.subscribe(12)
+        val between = ha.received().pcm()
+        frame()
+        assertArrayEquals(numbered(command, fed).toPcm(), between + ha.received().pcm())
+        assertEquals(State.STREAMING, controller.currentState)
+    }
+
+    @Test fun aCommandWithoutACheckSurvivesTheSwitchToo() {
+        start(flags = 4)
+        frame(wake = 640)
+        ha.received()
+        val from = fed
+        frame()
+        ha.unsubscribe()
+        ha.received()
+        frame()
+        ha.subscribe(12)
+        assertEquals("not before the answer", 0, ha.received().size)
+        ha.startResponse()
+        val waited = ha.received().pcm()
+        ha.unsubscribe()
+        ha.received()
+        frame()
+        ha.subscribe(4)
+        val between = ha.received().pcm()
+        frame()
+        assertArrayEquals(numbered(from, fed).toPcm(), waited + between + ha.received().pcm())
+        assertEquals(listOf(VoiceEvent.WakeDetected, VoiceEvent.Listening), panel.events.toList())
+    }
+
+    @Test fun ifItDoesNotSubscribeAgainTheRunEnds() {
+        start()
+        wake()
+        ha.unsubscribe()
+        ha.received()
+        panel.now += 999
+        controller.tick()
+        assertTrue(controller.checking)
+        panel.now += 1
+        controller.tick()
+        assertQuietAndIdle()
+    }
+
+    /** Sound that waits for the new subscription goes with the run, however that ends. */
+    @Test fun soundKeptDuringTheSwitchGoesWhenTheRunEnds() {
+        start()
+        fun gap() {
+            wake()
+            ha.unsubscribe()
+            ha.received()
+            frame()
+            assertEquals(1, controller.keptChunks)
+        }
+        gap()
+        engine.setMuted(true)
+        assertEquals("muted", 0, controller.keptChunks)
+        assertQuietAndIdle()
+        engine.setMuted(false)
+        subscribe(12)
+        gap()
+        panel.now += 1_000
+        controller.tick()
+        assertEquals("not subscribed again", 0, controller.keptChunks)
+        assertQuietAndIdle()
+        subscribe(12)
+        gap()
+        controller.cancel()
+        assertEquals("cancelled", 0, controller.keptChunks)
+    }
+
+    @Test fun mutingEndsACheckAndOverwritesTheSound() {
+        start()
+        repeat(5) { frame() }
+        val memory = engine.wakeAudio.samples!!
+        assertTrue(memory.any { it != 0.toShort() })
+        engine.setMuted(true)
+        assertTrue("overwritten, not only forgotten", memory.all { it == 0.toShort() })
+        frame() // one that was on its way
+        assertTrue(memory.all { it == 0.toShort() })
+        engine.setMuted(false)
+        wake()
+        engine.setMuted(true)
+        assertEquals(1, ha.received().stops())
+        assertQuietAndIdle()
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        assertQuietAndIdle()
+    }
+
+    @Test fun aGapInTheMicrophoneAndTheEndOverwriteTheSoundToo() {
+        start()
+        frame()
+        val memory = engine.wakeAudio.samples!!
+        engine.micReadFailed(-3)
+        assertTrue(memory.all { it == 0.toShort() })
+        frame()
+        assertTrue(memory.any { it != 0.toShort() })
+        engine.stop()
+        assertTrue(memory.all { it == 0.toShort() })
+        assertNull(engine.wakeAudio.samples)
+    }
+
+    /** Even if Home Assistant asks, one of these goes the way it always did. */
+    @Test fun aLegacyWordSkipsTheCheck() = skipsTheCheck("Computer") { start(word = "computer_v0.1") }
+
+    /** Also one whose phrase is an official word's, which Home Assistant would ask for by its name. */
+    @Test fun aCustomWordSkipsTheCheck() = skipsTheCheck("Hey Jarvis") {
+        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("custom", 0)
+        val word = CustomWord("http://192.0.2.1/hey_jarvis.json", MicroModel("custom_hey_jarvis", "Hey Jarvis", "0".repeat(64), 0.9f, 5))
+        prefs.edit().putString(CustomWords.KEY, word.toJson()).commit()
+        val words = CustomWords(Files.createTempDirectory("custom").toFile(), prefs)
+        assertTrue(WakeWords.parse(word.model.id, words.word) is WakeWord.Custom)
+        start(word = word.model.id, custom = words)
+    }
+
+    private fun skipsTheCheck(phrase: String, start: () -> Unit) {
+        start()
+        repeat(3) { frame() }
+        assertNull(engine.wakeAudio.samples)
+        frame(wake = 640)
+        val sent = ha.received().single()
+        // The whole message: no fields 6 to 9.
+        val said = "2a%02x".format(phrase.length) + phrase.toByteArray().joinToString("") { "%02x".format(it) }
+        assertEquals("90:0801180122051d0000803f$said", sent.toString())
+        assertEquals(listOf(VoiceEvent.WakeDetected), panel.events.toList())
+    }
+
+    @Test fun aTapAFollowUpAndAnAnnouncementAreWhatTheyWere() {
+        start()
+        frame()
+        assertTrue(controller.startListening())
+        assertEquals("90:080118012205" + "1d0000803f", ha.received().single().toString())
+        assertEquals(listOf(VoiceEvent.Listening), panel.events.toList())
+        ha.startResponse()
+        ha.event(VoiceEventType.INTENT_END, "conversation_id" to "abc", "continue_conversation" to "1")
+        ha.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/a.mp3")
+        ha.received()
+        panel.finishPlayback!!(true)
+        assertEquals("the follow-up has no wake word", listOf("120:0801", "90:08011203616263180122051d0000803f"), ha.received().map { "$it" })
+        controller.cancel()
+        ha.received()
+
+        // An announcement in the middle of a check: the check goes, the announcement plays.
+        wake()
+        panel.events.clear()
+        ha.send(Msg.VOICE_ASSISTANT_ANNOUNCE_REQUEST, dev.glassworks.esphome.ProtoWriter().string(1, "http://192.0.2.1/dinner.mp3").string(2, "Dinner"))
+        assertEquals(1, ha.received().stops())
+        assertEquals(State.ANNOUNCING, controller.currentState)
+        panel.finishPlayback!!(true)
+        assertEquals("120:0801", ha.received().single().toString())
+    }
+
+    /** #5333: a wake word that dismisses a finished timer is nobody else's business, and the next one is checked. */
+    @Test fun aWordTheAppUsedSendsNothing() {
+        start()
+        var ringing = true
+        controller.wakeWordTaken = { ringing.also { ringing = false } }
+        assertEquals("not a byte", emptyList<HaClient.Frame>(), wake())
+        assertQuietAndIdle()
+        frame()
+        assertEquals(emptyList<HaClient.Frame>(), ha.received())
+        assertEquals("okay_nabu", wake().requests().single().string(6))
+        assertTrue(controller.checking)
+    }
+
+    /** The command's time limit starts when it is accepted, not with the check. */
+    @Test fun anAcceptedCommandHasItsWholeTime() {
+        start()
+        wake()
+        panel.now += 2_500
+        ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.received()
+        panel.now += 15_000
+        controller.tick()
+        assertEquals(State.STREAMING, controller.currentState)
+        panel.now += 1
+        controller.tick()
+        assertEquals("106:1001", ha.received().single().toString())
+    }
+
+    /** The client left between the frame and the request: the word isn't lost, its audio isn't sent. */
+    @Test fun audioForAClientThatLeftGoesNowhere() {
+        start()
+        val gone = object : VoiceSubscription {
+            override val flags = 12
+            override val active = false
+            override val connected = false
+            override fun sameClient(other: VoiceSubscription) = false
+            override fun send(type: Int, payload: dev.glassworks.esphome.ProtoWriter) = error("sent to nobody")
+        }
+        assertTrue(controller.onWakeWord("Okay Nabu", WakeWordMatch(gone, "okay_nabu", 1f, 0.97f, ByteArray(2), ByteArray(2))))
+        val request = ha.received().single().message
+        assertEquals("", request.string(6))
+        assertEquals(State.STARTING, controller.currentState)
+    }
+
+    /** #5323: a number for what it costs. Not a limit, except that nobody pays for it unasked. */
+    @Test fun whatKeepingTheSoundCosts() {
+        start(flags = 4)
+        fun perFrameNs(): Long {
+            val f = ShortArray(1280)
+            repeat(20_000) { engine.onMicFrame(f) }
+            val t = System.nanoTime()
+            repeat(20_000) { engine.onMicFrame(f) }
+            return (System.nanoTime() - t) / 20_000
+        }
+        val off = perFrameNs()
+        ha.unsubscribe(); subscribe(12)
+        val on = perFrameNs()
+        println("wake word audio: ${engine.wakeAudio.samples!!.size * 2} bytes kept, $off ns a frame without, $on ns with (a frame is 80 ms)")
+        assertEquals(48_000, engine.wakeAudio.samples!!.size * 2)
+    }
+}

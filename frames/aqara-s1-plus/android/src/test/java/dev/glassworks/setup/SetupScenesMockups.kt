@@ -48,6 +48,16 @@ class SetupScenesMockups {
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun addSquare() = shape(480, 480, "480x480") { TestFrames.tablet(it) }.approval()
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun addUpright() = shape(800, 1280, "800x1280") { TestFrames.tablet(it) }.approval()
 
+    /** Finding Home Assistant alone, with every reason a typed address can fail for: English, then the longest. */
+    private fun find(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) {
+        shape(w, h, prefix, frame).find()
+        dev.glassworks.i18n.Language.setProfile("de")
+        try { shape(w, h, "$prefix-de", frame).find() } finally { dev.glassworks.i18n.Language.setProfile(null) }
+    }
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun findS1() = find(1440, 720, "s1") { TestFrames.s1() }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun findSquare() = find(480, 480, "480x480") { TestFrames.tablet(it) }
+    @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun findPhone() = find(720, 1600, "phone") { TestFrames.phone(it) }
+
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1() = shape(1440, 720, "s1") { TestFrames.s1() }.all()
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = shape(1280, 800, "1280x800") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun small() = shape(1024, 600, "1024x600") { TestFrames.tablet(it) }.all()

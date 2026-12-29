@@ -304,9 +304,20 @@ internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String, 
     if (origin.isNullOrBlank()) return null
     val search = if (dashPath in StrategyPanels.ALL) currentUrl?.substringBefore('#')?.substringAfter('?', "") else null
     val suffix = if (search.isNullOrEmpty()) "" else "?$search"
-    if (dashPath in StrategyPanels.SINGLE) return "${origin.trimEnd('/')}/$dashPath$suffix"
+    val view = dashboardViewPath(dashPath, viewPath)
+    // What an address has below the view it opens is a sidebar panel's (2027.1), and stays while that view does.
+    val below = currentUrl?.takeIf { '/' in view && OAuth.origin(it) == OAuth.origin(origin) }?.let(::addressPath)?.takeIf { it.startsWith("$view/") }
+    return "${origin.trimEnd('/')}/${below ?: view}$suffix"
+}
+
+/** [url]'s path as written, without the slashes around it: `wall-test/living/logs`. */
+internal fun addressPath(url: String): String =
+    url.substringBefore('#').substringBefore('?').substringAfter("://", "").substringAfter('/', "").trim('/')
+
+internal fun dashboardViewPath(dashPath: String?, viewPath: String): String {
+    if (dashPath != null && dashPath in StrategyPanels.SINGLE) return dashPath
     val dash = dashPath?.takeIf { it.isNotBlank() } ?: "lovelace"
     // This path comes from the dashboard config. Keep existing escapes when rebuilding the page address.
     val segment = Uri.encode(viewPath, ";:@&=+$,%")
-    return "${origin.trimEnd('/')}/$dash/$segment$suffix"
+    return "$dash/$segment"
 }

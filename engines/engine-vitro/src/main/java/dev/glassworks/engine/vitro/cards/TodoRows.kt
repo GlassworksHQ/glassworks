@@ -112,8 +112,26 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     /** [markdown]'s blocks, parsed once while an item has it: every change to the list builds all its rows again. */
     private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx, secondaryCss).blocks(markdown) }
 
+    /** A kept row and its parsed description contain icon, marker and link colors. Keep both
+     * across unrelated answers. During a drag the list defers the render until the row lands. */
+    fun followColors(column: View, render: () -> Unit) {
+        if (ctx.scope.colors == null) return
+        fun colors() = listOf(ctx.primaryInk, ctx.secondaryInk, ctx.liveColor("warning-color"), ctx.liveColor("primary-color"))
+        var ink = colors()
+        ctx.onColors(column) {
+            val next = colors()
+            if (next != ink) {
+                parsed.clear()
+                earlier.clear()
+                ink = next
+                kept.clear()
+                render()
+            }
+        }
+    }
+
     private fun dueColor(item: TodoItem, overdue: Boolean): Int =
-        if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor
+        if (overdue && !item.completed) ctx.liveColor("warning-color") else ctx.secondaryInk
 
     /** Writes each due line as it reads at [now], where it changed. */
     fun refreshDue(now: Long) {
@@ -139,7 +157,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
      * touch area is the row's height there.
      */
     private fun deleteButton(item: TodoItem): View = FrameLayout(ctx.context).apply {
-        val color = if (modern) ctx.theme.primaryTextColor else ctx.theme.secondaryTextColor
+        val color = if (modern) ctx.primaryInk else ctx.secondaryInk
         val low = if (modern) 0 else ctx.px(12f)
         clipToPadding = false
         addView(MdiIconView(ctx.context).apply { setIcon("mdi:delete", color) },
@@ -163,7 +181,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             if (deletes) addView(deleteButton(item))
             return
         }
-        val color = if (modern) ctx.theme.primaryTextColor else ctx.theme.secondaryTextColor
+        val color = if (modern) ctx.primaryInk else ctx.secondaryInk
         clipToPadding = false
         // Before 2026.12 it stands in mwc's 24 px `meta` slot, 8 px after the text.
         addView(reorder.handle(item, this, !host.unavailable && item.named, color, gapCss = if (modern) 16f else 8f, slotCss = if (modern) 32f else 24f))
@@ -189,7 +207,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val row = when {
             modern -> TodoItemRow(ctx.context, item.completed)
             isMultiline(item) -> TodoItemRow(ctx.context, item.completed, oldLinePx = 21f * ctx.dp)
-            else -> LinearLayout(ctx.context)
+            else -> dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)
         }
         row.apply {
             orientation = LinearLayout.HORIZONTAL
@@ -240,7 +258,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val clipped = !isMultiline(item)
         // From HA 2026.12 a multiline row's summary wraps ([TodoText]).
         val wraps = modern && !clipped
-        val text = (if (wraps) wrapLabel(primarySize, ctx.theme.primaryTextColor) else todoLabel(primarySize, ctx.theme.primaryTextColor, cut = clipped)).apply {
+        val text = (if (wraps) wrapLabel(primarySize, ctx.primaryInk) else todoLabel(primarySize, ctx.primaryInk, cut = clipped)).apply {
             todoSpacing(modern, primarySize)
             this.text = item.summary
             if (!wraps) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -338,20 +356,20 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         if (blocks.isEmpty()) return null
         val lineRatio = if (modern) 1.6f else 21f / 12f
         val line = if (modern) secondaryCss * 1.6f else 21f
-        val size = wrapLabel(secondarySize, ctx.theme.secondaryTextColor).paint
+        val size = wrapLabel(secondarySize, ctx.secondaryInk).paint
         val linePx = lineRatio * size.textSize
         val above = CssLineBoxSpan.geckoAbove(-size.fontMetrics.ascent, size.fontMetrics.descent, size.textSize, linePx)
         val bullet = (MdListSymbol.markerRun(size.textSize, linePx).above - above).coerceAtLeast(0f) / ctx.dp
         return TodoDescription(
             blocks, last, line, bullet, ctx.dp,
-            make = { wrapLabel(secondarySize, ctx.theme.secondaryTextColor) },
+            make = { wrapLabel(secondarySize, ctx.secondaryInk) },
             makeTable = { node ->
                 ctx.descriptionStyle(node, size.textSize, linePx)
                 renderer().table(node)
             },
             makeAlert = { type, body ->
                 HaAlert(ctx, type).apply {
-                    bindDescription(body, secondarySize, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f, ::renderer)
+                    bindDescription(body, secondarySize, ctx.secondaryInk, if (modern) ctx.theme.fontScale else 1f, ::renderer)
                 }
             },
         ).apply {
@@ -423,3 +441,27 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         const val TODO_DELETE = 48f
     }
 }
+
+// HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
+internal fun todoHeaderCss(ctx: VitroCardContext, h: LinearLayout): Float {
+    // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
+    val em = if (h is TodoHeaderRow) ctx.pageCssPx(PageSize.M) else 14f
+    val margin = (0.83f * em * 60f).roundToInt() / 60f
+    val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
+    return if (h.getChildAt(1).visibility == View.VISIBLE) maxOf(48f, title) else title
+}
+
+internal fun VitroCardContext.followTodoInput(input: TextView) {
+    fun colors() {
+        input.setTextColor(inputInk())
+        input.setHintTextColor(liveColor("ha-color-neutral-60"))
+    }
+    colors()
+    onColors(input) { colors() }
+}
+
+internal inline fun VitroCardContext.todoIcon(name: String, crossinline color: () -> Int) =
+    MdiIconView(context).apply {
+        setIcon(name, color())
+        onColors(this) { tintColor = color() }
+    }

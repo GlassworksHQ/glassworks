@@ -164,6 +164,74 @@ class VoiceAssistantControllerTest {
         assertTrue(controller.onWakeWord("Hey Jarvis"))
     }
 
+    /** #5333: a wake word the app used (a ringing timer it stopped) leaves no trace, and the next one runs. */
+    @Test
+    fun aWakeWordTheAppTookStartsNothingAndTheNextOneRuns() {
+        controller.onSubscribe(true)
+        var asked = 0
+        controller.wakeWordTaken = { ++asked == 1 }
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals("nothing sent: $sent", 0, sent.size)
+        assertEquals("nothing shown or played: $events", 0, events.size)
+        assertEquals(State.IDLE, controller.currentState)
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        assertEquals("Hey Jarvis", requests().single().string(5))
+        assertEquals(listOf(VoiceEvent.WakeDetected), events)
+        assertEquals(2, asked)
+    }
+
+    /** With Home Assistant away a timer can still be stopped: no "not connected" error for a word that wasn't for it. */
+    @Test
+    fun theAppIsAskedWithoutHomeAssistantToo() {
+        controller.wakeWordTaken = { true }
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(0, events.size)
+    }
+
+    /** The talk button, Home Assistant's start_conversation and a follow-up question are for Assist, whatever else shows. */
+    @Test
+    fun onlyAWakeWordCanBeTaken() {
+        controller.onSubscribe(true)
+        controller.wakeWordTaken = { throw AssertionError("asked") }
+        assertTrue(controller.startListening())
+        controller.cancel()
+        controller.onAnnounce("http://ha/a.mp3", "Close the garage?", "", startConversation = true)
+        pendingDone!!(true)
+        assertEquals("start_conversation listens", State.STARTING, controller.currentState)
+        controller.onStartResponse(0, false)
+        controller.onEvent(VoiceEventType.INTENT_END, mapOf("continue_conversation" to "1"))
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/t.mp3"))
+        pendingDone!!(true)
+        assertEquals("a follow-up question listens", State.STARTING, controller.currentState)
+    }
+
+    /** During a run the word isn't asked about: the run goes on. Nor once the pane closed, or while a camera has the microphone. */
+    @Test
+    fun aRunGoesOnAndAWakeWordThatCouldNotRunIsNotTaken() {
+        var asked = 0
+        startRun()
+        controller.wakeWordTaken = { asked++; true }
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(State.STREAMING, controller.currentState)
+        controller.cancel()
+        assertTrue(controller.lendMicrophone())
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        controller.returnMicrophone()
+        controller.close()
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun aFailingAppLeavesTheWakeWordToAssist() {
+        controller.onSubscribe(true)
+        controller.wakeWordTaken = { throw IllegalStateException("broken") }
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        controller.cancel()
+        controller.wakeWordTaken = { throw NoClassDefFoundError("broken") } // an Error must not end the microphone's thread
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+    }
+
     @Test
     fun wakeWithoutHomeAssistantIsAnError() {
         assertFalse(controller.onWakeWord("Hey Jarvis"))
@@ -326,5 +394,161 @@ class VoiceAssistantControllerTest {
         assertEquals(State.IDLE, controller.currentState)
         assertEquals(requestsBefore, requests().size)
         assertEquals(1, events.count { it == VoiceEvent.Idle })
+    }
+
+    /** A subscription as the server hands it out. [onSend] decides what a send does; by default it takes everything. */
+    private class FakeSubscription(override val flags: Int = 12, private val client: String = "ha") : VoiceSubscription {
+        override var active = true
+        override var connected = true
+        val audio = ArrayList<Int>()
+        var onSend: () -> Boolean = { true }
+        override fun sameClient(other: VoiceSubscription) = other is FakeSubscription && other.client == client
+        var stops = 0
+        override fun send(type: Int, payload: ProtoWriter): Boolean {
+            if (!active || !onSend()) return false
+            if (type == Msg.VOICE_ASSISTANT_REQUEST && !ProtoMessage(payload.toByteArray()).bool(1)) stops++
+            if (type == Msg.VOICE_ASSISTANT_AUDIO && !ProtoMessage(payload.toByteArray()).bool(2)) audio += ProtoMessage(payload.toByteArray()).bytes(1)[0].toInt()
+            return true
+        }
+    }
+
+    private fun startCheckOn(subscription: FakeSubscription, controller: VoiceAssistantController = this.controller) {
+        controller.onSubscribe(subscription, true)
+        val match = WakeWordMatch(subscription, "okay_nabu", 1f, 0.97f, byteArrayOf(1, 0), byteArrayOf(2, 0))
+        assertTrue(controller.onWakeWord("Okay Nabu", match))
+    }
+
+    /** #5323: the server swaps the subscription before it tells the controller, and a frame can arrive in between. */
+    @Test
+    fun aFrameRefusedJustBeforeTheSwitchGoesToTheNextSubscriptionInOrder() {
+        val old = FakeSubscription()
+        startCheckOn(old)
+        controller.onMicAudio(byteArrayOf(3, 0))
+        old.active = false
+        controller.onMicAudio(byteArrayOf(4, 0))
+        controller.onSubscribe(old, false)
+        controller.onMicAudio(byteArrayOf(5, 0))
+        val next = FakeSubscription(flags = 4)
+        controller.onSubscribe(next, true)
+        controller.onMicAudio(byteArrayOf(6, 0))
+        assertEquals(listOf(1, 2, 3), old.audio)
+        assertEquals(listOf(4, 5, 6), next.audio)
+        assertEquals(0, controller.keptChunks)
+    }
+
+    /** Sending what was kept can find the queue full: the server closes the connection and says so within the call. */
+    @Test
+    fun aConnectionThatClosesWhileTheKeptSoundGoesOutStaysGone() {
+        val old = FakeSubscription()
+        startCheckOn(old)
+        old.active = false
+        controller.onSubscribe(old, false)
+        controller.onMicAudio(byteArrayOf(3, 0))
+        val next = FakeSubscription()
+        next.onSend = {
+            next.active = false
+            next.connected = false
+            controller.onSubscribe(next, false)
+            false
+        }
+        controller.onSubscribe(next, true)
+        assertFalse(controller.isSubscribed)
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals(0, controller.keptChunks)
+        assertEquals("nothing was shown", emptyList<VoiceEvent>(), events)
+    }
+
+    /** Back after more than the second a change of flags may take: the old run and its sound are over, the client is welcome. */
+    @Test
+    fun aClientThatComesBackTooLateStartsAfresh() {
+        val old = FakeSubscription()
+        startCheckOn(old)
+        old.active = false
+        controller.onSubscribe(old, false)
+        controller.onMicAudio(byteArrayOf(3, 0))
+        now += 1_001
+        val next = FakeSubscription()
+        controller.onSubscribe(next, true)
+        assertEquals("no sound from before", emptyList<Int>(), next.audio)
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals(0, controller.keptChunks)
+        assertTrue(controller.isSubscribed)
+        startCheckOn(next)
+        assertTrue(controller.checking)
+    }
+
+    /** The limit is for the command. A check that takes longer than that must not end it before it began. */
+    @Test
+    fun theCommandLimitWaitsForTheVerdict() {
+        val short = VoiceAssistantController(
+            send = { _, _ -> true },
+            player = object : UrlPlayer {
+                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
+                override fun stop() {}
+            },
+            wakeWords = object : WakeWordCatalog {
+                override fun available() = emptyList<WakeWordInfo>()
+                override fun activeIds() = emptyList<String>()
+                override fun setActive(ids: List<String>) {}
+            },
+            emit = { events += it }, maxStreamMs = 3_000, clock = { now },
+        )
+        val ha = FakeSubscription()
+        startCheckOn(ha, short)
+        now += 4_000
+        short.onMicAudio(byteArrayOf(3, 0))
+        short.tick()
+        assertTrue(short.checking)
+        assertEquals("nothing is shown", emptyList<VoiceEvent>(), events)
+        short.onEvent(ha, VoiceEventType.WAKE_WORD_END, emptyMap())
+        now += 3_000
+        short.tick()
+        assertEquals(State.STREAMING, short.currentState)
+        now += 1
+        short.tick()
+        assertEquals(State.AWAITING, short.currentState)
+        assertEquals(listOf(VoiceEvent.Listening, VoiceEvent.Thinking), events)
+    }
+
+    /** The verdict is in the same moment as the deadline, and neither a frame nor a tick came first. */
+    @Test
+    fun anAcceptAfterTheDeadlineIsTooLate() {
+        val ha = FakeSubscription()
+        startCheckOn(ha)
+        now += 6_000
+        controller.onEvent(ha, VoiceEventType.WAKE_WORD_END, emptyMap())
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals("Home Assistant is told", 1, ha.stops)
+        assertEquals(emptyList<VoiceEvent>(), events)
+    }
+
+    @Test
+    fun anAcceptFromTheClientBeforeCannotAcceptForTheNextOne() =
+        answerCrossesATakeover { old -> controller.onEvent(old, VoiceEventType.WAKE_WORD_END, emptyMap()) }
+
+    @Test
+    fun aRefusalFromTheClientBeforeCannotEndTheNextOnesRun() =
+        answerCrossesATakeover { old -> controller.onStartResponse(old, 0, true) }
+
+    /** [answer] of the old client waits for the controller's lock while another client takes over and starts a check. */
+    private fun answerCrossesATakeover(answer: (VoiceSubscription) -> Unit) {
+        val old = FakeSubscription()
+        startCheckOn(old)
+        val next = FakeSubscription(client = "another")
+        val late = Thread { answer(old) }
+        old.onSend = {
+            // Under the controller's lock, as a send is.
+            late.start()
+            val until = System.currentTimeMillis() + 5_000
+            while (late.state != Thread.State.BLOCKED && System.currentTimeMillis() < until) Thread.sleep(1)
+            old.active = false
+            startCheckOn(next)
+            false
+        }
+        controller.onMicAudio(byteArrayOf(3, 0))
+        late.join(5_000)
+        assertFalse(late.isAlive)
+        assertTrue("the next client's check still waits for its own answer", controller.checking)
+        assertEquals(emptyList<VoiceEvent>(), events)
     }
 }

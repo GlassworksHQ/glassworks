@@ -14,6 +14,7 @@ internal class HomeAreaStrategy(
     private val inputs: HomeOverviewStrategy.Inputs,
     private val attributes: (String) -> JSONObject?,
     private val modernNames: Boolean = true,
+    private val lights: RoomLights = RoomLights.WholeArea,
 ) {
     private val reg = inputs.registries
     private fun filter(f: EntityFilter) = HomeEntityFilters.filter(f, reg, inputs.deviceClass, inputs::hasState)
@@ -29,14 +30,15 @@ internal class HomeAreaStrategy(
         val used = HashSet<String>()
         fun summary(key: String, label: String, filters: List<HomeSummaries.Filter>) {
             // A window may appear in both Climate and Security. Exclude it only from the later device sections.
-            val found = HomeEntityFilters.findEntities(ids, filters.map { filter(it.entityFilter) })
+            val matches = HomeEntityFilters.findEntities(ids, filters.map { filter(it.entityFilter) })
+            val found = if (key == "light") lights.filter(matches) else inputs.visible(key, matches)
             if (found.isEmpty()) return
             used.addAll(found)
             val heading = heading(label).put("icon", HomeSummaries.ICONS.getValue(key))
             val panel = if (key == "media_players") "media-players" else if (key in inputs.panels) "/$key" else null
             if (panel != null) heading.put("tap_action", navigate("$panel?historyBack=1"))
             if (key == "light") {
-                val badges = LightPanel.powerBadges(area, found, inputs.localize, smallOnly = false)
+                val badges = LightPanel.powerBadges(area, found, inputs.localize, lights, smallOnly = false)
                 if (!modernNames) for (i in 0 until badges.length()) badges.getJSONObject(i).remove("label")
                 heading.put("badges", badges)
             }

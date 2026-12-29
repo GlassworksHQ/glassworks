@@ -766,9 +766,10 @@ object VitroDump {
             emitSurfaceContent(vv, density, texts, charts, described, footer, footerRect, viewport.takeIf { energy })
         } else if (panel && !chrome && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
-                .filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull()
+                .filterIsInstance<dev.glassworks.engine.vitro.panels.NativePanelView>().lastOrNull()
                 ?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
-            val picker = nativePanel?.shownPicker?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val recorder = nativePanel as? dev.glassworks.engine.vitro.panels.RecorderPanelView
+            val picker = recorder?.shownPicker?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             if (nativePanel == null || nativePanel.isLoading || (wantPicker && picker == null)) panelPending = 1
             if (nativePanel != null) {
                 val slotView: View = if (picker != null) vv else nativePanel
@@ -795,9 +796,9 @@ object VitroDump {
                         itemRows.firstOrNull { it.contentDescription?.toString() == rowLabel }
                             ?.let { emitPickerRowRegions(regions, name, it) }
                     }
-                } else {
-                    addViewRegion(regions, "toolbar", nativePanel.toolbarChromeView, false)
-                    addViewRegion(regions, "sources-pane", nativePanel.sourcesPaneView, false)
+                } else if (recorder != null) {
+                    addViewRegion(regions, "toolbar", recorder.toolbarChromeView, false)
+                    addViewRegion(regions, "sources-pane", recorder.sourcesPaneView, false)
                 }
                 val pickerRect = picker?.let { p ->
                     val s = p.sheetSurface

@@ -310,10 +310,10 @@ describe('text made outside React', () => {
 });
 
 describe("the panel's setup page (/setup)", () => {
-  const page = (view: LanView) => {
+  const page = (view: LanView, lang = 'de') => {
     const state = { view, rail: FULL_RAIL };
     const lan = { subscribe: () => () => {}, get: () => state } as unknown as LanSession;
-    return render(<I18nProvider loaders={{ setup: loadSetup }} initial={{ lang: 'de', catalogs: { setup: read('setup', 'de') } }}><LanPage lan={lan} /></I18nProvider>);
+    return render(<I18nProvider loaders={{ setup: loadSetup }} initial={{ lang, catalogs: { setup: read('setup', lang) } }}><LanPage lan={lan} /></I18nProvider>);
   };
 
   it("speaks the phone's language: its title, rail, screens, and the session's notes", () => {
@@ -325,10 +325,26 @@ describe("the panel's setup page (/setup)", () => {
     expect(screen.getByRole('button', { name: 'Code auf dem Panel anzeigen' })).toBeTruthy();
   });
 
-  it('draws the markup inside a sentence where the language puts it', () => {
-    const { container } = page({ at: 'pair', open: false, shown: false });
-    expect(container.querySelector('.lede b')!.textContent).toBe('Einrichtung über das Netzwerk erlauben');
-    expect(container.querySelector('.lede')!.textContent).toBe(format(read('setup', 'de')['lan.pair.off.body']!, { allow: 'Einrichtung über das Netzwerk erlauben' }));
+  it('offers the shortened server address inline without submitting the form', () => {
+    const address = 'https://homeassistant.local';
+    const error = setupText('ha.error.serverAddress', { address });
+    page({ at: 'setup', setup: { phase: 'ha', ha: { signedIn: false }, error } });
+    const template = read('setup', 'de')['ha.error.serverAddress'];
+    if (!template) throw new Error('Missing German server address message');
+    expect(screen.getByRole('alert').textContent).toBe(format(template, { address }));
+    fireEvent.click(screen.getByRole('button', { name: address }));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(address);
+  });
+
+  it.each(AVAILABLE)('points to the panel’s Security section and highlights its action in %s', (lang) => {
+    const file = join(process.cwd(), '../../../core/src/main/resources/dev/glassworks/i18n/settings', `${lang}.json`);
+    const settings: Record<string, string> = JSON.parse(readFileSync(file, 'utf8'));
+    const { container } = page({ at: 'pair', open: false, shown: false }, lang);
+    const allow = settings['settings.security.allowSetup']!;
+    const message = container.querySelector('.lede')!;
+    expect(message.textContent).toContain(settings['settings.security.title']);
+    expect(message.querySelector('b')!.textContent).toBe(allow);
+    expect(message.textContent).toBe(format(read('setup', lang)['lan.pair.off.body']!, { allow }));
   });
 });
 
@@ -342,6 +358,6 @@ describe('rich', () => {
     render(<Bold />);
     const p = screen.getByTestId('rich');
     expect(p.querySelector('b')!.textContent).toBe('Allow setup over the network');
-    expect(p.textContent).toMatch(/^Home Assistant has already added this panel, so it only pairs with a browser when you allow it\. Choose Allow setup over the network on the panel's device page/);
+    expect(p.textContent).toContain('Settings → Security and choose Allow setup over the network.');
   });
 });

@@ -164,7 +164,7 @@ internal class BuildScheduler(private val view: VitroView) {
         // A view that picks its entities at run time (auto-entities) names none of them: it waits for HA's answer for
         // every entity, as HA's frontend draws a view once hass has every state. Built before, it matches nothing.
         val all = CardRouter.followsAllEntities(viewCfg)
-        fun known() = refs.all { store[it] != null || store.isMissing(it) } && (!all || store.answeredAll)
+        fun known() = refs.all(store::isSettled) && (!all || store.settledAll)
         if ((refs.isEmpty() && !all) || known()) return false
         val config = view.dashboard
         lateinit var timeout: Runnable
@@ -188,7 +188,7 @@ internal class BuildScheduler(private val view: VitroView) {
         fun queueCheck() {
             if (checkQueued.compareAndSet(false, true)) view.mainHandler.post(check)
         }
-        // Each unknown entity's listener hears its state land, and HA's answer that it doesn't exist (markSnapshot).
+        // A state, a confirmed absence or a refused read wakes the wait.
         val unsubs = refs.filter { store[it] == null }.map { id -> store.subscribe(id) { queueCheck() } } +
             listOfNotNull(if (all) store.subscribeSnapshot { queueCheck() } else null)
         mine = Wait(index) {

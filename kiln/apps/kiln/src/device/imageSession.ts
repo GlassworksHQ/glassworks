@@ -11,6 +11,7 @@ import { AdbAuthTimeout, AdbBusy, pemToPkcs8, type PanelShell } from '@glasswork
 import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '@glassworks/app-adb';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
+import { InstallMeasurement } from '../report/installs';
 import { cap as capText } from '../i18n/made';
 import { pickedNothing } from './say';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
@@ -198,7 +199,7 @@ export interface RestoreView {
 
 /** The way back from an in-place install (installer.json `wayBack.how` restore-blocks). */
 export interface UndoView {
-  at: 'start' | 'fastboot' | 'working' | 'done' | 'error';
+  at: 'start' | 'fastboot' | 'working' | 'error' | 'restart-error' | 'startup' | 'done';
   /** Where the restore point comes from: this browser, or a zip the person picked. None yet: neither. */
   source?: 'browser' | 'file';
   fileName?: string;
@@ -473,11 +474,19 @@ export class ImageSession {
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   get = () => this.state;
   private held = false;
+  private readonly stats = new InstallMeasurement();
   /** Screen changes so far: a restart asked for on one visit to the fastboot screen doesn't run on a later one. */
   private visits = 0;
   /** Connections asked for so far (a restart, a key read, fastboot, adb): a restart changes the state only while it is the latest. */
   private connects = 0;
   private set(patch: Partial<ImageState>) {
+    if (patch.screen === 'error' && !this.state.undo) {
+      const step = patch.work?.step ?? this.state.work?.step;
+      if (step === 'first-boot') this.stats.fail('startup', 'startup', 'written');
+      else if (step === 'app-install') this.stats.fail('app', 'apkInstall', 'android');
+      else if (step?.startsWith('flash-')) this.stats.fail('flash', 'flash', 'connected');
+      else this.stats.fail('patch', 'other', 'connected');
+    }
     if (patch.screen !== undefined && patch.screen !== this.state.screen) {
       this.visits++;
       // another screen: the resume screen has done its job
@@ -1627,10 +1636,19 @@ export class ImageSession {
       this.log('', 'fastboot accepted every write');
       this.log('', `not read back: fastboot can't read a partition, and after the restore ${this.d.frame.the} no longer lets this browser in over adb. Everything was checked before the first write (above)`);
       this.log(`Restarting ${this.d.frame.the}`);
-      await fb.reboot();
+      try {
+        await fb.reboot({ rejectOnFail: true });
+      } catch (e) {
+        // All writes were acknowledged. Keep their checkpoint for the same checked retry.
+        this.letGo(fb);
+        this.log('Restart unconfirmed after fastboot accepted every write');
+        this.set({ undo: { ...this.state.undo!, at: 'restart-error', x: 1, error: (e as Error).message } });
+        return;
+      }
       this.d.progress?.set(undefined);
       this.undoWrote = undefined;
-      this.set({ undo: { ...this.state.undo!, at: 'done', x: 1 } });
+      this.log('', 'restart requested, waiting for the original start screen');
+      this.set({ undo: { ...this.state.undo!, at: 'startup', x: 1, error: undefined } });
     } catch (e) {
       // a refusal or a failed write: nothing goes on with this connection (Try again and another restore point connect
       // again); a write that finished rebooted, which let go already
@@ -1639,6 +1657,18 @@ export class ImageSession {
       if (e instanceof RestoreRefused) { this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', refused: e.message, error: undefined } }); return; }
       this.set({ connecting: false, undo: { ...this.state.undo!, at: this.state.undo?.at === 'working' ? 'error' : 'fastboot', error: (e as Error).message } });
     }
+  }
+
+  /** The restored system no longer trusts this browser. Only the owner can see it start. */
+  confirmUndoStartup() {
+    const u = this.state.undo;
+    if (this.state.screen !== 'undo' || this.state.connecting || (u?.at !== 'startup' && u?.at !== 'restart-error')) return;
+    if (u.at === 'restart-error') {
+      this.d.progress?.set(undefined);
+      this.undoWrote = undefined;
+    }
+    this.log('', 'owner confirmed the original start screen');
+    this.set({ undo: { ...u, at: 'done', error: undefined }, connectError: undefined });
   }
 
   /** The files the frame says the restore image puts back (InPlaceCode `restored`); a manifest it can't read is refused. */
@@ -1763,6 +1793,7 @@ export class ImageSession {
     const s = this.state;
     const fb = this.fb;
     if (!fb || !s.fastboot?.ok || !s.understood || s.screen === 'working') return;
+    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated);
     if (this.inPlace) return this.runFrom(0);
     const r = this.recipe;
     const steps = this.writes();
@@ -1991,6 +2022,8 @@ export class ImageSession {
       // the first start found stays for Done (the home screen, the key, the way back)
       this.d.progress?.set(undefined); // installed: the standard flow's routes resume from here
       this.set({ screen: this.state.link ? 'download' : 'choose', firstBoot: fb, key, changed: undefined, work: { step: this.state.work?.step ?? 'first-boot', x: 1 } });
+      if (this.stats.active) await this.stats.readBuild(p);
+      this.stats.success();
       this.d.handOver?.(p);
     } catch (e) {
       this.log('Stopped', (e as Error).message);

@@ -379,6 +379,9 @@ data class ThemeCatalog(
 ) {
     internal fun has(change: HaChange) = HaRelease.has(change, haVersion)
 
+    /** These themes on the release [haConfig] says, before Home Assistant has sent them again. */
+    internal fun forRelease(haConfig: JSONObject): ThemeCatalog = copy(haVersion = HaRelease.knownVersion(haConfig) ?: haVersion)
+
     data class ThemeDefinition(
         val base: Map<String, String>,
         val light: Map<String, String> = emptyMap(),

@@ -8,6 +8,7 @@ import { apkPackage } from '@glassworks/app-adb';
 import { cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Installed, type Removed } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
+import { appFailure, InstallMeasurement } from '../report/installs';
 import { cap as capText } from '../i18n/made';
 import { askAdb } from './adbAsk';
 import type { DeviceProgress } from './imageSession';
@@ -276,6 +277,8 @@ export class AppSession {
 
   private async work(flow: 'install' | 'undo', run: (onPhase: (p: DevicePhase) => void) => Promise<Result>): Promise<void> {
     if (!this.panel || this.state.screen === 'working') return;
+    const stats = new InstallMeasurement();
+    if (flow === 'install') stats.begin(this.frame.id);
     this.ops++;
     this.set({ screen: 'working', flow, phases: [], error: undefined, result: undefined });
     this.d.progress?.set({ at: 'written' });
@@ -288,9 +291,14 @@ export class AppSession {
       // starts from Connect: it holds no device any more
       const panel = this.panel;
       this.panel = undefined;
+      if (stats.active) await stats.readBuild(panel);
+      stats.success();
       this.set({ screen: 'pick', report: undefined, phases: [], result });
       this.d.handOver?.(panel, result);
     } catch (e) {
+      if (stats.active && !stats.hasVersion && this.panel) await stats.readBuild(this.panel);
+      const { phase, code, last } = appFailure(this.state.phases);
+      stats.fail(phase, code, last);
       this.log('Stopped', (e as Error).message);
       this.set({ screen: 'error', error: (e as Error).message });
     }

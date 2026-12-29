@@ -84,6 +84,21 @@ class EnergyBadgesTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ') }
 
+    @Test fun energyBadgesRestoreTheThemedPillAfterLoading() {
+        home()
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + mapOf("ha-badge-size" to "52px", "ha-badge-icon-size" to "28px"))
+        val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
+        val badge = page().buildBadge(CardConfig("power-total", JSONObject()), c)!!
+        badge.measure(0, 0)
+        assertEquals(0, badge.measuredHeight)
+        assertEquals(0, badge.minimumWidth)
+        show(badge)
+        badge.measure(0, 0)
+        assertEquals(c.px(52f), badge.measuredHeight)
+        assertEquals(c.px(52f), badge.minimumWidth)
+        assertEquals("1 kW", texts(badge).last())
+    }
+
     @Test fun aBadgeSaysWhatTheHomeUsesNowAndFollowsItsSensors() {
         home()
         val power = badge("""{"type": "power-total"}""")
@@ -98,6 +113,14 @@ class EnergyBadgesTest {
         assertEquals(listOf("sensor.sun", "sensor.grid"), watched.distinct())
         assertEquals("a title of its own", listOf("Gas now", "1.2 m³/h"), texts(badge("""{"type": "gas-total", "title": "Gas now"}""")))
         assertEquals("no sensor", listOf("Water flow rate", "0"), texts(badge("""{"type": "water-total"}""")))
+    }
+
+    @Test fun thePowerBadgeAddsGridSolarAndBatteryInThatOrderBeforeRounding() {
+        sources = JSONArray().put(source("grid", "sensor.grid")).put(source("battery", "sensor.battery")).put(source("solar", "sensor.sun"))
+        put("sensor.grid", "1000.3", "W")
+        put("sensor.battery", "32.1", "W")
+        put("sensor.sun", "22.6", "W")
+        assertEquals(listOf("Power usage", "1.06 kW"), texts(badge("""{"type": "power-total"}""")))
     }
 
     @Test fun anExternalStatisticDoesNotDelayTheFirstNumber() {

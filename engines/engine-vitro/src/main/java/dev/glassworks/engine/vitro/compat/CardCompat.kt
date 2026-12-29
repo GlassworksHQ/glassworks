@@ -398,7 +398,7 @@ object CardCompat {
         override fun iterator(): MutableIterator<String> = throw UnsupportedOperationException("the check only adds")
     }
 
-    private fun readsMedia(query: String) = VisibilityCondition.evaluateMediaQuery(query, 0, 0) != null
+    private fun readsMedia(query: String) = VisibilityCondition.evaluateMediaQuery(query, 0f, 0f) != null
 
     private const val SHEET_CACHE = 256
     private val sheetCache = object : LinkedHashMap<List<Any>, List<Pair<Int, String>>>(64, 0.75f, true) {

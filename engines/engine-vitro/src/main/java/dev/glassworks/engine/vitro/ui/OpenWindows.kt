@@ -204,7 +204,10 @@ internal object OpenWindows {
     /** What's in a dialog of its own (a time's menu in the to-do editor) belongs to the view it was made for, by its [context]. */
     private fun ownerOf(context: Context, anchor: View?): VitroView? =
         anchor?.let { a -> generateSequence(a.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? }
-            ?: wraps(context).firstNotNullOfOrNull { (it as? BesideContext)?.view?.get() } ?: activityOf(context)?.let { pages[it]?.get() }
+            ?: beside(context) ?: activityOf(context)?.let { pages[it]?.get() }
+
+    /** The view beside the page that [context] was made for ([BesideContext]); null for the page's own. */
+    fun beside(context: Context): VitroView? = wraps(context).firstNotNullOfOrNull { (it as? BesideContext)?.view?.get() }
 
     /** The activity [context] is, or wraps (a card's font context wraps the page's). */
     fun activityOf(context: Context): Activity? = wraps(context).firstNotNullOfOrNull { it as? Activity }

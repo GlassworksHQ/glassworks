@@ -23,6 +23,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -63,7 +64,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
             host.pad(MoreInfoPadding.CONTROL)
             return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
         }
-        val view = MoreInfoCoverView(ctx, entityId, wide = !host.bottomSheet) { host.inFrontend(entityId, "info", EDITS_FAVORITES) }
+        val view = MoreInfoCoverView(ctx, entityId, wide = !host.bottomSheet) { host.inFrontend(entityId, MoreInfoKind.EDIT_POSITIONS.key, EDITS_FAVORITES) }
         MoreInfoFlex.mount(host, view)
         host.onResize { view.resize(host.contentWidthPx, host.controlHeightPx) }
         return LateStateBinding(view::update)
@@ -76,8 +77,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
  * position/tilt toggle for a cover that has both, `ha-more-info-cover-buttons` (Open, Stop and Close as the cover
  * supports them) and, for an entity with a registry entry that can be set to a value, its favorite positions.
  *
- * Editing the favorites (HA's edit mode: a hold for an admin, or the dialog's menu) is HA's own: a hold opens HA's
- * dialog, where the same hold starts it. Before HA 2026.12 the sheet draws the older cover dialog ([redesigned]).
+ * An administrator edits favorites in HA's own dialog. Before HA 2026.12 the sheet draws the older cover dialog ([redesigned]).
  */
 internal class MoreInfoCoverView(
     private val ctx: VitroCardContext,
@@ -154,7 +154,6 @@ internal class MoreInfoCoverView(
         closeButton.setOnGuardedClick { send(CoverCommand(mode ?: CoverMode.POSITION, "close")) }
         favorites.onApply = { v -> send(CoverCommand(mode ?: CoverMode.POSITION, "set", v)) }
         favorites.onHold = {
-            // Editing the favorites is HA's: an admin's hold opens HA's dialog, where it's a hold away.
             if (ctx.haUser().optBoolean("is_admin", false)) openInFrontend() else null
         }
 
@@ -318,7 +317,7 @@ internal class MoreInfoCoverView(
             if (tilt) "mdi:arrow-top-right" else CoverLogic.openIcon(s),
             HaText.ui("ui.dialogs.more_info_control.cover.open"),
             HaText.ui(if (tilt) "ui.card.cover.open_tilt_cover" else "ui.card.cover.open_cover"),
-            if (tilt) CoverLogic.canOpenTilt(s) else CoverLogic.canOpen(s),
+            if (tilt) CoverLogic.canOpenTilt(s) else CoverLogic.canOpen(s, HaRelease.has(HaChange.COVER_OPEN_NO_STOP, ctx.haConfig())),
         )
         stopButton.bind(
             "mdi:stop",

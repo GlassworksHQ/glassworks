@@ -33,6 +33,7 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.engine.Drawing
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
@@ -72,13 +73,17 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
+import java.io.IOException
 import java.net.URI
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
 
 /** An app that can be Glassworks Pocket, with a browser that only notes what it's told to load. */
 class SetupFlowApp : Application(), GlassworksApp {
@@ -161,8 +166,12 @@ class SetupFlowTest {
     private lateinit var controller: ActivityController<PocketSetupActivity>
     private val activity get() = controller.get()
 
+    /** What goes wrong at every address, while it's set. */
+    @Volatile private var wrong: IOException? = null
+
     private val http = object : HttpPoster {
         override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
+        override fun getOrThrow(url: String, maxBytes: Int) = wrong?.let { throw it } ?: get(url, maxBytes)
         override fun postForm(url: String, body: String): Pair<Int, String> = error("unbound setup request")
         override fun on(connection: HomeConnection) = object : HttpPoster {
             override fun get(url: String, maxBytes: Int) = error("no probe")
@@ -289,6 +298,49 @@ class SetupFlowTest {
         tap("Continue")
         until("the login page") { engine.loads.size > before }
     }
+    private val address get() = views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }
+    private val untrusted get() = SSLHandshakeException("no").apply { initCause(CertificateException("Trust anchor for certification path not found.")) }
+
+    @Test fun aPastedDashboardStaysEditableWithoutStartingLogin() {
+        open()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        val paste = "https://homeassistant.local/lovelace/0"
+        address.setText(paste)
+        tap("Continue")
+        see(requireNotNull(TypedAddress.serverHint(paste)))
+        assertEquals(paste, address.text.toString())
+        assertTrue(engine.loads.isEmpty())
+    }
+
+    @Test fun anAddressThatDoesntWorkSaysWhyAndStaysToCorrect() {
+        open()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        address.setText("home.example")
+        for ((e, says) in listOf(untrusted to NoHome.UNTRUSTED, UnknownHostException() to NoHome.NAME)) {
+            wrong = e
+            tap("Continue")
+            see(says.text)
+            assertEquals("there to correct", "home.example", address.text.toString())
+            assertTrue(engine.loads.isEmpty())
+        }
+        wrong = null
+        tap("Continue")
+        until("the login page") { engine.loads.isNotEmpty() }
+    }
+
+    /** Android asks for names in .local itself from 12 on. Before, that's what to say of one it can't find, and only then. */
+    @Test @Config(sdk = [30]) fun aLocalNameOnAnOldAndroid() {
+        open()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        address.setText("homeassistant.local")
+        wrong = UnknownHostException()
+        tap("Continue")
+        see("This Android can't look up names that end in .local. Type the IP address, something like 192.168.1.20.")
+        wrong = untrusted
+        tap("Continue")
+        see(NoHome.UNTRUSTED.text)
+    }
+
     private fun callback(at: String): String {
         val login = engine.loads.last { it.startsWith("$at/auth/authorize") }
         return "$at/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(URI(login).rawQuery).getValue("state"))}"

@@ -74,3 +74,12 @@ internal object FallbackReturn {
         k == "auth_callback" || (k == "edit" && v == "1") || (k == "more-info-entity-id" && v.isNotEmpty())
     }
 }
+
+/** Back steps a page keeps. */
+private const val MAX_HISTORY = 50
+
+/** Records [url] for back; a wall panel runs for months, so only the last [MAX_HISTORY] are kept. */
+internal fun ArrayDeque<String>.rememberPage(url: String) {
+    addLast(url)
+    while (size > MAX_HISTORY) removeFirst()
+}

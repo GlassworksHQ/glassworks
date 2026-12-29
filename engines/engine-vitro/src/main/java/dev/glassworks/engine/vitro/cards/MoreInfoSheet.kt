@@ -21,6 +21,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -1067,7 +1068,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             visibility = GONE
             onApply = ::setPosition
             onHold = {
-                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, "info", EDITS_FAVORITES)
+                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, MoreInfoKind.EDIT_POSITIONS.key, EDITS_FAVORITES)
                 else null
             }
         }

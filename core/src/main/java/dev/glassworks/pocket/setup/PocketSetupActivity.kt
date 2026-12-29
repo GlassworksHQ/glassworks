@@ -38,6 +38,7 @@ import dev.glassworks.auth.TokenResult
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
@@ -439,17 +440,18 @@ class PocketSetupActivity : Activity() {
     private fun checkAddress(text: String) {
         val form = lost ?: return
         typed = text
+        TypedAddress.serverHint(text)?.let { return form.says(it) }
         val candidates = TypedAddress.candidates(text)
         if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong", "example" to example))
         form.checking(true)
         look()
         val asked = turn
-        search?.check(candidates) { url ->
+        search?.check(candidates) { url, why ->
             handler.post {
                 if (turn != asked || isDestroyed) return@post
                 if (url == null) form.says(when {
-                    TypedAddress.localName(candidates.first()) && !Platform.resolvesLocalNames -> T("pocket.setup.address.noLocalNames", "example" to example)
-                    else -> T("pocket.setup.address.noAnswer", "host" to TypedAddress.shown(candidates.first()))
+                    why == NoHome.NAME && TypedAddress.localName(candidates.first()) && !Platform.resolvesLocalNames -> T("pocket.setup.address.noLocalNames", "example" to example)
+                    else -> (why ?: NoHome.SILENT).text
                 })
                 else useHome(SetupHome(url, HaDiscovery.SOURCE_MANUAL, plain = text.trim().startsWith("http://", ignoreCase = true)))
             }

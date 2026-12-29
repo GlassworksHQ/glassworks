@@ -8,7 +8,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ScrollView
+import dev.glassworks.discovery.NoHome
 import dev.glassworks.frame.Frame
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Languages
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
@@ -196,12 +199,33 @@ class SetupShapesTest {
             s.covered = 0
             Mockup.layout(s, w, h); Mockup.idle()
         }.all()
-        assertEquals(listOf("02h", "02j", "03d", "03e"), seen)
+        assertEquals(listOf("02h", "02j", "03d") + List(NoHome.values().size + 1) { "03e" }, seen)
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theKeyboardOnTheS1() = typing(1440, 720, 379) { TestFrames.s1() }
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theKeyboardOnTheS1InGerman() = german { typing(1440, 720, 379) { TestFrames.s1() } }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun theKeyboardOnASquare() = typing(480, 480, 240)
+
+    /** Why an address didn't work is whole beside the address, with the way on, in every language: without a scroll. */
+    private fun reasons(w: Int, h: Int, keyboard: Int = 0) {
+        val wrong = ArrayList<String>()
+        try {
+            for (language in Languages.tags) {
+                Language.setProfile(language)
+                SetupScenes(w, h, { TestFrames.tablet(it) }) { name, s ->
+                    if (!name.startsWith("03e")) return@SetupScenes
+                    if (keyboard > 0) { (s as SetupOverlay).covered = keyboard; Mockup.layout(s, w, h); Mockup.idle(); Mockup.layout(s, w, h) }
+                    for (check in listOf(::whole, ::wayOn, ::nothingCut, ::wrongIsSeen)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += "$language ${e.message}" }
+                    if (keyboard > 0) { (s as SetupOverlay).covered = 0; Mockup.layout(s, w, h); Mockup.idle() }
+                }.find()
+            }
+        } finally { Language.setProfile(null) }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun reasonsOnASquare() = reasons(480, 480)
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun reasonsOnASquareWithAndroidsBar() = reasons(480, 408)
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun reasonsOverTheKeyboardOnASquare() = reasons(480, 480, keyboard = 240)
 
     /** A slow panel keeps no picture of the step that goes, and has the new light at once. What it holds up comes without its way there. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")

@@ -136,7 +136,8 @@ internal object CoverLogic {
         return if (modern) tilt in closedTilts(s) else tilt == 0.0
     }
 
-    fun canOpen(s: EntityState?) = !unavailable(s) && (assumed(s) || (!isFullyOpen(s) && !isOpening(s)))
+    fun canOpen(s: EntityState?, noStop: Boolean = false) = !unavailable(s) &&
+        (assumed(s) || (!isFullyOpen(s) && !(noStop && s != null && CoverState.openWithoutStop(s)) && !isOpening(s)))
     fun canClose(s: EntityState?) = !unavailable(s) && (assumed(s) || (!isFullyClosed(s) && !isClosing(s)))
     fun canStop(s: EntityState?) = !unavailable(s)
     fun canOpenTilt(s: EntityState?, modern: Boolean = true) = !unavailable(s) && (assumed(s) || !isFullyOpenTilt(s, modern))

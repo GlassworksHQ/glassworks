@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.FakeHaServer
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.RunBox
@@ -69,6 +70,7 @@ class ClockDigitsWidthTest {
 
     @After
     fun restore() {
+        VitroClock.reset()
         java.util.TimeZone.setDefault(zone)
         dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
     }
@@ -93,6 +95,11 @@ class ClockDigitsWidthTest {
      * px), all [widthCss] wide and 120 tall. Returns the cards and the page's pixels.
      */
     private fun page(widthCss: Int, cards: List<Pair<String, Int>>): Pair<List<ClockCardView>, Bitmap> {
+        val tenOhEight = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
+            clear(); set(2026, java.util.Calendar.NOVEMBER, 12, 10, 8)
+        }.time
+        // Attachment schedules a tick that can run during the 50 ms layout wait at a minute boundary.
+        VitroClock.freeze(tenOhEight.time)
         val views = cards.map { card(it.first) }
         val right = cards.maxOf { it.second } + widthCss + 24
         val holder = FrameLayout(activity).apply {
@@ -103,9 +110,6 @@ class ClockDigitsWidthTest {
             }
         }
         activity.setContentView(FrameLayout(activity).apply { addView(holder, FrameLayout.LayoutParams((right * dp).toInt(), (120 * dp).toInt())) })
-        val tenOhEight = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
-            clear(); set(2026, java.util.Calendar.NOVEMBER, 12, 10, 8)
-        }.time
         views.forEach { it.renderAt(tenOhEight) }
         org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
         val bmp = Bitmap.createBitmap(holder.width, holder.height, Bitmap.Config.ARGB_8888)

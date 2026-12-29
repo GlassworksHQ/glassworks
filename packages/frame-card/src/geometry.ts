@@ -5,7 +5,7 @@
 // The maths is the site's: fit the body to the stage, pose it for its mount, shade the sides that
 // face the viewer, and give the CSS-3D front glass the same transform. A dock part (the Pixel
 // Tablet dock) is built here, on the level floor, and drawn apart from the body so the body can lift off it.
-import type { ButtonPart, DockPart, FrameModel, TubePart } from './frame';
+import type { ButtonPart, DockPart, FrameModel, LensPart, PedestalPart, PodPart, TubePart } from './frame';
 import { PAINT } from './paint';
 
 type V3 = [number, number, number];
@@ -15,7 +15,7 @@ const VIEWS = {
   wall: { rx: 9, ry: -22 },
   floor: { rx: 3, ry: -24 },
   lean: { rx: 3, ry: -24 },
-  /* on a desk or counter, e.g. in a dock: from a little above */
+  /* on a desk or counter, e.g. in a dock */
   desk: { rx: 10, ry: -24 },
 } as const;
 const PERSPECTIVE = 170;
@@ -141,6 +141,57 @@ function dockShape(dk: DockPart, body: FrameModel['body'], lean: number, bodyFlo
   return { polygons: [...sides, pill, toe], plate, pins, floor, front, back, points: [...pill, ...toe] };
 }
 
+/** A closed prism: `a` and `b` are its two ends, sampled alike. */
+const prism = (a: V3[], b: V3[]): V3[][] => [
+  ...a.map((p, i) => {
+    const j = (i + 1) % a.length;
+    return [p, a[j]!, b[j]!, b[i]!];
+  }),
+  a,
+  b,
+];
+
+/**
+ * A fixed pedestal on the level floor (mm, y down, z towards the viewer): an upright column with fully round
+ * ends and a flat top, behind the leaned body, which hangs off its front (Meta Portal+). `gap` is from the
+ * body's lowest point to the floor; the foot's base is the bottom `foot.height` of the column's height.
+ */
+function pedestalShape(ped: PedestalPart, body: FrameModel['body'], lean: number, bodyFloor: number) {
+  const floor = bodyFloor + ped.gap;
+  const base = floor - (ped.foot?.height ?? 0);
+  const top = floor - ped.height;
+  const zc = rotate([0, 0, -body.depth / 2], LEVEL, lean)[2] + (ped.zOffset ?? 0);
+  const front = zc + ped.depth / 2;
+  const at = (y: number) => stadium(ped.width, ped.depth, 48).map(([x, dz]): V3 => [x, y, zc - dz]);
+  const column = prism(at(top), at(base));
+  // the foot: a thin rim under the column and, for one with a tongue, a tab out of the front
+  const foot: V3[][][] = [];
+  if (ped.foot) {
+    foot.push(prism(at(base), at(floor)));
+    const { tongue } = ped.foot;
+    if (tongue) {
+      const back = front - 6;
+      const tab = (y: number) => outline(tongue.width, tongue.depth + 6, Math.min(4, tongue.depth / 2), 4).map((p): V3 => [p.x, y, (front + tongue.depth + back) / 2 + p.y]);
+      foot.push(prism(tab(floor - ped.foot.height * 0.7), tab(floor)));
+    }
+  }
+  const seam: [V3, V3] | undefined = ped.seam ? [[0, top, front], [0, base, front]] : undefined;
+  return { column, foot, seam, top, floor, zc, points: [...column.flat(), ...foot.flat(2)] };
+}
+
+/** A pod on the level floor's axes: a rounded block in the body's frame, leaned with it, and the discs on its front. */
+function podShape(pod: PodPart, lean: number) {
+  const z = pod.z ?? 0;
+  const ring = outline(pod.width, pod.height, Math.min(pod.radius ?? Math.min(pod.width, pod.height) / 3, pod.width / 2, pod.height / 2), 6);
+  const end = (dz: number) => ring.map((p) => rotate([pod.x + p.x, pod.y + p.y, z + dz], LEVEL, lean));
+  const block = prism(end(pod.depth / 2), end(-pod.depth / 2));
+  const discs = (pod.caps ?? []).map((cap) => ({
+    cap,
+    points: ellipse(cap.radius, cap.radius, 0, 0, 24).map(([x, , y]) => rotate([pod.x + (cap.dx ?? 0) + x, pod.y + (cap.dy ?? 0) + y, z + pod.depth / 2], LEVEL, lean)),
+  }));
+  return { pod, block, discs, points: block.flat() };
+}
+
 /** A face's normal (Newell's method, which a many-sided cap needs too), unit length, or undefined if it has no area. */
 function normal(v: V3[]): V3 | undefined {
   const raw = v.reduce<V3>((s, p, i) => {
@@ -199,7 +250,32 @@ export type Button = {
   height: string;
   radius: string;
   color: string;
+  ring?: string;
   dots: { left: string; top: string }[];
+};
+
+/** A fixed vertical pedestal drawn behind the body (no hover lift). */
+export type Pedestal = {
+  faces: Face[];
+  fabric: boolean;
+  /** the thin base under it, and its tongue */
+  foot: Face[];
+  /** the fabric's seam, when the front faces the viewer */
+  seam?: { x1: number; y1: number; x2: number; y2: number };
+  /** the column's top and bottom on the stage, for the shade the body casts on it */
+  y0: number;
+  y1: number;
+};
+
+/** A front-bezel circular camera lens or indicator dot, positioned as % of the body. */
+export type Lens = {
+  left: string;
+  top: string;
+  /** its height, and its width too unless it is a pill */
+  size: string;
+  width?: string;
+  color: string;
+  ring?: string;
 };
 
 export type Geometry = {
@@ -207,10 +283,15 @@ export type Geometry = {
   stageH: number;
   faces: Face[];
   parts: Line[];
+  /** 3D protruding edge modules (e.g. top camera/shutter pod) drawn in the body's slab */
+  pods: Face[];
   buttons: Button[];
+  lenses: Lens[];
   floorShadow?: string;
   /** a dock part, drawn apart from the body so the body can lift off it */
   dock?: Dock;
+  /** a fixed vertical pedestal drawn behind the body */
+  pedestal?: Pedestal;
   /** CSS custom properties for the front glass, and for a docked body its lift (--ux, --uy, --us) */
   vars: Record<string, string>;
   /** 2D shift that centres what's drawn */
@@ -218,17 +299,19 @@ export type Geometry = {
   layout: Layout;
   finish: FrameModel['finish'];
   mount: FrameModel['mount'];
+  /** the picture-frame moulding's looks, drawn in CSS (--mat-*) */
+  mat?: { grain?: 'both' | 'light'; recess: boolean };
 };
 
-/** Fit, pose and project a model for a stage of the given aspect ratio (width / height). */
-/** Where the camera looks from, in degrees: `rx` from above, `ry` from the side (negative: from the right). */
+/** Where the camera looks from, in degrees: `rx` positive from below and negative from above, `ry` from the side (negative: from the right). */
 export type View = { rx: number; ry: number };
 
 /**
- * `view` overrides the mount's camera (VIEWS), e.g. to turn a model toward the text beside it; everything,
+ * Fit, pose and project a model for a stage of the given aspect ratio (width / height).
+ * `view` overrides the model's own camera or its mount's (VIEWS), e.g. to turn a model toward the text beside it; everything,
  * the sides, parts, dock, shadow and the glass's CSS pose, follows it.
  */
-export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[m.mount]): Geometry {
+export function geometry(m: FrameModel, stageAspect: number, view: View = m.view ?? VIEWS[m.mount]): Geometry {
   const lean = m.mount === 'lean' || m.mount === 'desk' ? (m.lean ?? 0) : 0;
   const stageH = 100 / stageAspect;
   const cx = 50;
@@ -242,17 +325,23 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
   const ring = outline(w, h, r);
   const tubes = (m.parts ?? []).filter((p): p is TubePart => p.kind === 'tube');
   const dockPart = (m.parts ?? []).find((p): p is DockPart => p.kind === 'dock');
+  const pedestalPart = (m.parts ?? []).find((p): p is PedestalPart => p.kind === 'pedestal');
+  const podParts = (m.parts ?? []).filter((p): p is PodPart => p.kind === 'pod');
   const buttonParts = (m.parts ?? []).filter((p): p is ButtonPart => p.kind === 'button');
+  const lensParts = (m.parts ?? []).filter((p): p is LensPart => p.kind === 'lens');
   const shell: V3[] = [
     ...ring.map((p): V3 => [p.x, p.y, d / 2]),
     ...ring.map((p): V3 => [p.x, p.y, -d / 2]),
   ];
-  const dock = dockPart && dockShape(dockPart, m.body, lean, Math.max(...shell.map((p) => rotate(p, LEVEL, lean)[1])));
+  const bodyFloor = Math.max(...shell.map((p) => rotate(p, LEVEL, lean)[1]));
+  const dock = dockPart && dockShape(dockPart, m.body, lean, bodyFloor);
+  const ped = pedestalPart && pedestalShape(pedestalPart, m.body, lean, bodyFloor);
+  const podShapes = podParts.map((p) => podShape(p, lean));
   const silhouette: V3[] = [
     ...shell,
     ...tubes.flatMap((p) => [p.from, p.to]),
-    // the dock is built on the level floor; turn it back into the body's frame, which P leans
-    ...(dock?.points ?? []).map((p) => rotate(p, LEVEL, -lean)),
+    // docks, pedestals and pods are built on the level floor; turn them back into the body's frame, which P leans
+    ...[...(dock?.points ?? []), ...(ped?.points ?? []), ...podShapes.flatMap((p) => p.points)].map((p) => rotate(p, LEVEL, -lean)),
   ];
 
   // scale mm to stage units so the drawing fills the stage with a margin; perspective makes this
@@ -304,7 +393,7 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
     .sort((a, b) => a.z - b.z)
     .map((p) => p.line);
 
-  // a soft shadow on the level floor under a standing or leaning device, or under its dock
+  // a soft shadow on the level floor under a standing or leaning device, or under its dock/pedestal
   let floorShadow: string | undefined;
   if (dock) {
     const { floor, front, back } = dock;
@@ -312,24 +401,31 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
     const rz = (front - back) * 0.6 * k;
     const zc = ((front + back) / 2) * k;
     floorShadow = ellipse(rx, rz, floor * k, zc).map((p) => project(rotate(p, view))).map(([x, y]) => `${f3(x)},${f3(y)}`).join(' ');
+  } else if (ped && pedestalPart) {
+    const rx = pedestalPart.width * 0.6 * k;
+    const rz = pedestalPart.depth * 0.66 * k;
+    floorShadow = ellipse(rx, rz, ped.floor * k, ped.zc * k).map((p) => project(rotate(p, view))).map(([x, y]) => `${f3(x)},${f3(y)}`).join(' ');
   } else if (m.mount !== 'wall') {
     const leaned = silhouette.map((p) => rotate([p[0] * k, p[1] * k, p[2] * k], { rx: 0, ry: 0 }, lean));
     const floorY = Math.max(...leaned.map((p) => p[1]));
     const base = leaned.filter((p) => p[1] > floorY - 0.5);
     const zc = base.reduce((sum, p) => sum + p[2], 0) / base.length;
-    const rx = w * 0.62 * k;
-    const rz = 220 * k;
+    const isDesk = m.mount === 'desk';
+    const rx = w * (isDesk ? 0.56 : 0.62) * k;
+    const rz = (isDesk ? Math.max(d * 1.6, h * 0.26) : 220) * k;
+    const zShift = (isDesk ? Math.max(d * 0.6, h * 0.1) : 60) * k;
     floorShadow = Array.from({ length: 28 }, (_, i): V3 => {
       const t = (i / 28) * Math.PI * 2;
-      return [Math.cos(t) * rx, floorY, zc - 60 * k + Math.sin(t) * rz];
+      return [Math.cos(t) * rx, floorY, zc - zShift + Math.sin(t) * rz];
     })
       .map((p) => project(rotate(p, view)))
       .map(([x, y]) => `${f3(x)},${f3(y)}`)
       .join(' ');
   }
 
-  // the dock, in the level floor's frame: its faces that face the viewer, its plate and contacts
+  // the dock or pedestal, in the level floor's frame
   let docked: Dock | undefined;
+  let pedestal: Pedestal | undefined;
   const lift: Record<string, string> = {};
   if (dock && dockPart) {
     const Q = (p: V3) => project(rotate([p[0] * k, p[1] * k, p[2] * k], view));
@@ -354,6 +450,37 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
       '--us': String(f3(PERSPECTIVE / (PERSPECTIVE - up[2]) - 1)),
     });
   }
+  // the level floor's frame on the stage, for the solids built there
+  const Q = (p: V3) => project(rotate([p[0] * k, p[1] * k, p[2] * k], view));
+  const facing = (at: V3, n: V3) => {
+    const c = rotate([at[0] * k, at[1] * k, at[2] * k], view);
+    return dot(rotate(n, view), sub([0, 0, PERSPECTIVE], c)) > 0;
+  };
+  if (ped && pedestalPart) {
+    const { foot } = pedestalPart;
+    const faces = solidFaces(ped.column, centroid(ped.column.flat()), pedestalPart.sides, view, k, Q, 0, pedestalPart.dark?.sides);
+    const ys = faces.flatMap((f) => f.points.split(' ').map((p) => Number(p.split(',')[1])));
+    pedestal = {
+      faces,
+      fabric: pedestalPart.fabric ?? true,
+      foot: foot ? ped.foot.flatMap((s) => solidFaces(s, centroid(s.flat()), foot.sides, view, k, Q, 0, foot.dark?.sides)) : [],
+      y0: Math.min(...ys),
+      y1: Math.max(...ys),
+    };
+    if (ped.seam && facing(ped.seam[0], [0, 0, 1])) {
+      const [[x1, y1], [x2, y2]] = [Q(ped.seam[0]), Q(ped.seam[1])];
+      pedestal.seam = { x1: f3(x1), y1: f3(y1), x2: f3(x2), y2: f3(y2) };
+    }
+  }
+
+  const front = rotate([0, 0, 1], LEVEL, lean);
+  const pods: Face[] = podShapes.flatMap(({ pod, block, discs }) => [
+    ...solidFaces(block, centroid(block.flat()), pod.sides, view, k, Q, 0, pod.dark?.sides),
+    ...discs.filter((c) => facing(c.points[0]!, front)).map(({ cap, points }) => ({
+      points: points.map(Q).map(([x, y]) => `${f3(x)},${f3(y)}`).join(' '),
+      fill: either(cap.color, cap.dark?.color),
+    })),
+  ]);
 
   const dx = cx - (box.x0 + box.x1) / 2;
   const dy = cy - (box.y0 + box.y1) / 2;
@@ -368,15 +495,27 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
     height: pct((b.height / h) * 100),
     radius: b.radius ? `calc(var(--u) * ${f3(b.radius * k)})` : '0',
     color: either(b.color, b.dark?.color),
+    ...(b.ring ? { ring: either(b.ring, b.dark?.ring) } : {}),
     dots: (b.dots ?? []).map(([dx, dy]) => ({ left: pct((dx / b.width) * 100), top: pct((dy / b.height) * 100) })),
+  }));
+  const lenses: Lens[] = lensParts.map((ln) => ({
+    left: pct((ln.x / w) * 100),
+    top: pct((ln.y / h) * 100),
+    size: `calc(var(--u) * ${f3(ln.radius * 2 * k)})`,
+    ...(ln.width ? { width: `calc(var(--u) * ${f3(ln.width * k)})` } : {}),
+    color: either(ln.color ?? PAINT.lens, ln.dark?.color),
+    ...(ln.ring || ln.dark?.ring ? { ring: either(ln.ring ?? PAINT.lensRing, ln.dark?.ring) } : {}),
   }));
   return {
     stageH,
     faces,
     parts,
+    pods,
     buttons,
+    lenses,
     floorShadow,
     dock: docked,
+    pedestal,
     vars: {
       '--wp': pct(sw),
       '--ar': `${f3(ar)} / 1`,
@@ -389,12 +528,20 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
       '--lean': `${lean}deg`,
       // the front around the screen; a dark look's own, or black glass, on a dark page
       ...(m.face || m.dark?.face ? { '--dev-face': either(m.face ?? PAINT.glass, m.dark?.face) } : {}),
+      ...(m.mat ? {
+        '--mat-rim': String(f3(m.mat.rim * k)),
+        '--mat-color': either(m.mat.color, m.mat.dark?.color),
+        '--mat-groove': String(f3((m.mat.groove?.width ?? 0) * k)),
+        ...(m.mat.groove ? { '--mat-groove-color': either(m.mat.groove.color, m.mat.groove.dark?.color) } : {}),
+        '--mat-lip': String(f3((m.mat.lip ?? 0) * k)),
+      } : {}),
       ...lift,
     },
     transform: `translate(${f3(dx)}%, ${f3((dy / stageH) * 100)}%)`,
     layout: ar >= 1.3 ? 'landscape' : ar <= 0.8 ? 'portrait' : 'square',
     finish: m.finish,
     mount: m.mount,
+    ...(m.mat ? { mat: { ...(m.mat.grain ? { grain: m.mat.dark?.grain === false ? 'light' as const : 'both' as const } : {}), recess: m.mat.recess ?? false } } : {}),
   };
 }
 

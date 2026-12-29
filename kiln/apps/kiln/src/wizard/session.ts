@@ -6,12 +6,14 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
+  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
+import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
+import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
@@ -45,6 +47,7 @@ export interface SessionDeps {
   download?: (name: string, blob: Blob) => void;
   /** The simulated panel needs no wait for the app's socket. */
   simulated?: boolean;
+  demoEvidence?: BootEvidence;
 }
 
 
@@ -65,14 +68,30 @@ export class Session extends StandardSession {
   /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
   private betaChecked = false;
+  private readonly measurement = new InstallMeasurement();
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
    */
   private browserGroups: { primary: BackupMeta; members: BackupMeta[] }[] = [];
+  private readingBackup = false;
+  private waitingPick?: () => void;
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
+    let previous = state.screen;
+    this.store.subscribe(() => {
+      const { screen, flow } = this.s;
+      const entering = screen !== previous;
+      previous = screen;
+      if (!entering || this.closed || flow !== 'install') return;
+      if (screen === 'firing') this.measurement.begin(this.d.frame.id, this.simulated);
+      if (screen === 'error' && !this.s.failure?.pendingReset) {
+        const { phase, code, last } = failureFacts(this.s);
+        this.measurement.fail(phase, code, last);
+      }
+      if (screen === 'done') this.measurement.success();
+    });
   }
 
   /**
@@ -104,6 +123,7 @@ export class Session extends StandardSession {
         const { serial: _, ...backup } = meta;
         this.rawDump = undefined;
         this.savedThisRun = backup;
+        if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
         this.dispatch({ type: 'backup', backup });
       },
       onUnparsedBackup: (id, files) => {
@@ -122,6 +142,7 @@ export class Session extends StandardSession {
   connectFel(): Promise<void> {
     // Even a cancelled picker belongs to a new attempt.
     this.rawDump = undefined;
+    this.savedThisRun = undefined;
     if (this.s.flow === 'undo') ++this.choice;
     const picked = this.d.requestFel();
     return this.afterFel(picked);
@@ -173,6 +194,9 @@ export class Session extends StandardSession {
 
   override close(): void {
     super.close();
+    ++this.choice;
+    this.waitingPick?.();
+    this.waitingPick = undefined;
     this.rawDump = undefined;
     const loader = this.loader;
     this.loader = undefined;
@@ -194,24 +218,28 @@ export class Session extends StandardSession {
     }
     this.loader = fel;
     this.began = true;
-    this.savedThisRun = undefined;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
       this.lastGoodUndo = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
+    let stop: InstallStop | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
-      this.result = await flow.install(fb);
+      this.result = await flow.install(fb, {
+        checkPendingReset: this.d.frame.wayBack?.wipe?.part,
+        onStop: (failed) => { stop = failed; },
+      });
+      if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       void this.waitForPanel();
     } catch (e) {
       if (this.loader === fel) this.loader = undefined;
       await fel.close?.().catch(() => {});
-      this.fail(flowKind === 'undo' ? 3 : 2, e);
+      this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
 
@@ -249,6 +277,7 @@ export class Session extends StandardSession {
       if (await this.knownAdbCount(1) > 1) return;
       const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
       if (!fw || this.closed) return;
+      this.measurement.firmware(fw);
       void this.saveFirmwareMeta(meta, fw);
     } catch {
       /* never fail the install if firmware version cannot be read */
@@ -277,12 +306,19 @@ export class Session extends StandardSession {
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
     const depth = undoDepth(this.s.undo, this.d.frame);
-    // factory: the device's own factory reset at its next start, when the frame says where to ask for it
-    const wipe = depth === 'factory' ? this.d.frame.wayBack?.wipe?.part : undefined;
+    const resetWaitingAtStart = Boolean(this.s.undo.resetWaiting);
+    // factory: the device's own factory reset at its next start, when the frame says where to ask for it.
+    // keep: check that no factory reset or recovery command is already waiting before writing or restarting.
+    const wipePart = this.d.frame.wayBack?.wipe?.part;
+    const wipe = depth === 'factory' ? wipePart : undefined;
+    const pendingResetPart = depth === 'factory' ? undefined : wipePart;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
-    const total = parts.reduce((n, p) => n + files.get(p)!.length, 0);
-    const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + files.get(p)!.length, 0);
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => this.ui.note(l), (part, phase, done, size) => {
+    const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+      if (depth !== 'factory' && this.s.undo.resetWaiting) {
+        this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
+      }
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
@@ -291,14 +327,17 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe);
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
-    this.dispatch({ type: 'done', done: undoDone(this.s.undo, this.d.frame) });
+    const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
+      ? { ...this.s.undo, resetWaiting: true as const }
+      : this.s.undo;
+    this.dispatch({ type: 'done', done: undoDone(doneUndo, this.d.frame) });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
@@ -316,6 +355,7 @@ export class Session extends StandardSession {
   /** Undo with the backup, from Done or an error. */
   override get canUndo(): boolean { return true; }
   override undo(): Promise<void> { return this.click('undo', () => this.openUndo()); }
+  override undoFactory(): Promise<void> { return this.click('undo', () => this.openUndo('factory')); }
 
   /** The App step installs the app here: the install over FEL wrote the system, not the app. */
   protected override applies(): boolean { return false; }
@@ -334,7 +374,37 @@ export class Session extends StandardSession {
       ...(p.rebootToLoader ? { rebootToLoader: p.rebootToLoader.bind(p) } : {}),
       ...(p.close ? { close: () => p.close!() } : {}),
     };
-    return this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
+    try {
+      const result = await this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));
+      this.measurement.success();
+      return result;
+    } catch (e) {
+      const { phase, code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
+      this.measurement.fail(phase, code, last);
+      throw e;
+    }
+  }
+
+  override get reportEvidence(): BootEvidence | undefined {
+    const failure = this.s.failure;
+    if (this.closed || this.s.screen !== 'error' || this.s.flow !== 'install' || !failure?.diagnosis || failure.wrote) return;
+    if (this.simulated) return this.d.demoEvidence;
+    const current = () => !this.closed && this.s.screen === 'error' && this.s.failure === failure;
+    const frame = this.d.frame.id;
+    const dump = this.rawDump;
+    if (dump && failure.backup?.diagnostic && failure.diagnosis.during === 'bootInspect') {
+      const boot = dump.files.find(f => f.part === 'boot');
+      if (!boot) return;
+      return evidence('temporary', { frame, id: dump.id, size: boot.data.length, sha256: boot.sha256 },
+        async () => boot, () => current() && this.rawDump === dump);
+    }
+    const backup = this.savedThisRun;
+    const read = this.d.backups.file?.bind(this.d.backups);
+    if (!backup || !this.s.backupSavedThisRun || this.s.backup !== backup || failure.diagnosis.during !== 'bootPrepare'
+      || !this.d.recipe.backup.restore.includes('boot') || !read) return;
+    const ref = originalRef(frame, backup);
+    return ref && evidence('verified', ref, () => read(backup, 'boot'),
+      () => current() && this.savedThisRun === backup && this.s.backup === backup);
   }
 
   override get diagnosticImages() {
@@ -428,7 +498,29 @@ export class Session extends StandardSession {
     return groups;
   }
 
+  // A full read can be 180 MB. The picker already shows the latest choice.
+  // Wake a superseded waiter so it can exit without ever loading its files.
   private async readGroup(
+    group: { primary: BackupMeta; members: BackupMeta[] },
+    mine: number,
+    checkRestorableToo: boolean,
+  ) {
+    if (this.readingBackup) {
+      this.waitingPick?.();
+      await new Promise<void>(resolve => { this.waitingPick = resolve; });
+    }
+    if (mine !== this.choice || this.closed) return { kind: 'stale' } as const;
+    this.readingBackup = true;
+    try {
+      return await this.readGroupMembers(group, mine, checkRestorableToo);
+    } finally {
+      this.readingBackup = false;
+      this.waitingPick?.();
+      this.waitingPick = undefined;
+    }
+  }
+
+  private async readGroupMembers(
     group: { primary: BackupMeta; members: BackupMeta[] },
     mine: number,
     checkRestorableToo: boolean,
@@ -579,7 +671,7 @@ export class Session extends StandardSession {
     });
   }
 
-  async openUndo(): Promise<void> {
+  async openUndo(initialDepth?: UndoDepth): Promise<void> {
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     const u = this.s.undo;
@@ -592,6 +684,8 @@ export class Session extends StandardSession {
       tried: Boolean(u.appsBack || u.giveBackStarted),
       giveBackStarted: u.giveBackStarted,
       skipped: false,
+      ...(u.resetWaiting ? { resetWaiting: true as const } : {}),
+      ...(initialDepth ? { depth: initialDepth } : {}),
     };
     const prevSelectedId = u.selectedId;
     const prevFile = stepStarted && u.source === 'file' && u.ready && this.undoFiles
@@ -1184,6 +1278,7 @@ export class Session extends StandardSession {
    */
   undoRemove(): Promise<void> {
     const u = this.s.undo;
+    if (u.resetWaiting) return Promise.resolve();
     const files = this.confirmedUndo?.files ?? this.undoFiles;
     if (!files) return Promise.resolve();
     const key = this.key;
@@ -1228,6 +1323,7 @@ export class Session extends StandardSession {
 
   /** Back from Recovery to Remove Glassworks (only when Remove was skipped rather than completed). */
   undoBackToRemove(): void {
+    if (this.s.undo.resetWaiting) return;
     this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
   }
 

@@ -19,7 +19,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
-import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
@@ -28,11 +27,9 @@ import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
-import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -58,7 +55,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipText = ctx.cssVarColor("text-primary-color") ?: ctx.theme.color("text-primary-color")
+    private val chipText get() = ctx.liveColor("text-primary-color")
     private val chipLabel = extLabel(ctx, 12.25f, chipText, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -81,6 +78,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     private val code get() = textCode.editableText
     private var format: String? = null
+    private var disarming = false
     private var socket: Any? = null
     private var epoch = 0L
 
@@ -93,9 +91,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
     private val clearIcon = MdiIconView(ctx.context)
-    private val clearFill = TileCardView.featureFill(ctx, keyShape())
-    private val clearRed = ctx.theme.color("red-color")
-    private val clearRedFill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp; setColor(CardSurface.withAlpha(clearRed, 0.2f)) }
+    private val clearFill = keyShape()
+    private val clearRed get() = ctx.liveColor("red-color")
+    private val clearRedFill = keyShape()
     private var clearKey: KeyFrame? = null
     private val armStates: List<String> = readStates(config.raw.optJSONArray("states"))
 
@@ -159,13 +157,19 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val eid = config.entity
+        ctx.onColors(chip) {
+            chipLabel.setTextColor(chipText)
+            chipIcon.tintColor = chipText
+            chip.background = pillBackground(chipColor(ctx, eid?.let { ctx.store[it] }), 16f * ctx.dp)
+        }
+        ctx.onColors(clearIcon) { renderClearKey() }
         chip.isClickable = true
         chip.setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
         renewing { ctx.whileShown.hold { followConnection() } }
         defaultCode?.let { d -> renewing { ctx.whileShown.hold { d.follow() } } }
         // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
         if (eid != null) observe(eid) { s ->
-            if (showEntityNotFound(eid, s)) clearCode() else render(s)
+            if (showEntityNotFound(eid, s)) interruptEntry() else render(s)
         } else render(null)
     }
 
@@ -182,8 +186,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                         // `.button ::slotted(*) { opacity: 0.95 }`: the icon is a slotted element (a digit is a text node).
                         addView(clearIcon.apply { alpha = 0.95f }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                     }
-                    else -> KeyFrame(ctx.context, TileCardView.featureFill(ctx, keyShape())).apply {
-                        addView(extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                    else -> KeyFrame(ctx.context, keyShape()).apply {
+                        fun paintKey() {
+                            fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+                            invalidate()
+                        }
+                        paintKey()
+                        ctx.onColors(this) { paintKey() }
+                        addView(extLabel(ctx, 24f, ctx.primaryInk, Inter.MEDIUM).apply {
+                            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
                             text = key
                             gravity = Gravity.CENTER
                         }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -462,7 +473,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      * reads 194, not 225, under the dark theme's 20% `--disabled-color` (as [HaSelectMenuBox]'s fill does). The ripple,
      * the foreground, still draws over both.
      */
-    private class KeyFrame(context: android.content.Context, var fill: android.graphics.drawable.Drawable) : FrameLayout(context) {
+    private class KeyFrame(context: android.content.Context, var fill: GradientDrawable) : FrameLayout(context) {
         /** A digit's baseline where GeckoView puts it in its 56 px button (#3075). */
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             super.onLayout(changed, left, top, right, bottom)
@@ -483,7 +494,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      */
     private fun renderClearKey() {
         val enabled = code.isNotEmpty()
-        clearIcon.setIcon("mdi:close", if (enabled) clearRed else ctx.theme.disabledTextColor)
+        clearIcon.setIcon("mdi:close", if (enabled) clearRed else ctx.featureDisabledText)
+        if (enabled) clearRedFill.setColor(inkOpacity(clearRed, 0.2f)) else clearFill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
         val key = clearKey ?: return
         key.fill = if (enabled) clearRedFill else clearFill
         key.isEnabled = enabled
@@ -495,7 +507,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         fun refresh() {
             socket = ctx.connection()
             epoch = ctx.haConnectionEpoch()
-            textCode.isEnabled = ctx.haConnected()
+            textCode.isEnabled = ctx.haConnected() && panel() != null
             clearCode()
         }
         val stop = ctx.watchConnection { ctx.main.post { if (active) refresh() } }
@@ -508,7 +520,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // The reader can change connections or deliver a new format before the UI gets its callback.
     private fun sameConnection() = ctx.haConnected() && epoch == ctx.haConnectionEpoch() && socket == ctx.connection()
 
-    private fun panel() = config.entity?.let { ctx.store[it] }?.takeIf { !it.isUnavailable && format == codeFormat(it) }
+    private fun panel() = config.entity?.let { ctx.store[it] }?.takeIf { AlarmModes.available(it) && format == codeFormat(it) }
 
     private fun current() = sameConnection() && panel() != null
 
@@ -549,7 +561,13 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         // hui-alarm-panel-card hides both inputs for an empty format or a stored default. On a shared
         // panel an unfinished entry must also expire when HA changes which input it expects.
         val needsCode = codeFormat != null && defaultCode?.stored != true
-        if (!needsCode || codeFormat != format || s?.isUnavailable == true) clearCode()
+        val wasDisarming = disarming
+        if (!AlarmModes.available(s)) interruptEntry()
+        disarming = state != "disarmed"
+        // Unknown still offers Disarm, but reports no change of mode that could retire an entry.
+        val changedAction = state != "unknown" && wasDisarming != disarming
+        if (!needsCode || codeFormat != format || changedAction) clearCode()
+        textCode.isEnabled = ctx.haConnected() && AlarmModes.available(s)
         format = codeFormat
         val textFormat = codeFormat == "text"
         keypad.visibility = if (needsCode && !textFormat) VISIBLE else GONE
@@ -562,9 +580,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             // ha-button `appearance="filled" size="s"`: a 32 px pill, 14 px / 500, 12 px padding, `variant="brand"`, or
             // `"danger"` for disarm (hui-alarm-panel-card.ts, `#armActions`).
             val danger = action == "disarm"
-            val fg = buttonColor(ctx, if (danger) "danger" else "primary", on = true)
-            val bg = buttonColor(ctx, if (danger) "danger" else "primary", on = false)
-            val b = extLabel(ctx, 14f, fg, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
+            val variant = if (danger) "danger" else "primary"
+            val b = extLabel(ctx, 14f, buttonColor(ctx, variant, on = true), ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
                 // ha-button `size="s"`: 12 px in inside Web Awesome's transparent 1 px border (CardSurface.borderPx),
@@ -573,16 +590,25 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 setPadding(pad, 0, pad, 0)
                 // A pill rounded a px narrower than its label's whole px must not clip it.
                 clipToPadding = false
-                background = pillBackground(bg)
+                background = pillBackground(buttonColor(ctx, variant, on = false))
+                ctx.onColors(this) {
+                    setTextColor(buttonColor(ctx, variant, on = true))
+                    background = pillBackground(buttonColor(ctx, variant, on = false))
+                }
                 setGuardedClickListener { run(action) }
                 // After the listener, which makes the view clickable again: an unavailable alarm takes no action.
-                isClickable = s != null && !s.isUnavailable
+                isClickable = AlarmModes.available(s)
                 isEnabled = isClickable
             }
             actionsRow.addView(b, MarginLayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
                 setMargins(ctx.px(4f), ctx.px(4f), ctx.px(4f), ctx.px(4f))
             })
         }
+    }
+
+    private fun interruptEntry() {
+        if (code.isNotEmpty()) AlarmModes.interrupted(ctx, if (disarming) "alarm_disarm" else null)
+        clearCode()
     }
 
     /** Forgets a code that wasn't submitted: on a shared panel the next person must not find it entered. */
@@ -624,25 +650,18 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private fun run(action: String) {
         val eid = config.entity ?: return
         if (!isAttachedToWindow || !isShown) return clearCode()
-        val service = serviceFor(action)
-        fun failed(offline: Boolean = false) {
-            clearCode()
-            val message = if (offline) ServiceCallFailure.message("alarm_control_panel", service, null, null)
-                else HaText.ui("ui.notification_toast.action_failed", "service" to "alarm_control_panel/$service")
-            ctx.showToast(HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
-        }
         val expected = socket
-        if (expected == null || !sameConnection()) return failed(offline = true)
-        val state = panel() ?: return failed()
-        if (action !in buttons(state)) {
-            val desired = if (action == "disarm") "disarmed" else action.replaceFirst("arm_", "armed_")
-            return if (state.state == desired) clearCode() else failed()
+        if (expected == null || !sameConnection()) {
+            clearCode()
+            return AlarmModes.interrupted(ctx, serviceFor(action), offline = true)
         }
+        val desired = if (action == "disarm") "disarmed" else action.replaceFirst("arm_", "armed_")
         val data = JSONObject().put("entity_id", eid)
         if (code.isNotEmpty()) data.put("code", code.toString())
         clearCode()
-        // Only HA's state update changes the chip. Never retry an unconfirmed command.
-        ctx.callServiceWithOutcome("alarm_control_panel", service, data, null, expected) {}
+        AlarmModes.send(ctx, eid, desired, data, expected, offered = { state ->
+            action in buttons(state) && format == codeFormat(state)
+        })
     }
 
     companion object {
@@ -673,8 +692,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
          */
         fun buttonColor(ctx: VitroCardContext, variant: String, on: Boolean): Int {
             val key = if (on) "ha-color-on-$variant-normal" else "ha-color-fill-$variant-normal-resting"
-            val themed = ctx.theme.vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, ctx.theme.vars, 0)) }
-            if (themed != null) return themed
+            ctx.componentInk(key)?.let { return it }
             val dark = ctx.theme.dark
             return when (variant) {
                 "danger" -> if (on) (if (dark) 0xFFF3676C else 0xFFB30532) else (if (dark) 0xFF3E0913 else 0xFFFFDEDC)

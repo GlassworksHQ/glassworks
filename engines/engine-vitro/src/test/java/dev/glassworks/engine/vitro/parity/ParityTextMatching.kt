@@ -103,7 +103,7 @@ private fun TextCheck.changedRow(runs: List<TextCheck>, resize: Double): Boolean
     }
 }
 
-/** There is no reference for the new neighbours' spacing after a split or join (#3399). */
+/** Only a flow with independent spacing rules (see [LegendPositions]) can judge these in their new rows. */
 internal fun ParityMeasure.reflowedRows(): Set<TextCheck> = buildSet {
     for (slot in 0 until minOf(slotsHa, slotsVitro)) {
         val resize = vitroSlots[slot].h - haSlots[slot].h

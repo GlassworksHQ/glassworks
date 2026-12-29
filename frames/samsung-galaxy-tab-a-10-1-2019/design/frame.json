@@ -28,7 +28,17 @@
       "light": "#4a4d55"
     },
     "finish": "glass",
-    "mount": "wall"
+    "mount": "wall",
+    "parts": [
+      {
+        "kind": "lens",
+        "x": 7.6,
+        "y": 74.7,
+        "radius": 1.3,
+        "color": "#1b1f27",
+        "ring": "#33363b"
+      }
+    ]
   },
   "render": "render.webp",
   "display": {
