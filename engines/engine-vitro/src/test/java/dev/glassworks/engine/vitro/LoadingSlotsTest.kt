@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -59,8 +60,12 @@ class LoadingSlotsTest {
         root.layout(0, 0, 400, 800)
     }
 
-    private fun start(version: String = "2027.1.0", view: String = """{"cards":$tiles}""") {
-        page.useTestSession(testSession(store = store, haConfig = { JSONObject().put("version", version) },
+    private fun start(
+        version: String = "2027.1.0",
+        view: String = """{"cards":$tiles}""",
+        hass: JSONObject = JSONObject().put("version", version),
+    ) {
+        page.useTestSession(testSession(store = store, haConfig = { hass },
             watchConnection = { watcher -> connection = watcher; ({ connection = null }) }))
         page.holdFirstBuildForStatesMs = 1000
         val config = LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}"""))
@@ -101,6 +106,13 @@ class LoadingSlotsTest {
         assertSame(slow, tile(room))
         assertEquals(before, listOf(slow.width, slow.height, ready.top, ready.height))
         assertTrue(slow.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+    }
+
+    @Test fun theReleaseFromSignInIsEnoughBeforeTheConfigArrives() {
+        put(level, "12")
+        start(hass = HaRelease.KnownRelease("2027.1.0", JSONObject()))
+        assertTrue(tile(room).loadingSlot != null)
+        assertTrue(tile(level).loadingSlot == null)
     }
 
     private fun pixels(tile: View): Set<Int> {
