@@ -164,12 +164,12 @@ def parse_dexopt(text, package):
 
 def compile_state(dexopt, primary_abi, before=None, clarity_compiled=False, **compile_run):
     """device.json's `compile`: how ART had compiled the app when it was measured (`dexopt`, the dexopt lines), as it
-    was found (`before`), whether Clarity compiled it in between (`clarity_compiled`, with what the compile said in
-    `compile_run`: the ProfileInstaller result, the compile's answer, the compiled code's size), the APK's primary ABI,
-    and `compiled`: true, false, or None when Android didn't say in a form Clarity reads (Android 6 has no such dump; it
-    compiles an app in full when it installs). `warning` says what is wrong in a sentence, for stderr, the report and
-    the grade's provisional reason; `notes` what to read the state with."""
-    state = {"dexopt": dexopt or [], "before": (dexopt or []) if before is None else before,
+    was found (`before`, [] when Android didn't say), whether Clarity compiled it in between (`clarity_compiled`, with
+    what the compile said in `compile_run`: the ProfileInstaller result, the compile's answer, the compiled code's size),
+    the APK's primary ABI, and `compiled`: true, false, or None when Android didn't say in a form Clarity reads (Android 6
+    has no such dump; it compiles an app in full when it installs). `warning` says what is wrong in a sentence, for
+    stderr, the report and the grade's provisional reason; `notes` what to read the state with."""
+    state = {"dexopt": dexopt or [], "before": (before if clarity_compiled else dexopt) or [],
              "clarity_compiled": clarity_compiled, **compile_run,
              "primary_cpu_abi": None if primary_abi in (None, "", "null") else primary_abi,
              "compiled": None, "warning": None}

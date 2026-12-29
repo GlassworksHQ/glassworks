@@ -301,6 +301,13 @@ class Compile(unittest.TestCase):
         self.assertEqual(S.compile_line(c), "Graded compiled: speed-profile (cmdline, arm, armeabi-v7a). Clarity compiled "
                                             "the app before the runs, as an update does, from verify (install).")
 
+    def test_an_unknown_state_before_the_compile_stays_unknown(self):
+        c = S.compile_state([{"isa": "arm64", "status": "speed-profile", "reason": None}], "arm64-v8a", before=None,
+                            clarity_compiled=True, profile_installer_result=1, compile_said="Success")
+        self.assertEqual(c["before"], [])
+        self.assertEqual(S.compile_line(c), "Graded compiled: speed-profile (arm64, arm64-v8a). Clarity compiled "
+                                            "the app before the runs, as an update does.")
+
     def test_a_compile_that_didnt_take_says_so(self):
         c = S.compile_state([{"isa": "arm", "status": "verify", "reason": "install"}], None, clarity_compiled=True,
                             compile_said="Failure: dex2oat failed")
