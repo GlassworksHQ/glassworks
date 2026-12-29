@@ -14,6 +14,7 @@ export function resolveCliEntry(fromUrl: string = import.meta.url): string {
     resolve(here, '../../../gather/cli.mjs'),
   ];
   for (const candidate of candidates) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed bundled or workspace gather/cli.mjs entrypoint
     if (existsSync(candidate)) return candidate;
   }
   throw new Error('Could not locate gather/cli.mjs relative to @glassworks/gather.');

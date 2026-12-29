@@ -38,8 +38,9 @@ export async function pinAdb(run, { wait = 0, transportId } = {}) {
     if (devices.ok) {
       const list = lines(String(devices.stdout)).filter((s) => /^\S+\s+device\s+/.test(s));
       if (transportId !== undefined) {
-        const match = list.find((s) => new RegExp('\\stransport_id:' + transportId + '\\b').test(s));
-        if (match) return String(transportId);
+        const expected = String(transportId);
+        const match = list.find((s) => /\stransport_id:(\d{1,10})\b/.exec(s)?.[1] === expected);
+        if (match) return expected;
       } else {
         const usb = list.filter((s) => /\susb:\S+/.test(s));
         const targets = usb.length ? usb : list;
@@ -100,7 +101,7 @@ export function parseBenchTarget(transport, target) {
   const text = String(target ?? '').trim();
   if (transport === 'rockusb') {
     const spec = readSpec('rockusb', 'read-blob ' + text);
-    if (!spec || spec.size > 1024 * 1024 * 1024) throw Error('Use RockUSB target "<startLba> <sectors>" (up to 1 GiB).');
+    if (!spec || spec.size > 1024 * 1024 * 1024) throw Error('Use RockUSB target "startLba sectors" (up to 1 GiB).');
     const [rawStart, rawSectors] = spec.target.split(' ');
     const start = '0x' + Number(rawStart).toString(16);
     const sectors = Number(rawSectors);
@@ -112,7 +113,7 @@ export function parseBenchTarget(transport, target) {
   }
   if (transport === 'fel') {
     const range = parseFelRange(text);
-    if (!range) throw Error('Use FEL target "<hexAddr> <byteLength>".');
+    if (!range) throw Error('Use FEL target "hexAddr byteLength".');
     return { transport, target: range.target, addr: range.addr, size: range.length };
   }
   if (transport === 'fastboot') {
@@ -277,7 +278,7 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
   const id = await pinAdb(run, opts);
   const steps = [];
   const inst = await run('adb', ['-t', id, 'install', '-r', apk], { timeout: 120000 });
-  steps.push({ command: 'adb install -r <apk>', ok: inst.ok, output: (String(inst.stdout) + '\n' + String(inst.stderr)).trim() });
+  steps.push({ command: 'adb install -r [apk]', ok: inst.ok, output: (String(inst.stdout) + '\n' + String(inst.stderr)).trim() });
   if (!inst.ok) return steps;
 
   for (const pkg of disablePkgs) {

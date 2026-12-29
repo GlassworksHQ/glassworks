@@ -223,7 +223,7 @@ test('full three-panel bench workflow: recon, mode switch, read-twice backup, ve
   assert.match(draft, /write: completed/);
   assert.match(draft, /read-back: matched/);
   assert.match(draft, /Undo restore/);
-  assert.doesNotMatch(draft, new RegExp(dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.equal(draft.includes(dir), false);
   assert.doesNotMatch(draft, /SERIAL123456/);
   assert.match(formatStatus(await loadSession(sessionDir)), /read-twice verified/);
 });
