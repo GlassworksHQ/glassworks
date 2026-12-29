@@ -1184,11 +1184,19 @@ class EnergyChartsTest {
     /** `position: absolute`: at 150 px HA's words are as wide as their longest one, and the card as tall as without them. */
     @Test
     fun theWordsOfAnEmptyChartNeitherBreakNorMakeANarrowCardTaller() {
+        val readings = growth
         growth = emptyMap()
         val empty = show(card("energy-usage-graph"), 150f)
         val said = all(empty).filterIsInstance<TextView>().single { it.isShown && it.contentDescription?.startsWith("There is no data") == true }
         assertTrue(said.text.toString(), "dashboard." in said.text.split('\n') && "configure" in said.text.split('\n', ' '))
         assertTrue("${said.height} px of words in ${empty.height}", empty.height < said.height)
+        assertTrue(empty.contentSpills)
+        assertFalse(show(empty).contentSpills)
+        assertTrue(show(empty, 150f).contentSpills)
+        growth = readings
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        assertFalse(empty.contentSpills)
     }
 
     /** `.card-header`'s flex row at 150 px, as GeckoView lays it out: the total on two lines beside a title on two. */
