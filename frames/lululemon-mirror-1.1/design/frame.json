@@ -10,10 +10,10 @@
   ],
   "brand": "lululemon",
   "aka": "Mirror v1.1, Gen 2, NXP",
-  "status": "alpha",
+  "status": "beta",
   "summary": "Reuses the built-in Android 10 board—no Raspberry Pi needed. Reversible Kiln install.",
   "tagline": "NXP i.MX8M Mini Mirror on stock Android 10.",
-  "notice": "Experimental (alpha): keeps stock Android 10 with automatic backup and no touchscreen. Requires a 1.8 V USB-TTL adapter on A53_UART once. Screen size and branding can't identify the board—use the original Mirror page for Qualcomm Android 6 units.",
+  "notice": "Beta: keeps stock Android 10 with automatic backup and no touchscreen. Requires a 1.8 V USB-TTL adapter on A53_UART once. Screen size and branding can't identify the board—use the original Mirror page for Qualcomm Android 6 units.",
   "kiln": "/lululemon-mirror-1.1",
   "model": {
     "body": { "shape": "rect", "width": 536, "height": 1336, "depth": 43, "radius": 3 },
@@ -42,7 +42,7 @@
   "agent": {
     "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
   },
-  "install": { "how": "Experimental browser install in Chrome or Edge via Kiln using a 1.8 V A53_UART adapter and USB (no command line). Backs up your stock partitions automatically before writing, with a reversible path back to stock." },
+  "install": { "how": "Browser install in Chrome or Edge via Kiln (beta) using a 1.8 V A53_UART adapter and USB (no command line). Backs up your stock partitions automatically before writing, with a reversible path back to stock." },
   "ratings": {
     "difficulty": { "value": "hard", "detail": "Requires opening the rear cover once and connecting a 1.8 V USB-TTL adapter to A53_UART alongside USB" },
     "reversible": { "value": "yes", "detail": "Keeps boot0, boot1, boot_a, dtbo_a, vbmeta_a, and super untouched; clearing 0x400000 and restoring boot_b returns stock boota mmc2" },

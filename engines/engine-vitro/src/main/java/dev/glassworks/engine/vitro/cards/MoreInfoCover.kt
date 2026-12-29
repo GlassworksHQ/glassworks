@@ -317,7 +317,7 @@ internal class MoreInfoCoverView(
             if (tilt) "mdi:arrow-top-right" else CoverLogic.openIcon(s),
             HaText.ui("ui.dialogs.more_info_control.cover.open"),
             HaText.ui(if (tilt) "ui.card.cover.open_tilt_cover" else "ui.card.cover.open_cover"),
-            if (tilt) CoverLogic.canOpenTilt(s) else CoverLogic.canOpen(s),
+            if (tilt) CoverLogic.canOpenTilt(s) else CoverLogic.canOpen(s, HaRelease.has(HaChange.COVER_OPEN_NO_STOP, ctx.haConfig())),
         )
         stopButton.bind(
             "mdi:stop",

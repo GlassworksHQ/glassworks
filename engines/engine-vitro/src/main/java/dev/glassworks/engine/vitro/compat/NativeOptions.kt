@@ -138,6 +138,10 @@ object NativeOptions {
     /** The same reason as a missing schema key when a newer release starts reading it. */
     internal fun unsupportedKey(type: String, key: String): String = Walk("`$type`").apply { fail(key) }.reasons.first()
 
+    /** The same reason as a feature type the declaration doesn't list. */
+    internal fun unsupportedFeature(type: String, feature: String): String =
+        Walk("`$type`").apply { fail(join("features", shown(feature)), why = defs.getJSONObject("tileFeature").getString("why")) }.reasons.first()
+
     /** Why [key] of a [type] card isn't drawn, as `defs.`[def] (a `gap`) says it: for a rule the declaration can't express. */
     fun gapReason(type: String, key: String, def: String): String = Walk("`$type`").apply { check("", "@$def", key, null) }.reasons.first()
 

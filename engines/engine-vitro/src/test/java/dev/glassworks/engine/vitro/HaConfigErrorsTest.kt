@@ -124,15 +124,45 @@ class HaConfigErrorsTest {
         }
     }
 
+    /** What Vitro draws from January on is native there, and stays on Home Assistant's page where that doesn't know it. */
+    @Test
+    fun januaryOptionsVitroDrawsAreNativeFromJanuaryOnly() {
+        fun version(v: String) = JSONObject().put("version", v)
+        for ((key, json) in listOf(
+            "timer-progress" to """{"type":"tile","entity":"timer.a","features":[{"type":"toggle"},{"type":"timer-progress"}]}""",
+            "time-set" to """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set","time_format":"24"}]}""",
+            "time-set" to """{"type":"tile","entity":"time.a","features":[{"type":"time-set"}]}""",
+            "hidden_entities" to """{"type":"home-summary","summary":"climate","hidden_entities":["sensor.a"]}""",
+            "hide_empty" to """{"type":"home-summary","summary":"alerts","hide_empty":true}""",
+        )) {
+            for (config in listOf(json, """{"type":"vertical-stack","cards":[$json]}""",
+                """{"type":"conditional","conditions":[{"condition":"screen","media_query":"(min-width: 1px)"}],"card":$json}""",
+                """{"type":"custom:auto-entities","card":{"type":"grid"},"card_param":"cards","filter":{"include":[{"domain":"timer","options":$json}]}}""")) {
+                val parsed = view(config)
+                assertNull(config, parsed.webFallback)
+                for (v in listOf(version("2027.1.0b0"), version("2027.1.0.dev202612290223"), JSONObject())) {
+                    assertNull("$v $config", NewerCards.decision(parsed, v))
+                    assertNull(NewerCards.popUpReason(listOf(card(config)), v))
+                }
+                for (v in listOf("2026.10.4", "2026.11.3", "2026.12.4")) {
+                    val reason = NewerCards.decision(parsed, version(v))?.reason
+                    assertTrue("$v $config $reason", reason?.contains(key) == true)
+                    assertTrue(NewerCards.popUpReason(listOf(card(config)), version(v))?.contains(key) == true)
+                }
+            }
+        }
+        // What the native views can't read still goes to Home Assistant, whatever the release.
+        for (json in listOf(
+            """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set","time_format":"metric"}]}""",
+            """{"type":"home-summary","summary":"climate","hidden_entities":"sensor.a"}""",
+        )) assertNotNull(json, view(json).webFallback)
+    }
+
     /** Frontend 20261223.0. Retire each case when its native renderer takes over. */
     @Test
     fun januaryCardsAndNestedOptionsAlreadyUseHomeAssistantsPage() {
         // The existing schema checks nested keys even before the server reports its version.
         for ((key, json) in listOf(
-            "timer-progress" to """{"type":"tile","entity":"timer.a","features":[{"type":"timer-progress"}]}""",
-            "time-set" to """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set"}]}""",
-            "hidden_entities" to """{"type":"home-summary","summary":"climate","hidden_entities":["sensor.a"]}""",
-            "hide_empty" to """{"type":"home-summary","summary":"alerts","hide_empty":true}""",
             "resource" to """{"type":"energy-devices-graph","resource":"water"}""",
             "show_untracked" to """{"type":"energy-sankey","show_untracked":false}""",
         )) {

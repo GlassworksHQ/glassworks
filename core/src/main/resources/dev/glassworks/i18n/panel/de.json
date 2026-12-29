@@ -7,7 +7,7 @@
   "panel.relays.unknown": "Gerade nicht lesbar",
   "panel.offline.now": "Offline",
   "panel.offline.since": "Offline seit {time}",
-  "panel.offline.returns": "Dein Dashboard kommt von selbst zurück.",
+  "panel.offline.returns": "Dein Dashboard erscheint automatisch wieder.",
   "panel.relays.on": "Ein",
   "panel.relays.off": "Aus",
   "panel.relays.turn_on": "Zum Einschalten tippen",

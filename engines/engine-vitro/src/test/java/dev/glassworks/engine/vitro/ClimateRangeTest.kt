@@ -137,8 +137,9 @@ class ClimateRangeTest {
         assertEquals(20.125 to 24.0, ClimateTargets.stepped(ClimateHandle.LOW, 0.125, 20.0, 24.0, 10.0, 30.0))
         assertEquals("20" to ".25", ThermostatDialView.splitTemp(20.25, 0.25))
         assertEquals("21" to "", ThermostatDialView.splitTemp(21.0, 1.0))
-        // A setpoint off the step grid (a 30.25 maximum on a 0.5 step) shows as it is; on-grid ones keep the step's.
-        assertEquals("30" to ".25", ThermostatDialView.splitTemp(30.25, 0.5))
+        // A setpoint off the step grid is rounded to the step's decimals, as HA's `formatOptions` do.
+        assertEquals("30" to ".3", ThermostatDialView.splitTemp(30.25, 0.5))
+        assertEquals("48" to "", ThermostatDialView.splitTemp(48.3, 1.0))
         assertEquals("30" to ".0", ThermostatDialView.splitTemp(30.0, 0.5))
         assertEquals(20.2, ClimateTargets.roundToStep(20.0 + 0.1 + 0.1, 0.1), 0.0)
         // A release is finished against the entity as the store holds it now: HA's newer other end wins, and an

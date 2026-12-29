@@ -2,26 +2,55 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, type FocusEvent, type ReactNode } from "react";
 import { Mark } from "./Mark";
 import { DiscordGlyph, GitHubGlyph, KilnGlyph } from "./Glyphs";
 import { LanguagePicker, usePickedLang } from "./LanguagePicker";
-import { ThemeToggle } from "./shell/ThemeToggle";
+import { closePopover, usePopover } from "./usePopover";
 import { useLang, useT } from "@/i18n/client";
 import { isTranslated, linkIn, splitPath } from "@/i18n/langs";
 import { KILN, links } from "@/lib/links";
 import s from "./TopNav.module.css";
 
-const NAV = [
-  ["overview", "/"],
-  ["frames", "/frames"],
-  ["panes", "/panes"],
-  ["shards", "/shards"],
-  ["vitro", "/vitro"],
-  ["docs", "/docs"],
-  ["developers", "/developers"],
-  ["blog", "/blog"],
+/** The bar's two menus: a page's name and a line on what it is, as the names alone mean little on a first visit. */
+const MENUS = [
+  { id: "nav-devices", label: "frames", items: [
+    { href: "/frames", label: "frames.all", sub: "frames" },
+    { href: "/buying-guide", label: "guide", sub: "guide" },
+  ] },
+  { id: "nav-features", label: "panes", items: [
+    { href: "/panes", label: "panes.all", sub: "panes" },
+    { href: "/shards", label: "shards", sub: "shards" },
+    { href: "/dashboards", label: "gallery", sub: "gallery" },
+    { href: "/vitro", label: "vitro", sub: "vitro" },
+  ] },
 ] as const;
+
+const MENU = "topnav-menu";
+
+/** Closes the popover when Tab leaves it. Its button isn't outside: Shift+Tab goes back there. */
+function closeOnLeave(e: FocusEvent<HTMLElement>) {
+  const to = e.relatedTarget;
+  if (to && !e.currentTarget.contains(to) && to.getAttribute("aria-controls") !== e.currentTarget.id) closePopover(e.currentTarget.id);
+}
+
+/** One menu of the bar: its button, and the popover under it. */
+function Menu({ id, label, active, path, children }: { id: string; label: string; active: boolean; path: string; children: ReactNode }) {
+  const open = usePopover(id, path);
+  return (
+    <div>
+      <button type="button" className={`${s.link} ${active ? s.active : ""}`} popoverTarget={id} aria-expanded={open} aria-controls={id} style={{ anchorName: `--${id}` }}>
+        {label}
+        <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 4.5 3 3 3-3" />
+        </svg>
+      </button>
+      <div id={id} popover="auto" className={s.menu} style={{ positionAnchor: `--${id}` }} onBlur={closeOnLeave}>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
   const t = useT();
@@ -30,42 +59,18 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
   const [, path] = splitPath(usePathname());
   // a page in English only still leads back to the language picked before
   const at = (href: string) => linkIn(isTranslated(path) ? lang : picked, href);
-  const items = NAV.map(([key, href]) => ({ href, label: t(`nav.${key}`) }));
-  const [open, setOpen] = useState(false);
-  const [shownOn, setShownOn] = useState(path);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
-
-  if (shownOn !== path) {
-    setShownOn(path);
-    setOpen(false);
-  }
+  const open = usePopover(MENU, path);
+  const close = () => { closePopover(MENU); };
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        const focusInDrawer = drawerRef.current?.contains(document.activeElement);
-        setOpen(false);
-        if (focusInDrawer) {
-          menuBtnRef.current?.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1241px)");
-    const close = () => {
-      if (mq.matches) setOpen(false);
-    };
-    mq.addEventListener("change", close);
-    return () => mq.removeEventListener("change", close);
+    const wide = window.matchMedia("(min-width: 960px)");
+    const onChange = () => { if (wide.matches) closePopover(MENU); };
+    wide.addEventListener("change", onChange);
+    return () => { wide.removeEventListener("change", onChange); };
   }, []);
 
-  const isActive = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+  const isActive = (href: string) => path === href || path.startsWith(`${href}/`);
+  const current = (href: string) => (isActive(href) ? "page" as const : undefined);
 
   return (
     <header className={`${s.bar} ${path === "/" ? s.home : isActive("/frames") || ["/vitro", "/developers", "/panes"].includes(path) ? s.ink : ""}`}>
@@ -76,25 +81,25 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
         </Link>
 
         <nav className={s.nav} aria-label={t("nav.primary")}>
-          {items.map((item) => {
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={at(item.href)}
-                className={`${s.link} ${active ? s.active : ""}`}
-                aria-current={active ? "page" : undefined}
-              >
-                {item.label}
-                {item.href === "/blog" && hasFreshPost && <span className={s.freshDot} aria-label={t("nav.newPost")} />}
-              </Link>
-            );
-          })}
+          {MENUS.map(({ id, label, items }) => (
+            <Menu key={id} id={id} label={t(`nav.${label}`)} active={items.some(({ href }) => isActive(href))} path={path}>
+              {items.map((item) => (
+                <Link key={item.href} href={at(item.href)} className={s.item} aria-current={current(item.href)} onClick={() => { closePopover(id); }}>
+                  <b>{t(`nav.${item.label}`)}</b>
+                  <span>{t(`nav.${item.sub}.sub`)}</span>
+                </Link>
+              ))}
+            </Menu>
+          ))}
+          <Link href="/docs" className={s.link} aria-current={current("/docs")}>{t("nav.docs")}</Link>
+          <Link href="/blog" className={s.link} aria-current={current("/blog")}>
+            {t("nav.blog")}
+            {hasFreshPost && <span className={s.freshDot} role="img" aria-label={t("nav.newPost")} />}
+          </Link>
         </nav>
 
         <div className={s.actions}>
           <LanguagePicker />
-          <ThemeToggle />
           <a href={links.discord} className={s.iconLink} aria-label={t("nav.discord")} title="Discord">
             <DiscordGlyph />
           </a>
@@ -103,69 +108,63 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
           </a>
           <a href={KILN} className={s.kilnPill}>
             <KilnGlyph />
-            <span>{t("nav.install")}</span>
+            <span>{t("nav.install.short")}</span>
             <span className={s.arrow} aria-hidden="true">
               ↗
             </span>
           </a>
-        </div>
-
-        <div className={s.mobileActions}>
-          <LanguagePicker />
-          <ThemeToggle />
           <button
-            ref={menuBtnRef}
             type="button"
             className={s.menuBtn}
-            aria-label={open ? t("nav.close") : t("nav.open")}
+            popoverTarget={MENU}
+            aria-label={t("nav.menu")}
             aria-expanded={open}
-            aria-controls="topnav-drawer"
-            onClick={() => setOpen((v) => !v)}
+            aria-controls={MENU}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-              {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 8h16M4 16h16" />}
+              <path className={s.lines} d="M4 8h16M4 16h16" />
+              <path className={s.cross} d="M6 6l12 12M18 6 6 18" />
             </svg>
+            {hasFreshPost && <span className={s.freshDot} aria-hidden="true" />}
           </button>
         </div>
-      </div>
 
-      <div ref={drawerRef} id="topnav-drawer" className={`${s.drawer} ${open ? s.drawerOpen : ""}`} hidden={!open}>
-        <nav className={s.drawerNav} aria-label={t("nav.mobile")}>
-          {items.map((item) => {
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={at(item.href)}
-                className={`${s.drawerLink} ${active ? s.drawerActive : ""}`}
-                aria-current={active ? "page" : undefined}
-                onClick={() => setOpen(false)}
-              >
-                <span>{item.label}</span>
-                {item.href === "/blog" && hasFreshPost && <span className={s.freshPill}>{t("nav.new")}</span>}
+        <div
+          id={MENU}
+          popover="auto"
+          className={s.drawer}
+          onBlur={closeOnLeave}
+        >
+          <nav className={s.drawerNav} aria-label={t("nav.mobile")}>
+            {MENUS.map(({ id, label, items }) => (
+              <div key={id} role="group" aria-labelledby={`${id}-title`} className={s.drawerGroup}>
+                <p id={`${id}-title`}>{t(`nav.${label}`)}</p>
+                {items.map((item) => (
+                  <Link key={item.href} href={at(item.href)} className={s.drawerLink} aria-current={current(item.href)} onClick={close}>
+                    {t(`nav.${item.label}`)}
+                  </Link>
+                ))}
+              </div>
+            ))}
+            <div className={s.drawerMore}>
+              <Link href="/docs" className={s.drawerLink} aria-current={current("/docs")} onClick={close}>{t("nav.docs")}</Link>
+              <Link href="/blog" className={s.drawerLink} aria-current={current("/blog")} onClick={close}>
+                {t("nav.blog")}
+                {hasFreshPost && <span className={s.freshPill}>{t("nav.new")}</span>}
               </Link>
-            );
-          })}
-          <div className={s.drawerDivider} />
-          <a href={links.discord} className={s.drawerLink} onClick={() => setOpen(false)}>
-            <span className={s.drawerGitHub}>
-              <DiscordGlyph />
-              Discord
-            </span>
-            <span className={s.drawerMeta}>{t("nav.community")} ↗</span>
-          </a>
-          <a href={links.org} className={s.drawerLink} onClick={() => setOpen(false)}>
-            <span className={s.drawerGitHub}>
-              <GitHubGlyph />
-              GitHub
-            </span>
-            <span className={s.drawerMeta}>GlassworksHQ ↗</span>
-          </a>
-          <a href={KILN} className={s.drawerKiln} onClick={() => setOpen(false)}>
-            <KilnGlyph />
-            <span>{t("nav.install")} ↗</span>
-          </a>
-        </nav>
+              <a href={links.discord} className={s.drawerLink} onClick={close}>
+                <span><DiscordGlyph /> Discord</span>
+              </a>
+              <a href={links.org} className={s.drawerLink} onClick={close}>
+                <span><GitHubGlyph /> GitHub</span>
+              </a>
+            </div>
+            <a href={KILN} className={s.drawerKiln} onClick={close}>
+              <KilnGlyph />
+              <span>{t("nav.install")} ↗</span>
+            </a>
+          </nav>
+        </div>
       </div>
     </header>
   );

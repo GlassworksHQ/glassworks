@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import { start } from './raw.mjs';
 import { JSDOM } from 'jsdom';
 import { installs } from '../public/install-trends.mjs';
-import { androidMajor, firmwareBuild, timeBucket, usbVersion, versionLabel } from '../public/install-stats.mjs';
+import {
+  androidMajor,
+  firmwareBuild,
+  firmwareFromPackage,
+  firmwareFromVendorProp,
+  osBuild,
+  timeBucket,
+  usbVersion,
+  versionLabel,
+} from '../public/install-stats.mjs';
 
 const worker = await start();
 after(() => worker.mf.dispose());
@@ -95,11 +104,11 @@ test('the summary, trend and breakdown all follow the frame and version filters'
   ui.choose(ui.frame, measured.frame);
   assert.ok(!ui.version.closest('label').hidden);
   assert.ok(!clear.hidden);
-  assert.deepEqual([...ui.version.options].map((o) => o.text), ['All versions', 'Build 4.7.0', 'Build 4.10.0']);
-  assert.deepEqual(ui.stats()[3], ['Versions', '2', 'Most results: Build 4.10.0']);
+  assert.deepEqual([...ui.version.options].map((o) => o.text), ['All versions', 'FW 4.7.0', 'FW 4.10.0']);
+  assert.deepEqual(ui.stats()[3], ['Versions', '2', 'Most results: FW 4.10.0']);
   assert.equal(ui.weeks()[3], 'Week of Jan 22, so far: 0 completed, 3 stopped');
 
-  ui.choose(ui.version, 'Build 4.10.0');
+  ui.choose(ui.version, 'FW 4.10.0');
   assert.deepEqual(ui.text('.outcome h4'), ['Stopped3', 'Completed6']);
   assert.equal(ui.stats()[1][1], '67%');
   assert.equal(ui.weeks()[2], 'Week of Jan 15: 0 completed, 0 stopped');
@@ -118,10 +127,10 @@ test('the summary, trend and breakdown all follow the frame and version filters'
 });
 
 test('a refresh keeps valid filters and drops ones the new counts no longer have', (t) => {
-  const chosen = { frame: measured.frame, version: 'Build 4.7.0' };
+  const chosen = { frame: measured.frame, version: 'FW 4.7.0' };
   const kept = page(t, mixed, chosen);
   assert.equal(kept.frame.value, measured.frame);
-  assert.equal(kept.version.value, 'Build 4.7.0');
+  assert.equal(kept.version.value, 'FW 4.7.0');
   assert.equal(kept.stats()[0][1], '5');
   installs(kept.main, { ...mixed, names, from: 0, rows: [{ ...measured, count: 1 }] }, chosen);
   assert.deepEqual(chosen, { frame: measured.frame, version: '' });
@@ -154,9 +163,9 @@ test('the same stop on two versions is one entry, with its step, reason and last
   const [first, second] = ui.main.querySelectorAll('.outcomes li');
   assert.deepEqual(
     [...first.children].map((x) => x.textContent),
-    ['4', 'Install appApp installation', 'Last milestone: App copied', 'Build 4.10.0 (3) · Build 4.7.0 (1)'],
+    ['4', 'Install appApp installation', 'Last milestone: App copied', 'FW 4.10.0 (3) · FW 4.7.0 (1)'],
   );
-  assert.deepEqual([...second.children].slice(2).map((x) => x.textContent), ['No confirmed milestone', 'Build unknown']);
+  assert.deepEqual([...second.children].slice(2).map((x) => x.textContent), ['No confirmed milestone', 'Version unknown']);
   assert.deepEqual(ui.stats()[1].slice(1), ['0%', '0 of 5 completed', '']);
   assert.match(ui.text('.panel')[1], /No completed installs to time yet/);
   assert.match(ui.text('.outcome')[1], /No completed installs yet/);
@@ -202,20 +211,39 @@ test('only recognized build labels, a generic Android major and a coarse interva
     [measured.frame, 'ns_relay_4.10.0', '4.10.0'],
     ['sonoff-nspanel-pro-120', 'NSPanel120P_3.7.0', '3.7.0'],
     ['aqara-s1-plus', '4.5.80', '4.5.80'],
+    ['aqara-s1-plus', '4.5.80_0016.0017', '4.5.80_0016.0017'],
+    ['aqara-s1-plus', 'eng.public.20261028.164315', 'eng.public.20261028.164315'],
     ['aqara-s1-plus', 'example-user 10 QP1A.191105.004 release-keys', 'QP1A.191105.004'],
     ['shelly-wall-display-xl', 'vBlake.7a04f24', 'vBlake.7a04f24'],
     ['shelly-wall-display-x1i', 'vCally.8f774e3', 'vCally.8f774e3'],
     ['shelly-wall-display-x2i', 'vJenna.7e9d5e6', 'vJenna.7e9d5e6'],
+    ['shelly-wall-display-x2i', '2.7.4-b7b6bc07', '2.7.4'],
     ['dahua-vth5341g', 'V4.400.0000003.0.R.20210721', 'V4.400.0000003.0.R.20210721'],
   ])
     assert.equal(firmwareBuild(frame, raw), expected);
   assert.equal(firmwareBuild('generic-android', '4.10.0'), undefined);
+  assert.equal(osBuild('aqara-s1-plus', 'eng.public.20261028.164315'), 'eng.public.20261028.164315');
+  assert.equal(osBuild('generic-android', 'QP1A.191105.004'), undefined);
+  assert.equal(firmwareFromPackage('shelly-wall-display-x2i', '    versionName=2.7.4-b7b6bc07\n'), '2.7.4');
+  assert.equal(firmwareFromPackage('shelly-wall-display-xl', '    versionName=2.8.6\n'), '2.8.6');
+  assert.equal(
+    firmwareFromVendorProp('aqara-s1-plus', 'ro.sys.fw_ver=4.5.80\nro.sys.build_num=0016\nzb_ver=0017\n'),
+    '4.5.80_0016.0017',
+  );
+  assert.equal(firmwareFromVendorProp('aqara-s1-plus', 'ro.sys.fw_ver=4.5.80\nro.sys.build_num=bad\n'), '4.5.80');
+  assert.equal(firmwareFromVendorProp('aqara-s1-plus', 'ro.sys.fw_ver=unknown\n'), undefined);
   assert.equal(versionLabel({ frame: 'generic-android', android: 14 }), 'Android 14');
-  assert.equal(versionLabel(measured), 'Build 4.10.0');
-  assert.equal(versionLabel(failure), 'Build unknown');
+  assert.equal(versionLabel(measured), 'FW 4.10.0');
+  assert.equal(
+    versionLabel({ frame: 'shelly-wall-display-x2i', firmware: '2.7.4', build: 'vJenna.7e9d5e6' }),
+    'FW 2.7.4 · Build vJenna.7e9d5e6',
+  );
+  assert.equal(versionLabel({ frame: 'shelly-wall-display-x2i', firmware: 'vJenna.7e9d5e6' }), 'Build vJenna.7e9d5e6');
+  assert.equal(versionLabel({ frame: 'aqara-s1-plus', build: 'eng.public.20261028.164315' }), 'Build eng.public.20261028.164315');
+  assert.equal(versionLabel(failure), 'Version unknown');
   const device = { release: '15', fingerprint: 'sample/product/board:15/AP3A.240905.015/extra:user/release-keys' };
   assert.deepEqual(usbVersion('generic-android', device), { android: 15 });
-  assert.deepEqual(usbVersion('apolosign-calendar', device), { firmware: 'AP3A.240905.015' });
+  assert.deepEqual(usbVersion('apolosign-calendar', device), { build: 'AP3A.240905.015' });
   assert.deepEqual(usbVersion('apolosign-calendar', { ...device, fingerprint: 'unknown' }), {});
   assert.equal(androidMajor('11.0.2'), 11);
   for (const s of ['11-based', 'unknown', 'Q-build', '11-private', '100', '11.0.0.2', null])
@@ -243,7 +271,12 @@ test('refuses identifiers, logs, invalid dimensions, credentials and unrelated o
     { firmware: '192.0.2.1' },
     { firmware: 'example/product/board:11/RQ1A.211101.001/1:user/release-keys' },
     { firmware: null },
+    { build: 'not-a-build' },
+    { build: 'vCally.8f774e3' },
+    { build: '4.10.0' },
     { frame: 'generic-android', firmware: '4.10.0' },
+    { frame: 'generic-android', build: 'RD2A.211001.002' },
+    { frame: 'aqara-s1-plus', firmware: 'QP1A.191105.004', build: 'QP1A.191105.004' },
   ])
     assert.equal((await post({ ...measured, ...extra })).status, 400);
   for (const extra of [
@@ -277,8 +310,8 @@ test('single observations appear immediately in both views without a minimum thr
   ]);
   const { from, names } = initial;
   assert.deepEqual(initial.weeks, [
-    { week: from + 3 * week, result: 'failure', frame: failure.frame, firmware: null, android: null, count: 1 },
-    { week: from + 3 * week, result: 'success', frame: measured.frame, firmware: '4.10.0', android: null, count: 1 },
+    { week: from + 3 * week, result: 'failure', frame: failure.frame, firmware: null, build: null, android: null, count: 1 },
+    { week: from + 3 * week, result: 'success', frame: measured.frame, firmware: '4.10.0', build: null, android: null, count: 1 },
   ]);
   assert.deepEqual(names, { [measured.frame]: 'SONOFF NSPanel Pro (Gen 2)' });
   assert.equal(
@@ -296,9 +329,9 @@ test('single observations appear immediately in both views without a minimum thr
     counts.weeks.reduce((n, r) => n + r.count, 0),
     7,
   );
-  // Weekly rows name the build but never the reason, step or duration, and nothing finer than a week.
+  // Weekly rows name the version/build but never the reason, step or duration, and nothing finer than a week.
   for (const row of counts.weeks)
-    assert.deepEqual(Object.keys(row), ['week', 'result', 'frame', 'firmware', 'android', 'count']);
+    assert.deepEqual(Object.keys(row), ['week', 'result', 'frame', 'firmware', 'build', 'android', 'count']);
   const inbox = await fetch(worker.origin + '/kiln-reports', { headers: { 'X-Gather': 'inbox' } });
   assert.deepEqual(await inbox.json(), []);
 });
@@ -312,6 +345,18 @@ test('each version is counted separately starting from one, including on failure
     assert.deepEqual((await summary()).rows.find(matches), { ...outcome, count: 1 });
     assert.equal((await post(outcome)).status, 204);
     assert.deepEqual((await summary()).rows.find(matches), { ...outcome, count: 2 });
+  }
+});
+test('stores both firmware and build together for dedicated panels', async () => {
+  for (const row of [
+    { result: 'success', frame: 'shelly-wall-display-x2i', firmware: '2.7.4', build: 'vJenna.7e9d5e6', duration: 1 },
+    { result: 'success', frame: 'aqara-s1-plus', firmware: '4.5.80_0016.0017', build: 'eng.public.20261028.164315', duration: 2 },
+  ]) {
+    assert.equal((await post(row)).status, 204);
+    assert.deepEqual(
+      (await summary()).rows.find((entry) => entry.frame === row.frame && entry.build === row.build),
+      { ...row, count: 1 },
+    );
   }
 });
 test('accepts refined USB and app install failure reasons', async () => {

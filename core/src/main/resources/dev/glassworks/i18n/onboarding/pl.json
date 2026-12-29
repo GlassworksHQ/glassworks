@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Wyłącza ekran, gdy nikt z niego nie korzysta.",
   "onboarding.device.screen.off": "Wyłącza ekran, gdy nikt z niego nie korzysta.",
   "onboarding.device.screen.no_settings": "Android nie otworzył tej strony. Poszukaj „Administrator urządzenia” w ustawieniach Androida.",
-  "onboarding.device.admin_explanation": "Glassworks wyłącza ekran, gdy panel jest bezczynny lub gdy Home Assistant go wyłączy. Jeśli ustawisz blokadę ekranu, Android też zablokuje urządzenie. Wyłącz to przed odinstalowaniem Glassworks.",
+  "onboarding.device.admin_explanation": "Glassworks wyłącza ekran, gdy panel jest bezczynny lub gdy Home Assistant go wyłączy. Jeśli ustawisz blokadę ekranu, Android też zablokuje urządzenie. Przed odinstalowaniem aplikacji Glassworks odbierz jej uprawnienia administratora urządzenia.",
   "onboarding.done.title": "Wszystko gotowe",
   "onboarding.done.opening": "Otwieram twój pulpit.",
   "onboarding.loading.connecting": "Łączenie z Home Assistant",

@@ -38,12 +38,12 @@ internal data class SidebarPanel(
                 panel.opt("default_visible") != false, panel.optJSONObject("config") != null)
         }
 
-        fun visible(panels: List<SidebarPanel>, admin: Boolean, prefs: SidebarPreferences, nested: Boolean = false): List<SidebarPanel> {
+        fun visible(panels: List<SidebarPanel>, admin: Boolean, prefs: SidebarPreferences): List<SidebarPanel> {
             val home = if (prefs.home == "lovelace" && panels.none { it.path == "lovelace" && it.configured }) "home" else prefs.home
             val names = HaStringCompare(Locale.forLanguageTag(HaLocale.current.language))
             fun rank(path: String, list: List<String>) = list.indexOf(path).takeIf { it >= 0 } ?: Int.MAX_VALUE
             return panels.filter { p ->
-                (nested || '/' !in p.path) && (admin || !p.admin) && (p.path == home || (p.title.isNotEmpty() && p.show && p.path !in prefs.hidden &&
+                (admin || !p.admin) && (p.path == home || (p.title.isNotEmpty() && p.show && p.path !in prefs.hidden &&
                     (p.defaultVisible || p.path in prefs.order)))
             }.sortedWith(compareBy<SidebarPanel> { rank(it.path, prefs.order) }.thenBy { it.path != home }
                 .thenBy { !it.dashboard }.thenBy { if (it.dashboard) 0 else rank(it.path, builtIn) }

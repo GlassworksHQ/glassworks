@@ -197,6 +197,14 @@ class MoreInfoCoverTest {
     }
 
     @Test
+    fun anOpenGarageDoorWithoutStopCantOpenFurtherFrom202701() {
+        for ((version, can) in listOf("2026.12.4" to true, "2027.1.0" to false)) {
+            val v = sheet(cover("open", 3, "device_class" to "garage"), ctx(version)).view()!!
+            assertEquals(version, listOf("Open cover" to can, "Close cover" to true), v.buttons())
+        }
+    }
+
+    @Test
     fun aBlindWithTiltSwitchesModes() {
         val s = sheet(cover("open", 255, "device_class" to "blind", "current_position" to 100, "current_tilt_position" to 50))
         val v = s.view()!!

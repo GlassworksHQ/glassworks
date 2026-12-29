@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.logCardType
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -169,8 +170,8 @@ internal fun VitroView.themeInputs(catalog: ThemeCatalog, dark: Boolean, userThe
         v.header.card?.let { cardThemes(it.raw) }
         v.footer.card?.let { cardThemes(it.raw) }
     }
-    // The HA release too: its base theme changes with it (a cover's active color in 2026.12).
-    return listOf<Any?>(dark, catalog.haVersion, catalog.profile?.primaryColor, catalog.profile?.accentColor) + asked.map { name ->
+    // The HA release too: its base theme changes with it (a cover's active color in 2026.12), but not with a patch.
+    return listOf<Any?>(dark, HaRelease.drawnBy(catalog.haVersion), catalog.profile?.primaryColor, catalog.profile?.accentColor) + asked.map { name ->
         val picked = ThemeResolver.pickedName(catalog, dark, name)
         picked to catalog.themes[picked]
     }

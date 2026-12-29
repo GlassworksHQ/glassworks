@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>NXP i.MX8M Mini Mirror on stock Android 10</b><br>
-  Experimental (alpha). Requires 1.8 V A53_UART access alongside USB.
+  Beta. Requires 1.8 V A53_UART access alongside USB.
 </p>
 
 <p align="center">
@@ -13,18 +13,18 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://www.glassworks.dev/frames/lululemon-mirror-1.1">Frame page on glassworks.dev</a> ·
-  <a href="https://kiln.glassworks.dev/lululemon-mirror-1.1">Install with Kiln (alpha)</a> ·
+  <a href="https://kiln.glassworks.dev/lululemon-mirror-1.1">Install with Kiln (beta)</a> ·
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-**Experimental (alpha): requires 1.8 V `A53_UART` access.** The
+**Status: beta (requires 1.8 V `A53_UART` access).** The
 [original Mirror installer](../lululemon-mirror/README.md) targets Qualcomm MSM8916 hardware.
 Using its images on this board could leave the Mirror unable to boot.
 
@@ -39,9 +39,9 @@ tests, but we haven't confirmed it on a real Mirror 1.1 yet.
 
 Screen size (40" vs 43"), purchase year, and "Studio" branding [cannot identify the board](../lululemon-mirror/research/revisions.md):
 
-- **Mirror 1.1 (this page, alpha):** NXP i.MX8M Mini board on stock Android 10. Look for the `A53_UART` and
+- **Mirror 1.1 (this page, beta):** NXP i.MX8M Mini board on stock Android 10 (stock firmware `5.x`, FCC ID `VPYLBEE5HY1MW`). Look for the `A53_UART` and
   `M4_UART` 4-pin headers next to the NXP chip (shown below).
-- **[Original Mirror](../lululemon-mirror/README.md) (stable):** Qualcomm MSM8916 board on Android 6.0.1.
+- **[Original Mirror](../lululemon-mirror/README.md) (stable):** Qualcomm MSM8916 board on Android 6.0.1 (stock firmware `1.x`, FCC ID `2AOSD-RLSYM1R0`).
 
 ![Close-up of the lululemon Studio Mirror 1.1 NXP board showing the 1.8 V A53_UART header next to M4_UART, with GND, RX, TX, and the unused square 1.8 V pad labeled](research/board-recovery.webp)
 

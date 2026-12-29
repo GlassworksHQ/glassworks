@@ -97,7 +97,7 @@
   "radioPlan.threadRouter.dataset.title": "Inserisci il dataset della tua rete Thread",
   "radioPlan.threadRouter.dataset.body": "In ESPHome, apri il dispositivo del pannello → Configurazione e incolla il dataset in Thread dataset. Puoi lasciare eventuali spazi o interruzioni di riga. Il dataset contiene la chiave di rete, quindi incollalo solo lì. Non verrà più mostrato.",
   "radioPlan.threadRouter.dataset.how.title": "Da dove copiare il dataset",
-  "radioPlan.threadRouter.dataset.how.body": "Nella pagina Thread di Home Assistant, sotto Rete preferita, apri ⓘ Informazioni sulla rete e copia i TLV del dataset attivo. Home Assistant li mostra agli amministratori per le reti di un OpenThread Border Router che gestisce.",
+  "radioPlan.threadRouter.dataset.how.body": "Nella pagina Thread di Home Assistant, sotto Rete preferita, apri ⓘ Informazioni di rete e copia i TLV del dataset attivo dal campo «Valori limite di esposizione (TLV) per i set di dati attivi». Home Assistant li mostra agli amministratori per le reti di un OpenThread Border Router che gestisce.",
   "radioPlan.threadRouter.dataset.how.link": "Apri la pagina Thread",
   "radioPlan.addPanel.title": "Prima, aggiungi il pannello a Home Assistant",
   "radioPlan.addPanel.body": "Solo Home Assistant può accedere alla radio. Il pannello riceve l’indirizzo di Home Assistant quando viene aggiunto. Se non l’hai ancora fatto, apri Impostazioni → Dispositivi e servizi in Home Assistant e aggiungi il pannello sotto Scoperti (ESPHome). Così la radio resta privata sulla tua rete finché Home Assistant non si connette.",

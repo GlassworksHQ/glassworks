@@ -4,11 +4,18 @@ import { knownKeys } from './kiln-report.mjs';
 
 // Illustrations for Kiln's privacy sheet. No device or installation state is consulted.
 export const examples = {
-  success: { frame: 'sonoff-nspanel-pro-gen2', result: 'success', firmware: '4.10.0', duration: 2 },
+  success: {
+    frame: 'sonoff-nspanel-pro-gen2',
+    result: 'success',
+    firmware: '4.10.0',
+    build: 'RD2A.211001.002',
+    duration: 2,
+  },
   failure: {
     frame: 'sonoff-nspanel-pro-gen2',
     result: 'failure',
     firmware: '4.10.0',
+    build: 'RD2A.211001.002',
     phase: 'app',
     reason: 'apkInstall',
     last: 'copied',
@@ -41,21 +48,58 @@ const builds = new Map([
   ['shelly-wall-display-x2i', 'vJenna.'],
 ]);
 
-export function firmwareBuild(frame, value) {
+export function firmwareVersion(frame, value) {
   if (frame === 'generic-android' || typeof value !== 'string' || value.length > 80) return;
+  const trimmed = value.trim();
   const prefix = tags.get(frame);
-  const version = prefix && value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  let version = prefix && trimmed.startsWith(prefix) ? trimmed.slice(prefix.length) : trimmed;
+  if (builds.has(frame)) {
+    const dash = version.indexOf('-');
+    if (dash > 0 && /^[a-f0-9]{6,12}$/i.test(version.slice(dash + 1))) version = version.slice(0, dash);
+  }
   if (/^\d{1,2}\.\d{1,3}\.\d{1,3}$/.test(version)) return version;
+  if (frame === 'aqara-s1-plus' && /^\d{1,2}\.\d{1,3}\.\d{1,3}_\d{4}\.\d{4}$/.test(trimmed)) return trimmed;
+  if (frame === 'dahua-vth5341g' && /^V\d\.\d{3}\.\d{7}\.\d\.R\.20\d{6}$/.test(trimmed)) return trimmed;
+}
+
+export function osBuild(frame, value) {
+  if (frame === 'generic-android' || typeof value !== 'string' || value.length > 80) return;
+  const trimmed = value.trim();
   const build = builds.get(frame);
-  if (build && value.startsWith(build) && /^[a-f0-9]{7}$/.test(value.slice(build.length))) return value;
-  if (frame === 'dahua-vth5341g' && /^V\d\.\d{3}\.\d{7}\.\d\.R\.20\d{6}$/.test(value)) return value;
+  if (build && trimmed.startsWith(build) && /^[a-f0-9]{7}$/.test(trimmed.slice(build.length))) return trimmed;
+  if (frame === 'aqara-s1-plus' && /^eng\.[a-z0-9_-]{1,20}\.20\d{6}\.\d{6}$/.test(trimmed)) return trimmed;
   // Only the standard OS build id, even when the display string includes the board and signing type.
-  return /(?:^| )([A-Z]{2}\d[A-Z]\.\d{6}\.\d{3})(?: |$)/.exec(value)?.[1];
+  return /(?:^| )([A-Z]{2}\d[A-Z]\.\d{6}\.\d{3})(?: |$)/.exec(trimmed)?.[1];
+}
+
+export function firmwareBuild(frame, value) {
+  return firmwareVersion(frame, value) ?? osBuild(frame, value);
+}
+
+export function firmwareFromPackage(frame, dump) {
+  if (typeof dump !== 'string') return;
+  const match = /versionName=([^\s]+)/.exec(dump);
+  return match ? firmwareVersion(frame, match[1]) : undefined;
+}
+
+export function firmwareFromVendorProp(frame, out) {
+  if (frame !== 'aqara-s1-plus' || typeof out !== 'string') return;
+  const fields = new Map();
+  for (const line of out.replace(/\r/g, '').split('\n')) {
+    const eq = line.indexOf('=');
+    if (eq > 0) fields.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+  }
+  const fw = fields.get('ro.sys.fw_ver');
+  if (!fw || !/^\d{1,2}\.\d{1,3}\.\d{1,3}$/.test(fw)) return;
+  const buildNum = fields.get('ro.sys.build_num');
+  const zbVer = fields.get('zb_ver');
+  if (buildNum && zbVer && /^\d{4}$/.test(buildNum) && /^\d{4}$/.test(zbVer)) return fw + '_' + buildNum + '.' + zbVer;
+  return fw;
 }
 
 // A sessionless check can predate a frame. Apply the same closed set of version formats there.
 export function recognizedBuild(value) {
-  for (const id of [...tags.keys(), ...builds.keys(), 'dahua-vth5341g']) {
+  for (const id of [...tags.keys(), ...builds.keys(), 'aqara-s1-plus', 'dahua-vth5341g']) {
     const version = firmwareBuild(id, value);
     if (version) return version;
   }
@@ -63,7 +107,12 @@ export function recognizedBuild(value) {
 
 export function versionLabel(row) {
   if (row.frame === 'generic-android') return row.android ? 'Android ' + row.android : 'Android version unknown';
-  return row.firmware ? 'Build ' + row.firmware : 'Build unknown';
+  const fw = row.firmware;
+  const build = row.build;
+  if (fw && build && fw !== build) return 'FW ' + fw + ' · Build ' + build;
+  if (build) return 'Build ' + build;
+  if (fw) return osBuild(row.frame, fw) === fw ? 'Build ' + fw : 'FW ' + fw;
+  return 'Version unknown';
 }
 export function usbVersion(frame, device) {
   if (frame === 'generic-android') {
@@ -75,7 +124,7 @@ export function usbVersion(frame, device) {
   if (typeof raw !== 'string' || raw.length > 200) return {};
   const id = raw.split(':')[1]?.split('/')[1];
   if (!id || !/^[A-Z]{2}\d[A-Z]\.\d{6}\.\d{3}$/.test(id)) return {};
-  return { firmware: id };
+  return { build: id };
 }
 export function usbVersionProp(frame) {
   return frame === 'generic-android' ? 'ro.build.version.release' : 'ro.build.fingerprint';
@@ -84,6 +133,36 @@ export function firmwareProps(frame) {
   if (frame === 'lululemon-mirror-1.1') return ['vendor.mirror.version'];
   if (frame === 'sonoff-nspanel-pro-120') return ['ro.product.version'];
   return [];
+}
+export function versionSources(frame) {
+  if (frame === 'generic-android') return { buildProps: [], firmwareProps: [] };
+  if (frame === 'aqara-s1-plus') {
+    return {
+      buildProps: ['ro.build.version.incremental', 'ro.build.display.id', 'ro.build.id'],
+      firmwareProps: [],
+      firmwareCmd: "grep -E '^(ro\\.sys\\.fw_ver|ro\\.sys\\.build_num|zb_ver)=' /vendor/etc/build.prop",
+    };
+  }
+  if (builds.has(frame)) {
+    return {
+      buildProps: ['ro.build.version.incremental', 'ro.build.id'],
+      firmwareProps: ['ro.product.version'],
+      firmwarePkg: 'cloud.shelly.stargate',
+    };
+  }
+  if (frame === 'sonoff-nspanel-pro-gen2') {
+    return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: ['ro.build.display.id', 'ro.product.version'] };
+  }
+  if (frame === 'sonoff-nspanel-pro-120') {
+    return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: ['ro.product.version'] };
+  }
+  if (frame === 'dahua-vth5341g') {
+    return { buildProps: ['ro.build.id', 'ro.build.version.incremental', 'ro.build.display.id'], firmwareProps: ['ro.product.lamy.version'] };
+  }
+  if (frame === 'lululemon-mirror-1.1') {
+    return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: ['vendor.mirror.version'] };
+  }
+  return { buildProps: ['ro.build.id', 'ro.build.display.id'], firmwareProps: [] };
 }
 export const phases = {
   connect: 'Connect',
@@ -152,7 +231,9 @@ export function validOutcome(event, frames) {
   )
     return false;
   if (event.firmware !== undefined && firmwareBuild(event.frame, event.firmware) !== event.firmware) return false;
-  const common = ['result', 'frame', 'firmware', 'android'];
+  if (event.build !== undefined && osBuild(event.frame, event.build) !== event.build) return false;
+  if (event.firmware !== undefined && event.build !== undefined && event.firmware === event.build) return false;
+  const common = ['result', 'frame', 'firmware', 'build', 'android'];
   if (event.result === 'success') {
     return (
       knownKeys(event, [...common, 'duration']) &&

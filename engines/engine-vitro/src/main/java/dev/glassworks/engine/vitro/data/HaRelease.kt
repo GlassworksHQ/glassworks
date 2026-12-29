@@ -74,6 +74,9 @@ object HaRelease {
      */
     internal fun drawnBy(haConfig: JSONObject?): List<HaChange> = HaChange.values().filter { has(it, haConfig) }
 
+    /** [drawnBy] for a release by its version. */
+    internal fun drawnBy(version: String?): List<HaChange> = HaChange.values().filter { has(it, version) }
+
     /** [has] for HA's config (`get_config`). */
     fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
 }
@@ -309,6 +312,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy preferences describe sources, devices and fixed charges by resource. */
     ENERGY_RESOURCES(2027, 1),
+
+    /** An open cover that gives no position and can't be stopped is fully open: its open button is off. */
+    COVER_OPEN_NO_STOP(2027, 1),
 
     /** A duration sensor splits whole sub-units before applying the sign. */
     DURATION_SPLIT(2027, 1),

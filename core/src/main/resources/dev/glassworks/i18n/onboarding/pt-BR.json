@@ -118,7 +118,7 @@
   "onboarding.device.screen.on": "Desliga a tela quando ninguém está usando.",
   "onboarding.device.screen.off": "Desliga a tela quando ninguém está usando.",
   "onboarding.device.screen.no_settings": "O Android não abriu essa página. Procure “Administrador do dispositivo” nas configurações do Android.",
-  "onboarding.device.admin_explanation": "O Glassworks desliga a tela após um período de inatividade ou quando o Home Assistant solicita. Se você configurar um bloqueio de tela, o Android também bloqueará o dispositivo. Desative essa opção antes de desinstalar o Glassworks.",
+  "onboarding.device.admin_explanation": "O Glassworks desliga a tela após um período de inatividade ou quando o Home Assistant solicita. Se você configurar um bloqueio de tela, o Android também bloqueará o dispositivo. Antes de desinstalar o Glassworks, remova a permissão de administrador do dispositivo concedida ao app.",
   "onboarding.done.title": "Tudo pronto",
   "onboarding.done.opening": "Abrindo seu dashboard.",
   "onboarding.loading.connecting": "Conectando ao Home Assistant",
