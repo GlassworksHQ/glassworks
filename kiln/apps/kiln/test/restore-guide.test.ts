@@ -121,6 +121,26 @@ function parseReadCommands(text: string): { lba: number; sectors: number; file: 
   }));
 }
 
+/** Parses `rkdeveloptool rd[ <args>]` calls from a block of text, with trailing argument text and match index. */
+function parseResetCommands(text: string): { args: string; index: number }[] {
+  return [...text.matchAll(/\brkdeveloptool\s+rd([^\r\n`]*)/gi)].map((m) => ({
+    args: m[1]!.trim(),
+    index: m.index ?? -1,
+  }));
+}
+
+/** Extracts a `## <Heading>` section by its slug. */
+function headingSection(guide: string, headingSlug: string): string {
+  const lines = guide.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^##\s+/.test(l) && slug(l.replace(/^##\s+/, '')) === headingSlug);
+  if (start < 0) throw new Error(`${GUIDE_REL} has no ## section with slug "${headingSlug}"`);
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i]!)) { end = i; break; }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
 /** Parses rows of the first Markdown table in a panel section: Part | File | Start LBA | Sectors | Size. */
 function parseRestoreTable(section: string): { part: string; file: string; lbaDec: number; lbaHex: number; sectors: number; bytes: number }[] {
   const lines = section.split(/\r?\n/);
@@ -216,15 +236,20 @@ describe('manual restore guide and installer.json undo links', () => {
       expected.map((e) => ({ lba: e.startLba, file: e.file })),
     );
 
-    // ppt 8-digit hex LBA strings match layout
+    // ppt 8-digit hex LBA strings match layout (boot + next partition proving boot's size)
     const boot = expected.find((e) => e.part === 'boot')!;
     const pptHex = (n: number) => n.toString(16).padStart(8, '0');
+    const nextAfterBoot = Object.entries(layout.parts).find(([, p]) => p.startLba === boot.startLba + boot.sectors);
+    expect(nextAfterBoot, `${id}: layout has a partition immediately after boot`).toBeDefined();
+    const [nextName, nextPart] = nextAfterBoot!;
     expect(section, `${id}: ppt 8-hex-digit boot LBA`).toContain(`\`${pptHex(boot.startLba)}\``);
+    expect(section, `${id}: ppt 8-hex-digit next-partition (${nextName}) LBA`).toContain(`\`${pptHex(nextPart.startLba)}\` (\`${nextName}\`)`);
 
     // Read-back commands match the layout's LBAs, sector counts, and pre-write / post-write ordering
     const guideReads = parseReadCommands(section);
     const readTriples = guideReads.map(({ lba, sectors, file }) => ({ lba, sectors, file }));
-    expect(readTriples, `${id}: full boot read-back`).toContainEqual({ lba: boot.startLba, sectors: boot.sectors, file: 'check_boot.img' });
+    const fullBootRead = guideReads.find((r) => r.lba === boot.startLba && r.sectors === boot.sectors && r.file === 'check_boot.img');
+    expect(fullBootRead, `${id}: full boot read-back`).toBeDefined();
     if ('loader' in layout) {
       const uboot = expected.find((e) => e.part === copyAName(layout))!;
       expect(section, `${id}: ppt 8-hex-digit uboot LBA`).toContain(`\`${pptHex(uboot.startLba)}\``);
@@ -237,12 +262,19 @@ describe('manual restore guide and installer.json undo links', () => {
         sectors: layout.readWall.sectors,
         file: 'probe_over32m.bin',
       });
+      // Full check_boot.img stands under "NOT all `0xCC`"; check_boot_head.img stands under "WAS all `0xCC`"
+      const notAllCc = section.indexOf('NOT all `0xCC`');
+      const wasAllCc = section.indexOf('WAS all `0xCC`');
+      expect(notAllCc, `${id}: "NOT all \`0xCC\`" heading`).toBeGreaterThan(-1);
+      expect(wasAllCc, `${id}: "WAS all \`0xCC\`" heading`).toBeGreaterThan(notAllCc);
+      expect(fullBootRead!.index, `${id}: check_boot.img under NOT all 0xCC`).toBeGreaterThan(notAllCc);
+      expect(fullBootRead!.index, `${id}: check_boot.img before WAS all 0xCC`).toBeLessThan(wasAllCc);
       if (boot.startLba < layout.readWall.lba) {
-        expect(readTriples, `${id}: boot head read-back below 32 MiB wall`).toContainEqual({
-          lba: boot.startLba,
-          sectors: layout.readWall.lba - boot.startLba,
-          file: 'check_boot_head.img',
-        });
+        const headBootRead = guideReads.find(
+          (r) => r.lba === boot.startLba && r.sectors === layout.readWall.lba - boot.startLba && r.file === 'check_boot_head.img',
+        );
+        expect(headBootRead, `${id}: boot head read-back below 32 MiB wall`).toBeDefined();
+        expect(headBootRead!.index, `${id}: check_boot_head.img under WAS all 0xCC`).toBeGreaterThan(wasAllCc);
       }
       const ubootWrite = guideWrites.find((w) => w.file === uboot.file)!;
       const postCopyA = guideReads.find((r) => r.lba === uboot.startLba && r.sectors === uboot.sectors && r.file === 'check_uboot_a.img');
@@ -251,12 +283,41 @@ describe('manual restore guide and installer.json undo links', () => {
       expect(postCopyB, `${id}: post-write Copy B read-back`).toBeDefined();
       expect(postCopyA!.index, `${id}: Copy A read-back must come after writing ${uboot.file}`).toBeGreaterThan(ubootWrite.index);
       expect(postCopyB!.index, `${id}: Copy B read-back must come after writing ${uboot.file}`).toBeGreaterThan(ubootWrite.index);
+    } else {
+      // Direct RockUSB (Dahua): probe boot start before first wl to prove stock U-Boot Loader (not RAM usbplug)
+      const preProbe = guideReads.find(
+        (r) => r.lba === layout.readWall.lba && r.sectors === layout.readWall.sectors && r.file === 'probe_boot.bin',
+      );
+      expect(preProbe, `${id}: pre-write boot read-wall probe (rl 0x${layout.readWall.lba.toString(16)} ${layout.readWall.sectors} probe_boot.bin)`).toBeDefined();
+      expect(preProbe!.index, `${id}: pre-write boot probe must come before the first wl`).toBeLessThan(guideWrites[0]!.index);
     }
+
+    // Exactly one plain `rkdeveloptool rd` (no argument), after the last write
+    const resets = parseResetCommands(section);
+    expect(resets, `${id}: exactly one rkdeveloptool rd`).toHaveLength(1);
+    expect(resets[0]!.args, `${id}: rkdeveloptool rd must take no argument`).toBe('');
+    expect(resets[0]!.index, `${id}: rkdeveloptool rd must come after the last wl`).toBeGreaterThan(guideWrites.at(-1)!.index);
 
     // installer.json words.help.undoCli matches the exact same write commands
     const undoCli = readInstaller(id)?.words?.help?.undoCli ?? '';
     expect(parseWriteCommands(undoCli).map(({ lba, file }) => ({ lba, file })), `${id}: words.help.undoCli`).toEqual(
       expected.map((e) => ({ lba: e.startLba, file: e.file })),
     );
+  });
+
+  it('Comparing read-back files byte count matches (readWall.lba - boot.startLba) * 512 in all three OS commands', () => {
+    const guide = readFileSync(GUIDE_PATH, 'utf8');
+    const compare = headingSection(guide, 'comparing-read-back-files');
+    const headPanels = ROCKUSB_FRAMES.filter(({ layout }) => 'loader' in layout && layout.parts.boot!.startLba < layout.readWall.lba);
+    expect(headPanels.length).toBeGreaterThan(0);
+    const expectedBytes = [...new Set(headPanels.map(({ layout }) => (layout.readWall.lba - layout.parts.boot!.startLba) * SECTOR_BYTES))];
+    expect(expectedBytes, 'all panels with a partial boot read share one below-wall byte count').toHaveLength(1);
+    const n = expectedBytes[0]!;
+    const macHead = [...compare.matchAll(/head\s+-c\s+(\d+)\s+boot\.img\s*\|\s*shasum\s+-a\s+256/g)].map((m) => Number(m[1]));
+    const linuxHead = [...compare.matchAll(/head\s+-c\s+(\d+)\s+boot\.img\s*\|\s*sha256sum/g)].map((m) => Number(m[1]));
+    const winHead = [...compare.matchAll(/ReadBytes\((\d+)\)/g)].map((m) => Number(m[1]));
+    expect(macHead, 'macOS head -c byte count').toEqual([n]);
+    expect(linuxHead, 'Linux head -c byte count').toEqual([n]);
+    expect(winHead, 'Windows PowerShell ReadBytes byte count').toEqual([n]);
   });
 });
