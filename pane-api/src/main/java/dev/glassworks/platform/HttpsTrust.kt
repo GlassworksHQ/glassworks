@@ -77,6 +77,14 @@ object HttpsTrust {
     }
 
     /**
+     * TLS as [install] gave it to HttpsURLConnection, for a client with sockets of its own: `SSLSocketFactory.getDefault()`
+     * is another default, and doesn't have [roots]. Null where nothing was added, so the system's is right. Whoever uses it
+     * checks the host name after the handshake: Android 7.0 doesn't with a trust manager that isn't its own.
+     */
+    @Volatile var sockets: SSLSocketFactory? = null
+        private set
+
+    /**
      * Below Android 7.1, makes [roots] trusted next to the system's for every HttpsURLConnection the process opens
      * from now on: the model download, the update check and download, notification pictures and the HA sign-in.
      * Call it once, before the first connection. Gives whether it did.
@@ -90,9 +98,12 @@ object HttpsTrust {
         set: (SSLSocketFactory) -> Unit = HttpsURLConnection::setDefaultSSLSocketFactory,
         factory: () -> SSLSocketFactory = { socketFactory(systemTrustManager()) },
     ): Result<Boolean> {
+        sockets = null
         if (platform.hasIsrgRootX1) return Result.success(false)
         return try {
-            set(factory())
+            val made = factory()
+            set(made)
+            sockets = made
             Result.success(true)
         } catch (t: Throwable) { // not just Exception: a NoClassDefFoundError on Android 6 is an Error
             Result.failure(t)

@@ -464,6 +464,7 @@ class ButtonCardViewTest {
             return calls.toList()
         }
         assertEquals("no tap_action: the default", 1, taps("").size)
+        assertTrue(taps(""", "tap_action": {"action": "none", "data": {"brightness": "[[[ return 127 ]]]"}}""").isEmpty())
         for (action in listOf("null", "\"none\"", "\"\"", "\"toggle\"", "{}", "{\"action\": null}", "[]", "true")) {
             assertEquals(action, emptyList<String>(), taps(""", "tap_action": $action"""))
         }

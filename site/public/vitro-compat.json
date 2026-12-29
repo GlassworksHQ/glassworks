@@ -5471,7 +5471,7 @@
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "state_content": {
-            "list": "@bubbleSubContent"
+            "list": "@bubbleStateContent"
           },
           "show_background": "@bool",
           "state_background": "@bool",
@@ -5519,21 +5519,6 @@
       "bubbleSubAttribute": {
         "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
         "why": "Bubble formats a forecast or a nested attribute its own way"
-      },
-      "bubbleSubContent": {
-        "anyOf": [
-          {
-            "values": [
-              "last-changed",
-              "last-updated",
-              "last-triggered"
-            ]
-          },
-          {
-            "pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"
-          }
-        ],
-        "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
       },
       "bubbleSubConditions": {
         "list": "@bubbleSubCondition"
@@ -5639,7 +5624,7 @@
           "show_last_changed": "@bool",
           "show_last_updated": "@bool",
           "state_content": {
-            "list": "@bubbleSubContent"
+            "list": "@bubbleStateContent"
           },
           "scrolling_effect": "@bool",
           "fill_width": "@bool",
@@ -5851,7 +5836,10 @@
             }
           },
           "styles": "@bubbleStyles",
-          "modules": "any"
+          "modules": "any",
+          "state_content": {
+            "list": "@bubbleStateContent"
+          }
         }
       },
       "bubblePaint": {
@@ -6131,7 +6119,10 @@
             }
           },
           "styles": "@bubbleStyles",
-          "modules": "any"
+          "modules": "any",
+          "state_content": {
+            "list": "@bubbleStateContent"
+          }
         }
       },
       "mushroomRgbColor": {
@@ -6225,6 +6216,7 @@
                   "state",
                   "name",
                   "last-changed",
+                  "last-updated",
                   "none",
                   ""
                 ]
@@ -6324,6 +6316,7 @@
                   "state",
                   "name",
                   "last-changed",
+                  "last-updated",
                   "none",
                   ""
                 ]
@@ -6355,6 +6348,7 @@
                   "state",
                   "name",
                   "last-changed",
+                  "last-updated",
                   "none",
                   ""
                 ]
@@ -7308,7 +7302,22 @@
             ]
           },
           "hide_current_temp_indicator": "@bool",
-          "gradient": "any"
+          "gradient": "any",
+          "row_height": {
+            "values": [
+              "28px"
+            ]
+          },
+          "bar_thickness": {
+            "values": [
+              "60%"
+            ]
+          },
+          "attribute": {
+            "values": [
+              "temperature"
+            ]
+          }
         },
         "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"
       },
@@ -8517,6 +8526,10 @@
           ".bubble-sub-button": "@bubbleSubButtonStyle",
           ".bubble-sub-button-*": "@bubbleSubButtonStyle"
         }
+      },
+      "bubbleStateContent": {
+        "pattern": "^\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*$",
+        "why": "Bubble formats templates, nested attributes and forecasts itself"
       }
     },
     "common": {
@@ -8700,6 +8713,13 @@
         "custom:mushroom-chips-card": {
           "chips[].badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)",
           "chips[].chip.badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)"
+        },
+        "custom:mini-graph-card": {
+          "hold_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
+          "double_tap_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
+          "entities[].hold_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions",
+          "entities[].double_tap_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions",
+          "entities[].tap_action": "mini-graph-card v0.13.0 src/main.js:300,380 passes the series to handlePopup but :642 always dispatches this.config.tap_action"
         }
       }
     },
@@ -11792,7 +11812,7 @@
         "by": "card_type",
         "default": "button",
         "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-        "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+        "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. Buttons, sliders, media players and pop-up headers share state_content with sub-buttons. Unsupported lists and styles outside bubbleStyles go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
         "cases": {
           "button": {
             "by": "button_type",
@@ -11872,7 +11892,7 @@
             }
           },
           "media-player": {
-            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, state_content, button_type and sub-buttons that are menus or sliders.",
+            "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and sub-buttons that are menus or sliders.",
             "keys": {
               "card_type": "any",
               "entity": {
@@ -11934,7 +11954,10 @@
               },
               "sub_button": "@bubbleSubButtons",
               "styles": "@bubbleStyles",
-              "modules": "any"
+              "modules": "any",
+              "state_content": {
+                "list": "@bubbleStateContent"
+              }
             }
           },
           "pop-up": {
@@ -12034,6 +12057,9 @@
                   false,
                   "header"
                 ]
+              },
+              "state_content": {
+                "list": "@bubbleStateContent"
               }
             }
           }
@@ -12388,13 +12414,11 @@
             }
           },
           "tap_action": "@miniGraphAction",
-          "hold_action": {
-            "anyOf": [
-              "any"
-            ],
-            "note": "mini-graph-card runs no hold action, whatever it says"
-          },
-          "double_tap_action": "@miniGraphAction"
+          "group": {
+            "values": [
+              false
+            ]
+          }
         }
       },
       "custom:horizon-card": {
@@ -12730,7 +12754,7 @@
         }
       },
       "custom:mini-media-player": {
-        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color true, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode icon or full, icon_image, idle_view after, hide.sound_mode false",
         "keys": {
           "entity": {
             "entity": [
@@ -13377,6 +13401,16 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
+          },
+          "adaptive_color": {
+            "values": [
+              false
+            ]
+          },
+          "sound_mode": {
+            "values": [
+              "default"
+            ]
           }
         }
       },

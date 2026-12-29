@@ -1,0 +1,69 @@
+{
+ "title": "Bubble Card state on a media player, unavailable light and sub-button (#3363)",
+ "frames": [],
+ "dark": true,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.den",
+    "state_content": "entity-id"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.desk",
+    "state_content": "state"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.hall_lamp",
+    "state_content": "state",
+    "sub_button": [
+     {
+      "entity": "light.desk",
+      "show_icon": false,
+      "state_content": "entity-id"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "media_player.den": {
+    "state": "idle",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Den",
+     "media_title": "Movie",
+     "supported_features": 0
+    }
+   },
+   "light.desk": {
+    "state": "unavailable",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   }
+  }
+ }
+}

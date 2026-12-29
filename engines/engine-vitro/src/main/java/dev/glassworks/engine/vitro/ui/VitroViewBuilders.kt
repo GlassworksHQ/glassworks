@@ -261,11 +261,12 @@ internal fun VitroView.buildSectionsLayout(
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
     val steps = ArrayList<Pair<Int, CardStep>>()
     val sectionViews = ArrayList<HaGridLayout>()
+    val sectionCtx = VitroCardContext(ctx.session, ctx.scope.inGridSection())
     // Clarity follows CardRouter.viewRoots order, even when chunks from adjacent sections interleave.
     var cardOffset = 0
     for ((i, sec) in view.sections.withIndex()) {
         val span = builtSpans[i]
-        val inner = buildSection(sec, ctx, span, cardOffset, slices?.get(i), steps)
+        val inner = buildSection(sec, sectionCtx, span, cardOffset, slices?.get(i), steps)
         cardOffset += sec.cards.size
         var recheck: ((Boolean) -> Unit)? = null
         wrapConditions(

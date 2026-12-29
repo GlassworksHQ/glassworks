@@ -1,0 +1,56 @@
+{
+ "title": "Bubble Card fan modes on the main line and a sub-button (#3363)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.hall",
+    "state_content": "fan_modes"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "climate.hall",
+    "show_state": false,
+    "show_icon": false,
+    "show_name": false,
+    "sub_button": [
+     {
+      "entity": "climate.hall",
+      "show_icon": false,
+      "state_content": [
+       "fan_modes"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Hall",
+     "fan_modes": [
+      "auto",
+      "low"
+     ],
+     "fan_mode": "auto",
+     "hvac_modes": [
+      "off",
+      "cool"
+     ],
+     "supported_features": 8
+    }
+   }
+  }
+ }
+}

@@ -24,10 +24,12 @@ internal class PhotoTurn private constructor(private val orientation: Int) {
      * [stored] as it's meant to be seen, [scale] times its size, and [stored] let go. [stored] itself when that changes nothing, or
      * when there's no memory for the second copy: a photo on its side is better than none.
      */
-    fun apply(stored: Bitmap, scale: Float = 1f): Bitmap {
-        if (orientation == 1 && scale == 1f) return stored
+    fun apply(stored: Bitmap, scale: Float = 1f, exact: Pair<Int, Int>? = null): Bitmap {
+        val sx = exact?.let { it.first.toFloat() / stored.width } ?: scale
+        val sy = exact?.let { it.second.toFloat() / stored.height } ?: scale
+        if (orientation == 1 && sx == 1f && sy == 1f) return stored
         val turn = Matrix()
-        turn.postScale(scale, scale)
+        turn.postScale(sx, sy)
         // The turn first, then the mirror: 5 and 7 are a quarter turn, mirrored.
         turn.postRotate(when (orientation) { 3 -> 180f; 5, 6 -> 90f; 7, 8 -> 270f; else -> 0f })
         if (orientation == 2 || orientation == 5 || orientation == 7) turn.postScale(-1f, 1f)

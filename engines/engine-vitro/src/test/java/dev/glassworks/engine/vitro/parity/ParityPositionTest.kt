@@ -275,6 +275,27 @@ class ParityPositionTest {
     }
 
     @Test
+    fun theJoinedMirrorLegendRetainsRawOffsetsAndCatchesADisplacedFridgeLabel() {
+        val root = ParityFiles.committed
+        val frame = ParityFrame.load().single { it.id == "mirror" }
+        val id = "history-graph-legend-expanded"
+        val case = ParityCase.parse(id, JSONObject(root.resolve("corpus/$id.json").readText()))
+        val ref = requireNotNull(ParityReference.find(root, frame, case))
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        ParityActivity.use(frame) { activity ->
+            val render = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ref, drawBitmap = false)
+            fun measureLegend() = ParityCompare.measureStructure(case, ref, render)
+            val joined = measureLegend()
+            assertTrue(joined.positionDelta > 250)
+            assertEquals(9, joined.texts.count { it.reflowDelta != null })
+            assertNull(joined.positionFailure())
+            val label = render.texts(0).single { it.normalized.startsWith("Fridge") }
+            label.view.translationX += 24f * render.density
+            assertTrue(measureLegend().positionFailure() != null)
+        }
+    }
+
+    @Test
     fun aRowThatReflowsDoesNotMaskMovementElsewhereInTheSameSlot() {
         label("Title", 0)
         label("First", 80)

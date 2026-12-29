@@ -1,5 +1,5 @@
 {
- "title": "Docked expanded sidebar (256 dp) with dashboard header (light, wide, #2211).",
+ "title": "Docked expanded sidebar (256 dp) with the current dashboard's row selected (light, wide, #2211, #2859).",
  "frames": [],
  "dark": false,
  "device_viewports": [
@@ -45,6 +45,7 @@
     "ei": "conversation.home_assistant",
     "pl": "conversation"
    }
-  ]
+  ],
+  "show_in_sidebar": true
  }
 }

@@ -16,6 +16,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
@@ -67,6 +68,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     private data class StyleState(
         val theme: ResolvedTheme,
+        val compactAvatar: Boolean,
         val words: Long,
         val locale: String,
         val fontScale: Float,
@@ -211,6 +213,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             ),
             style = StyleState(
                 theme = style,
+                compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR),
                 words = HaText.version,
                 locale = HaLocale.current.language,
                 fontScale = context.resources.configuration.fontScale,

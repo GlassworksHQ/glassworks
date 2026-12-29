@@ -300,7 +300,8 @@ internal class CalendarListView(
 
     private fun style(v: TextView, sizeCss: Float) {
         v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(sizeCss))
-        v.setTextColor(ctx.theme.primaryTextColor)
+        v.setTextColor(ctx.primaryInk)
+        ctx.onColors(v) { v.setTextColor(ctx.primaryInk) }
         v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(sizeCss))
         v.includeFontPadding = false
     }
@@ -319,7 +320,7 @@ internal class CalendarListView(
 internal class CalendarEmptyList(private val ctx: VitroCardContext, words: String, private val shift: (Float) -> Float) : ViewGroup(ctx.context) {
     private val text = TextView(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
-        setTextColor(ctx.theme.primaryTextColor)
+        setTextColor(ctx.primaryInk)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(14f))
         includeFontPadding = false
         cssWrap()
@@ -330,11 +331,15 @@ internal class CalendarEmptyList(private val ctx: VitroCardContext, words: Strin
     }.also { addView(it) }
 
     init {
-        val c = ctx.theme.primaryTextColor
-        background = GradientDrawable().apply {
-            setColor(Color.argb((Color.alpha(c) * 0.08f).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)))
-            cornerRadius = 4f * ctx.dp
+        val fill = GradientDrawable().apply { cornerRadius = 4f * ctx.dp }
+        background = fill
+        fun update() {
+            val c = ctx.primaryInk
+            text.setTextColor(c)
+            fill.setColor(Color.argb((Color.alpha(c) * 0.08f).roundToInt(), Color.red(c), Color.green(c), Color.blue(c)))
         }
+        update()
+        ctx.onColors(this) { update() }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

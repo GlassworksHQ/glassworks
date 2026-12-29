@@ -236,7 +236,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     ) -> () -> Unit get() = session.subscribeWsStarted
     val now: () -> Long get() = session.now
     val pageUrl: () -> String? get() = session.pageUrl
-    val watchEntity: (entityId: String) -> Unit get() = session.watchEntity
     val loadDisplay: (entityIds: Collection<String>) -> Boolean get() = session.loadDisplay
     val watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchRegistries
     val watchToken: (onChange: () -> Unit) -> () -> Unit get() = session.watchToken
@@ -255,6 +254,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val main: Handler get() = session.main
 
     // The session's per-view hooks, for the view this card was built in ([CardScope.build]).
+    fun watchEntity(entityId: String) {
+        val view = scope.build
+        if (view.viewIndex < 0) session.watchEntity(entityId) else session.watchViewEntity(view, entityId)
+    }
+
     val watchAllEntities: () -> Unit get() = { session.watchAllEntities(scope.build) }
     val needsFrontend: (card: CardConfig, tags: List<String>, owners: List<String>) -> Unit
         get() = { card, tags, owners -> session.needsFrontend(scope.build, card, tags, owners) }

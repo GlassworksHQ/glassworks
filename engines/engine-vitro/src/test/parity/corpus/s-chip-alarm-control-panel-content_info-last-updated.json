@@ -13,8 +13,6 @@
  "expect": {
   "alarm_control_panel.alarm_control_panel_armed_away": "armed_away"
  },
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mushroom-chips-card",
   "chips": [

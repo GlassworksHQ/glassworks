@@ -30,49 +30,56 @@ internal const val MD_CSS_NUMBER = """[+-]?(?:[0-9]*\.)?[0-9]+(?:e[+-]?[0-9]+)?"
 
 /** Fold calc() once during the cascade. Measurement only supplies the missing percentage base. */
 internal class MarkdownCalc(expression: String, private val em: Float) {
+    private data class Term(val len: CssLen, val isNumber: Boolean)
+
     private val tokens = tokenize(expression)
     private var pos = 0
 
-    private fun term(): CssLen? {
+    private fun term(): Term? {
         val t = tokens.getOrNull(pos++) ?: return null
         if (t == "(" || t == "calc(") {
             val v = sum() ?: return null
             if (tokens.getOrNull(pos++) != ")") return null
             return v
         }
-        if (t.endsWith('%')) return t.dropLast(1).toFloatOrNull()?.let { CssLen(0f, it) }
-        return CssLen(t.toFloatOrNull() ?: MdCascade.length(t, em, 0f) ?: return null)
+        if (t.endsWith('%')) return t.dropLast(1).toFloatOrNull()?.let { Term(CssLen(0f, it), false) }
+        t.toFloatOrNull()?.let { return Term(CssLen(it), true) }
+        return MdCascade.length(t, em, 0f)?.let { Term(CssLen(it), false) }
     }
 
     private fun CssLen.scaled(factor: Float) = CssLen(value * factor, percentage?.times(factor))
 
-    private fun product(): CssLen? {
+    private fun product(): Term? {
         var v = term() ?: return null
         while (tokens.getOrNull(pos) == "*" || tokens.getOrNull(pos) == "/") {
             val op = tokens[pos++]
             val r = term() ?: return null
             v = when {
-                op == "/" -> if (r.relative || r.value == 0f) return null else v.scaled(1f / r.value)
-                !r.relative -> v.scaled(r.value)
-                !v.relative -> r.scaled(v.value)
+                op == "/" -> if (!r.isNumber || r.len.value == 0f) return null else Term(v.len.scaled(1f / r.len.value), v.isNumber)
+                v.isNumber && r.isNumber -> Term(CssLen(v.len.value * r.len.value), true)
+                r.isNumber -> Term(v.len.scaled(r.len.value), false)
+                v.isNumber -> Term(r.len.scaled(v.len.value), false)
                 else -> return null
             }
         }
         return v
     }
 
-    private fun sum(): CssLen? {
+    private fun sum(): Term? {
         var v = product() ?: return null
         while (tokens.getOrNull(pos) == "+" || tokens.getOrNull(pos) == "-") {
             val sign = if (tokens[pos++] == "+") 1f else -1f
             val r = product() ?: return null
-            val pct = if (v.relative || r.relative) (v.percentage ?: 0f) + sign * (r.percentage ?: 0f) else null
-            v = CssLen(v.value + sign * r.value, pct)
+            if (v.isNumber != r.isNumber) return null
+            val pct = if (v.len.relative || r.len.relative) (v.len.percentage ?: 0f) + sign * (r.len.percentage ?: 0f) else null
+            v = Term(CssLen(v.len.value + sign * r.len.value, pct), v.isNumber)
         }
         return v
     }
 
-    fun parse(): CssLen? = sum()?.takeIf { pos == tokens.size }
+    fun parse(): CssLen? = sum()?.takeIf { pos == tokens.size && !it.isNumber }?.len
+
+    fun parseNumber(): Float? = sum()?.takeIf { pos == tokens.size && it.isNumber }?.len?.value
 
     private companion object {
         const val MAX_NESTING = 32
