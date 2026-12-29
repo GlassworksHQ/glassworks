@@ -339,9 +339,10 @@
   box-shadow: 0 24px 40px #0003;
 }
 
-/* a browser without popovers would show it all the time; the footer has the same links */
+/* a browser without popovers would show the menus all the time, under buttons that do nothing; the footer has every page */
 @supports not selector(:popover-open) {
   .menu,
+  .nav button,
   .drawer,
   .menuBtn {
     display: none !important;
