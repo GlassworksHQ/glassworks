@@ -8,7 +8,31 @@ import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONObject
 
 /** One end of a heat/cool range: HA's `low` (`target_temp_low`) and `high` (`target_temp_high`) targets. */
-internal enum class ClimateHandle { LOW, HIGH }
+internal enum class ClimateHandle {
+    LOW, HIGH;
+
+    /** HA's pushTargetTemperature. Meeting the other end exactly still edits just one end. */
+    fun crosses(value: Double, other: Double) = if (this == LOW) value > other else value < other
+
+    /** [value] is already within the device limits. Before 2027.1 the moving thumb stops at its peer. */
+    fun move(value: Double, other: Double, push: Boolean): Pair<Double, Double> {
+        if (crosses(value, other)) {
+            val both = if (push) value else other
+            return both to both
+        }
+        return if (this == LOW) value to other else other to value
+    }
+
+    companion object {
+        /** The nearer thumb at the start of the gesture, with ties going to the lower one. */
+        fun nearest(raw: Double, low: Double, high: Double): ClimateHandle = when {
+            raw <= low -> LOW
+            raw >= high -> HIGH
+            raw - low <= high - raw -> LOW
+            else -> HIGH
+        }
+    }
+}
 
 /**
  * A climate entity's targets the way HA's controls read them (`ha-state-control-climate-temperature`,
@@ -56,11 +80,13 @@ internal data class ClimateTargets(val value: Double?, val low: Double?, val hig
             return maxOf(lo, minOf(hi, v))
         }
 
-        /** [handle] one step of [delta] from where it is: HA's `_handleButton`, then [bound]. */
-        fun stepped(handle: ClimateHandle, delta: Double, low: Double, high: Double, min: Double, max: Double): Pair<Double, Double> {
+        /** HA's `_handleButton` adds a step and clamps the result to the device's limits. */
+        fun stepped(
+            handle: ClimateHandle, delta: Double, low: Double, high: Double, min: Double, max: Double, push: Boolean = false,
+        ): Pair<Double, Double> {
             val from = if (handle == ClimateHandle.LOW) low else high
-            val next = bound(handle, plus(from, delta), low, high, min, max)
-            return if (handle == ClimateHandle.LOW) next to high else low to next
+            val value = plus(from, delta).coerceIn(min, max)
+            return handle.move(value, if (handle == ClimateHandle.LOW) high else low, push)
         }
 
         /**

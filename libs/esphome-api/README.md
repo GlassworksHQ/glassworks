@@ -194,7 +194,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 39 supported, 8 partial, 0 planned, 8 not yet, 16 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 40 supported, 8 partial, 0 planned, 8 not yet, 16 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -275,6 +275,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 |---|---|---|---|---|
 | Subscription | `SubscribeVoiceAssistantRequest` (89) | Supported | 0.1.0 | `VoiceAssistantHandler.onSubscribe` |
 | Start and stop a pipeline | `VoiceAssistantRequest`, `VoiceAssistantResponse` (90, 91) | Supported | 0.1.0 | The UDP port reaches `onStartResponse`; a UDP stream is the app's to run |
+| Wake word verification | `SubscribeVoiceAssistantRequest.flags` (89), `VoiceAssistantRequest` fields 6 to 10 (90), event 13 (92) | Supported | Unreleased | `VoiceSubscriptionHandler` gets the flags and answers the client that asked; the app keeps and sends the audio |
 | Pipeline events | `VoiceAssistantEventResponse` (92) | Supported | 0.1.0 | |
 | Audio over the API | `VoiceAssistantAudio` (106), both ways | Partial: microphone to HA only | 0.1.0 | Audio HA streams to a `SPEAKER` device is dropped; play the TTS URL from the events instead |
 | Timers | `VoiceAssistantTimerEventResponse` (115) | Supported | 0.1.0 | |

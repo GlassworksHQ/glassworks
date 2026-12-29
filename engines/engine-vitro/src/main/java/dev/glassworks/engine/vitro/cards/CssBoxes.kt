@@ -19,7 +19,7 @@ import kotlin.math.abs
  * TextView alone rounds its own box up (22.4 + 14.4 px at 1.5x: 55 px, not 34 + 22). A line that isn't one box of its
  * line height (wrapped, or resized by card-mod) lays the column out as a [LinearLayout] does.
  */
-internal open class CssLinesColumn(context: Context) : LinearLayout(context) {
+internal open class CssLinesColumn(context: Context) : TileLabelColumn(context) {
     /** Remeasure the lines when a stack changes their origin without changing their width. */
     class FromOrigin(context: Context) : CssLinesColumn(context), dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 

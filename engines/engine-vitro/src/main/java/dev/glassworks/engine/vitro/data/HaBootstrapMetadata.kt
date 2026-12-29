@@ -97,7 +97,9 @@ internal class HaBootstrapMetadata(
     @Volatile private var release: Release? = null
 
     fun authenticated(authOk: JSONObject) {
-        release = Release(transport.generation, authOk.optString("ha_version", ""))
+        val version = authOk.optString("ha_version", "")
+        release = Release(transport.generation, version)
+        core.signedIn(version)
     }
 
     // This connection's confirmed auth/current_user answer (null while disconnected or pending).
@@ -313,10 +315,13 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { account }, { panels?.components }, { panelsAnswered }, { ready ->
-        ensureStrings()
-        HaFrontend.afterRead(ready)
-    }) { listener.onEnergyPrefs(it) }
+    private val generated = GeneratedDashboards(
+        transport, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
+        { account }, { panels?.components }, { panelsAnswered }, { ready ->
+            ensureStrings()
+            HaFrontend.afterRead(ready)
+        },
+    ) { listener.onEnergyPrefs(it) }
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
     fun allowsRoomLights(generation: Int, ids: JSONArray?): Boolean {
@@ -408,15 +413,20 @@ internal class HaBootstrapMetadata(
                     allowed
                 }
                 val cfgObj = res.optJSONObject("result") ?: JSONObject()
-                if (!allowed || !ok || !generated.generates(cfgObj, urlPath)) generated.stop(fetch)
                 val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
-                when {
+                fun deliver() = when {
                     !allowed -> listener.onDashboardRefused(urlPath)
                     ok && generated.generates(cfgObj, urlPath) -> generated.start(fetch, urlPath, cfgObj, haVersion, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
                     ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath, fetch)
                     else -> listener.onDashboardConfigFailed(urlPath, code)
+                }
+                if (allowed && ok && generated.generates(cfgObj, urlPath)) {
+                    handoffRegistries(::deliver)
+                } else {
+                    generated.stop(fetch)
+                    deliver()
                 }
             }
         }
@@ -446,6 +456,35 @@ internal class HaBootstrapMetadata(
     /** Each registry's last `result` on this connection; the set goes out once all four answered. */
     private val registryParts = HashMap<HassRegistries.Kind, Any?>()
     private var registriesNow: JSONObject? = null
+    private val confirmed = LongArray(HassRegistries.Kind.values().size) { -1L }
+    private var handoffs = 0
+
+    /** Keep the feed alive while start releases the old watcher and installs its replacement. Never call it under the lock. */
+    private fun handoffRegistries(start: () -> Unit) {
+        registryLock.locked { handoffs++ }
+        try {
+            start()
+        } finally {
+            registryLock.locked {
+                handoffs--
+                stopIfUnused()
+            }
+        }
+    }
+
+    private fun stopIfUnused() {
+        if (registryWatchers.isEmpty() && handoffs == 0 && registryGen >= 0) stopRegistries()
+    }
+
+    /** A failed refresh leaves the previous lists available to islands. A panel needs a confirmed pair in HA's order. */
+    private fun panelLists(reg: JSONObject): PanelRequests.Lists? = registryLock.locked {
+        if (registryGen != transport.generation || !transport.isAuthenticated || registriesNow !== reg ||
+            !bursts.settled(registryGen, confirmed)
+        ) return@locked null
+        val areas = registryParts[HassRegistries.Kind.AREAS] as? JSONArray ?: return@locked null
+        val floors = registryParts[HassRegistries.Kind.FLOORS] as? JSONArray ?: return@locked null
+        PanelRequests.Lists(areas, floors)
+    }
 
     /**
      * HA's registries as its frontend hands them to cards ([HassRegistries]: `{entities, devices, areas, floors}`), for
@@ -463,7 +502,7 @@ internal class HaBootstrapMetadata(
         now?.let(onChange)
         return {
             registryLock.locked {
-                if (registryWatchers.remove(onChange) && registryWatchers.isEmpty()) stopRegistries()
+                if (registryWatchers.remove(onChange)) stopIfUnused()
             }
         }
     }
@@ -474,6 +513,7 @@ internal class HaBootstrapMetadata(
         if (registryWatchers.isEmpty() || !transport.isAuthenticated || registryGen == gen) return
         registryGen = gen
         val epoch = ++registryEpoch
+        confirmed.fill(-1L)
         registryParts.clear(); registriesNow = null
         // The registries native cards draw with have their events on every connection, and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
@@ -549,12 +589,14 @@ internal class HaBootstrapMetadata(
         if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
     }
 
-    private fun deliverRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, res: JSONObject) {
+    private fun deliverRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, revision: Long, res: JSONObject) {
         val (set, watchers) = registryLock.locked {
             if (gen != transport.generation || registryGen != gen || registryEpoch != epoch) return
             // A refused list (an older Home Assistant without floors) counts as empty; a failed refetch keeps the
             // last answer.
-            if (res.optBoolean("success", false)) registryParts[kind] = res.opt("result")
+            val success = res.optBoolean("success", false)
+            confirmed[kind.ordinal] = if (success) revision else -1L
+            if (success) registryParts[kind] = res.opt("result")
             else if (kind !in registryParts) registryParts[kind] = null
             if (registryParts.size < HassRegistries.Kind.values().size) return
             val built = HassRegistries.build(registryParts)
@@ -728,7 +770,7 @@ internal class HaBootstrapMetadata(
         if (closed.get()) return@locked
         // A new client may be another Home Assistant, or another user: back to the browser's language and formats
         // until this one's profile answers. A reconnect of this client keeps them, as HA's page does.
-        HaLocale.reset()
+        HaLocale.newProfile()
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
         origin?.let { HaFrontend.claim(requester, it, resources::onStartPage) }
@@ -748,6 +790,8 @@ internal class HaBootstrapMetadata(
         // Assistant stay until this connection's answers replace them, so the snapshot below doesn't draw every card
         // with plain names and English states first (another Home Assistant's go at once).
         HaDisplay.connectionTo(origin)
+        // How this release writes a duration, before anything is drawn.
+        applyLocale { HaLocale.applyConfig(haConfig) }
         // 0. The user's language and formats (HA's translations-mixin subscribes to them on connect), first: the
         // translations asked for below are in that language. Its first event is the current value.
         val languageGen = transport.generation // the startup's words wait for the language on this connection (#1793)

@@ -51,7 +51,8 @@ internal class EntityFilterBadge(
 
     /** `update`: the badges are made again when others pass than before, and only then. */
     private fun refresh() {
-        val passing = entries.filter { it.matches(ctx.store::get) }
+        val january = ctx.januaryConditions()
+        val passing = entries.filter { it.matches(ctx.store::get, january) }
         if (passing == shown) return
         shown = passing
         for (i in 0 until childCount) releaseBuildListeners(getChildAt(i))

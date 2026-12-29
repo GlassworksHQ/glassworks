@@ -886,7 +886,7 @@ class WebFallbackTest {
 
     private val bubbleSubButtons = """{"title": "Bubble", "path": "bubble", "cards": [
         {"type": "vertical-stack", "cards": [{"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp",
-          "sub_button": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}]}]}"""
+          "sub_button": {"bottom": [{"entity": "light.lounge_lamp", "sub_button_type": "slider"}]}}]}]}"""
     private val bubblePlain = """{"title": "Plain", "path": "plain", "cards": [
         {"type": "custom:bubble-card", "card_type": "button", "entity": "light.lounge_lamp"}]}"""
 

@@ -200,7 +200,7 @@ internal object GroupSpeakersDialog {
          * Vitro can't say yet whether [id] is one of [others]: the registry isn't in, or its state. Home Assistant has both before
          * it shows a page, so its "Select all" is all of its list and nobody else. Here it takes nobody out for being late.
          */
-        private fun unknown(id: String) = HaDisplay.registry.isEmpty() || id in mates && ctx.store[id] == null && !ctx.store.isMissing(id)
+        private fun unknown(id: String) = HaDisplay.registry.isEmpty() || id in mates && !ctx.store.isSettled(id)
 
         /** The other speakers that can be grouped now. */
         private fun others(): List<String> = mates.filter { id -> ctx.store[id]?.let { MediaControlCardView.featuresOf(it) and MediaControlCardView.GROUPING != 0 } == true }

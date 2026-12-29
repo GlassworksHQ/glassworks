@@ -78,6 +78,8 @@ internal object HaStateDisplay {
         "valve" to listOf("state", "current_position"),
     )
 
+    internal fun defaults(domain: String): List<String> = DEFAULT_CONTENT[domain] ?: listOf("state")
+
     /** HA's `HIDDEN_ZERO_ATTRIBUTES_DOMAINS`: attributes left out while they're 0. */
     private val HIDDEN_ZERO = mapOf(
         "valve" to setOf("current_position"), "cover" to setOf("current_position"),
@@ -93,7 +95,6 @@ internal object HaStateDisplay {
     )
 
     private val TIMESTAMP_STATE_PROPS = setOf("last_updated", "last_changed")
-    private val TIMESTAMP_CONTENTS = TIMESTAMP_STATE_PROPS + "last_triggered"
     private val TIMESTAMP_DOMAIN_CONTENTS = mapOf(
         "calendar" to setOf("start_time", "end_time"),
         "input_datetime" to setOf("timestamp"),
@@ -134,7 +135,7 @@ internal object HaStateDisplay {
         name: String? = null,
         timeFormat: String? = null,
     ): Display {
-        val contents = content ?: DEFAULT_CONTENT[s.domain] ?: listOf("state")
+        val contents = content ?: defaults(s.domain)
         var tick: Long? = null
         fun ticks(ms: Long) { tick = tick?.let { minOf(it, ms) } ?: ms }
         val values = contents.mapNotNull { c ->
@@ -151,7 +152,7 @@ internal object HaStateDisplay {
     /** HA's `formatEntityState`: the translated state, numbers in the user's format with their unit. */
     fun formatEntityState(s: EntityState): String = s.plainState()
 
-    private fun part(
+    internal fun part(
         s: EntityState,
         content: String,
         nowMs: Long,
@@ -172,20 +173,35 @@ internal object HaStateDisplay {
         NAME_CONTENT_TYPES[content]?.let { nameType ->
             return HaEntityName.format(JSONObject().put("type", nameType), s.entityId, s.friendlyName)?.takeIf { it.isNotEmpty() }
         }
+        if (content in TIMESTAMP_STATE_PROPS) {
+            val sec = if (content == "last_changed") s.lastChanged else s.lastUpdated
+            if (sec > 0.0) return formatTimestamp((sec * 1000).roundToLong(), timeFormat, nowMs, ticks)
+        }
+        if (content == "remaining_time" && domain == "timer") return timerDisplay(s, nowMs, ticks)
+        if (content == "install_status" && domain == "update") return updateDisplay(s)
 
+        return attribute(s, content, nowMs, config, timeFormat, ticks)
+    }
+
+    /** A named attribute stays an attribute even when it is called state or remaining_time. */
+    internal fun attribute(
+        s: EntityState,
+        content: String,
+        nowMs: Long,
+        config: JSONObject,
+        timeFormat: String?,
+        ticks: (Long) -> Unit,
+    ): String? {
+        val domain = s.domain
         var ts: Long? = null
         var hasTs = false
         when {
-            content in TIMESTAMP_STATE_PROPS -> {
-                val sec = if (content == "last_changed") s.lastChanged else s.lastUpdated
-                if (sec > 0.0) { ts = (sec * 1000).roundToLong(); hasTs = true }
-            }
             domain == "input_datetime" && content == "timestamp" -> {
                 val v = s.attributes["timestamp"]
                 // `timestamp * 1000`: NaN (no timestamp) isn't a time, 0 is.
                 if (v is Number) { ts = (v.toDouble() * 1000).roundToLong(); hasTs = true }
             }
-            content in TIMESTAMP_CONTENTS || TIMESTAMP_DOMAIN_CONTENTS[domain]?.contains(content) == true -> {
+            content == "last_triggered" || TIMESTAMP_DOMAIN_CONTENTS[domain]?.contains(content) == true -> {
                 when (val v = s.attributes[content]) {
                     null -> Unit
                     is Number -> { ts = v.toLong(); hasTs = true }
@@ -207,9 +223,6 @@ internal object HaStateDisplay {
                 else -> return shown(null)
             }
         }
-
-        if (content == "remaining_time" && domain == "timer") return timerDisplay(s, nowMs, ticks)
-        if (content == "install_status" && domain == "update") return updateDisplay(s)
 
         val attribute = s.attributes[content] ?: return null
         if (HIDDEN_ZERO[domain]?.contains(content) == true && isFalsy(attribute)) return null

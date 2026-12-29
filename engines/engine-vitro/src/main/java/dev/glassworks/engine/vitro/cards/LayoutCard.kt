@@ -427,7 +427,7 @@ class LayoutCardView(
             }
             else -> {
                 val length = DoubleArray(n)
-                val sizes = CardStates(ctx.store)
+                val sizes = CardStates(ctx.store, haConfig = ctx.haConfig())
                 for ((c, v) in columnCards) {
                     if (v == null) continue
                     var pick = 0

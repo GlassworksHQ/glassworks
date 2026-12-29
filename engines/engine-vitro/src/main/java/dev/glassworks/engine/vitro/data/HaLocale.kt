@@ -121,8 +121,21 @@ object HaLocale {
     /** How many listeners hear it: tests. */
     internal val listenerCount: Int get() = listeners.size
 
-    /** Back to the browser's defaults: a new connection, or tests. */
+    /**
+     * How the server's frontend splits a duration ([HaChange.DURATION_SPLIT]): its release's, not the user's, so a new client's
+     * [newProfile] leaves it until that server has said its own. The view is built again with everything else a release changes.
+     */
+    @Volatile internal var splitDuration = true
+        private set
+
+    /** [newProfile], and the newest release's formats: tests. */
     fun reset() {
+        newProfile()
+        splitDuration = true
+    }
+
+    /** Back to the browser's defaults: a new client. */
+    fun newProfile() {
         zoneLock.locked { deviceZone = null }
         lock.locked {
             write(FrontendLocale(language = deviceLanguage()))
@@ -197,16 +210,18 @@ object HaLocale {
         return true
     }
 
-    /** `get_config`'s `time_zone`. */
+    /** The server time zone and the duration format used by its frontend. */
     fun applyConfig(config: JSONObject?) {
-        val tz = config?.optString("time_zone")?.takeIf { it.isNotEmpty() } ?: return
-        val server = lock.locked {
-            if (tz == serverTimeZone) return
+        if (config == null) return
+        val tz = config.optString("time_zone").takeIf { it.isNotEmpty() }
+        val changed = lock.locked {
+            splitDuration = HaRelease.has(HaChange.DURATION_SPLIT, config)
+            if (tz == null || tz == serverTimeZone) return
             serverTimeZone = tz
             version++
             current.timeZone == "server"
         }
-        if (server) notifyListeners()
+        if (changed) notifyListeners()
     }
 
     /** For tests and tools: use [locale] as it is. */

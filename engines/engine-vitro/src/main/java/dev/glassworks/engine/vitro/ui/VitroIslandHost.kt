@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -67,8 +68,14 @@ internal fun VitroView.fallbackDecision(
     builtIcons: List<IconWebCard> = iconRoute?.islands.orEmpty(),
 ): WebFallback.Decision? {
     val scripts = IslandScripts.of(resourcesList)
+    // An open panel can learn about a new meter on reconnect, after the original panel read.
+    val energy = session?.energyResources
+    if (energy != null) {
+        if (header.isEnergyPanel) return WebFallback.Decision(HaText.ui("panel.energy"))
+        popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
+    }
     return view.webFallback
-        ?: NewerCards.decision(view, session?.haConfig?.invoke())
+        ?: NewerCards.decision(view, session?.haConfig?.invoke(), energy)
         ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
         ?: iconRoute?.fallback
         ?: analogFaceThemeDecision(view)
@@ -88,7 +95,7 @@ internal fun VitroView.fallbackDecision(
 }
 
 /** [NewerCards], for a view that isn't open yet. */
-internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke(), session?.energyResources)?.reason
 
 /** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
 private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
@@ -147,7 +154,7 @@ internal fun VitroView.svgNeedsFrontend(url: String, reason: String) = islands.s
 
 /** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
 internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
-    !(v.type == "panel" && v.cards.isNotEmpty()) && !v.isSectionsLayout &&
+    v.type != "panel" && !v.isSectionsLayout &&
         v.type != "sidebar" && v.layoutCardType == null
 
 /** True when [card], or a card inside it, has the config [raw]. */
@@ -323,7 +330,7 @@ internal fun VitroView.updateCardsHidden() {
  * shows, while the dashboard is on screen: a hidden card opens no stream, as in HA.
  */
 internal fun VitroView.startCamerasEarly(card: View) {
-    if (!dashboardShown || !activityShown || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
+    if (!dashboardShown || !activityShown || cover.mediaAsleep || (scheduler.buildingIndex >= 0 && scheduler.buildingIndex != currentViewIndex) || card.visibility != VISIBLE) return
     forEachCard(card) { c -> if (c is PictureCardView && visibleWithin(c, card)) c.startEarly() }
 }
 

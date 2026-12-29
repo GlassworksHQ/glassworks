@@ -296,6 +296,41 @@ class HaDashboardClientTest {
         assertEquals("°C", c.haConfig.getJSONObject("unit_system").getString("temperature"))
     }
 
+    /** `get_config`'s release, else the last one this server gave: an answer without one, or none, takes nothing away. */
+    @Test
+    fun anAnswerWithoutAReleaseKeepsTheOneAlreadyKnown() {
+        fun january(c: HaDashboardClient) = dev.glassworks.engine.vitro.data.HaRelease.has(dev.glassworks.engine.vitro.data.HaChange.DURATION_SPLIT, c.haConfig)
+        fun durations() = dev.glassworks.engine.vitro.data.HaLocale.splitDuration
+        val named = JSONObject(server.haConfig.toString())
+        server.haVersion = "2026.12.4"
+        server.holdTypes += "get_config"
+        val c = connected()
+        assertEquals("as it signed in", listOf(false, false), listOf(january(c), durations()))
+        assertEquals("nothing else is known yet", 0, c.haConfig.length())
+        server.release("get_config")
+        awaitCondition("a config without a release") { c.haConfig.has("location_name") }
+        assertEquals("its keys are the server's own", named.toString(), JSONObject(c.haConfig.toString()).toString())
+        assertEquals(listOf(false, false), listOf(january(c), durations()))
+        fun next(config: JSONObject) {
+            val before = c.haConfig
+            server.haConfig = config
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            awaitCondition("read again") { c.haConfig !== before }
+        }
+        next(JSONObject(named.toString()).put("version", "2027.1.0"))
+        assertEquals("the config's own wins", listOf(true, true), listOf(january(c), durations()))
+        next(named)
+        assertEquals("and is kept", listOf(true, true), listOf(january(c), durations()))
+        // A refusal changes nothing either.
+        val last = c.haConfig
+        server.failGetConfig = true
+        val asked = server.answered.count { it == "get_config" }
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("refused") { server.answered.count { it == "get_config" } > asked }
+        assertTrue(last === c.haConfig && january(c))
+        dev.glassworks.engine.vitro.data.HaLocale.reset()
+    }
+
     @Test
     fun themesAreParsedIntoACatalog() {
         connected()
@@ -1941,18 +1976,27 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun aRefusedPartIsAskedForAgainOnTheNextFollow() {
+    fun aRefusedPartIsAskedForAgainOnTheNextFollow() = checkRefusedPart("2026.12.0", failed = false)
+
+    @Test
+    fun januarySeparatesFailedFromPendingUntilTheNextFollow() = checkRefusedPart("2027.1.0", failed = true)
+
+    private fun checkRefusedPart(version: String, failed: Boolean) {
+        server.haVersion = version
         val c = newClient()
         server.refuseEntityIds = setOf("binary_sensor.front_door")
         c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), first = setOf("light.lounge_lamp"), additive = true)
         c.start(null)
         awaitCondition("the view's part answered") { server.commands("subscribe_entities").size == 2 && store["light.lounge_lamp"] != null }
         readerBarrier(c)
+        assertEquals(failed, store.isFailed("binary_sensor.front_door"))
+        assertFalse(store.isMissing("binary_sensor.front_door"))
         // HA is fine again: the next follow (a view switch) asks for the refused id, and only it.
         server.refuseEntityIds = emptySet()
         c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), first = setOf("binary_sensor.front_door"), additive = true)
         awaitCondition("asked again") { server.commands("subscribe_entities").size == 3 }
         assertEquals(setOf("binary_sensor.front_door"), ids(server.commands("subscribe_entities")[2]))
+        assertFalse(store.isFailed("binary_sensor.front_door"))
         awaitCondition("its state") { store["binary_sensor.front_door"] != null }
     }
 
@@ -3223,6 +3267,92 @@ class HaDashboardClientTest {
         assertTrue(listener.failedConfigs.none { it.first == "light" })
     }
 
+    private fun completePanelRegistries() {
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}]}""")
+        server.deviceRegistry = JSONArray()
+        server.floorRegistry = JSONArray()
+    }
+
+    @Test
+    fun generatedSwitchKeepsTheOnlyRegistryFeed() = countPanelReads(false)
+
+    @Test
+    fun generatedSwitchUsesTheSharedRegistryFeed() = countPanelReads(true)
+
+    private fun countPanelReads(anotherWatcher: Boolean) {
+        server.otherPanels = mapOf("light" to "light", "maintenance" to "maintenance")
+        completePanelRegistries()
+        val c = connected(dashboardPath = "light")
+        val release = if (anotherWatcher) c.watchRegistries {} else null
+        val commands = dev.glassworks.engine.vitro.data.HassRegistries.Kind.values().map { it.command }
+        fun counts() = commands.map { server.commands(it).size }
+        val before = counts()
+        val states = server.commands("get_states").size
+        server.initialEntities = JSONObject("""{"sensor.remote":{"s":"75","a":{"device_class":"battery"}}}""")
+        c.fetchDashboard("maintenance")
+        awaitCondition("Maintenance with fresh states") {
+            listener.configs.any { (path, config) ->
+                path == "maintenance" && config.views.single().sections.flatMap { it.cards }.any { it.entity == "sensor.remote" }
+            }
+        }
+        release?.invoke()
+        assertEquals(states + 1, server.commands("get_states").size)
+        assertEquals(commands.toString(), listOf(0, 0, 0, 0), counts().zip(before) { now, old -> now - old })
+    }
+
+    @Test
+    fun generatedSwitchChecksTheAreaAgainIfEditedWhileStatesArePending() {
+        server.otherPanels = mapOf("light" to "light", "maintenance" to "maintenance")
+        completePanelRegistries()
+        val c = connected(dashboardPath = "maintenance")
+        val before = server.commands("get_states").size
+        server.holdStates = true
+        c.fetchDashboard("light")
+        awaitCondition("states pending") { server.commands("get_states").size > before }
+        val areas = "config/area_registry/list"
+        val floors = "config/floor_registry/list"
+        val reads = server.commands(areas).size
+        val floorReads = server.commands(floors).size
+        server.holdTypes += areas
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Studio"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("area refresh outstanding") { server.commands(areas).size > reads }
+        server.releaseStates()
+        awaitCondition("both lists requested again") { server.commands(floors).size > floorReads }
+        assertTrue(listener.configs.none { it.first == "light" })
+        server.release(areas)
+        awaitCondition("Lights ready") { listener.configs.any { it.first == "light" } }
+        val first = listener.configs.first { it.first == "light" }.second
+        assertTrue(first.views.single().sections.flatMap { it.cards }.any { it.raw.optString("heading") == "Studio" })
+    }
+
+    @Test
+    fun generatedSwitchDoesNotReuseFloorsAfterARefusedRefresh() {
+        server.otherPanels = mapOf("light" to "light")
+        completePanelRegistries()
+        connected(dashboardPath = "light")
+        val floors = "config/floor_registry/list"
+        val before = server.commands(floors).size
+        server.floorRegistry = null
+        server.floorRegistryError = "unauthorized"
+        server.pushEvent(server.eventSubscriptionId("floor_registry_updated")!!, JSONObject().put("event_type", "floor_registry_updated"))
+        awaitCondition("the refusal reaches the panel") { listener.failedConfigs.contains("light" to "unauthorized") }
+        assertEquals("feed refresh and direct read", before + 2, server.commands(floors).size)
+    }
+
+    @Test
+    fun generatedSwitchDoesNotReuseTheLastConnectionsAreas() {
+        server.otherPanels = mapOf("light" to "light")
+        completePanelRegistries()
+        connected(dashboardPath = "light")
+        val before = listener.configs.size
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"New room"}]""")
+        server.dropConnection()
+        awaitConnection(2, "the panel has the new area") { listener.configs.size > before }
+        val first = listener.configs[before].second
+        assertTrue(first.views.single().sections.flatMap { it.cards }.any { it.raw.optString("heading") == "New room" })
+    }
+
     @Test
     fun haLightsPanelIsGeneratedAgainWhenARegistryOrHaPanelsChange() {
         // `ha-panel-light` generates its view again when the registries or `hass.panels` change (#1893).
@@ -3321,6 +3451,7 @@ class HaDashboardClientTest {
     fun haLightsPanelHaStopsListingWhileItsReadsArePendingIsHaFrontendsToAnswer() {
         // CodeRabbit on #1900: the panels are checked again as the reads end, not only as they start.
         server.otherPanels = mapOf("light" to "light")
+        completePanelRegistries()
         server.holdStates = true
         val c = connected()
         c.fetchDashboard("light")

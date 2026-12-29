@@ -72,7 +72,7 @@ private fun templated(gap: String, sheets: List<String>): Boolean {
 }
 
 private fun VitroView.windowMatches(query: String): Boolean =
-    VisibilityCondition.evaluateMediaQuery(query, viewport.widthDp, viewport.heightDp) == true
+    VisibilityCondition.evaluateMediaQuery(query, viewport.widthCss, viewport.heightCss) == true
 
 /**
  * The window has another size: a view whose grid Vitro doesn't draw at it goes to HA's frontend. The soft keyboard and bars

@@ -245,7 +245,7 @@ class EntityFilterCardTest {
         assertFalse("conditions stripped from inner card", innerEntities.getJSONObject(1).has("conditions"))
         assertEquals("High Sensor", innerEntities.getJSONObject(0).getString("name"))
 
-        val passing = EntityFilterConfig.passingEntities(raw, store::get)
+        val passing = EntityFilterConfig.passingEntities(raw, january = false, store::get)
         assertEquals(listOf("sensor.a", "sensor.b", "light.c"), passing.map { it.getString("entity") })
         assertTrue("filter keys stripped from passing entries", passing.none { it.has("state_filter") || it.has("conditions") })
     }

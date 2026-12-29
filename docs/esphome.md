@@ -62,7 +62,7 @@ The dashboard's address matters because the panel gives the microphone and the c
 | `esphome_version` / `compilation_time` | `2026.10.2` / `Glassworks <app version>` |
 | API version | `1.20` (supports `DeviceCapabilitiesRequest`) |
 | Sendspin capability | `DeviceCapabilitiesResponse.sendspin` (`PAIRING_TOKEN`, `client_id`) and `SendspinPairingTokenRequest` (159) → `Response` (160) over encrypted sessions only ([Sendspin hand-off](sendspin.md#esphome-hand-off-how-ha-gives-ma-the-token)). |
-| `voice_assistant_feature_flags` | `61` (`VOICE_ASSISTANT` + `API_AUDIO` + `TIMERS` + `ANNOUNCE` + `START_CONVERSATION`), or `0` while Voice is turned off. Toggling Voice asks Home Assistant to reconnect so capabilities refresh cleanly. |
+| `voice_assistant_feature_flags` | `189` (`VOICE_ASSISTANT` + `API_AUDIO` + `TIMERS` + `ANNOUNCE` + `START_CONVERSATION` + `WAKE_WORD_AUDIO`), or `0` while Voice is turned off. Toggling Voice asks Home Assistant to reconnect so capabilities refresh cleanly. |
 
 ### Identity across reinstalls
 
@@ -422,10 +422,12 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 
 | Direction | ESPHome message | Panel behavior |
 |---|---|---|
-| HA → panel | `SubscribeVoiceAssistantRequest` | Registers this connection for voice traffic |
+| HA → panel | `SubscribeVoiceAssistantRequest` | Registers this connection for voice traffic. Flag 8 (`WAKE_WORD_AUDIO`) asks for the wake word's audio; Home Assistant subscribes again when that changes |
 | HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models, the custom word if one was added, plus any legacy openWakeWord models on disk (max 1 active) |
 | HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake word live and persists `wake_word` |
 | panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT) |
+| panel → HA | `VoiceAssistantRequest` fields 6 to 9 | With flag 8 and an official wake word: its id, the bytes of audio up to the detection (at most 48,000, 1.5 s), its score and the threshold. That audio follows at once, then the live audio, without waiting for the response |
+| HA → panel | `WAKE_WORD_END` (10), `WAKE_WORD_REJECTED` (13) | The verdict on that audio. Until 10 the panel shows, plays and pauses nothing. 13, an error, a lost connection or 6 seconds without an answer end the run silently |
 | HA → panel | `VoiceAssistantResponse{port=0}` | Begins streaming microphone audio over the API |
 | HA → panel | `RUN_START`, `STT_VAD_END`, `INTENT_PROGRESS`, `INTENT_END`, `TTS_END`, `RUN_END`, `ERROR` | Drives overlay states, streaming TTS playback, and 5-minute continued conversations |
 | panel → HA | `VoiceAssistantAnnounceFinished` | Signals playback completion (re-triggers listening automatically when `continue_conversation` is set) |

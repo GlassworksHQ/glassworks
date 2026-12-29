@@ -91,7 +91,11 @@ object NativeOptions {
     private fun keySet(a: JSONArray?): Set<String>? = a?.let { (0 until it.length()).map { i -> it.getString(i) }.toSet() }
 
     /** The keys HA reads from a [type] card's config, or null when HA's reads aren't known for it. */
-    private fun cardReads(type: String): Set<String>? = keySet(haReads.optJSONObject("cards")?.optJSONArray(type))
+    private fun cardReads(type: String): Set<String>? {
+        val keys = keySet(haReads.optJSONObject("cards")?.optJSONArray(type)) ?: return null
+        // The generated reads still come from December. January's hui-tile-card reads both lines.
+        return if (type == "tile") keys + listOf("primary", "secondary") else keys
+    }
 
     private val viewReads: Set<String>? by lazy { keySet(haReads.optJSONArray("view")) }
 

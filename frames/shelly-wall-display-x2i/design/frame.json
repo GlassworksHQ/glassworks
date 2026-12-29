@@ -19,19 +19,19 @@
       "width": 178,
       "height": 87,
       "depth": 11,
-      "radius": 2
+      "radius": 5
     },
     "bezel": 7.5,
     "screen": {
-      "width": 163,
-      "height": 72,
-      "left": 7.5,
-      "top": 7.5,
+      "width": 158,
+      "height": 79,
+      "left": 10,
+      "top": 4,
       "radius": 1
     },
     "sides": {
-      "dark": "#424a53",
-      "light": "#868f9a"
+      "dark": "#b4b6ba",
+      "light": "#eceded"
     },
     "finish": "glass",
     "mount": "wall",

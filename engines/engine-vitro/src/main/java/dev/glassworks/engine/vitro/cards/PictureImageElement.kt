@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.DashboardCamera
+import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
@@ -365,6 +366,9 @@ internal class PictureImageElement(
         setMeasuredDimension(hostW, hostH)
     }
 
+    private val media = feed?.let { DashboardCover.Media(::followShown) }
+    private val windowAwake get() = windowVisible && media?.asleep != true
+
     override fun setCoveredBySheet(covered: Boolean) {
         feed?.setCovered(covered)
     }
@@ -398,7 +402,9 @@ internal class PictureImageElement(
         super.onAttachedToWindow()
         windowVisible = windowVisibility == VISIBLE
         if (feed != null) {
-            feed.setCovered(findVitroView()?.isCoveredByOverlay(this) == true)
+            val owner = findVitroView()
+            media?.attach(owner)
+            feed.setCovered(owner?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
         } else if (shownUrl == null && loadingUrl == null) {
@@ -408,6 +414,7 @@ internal class PictureImageElement(
     }
 
     override fun onDetachedFromWindow() {
+        media?.detach()
         if (feed != null) {
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
             viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
@@ -434,7 +441,7 @@ internal class PictureImageElement(
         val f = feed ?: return
         runGuarded("camera") {
             CameraRest.followView(
-                this, f, stream, cameraUnavailable, windowVisible, visibleRect, scrolled,
+                this, f, stream, cameraUnavailable, windowAwake, visibleRect, scrolled,
                 earlyStarted, clearEarly = { earlyStarted = false }, markEarly = { earlyStarted = true },
             )
         }
@@ -442,6 +449,6 @@ internal class PictureImageElement(
 
     private fun followShown() {
         val f = feed ?: return
-        runGuarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowVisible) { followOnScreen(scrolled = false) } }
+        runGuarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }
 }

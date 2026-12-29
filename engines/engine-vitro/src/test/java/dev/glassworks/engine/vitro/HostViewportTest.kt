@@ -85,6 +85,30 @@ class HostViewportTest {
         """{"type": "tile", "entity": "light.l$i", "visibility": [{"condition": "screen", "media_query": "$q"}]}"""
     }
 
+    @Test fun screenConditionsSeeEvenOnePhysicalPixelBeyondTheBoundary() {
+        val queries = listOf("(max-width: 400px)", "(min-width: 400.5px)", "(max-height: 400px)", "(orientation: landscape)")
+        val cards = queries.mapIndexed { i, q ->
+            """{"type":"tile","entity":"light.l$i","visibility":[{"condition":"screen","media_query":"$q"}]}"""
+        }
+        // 601 x 600 physical pixels at 1.5x. Both used to be truncated to 400 CSS px.
+        val vv = page(400, 400, """{"cards":$cards}""") { it.layoutParams = FrameLayout.LayoutParams(601, 600) }
+        assertEquals(listOf("Lamp 1", "Lamp 2", "Lamp 3"), shownTiles(vv))
+        vv.layoutParams = FrameLayout.LayoutParams(600, 601)
+        settle()
+        assertEquals(listOf("Lamp 0"), shownTiles(vv))
+    }
+
+    @Test fun cardModMediaQueriesSeeFractionalWidthAndHeight() {
+        val viewport = HostViewport(activity.resources)
+        viewport.resized(601, 600)
+        val media = ViewMedia(viewport)
+        val css = "@media (min-width: 400.5px) and (max-height: 400px) { ha-card { opacity: 0.5; } }"
+        media.of(LovelaceParser.parseView(0, JSONObject("""{"cards":[${tile(0, css)}]}""")))
+        assertEquals(listOf(true), media.answers())
+        viewport.resized(601, 601)
+        assertEquals(listOf(false), media.answers())
+    }
+
     @Test fun aNarrowPageOnAWideDisplayHasItsOwnColumnsAndConditions() {
         assertEquals("the whole display", 4, columns(page(1280, 800, masonry)))
         assertEquals("500 px of it", 1, columns(page(500, 800, masonry)))

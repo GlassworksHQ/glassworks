@@ -722,6 +722,12 @@ test('formatEntityState writes a duration as HA does, at the entity\'s display p
   page.ws().push({ type: 'registries', registries: { entities: { 'sensor.dishwasher_left': { entity_id: 'sensor.dishwasher_left', display_precision: 1 } } } });
   await settle();
   assert.equal(page.hass().formatEntityState(duration('sensor.dishwasher_left', '1.999', 'h')), '2h');
+  const fractional = duration('sensor.run_time', '1.15', 'h');
+  assert.equal(page.hass().formatEntityState(fractional), '1h 8m');
+  page.ws().push({ type: 'config', config: { version: '2027.1.0b1' }, splitDuration: true });
+  await settle();
+  assert.equal(page.hass().formatEntityState(fractional), '1h 9m');
+  assert.equal(page.hass().formatEntityState(duration('sensor.dishwasher_left', '1.999', 'h')), '1h 59m');
 });
 
 test('formatEntityState asks for the registries once, for the integration\'s label', async () => {

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -91,29 +92,14 @@ class HaConfigErrorsTest {
         fun config(version: String) = JSONObject().put("version", version)
         val tile = """{"type":"tile","entity":"light.a","primary":[{"type":"text","text":"Desk"}]}"""
         val january = config("2027.1.0b0")
-        for ((key, json) in listOf(
-            "primary" to """{"type":"grid","cards":[$tile]}""",
-            "secondary" to """{"type":"tile","entity":"sensor.a","secondary":[]}""",
-            "secondary" to """{"type":"tile","entity":"sensor.a","secondary":false}""",
-            "primary" to """{"type":"tile","entity":"sensor.a","primary":""}""",
-            "placeholder" to """{"type":"empty-state","placeholder":true}""",
-        )) {
-            val parsed = view(json)
-            assertNull("older releases ignore $key", parsed.webFallback)
-            assertNull("before get_config", NewerCards.decision(parsed, null))
-            for (version in listOf("2026.10.4", "2026.11.0", "2026.12.3", "")) {
-                assertNull("$version $key", NewerCards.decision(parsed, config(version)))
-            }
-            for (server in listOf(january, config("2027.2.0"))) {
-                val decision = NewerCards.decision(parsed, server)
-                assertTrue("$key $decision", decision?.reason?.contains(key) == true)
-                assertEquals(WebFallback.Rule.CARD_OPTIONS, decision?.rule)
-            }
-        }
         for (json in listOf(
+            """{"type":"grid","cards":[$tile]}""",
+            """{"type":"tile","entity":"sensor.a","secondary":[]}""",
+            """{"type":"tile","entity":"sensor.a","secondary":false}""",
+            """{"type":"tile","entity":"sensor.a","primary":""}""",
+            """{"type":"entities","entities":[{"entity":"sensor.a","secondary":[{"type":"state"}]}]}""",
             """{"type":"tile","entity":"light.a","name":"Lamp","state_content":"state","primary_typo":true}""",
             """{"type":"tile","entity":"light.a","secondary":null,"placeholder":true}""",
-            """{"type":"empty-state","placeholder":false}""",
             """{"type":"entities","entities":[{"entity":"sensor.a","secondary_info":"last-changed"}]}""",
         )) {
             val parsed = view(json)
@@ -123,7 +109,19 @@ class HaConfigErrorsTest {
         assertNull(NewerCards.decision(view(popUp), january))
         val content = BubblePopUps.ownCards(card(popUp))
         assertNull(NewerCards.popUpReason(content, config("2026.12.3")))
-        assertTrue(NewerCards.popUpReason(content, january)?.contains("primary") == true)
+        assertNull(NewerCards.popUpReason(content, january))
+    }
+
+    @Test fun januaryPlaceholdersStayNativeEvenBeforeTheOptionListIsRepinned() {
+        val january = JSONObject().put("version", "2027.1.0b0")
+        for (enabled in listOf(true, false)) {
+            val json = """{"type":"empty-state","placeholder":$enabled}"""
+            assertTrue(NativeOptions.cardReasons("empty-state", JSONObject(json)).isEmpty())
+            val parsed = view(json)
+            assertNull(parsed.webFallback)
+            assertNull(NewerCards.decision(parsed, january))
+            assertNull(NewerCards.popUpReason(listOf(card(json)), january))
+        }
     }
 
     /** Frontend 20261223.0. Retire each case when its native renderer takes over. */
@@ -131,7 +129,6 @@ class HaConfigErrorsTest {
     fun januaryCardsAndNestedOptionsAlreadyUseHomeAssistantsPage() {
         // The existing schema checks nested keys even before the server reports its version.
         for ((key, json) in listOf(
-            "entities[0].secondary" to """{"type":"entities","entities":[{"entity":"sensor.a","secondary":[{"type":"state"}]}]}""",
             "timer-progress" to """{"type":"tile","entity":"timer.a","features":[{"type":"timer-progress"}]}""",
             "time-set" to """{"type":"tile","entity":"datetime.a","features":[{"type":"time-set"}]}""",
             "hidden_entities" to """{"type":"home-summary","summary":"climate","hidden_entities":["sensor.a"]}""",

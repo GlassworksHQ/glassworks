@@ -98,6 +98,8 @@ object OriginalStatesStrategy {
          * the bare domain ("light") and only a later one, after a registry change, with the title ("Light").
          */
         val titlesInHass: Boolean = true,
+        /** Keep the initials alongside the default SVG so a cached dashboard can follow the page's theme. */
+        val themeInitialsOnPage: Boolean = false,
     ) {
         internal val stateById: Map<String, State> = LinkedHashMap<String, State>().apply { states.forEach { put(it.entityId, it) } }
         internal val entityById: Map<String, Entity> = LinkedHashMap<String, Entity>().apply { entities.forEach { put(it.entityId, it) } }
@@ -382,32 +384,39 @@ object OriginalStatesStrategy {
 
     /** `generateViewConfig`'s grid of pictures for more than one person, with initials for one who has no picture. */
     private fun personGrid(inputs: Inputs, persons: List<String>, entities: Map<String, State>): JSONObject {
-        var background: String? = null
-        var foreground = ""
         val personCards = JSONArray()
         for (id in persons) {
             val state = entities.getValue(id)
+            var deferred: String? = null
             var image = state.attributes.opt("entity_picture").takeIf { jsTruthy(it) }?.toString()
             if (image == null) {
-                if (background == null) {
-                    background = encodeURIComponent(inputs.cssVar("--light-primary-color").trim())
-                    foreground = encodeURIComponent(
-                        inputs.cssVar("--text-light-primary-color").ifEmpty { inputs.cssVar("--primary-text-color") }.trim(),
-                    )
-                }
                 val initials = computeUserInitials(formatEntityName(inputs, state))
-                image = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='50' height='50' " +
-                    "style='background-color:$background'%3E%3Cg%3E%3Ctext font-family='roboto' x='50%25' y='50%25' " +
-                    "text-anchor='middle' stroke='$foreground' font-size='1.3em' dy='.3em'%3E$initials%3C/text%3E%3C/g%3E%3C/svg%3E"
+                image = initialsImage(initials, inputs.cssVar)
+                if (inputs.themeInitialsOnPage) deferred = initials
             }
             personCards.put(JSONObject()
                 .put("type", "picture-entity")
                 .put("entity", id)
                 .put("aspect_ratio", "1")
                 .put("show_name", false)
-                .put("image", image))
+                .put("image", image)
+                .put(PAGE_INITIALS, deferred))
         }
         return JSONObject().put("type", "grid").put("square", true).put("columns", 3).put("cards", personCards)
+    }
+
+    private const val PAGE_INITIALS = "_vitro_page_initials"
+
+    /** Only the strategy's placeholders, never a person's own picture or a dashboard author's SVG. */
+    internal fun pageInitials(card: JSONObject, cssVar: (String) -> String): String? =
+        (card.opt(PAGE_INITIALS) as? String)?.let { initialsImage(it, cssVar) }
+
+    private fun initialsImage(initials: String, cssVar: (String) -> String): String {
+        val background = encodeURIComponent(cssVar("--light-primary-color").trim())
+        val foreground = encodeURIComponent(cssVar("--text-light-primary-color").ifEmpty { cssVar("--primary-text-color") }.trim())
+        return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='50' height='50' " +
+            "style='background-color:$background'%3E%3Cg%3E%3Ctext font-family='roboto' x='50%25' y='50%25' " +
+            "text-anchor='middle' stroke='$foreground' font-size='1.3em' dy='.3em'%3E$initials%3C/text%3E%3C/g%3E%3C/svg%3E"
     }
 
     /**

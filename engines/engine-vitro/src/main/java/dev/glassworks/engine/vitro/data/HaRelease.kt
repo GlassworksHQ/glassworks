@@ -11,8 +11,9 @@ import org.json.JSONObject
  * ships with core, so a user on 2026.11 sees 2026.11's cards. Vitro follows the newest frontend (the parity harness's
  * pin), and keeps an older release's look where a change is cheap to keep (see the engine README's "HA 2026.12" notes).
  *
- * The version is `get_config`'s `version` ("2026.12.0", "2026.12.0b2", "2026.12.0.dev…"). A config that doesn't say
- * (not connected yet, a test without one) counts as the newest release.
+ * The version is `get_config`'s `version` ("2026.12.0", "2026.12.0b2", "2026.12.0.dev…"), and where that doesn't say
+ * (not answered yet, or without one) the last one this server gave, first as the connection signed in ([KnownRelease]). With
+ * none at all it counts as the newest release.
  *
  * A gate asks for a row of [HaChange] ([has]), never for a year and month of its own: HaReleaseTableTest fails on a
  * version check anywhere else in the engine.
@@ -30,14 +31,28 @@ object HaRelease {
 
     /** [atLeast] for HA's config (`get_config`). */
     fun atLeast(haConfig: JSONObject?, year: Int, month: Int): Boolean =
-        atLeast(haConfig?.optString("version", ""), year, month)
+        atLeast(versionOf(haConfig), year, month)
+
+    /** The one place a config's release is read. */
+    private fun versionOf(haConfig: JSONObject?): String? =
+        if (haConfig is KnownRelease) haConfig.release else haConfig?.optString("version", "")
+
+    /**
+     * A `hass.config` that doesn't say its release, with the [release] the server gave otherwise ([HaCoreConfig]). Its keys are
+     * [config]'s own: none before `get_config` has answered, as every reader of them has it then.
+     */
+    internal class KnownRelease(val release: String, config: JSONObject) : JSONObject() {
+        init {
+            for (key in config.keys()) put(key, config.get(key))
+        }
+    }
 
     /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
     fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
 
-    /** A web handoff needs a known server. Before get_config, keep the native route. */
+    /** A web handoff needs a known server. Before it has said its release, keep the native route. */
     internal fun knownVersion(haConfig: JSONObject?): String? =
-        haConfig?.optString("version", "")?.takeIf { it.substringBefore('.').toIntOrNull() != null }
+        versionOf(haConfig)?.takeIf { it.substringBefore('.').toIntOrNull() != null }
 
     /**
      * True when the HA is newer than the releases Vitro's lists of HA's card types were made from (2026.12 the newest):
@@ -51,7 +66,13 @@ object HaRelease {
 
     /** A command keeps its previous behavior until the server reports a release. */
     internal fun hasReported(change: HaChange, haConfig: JSONObject): Boolean =
-        atLeast(haConfig.optString("version", ""), change.year, change.month, unknown = false)
+        atLeast(versionOf(haConfig), change.year, change.month, unknown = false)
+
+    /**
+     * What [haConfig]'s release decides about a view as it's built, for comparing: cards, columns and features ask once, and
+     * the view can come before the release is known. When this changes, the view is built again; the newest release changes nothing.
+     */
+    internal fun drawnBy(haConfig: JSONObject?): List<HaChange> = HaChange.values().filter { has(it, haConfig) }
 
     /** [has] for HA's config (`get_config`). */
     fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
@@ -241,8 +262,14 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Tiles draw primary and secondary content. */
     TILE_CONTENT(2027, 1),
 
-    /** Empty-state cards can be placeholders. */
+    /** Masonry counts complete grid rows, all history series and the parsed iframe aspect ratio. */
+    MASONRY_SIZE_ESTIMATES(2027, 1),
+
+    /** An empty state can be a transparent placeholder with a dashed border. */
     EMPTY_STATE_PLACEHOLDER(2027, 1),
+
+    /** An alert warns for a missing entity, fills a fixed grid cell and pins its vertical info there. */
+    ALERT_GRID_AND_WARNING(2027, 1),
 
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),
@@ -255,6 +282,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A tile can set the hour and minute of a time or date and time entity. */
     TILE_TIME_SET(2027, 1),
+
+    /** The sidebar matches nested panel paths and lines up the profile name with the other labels. */
+    SIDEBAR_NESTED_PATHS(2027, 1),
 
     /** A not group requires no matches, and a blank numeric reading no longer counts as zero. */
     CONDITION_NONE_AND_BLANKS(2027, 1),
@@ -273,4 +303,16 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. */
     PICTURE_IMAGE_FALLBACK(2027, 1),
+
+    /** A climate target that moves past the other end of its range pushes that end along. */
+    CLIMATE_RANGE_PUSH(2027, 1),
+
+    /** Energy preferences describe sources, devices and fixed charges by resource. */
+    ENERGY_RESOURCES(2027, 1),
+
+    /** A duration sensor splits whole sub-units before applying the sign. */
+    DURATION_SPLIT(2027, 1),
+
+    /** A failed read ends the wait for a state without saying the entity is absent. */
+    ENTITY_LOADING(2027, 1),
 }

@@ -454,7 +454,7 @@ class WebIslandCardView(
                         send(connMessage(up, ctx.haConnectionEpoch()))
                         // HA's config as the panel has it now: a page made before it arrived has none.
                         val config = ctx.haConfig().takeIf { it.length() > 0 }
-                        if (config != null) send(configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
+                        if (config != null) send(WebIslandPage.configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
                         if (adopted != null) send(JSONObject().put("type", "popUpHashes").put("hashes", org.json.JSONArray(ctx.scope.popUpHashes.sorted())))
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
@@ -478,7 +478,7 @@ class WebIslandCardView(
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
                     ctx.main.post {
-                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                        if (viewport.keepPaused) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
                     }
                 }
 
@@ -577,7 +577,7 @@ class WebIslandCardView(
                 synchronized(seedLock) { connectionChanged(ctx.haConnected()) }
                 configWatch = ctx.watchConfig { config ->
                     synchronized(seedLock) {
-                        val msg = configMessage(config)
+                        val msg = WebIslandPage.configMessage(config)
                         senders.forEach { it(msg) }
                         configSent = true
                     }
@@ -586,7 +586,7 @@ class WebIslandCardView(
                 // it goes now. A page told it already gets nothing more.
                 synchronized(seedLock) {
                     if (!configSent) ctx.haConfig().takeIf { it.length() > 0 }?.let { config ->
-                        val msg = configMessage(config)
+                        val msg = WebIslandPage.configMessage(config)
                         senders.filter { it in seededWithoutConfig }.forEach { it(msg) }
                     }
                     seededWithoutConfig.clear()
@@ -673,8 +673,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
-                        // A new Gecko surface can show a page that is still scrolled away.
-                        if (viewport.pausedByScroll) islandPage?.setActive(false)
+                        // A new Gecko surface can show a page under blackout or still scrolled away.
+                        if (viewport.keepPaused) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }

@@ -41,7 +41,7 @@ class VisibilityByCoreTest {
 
     /** [before202612]: as 2026.10's and 2026.11's pages show it, where any error from core hides the card. */
     private fun shows(json: String, by: By = By.CORE, before202612: Boolean = false) = VisibilityCondition.allHold(
-        listOf(VisibilityCondition.parse(JSONObject(json), by = by)), 0L, entities::get, 1024, 600, "robin", by = by, anErrorHides = before202612,
+        listOf(VisibilityCondition.parse(JSONObject(json), by = by)), 0L, entities::get, 1024f, 600f, "robin", by = by, anErrorHides = before202612,
     )
 
     /** The page shows it, core's answer is an error: hidden, and hidden under a `not` too. */
@@ -125,7 +125,7 @@ class VisibilityByCoreTest {
     }
 
     @Test fun aScreenConditionReadsListsTheHeightAndTheOrientation() {
-        fun at(query: String, w: Int, h: Int) = VisibilityCondition.evaluateMediaQuery(query, w, h)
+        fun at(query: String, w: Int, h: Int) = VisibilityCondition.evaluateMediaQuery(query, w.toFloat(), h.toFloat())
         val phoneAndDesktop = "(min-width: 0px) and (max-width: 767px), (min-width: 1024px) and (max-width: 1279px)"
         assertEquals(listOf(true, false, true, false), listOf(480, 800, 1024, 1280).map { at(phoneAndDesktop, it, 600) })
         assertEquals(true, at("(orientation: landscape)", 960, 480))
@@ -146,7 +146,7 @@ class VisibilityByCoreTest {
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
         HaLocale.reset()
         HaLocale.applyConfig(JSONObject().put("time_zone", "Asia/Tokyo"))
-        fun holds(json: String, ms: Long) = VisibilityCondition.allHold(listOf(VisibilityCondition.parse(JSONObject(json))), ms, entities::get, 1024, 600, null)
+        fun holds(json: String, ms: Long) = VisibilityCondition.allHold(listOf(VisibilityCondition.parse(JSONObject(json))), ms, entities::get, 1024f, 600f, null)
         val evening = """{"condition": "time", "after": "23:00", "before": "23:45"}"""
         val friday = """{"condition": "time", "weekdays": ["fri"]}"""
         val bound = listOf(VisibilityCondition.parse(JSONObject(evening)))

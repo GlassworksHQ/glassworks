@@ -38,7 +38,7 @@ private fun View.exactRowTop(card: View): Double {
         card is ThermostatCardView -> laid
         card is AreaCardView -> laid + ExactOrigin.fraction(card.containerOverPx.toDouble())
         card !is TileCardView || !card.isTile -> Double.NaN
-        featureRowsToBottom(card) == 0 -> laid
+        featureHeightToBottomCss(card) == 0f -> laid
         else -> laid + ExactOrigin.fraction(-card.containerMarginPx.toDouble())
     }
 }

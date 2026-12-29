@@ -352,7 +352,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
 - `statistics-graph` — `chart_type: line | bar`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto | ""`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
-- `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
+- `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `primary`, `secondary`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
@@ -526,8 +526,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleStateContent.why` | Bubble formats templates, nested attributes and forecasts itself |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
-| `defs.bubbleInlineSlider.why` | Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card. |
-| `defs.bubbleInlineSlider.keys.always_visible.why` | Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card. |
+| `defs.bubbleInlineSlider.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
+| `defs.bubbleInlineSlider.keys.always_visible.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
 | `defs.bubbleInlineSlider.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleInlineSlider.keys.min_value.why` | Vitro reads a slider's numbers as numbers |
 | `defs.bubbleInlineSlider.keys.max_value.why` | Vitro reads a slider's numbers as numbers |
@@ -535,6 +535,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubButton.why` | Vitro draws plain sub-buttons, supported menus and always-visible sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button's menu of a list this kind of entity doesn't have |
 | `defs.bubbleShortStack.gap` | a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both |
+| `defs.bubbleOpenSlider.keys.width.why` | Vitro reads a sub-button's width as a number |
+| `defs.bubbleOpenSlider.keys.min_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleOpenSlider.keys.max_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleOpenSlider.keys.hue_force_saturation_value.why` | Vitro reads a slider's numbers as numbers |
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |
 | `defs.bubbleIconPx.why` | Vitro reads an icon's size in px, up to 38: a larger one makes its circle larger |
