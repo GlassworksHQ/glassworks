@@ -74,7 +74,20 @@ function jsPaths(v: unknown, path: string, out: string[]) {
   if (typeof v === "string") {
     if (isJs(v)) out.push(path || "(value)");
   } else if (Array.isArray(v)) v.forEach((x, i) => jsPaths(x, `${path}[${i}]`, out));
-  else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (path || k !== "variables") jsPaths(x, path ? `${path}.${k}` : k, out);
+  else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
+    if (!path) {
+      if (k === "variables" || k === "triggers_update") continue;
+      if (isObj(x) && x.action === "none" && /^(?:icon_)?(?:tap|hold|double_tap|press|release)_action$/.test(k)) {
+        // _partialActionEval still reads hold timing even when the action is disabled.
+        if (k === "hold_action" || k === "icon_hold_action") {
+          jsPaths(x.repeat, `${k}.repeat`, out);
+          jsPaths(x.repeat_limit, `${k}.repeat_limit`, out);
+        }
+        continue;
+      }
+    }
+    jsPaths(x, path ? `${path}.${k}` : k, out);
+  }
 }
 
 const TAG = /<[a-zA-Z/!]/;
@@ -268,7 +281,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   const js: string[] = [];
   jsPaths(raw, "", js);
   if (js.length) out.push(`JavaScript templates (\`[[[ ]]]\`) in ${js.slice(0, 3).map((p) => `\`${p}\``).join(", ")}`);
-  if (isObj(raw.variables) && Object.values(raw.variables).some((v) => isObj(v) && v.force_eval === true)) out.push("variables with `force_eval`");
+  if (isObj(raw.variables) && Object.values(raw.variables).some((v) => isObj(v) && !!v.force_eval)) out.push("variables with `force_eval`");
   for (const key of BC.unsupportedOptions) {
     if (!(key in raw)) continue;
     const v = raw[key];
