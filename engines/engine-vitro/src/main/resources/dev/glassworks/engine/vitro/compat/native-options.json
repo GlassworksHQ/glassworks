@@ -1757,7 +1757,7 @@
         "hold_action": "@action",
         "double_tap_action": "@action",
         "button_action": {
-          "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
+          "keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
         "styles": "@bubbleStyles",
         "modules": "any"
@@ -1922,7 +1922,7 @@
         "hold_action": "@action",
         "double_tap_action": "@action",
         "button_action": {
-          "keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
+          "keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
         "styles": "@bubbleStyles",
         "modules": "any"
@@ -3644,7 +3644,7 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "button_action": {"keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
+            "button_action": {"keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
             "sub_button": "@bubbleSubButtons",
             "styles": "@bubbleStyles",
             "modules": "any"
@@ -3681,7 +3681,7 @@
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action",
-            "button_action": {"keys": {"tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
+            "button_action": {"keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}},
             "styles": "@bubblePopUpStyles",
             "modules": "any",
             "hash": "any",

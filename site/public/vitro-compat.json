@@ -5833,7 +5833,8 @@
             "keys": {
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@action"
+              "double_tap_action": "@action",
+              "entity": "@bubbleEntity"
             }
           },
           "styles": "@bubbleStyles",
@@ -6112,7 +6113,8 @@
             "keys": {
               "tap_action": "@action",
               "hold_action": "@action",
-              "double_tap_action": "@action"
+              "double_tap_action": "@action",
+              "entity": "@bubbleEntity"
             }
           },
           "styles": "@bubbleStyles",
@@ -11913,7 +11915,8 @@
                 "keys": {
                   "tap_action": "@action",
                   "hold_action": "@action",
-                  "double_tap_action": "@action"
+                  "double_tap_action": "@action",
+                  "entity": "@bubbleEntity"
                 }
               },
               "sub_button": "@bubbleSubButtons",
@@ -11981,7 +11984,8 @@
                 "keys": {
                   "tap_action": "@action",
                   "hold_action": "@action",
-                  "double_tap_action": "@action"
+                  "double_tap_action": "@action",
+                  "entity": "@bubbleEntity"
                 }
               },
               "styles": "@bubblePopUpStyles",

@@ -20,8 +20,11 @@ internal class IslandIconTracker(initialDisplayGen: Int = 0) {
     private val iconsCapable = HashSet<(JSONObject) -> Unit>()
     private var lastDisplayGen = initialDisplayGen
 
-    /** True from detach until re-attach's `seedInitialStates` + [noteDisplayGen] completes atomically (#1771). */
-    private var resyncPending = false
+    /** True from detach until re-attach's resync completes atomically (#1771). */
+    var resyncPending = false
+        private set
+    private var detachFinished = -1L
+    private var detachOrder = -1L
 
     fun seed(send: (JSONObject) -> Unit, icons: HashMap<String, String?>) {
         sentIcons[send] = icons
@@ -29,6 +32,26 @@ internal class IslandIconTracker(initialDisplayGen: Int = 0) {
 
     fun markResyncPending(pending: Boolean) {
         resyncPending = pending
+        if (pending) {
+            detachFinished = -1L
+            detachOrder = -1L
+        }
+    }
+
+    /** Records the store's completed-dispatch and order counters before detach unsubscribes. */
+    fun markResyncPending(store: EntityStore) {
+        resyncPending = true
+        detachFinished = store.dispatchesFinished.get()
+        detachOrder = store.orderVersion
+    }
+
+    /** True if any state dispatch or order change occurred (or was in flight) across detach -> attach. */
+    fun resyncNeeded(store: EntityStore): Boolean =
+        detachFinished < 0L || store.updatesReceived.get() != detachFinished || store.orderVersion != detachOrder
+
+    fun finishWithoutReseed(senders: Collection<(JSONObject) -> Unit>, store: EntityStore, iconOf: (EntityState) -> String?) {
+        resyncPending = false
+        catchUp(senders, store, iconOf)
     }
 
     fun noteDisplayGen(gen: Int) {
@@ -102,5 +125,29 @@ internal class IslandIconTracker(initialDisplayGen: Int = 0) {
                 send(JSONObject().put("type", "patch").put("states", changedStates).put("icons", icons))
             }
         }
+    }
+}
+
+/** Caches the last auth token and raw [JSONObject] user reference sent over an island bridge (#1613). */
+internal class IslandAuthCache {
+    private var sentToken: String? = null
+    private var sentRawUser: JSONObject? = null
+    private var sentUserObj: JSONObject? = null
+    private var sentUser: String? = null
+
+    fun initial(token: String, rawUser: JSONObject): JSONObject {
+        val user = WebIslandPage.islandUser(rawUser)
+        sentToken = token; sentRawUser = rawUser; sentUserObj = user; sentUser = user?.toString()
+        return JSONObject().put("type", "auth").put("token", token).put("user", user ?: JSONObject.NULL)
+    }
+
+    fun ifChanged(token: String, rawUser: JSONObject): JSONObject? {
+        if (token == sentToken && rawUser === sentRawUser) return null
+        val user = if (rawUser === sentRawUser) sentUserObj else WebIslandPage.islandUser(rawUser)
+        val text = if (rawUser === sentRawUser) sentUser else user?.toString()
+        sentRawUser = rawUser; sentUserObj = user
+        if (token == sentToken && text == sentUser) return null
+        sentToken = token; sentUser = text
+        return JSONObject().put("type", "auth").put("token", token).put("user", user ?: JSONObject.NULL)
     }
 }

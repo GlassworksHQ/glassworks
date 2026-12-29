@@ -22,7 +22,7 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
-    def test_markdown_alerts_stay_native_but_task_lists_go_to_ha(self):
+    def test_markdown_alerts_and_task_lists_stay_native(self):
         """The same texts as CompatCheckerTest and vitroCompat.test.ts."""
         def code(content):
             return run_audit({"views": [{"cards": [{"type": "markdown", "content": content}]}]})[0]
@@ -33,7 +33,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual(0, code(text), text)
         for text in ("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
                      "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"):
-            self.assertEqual(1, code(text), text)
+            self.assertEqual(0, code(text), text)
         for text in ("```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a",
                      "[!NOTE] no quote", "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
                      "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
@@ -43,12 +43,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
-            if case["what"].startswith("#4571:"):
+            if case["what"].startswith(("#4571:", "#5017:")):
                 rc, out, _ = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(0 if case["route"] == "native" else 1, rc, case["what"])
                 if rc:
                     self.assertNotIn("ha-alert", out)
-                    self.assertIn("video" if "<video>" in case["card"]["content"] else "checkboxes", out)
+                    self.assertIn("video", out)
 
     def test_rows_that_dont_ask_for_their_confirmation_are_noted(self):
         sure = {"text": "Sure?"}

@@ -73,6 +73,8 @@ object AutoEntitiesFilter {
     /** Input length cap for regex/glob matching, matching `EntityFilterConfig.MAX_REGEX_INPUT`. */
     internal const val MAX_REGEX_INPUT = 4096
 
+    internal var onEvaluate: ((JSONObject) -> Unit)? = null
+
     /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
     fun evaluate(
         raw: JSONObject,
@@ -81,6 +83,7 @@ object AutoEntitiesFilter {
         now: () -> Long = VitroClock::now,
         formatState: (EntityState) -> String = HaStateDisplay::formatEntityState,
     ): List<Match> {
+        onEvaluate?.invoke(raw)
         val out = ArrayList<Match>()
         // Plain `entities:` first, as auto-entities lists them — passing through entries without `entity` (section/divider).
         raw.optJSONArray("entities")?.let { arr ->
@@ -703,7 +706,8 @@ class AutoEntitiesCardView(
         }
         visibility = VISIBLE
         val innerConfig = AutoEntitiesFilter.innerCard(config.raw, matches)
-        WebFallback.matchedReason(innerConfig)?.let { ctx.matchedNeedFrontend(config, it) }
+        (WebFallback.matchedReason(innerConfig) ?: dev.glassworks.engine.vitro.ui.matchedIconColorReason(innerConfig, ctx))
+            ?.let { ctx.matchedNeedFrontend(config, it) }
         val inner = build(innerConfig)
         onInnerBuilt?.invoke(inner)
         addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))

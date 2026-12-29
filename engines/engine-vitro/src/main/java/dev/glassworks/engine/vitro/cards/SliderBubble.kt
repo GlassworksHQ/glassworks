@@ -23,7 +23,7 @@ internal const val BUBBLE_AFTER_KEY_MS = 500L
  * It's drawn over the whole sheet ([MoreInfoSheet], or the window without one), so neither the slider nor what holds it
  * cuts it. Where the text is wider than the room left of the slider, it moves in from the screen's edge, over the slider.
  */
-internal class SliderBubble(ctx: VitroCardContext, slider: View) : SliderTip(ctx, slider, SIZE, FADE_MS) {
+internal class SliderBubble(ctx: VitroCardContext, slider: View) : SliderTip(ctx, slider, PageSize.XL, FADE_MS) {
     /**
      * Where `.tooltip` puts `--value` on the slider: a bar that fills from its start or its end, with or without a
      * handle, or a cursor.
@@ -82,8 +82,7 @@ internal class SliderBubble(ctx: VitroCardContext, slider: View) : SliderTip(ctx
     }
 
     private companion object {
-        /** `--ha-font-size-xl` and `--ha-border-radius-lg`, CSS px. */
-        const val SIZE = 20f
+        /** `--ha-border-radius-lg`, CSS px. */
         const val RADIUS = 12f
 
         /** What stays free at the screen's edge, for the shadow, and how far the shadow reaches. */

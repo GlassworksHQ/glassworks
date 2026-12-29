@@ -113,7 +113,7 @@ Two cases need extra care.
 - For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
 - For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
 - Pick a line chart for `statistics-graph` and keep `area` free of card features. Both digital and analog `clock` cards are native; `date_format` presets (`full`, `long`, `medium`, `short`) and `separator-comma` require HA 2026.12 for both `clock` and `date` cards (older HA versions ignore them).
-- In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Checkboxes, embedded audio or video and `<details>` send the view to HA's frontend.
+- In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Task lists show read-only checkboxes in Vitro. Embedded audio or video and `<details>` send the view to HA's frontend.
 - For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
 
 ### Mushroom and card-mod

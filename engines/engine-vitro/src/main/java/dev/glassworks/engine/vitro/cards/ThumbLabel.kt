@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * has a keyboard's focus. Measured on HA's page in 2026.10, 2026.11 and 2026.12, where it's the same (#3881): centered
  * 8 px over the thumb, moved in where the page ends, and 8 px under the thumb where there's no room over it.
  */
-internal class ThumbLabel(ctx: VitroCardContext, slider: View) : SliderTip(ctx, slider, SIZE, SHOW_MS) {
+internal class ThumbLabel(ctx: VitroCardContext, slider: View) : SliderTip(ctx, slider, PageSize.S, SHOW_MS) {
     private var value = Double.NaN
     private var said = ""
     private var saidIn = ""
@@ -75,8 +75,7 @@ internal class ThumbLabel(ctx: VitroCardContext, slider: View) : SliderTip(ctx, 
     }
 
     private companion object {
-        /** `--ha-font-size-s`, `--ha-border-radius-sm`, the thumb of `size="s"`, and `tooltipDistance`, CSS px. */
-        const val SIZE = 12f
+        /** `--ha-border-radius-sm`, the thumb of `size="s"`, and `tooltipDistance`, CSS px. */
         const val RADIUS = 4f
         const val THUMB = 16f
         const val DISTANCE = 8f

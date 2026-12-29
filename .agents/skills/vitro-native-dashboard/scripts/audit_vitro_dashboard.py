@@ -2958,89 +2958,6 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
-MD_QUOTE = re.compile(r" {0,3}> ?")
-MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
-MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
-MD_HEADING = re.compile(r" {0,3}#{1,6}(?: |\Z)")
-
-
-def _md_rule(rest):
-    """A rule across the card: three or more of one mark."""
-    marks = rest.replace(" ", "")
-    return re.match(r" {0,3}[-*_]", rest) is not None and len(marks) >= 3 and marks == marks[0] * len(marks)
-
-
-def _md_starts_block(rest):
-    """Whether `rest` ends the paragraph above it."""
-    return bool(re.match(r" {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])", rest) or MD_HEADING.match(rest) or MD_FENCE.match(rest) or _md_rule(rest))
-
-
-def _md_spaces(rest):
-    return len(rest) - len(rest.lstrip(" "))
-
-
-def _md_enter(boxes, rest):
-    """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
-    for inside, width in enumerate(boxes):
-        quote = MD_QUOTE.match(rest) if width == 0 else None
-        if quote is None and (width == 0 or (rest and _md_spaces(rest) < width)):
-            return inside, rest
-        rest = rest[quote.end() if quote else width:]
-    return len(boxes), rest
-
-
-def _md_open(boxes, rest, paragraph):
-    """Opens the quotes and list items `rest` starts: what's left of it, whether the paragraph goes on, whether one is a task."""
-    task = False
-    while rest:
-        quote = MD_QUOTE.match(rest)
-        item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
-        if not quote and not item:
-            break
-        paragraph = False
-        width = 0
-        if item:
-            spacing = len(item.group(2))
-            width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
-        boxes.append(width)
-        rest = rest[quote.end() if quote else width:]
-        if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
-            task = True
-    return rest, paragraph, task
-
-
-def markdown_form_reasons(content):
-    """Task lists outside code blocks, as in MarkdownForms and the site's markdownFormReasons."""
-    task = paragraph = False
-    fence = None
-    boxes = []  # A quote has width 0, an item its marker and spacing.
-    for raw in content.split("\n"):
-        inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
-        if fence and inside < fence["depth"]:
-            fence = None
-        if fence:
-            code = rest.lstrip(" ")
-            if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
-                fence = None
-            continue
-        if inside < len(boxes):
-            # A paragraph goes on without its quote's or item's marks.
-            if paragraph and rest and not _md_starts_block(rest) and not MD_ITEM.match(rest):
-                continue
-            del boxes[inside:]
-            paragraph = False
-        rest, paragraph, ticked = _md_open(boxes, rest, paragraph)
-        task = task or ticked
-        if not rest:
-            paragraph = False
-            continue
-        opened = MD_FENCE.match(rest)
-        if opened:
-            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes)}
-        paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
-    return ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else []
-
-
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
     if not isinstance(card, dict):
         return
@@ -3086,7 +3003,6 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             frontend += [f"Markdown <{t.lower()}> isn't drawn natively"
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
-            frontend += markdown_form_reasons(str(card.get("content") or ""))
         if ctype == "clock" and card.get("clock_style") == "analog" and _has_unsupported_analog_face_background(card):
             frontend.append("a gradient or image on the analog clock face")
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):

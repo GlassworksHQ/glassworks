@@ -295,7 +295,7 @@ internal class EntityRowView(
         return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(stateDir())
     }
 
-    private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
+    private fun stateLinePx(): Float = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
 
     /**
      * The row's height in the card's column ([FractionalColumn]): a wrapped state's lines unrounded when they make the
@@ -364,15 +364,15 @@ internal class EntityRowView(
         st.alignment = if (stateAlignStart || (rtl && dir === TextDirectionHeuristics.LTR)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
         val content = (w - padStart - padEnd).coerceAtLeast(0)
         val full = st.desiredWidth(dir)
-        val widest = st.minContentWidth()
-        val width = EntityRowSupport.shrinkEndWidth(content, ctx.dp, full, widest)
+        val width = EntityRowSupport.shrinkEndWidth(content, ctx.dp, full) { st.minContentWidth() }
         endWidth = width
         st.layOut(width, dir, ellipsize = false)
         // Lines that break at blanks. A word longer than the row is cut in the layout (the row clips it) and stays one line.
-        stateWraps = st.lineCount > 1 && width >= widest
+        stateWraps = st.lineCount > 1 && width >= st.minContentWidth()
         // The width rounds up, and a line that needs the last fraction of a px wraps earlier in GeckoView (#4010).
         // So does one that only just fits on its own (#4110).
-        if (!rtl && width - 1 >= widest && EntityRowSupport.tight(content, ctx.dp, full) && RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
+        if (!rtl && EntityRowSupport.tight(content, ctx.dp, full) && width - 1 >= st.minContentWidth() &&
+            RowTextWidth.overruns(st.laidOut(), st.paint, ctx.dp, exactEnd(w))) {
             endWidth = width - 1
             st.layOut(endWidth, dir, ellipsize = false)
             stateWraps = st.lineCount > 1
@@ -658,7 +658,7 @@ internal class EntityRowView(
          * `div`): the text broken at its blanks, never at a no-break space, and after a slash where GeckoView's line
          * breaker breaks too ([breaksAfterSlash]). So "27.6 Mbit/s", its blank a no-break space, wraps as "27.6 Mbit/"
          * over "s" in a narrow row, as HA's does, where "6.5 L/100km" and "1/2" stay whole.
-         * Measured once per text: every measure of the row asks for it ([fitState]).
+         * Measured once per text, only for shrinkage, a line break or a close fit ([fitState]).
          */
         fun minContentWidth(): Int {
             if (minContent < 0) minContent = ceil(RowTextWidth.widestRun(text) { from, to -> Layout.getDesiredWidth(text, from, to, paint) }.toDouble()).toInt()
@@ -845,20 +845,17 @@ internal class EntityRowView(
             return Character.isLetter(next) && next !in 0x0590..0x05FF && next !in 0xFB1D..0xFB4F
         }
 
-        /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */
-        private const val STATE_LINE_CSS = 22.4f
-
         /** `TextView.VERY_WIDE`: the width a horizontally scrolling TextView lays its line out at. */
         private const val VERY_WIDE = 1024 * 1024
 
         /**
-         * The paint a row's name and state are drawn with: 14 px of the theme's primary text color in its regular
-         * weight, sized and set up as a TextView sets up its own. One for every row of a card.
+         * The paint a row's name and state are drawn with: `--ha-font-size-m` (14 px default) of the theme's primary
+         * text color in its regular weight, sized and set up as a TextView sets up its own. One for every row of a card.
          */
         fun paint(ctx: VitroCardContext): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             val dm = ctx.context.resources.displayMetrics
             density = dm.density
-            val sp = ctx.scaledSp(14f)
+            val sp = ctx.scaledSp(ctx.pageSize(PageSize.M))
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             isElegantTextHeight = false
