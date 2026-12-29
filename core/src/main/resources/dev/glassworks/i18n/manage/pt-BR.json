@@ -60,7 +60,7 @@
   "manage.auth.reload": "O endereço do Home Assistant neste painel mudou. Recarregue a página para continuar.",
   "manage.auth.remote": "O painel só faz login pelo Home Assistant na sua rede local, e o endereço configurado ({base}) está fora dessa rede. Use o código exibido no painel.",
   "manage.auth.response": "O Home Assistant respondeu: {error}.",
-  "manage.auth.reverify": "Para fazer isso, saia e faça login de novo pelo Home Assistant.",
+  "manage.auth.reverify": "O Home Assistant precisa confirmar primeiro que é você. Continue e tente de novo.",
   "manage.auth.signInAgain": "Faça login novamente.",
   "manage.auth.temporary": "Você saiu da conta até o app reiniciar. O painel não conseguiu salvar essa alteração. Tente novamente.",
   "manage.auth.tooMany": "Muitas tentativas de login",

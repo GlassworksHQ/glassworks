@@ -60,7 +60,7 @@
   "manage.auth.reload": "L’adresse de Home Assistant configurée sur ce panneau a changé. Recharge la page pour continuer.",
   "manage.auth.remote": "Le panneau se connecte uniquement via Home Assistant sur ton réseau local. L’adresse configurée ({base}) est en dehors de ce réseau. Utilise le code affiché sur le panneau.",
   "manage.auth.response": "Home Assistant a répondu : {error}.",
-  "manage.auth.reverify": "Pour continuer, déconnecte-toi, puis reconnecte-toi avec Home Assistant.",
+  "manage.auth.reverify": "Home Assistant doit d’abord confirmer que c’est bien toi. Continue, puis réessaie.",
   "manage.auth.signInAgain": "Reconnecte-toi.",
   "manage.auth.temporary": "Le panneau n’a pas pu enregistrer la déconnexion. Elle ne durera que jusqu’au redémarrage de l’application. Réessaie.",
   "manage.auth.tooMany": "Trop de connexions",

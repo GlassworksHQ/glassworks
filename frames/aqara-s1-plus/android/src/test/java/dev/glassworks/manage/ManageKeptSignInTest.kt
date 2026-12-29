@@ -147,7 +147,7 @@ class ManageKeptSignInTest {
     }
 
     @Test fun stoppingThePageEndsWhatItStillKeepsAndRetriesNothingAfter() {
-        signedIn()
+        f.Browser().signInWithHa(remember = false)
         val other = signedIn()
         f.revokeWorks = false
         assertEquals(502, other.post(ManageServer.HA_FORGET, mapOf("csrf" to other.csrf())).status)
@@ -359,7 +359,7 @@ class ManageKeptSignInTest {
     }
 
     @Test fun aRevokeHaDoesntTakeAsThePageStopsIsInTheLog() {
-        signedIn()
+        f.Browser().signInWithHa(remember = false)
         f.revokeWorks = false
         f.server.stop()
         assertEquals(2, f.revoked.size)
@@ -444,5 +444,85 @@ class ManageKeptSignInTest {
             assertFalse(secret, secret in diagnostics)
             assertTrue(secret, f.warnings.none { secret in it })
         }
+    }
+
+    // ------------------------------------------------------------------ across an app restart
+
+    /** [f]'s files under a new server, as after an app restart, with [b]'s cookies in a browser there. */
+    private fun restarted(b: ManageFixture.Browser): Pair<ManageFixture, ManageFixture.Browser> {
+        val next = ManageFixture(dir = f.dir)
+        return next to next.Browser().also { it.cookies.putAll(b.cookies) }
+    }
+
+    private val reboot = "/action/reboot"
+
+    @Test fun aRememberedAdministratorIsStillConfirmedAfterTheAppRestarts() {
+        val before = signedIn()
+        f.server.stop()
+        assertTrue("the stop leaves it for the next start", f.revoked.isEmpty())
+        val (g, b) = restarted(before)
+        assertEquals("asks Home Assistant, then its own question", 200, b.post(reboot, mapOf("csrf" to b.csrf())).status)
+        assertEquals(listOf("REFRESH"), g.refreshed)
+        assertTrue("All panels needs no Continue either", b.get(ManagePages.PANELS).text().contains("data-ha-signin=\"1\""))
+    }
+
+    @Test fun someoneWhoStoppedBeingAnAdministratorIsRefusedAfterARestartToo() {
+        val (g, b) = restarted(signedIn())
+        g.user = HaUser("Alex", isAdmin = false)
+        assertEquals(403, b.post(reboot, mapOf("csrf" to b.csrf())).status)
+        assertTrue(g.ran.isEmpty())
+    }
+
+    @Test fun theFileAloneDoesntHoldTheSignIn() {
+        val b = signedIn()
+        val file = java.io.File(f.dir, "sessions.json").readText()
+        assertFalse(file.contains("REFRESH"))
+        val s = f.sessions.list(f.haBase).single()
+        assertEquals("its own cookie opens it", "REFRESH", f.sessions.unseal(b.cookies[ManageServer.SESSION]!!)!!.refreshToken)
+        assertFalse(s.toString().contains(s.sealed!!))
+    }
+
+    @Test fun aBrowserThatIsntRememberedLeavesNothingBehind() {
+        f.Browser().signInWithHa(remember = false)
+        assertEquals(null, f.sessions.list(f.haBase).single().sealed)
+        f.server.stop()
+        assertEquals(listOf("REFRESH"), f.revoked)
+    }
+
+    @Test fun aSignInEndedInHomeAssistantDoesntComeBackAfterARestart() {
+        val b = signedIn()
+        assertEquals(200, b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf())).status)
+        assertFalse("nor with the next request", b.get(ManagePages.PANELS).text().contains("data-ha-signin=\"1\""))
+        val (g, after) = restarted(b)
+        assertEquals(403, after.post(reboot, mapOf("csrf" to after.csrf())).status)
+        assertTrue(g.refreshed.isEmpty())
+    }
+
+    @Test fun oneHomeAssistantRefusesDoesntComeBackEither() {
+        val b = signedIn()
+        f.refreshAnswer = HaGateway.Tokens.Failed("invalid_grant", refused = true)
+        assertEquals(404, access(b).status)
+        assertEquals(null, f.sessions.list(f.haBase).single().sealed)
+        assertFalse(f.server.keepsHaSignIn(sessionId()))
+    }
+
+    @Test fun signingInFromAllPanelsIsKeptAcrossARestartToo() {
+        val b = signedIn()
+        b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf()))
+        assertEquals(200, b.post(ManageServer.HA_KEEP, mapOf("csrf" to b.csrf(), "refresh" to "REFRESH-2")).status)
+        val (g, after) = restarted(b)
+        assertEquals(200, after.post(reboot, mapOf("csrf" to after.csrf())).status)
+        assertEquals(listOf("REFRESH-2"), g.refreshed)
+    }
+
+    @Test fun continuingWithHomeAssistantTakesTheOldSessionsPlace() {
+        val b = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        val asked = b.post(reboot, mapOf("csrf" to b.csrf()))
+        assertEquals(403, asked.status)
+        assertTrue(asked.text().contains("needs to confirm it's you") && asked.text().contains("action=\"/manage/ha\""))
+        assertTrue("signed in all the while", b.get("/").text().contains("name=\"csrf\""))
+        b.signInWithHa()
+        assertEquals("one session, not two", 1, f.sessions.list(f.haBase).size)
+        assertEquals(200, b.post(reboot, mapOf("csrf" to b.csrf())).status)
     }
 }

@@ -139,7 +139,7 @@ class ManageWifiChangeTest {
         val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
         val r = opened(stale, stale.csrf())
         assertEquals(403, r.status)
-        assertTrue(r.text().contains("sign in with Home Assistant again"))
+        assertTrue(r.text().contains("needs to confirm it's you"))
         assertTrue(radio.joins.isEmpty())
     }
 

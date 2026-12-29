@@ -60,7 +60,7 @@
   "manage.auth.reload": "Die Adresse von Home Assistant hat sich auf diesem Panel geändert. Lade die Seite neu, um fortzufahren.",
   "manage.auth.remote": "Das Panel meldet sich nur bei Home Assistant in deinem eigenen Netzwerk an. Die Adresse {base} liegt außerhalb. Verwende den Code auf dem Panel.",
   "manage.auth.response": "Home Assistant hat geantwortet: {error}.",
-  "manage.auth.reverify": "Melde dich dafür ab und dann wieder mit Home Assistant an.",
+  "manage.auth.reverify": "Home Assistant muss zuerst bestätigen, dass du es bist. Fahre fort und versuche es dann noch einmal.",
   "manage.auth.signInAgain": "Melde dich erneut an.",
   "manage.auth.temporary": "Du bist bis zum Neustart der App abgemeldet. Das Panel konnte die Abmeldung nicht speichern. Versuch es noch mal.",
   "manage.auth.tooMany": "Zu viele Anmeldungen",

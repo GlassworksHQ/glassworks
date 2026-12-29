@@ -37,7 +37,12 @@ data class Session(
     val haBase: String?,
     /** Signed in with the panel's code: the PIN it gave as well ([dev.glassworks.settings.PinLock.id]), null when none was set. */
     val pin: String? = null,
-)
+    /** A remembered browser's Home Assistant sign-in, which only its cookie opens ([KeptSeal]); null when none is kept. */
+    val sealed: String? = null,
+) {
+    /** Neither the form token nor the sealed sign-in: this may reach a log. */
+    override fun toString() = "session-$id"
+}
 
 /**
  * The Manage page's signed-in browsers. Sessions live [rememberMs] (30 days) when remembered, else
@@ -119,6 +124,36 @@ class SessionStore(
         save()
     }
 
+    /**
+     * Keeps the Home Assistant sign-in [k] for the remembered browser with the cookie [token], across a restart. Not for
+     * one that ends with the browser, nor a handoff's one-day token.
+     */
+    @Synchronized
+    fun seal(token: String, k: HaSignIn.Kept) {
+        val s = sessions[hash(token)]?.takeIf { it.remember && !k.longLived } ?: return
+        sessions[s.key] = s.copy(sealed = KeptSeal.seal(k, token, s.id, random) ?: return)
+        save()
+    }
+
+    /** What [seal] kept for the browser with the cookie [token], if it's still kept. */
+    @Synchronized
+    fun unseal(token: String): HaSignIn.Kept? {
+        val s = sessions[hash(token)]?.takeIf { clock() < it.expiresMs } ?: return null
+        return s.sealed?.let { KeptSeal.open(it, token, s.id) }
+    }
+
+    /** Forgets what [seal] kept for the session [id]: Home Assistant ended it, or is about to. */
+    @Synchronized
+    fun dropSealed(id: String) {
+        val s = sessions.values.firstOrNull { it.id == id && it.sealed != null } ?: return
+        sessions[s.key] = s.copy(sealed = null)
+        saveOrDelete()
+    }
+
+    /** Whether the session [id] gets its Home Assistant sign-in back after a restart. */
+    @Synchronized
+    fun keepsSealed(id: String): Boolean = sessions.values.any { it.id == id && it.sealed != null && clock() < it.expiresMs }
+
     private fun gave(s: Session, pin: String?) = pin == null || s.with != SignedInWith.PANEL_CODE || s.pin == pin
 
     /** What [revoke] did. */
@@ -180,7 +215,7 @@ class SessionStore(
                     with = SignedInWith.valueOf(o.getString("with")), browser = o.optString("browser"),
                     createdMs = o.getLong("created"), lastUsedMs = o.getLong("used"), expiresMs = o.getLong("expires"),
                     remember = o.optBoolean("remember"), csrf = o.getString("csrf"), haBase = o.optString("ha").ifEmpty { null },
-                    pin = o.optString("pin").ifEmpty { null },
+                    pin = o.optString("pin").ifEmpty { null }, sealed = o.optString("sealed").ifEmpty { null },
                 )
                 if (now < s.expiresMs) sessions[s.key] = s
             }
@@ -198,7 +233,7 @@ class SessionStore(
         for (s in sessions.values.filter { it.remember }) arr.put(
             JSONObject().put("key", s.key).put("id", s.id).put("user", s.user ?: "").put("with", s.with.name)
                 .put("browser", s.browser).put("created", s.createdMs).put("used", s.lastUsedMs).put("expires", s.expiresMs)
-                .put("remember", s.remember).put("csrf", s.csrf).put("ha", s.haBase ?: "").put("pin", s.pin ?: ""),
+                .put("remember", s.remember).put("csrf", s.csrf).put("ha", s.haBase ?: "").put("pin", s.pin ?: "").put("sealed", s.sealed ?: ""),
         )
         return try {
             f.parentFile?.mkdirs()

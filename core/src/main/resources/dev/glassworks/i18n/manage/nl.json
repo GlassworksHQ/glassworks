@@ -60,7 +60,7 @@
   "manage.auth.reload": "Het Home Assistant-adres van dit paneel is gewijzigd. Laad de pagina opnieuw om verder te gaan.",
   "manage.auth.remote": "Het paneel meldt zich alleen aan via Home Assistant op je eigen netwerk, en het adres ({base}) is dat niet. Gebruik de code op het paneel.",
   "manage.auth.response": "Home Assistant antwoordde: {error}.",
-  "manage.auth.reverify": "Meld je hiervoor af en meld je opnieuw aan met Home Assistant.",
+  "manage.auth.reverify": "Home Assistant moet eerst bevestigen dat jij het bent. Ga verder en probeer het daarna opnieuw.",
   "manage.auth.signInAgain": "Meld je opnieuw aan.",
   "manage.auth.temporary": "Afgemeld tot de app herstart: het paneel kon het niet opslaan. Probeer het opnieuw.",
   "manage.auth.tooMany": "Te veel aanmeldingen",
