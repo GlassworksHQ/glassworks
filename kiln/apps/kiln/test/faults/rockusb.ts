@@ -54,9 +54,9 @@ export async function rockusb(frame: KilnFrame): Promise<Fixture> {
   }
   const boot = stock.get('boot')!;
   const patched = boot.slice();
-  // Undo compares the boot header, kernel and DTB: like the real patch, change only the image id and what follows them.
+  // Undo compares the boot header, kernel and DTB: like the real patch, change only the image id and the ramdisk.
   patched[576] = 42;
-  patched.fill(42, 8192);
+  patched.fill(42, 4096);
   const gpt = buildGpt(Object.entries(parts).map(([name, part]) => ({ name, ...part })));
   const recipe = () => ({
     ...factory({ layout, isPatched: async b => !equal(b, boot) }),

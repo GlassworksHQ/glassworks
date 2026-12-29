@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INTERRUPTED_BLOCK_BYTES, INTERRUPTED_HASH_BYTES, INTERRUPTED_MAX_TORN_BLOCKS,
-  blockHashes, isInterruptedRestore,
+  blockHashes, isInterruptedRestore, maxTornBlocks,
 } from '../src/interrupted';
 
 const BLK = INTERRUPTED_BLOCK_BYTES;
@@ -65,8 +65,8 @@ describe('interrupted restore block-hash proof (interrupted.ts)', () => {
   });
 
   it('accepts torn spots of 0, 1, and 16 blocks (including erased 0x00 / 0xFF) and rejects 17 torn blocks', async () => {
-    const beforeImg = makeBlocks(32, 0x22);
-    const backupImg = makeBlocks(32, 0x77);
+    const beforeImg = makeBlocks(64, 0x22);
+    const backupImg = makeBlocks(64, 0x77);
     const before = await blockHashes(beforeImg);
 
     expect(await isInterruptedRestore(splice(backupImg, beforeImg, 8, 0), backupImg, before, beforeImg.length)).toBe(true);
@@ -80,12 +80,25 @@ describe('interrupted restore block-hash proof (interrupted.ts)', () => {
     expect(await isInterruptedRestore(splice(backupImg, beforeImg, 8, INTERRUPTED_MAX_TORN_BLOCKS + 1), backupImg, before, beforeImg.length)).toBe(false);
   });
 
+  it('allows a smaller torn spot on a small image, so another panel is never taken for a stopped restore', async () => {
+    expect([4, 8, 16, 64, 256, 640].map(maxTornBlocks)).toEqual([1, 2, 4, 16, 16, 16]);
+    for (const n of [4, 8, 16]) {
+      const beforeImg = makeBlocks(n, 0x21);
+      const backupImg = makeBlocks(n, 0x91);
+      const before = await blockHashes(beforeImg);
+      const most = maxTornBlocks(n);
+      expect(await isInterruptedRestore(splice(backupImg, beforeImg, 1, most), backupImg, before, beforeImg.length)).toBe(true);
+      expect(await isInterruptedRestore(splice(backupImg, beforeImg, 1, most + 1), backupImg, before, beforeImg.length)).toBe(false);
+      expect(await isInterruptedRestore(makeBlocks(n, 0x55), backupImg, before, beforeImg.length)).toBe(false);
+    }
+  });
+
   it('rejects two separated torn spots, wrong block order, different lengths, and nothing written; accepts all written', async () => {
     const beforeImg = makeBlocks(32, 0x33);
     const backupImg = makeBlocks(32, 0x99);
     const before = await blockHashes(beforeImg);
 
-    // Two torn spots more than 16 blocks apart (block 2 torn and block 20 torn -> span 19 > 16)
+    // Two torn spots too far apart (block 2 and block 20: a span of 19)
     const twoTorn = beforeImg.slice();
     twoTorn.set(backupImg.subarray(0, 2 * BLK), 0);
     twoTorn.fill(0xaa, 2 * BLK, 3 * BLK);

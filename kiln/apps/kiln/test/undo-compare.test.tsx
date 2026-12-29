@@ -913,7 +913,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
   it('another panel of the same model with different firmware plugged in after a stop gets the normal mismatch page', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-other-panel-db');
-    // 20 blocks (1.25 MiB > 1 MiB torn window, like real 16-40 MiB panel boot partitions)
+    // 20 blocks: far more than the torn spot may be, as on real panels
     const stockBoot = makeMultiBlockBoot(0x16, 0xaa, 0x16, 20);
     const panelABoot = makeMultiBlockBoot(0x16, 0xbb, 0x16, 20);
     const panelBBoot = makeMultiBlockBoot(0x44, 0xcc, 0x44, 20); // another S1 running different firmware
