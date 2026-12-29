@@ -464,7 +464,7 @@ class ManageServer(
     }
 
     /** Thrown where an action needs Home Assistant's word on this session's person and there's no sign-in left to ask with. */
-    private class SignInFirst : RuntimeException(null, null, false, false)
+    private class SignInFirst : RuntimeException()
 
     /**
      * [f]'s page, or Continue with Home Assistant when it needs that first ([SignInFirst]). The browser needn't sign out:

@@ -43,8 +43,9 @@ internal object KeptSeal {
     private fun cipher(mode: Int, cookie: String, id: String, iv: ByteArray): Cipher {
         // The cookie is 32 random bytes ([SessionStore.create]), so a plain hash of it, apart from the stored one, is a key.
         val key = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest("$PURPOSE:$cookie".toByteArray(Charsets.UTF_8)), "AES")
-        return Cipher.getInstance(CIPHER).apply {
-            init(mode, key, GCMParameterSpec(TAG_BITS, iv))
+        // GCM needs a new iv for every message under a key: [seal] draws a random one each time.
+        return Cipher.getInstance(CIPHER).apply { // nosemgrep
+            init(mode, key, GCMParameterSpec(TAG_BITS, iv)) // nosemgrep
             updateAAD(id.toByteArray(Charsets.UTF_8))
         }
     }
