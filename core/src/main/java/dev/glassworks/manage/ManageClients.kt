@@ -87,9 +87,10 @@ data class ManageClient(
 
 /**
  * What a client that signed in through [ManageOAuth] holds: hashes only, never a token. Several access tokens may be
- * good at once, since two windows of one app renew on their own.
+ * good at once, since two windows of one app renew on their own. [family]: what all its refresh tokens start with, so one
+ * that's no longer in [refresh] is still known as this client's, however long ago it was replaced.
  */
-data class OAuthGrant(val app: String, val access: List<Token>, val refresh: List<Token>) {
+data class OAuthGrant(val app: String, val family: String, val access: List<Token>, val refresh: List<Token>) {
     /** [untilMs]: when it runs out. A refresh token gets one shortly after its first use ([ClientStore.REUSE_MS]); until then it has none. */
     data class Token(val hash: String, val untilMs: Long)
 }
@@ -199,12 +200,13 @@ class ClientStore(
         val now = clock()
         val id = randomToken(6)
         val access = TOKEN_PREFIX + randomToken(32)
-        val refresh = REFRESH_PREFIX + randomToken(32)
+        val family = randomToken(FAMILY_BYTES)
+        val refresh = REFRESH_PREFIX + family + randomToken(32)
         val client = ManageClient(
             key = "oauth:$id", id = id, name = name, scopes = scopes.toSet(), service = service, approvedBy = approvedBy.trim().take(80),
             createdMs = now, lastUsedMs = now, expiresMs = now + MAX_TTL_MS, haBase = normalizedHa,
             oauth = OAuthGrant(
-                app, listOf(OAuthGrant.Token(SessionStore.hash(access), now + ACCESS_TTL_MS)),
+                app, SessionStore.hash(family), listOf(OAuthGrant.Token(SessionStore.hash(access), now + ACCESS_TTL_MS)),
                 listOf(OAuthGrant.Token(SessionStore.hash(refresh), Long.MAX_VALUE)),
             ),
         )
@@ -221,26 +223,28 @@ class ClientStore(
      */
     @Synchronized
     fun refresh(refresh: String, app: String, haBase: String?): Refreshed {
-        if (!refresh.startsWith(REFRESH_PREFIX) || refresh.length > MAX_TOKEN_LENGTH) return Refreshed.Refused
+        if (!refresh.startsWith(REFRESH_PREFIX) || refresh.length != REFRESH_LENGTH) return Refreshed.Refused
         syncHaBase(normalizeHa(haBase))
         val hash = SessionStore.hash(refresh)
         val now = clock()
-        val c = clients.values.firstOrNull { c -> c.oauth?.refresh?.any { it.hash == hash } == true } ?: return Refreshed.Refused
+        val family = refresh.removePrefix(REFRESH_PREFIX).take(FAMILY_CHARS)
+        val c = SessionStore.hash(family).let { f -> clients.values.firstOrNull { it.oauth?.family == f } } ?: return Refreshed.Refused
         val grant = c.oauth!!
         if (grant.app != app || now >= c.expiresMs) return Refreshed.Refused
-        if (now >= grant.refresh.first { it.hash == hash }.untilMs) {
+        if (grant.refresh.none { it.hash == hash && now < it.untilMs }) {
             revoke(c.id)
             return Refreshed.Replayed
         }
         val access = TOKEN_PREFIX + randomToken(32)
-        val next = REFRESH_PREFIX + randomToken(32)
+        val next = REFRESH_PREFIX + family + randomToken(32)
+        val live = grant.access.filter { now < it.untilMs } + OAuthGrant.Token(SessionStore.hash(access), now + ACCESS_TTL_MS)
         val renewed = c.copy(
             lastUsedMs = now, expiresMs = now + MAX_TTL_MS,
             oauth = grant.copy(
-                access = (grant.access.filter { now < it.untilMs } + OAuthGrant.Token(SessionStore.hash(access), now + ACCESS_TTL_MS)).takeLast(MAX_LIVE_TOKENS),
-                // The used ones stay a while, to notice one used again.
-                refresh = (grant.refresh.map { if (it.hash == hash) it.copy(untilMs = minOf(it.untilMs, now + REUSE_MS)) else it } +
-                    OAuthGrant.Token(SessionStore.hash(next), Long.MAX_VALUE)).takeLast(MAX_KNOWN_REFRESH),
+                access = live.takeLast(MAX_LIVE_TOKENS),
+                // Past the limit the oldest goes, and counts as used: renewing over and over can't push another window's out unnoticed.
+                refresh = (grant.refresh.filter { now < it.untilMs }.map { if (it.hash == hash) it.copy(untilMs = minOf(it.untilMs, now + REUSE_MS)) else it } +
+                    OAuthGrant.Token(SessionStore.hash(next), Long.MAX_VALUE)).takeLast(MAX_LIVE_TOKENS),
             ),
         )
         clients[c.key] = renewed
@@ -248,6 +252,7 @@ class ClientStore(
             clients[c.key] = c
             return Refreshed.NotSaved
         }
+        for (t in live.dropLast(MAX_LIVE_TOKENS)) remember(recentlyExpired, t.hash)
         return Refreshed.Ok(OAuthTokens(access, next, renewed))
     }
 
@@ -392,7 +397,7 @@ class ClientStore(
                     lastUsedMs = o.getLong("used"),
                     expiresMs = o.getLong("expires"),
                     haBase = o.optString("ha").ifEmpty { null },
-                    oauth = o.optJSONObject("oauth")?.let { g -> OAuthGrant(g.getString("app"), tokens(g.getJSONArray("access")), tokens(g.getJSONArray("refresh"))) },
+                    oauth = o.optJSONObject("oauth")?.let { g -> OAuthGrant(g.getString("app"), g.getString("family"), tokens(g.getJSONArray("access")), tokens(g.getJSONArray("refresh"))) },
                 )
                 if (now < client.expiresMs) clients[client.key] = client
             }
@@ -421,7 +426,7 @@ class ClientStore(
                     .put("used", c.lastUsedMs)
                     .put("expires", c.expiresMs)
                     .put("ha", c.haBase ?: "")
-                    .also { o -> c.oauth?.let { g -> o.put("oauth", JSONObject().put("app", g.app).put("access", json(g.access)).put("refresh", json(g.refresh))) } },
+                    .also { o -> c.oauth?.let { g -> o.put("oauth", JSONObject().put("app", g.app).put("family", g.family).put("access", json(g.access)).put("refresh", json(g.refresh))) } },
             )
         }
         return try {
@@ -453,7 +458,9 @@ class ClientStore(
         const val ACCESS_TTL_MS = 3600_000L
         const val REUSE_MS = 60_000L
         private const val MAX_LIVE_TOKENS = 8
-        private const val MAX_KNOWN_REFRESH = 16
+        private const val FAMILY_BYTES = 16
+        private const val FAMILY_CHARS = 22
+        private const val REFRESH_LENGTH = REFRESH_PREFIX.length + FAMILY_CHARS + 43
         private const val MAX_TOKEN_LENGTH = 128
         private const val LAST_USED_SAVE_MS = 3600_000L
         private const val MAX_REVOKED_MEMORY = 64

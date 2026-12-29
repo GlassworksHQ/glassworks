@@ -129,6 +129,31 @@ class ManageOAuthTest {
         assertEquals("diagnostics", swap(id, query(back)["code"]!!).json().getString("scope"))
     }
 
+    @Test fun anAppThatNamesNoScopeLeavesItToTheAdministrator() {
+        val b = admin()
+        val id = register().json().getString("client_id")
+        val page = b.get(b.get(ask(id, scope = null)).headers["Location"]!!).text()
+        for (s in ManageScope.entries) assertTrue(s.wire, page.contains("name=\"scope.${s.wire}\""))
+        assertEquals("only reading is ticked", 1, Regex(" checked").findAll(page.substringAfter("<form")).count())
+        val back = connect(b, ask(id, scope = null), "diagnostics", "actions")
+        assertEquals("actions diagnostics", swap(id, query(back)["code"]!!).json().getString("scope"))
+    }
+
+    @Test fun theQuestionSaysWhereTheAppReallyIs() {
+        val b = admin()
+        fun page(redirect: String) = b.get(b.get(ask(register(redirect).json().getString("client_id"), redirect = redirect)).headers["Location"]!!).text()
+        assertTrue(page("HTTPS://evil.example/cb").contains("evil.example"))
+        val own = page("evilapp://localhost/steal")
+        assertTrue(own.contains("evilapp") && !own.contains("this computer"))
+        assertTrue(page(callback).contains("this computer"))
+    }
+
+    @Test fun anAppWithoutANameIsCalledByItsAddress() {
+        val r = app.postJson(ManageOAuth.REGISTER, JSONObject().put("client_name", JSONObject.NULL).put("redirect_uris", JSONArray(listOf("https://" + "a".repeat(60) + ".example.org/cb"))).toString())
+        assertEquals(201, r.status)
+        assertEquals("a".repeat(60) + ".exa", r.json().getString("client_name"))
+    }
+
     @Test fun aNoGoesBackToTheApp() {
         val id = register().json().getString("client_id")
         val b = admin()
@@ -181,6 +206,7 @@ class ManageOAuthTest {
         assertEquals("invalid_request", error("code_challenge" to null))
         assertEquals("invalid_request", error("code_challenge_method" to "plain"))
         assertEquals("a token for another server", "invalid_target", error("resource" to "http://192.0.2.99:8100/mcp"))
+        assertEquals("another server on this panel", "invalid_target", error("resource" to "http://192.0.2.40:8099/mcp"))
     }
 
     @Test fun aRenewalGivesNewTokensAndAStolenOldOneEndsIt() {
@@ -197,6 +223,16 @@ class ManageOAuthTest {
         assertEquals(400, renew(id, first.getString("refresh_token")).status)
         assertEquals("used again later: everything is revoked", 401, self(second.getString("access_token")).status)
         assertEquals(400, renew(id, second.getString("refresh_token")).status)
+        assertTrue(f.clients.list(f.haBase).isEmpty())
+    }
+
+    @Test fun renewingAStolenTokenOverAndOverCantHideIt() {
+        val (id, first) = signedIn()
+        val mine = renew(id, first.getString("refresh_token")).json()
+        var theirs = renew(id, first.getString("refresh_token")).json()
+        repeat(20) { theirs = renew(id, theirs.getString("refresh_token")).json() }
+        assertEquals("the real app's token was pushed out", 400, renew(id, mine.getString("refresh_token")).status)
+        assertEquals("so everything is revoked", 401, self(theirs.getString("access_token")).status)
         assertTrue(f.clients.list(f.haBase).isEmpty())
     }
 

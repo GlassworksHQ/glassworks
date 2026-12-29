@@ -51,7 +51,7 @@ Home Assistant's [Model Context Protocol Client](https://www.home-assistant.io/i
 
 1. Open **MCP Server** on Manage and find **Add to Home Assistant**. It shows the address, client ID and client secret.
 2. Click **Open Home Assistant** and enter the address, then the client ID and secret when it asks.
-3. Click **Connect** on the panel's page.
+3. On the panel's page, pick what Home Assistant may do and click **Connect**.
 4. In your conversation agent's settings, select the panel under **AI tools**.
 
 Home Assistant doesn't discover MCP servers on the network yet, so the address has to be typed in.

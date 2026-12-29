@@ -1039,9 +1039,9 @@ class ManageServer(
     /** What Home Assistant's own MCP integration asks for, under the MCP Server shard's settings. */
     private fun addToHomeAssistant(viewer: ManagePages.Viewer): String {
         val port = mcpPort() ?: return ""
-        val ip = ownHosts().firstOrNull { h -> h.count { it == '.' } == 3 && h.all { it.isDigit() || it == '.' } && !ManageApi.isLoopbackAddress(h) } ?: return ""
+        val ip = ownHosts().firstOrNull { h -> h.count { it == '.' } == 3 && h.all { it.isDigit() || it == '.' } && !ManageApi.isLoopbackAddress(h) && !h.startsWith("169.254.") } ?: return ""
         // The secret goes to a Home Assistant administrator's page only.
-        val secret = if (viewer.homeAssistant) oauth.homeAssistantSecret() else null
+        val secret = if (viewer.homeAssistant) oauth.homeAssistantSecret() ?: return "" else null
         return pages.addToHomeAssistant("http://" + ip + ":" + port + ManageOAuth.MCP_PATH, ManageOAuth.HOME_ASSISTANT, secret)
     }
 

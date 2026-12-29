@@ -74,7 +74,7 @@ class McpServerTest {
         val noAuth = rawMcp("POST", "/mcp", initializeBody(), auth = null)
         assertEquals(401, noAuth.status)
         assertEquals(
-            "Bearer resource_metadata=\"http://127.0.0.1:${mcpServer.localPort}/.well-known/oauth-protected-resource/mcp\",scope=\"diagnostics\"",
+            "Bearer resource_metadata=\"http://127.0.0.1:${mcpServer.localPort}/.well-known/oauth-protected-resource/mcp\"",
             noAuth.headers["www-authenticate"],
         )
         assertEquals(0, manage.requests.size)
@@ -109,6 +109,26 @@ class McpServerTest {
         assertEquals(403, rawMcp("GET", "/.well-known/oauth-protected-resource", "", auth = null, host = "evil.example").status)
         assertEquals("another server's document isn't here", 404, rawMcp("GET", "/.well-known/oauth-authorization-server", "", auth = null).status)
         assertEquals(0, manage.requests.size)
+    }
+
+    @Test fun aBrowserPageCanReadWhereToSignIn() {
+        val page = mapOf("Origin" to "http://localhost:6274")
+        val refused = rawMcp("POST", "/mcp", initializeBody(), auth = null, extraHeaders = page)
+        assertEquals(401, refused.status)
+        assertTrue(refused.headers["access-control-expose-headers"]!!.split(",").contains("WWW-Authenticate"))
+        val asked = rawMcp("OPTIONS", "/.well-known/oauth-protected-resource/mcp", "", auth = null, extraHeaders = page + ("Access-Control-Request-Method" to "GET"))
+        assertEquals(204, asked.status)
+        assertTrue(asked.headers["access-control-allow-methods"]!!.split(",").contains("GET"))
+    }
+
+    @Test fun aRenewedTokenWaitsWhileCoreIsBusy() {
+        val old = manage.enroll("App", "mcp", setOf("diagnostics"))
+        val session = initialize(old)
+        val next = manage.renew(old)
+        val ping = JSONObject().put("jsonrpc", "2.0").put("id", 3).put("method", "ping").toString()
+        manage.nextSelfStatus = 503
+        assertEquals("not a mismatch: the client tries again", 503, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
+        assertEquals(200, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
     }
 
     @Test fun aRenewedTokenKeepsItsSession() {

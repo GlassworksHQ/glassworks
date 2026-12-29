@@ -93,23 +93,27 @@ internal class McpProtocol(
 
     /** RFC 9728: whose sign-in lets a client in here. It's Core's, on the Manage port of the address the client used. */
     private fun resourceMetadata(req: McpHttpRequest): McpHttpResponse {
-        if (req.method == "OPTIONS") return McpHttpResponse.empty(204, corsHeaders(req))
-        if (req.method != "GET") return McpHttpResponse.json(405, """{"code":"method_not_allowed"}""", mapOf("allow" to "GET") + corsHeaders(req))
+        val cors = corsHeaders(req, METADATA_METHODS)
+        if (req.method == "OPTIONS") return McpHttpResponse.empty(204, cors)
+        if (req.method != "GET") return McpHttpResponse.json(405, """{"code":"method_not_allowed"}""", mapOf("allow" to METADATA_METHODS) + cors)
         val host = req.headers["host"].orEmpty().trim().lowercase()
         val body = JSONObject()
             .put("resource", "http://$host$MCP_PATH")
             .put("authorization_servers", JSONArray(listOf("http://" + host.withoutPort() + ":" + managePort)))
             .put("scopes_supported", JSONArray(SCOPES))
             .put("bearer_methods_supported", JSONArray(listOf("header")))
-        return McpHttpResponse.json(200, body.toString(), corsHeaders(req))
+        return McpHttpResponse.json(200, body.toString(), cors)
     }
 
     private fun String.withoutPort() = if (startsWith("[")) substringBefore(']') + "]" else substringBefore(':')
 
-    /** What a 401 carries: where a client finds the sign-in, and the least it needs to ask for. */
+    /**
+     * What a 401 carries: where a client finds the sign-in. It names no scope: a client would then ask for that one only,
+     * and the administrator couldn't allow more. Without one it asks for all of [SCOPES], and they pick.
+     */
     private fun challenge(req: McpHttpRequest): Map<String, String> = mapOf(
         "WWW-Authenticate" to ManageApiClient.BEARER_SCHEME + " resource_metadata=\"http://" +
-            req.headers["host"].orEmpty().trim().lowercase() + RESOURCE_METADATA + MCP_PATH + '"' + ",scope=\"diagnostics\"",
+            req.headers["host"].orEmpty().trim().lowercase() + RESOURCE_METADATA + MCP_PATH + '"',
     )
 
     private fun handleDelete(req: McpHttpRequest): McpHttpResponse {
@@ -265,8 +269,18 @@ internal class McpProtocol(
         val session = lookupSession(sessionId)
             ?: return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
         if (!tokenMatches(token, session)) {
+            when (val auth = verifyWithCore(token)) {
+                is CoreAuth.Denied -> {
+                    authFailureCounter.incrementAndGet()
+                    return authDeniedResponse(req, auth)
+                }
+                // No answer says nothing about the token: the client tries again and keeps its session.
+                CoreAuth.Timeout -> return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
+                is CoreAuth.Unreachable -> return unavailableResponse(req, auth.code)
+                // Its own client after all: Core didn't answer the first time.
+                is CoreAuth.Ok -> if (auth.clientId == session.clientId) return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
+            }
             authFailureCounter.incrementAndGet()
-            (verifyWithCore(token) as? CoreAuth.Denied)?.let { return authDeniedResponse(req, it) }
             return McpHttpResponse.json(403, """{"code":"session_mismatch"}""", corsHeaders(req))
         }
         return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
@@ -590,11 +604,11 @@ internal class McpProtocol(
         PROTOCOL_HEADER_WIRE to session.protocolVersion,
     )
 
-    private fun corsHeaders(req: McpHttpRequest): Map<String, String> {
+    private fun corsHeaders(req: McpHttpRequest, methods: String = ALLOWED_METHODS): Map<String, String> {
         val origin = req.headers["origin"] ?: return emptyMap()
         return mapOf(
             "Access-Control-Allow-Origin" to origin,
-            "Access-Control-Allow-Methods" to ALLOWED_METHODS,
+            "Access-Control-Allow-Methods" to methods,
             "Access-Control-Allow-Headers" to ALLOWED_HEADERS,
             "Access-Control-Expose-Headers" to EXPOSED_HEADERS,
             "Access-Control-Max-Age" to "600",
@@ -661,6 +675,7 @@ internal class McpProtocol(
         private val SCOPES = listOf("diagnostics", "settings", "actions", "software", "screen")
         private val ALLOWED_METHODS = listOf("POST", "DELETE", "OPTIONS").joinToString(",")
         private val ALLOWED_HEADERS = listOf("authorization", "Content-Type", "accept", SESSION_HEADER_WIRE, PROTOCOL_HEADER_WIRE).joinToString(",")
-        private val EXPOSED_HEADERS = listOf(SESSION_HEADER_WIRE, PROTOCOL_HEADER_WIRE).joinToString(",")
+        private val METADATA_METHODS = listOf("GET", "OPTIONS").joinToString(",")
+        private val EXPOSED_HEADERS = listOf(SESSION_HEADER_WIRE, PROTOCOL_HEADER_WIRE, "WWW-Authenticate").joinToString(",")
     }
 }

@@ -51,7 +51,12 @@ class ManageOAuth(
     ) {
         /** Where the browser goes after the answer, for the person to recognize. */
         val goesTo: String get() = URI(redirect).let { u ->
-            if (u.host?.lowercase() in LOOPBACK) manageText("manage.oauth.here") else u.host?.takeIf { u.scheme == "https" || u.scheme == "http" } ?: u.scheme
+            when {
+                // An app's own scheme can put any host after it, so only the scheme says whose it is.
+                u.scheme.lowercase().let { it != "http" && it != "https" } -> u.scheme
+                u.host.lowercase() in LOOPBACK -> manageText("manage.oauth.here")
+                else -> u.host
+            }
         }
     }
 
@@ -108,7 +113,7 @@ class ManageOAuth(
         val o = runCatching { JSONObject(String(req.body, Charsets.UTF_8)) }.getOrNull() ?: return error(400, "invalid_client_metadata")
         val uris = o.optJSONArray("redirect_uris")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         if (uris.isEmpty() || uris.size > MAX_REDIRECTS || !uris.all(::redirectOk)) return error(400, "invalid_redirect_uri")
-        val name = ClientStore.sanitizeName(o.optString("client_name").take(64)) ?: URI(uris.first()).let { it.host ?: it.scheme }
+        val name = (if (o.isNull("client_name")) null else ClientStore.sanitizeName(o.optString("client_name").take(64))) ?: URI(uris.first()).let { it.host ?: it.scheme }.take(64)
         // The number keeps two computers with the same app apart: each is a client of its own on Security.
         val said = JSONObject().put("n", name).put("r", JSONArray(uris)).put("i", token().take(16)).toString()
         if (said.length > MAX_SAID) return error(400, "invalid_redirect_uri")
@@ -146,9 +151,10 @@ class ManageOAuth(
         if (q["code_challenge_method"] != "S256" || !CHALLENGE.matches(challenge)) return refuse("invalid_request")
         val resource = q["resource"]?.takeIf { it.isNotEmpty() }
         if (resource != null && !ours(resource)) return refuse("invalid_target")
-        // Scopes this panel doesn't have are left out; what's granted is the administrator's choice anyway.
+        // Scopes this panel doesn't have are left out; what's granted is the administrator's choice anyway. An app that
+        // names none leaves all of it to them.
         val wanted = q["scope"].orEmpty().split(' ').mapNotNull(ManageScope::fromWire).toSet()
-        val ask = Ask(token(), app, redirect, q["state"], challenge, wanted.ifEmpty { setOf(ManageScope.DIAGNOSTICS) }, resource, issuer, monoMs() + ASK_MS)
+        val ask = Ask(token(), app, redirect, q["state"], challenge, wanted.ifEmpty { ManageScope.ALL }, resource, issuer, monoMs() + ASK_MS)
         synchronized(asks) {
             asks.values.removeAll { it.untilMs <= monoMs() }
             while (asks.size >= MAX_WAITING) asks.remove(asks.keys.first())
@@ -186,7 +192,7 @@ class ManageOAuth(
     /** Whether [resource] is this panel's MCP address (RFC 8707): a token is never made out for another server. */
     private fun ours(resource: String): Boolean {
         val u = runCatching { URI(resource) }.getOrNull() ?: return false
-        return u.scheme == "http" && u.rawFragment == null && u.path.orEmpty().trimEnd('/') == MCP_PATH && ManageServer.hostAllowed(u.rawAuthority, ownHosts())
+        return u.scheme == "http" && u.rawFragment == null && u.rawQuery == null && u.port == (mcpPort() ?: u.port) && u.path.orEmpty().trimEnd('/') == MCP_PATH && ManageServer.hostAllowed(u.rawAuthority, ownHosts())
     }
 
     // ------------------------------------------------------------------ tokens
@@ -313,7 +319,7 @@ class ManageOAuth(
             if (registered == asked) return true
             val r = runCatching { URI(registered) }.getOrNull() ?: return false
             val a = runCatching { URI(asked) }.getOrNull() ?: return false
-            return r.scheme == "http" && a.scheme == "http" && r.host?.lowercase() in LOOPBACK && r.host == a.host &&
+            return "http".equals(r.scheme, ignoreCase = true) && "http".equals(a.scheme, ignoreCase = true) && r.host?.lowercase() in LOOPBACK && r.host == a.host &&
                 a.rawFragment == null && a.rawUserInfo == null && r.rawPath == a.rawPath && r.rawQuery == a.rawQuery
         }
 
