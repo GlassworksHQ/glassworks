@@ -683,7 +683,7 @@ class MoreInfoMediaTest {
         show("unknown", 131072 or 524288, "group_members" to listOf(ID, "media_player.study"))
         assertTrue("2" in texts())
         button("Browse media").performClick()
-        assertTrue(web.single().startsWith("$ID/info/"))
+        assertTrue(web.single().startsWith("$ID/browse_media/"))
         assertTrue(web.single().contains("browse", ignoreCase = true))
         // Joining is Vitro's own dialog (GroupSpeakersDialogTest).
         button("Join").performClick()

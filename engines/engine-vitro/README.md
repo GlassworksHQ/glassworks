@@ -400,6 +400,10 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_CAMERA_SNAPSHOT` | 2026.11 | The camera menu offers Download snapshot. Native panels show an unsupported notice and do not save an image. | `cards/MoreInfoActions.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
 | `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
+| `SANKEY_ZOOM_LABELS` | 2026.11 | Flow labels fit the zoomed node once and account for wrapped lines. The second tap zooms on touch-down and the reset button sits farther from the edge | `cards/SankeyChart.kt`, `cards/ChartZoom.kt`, `cards/EnergySankeyCard.kt` |
+| `TARGET_TEMPERATURE_SLIDER` | 2026.11 | `target-temperature` honors `style: slider`; before, it always draws buttons | `cards/TileCardNumericFeatures.kt` |
+| `LIGHT_COLOR_FEATURE` | 2026.11 | The `light-color` tile feature is registered; before, HA draws an error card for the unknown type | `cards/TileCardFeatures.kt` |
+| `TILE_ICON_GESTURE_ACTIONS` | 2026.11 | `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does | `cards/TileCard.kt` |
 | `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
@@ -429,6 +433,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
+| `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
 | `TILE_CONTENT` | 2027.1 | Home Assistant draws views with tile `primary` or `secondary` content until Vitro supports those options | `compat/NewerCards.kt` |
 | `EMPTY_STATE_PLACEHOLDER` | 2027.1 | Home Assistant draws views with an active empty-state `placeholder` until Vitro supports it | `compat/NewerCards.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |

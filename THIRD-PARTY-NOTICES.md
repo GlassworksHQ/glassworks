@@ -504,7 +504,7 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   Kotlin Programming Language contributors): `shardStudio` (#941) runs the version the author's build uses, from Maven Central,
   to reload a shard. Nothing we publish contains it.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
-  `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
+  `HttpsTrustTest` and `NoHomeTest`, unit tests only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
   is the public certificate chain `raw.githubusercontent.com` served on 2026-11-16, a test fixture.
 - `panes/assist/src/test/resources/mww_clip.wav` (a unit test fixture, not in the APK): speech
   synthesised with Piper's `en_US-kristin-medium` voice (https://huggingface.co/rhasspy/piper-voices,

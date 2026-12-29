@@ -21,6 +21,9 @@ import dev.glassworks.Glassworks
 import dev.glassworks.GlassworksApp
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.NoHome
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Languages
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketParts
@@ -244,6 +247,38 @@ class SetupScreensTest {
         assertEquals(sizes, labels.drop(1).map { it.textSize })
         wordsStayWhole(question)
     }
+
+    /** Each reason an address didn't work, under the field with the address still in it, in every language there is. */
+    private fun reasons(kind: String) {
+        welcome(kind)
+        FirstRun.pickPocket(app, true)
+        try {
+            for (language in Languages.tags) {
+                Language.setProfile(language)
+                go("LOST")
+                pass(1_400)
+                val lost = field("lost").get(activity) as SetupScenes.Lost
+                lost.field.setText("https://homeassistant.local:8123")
+                for (why in NoHome.values()) {
+                    lost.says(why.text)
+                    pass(100)
+                    val said = views(scene).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == why.text }
+                    for (t in views(scene).filterIsInstance<TextView>().filter { it.isShown && it.layout != null })
+                        assertTrue("$kind $language $why: \"${t.text}\" is cut off", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
+                    val seen = Rect()
+                    assertTrue("$kind $language $why: all of it is in view", said.getGlobalVisibleRect(seen) && seen.height() == said.height)
+                    assertEquals("https://homeassistant.local:8123", lost.field.text.toString())
+                    if (language != "en" && language != "de") continue
+                    pass(1_300) // the light follows the words, and stands still again
+                    if (lamp.shows > 0f) assertTrue("$kind $language $why: the light is above the words", lamp.y < scene.top + scene.contentTop)
+                    save("6-why-$language-${why.name.lowercase()}")
+                }
+            }
+        } finally { Language.setProfile(null) }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun reasonsOnAPhone() = reasons("phone")
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun reasonsOnTheSmallestPhone() = reasons("small")
 
     private fun walk(kind: String, launch: Boolean = false) {
         val welcome = welcome(kind)

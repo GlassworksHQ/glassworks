@@ -123,6 +123,18 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Tapping the selected dashboard tab no longer scrolls to the top. */
     KEEP_SELECTED_TAB_SCROLL(2026, 11),
 
+    /** Sankey labels fit the zoomed boxes once, and the second tap zooms on touch-down. */
+    SANKEY_ZOOM_LABELS(2026, 11),
+
+    /** `target-temperature` honors `style: slider`; before, it always draws stepper buttons. */
+    TARGET_TEMPERATURE_SLIDER(2026, 11),
+
+    /** The `light-color` tile feature is registered; before, HA shows a configuration error card. */
+    LIGHT_COLOR_FEATURE(2026, 11),
+
+    /** `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does. */
+    TILE_ICON_GESTURE_ACTIONS(2026, 11),
+
     /** A theme applied below the root also sets the content gutter and the new cover color. */
     ELEMENT_CONTENT_GUTTER(2026, 12),
 
@@ -216,6 +228,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
+
+    /** `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the inherited feature color. */
+    BAR_GAUGE_THRESHOLDS(2026, 12),
 
     /** Tiles draw primary and secondary content. */
     TILE_CONTENT(2027, 1),

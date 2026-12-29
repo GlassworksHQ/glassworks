@@ -25,7 +25,6 @@
   "panel.wifi_settings_forget": "Si tu ouvrais les paramètres Wi-Fi de cet appareil, le panneau oublierait les réseaux enregistrés. Pour utiliser un autre réseau, envoie ses paramètres par Bluetooth ou avec Kiln.",
   "panel.find.preview": "Aperçu : rien n’a été enregistré.",
   "panel.find.starting": "Glassworks est encore en cours de démarrage. Réessaie dans un instant.",
-  "panel.find.none": "Home Assistant n'a pas répondu à cette adresse. Vérifie-la et réessaie.",
   "panel.dock.docked": "Sur le dock",
   "panel.dock.on_its_dock": "Sur son dock",
   "panel.dock.not_docked": "Hors du dock",
