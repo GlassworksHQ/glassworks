@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.floor
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -301,25 +302,18 @@ internal class HaControlSelect(
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 VitroAccess.role(this, A11yRole.RADIO) { selected == o.value }
                 setGuardedClickListener { commitOption(o) }
-                setOnKeyListener { _, keyCode, event ->
+                setOnKeyListener { v, keyCode, event ->
                     if (disabled || views.isEmpty()) return@setOnKeyListener false
                     when (keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> {
-                            if (event.action == KeyEvent.ACTION_DOWN) {
-                                val next = if (i <= 0) views.size - 1 else i - 1
-                                views[next].first.requestFocus()
-                            }
-                            true
-                        }
-                        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                            if (event.action == KeyEvent.ACTION_DOWN) {
-                                val next = (i + 1) % views.size
-                                views[next].first.requestFocus()
-                            }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            val step = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                            val next = i + if (pageRtl(this@HaControlSelect)) -step else step
+                            if (next !in views.indices) return@setOnKeyListener false
+                            if (event.action == KeyEvent.ACTION_DOWN) views[next].first.requestFocus()
                             true
                         }
                         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) commitOption(o)
+                            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) v.performClick()
                             true
                         }
                         else -> false

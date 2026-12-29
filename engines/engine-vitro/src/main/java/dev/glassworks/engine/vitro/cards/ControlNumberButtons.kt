@@ -95,13 +95,18 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
             if (isDisabled) return super.onKeyDown(keyCode, event)
             val cur = currentValue ?: 0.0
             val next = when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP -> boundedValue(cur + stepValue)
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN -> boundedValue(cur - stepValue)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> boundedValue(cur + stepValue)
+                KeyEvent.KEYCODE_DPAD_LEFT -> boundedValue(cur - stepValue)
                 KeyEvent.KEYCODE_PAGE_UP -> boundedValue(cur + tenPercentStep())
                 KeyEvent.KEYCODE_PAGE_DOWN -> boundedValue(cur - tenPercentStep())
                 KeyEvent.KEYCODE_MOVE_HOME -> minValue ?: return true
                 KeyEvent.KEYCODE_MOVE_END -> maxValue ?: return true
                 else -> return super.onKeyDown(keyCode, event)
+            }
+            if ((keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) &&
+                currentValue != null && next == currentValue
+            ) {
+                return false
             }
             commitFromControl(next)
             return true

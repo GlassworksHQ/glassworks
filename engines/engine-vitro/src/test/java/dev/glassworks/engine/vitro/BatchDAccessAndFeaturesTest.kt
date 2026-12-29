@@ -11,11 +11,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Looper
+import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ControlNumberButtons
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
@@ -26,7 +28,9 @@ import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -176,6 +180,8 @@ class BatchDAccessAndFeaturesTest {
     fun pictureGlanceInertIconsStayOutOfKeyboardFocus() {
         val store = EntityStore().apply {
             putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
+            putLocal(EntityState("light.wall", "off", mapOf("friendly_name" to "Wall")))
+            putLocal(EntityState("light.dbl", "off", mapOf("friendly_name" to "Double")))
             putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
         }
         val json = """{
@@ -183,6 +189,8 @@ class BatchDAccessAndFeaturesTest {
             "image": "/local/room.png",
             "entities": [
                 {"entity": "light.desk", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}},
+                {"entity": "light.wall", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "none"}},
+                {"entity": "light.dbl", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "more-info"}},
                 {"entity": "light.lamp"}
             ]
         }"""
@@ -191,19 +199,27 @@ class BatchDAccessAndFeaturesTest {
 
         fun iconNamed(prefix: String) = all(card).single { it.contentDescription?.toString()?.startsWith(prefix) == true }
         val inert = iconNamed("Desk : ")
+        val inertDoubleNone = iconNamed("Wall : ")
+        val doubleOnly = iconNamed("Double : ")
         val active = iconNamed("Lamp : ")
 
-        assertFalse("inert icon is not clickable", inert.isClickable)
-        assertFalse("inert icon is not long-clickable", inert.isLongClickable)
-        assertFalse("inert icon is not focusable", inert.isFocusable)
-        assertFalse("inert icon is not an a11y control", VitroAccess.isControl(inert))
+        for (view in listOf(inert, inertDoubleNone)) {
+            assertFalse("inert icon is not clickable", view.isClickable)
+            assertFalse("inert icon is not long-clickable", view.isLongClickable)
+            assertFalse("inert icon is not focusable", view.isFocusable)
+            assertFalse("inert icon is not an a11y control", VitroAccess.isControl(view))
+        }
+        assertTrue("double-tap-only icon stays clickable and focusable", doubleOnly.isClickable && doubleOnly.isFocusable)
         assertTrue("active icon stays clickable and focusable", active.isClickable && active.isFocusable)
 
-        // Subsequent state update must not re-enable focus/click on the inert icon.
+        // Subsequent state update must not re-enable focus/click on inert icons.
         store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+        store.putLocal(EntityState("light.wall", "on", mapOf("friendly_name" to "Wall")))
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse("still not clickable after update", inert.isClickable)
         assertFalse("still not focusable after update", inert.isFocusable)
+        assertFalse("double_tap_action: none still not clickable after update", inertDoubleNone.isClickable)
+        assertFalse("double_tap_action: none still not focusable after update", inertDoubleNone.isFocusable)
     }
 
     // ---- p2 #7: steppers spinbutton role & keyboard shortcuts ----
@@ -239,11 +255,19 @@ class BatchDAccessAndFeaturesTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
 
+        // Up and Down always leave focus to Android's focus search instead of trapping the user.
+        assertFalse(valueNode.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertFalse(valueNode.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+
         sendKey(KeyEvent.KEYCODE_MOVE_END)
         assertEquals(100L, calls.last().data?.getLong("value"))
+        // At max, Right lets focus move on.
+        assertFalse(valueNode.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
 
         sendKey(KeyEvent.KEYCODE_MOVE_HOME)
         assertEquals(0L, calls.last().data?.getLong("value"))
+        // At min, Left lets focus move on.
+        assertFalse(valueNode.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
 
         sendKey(KeyEvent.KEYCODE_PAGE_UP)
         assertEquals(10L, calls.last().data?.getLong("value"))
@@ -251,13 +275,7 @@ class BatchDAccessAndFeaturesTest {
         sendKey(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(11L, calls.last().data?.getLong("value"))
 
-        sendKey(KeyEvent.KEYCODE_DPAD_UP)
-        assertEquals(12L, calls.last().data?.getLong("value"))
-
         sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(11L, calls.last().data?.getLong("value"))
-
-        sendKey(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(10L, calls.last().data?.getLong("value"))
 
         sendKey(KeyEvent.KEYCODE_PAGE_DOWN)
@@ -321,10 +339,10 @@ class BatchDAccessAndFeaturesTest {
         assertEquals(0.0, calls.last().data!!.getDouble("volume_level"), 1e-6)
     }
 
-    // ---- p2 #8: mode selectors radio group label, focus-on-selection & wrapping navigation ----
+    // ---- p2 #8: mode selectors radio group label, focus-on-selection & non-trapping arrows ----
 
     @Test
-    fun modeSelectorsHaveRadioGroupLabelFocusSelectedAndWrapWithArrows() {
+    fun modeSelectorsHaveRadioGroupLabelFocusSelectedAndMoveWithoutWrapping() {
         val store = EntityStore().apply {
             putLocal(EntityState("climate.den", "cool", mapOf("friendly_name" to "Den", "hvac_modes" to listOf("heat", "cool"))))
         }
@@ -353,24 +371,130 @@ class BatchDAccessAndFeaturesTest {
         assertTrue("selected option gets focus on entry", cool.isFocused)
         assertFalse(heat.isFocused)
 
-        // ArrowRight wraps from last option (cool) to first (heat) without committing yet.
-        assertTrue(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
-        assertTrue("wrapped to heat", heat.isFocused)
+        // At the last option (cool), Right lets focus move on instead of wrapping.
+        assertFalse(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        // Up and Down always let focus leave the row.
+        assertFalse(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+        assertFalse(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+
+        // Left moves to heat without committing; Left again at heat lets focus leave.
+        assertTrue(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue("moved left to heat", heat.isFocused)
         assertTrue("arrow only moves focus", calls.isEmpty())
+        assertFalse(heat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
 
-        // ArrowLeft wraps from first option (heat) back to last (cool).
-        assertTrue(heat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
-        assertTrue("wrapped back to cool", cool.isFocused)
-
-        // ArrowDown wraps to heat; Space commits once (even with ACTION_UP following).
-        assertTrue(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
-        assertTrue(heat.isFocused)
+        // Space dispatches through performClick() (the guarded click listener) once across DOWN + UP.
         assertTrue(heat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE)))
         assertTrue(heat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE)))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, calls.size)
         assertEquals("set_hvac_mode", calls.single().service)
         assertEquals("heat", calls.single().data?.getString("hvac_mode"))
+
+        // Enter also goes through performClick(): replacing the click listener proves it doesn't bypass it.
+        var clicks = 0
+        cool.setOnClickListener { clicks++ }
+        assertTrue(heat.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(cool.isFocused)
+        assertTrue(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        assertTrue(cool.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+        assertEquals("Enter routed through performClick()", 1, clicks)
+    }
+
+    @Test
+    fun arrowKeysWalkThroughModeRowAndNumberButtonsWithoutTrappingFocusInLtrAndRtl() {
+        fun pressArrow(root: ViewGroup, keyCode: Int): View? {
+            val focused = root.findFocus() ?: return null
+            if (focused.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))) {
+                focused.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                return root.findFocus()
+            }
+            val dir = when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+                KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+                KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+                KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+                else -> return root.findFocus()
+            }
+            FocusFinder.getInstance().findNextFocus(root, focused, dir)?.requestFocus(dir)
+            return root.findFocus()
+        }
+
+        fun sandwich(tile: View): Triple<LinearLayout, View, View> {
+            val above = FrameLayout(activity).apply { isFocusable = true; isClickable = true }
+            val below = FrameLayout(activity).apply { isFocusable = true; isClickable = true }
+            val stack = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(above, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48))
+                addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(below, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48))
+            }
+            mount(stack, w = 600, h = 600)
+            return Triple(stack, above, below)
+        }
+
+        for (rtl in listOf(false, true)) {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+            try {
+                // 1. Mode row (climate-hvac-modes): Down enters selected option (cool), visual Left/Right move inside
+                //    without wrapping, Down leaves to control below, Up walks back to control above.
+                val modeStore = EntityStore().apply {
+                    putLocal(EntityState("climate.den", "cool", mapOf("friendly_name" to "Den", "hvac_modes" to listOf("heat", "cool"))))
+                }
+                val modeTile = TileCardView(
+                    ctx(modeStore),
+                    LovelaceParser.parseCard(
+                        JSONObject("""{"type":"tile","entity":"climate.den","tap_action":{"action":"none"},"icon_tap_action":{"action":"none"},"features":[{"type":"climate-hvac-modes","hvac_modes":["heat","cool"],"style":"icons"}]}"""),
+                    )!!,
+                )
+                val (modeStack, modeAbove, modeBelow) = sandwich(modeTile)
+                val select = all(modeTile).filterIsInstance<HaControlSelect>().single { it.isShown }
+                val heat = select.getChildAt(0)
+                val cool = select.getChildAt(1)
+
+                assertTrue(modeAbove.requestFocus())
+                assertEquals("rtl=$rtl: Down enters mode row on selected option", cool, pressArrow(modeStack, KeyEvent.KEYCODE_DPAD_DOWN))
+                // Visually toward heat: Left in LTR (heat is left of cool), Right in RTL (heat is right of cool).
+                val towardHeat = if (rtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                val towardCool = if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                assertEquals("rtl=$rtl: visual arrow moves to heat", heat, pressArrow(modeStack, towardHeat))
+                assertEquals("rtl=$rtl: edge arrow does not wrap back to cool", heat, pressArrow(modeStack, towardHeat))
+                assertEquals("rtl=$rtl: opposite visual arrow moves back to cool", cool, pressArrow(modeStack, towardCool))
+                assertEquals("rtl=$rtl: Down leaves mode row to control below", modeBelow, pressArrow(modeStack, KeyEvent.KEYCODE_DPAD_DOWN))
+                assertEquals("rtl=$rtl: Up re-enters mode row on selected option", cool, pressArrow(modeStack, KeyEvent.KEYCODE_DPAD_UP))
+                assertEquals("rtl=$rtl: Up leaves mode row to control above", modeAbove, pressArrow(modeStack, KeyEvent.KEYCODE_DPAD_UP))
+
+                // 2. Number buttons (numeric-input): Down enters center value, Right increments & Left decrements in
+                //    both LTR and RTL (HA meaning), Down leaves to control below, Up walks back to control above.
+                val numStore = EntityStore().apply {
+                    putLocal(EntityState("input_number.level", "40", mapOf("friendly_name" to "Level", "min" to 0, "max" to 100, "step" to 1)))
+                }
+                val numCalls = ArrayList<Call>()
+                val numTile = TileCardView(
+                    ctx(numStore, numCalls),
+                    LovelaceParser.parseCard(
+                        JSONObject("""{"type":"tile","entity":"input_number.level","tap_action":{"action":"none"},"icon_tap_action":{"action":"none"},"features":[{"type":"numeric-input","style":"buttons"}]}"""),
+                    )!!,
+                )
+                val (numStack, numAbove, numBelow) = sandwich(numTile)
+                val stepper = all(numTile).filterIsInstance<ControlNumberButtons>().single { it.isShown }
+                val valueNode = stepper.getChildAt(0)
+
+                assertTrue(numAbove.requestFocus())
+                assertEquals("rtl=$rtl: Down enters number buttons on value", valueNode, pressArrow(numStack, KeyEvent.KEYCODE_DPAD_DOWN))
+                assertEquals("rtl=$rtl: Right stays on value and increments", valueNode, pressArrow(numStack, KeyEvent.KEYCODE_DPAD_RIGHT))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("rtl=$rtl: Right increments by step", 41L, numCalls.last().data?.getLong("value"))
+                assertEquals("rtl=$rtl: Left stays on value and decrements", valueNode, pressArrow(numStack, KeyEvent.KEYCODE_DPAD_LEFT))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("rtl=$rtl: Left decrements by step", 40L, numCalls.last().data?.getLong("value"))
+                assertEquals("rtl=$rtl: Down leaves number buttons to control below", numBelow, pressArrow(numStack, KeyEvent.KEYCODE_DPAD_DOWN))
+                assertEquals("rtl=$rtl: Up returns to number buttons", valueNode, pressArrow(numStack, KeyEvent.KEYCODE_DPAD_UP))
+                assertEquals("rtl=$rtl: Up leaves number buttons to control above", numAbove, pressArrow(numStack, KeyEvent.KEYCODE_DPAD_UP))
+            } finally {
+                HaLocale.set(FrontendLocale(), notify = false)
+            }
+        }
     }
 
     @Test
