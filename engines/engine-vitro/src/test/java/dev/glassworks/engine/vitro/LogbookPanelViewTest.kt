@@ -397,6 +397,33 @@ class LogbookPanelViewTest {
         secondsAgo.sortedDescending().forEach { put(JSONObject().put("when", now / 1000 - it).put("entity_id", "light.kitchen").put("state", "on")) }
     })
 
+    @Test fun wideActivitySnapsTheWholeStackAndSourcesEdgeOnce() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w1080dp-h720dp-land-${dpi}dpi")
+            val v = panel(path = "/logbook", wide = true)
+            subs.last().event(eventsAgo(100, 200), true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val width = Math.round(1080f * dpi / 160)
+            val height = Math.round(720f * dpi / 160)
+            v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, width, height)
+            val per = Math.round(60f * 160 / dpi)
+            fun snap(au: Int) = (au + per / 2) / per
+            fun top(view: View) = dev.glassworks.engine.vitro.cards.GeckoSnap.topIn(view, v)
+            val bars = 2 * 56 * 60
+            val day = 16 * 60 + 14 * 96 // 16px padding, one 1.6em line
+            val items = items(v)
+            val pane = all(v).filterIsInstance<dev.glassworks.engine.vitro.panels.SourcesPaneView>().single()
+            val divider = (pane.parent as ViewGroup).getChildAt(1)
+            assertEquals("bar at $dpi", snap(bars), top(v.toolbarChromeView) + v.toolbarChromeView.height)
+            assertEquals("divider at $dpi", snap(340 * 60), divider.right)
+            assertEquals("day at $dpi", snap(bars), top(items[0].getChildAt(0)))
+            assertEquals("first at $dpi", snap(bars + day), top(items[0].getChildAt(1)))
+            assertEquals("second at $dpi", snap(bars + day + 72 * 60), top(items[1].getChildAt(0)))
+        }
+    }
+
     @Test @Config(qualifiers = "w1080dp-h720dp-land-213dpi")
     fun wideActivityKeepsTheDayAndRowFractionsAtFourThirds() {
         val v = panel(path = "/logbook", wide = true)
