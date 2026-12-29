@@ -389,7 +389,7 @@ internal class HaDropdown(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         ellipsize = TextUtils.TruncateAt.END
         this.text = text
-        if (sourceUnit == null) textSize = size else setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         weigh(this, weight)
         setTextColor(color)
         // Gecko centers the CSS line box before snapping the baseline.

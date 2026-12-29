@@ -8,7 +8,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
+import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.R
 
@@ -42,6 +44,11 @@ internal fun dashboardContext(activity: Activity, settings: EngineSettings?): Co
 
 /** On Android 6 a new Configuration says a font scale of 1, which would take the place of the panel's own: 0 leaves that alone. */
 internal fun densityAlone(dpi: Int) = Configuration().apply { densityDpi = dpi; fontScale = 0f }
+
+/** Glassworks' loading and handoff messages follow Android's text preference outside the HA page. */
+internal fun TextView.setPanelTextSize(sp: Float) {
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+}
 
 internal val Resources.displayWidthPx: Int get() = displayMetrics.widthPixels
 internal val Resources.displayHeightPx: Int get() = displayMetrics.heightPixels

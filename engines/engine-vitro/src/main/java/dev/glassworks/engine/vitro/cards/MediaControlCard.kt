@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.TypedValue
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.data.HaChange
@@ -208,7 +209,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
     private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else CssWrapText(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL or Gravity.START

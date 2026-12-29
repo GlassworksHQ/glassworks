@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -85,7 +86,7 @@ internal class BubbleTextLine(
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL
         val scaled = ctx.scaledSp(cssSize)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
         if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)
         // Its `opacity` is in the color, not on the view: a view's also goes over the marquee's mask, which draws the

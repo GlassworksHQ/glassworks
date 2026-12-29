@@ -152,8 +152,20 @@ class TodoRowGeometryTest {
         val label = row.summary
         val box = Rect(0, 0, label.width, label.height)
         row.offsetDescendantRectToMyCoords(label, box)
-        val drawn = Bitmap.createBitmap(bitmap(row), box.left, box.top, box.width(), box.height())
+        // Draw both samples at the same origin. At fractional text sizes Skia can round a glyph
+        // differently after translation. Keep the row and its column clips in both comparisons.
+        val drawn = Bitmap.createBitmap(box.width(), box.height(), Bitmap.Config.ARGB_8888)
+        row.draw(Canvas(drawn).apply { translate(-box.left.toFloat(), -box.top.toFloat()) })
         assertTrue("Clipped summary at $tag", bitmap(label).sameAs(drawn))
+
+        val alone = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+        label.draw(Canvas(alone).apply { translate(box.left.toFloat(), box.top.toFloat()) })
+        fun crop(b: Bitmap) = Bitmap.createBitmap(b, box.left, box.top, box.width(), box.height())
+        val throughColumn = crop(bitmap(row))
+        assertTrue("Clipped summary in the full row at $tag", crop(alone).sameAs(throughColumn))
+        if (System.getProperty("vitro.mockupDir") != null && !drawn.sameAs(throughColumn)) {
+            println("Glyph rounding differs between origins at $tag in $box")
+        }
     }
 
     private fun assertScaledRows(scale: Float) {
