@@ -1798,6 +1798,30 @@ class IdleViewPreparerTest {
         assertTrue(1 in vv.viewCache.preparedViews)
     }
 
+    /** Opening doesn't wait for a state Home Assistant refused to give ([EntityStore.isSettled]), so preparing doesn't either. */
+    @Test fun aRefusedReadHoldsNeitherPreparationNorThePreparedView() {
+        val store = EntityStore()
+        val subscription = Any()
+        store.resetSnapshot(subscription)
+        val vv = makeVitro(store)
+        vv.holdFirstBuildForStatesMs = 1_000L
+        val tile = JSONObject().put("type", "tile").put("entity", "light.refused")
+        val gauge = JSONObject().put("type", "gauge").put("entity", "sensor.refused")
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Open room", "/lovelace/room"))),
+            masonryView("room", "Room", listOf(tile, gauge)),
+        )), null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_000)
+        assertNull("nothing is known yet", vv.viewCache[1])
+        requireNotNull(store.recordFailure(setOf("light.refused", "sensor.refused"), subscription)).invoke()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_000)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        val tree = vv.viewCache[1]
+        vv.navigateToView("room")
+        assertSame(tree, vv.viewCache[1])
+        assertFalse(vv.scheduler.isHoldingForStates)
+    }
+
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun deferredSectionTitleUsesTheSameFaceAsAFreshBuild() {
         val vv = makeVitro(EntityStore())

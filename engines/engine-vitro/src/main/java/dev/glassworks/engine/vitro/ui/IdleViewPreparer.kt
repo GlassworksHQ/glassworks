@@ -493,7 +493,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         for (idx in indices) {
             val v = plan.idleView(idx)
             if (CardRouter.followsAllEntities(v)) needsAll = true
-            for (id in CardRouter.referencedEntities(v)) if (store[id] == null && !store.isMissing(id)) missing += id
+            for (id in CardRouter.referencedEntities(v)) if (!store.isSettled(id)) missing += id
         }
         // A state can arrive between slices of the scan. Run the readiness check even with no IDs left to watch.
         val queued = AtomicBoolean(false)

@@ -72,12 +72,12 @@ internal class BuildScheduler(private val view: VitroView) {
     /** Read-only check matching [holdForStates]: true when opening [index] would wait for missing states. */
     fun wouldHoldForStates(index: Int, viewCfg: ViewConfig): Boolean {
         if (holdFirstBuildForStatesMs <= 0 || index in waited) return false
-        val store = view.store
-        val refs = CardRouter.referencedEntities(viewCfg)
-        val all = CardRouter.followsAllEntities(viewCfg)
-        if (refs.isEmpty() && !all) return false
-        return !(refs.all { store[it] != null || store.isMissing(it) } && (!all || store.answeredAll))
+        return !statesSettled(CardRouter.referencedEntities(viewCfg), CardRouter.followsAllEntities(viewCfg))
     }
+
+    /** Home Assistant has said something about all a view reads: a state, that there's none, or that it can't be read. */
+    private fun statesSettled(refs: Collection<String>, all: Boolean): Boolean =
+        refs.all(view.store::isSettled) && (!all || view.store.settledAll)
 
     /**
      * True while the other views' `subscribe_entities` is deferred until the active view is usable or waiting for its
@@ -164,7 +164,7 @@ internal class BuildScheduler(private val view: VitroView) {
         // A view that picks its entities at run time (auto-entities) names none of them: it waits for HA's answer for
         // every entity, as HA's frontend draws a view once hass has every state. Built before, it matches nothing.
         val all = CardRouter.followsAllEntities(viewCfg)
-        fun known() = refs.all(store::isSettled) && (!all || store.settledAll)
+        fun known() = statesSettled(refs, all)
         if ((refs.isEmpty() && !all) || known()) return false
         val config = view.dashboard
         lateinit var timeout: Runnable
