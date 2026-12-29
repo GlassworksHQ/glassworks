@@ -268,7 +268,10 @@ class SetupScreensTest {
                     val seen = Rect()
                     assertTrue("$kind $language $why: all of it is in view", said.getGlobalVisibleRect(seen) && seen.height() == said.height)
                     assertEquals("https://homeassistant.local:8123", lost.field.text.toString())
-                    if (language == "en" || language == "de") save("6-why-$language-${why.name.lowercase()}")
+                    if (language != "en" && language != "de") continue
+                    pass(1_300) // the light follows the words, and stands still again
+                    if (lamp.shows > 0f) assertTrue("$kind $language $why: the light is above the words", lamp.y < scene.top + scene.contentTop)
+                    save("6-why-$language-${why.name.lowercase()}")
                 }
             }
         } finally { Language.setProfile(null) }
