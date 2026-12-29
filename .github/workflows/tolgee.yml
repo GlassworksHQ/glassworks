@@ -20,10 +20,10 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Pull translations into a PR, or push English and any translations Tolgee is missing
+        description: Pull translations into a PR, push the catalogs to Tolgee, or only list what both would change
         required: true
         type: choice
-        options: [pull, push]
+        options: [pull, push, dry-run]
         default: pull
 
 permissions:
@@ -31,6 +31,9 @@ permissions:
 
 env:
   TOLGEE_CLI: '@tolgee/cli@2.21.0'
+  # The catalogs went to Tolgee from next/1.2 until #3215 squashed it into main, so main's history lacks some texts
+  # that Tolgee still has. This pull request keeps that branch's.
+  OLD_HISTORY: refs/pull/3215/head
 
 jobs:
   configured:
@@ -58,7 +61,8 @@ jobs:
       needs.configured.outputs.enabled == 'true' &&
       (github.event_name == 'push' || inputs.operation == 'push')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Up to nine imports, each tried again after a server error.
+    timeout-minutes: 45
     concurrency: tolgee-push
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -66,22 +70,88 @@ jobs:
           # Jobs can reach the queue out of order. Read the branch head after acquiring the slot.
           ref: main
           persist-credentials: false
+          # tolgee.py reads the catalogs' history. It downloads the old versions itself.
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
       - run: python3 tools/i18n/check.py
       - run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "$TOLGEE_CLI"
+      - run: echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Publish English and fill in missing translations
-        shell: bash
+        id: publish
+        # One text that Tolgee protects must not stop the rest. The last step turns the run red.
+        continue-on-error: true
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
+        run: python3 tools/i18n/tolgee.py publish
+      # Off until a maintainer has read a dry run and set the variable (docs/i18n.md).
+      - name: Download everything Tolgee has
+        if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
+        env:
+          TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
+        run: python3 tools/i18n/tolgee.py export "$RUNNER_TEMP/tolgee/export"
+      - name: Find the texts Git has replaced since
+        if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
         run: |
-          export PATH="$RUNNER_TEMP/cli/node_modules/.bin:$PATH"
-          tolgee push
-          # One language per import. KEEP leaves every translation Tolgee already has alone, community edits included.
-          jq -r '.pull.languages[]' .tolgeerc.json | while read -r tag; do
-            tolgee push --languages "$tag" --force-mode KEEP
-          done
+          git fetch --quiet --no-tags --filter=blob:none origin "$OLD_HISTORY:refs/tolgee/old"
+          python3 tools/i18n/tolgee.py compare "$RUNNER_TEMP/tolgee/export" --history refs/tolgee/old \
+            --report "$RUNNER_TEMP/tolgee/differences.json" --stage "$RUNNER_TEMP/tolgee/staged"
+      # The way back. Without it, nothing is overwritten.
+      - name: Keep Tolgee's texts from before the overwrite
+        if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tolgee-before-overwrite-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tolgee
+          if-no-files-found: error
+          retention-days: 90
+      - name: Replace only those texts
+        if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
+        env:
+          TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
+        run: python3 tools/i18n/tolgee.py overwrite "$RUNNER_TEMP/tolgee/staged"
+      - name: Fail if something was not published
+        if: steps.publish.outcome == 'failure'
+        run: |
+          echo "::error::Not everything was published. See the step that publishes English."
+          exit 1
+
+  # Reads from Tolgee and writes to neither side.
+  dry-run:
+    needs: configured
+    if: >-
+      needs.configured.outputs.enabled == 'true' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'dry-run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "$TOLGEE_CLI"
+      - run: echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Download everything Tolgee has
+        env:
+          TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
+        run: python3 tools/i18n/tolgee.py export "$RUNNER_TEMP/tolgee/export"
+      - name: List what a pull and a push would change
+        run: |
+          git fetch --quiet --no-tags --filter=blob:none origin "$OLD_HISTORY:refs/tolgee/old"
+          python3 tools/i18n/tolgee.py compare "$RUNNER_TEMP/tolgee/export" --history refs/tolgee/old \
+            --report "$RUNNER_TEMP/tolgee/differences.json" --stage "$RUNNER_TEMP/tolgee/staged"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tolgee-dry-run-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tolgee
+          if-no-files-found: error
 
   pull:
     needs: configured
@@ -96,7 +166,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          # tolgee.py reads the catalogs' history. Their old versions download only when it asks.
+          # tolgee.py reads the catalogs' history. It downloads the old versions itself.
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -104,14 +174,15 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "$TOLGEE_CLI"
+      - run: echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Download translations outside the checkout
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
-        run: |
-          "$RUNNER_TEMP/cli/node_modules/.bin/tolgee" pull --path "$RUNNER_TEMP/translations"
+        run: python3 tools/i18n/tolgee.py export "$RUNNER_TEMP/tolgee"
       - name: Apply translations, check catalogs and rebuild the setup page
         run: |
-          python3 tools/i18n/tolgee.py "$RUNNER_TEMP/translations"
+          git fetch --quiet --no-tags --filter=blob:none origin "$OLD_HISTORY:refs/tolgee/old"
+          python3 tools/i18n/tolgee.py compare "$RUNNER_TEMP/tolgee" --history refs/tolgee/old --apply
           python3 tools/i18n/check.py --update-loaders
           python3 tools/i18n/check.py
           npm ci
