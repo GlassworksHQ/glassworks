@@ -193,10 +193,12 @@ internal fun TileCardView.buildNumericFavoriteFeature(entityId: String, spec: Nu
         })
     }
 
-    featureBinders += { s ->
-        latestState = s
-        hasOptimistic = false
-        optimisticPosition = null
+    featureBinders += PendingFeature { s, colorsOnly ->
+        if (!colorsOnly) {
+            latestState = s
+            hasOptimistic = false
+            optimisticPosition = null
+        }
         renderNow()
     }
 

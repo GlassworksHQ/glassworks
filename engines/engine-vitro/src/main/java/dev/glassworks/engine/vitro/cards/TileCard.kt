@@ -493,7 +493,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 val s = config.entity?.let { ctx.store[it] }
                 updateBadge(s, s?.isActive == true)
                 renderTileBadge(s)
-                if (s != null) featureBinders.forEach { it(s) }
             }
         }
     }

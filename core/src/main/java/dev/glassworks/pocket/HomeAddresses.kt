@@ -391,7 +391,9 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         }
         fun check() {
             if (!save.isEnabled) return
-            val urls = TypedAddress.candidates(field.text.toString())
+            val text = field.text.toString()
+            TypedAddress.serverHint(text)?.let { return say(it) }
+            val urls = TypedAddress.candidates(text)
             when {
                 urls.isEmpty() -> return say(T("pocket.addresses.notAddress"))
                 where == Where.AWAY && urls.all { HomeFacts.onlyThere(TypedAddress.shown(it)) } -> return say(T("pocket.addresses.homeOnly"))
