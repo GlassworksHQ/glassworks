@@ -134,7 +134,7 @@
   "settings.pin.keep": "Falls du die PIN vergisst, kann ein Administrator von Home Assistant sie auf der Verwaltungsseite ändern.",
   "settings.pin.mismatch": "PINs sind ungleich. Noch mal.",
   "settings.pin.moved": "Die Adresse von Home Assistant hat sich seit dem Festlegen der PIN geändert. Deshalb können sich die Administratoren von Home Assistant nicht auf der Verwaltungsseite anmelden. Stimmt die neue Adresse, lege die PIN erneut fest.",
-  "settings.pin.noWayBack": "Verbinde das Panel zuerst über dein Netzwerk mit Home Assistant. So kannst du die PIN zurücksetzen, falls du sie vergisst.",
+  "settings.pin.noWayBack": "Zum PIN-Reset erst lokal mit Home Assistant verbinden.",
   "settings.pin.notSaved": "Das Panel konnte die Änderung nicht speichern. Versuch es noch mal.",
   "settings.pin.off": "PIN aus",
   "settings.pin.title": "Einstellungs-PIN",
