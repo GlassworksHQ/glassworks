@@ -24,8 +24,6 @@ import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -245,7 +243,14 @@ internal object ChartTips {
     internal class Box(private val ctx: VitroCardContext, whole: ChartTip, mostCss: Float, tallestCss: Float = Float.MAX_VALUE) : View(ctx.context) {
         private val line = CardSurface.borderPx(1f, ctx.dp) / ctx.dp
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private fun Paint.words(bold: Boolean, color: Int) = apply { textSize = SIZE; cssTypeface = VitroFonts.system(if (bold) 700 else 400); this.color = color; textAlign = Paint.Align.LEFT }
+
+        private fun Paint.words(text: String, bold: Boolean, color: Int) = apply {
+            chartFont(text, bold)
+            textSize = SIZE
+            this.color = color
+            textAlign = Paint.Align.LEFT
+        }
+
         private val tip = whole.within(((tallestCss - 2 * (PAD + line)) / LINE).toInt())
         private fun start(r: ChartTip.Row) = if (r.color == null) 0f else DOT + DOT_GAP
         private fun lead(r: ChartTip.Row) = if (r.color == null || r.tight) "" else " "
@@ -306,7 +311,7 @@ internal object ChartTips {
             val main = ctx.theme.primaryTextColor
             var y = 0f
             fun put(text: String, x: Float, bold: Boolean, color: Int) {
-                canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint.words(bold, color))
+                canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint.words(text, bold, color))
             }
             // From the inline start: its left, or its right on a right-to-left page.
             fun from(start: Float, width: Float) = if (rtl) inner - start - width else start

@@ -27,8 +27,6 @@ import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Calendar
@@ -619,8 +617,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val ky = density * sy
         val measure = Paint(textPaint)
         return (s.texts + over?.texts.orEmpty()).filter { it.border == 0f && it.text.isNotEmpty() }.map { t ->
-            measure.cssTypeface = VitroFonts.system(if (t.bold) 700 else 400)
-            measure.textSize = t.size
+            measure.setLabel(t)
             val wide = measure.measureText(t.drawn)
             val start = when (t.align) { Paint.Align.CENTER -> t.x - wide / 2f; Paint.Align.RIGHT -> t.x - wide; else -> t.x }
             Label(t.text, canvasLeft + start * kx, wide * kx, t.cy * ky, t.size * kx, t.bold, t.color)
@@ -710,7 +707,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
          */
         fun width(text: String, size: Float = 12f, bold: Boolean = false, density: Float = 0f): Float {
             if (text.isEmpty()) return 0f
-            measurePaint.cssTypeface = VitroFonts.system(if (bold) 700 else 400)
+            measurePaint.chartFont(text, bold)
             measurePaint.textSize = MEASURE_SIZE
             if (density <= 0f) return measurePaint.measureText(text) * size / MEASURE_SIZE
             val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(density)
