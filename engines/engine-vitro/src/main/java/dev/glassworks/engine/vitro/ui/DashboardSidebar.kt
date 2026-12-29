@@ -15,7 +15,10 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.dashboardViewPath
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
@@ -54,6 +57,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     private data class ContentState(
         val panels: List<SidebarPanel>,
+        val nested: Boolean,
         val waiting: Boolean,
         val prefs: SidebarPreferences,
         val userId: String?,
@@ -80,6 +84,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private data class Snapshot(val content: ContentState, val style: StyleState)
 
     private var builtRows: SidebarRows? = null
+    private var nestedPaths: List<String>? = null
     private var builtSnapshot: Snapshot? = null
     private var builtFull = false
     private var builtPanelWidth = 0
@@ -187,8 +192,16 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         }
     }
 
-    private fun currentSelected(): String =
-        owner.nativePanel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
+    private fun currentSelected(): String {
+        owner.nativePanel?.let { return it.sidebarPath }
+        val dashboard = owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
+        val paths = nestedPaths ?: return dashboard
+        if (paths.isEmpty()) return dashboard.substringBefore('/')
+        // renderView has picked the tab, but onViewSelected hasn't put it in the page URL yet.
+        val view = owner.dashboard?.views?.getOrNull(owner.currentViewIndex)
+        val path = if (view == null) dashboard else dashboardViewPath(dashboard, view.path ?: view.index.toString())
+        return SidebarPanel.selected(path, paths)
+    }
 
     private fun snapshot(drawer: Boolean, user: JSONObject?, admin: Boolean, style: ResolvedTheme): Snapshot {
         val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
@@ -199,6 +212,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         return Snapshot(
             content = ContentState(
                 panels = panels(),
+                nested = HaRelease.has(HaChange.SIDEBAR_NESTED_PATHS, owner.session?.haConfig?.invoke()),
                 waiting = feed?.waitingForSettings == true,
                 prefs = prefs,
                 userId = userId,
@@ -410,10 +424,11 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         }
         dirty = false
         selectionDirty = false
-        val selected = currentSelected()
         val snap = snapshot(drawer, user, admin, style)
-        val items = if (snap.content.waiting) emptyList() else SidebarPanel.visible(snap.content.panels, admin, snap.content.prefs)
-        val rows = SidebarRows(owner, style, drawer, full, selected, safe, avatarPicture = snap.content.avatarPic)
+        val nested = snap.content.nested
+        val items = if (snap.content.waiting) emptyList() else SidebarPanel.visible(snap.content.panels, admin, snap.content.prefs, nested)
+        nestedPaths = if (nested) items.mapNotNull { it.path.takeIf { path -> '/' in path } } else null
+        val rows = SidebarRows(owner, style, drawer, full, currentSelected(), safe, avatarPicture = snap.content.avatarPic, alignedProfile = nested)
         val child = rows.build(items, user, snap.content.notices, snap.content.problems, appRows())
         // Badge and avatar updates replace the rows. Keep the same position for
         // this user, clamped to the updated list once its children have a height.
@@ -478,6 +493,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         panelList = null
         identity = null
         builtRows = null
+        nestedPaths = null
         builtSnapshot = null
         builtFull = false
         builtPanelWidth = 0

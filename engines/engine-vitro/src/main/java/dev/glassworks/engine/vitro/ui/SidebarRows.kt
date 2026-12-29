@@ -54,6 +54,7 @@ internal class SidebarRows(
     private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
     expanded: Boolean, selected: String, private val safe: SafeArea = SafeArea.NONE,
     private val avatarPicture: String? = null,
+    private val alignedProfile: Boolean = false,
 ) {
     private val context = owner.context
     private var currentExpanded = expanded
@@ -292,14 +293,17 @@ internal class SidebarRows(
         addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, menuRulePx, Gravity.BOTTOM))
     }
 
+    // 2027.1: the avatar's 8 + 32 + 12 matches an icon's 12 + 24 + 16.
+    private fun labelStart(hasUser: Boolean) = ROW_INSET + if (hasUser && !alignedProfile) 56 else 52
+
     private fun createRowLabel(name: String, hasUser: Boolean, centerAu: Int, active: Boolean): TextView {
         val ink = if (active) selectedColor else textColor
-        val start = ROW_INSET + if (!hasUser) 52 else 56
+        val start = labelStart(hasUser)
         return label(name, theme.headerSize(false), 500, ink, SidebarLabel(context, owner.dp * start, px(ROW_INSET), centerAu))
     }
 
     private fun rowLabelParams(hasUser: Boolean, count: Int): FrameLayout.LayoutParams {
-        val start = ROW_INSET + if (!hasUser) 52 else 56
+        val start = labelStart(hasUser)
         return FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
             marginStart = px(start) - px(ROW_INSET)
             marginEnd = px(if (hasUser) 0 else if (count > 0) 48 else 12)

@@ -928,6 +928,7 @@ class DashboardSidebarTest {
             Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
                 val vv = VitroView(activity.get(), EntityStore(), 0).apply {
                     useTestSession(testSession(store = store, haUser = { user }, pageStorage = { storage }, navigate = { visits += it },
+                        haConfig = { JSONObject().put("version", "2026.12.0") },
                         subscribeWs = { msg, callback, _ ->
                             events[msg.optString("key", msg.getString("type"))] = callback
                             val stop: () -> Unit = {}

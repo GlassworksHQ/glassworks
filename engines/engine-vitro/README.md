@@ -440,6 +440,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
 | `TILE_TIMER_PROGRESS` | 2027.1 | A timer tile can show the fraction of its duration remaining. | `cards/TileTimerProgress.kt` |
 | `TILE_TIME_SET` | 2027.1 | A tile can set the hour and minute of a time or date and time entity. | `cards/TileTimeSet.kt` |
+| `SIDEBAR_NESTED_PATHS` | 2027.1 | The sidebar selects the longest visible panel path and aligns the profile name with the other labels | `ui/DashboardSidebar.kt`, `ui/SidebarRows.kt` |
 | `CONDITION_NONE_AND_BLANKS` | 2027.1 | A `not` group passes only when every child is false. Blank numeric readings no longer count as zero | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CORE_TOGGLE` | 2027.1 | A toggle uses the built-in domain's toggle service where Core registers one. Before the version is known the tap keeps its earlier command | `cards/ToggleCommands.kt`, `ui/VitroCardContext.kt` |
 | `LIGHT_RGB_WHEEL` | 2027.1 | On dim RGB lights the color wheel sends the full color with a brightness percentage. Earlier versions also scale the individual channels. | `cards/MoreInfoLight.kt` |

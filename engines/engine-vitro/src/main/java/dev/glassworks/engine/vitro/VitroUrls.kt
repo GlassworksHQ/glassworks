@@ -304,9 +304,13 @@ internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String, 
     if (origin.isNullOrBlank()) return null
     val search = if (dashPath in StrategyPanels.ALL) currentUrl?.substringBefore('#')?.substringAfter('?', "") else null
     val suffix = if (search.isNullOrEmpty()) "" else "?$search"
-    if (dashPath in StrategyPanels.SINGLE) return "${origin.trimEnd('/')}/$dashPath$suffix"
+    return "${origin.trimEnd('/')}/${dashboardViewPath(dashPath, viewPath)}$suffix"
+}
+
+internal fun dashboardViewPath(dashPath: String?, viewPath: String): String {
+    if (dashPath != null && dashPath in StrategyPanels.SINGLE) return dashPath
     val dash = dashPath?.takeIf { it.isNotBlank() } ?: "lovelace"
     // This path comes from the dashboard config. Keep existing escapes when rebuilding the page address.
     val segment = Uri.encode(viewPath, ";:@&=+$,%")
-    return "${origin.trimEnd('/')}/$dash/$segment$suffix"
+    return "$dash/$segment"
 }
