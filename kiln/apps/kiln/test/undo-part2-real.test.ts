@@ -11,6 +11,16 @@ import {
   BackupStore, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, backupFile, type BackupMeta,
 } from '@glassworks/kiln-core';
 import { RockUsbDevice } from '@glassworks/rockusb';
+import { SIM_LAYOUT as DAHUA_SIM, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
+import { fakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
+import { SIM_LAYOUT as X1I_SIM, x1iRecipe } from '@glassworks/shelly-wall-display-x1i-installer';
+import { fakeX1i } from '@glassworks/shelly-wall-display-x1i-installer/fakes';
+import { SIM_LAYOUT as X2I_SIM, x2iRecipe } from '@glassworks/shelly-wall-display-x2i-installer';
+import { fakeX2i } from '@glassworks/shelly-wall-display-x2i-installer/fakes';
+import { SIM_LAYOUT as XL_SIM, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
+import { fakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
+import { SIM_LAYOUT as NSPANEL_SIM, nspanelRecipe } from '@glassworks/sonoff-nspanel-pro-120-installer';
+import { fakeNspanel } from '@glassworks/sonoff-nspanel-pro-120-installer/fakes';
 import { SIM_LAYOUT, gen2Recipe, temporaryLoader } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { ARM64_BUSYBOX, ROOT_FILES, fakeGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
 import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
@@ -217,5 +227,80 @@ describe('real S1 recipe: "Use matching backup" prefers clean original over flag
     expect(session.store.state.undo.selectedId).toBe(clean46.id);
     expect(session.store.state.undo.firmwareMismatch).toBeUndefined();
     session.close();
+  });
+});
+
+describe('compareBoot preserves cmdline and extra_cmdline across real recipe fixtures', () => {
+  const enc = new TextEncoder();
+  const withCmdlines = (boot: Uint8Array): Uint8Array => {
+    const out = boot.slice();
+    out.set(enc.encode('console=ttyFIQ0 androidboot.hardware=rk30board'), 64);
+    out.set(enc.encode('buildvariant=user androidboot.selinux=permissive'), 608);
+    return out;
+  };
+  const anyAsset = async (name: string) => {
+    const known = GEN2_ASSETS[name];
+    if (known) return known;
+    if (name.endsWith('-rc')) return ROOT_FILES.rc;
+    if (name.endsWith('-frame-sh')) return ROOT_FILES.frameSh;
+    if (name.endsWith('-verify')) return ROOT_FILES.verify;
+    if (name.endsWith('-ncp')) return ROOT_FILES.ncp;
+    if (name.endsWith('-rcp')) return ROOT_FILES.rcp;
+    if (name.endsWith('-router')) return ROOT_FILES.router;
+    if (name === 'bundle-keys') return ROOT_FILES.bundleKeys;
+    return enc.encode('#!/system/bin/sh\n');
+  };
+
+  it.each([
+    ['shelly-wall-display-xl', async () => {
+      const stock = withCmdlines((await fakeXl({ layout: XL_SIM })).boot);
+      const recipe = xlRecipe({ layout: XL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      return { stock, recipe };
+    }],
+    ['shelly-wall-display-x1i', async () => {
+      const stock = withCmdlines((await fakeX1i({ layout: X1I_SIM })).boot);
+      const recipe = x1iRecipe({ layout: X1I_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      return { stock, recipe };
+    }],
+    ['shelly-wall-display-x2i', async () => {
+      const stock = withCmdlines((await fakeX2i({ layout: X2I_SIM })).boot);
+      const recipe = x2iRecipe({ layout: X2I_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      return { stock, recipe };
+    }],
+    ['sonoff-nspanel-pro-120', async () => {
+      const stock = withCmdlines((await fakeNspanel({ layout: NSPANEL_SIM })).part('boot'));
+      const recipe = nspanelRecipe({ layout: NSPANEL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      return { stock, recipe };
+    }],
+    ['sonoff-nspanel-pro-gen2', async () => {
+      const stock = withCmdlines((await fakeGen2({ layout: SIM_LAYOUT })).part('boot'));
+      const recipe = gen2Recipe({ layout: SIM_LAYOUT, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      return { stock, recipe };
+    }],
+    ['dahua-vth5341g', async () => {
+      const stock = withCmdlines((await fakeVth({ layout: DAHUA_SIM })).boot);
+      const recipe = vthRecipe({ layout: DAHUA_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      return { stock, recipe };
+    }],
+  ])('%s: real recipe.patchBoot keeps cmdline and extra_cmdline identical to stock', async (_name, load) => {
+    const { stock, recipe } = await load();
+    const patched = await recipe.patchBoot({
+      backup: new Map([['boot', stock]]),
+      asset: anyAsset,
+      hasAsset: async () => false,
+      adbPublicKey: 'QAAAA test@example',
+      branding: false,
+      log: () => {},
+    });
+    expect(recipe.backup.compareBoot).toBeTypeOf('function');
+    expect(await recipe.backup.compareBoot?.(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+
+    const diffCmdline = patched.slice();
+    diffCmdline[64] = (diffCmdline.at(64) ?? 0) ^ 0x01;
+    expect(await recipe.backup.compareBoot?.(diffCmdline, stock)).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
+
+    const diffExtra = patched.slice();
+    diffExtra[608] = (diffExtra.at(608) ?? 0) ^ 0x01;
+    expect(await recipe.backup.compareBoot?.(diffExtra, stock)).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
   });
 });

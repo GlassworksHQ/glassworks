@@ -3,15 +3,17 @@
 //
 // Compares an installed boot image against a backup boot image across only the parts that Kiln's
 // boot patch (Magisk ramdisk repack + optional Rockchip RSCE splash replacement) never changes:
-// header version, page size, os_version/patch level, kernel bytes, DTB, recovery DTBO, RSCE logo
-// entry names, and either every non-logo RSCE entry in `second` (such as rk-kernel.dtb) or the raw
-// `second` block. Pure and synchronous (no WASM / ramdisk decompression). Images whose header or
-// blocks cannot be parsed return `unreadable`; a half-written boot whose header is still intact
-// compares as a `mismatch`.
+// header version, page size, os_version/patch level, cmdline (512 bytes at 64), extra_cmdline
+// (1024 bytes at 608), kernel bytes, DTB, recovery DTBO, RSCE logo entry names, and either every
+// non-logo RSCE entry in `second` (such as rk-kernel.dtb) or the raw `second` block.
+// What is NOT compared: the ramdisk (our patch changes it), so an update that changes only the
+// ramdisk looks like a match. Pure and synchronous (no WASM / ramdisk decompression). Images whose
+// header or blocks cannot be parsed return `unreadable`; a half-written boot whose header is still
+// intact compares as a `mismatch`.
 
 import { isRsce, parseRsce } from './rsce';
 
-export type BootDiff = 'format' | 'os-version' | 'kernel' | 'dtb' | 'recovery-dtbo' | 'resources';
+export type BootDiff = 'format' | 'os-version' | 'cmdline' | 'kernel' | 'dtb' | 'recovery-dtbo' | 'resources';
 
 export type BootCompareResult =
   | { status: 'match'; stockAlready: boolean }
@@ -35,6 +37,8 @@ interface ParsedBoot {
   version: 0 | 1 | 2;
   pageSize: number;
   osVersion: number;
+  cmdline: Uint8Array;
+  extraCmdline: Uint8Array;
   kernel: Uint8Array;
   second: Uint8Array;
   rsceKeep?: { path: string; data: Uint8Array }[];
@@ -81,6 +85,9 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
   if (img.length < pageSize) return 'truncated header page';
 
   const osVersion = v.getUint32(44, true);
+  // AOSP v0/v1/v2 header layout (bootpatch-spec.md): cmdline[512] at 64, id[32] at 576 (repacked), extra_cmdline[1024] at 608.
+  const cmdline = img.subarray(64, 64 + 512);
+  const extraCmdline = img.subarray(608, 608 + 1024);
   const sizeOffsets = version === 0 ? [8, 16, 24] : version === 1 ? [8, 16, 24, 1632] : [8, 16, 24, 1632, 1648];
   const blocks: Uint8Array[] = [];
   let end = pageSize;
@@ -114,7 +121,7 @@ function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
     }
   }
 
-  return { version, pageSize, osVersion, kernel, second, rsceKeep, rsceLogoNames, recoveryDtbo, dtb };
+  return { version, pageSize, osVersion, cmdline, extraCmdline, kernel, second, rsceKeep, rsceLogoNames, recoveryDtbo, dtb };
 }
 
 function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {
@@ -147,6 +154,7 @@ function describeDiffs(diffs: BootDiff[], installedOs: number, backupOs: number)
         labels.push({ text: iStr && bStr ? `Android version (${iStr} on panel vs ${bStr} in backup)` : 'Android version or security patch' });
         break;
       }
+      case 'cmdline': labels.push({ text: 'startup options', plural: true }); break;
       case 'kernel': labels.push({ text: 'kernel' }); break;
       case 'dtb': labels.push({ text: 'device tree' }); break;
       case 'recovery-dtbo': labels.push({ text: 'recovery device tree' }); break;
@@ -178,6 +186,7 @@ export function compareBootImages(installed: Uint8Array, backup: Uint8Array): Bo
   const diffs: BootDiff[] = [];
   if (a.version !== b.version || a.pageSize !== b.pageSize) diffs.push('format');
   if (a.osVersion !== b.osVersion) diffs.push('os-version');
+  if (!sameBytes(a.cmdline, b.cmdline) || !sameBytes(a.extraCmdline, b.extraCmdline)) diffs.push('cmdline');
   if (!sameBytes(a.kernel, b.kernel)) diffs.push('kernel');
   if (!sameBytes(a.dtb, b.dtb)) diffs.push('dtb');
   if (!sameBytes(a.recoveryDtbo, b.recoveryDtbo)) diffs.push('recovery-dtbo');

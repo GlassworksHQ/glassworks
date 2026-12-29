@@ -280,6 +280,26 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     expect(res).toMatchObject({ status: 'mismatch', diffs: ['dtb'] });
   });
 
+  it('detects different cmdline and extra_cmdline as startup options and preserves both across patching', async () => {
+    const stock = baseBoot();
+    stock.set(enc.encode('console=ttyFIQ0 androidboot.hardware=rk30board'), 64);
+    stock.set(enc.encode('buildvariant=userdebug androidboot.selinux=permissive'), 608);
+    const { image: patched } = await patchBootImage({ boot: stock, magisk: arm64Magisk, overlay });
+    expect(compareBootImages(patched, stock)).toEqual({ status: 'match', stockAlready: false });
+
+    const diffCmdline = patched.slice();
+    diffCmdline.set(enc.encode('console=ttyS2 androidboot.hardware=rk30board  '), 64);
+    const r1 = compareBootImages(diffCmdline, stock);
+    expect(r1).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
+    if (r1.status === 'mismatch') expect(r1.summary).toBe('different startup options');
+
+    const diffExtra = patched.slice();
+    diffExtra.set(enc.encode('buildvariant=user androidboot.selinux=enforcing      '), 608);
+    const r2 = compareBootImages(diffExtra, stock);
+    expect(r2).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
+    if (r2.status === 'mismatch') expect(r2.summary).toBe('different startup options');
+  });
+
   it('returns unreadable for zeroed, 0xCC-filled, truncated, or unknown v3 boot images', () => {
     const backup = baseBoot();
     expect(compareBootImages(new Uint8Array(64 << 10), backup).status).toBe('unreadable');
