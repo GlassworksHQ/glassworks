@@ -6,6 +6,7 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { withBase } from '../basePath';
 import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
@@ -68,14 +69,14 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
   return {
     async open() {
       try {
-        const j = await timed('/api/report', { cache: 'no-store' }, async (res) => (res.ok ? ((await res.json()) as { token?: unknown }) : {}), ms);
+        const j = await timed(withBase('/api/report'), { cache: 'no-store' }, async (res) => (res.ok ? ((await res.json()) as { token?: unknown }) : {}), ms);
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }
     },
     async send(fields, token, honeypot, kind) {
       let got: { status: number; ok: boolean; j: { url?: unknown; number?: unknown; error?: unknown; problems?: Problems } };
       try {
-        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(kind && kind !== 'device' ? { kind } : {}), fields, token, kiln_leave_empty: honeypot }) },
+        got = await timed(withBase('/api/report'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(kind && kind !== 'device' ? { kind } : {}), fields, token, kiln_leave_empty: honeypot }) },
           async (res) => ({ status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) }), ms);
       } catch { throw new SendError(t('report.send.unreachable')); }
       const { j, status, ok } = got;

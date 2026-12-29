@@ -21,6 +21,7 @@ interface Props {
   screen?: StartupScreen;
   primary?: boolean;
   localOnly?: boolean;
+  includeEvidence?: boolean;
   log?: readonly string[];
 }
 // The wizard, APK and image installers each own their failed attempt and dispose of it on retry.
@@ -31,12 +32,13 @@ interface ReviewProps {
   failure: object;
   diagnosis: Diagnosis;
   enabled: boolean;
+  includeEvidence?: boolean;
   log?: readonly string[];
   session?: StandardSession;
   screen?: StartupScreen;
 }
 
-function Review({ frame, session, failure, screen, diagnosis, enabled, log }: ReviewProps) {
+function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log }: ReviewProps) {
   const t = useKilnT();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
@@ -46,7 +48,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, log }: Re
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
   const op = useRef<AbortController | null>(null);
-  const [source] = useState(() => (enabled ? session?.reportEvidence : undefined));
+  const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
   const preview = enabled ? previewFacts(frame, diagnosis, screen, source, note, contact, excerpt) : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);

@@ -6,7 +6,11 @@ import type { NextConfig } from 'next';
 // root is the repo.
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 
+const rawBetaBase = process.env.NEXT_PUBLIC_KILN_BETA_BASE ?? '';
+const betaBase = /^\/beta\/[1-9]\d{0,8}$/.test(rawBetaBase) ? rawBetaBase : undefined;
+
 const config: NextConfig = {
+  ...(betaBase ? { basePath: betaBase } : {}),
   turbopack: {
     root: repo,
     rules: {

@@ -1,14 +1,30 @@
-// Where Kiln is, for whoever the owner agreed to share it with (Remote Bench on a support build, a Gather room). Kiln
-// only notes its step here: nothing is worked out, kept or sent until something watches, and nothing watches without
-// the owner's consent. Never serialize a session, form, error message or USB object.
+// Where Kiln is, for whoever the owner agreed to share it with (Remote Bench on a support build, a Gather room)
+// and for local beta test reports. Kiln only notes its step here: nothing is worked out, kept or sent until
+// something watches, and nothing watches without the owner's consent. Remote WebSocket sharing (gatherLink.ts)
+// reads only `snapshot` and `log` (the closed milestone set) — never `rawLog` or `failure`.
 import { useEffect } from 'react';
+import { frameSegment } from '../basePath';
 import type { Diagnostic } from './diagnostics';
 import { isMilestone } from './progress-rules.mjs';
+
+/** Local-only error details for the in-browser beta test report. Never sent over Gather's live WebSocket. */
+export interface LocalFailure {
+  title?: string;
+  detail?: string;
+  raw?: string;
+  wrote?: boolean;
+  check?: string;
+  during?: string;
+  loader?: string;
+  status?: number;
+  asset?: string;
+}
 
 export interface BenchDetails {
   phase?: string;
   fraction?: number;
   log: string[];
+  failure?: LocalFailure;
 }
 export interface Snapshot {
   frame: string;
@@ -20,7 +36,13 @@ export interface Snapshot {
   at?: number;
   total?: number;
 }
-export interface Progress { snapshot: Snapshot; diagnostic?: Diagnostic; log: string[] }
+export interface Progress {
+  snapshot: Snapshot;
+  diagnostic?: Diagnostic;
+  log: string[];
+  rawLog: readonly string[];
+  failure?: LocalFailure;
+}
 
 /** The log lines that are a complete, known installer message. */
 export function safeLines(log: string[]) {
@@ -42,9 +64,10 @@ export function watchProgress(changed: () => void) {
 export function useBench(step: string, state: string, diagnostic?: Diagnostic, details?: BenchDetails, at?: number, total?: number) {
   useEffect(() => {
     const { pathname, search } = location;
+    const rawLog = details?.log ?? [];
     latest = () => ({
       snapshot: {
-        frame: pathname.split('/')[1] || 'Kiln',
+        frame: frameSegment(pathname) || 'Kiln',
         step,
         phase: details?.phase ?? diagnostic,
         state,
@@ -54,7 +77,9 @@ export function useBench(step: string, state: string, diagnostic?: Diagnostic, d
         demo: new URLSearchParams(search).has('demo'),
       },
       diagnostic,
-      log: safeLines(details?.log ?? []),
+      log: safeLines(rawLog),
+      rawLog,
+      failure: details?.failure,
     });
     // sharing never reaches back into the wizard
     for (const changed of watchers) try { changed(); } catch { /* the sharing's own problem */ }

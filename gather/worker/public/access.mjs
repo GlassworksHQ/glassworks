@@ -30,8 +30,8 @@ async function update(body) {
   if (!response.ok) throw Error();
   return response.json();
 }
-function control(text, action) {
-  const b = part('button', text, 'strong');
+function control(text, action, cls = 'strong') {
+  const b = part('button', text, cls);
   b.onclick = async () => {
     b.disabled = true;
     try {
@@ -51,17 +51,26 @@ function show(data, ask) {
   approval.hidden = true;
   current.hidden = true;
   if (!data) return;
-  state.textContent = data.revoked ? 'Agent access revoked.' : 'Signed in as ' + data.login;
-  if (data.active) {
+  const agents = Array.isArray(data.agents) ? data.agents : data.active ? [data.active] : [];
+  state.textContent = data.revoked && !agents.length ? 'Agent access revoked.' : 'Signed in as ' + data.login;
+  if (agents.length) {
     current.hidden = false;
     current.append(
-      part('h2', 'Authorized agent'),
-      part('pre', code(data.active)),
-      part('p', 'Other threads using this local Gather installation can use the same permission.'),
-      control('Revoke access', { op: 'revoke' }),
+      part('h2', agents.length === 1 ? 'Authorized agent' : `Authorized agents (${agents.length})`),
+      part('p', 'Threads sharing a local Gather state directory use the same permission. Up to 10 agents can stay authorized at once.'),
     );
+    const list = part('div', '', 'stack');
+    for (const id of agents) {
+      const row = part('div', '', 'row');
+      row.append(part('pre', code(id)), control('Revoke', { op: 'revoke', id }, 'ghost'));
+      list.append(row);
+    }
+    current.append(list);
+    if (agents.length > 1) {
+      current.append(control('Revoke all agents', { op: 'revoke' }));
+    }
   }
-  if (ask && digest(pending) && pending !== data.active) {
+  if (ask && digest(pending) && !agents.includes(pending)) {
     approval.hidden = false;
     approval.append(
       part('h2', 'Authorize this coding agent?'),
@@ -70,10 +79,10 @@ function show(data, ask) {
         'p',
         'Compare this code with the one in your agent. Only continue if you requested access and the codes match.',
       ),
-      part('p', data.active ? 'This replaces the agent below.' : 'The request expires in five minutes.'),
+      part('p', 'You can keep up to 10 coding agents authorized across different machines or environments. The request expires in five minutes.'),
       control('Authorize as maintainer', { op: 'authorize', id: pending }),
     );
-  } else if (!data.active && !data.revoked) {
+  } else if (!agents.length && !data.revoked) {
     state.append(part('p', 'No agent is connected to this login. Use gather_access to start from your coding agent.'));
   }
 }

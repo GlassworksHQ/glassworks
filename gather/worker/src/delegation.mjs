@@ -19,7 +19,7 @@ async function account(env, id, local) {
   if (!grant?.parent) return;
   const parent = login(env, grant.parent);
   const user = local ? { id: 'demo', login: 'Local maintainer', until: grant.expires } : await parent.identify(true);
-  if (!user || (await parent.selectedAgent()) !== id) return;
+  if (!user || !(await parent.hasAgent(id))) return;
   return { ...user, delegated: id, until: Math.min(grant.expires, user.until, Date.now() + 60_000) };
 }
 
@@ -50,23 +50,35 @@ export async function access(req, env, url, local) {
   const parentId = user && browserLogin(req, env);
   if (!parentId) return deny();
   const parent = login(env, parentId);
+  const activeAgents = async () => {
+    const ids = await parent.agents();
+    const live = [];
+    for (const id of ids) {
+      const grant = await getGrant(env, id).grant();
+      if (grant?.parent === parentId) live.push(id);
+      else await parent.removeAgent(id);
+    }
+    return live;
+  };
   if (req.method === 'GET') {
-    const id = await parent.selectedAgent();
-    const grant = id && (await getGrant(env, id).grant());
-    return json({ login: user.login, active: grant?.parent === parentId ? id : null });
+    const agents = await activeAgents();
+    return json({ login: user.login, agents, active: agents.at(-1) ?? null });
   }
   if (req.method !== 'POST' || origin !== url.origin) return deny();
   const body = await readJson(req, 512);
   if (body?.op === 'revoke') {
-    const active = await parent.selectedAgent();
-    if (active) await getGrant(env, active).clear();
-    await parent.selectAgent(null);
-    return json({ revoked: true });
+    if (body.id !== undefined && !digest(body.id)) return json({ error: 'Invalid agent.' }, 400);
+    const { removed } = await parent.removeAgent(body.id ?? null);
+    for (const id of removed) await getGrant(env, id).clear();
+    const agents = await activeAgents();
+    return json({ login: user.login, agents, active: agents.at(-1) ?? null, revoked: true });
   }
   if (body?.op !== 'authorize' || !digest(body.id) || !(await getGrant(env, body.id).approve(parentId)))
     return json({ error: 'This approval is no longer available.' }, 409);
-  await parent.selectAgent(body.id);
-  return json({ login: user.login, active: body.id });
+  const { evicted } = await parent.addAgent(body.id);
+  for (const old of evicted) await getGrant(env, old).clear();
+  const agents = await activeAgents();
+  return json({ login: user.login, agents, active: body.id });
 }
 
 // Only the fixed, existing maintainer endpoints can be called this way. In particular this
