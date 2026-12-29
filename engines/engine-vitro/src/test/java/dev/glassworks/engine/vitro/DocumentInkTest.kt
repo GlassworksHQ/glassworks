@@ -11,7 +11,9 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -106,6 +108,36 @@ class DocumentInkTest {
         assertEquals(1, colors().count { it == Color.CYAN })
         send("")
         assertEquals(before, colors())
+    }
+
+    @Test fun repeatedAnswersBuildNoMoreTodoRowsOrMarkdownBlocks() = stack(
+        """{"type":"todo-list","entity":"todo.list"},{"type":"markdown","content":"Note"}""",
+    ) { root, send ->
+        val list = root.all<TodoListCardView>().single()
+        list.setItemsForTest(listOf(TodoItem("one", "Flour", false)))
+        // Count attachments to the existing containers. A real color change proves each counter is live.
+        fun builds(card: View): () -> Int {
+            var count = 0
+            val additions = object : ViewGroup.OnHierarchyChangeListener {
+                override fun onChildViewAdded(parent: View, child: View) { count++ }
+                override fun onChildViewRemoved(parent: View, child: View) = Unit
+            }
+            card.all<ViewGroup>().forEach { it.setOnHierarchyChangeListener(additions) }
+            return { count }
+        }
+        val rows = builds(list)
+        val blocks = builds(root.all<MarkdownCardView>().single().body)
+        val colors = "--primary-text-color: red; --secondary-text-color: blue; --primary-color: lime; --warning-color: cyan;"
+        send(colors)
+        assertEquals(1, rows())
+        assertEquals(1, blocks())
+        // Different template answers, identical computed colors.
+        repeat(60) { send("$colors /* tick $it */") }
+        assertEquals(1, rows())
+        assertEquals(1, blocks())
+        send("")
+        assertEquals(2, rows())
+        assertEquals(2, blocks())
     }
 
     @Test fun todoKeepsTheDraftAndDistinguishesOverdueAndCompleted() = stack(
