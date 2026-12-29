@@ -204,6 +204,8 @@ class BlockInUseTest {
     /** The tile's values, kept until its form opens. */
     private fun kept(): Any? = ReflectionHelpers.getField(main.session!!.scriptForms, "pending")
 
+    private fun formOpen() = frontend.pages.any { p -> p.loads.any { "more-info-entity-id=script.ask" in it } }
+
     /** The script's form open on Home Assistant's page, once the script has been read. */
     private fun formAfterTheRead(): Boolean {
         server.release("config/entity_registry/get")
@@ -211,7 +213,7 @@ class BlockInUseTest {
         val answered = { server.answered.contains("get_services") }
         awaitCondition("the script read", tick = { later(50) }) { answered() }
         later(1_000)
-        return frontend.pages.any { p -> p.loads.any { "more-info-entity-id=script.ask" in it } }
+        return formOpen()
     }
 
     /** A notification that goes shares the page's session: a script just pressed on the dashboard still opens its form. */
@@ -221,7 +223,9 @@ class BlockInUseTest {
         pressAsk(main)
         handle.close()
         assertNotNull(kept())
-        assertTrue(formAfterTheRead())
+        // The server has answered before the panel has read it: wait for the form itself.
+        formAfterTheRead()
+        awaitCondition("the form", tick = { later(50) }) { formOpen() }
         assertTrue("nothing ran", server.commands("call_service").isEmpty())
     }
 

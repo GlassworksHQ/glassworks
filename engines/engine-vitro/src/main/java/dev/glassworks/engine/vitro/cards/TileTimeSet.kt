@@ -100,7 +100,8 @@ internal class TileTimeSet(
 
         init {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(gap, 0, gap, 0)
+            // ha-control-select-menu keeps its empty icon box, and the 10 px beside it, before the text.
+            setPadding((14 * ctx.dp + .5f).toInt(), 0, gap, 0)
             addView(value, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             featureRipple(ctx)
             VitroAccess.role(this, A11yRole.BUTTON)

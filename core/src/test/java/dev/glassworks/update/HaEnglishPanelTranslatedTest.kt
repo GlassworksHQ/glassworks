@@ -34,7 +34,7 @@ class HaEnglishPanelTranslatedTest {
         val old = SilentUpdates.OldAndroid("9")
         assertEquals("No: Android 9 asks for a tap on each update", old.state)
         assertEquals(
-            "Nein: Android 9 verlangt bei jedem Update ein Tippen. Zum Ändern: Mach die App zum Geräteinhaber, auf einem zurückgesetzten Gerät ohne Konten",
+            "Nein: Android 9 verlangt bei jedem Update ein Tippen. Richte die App nach dem Zurücksetzen auf Werkseinstellungen als Geräteinhaber ein, bevor du Konten hinzufügst",
             old.detail,
         )
         assertEquals("Ja: die App ist Geräteinhaber", SilentUpdates.DeviceOwner.detail)

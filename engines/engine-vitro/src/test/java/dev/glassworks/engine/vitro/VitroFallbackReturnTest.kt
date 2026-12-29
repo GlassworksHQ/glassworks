@@ -2188,12 +2188,12 @@ class VitroFallbackReturnTest {
         return page
     }
 
-    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, withTime: Boolean = false): Page {
+    private fun openLounge(fb: RecordingEngine, admin: Boolean = false, extra: String? = null): Page {
         if (!admin) server.currentUser = wallUser
         val registry = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","ai":"lounge"}],"entity_categories":{}}""")
-        if (withTime) {
-            server.initialEntities.put("time.bin_time", JSONObject("""{"s":"06:45:00","a":{}}"""))
-            registry.getJSONArray("entities").put(JSONObject("""{"ei":"time.bin_time","ai":"lounge"}"""))
+        if (extra != null) {
+            server.initialEntities.put(extra, JSONObject("""{"s":"06:45:00","a":{}}"""))
+            registry.getJSONArray("entities").put(JSONObject().put("ei", extra).put("ai", "lounge"))
         }
         server.entityRegistryDisplay = registry
         val page = homePanel(fb, summaryPanels + ("home" to "home"))
@@ -2216,13 +2216,21 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    @Test fun homeAreaWithAnUnsupportedTimeTileOpensTheWholeRoomInHA() {
+    @Test fun homeAreaWithATimeTileStaysNative() {
         val fb = RecordingEngine()
-        val page = openLounge(fb, withTime = true)
+        val page = openLounge(fb, extra = "time.bin_time")
+        val room = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
+        assertTrue(room.sections.flatMap { it.cards }.any { it.raw.opt("entity") == "time.bin_time" })
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun homeAreaWithAnUnsupportedTileOpensTheWholeRoomInHA() {
+        val fb = RecordingEngine()
+        val page = openLounge(fb, extra = "infrared.bin_remote")
         val room = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
         assertFalse(room.strategy)
         val entities = room.sections.flatMap { it.cards }.mapNotNull { it.raw.opt("entity") }
-        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "time.bin_time")))
+        assertTrue(entities.containsAll(listOf("light.lounge_lamp", "infrared.bin_remote")))
         awaitMain("the whole room in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
         assertEquals(View.GONE, vitroView(page).visibility)

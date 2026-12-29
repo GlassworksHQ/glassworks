@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Demandes de clients API en attente",
   "manage.security.code": " · avec le code du panneau",
   "manage.security.current": "ce navigateur",
-  "manage.security.intro": "Qui peut gérer ce panneau et quelles actions nécessitent ta présence devant le panneau.",
+  "manage.security.intro": "Qui peut gérer ce panneau et quelles actions de sécurité sont disponibles.",
   "manage.security.last": "Dernière utilisation {time}",
   "manage.security.os": "Un navigateur sur {os}",
   "manage.security.remembered": "Mémorisé jusqu’au {date}",

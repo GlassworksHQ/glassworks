@@ -623,7 +623,8 @@ class VitroView(
         if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
         if (warning == warningTheme && !changed) return
         warningTheme = warning
-        updateTheme(themeCatalog, changed)
+        // The release's base theme now, with everything else of it: the themes, asked for apart, then change nothing.
+        updateTheme(if (changed) themeCatalog.forRelease(config) else themeCatalog, changed)
     }
 
     private fun updateTheme(themes: ThemeCatalog, releaseChanged: Boolean = false) {
@@ -650,7 +651,10 @@ class VitroView(
         effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A view beside this one may use a theme that this dashboard doesn't.
-        if (releaseChanged || before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
+        if (releaseChanged || before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) {
+            session?.haConfig?.invoke()?.let { drawnConfig = it }
+            rebuildForTheme()
+        }
         onRestyled?.invoke()
     }
 

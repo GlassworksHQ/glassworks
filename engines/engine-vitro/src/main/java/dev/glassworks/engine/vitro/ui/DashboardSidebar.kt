@@ -431,7 +431,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         selectionDirty = false
         val snap = snapshot(drawer, user, admin, style)
         val nested = snap.content.nested
-        val items = if (snap.content.waiting) emptyList() else SidebarPanel.visible(snap.content.panels, admin, snap.content.prefs, nested)
+        val items = if (snap.content.waiting) emptyList() else SidebarPanel.visible(snap.content.panels, admin, snap.content.prefs)
         nestedPaths = if (nested) items.mapNotNull { it.path.takeIf { path -> '/' in path } } else null
         val rows = SidebarRows(owner, style, drawer, full, currentSelected(), safe, avatarPicture = snap.content.avatarPic, alignedProfile = nested)
         val child = rows.build(items, user, snap.content.notices, snap.content.problems, appRows())

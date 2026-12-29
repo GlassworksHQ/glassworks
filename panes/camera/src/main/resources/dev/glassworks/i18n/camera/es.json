@@ -18,7 +18,7 @@
   "camera.problem.noCamera": "este dispositivo no tiene cámara",
   "camera.problem.none": "ninguna cámara: {reason}",
   "camera.problem.open": "no se pudo abrir la cámara: {reason}",
-  "camera.problem.refused": "la cámara rechazó la sesión ({count} salidas)",
+  "camera.problem.refused": "la cámara rechazó la sesión ({count, plural, one {# salida} other {# salidas}})",
   "camera.problem.session": "sesión de cámara fallida: {reason}",
   "camera.problem.silence": "ningún fotograma durante {seconds} s",
   "camera.problem.stopped": "la cámara se detuvo: {reason}",

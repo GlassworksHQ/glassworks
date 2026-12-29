@@ -1503,7 +1503,7 @@ class WarmStartTest {
         page.load(dashboardUrl)
         settle()
         assertNull("another account's start has nothing kept", vv.dashboard)
-        assertEquals("nor its themes", ThemeCatalog(), vv.themeCatalog)
+        assertEquals("nor its themes: only the release this one's server says", ThemeCatalog(haVersion = server.haVersion), vv.themeCatalog)
     }
 
     @Test
