@@ -340,6 +340,7 @@
   "devices.lede": "Zmień tablet z Androidem w ekran Home Assistant albo uruchom Glassworks na panelu ściennym lub inteligentnym lustrze.",
   "devices.get": "Pobierz aplikację na Androida →",
   "devices.jump": "Porównaj urządzenia ↓",
+  "devices.guide": "Nie wiesz, co wybrać? Znajdź swój panel",
   "devices.previous": "Poprzednie urządzenie",
   "devices.next": "Następne urządzenie",
   "devices.tier.full": "Dla tego sprzętu Glassworks ma osobną wersję, dobrze zintegrowaną z takimi elementami jak wbudowane radio czy przekaźniki.",
