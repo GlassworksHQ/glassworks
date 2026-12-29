@@ -6,7 +6,7 @@
 // - Point 19a: real install with knownAdbCount() > 1 skips recording firmware
 // - DeepSeek checks: multi-backup refused path with REAL isMagiskPatched on a really patched boot image;
 //   firmwareProps order & fallback across frames (including X1i/X2i incremental-first).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { isMagiskPatched, patchBootImage, type MagiskBinaries, type PatchInput } from '@glassworks/bootpatch';
 import { elf, pattern } from '@glassworks/bootpatch/synth';
@@ -139,8 +139,23 @@ async function saveGen2Backup(
   return { meta, files };
 }
 
-// Whole simulated installs and restores take up to 5 times longer in CI; a stall still fails at waitFor's 5 s.
-describe('Real-engine Part 1 checks (#5146 fix round 1)', { timeout: 20_000 }, () => {
+describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
+  // The boot image of an installed panel, patched once with the real recipe. Tests only read it.
+  let patchedBoot: Uint8Array;
+  beforeAll(async () => {
+    const panel = await fakeGen2({ layout: SIM_LAYOUT });
+    const recipe = gen2Recipe({ layout: SIM_LAYOUT, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    patchedBoot = await recipe.patchBoot({
+      backup: new Map([['boot', new Uint8Array(panel.part('boot'))]]),
+      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
+      hasAsset: async (n) => n in GEN2_ASSETS,
+      adbPublicKey: 'QAAAA test@example',
+      branding: false,
+      log: () => {},
+    });
+    expect(await isMagiskPatched(patchedBoot)).toBe(true);
+  });
+
   it('Point 14 (real Gen 2 recipe with loader write, Copy B check, and put-back): after Copy B refuses wrong panel backup, user picks right backup, keeps appsBack, and restores', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('gen2-point14-db');
@@ -149,16 +164,6 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', { timeout: 20_000 }, (
     const stockUbootA = new Uint8Array(panel.copyA());
 
     // Simulate an installed panel: write a distinct patched boot onto the panel while keeping stock Copy B
-    const recipe = gen2Recipe({ layout: SIM_LAYOUT, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
-    const patchedBoot = await recipe.patchBoot({
-      backup: new Map([['boot', stockBoot]]),
-      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
-      hasAsset: async (n) => n in GEN2_ASSETS,
-      adbPublicKey: 'QAAAA test@example',
-      branding: false,
-      log: () => {},
-    });
-    expect(await isMagiskPatched(patchedBoot)).toBe(true);
     await new RockUsbDevice(panel.device).writeLba(SIM_LAYOUT.parts.boot!.startLba, patchedBoot);
     expect(Buffer.from(panel.part('boot')).equals(patchedBoot)).toBe(true);
 
@@ -395,17 +400,8 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', { timeout: 20_000 }, (
     const panel = await fakeGen2({ layout: SIM_LAYOUT });
     const stockBoot = new Uint8Array(panel.part('boot'));
     const stockUbootA = new Uint8Array(panel.copyA());
-    const recipe = gen2Recipe({ layout: SIM_LAYOUT, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
-    const realPatchedBoot = await recipe.patchBoot({
-      backup: new Map([['boot', stockBoot]]),
-      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
-      hasAsset: async (n) => n in GEN2_ASSETS,
-      adbPublicKey: 'QAAAA test@example',
-      branding: false,
-      log: () => {},
-    });
     expect(await isMagiskPatched(stockBoot)).toBe(false);
-    expect(await isMagiskPatched(realPatchedBoot)).toBe(true);
+    expect(await isMagiskPatched(patchedBoot)).toBe(true);
 
     const stockRec = await saveGen2Backup(store, 'sonoff-gen2-backup-20261110-090000', '2026-11-10T09:00:00Z', {
       boot: stockBoot,
@@ -413,7 +409,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', { timeout: 20_000 }, (
     }, false);
     // Simulate a legacy/mislabeled record whose metadata says bootWasPatched: false even though its real boot IS patched
     const mislabeledPatched = await saveGen2Backup(store, 'sonoff-gen2-backup-20261220-164500', '2026-12-20T16:45:00Z', {
-      boot: realPatchedBoot,
+      boot: patchedBoot,
       uboot_a: stockUbootA,
     }, false);
 
