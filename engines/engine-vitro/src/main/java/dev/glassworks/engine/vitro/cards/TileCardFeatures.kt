@@ -583,6 +583,7 @@ private fun TileCardView.buildFeatureView(
                 if (cur == null || cur.state == "unavailable") return
                 val gen = ++toggleGen
                 cancelSettle()
+                if (!isExplicitToggle(cur)) paint(on)
                 ctx.callServiceThen(domain, if (on) "turn_on" else "turn_off", data(), null) { ok ->
                     ctx.main.post {
                         if (detached || gen != toggleGen) return@post
@@ -591,7 +592,6 @@ private fun TileCardView.buildFeatureView(
                         if (!ok) {
                             paint(latest.isActive)
                         } else if (latest === cur) {
-                            paint(on)
                             val revert = Runnable {
                                 settle = null
                                 if (detached || gen != toggleGen) return@Runnable

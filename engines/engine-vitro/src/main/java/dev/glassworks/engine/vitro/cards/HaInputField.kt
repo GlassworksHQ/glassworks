@@ -340,10 +340,11 @@ internal class HaInputField(
         labelText = label
         this.disabled = disabled
         typed?.hint = hint
-        // What's being typed stays; a state that comes meanwhile shows once the field is left unchanged.
-        clearPending()
+        // What's being typed or waiting for HA stays across metadata-only rebinds; a new confirmed value (or becoming
+        // unavailable) clears any pending write and shows once the field is left unchanged.
+        if (value != bound || value == pending || disabled) clearPending()
         bound = value
-        if (typed?.isFocused != true && !leave.waiting) showBound()
+        if (typed?.isFocused != true && !leave.waiting && pending == null) showBound()
         isEnabled = !disabled
         shown.isEnabled = !disabled
         if (typed != null) typed.contentDescription = name

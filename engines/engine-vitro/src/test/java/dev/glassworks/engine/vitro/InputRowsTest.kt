@@ -765,7 +765,45 @@ class InputRowsTest {
             calls,
         )
 
-        // 4. Refused date edit must NOT carry over into the subsequent time edit, and refused time edit restores confirmed time.
+        // 4. First state event (new date, old time) drops only the confirmed date; a third edit keeps pending time.
+        calls.clear()
+        put("input_datetime.three", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val three = one<DateTimeFields>(card("input_datetime.three"))
+        pick(three, 3)
+        three.time.type(0, "9")
+        idle()
+        put("input_datetime.three", "2026-01-03 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 3)
+        assertEquals("first state event keeps pending time visible", listOf("9", "00", "AM"), three.time.texts)
+        pick(three, 4)
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-03, time=08:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-04, time=09:00:00)",
+            ),
+            calls,
+        )
+
+        // 5. Reverse order: time then date, first state event (old date, new time) keeps pending date for third edit.
+        calls.clear()
+        put("input_datetime.three_rev", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val threeRev = one<DateTimeFields>(card("input_datetime.three_rev"))
+        threeRev.time.type(0, "9")
+        idle()
+        pick(threeRev, 3)
+        put("input_datetime.three_rev", "2026-01-02 09:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        threeRev.time.type(0, "10")
+        idle()
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-02, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=10:00:00)",
+            ),
+            calls,
+        )
+
+        // 6. Refused date edit must NOT carry over into the subsequent time edit, and refused time edit restores confirmed time.
         calls.clear()
         serviceAccepted = false
         put("input_datetime.refused", "2026-01-02 08:00:00", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
@@ -781,6 +819,82 @@ class InputRowsTest {
             ),
             calls,
         )
+    }
+
+    @Test fun renamedEntityRefreshesMetadataWithoutDroppingPendingOrTypedInput() {
+        deferReplies = true
+        pendingReplies.clear()
+
+        // 1. Text row: rename + limit update with a pending edit and again while actively typing.
+        put("input_text.renamed", "A", "friendly_name" to "Old Note", "min" to 0, "max" to 40)
+        val textCard = card("input_text.renamed")
+        val textField = one<HaInputField>(textCard)
+        textField.type("B")
+        idle()
+        assertEquals(listOf("input_text.set_value(value=B)"), calls)
+
+        // Rename entity (same state "A", new friendly_name and max limit): updates metadata, keeps pending "B".
+        put("input_text.renamed", "A", "friendly_name" to "New Note", "min" to 0, "max" to 3)
+        assertEquals("New Note", textField.editor.contentDescription?.toString())
+        assertTrue(all(textField).filterIsInstance<TextView>().any { it.text.toString() == "New Note" })
+        assertEquals("metadata refresh keeps pending value", "B", textField.text)
+
+        // Refusal of "B" still restores "A" and keeps the updated name and max limit.
+        pendingReplies.removeAt(0)(false)
+        idle()
+        assertEquals("A", textField.text)
+        assertEquals("New Note", textField.editor.contentDescription?.toString())
+        textField.editor.setText("12345")
+        assertEquals("updated max limit applies", "123", textField.text)
+
+        // Same-state rebind (e.g. dynamic name/language change) while typing refreshes name without clobbering draft.
+        var dynamicName = "First"
+        val rowCfg = dev.glassworks.engine.vitro.model.EntityRowConfig(entity = "input_text.renamed")
+        val textCtrl = InputRows.text(ctx, rowCfg, { dynamicName }, { 480 })
+        val directField = textCtrl.view as HaInputField
+        activity.setContentView(FrameLayout(activity).apply { addView(directField) })
+        val sameTextState = store["input_text.renamed"]!!
+        textCtrl.update(sameTextState)
+        assertTrue(directField.editor.requestFocus())
+        directField.editor.setText("ab")
+        dynamicName = "Second"
+        textCtrl.update(sameTextState)
+        assertEquals("Second", directField.editor.contentDescription?.toString())
+        assertEquals("same-state rebind keeps active draft", "ab", directField.text)
+
+        // 2. Date-time row: rename refreshes labels/a11y while preserving pending time and active typing.
+        calls.clear()
+        put("input_datetime.renamed", "2026-01-02 08:00:00", "friendly_name" to "Old Alarm", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        val dtCard = card("input_datetime.renamed")
+        val dtFields = one<DateTimeFields>(dtCard)
+        dtFields.time.type(0, "9")
+        idle()
+        put("input_datetime.renamed", "2026-01-02 08:00:00", "friendly_name" to "New Alarm", "has_date" to true, "has_time" to true, "year" to 2026, "month" to 1, "day" to 2)
+        assertTrue(all(dtFields.date).filterIsInstance<TextView>().any { it.text.toString() == "New Alarm" })
+        assertEquals("New Alarm, hh", dtFields.time.editors[0].contentDescription?.toString())
+        assertEquals("rename keeps pending time", listOf("9", "00", "AM"), dtFields.time.texts)
+        pick(dtFields, 3)
+        assertEquals(
+            listOf(
+                "input_datetime.set_datetime(date=2026-01-02, time=09:00:00)",
+                "input_datetime.set_datetime(date=2026-01-03, time=09:00:00)",
+            ),
+            calls,
+        )
+
+        // Same-state rebind on dateTime refreshes name without clobbering active typing in time field.
+        var dtName = "Start"
+        val dtCtrl = InputRows.dateTime(ctx, dev.glassworks.engine.vitro.model.EntityRowConfig(entity = "input_datetime.renamed"), { dtName }, { 480 })
+        val directDt = dtCtrl.view as DateTimeFields
+        activity.setContentView(FrameLayout(activity).apply { addView(directDt) })
+        val sameDtState = store["input_datetime.renamed"]!!
+        dtCtrl.update(sameDtState)
+        assertTrue(directDt.time.editors[0].requestFocus())
+        directDt.time.editors[0].setText("11")
+        dtName = "Updated"
+        dtCtrl.update(sameDtState)
+        assertEquals("Updated, hh", directDt.time.editors[0].contentDescription?.toString())
+        assertEquals("same-state rebind keeps active time typing", "11", directDt.time.editors[0].text.toString())
     }
 
     @Test fun refusedTextEditRestoresConfirmedValueAndAllowsDeliberateRetry() {

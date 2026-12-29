@@ -73,10 +73,6 @@ class CoreParityTest {
             resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { domain, service, data, _ -> calls += Call(domain, service, data) },
-            callServiceThen = { domain, service, data, _, done ->
-                calls += Call(domain, service, data)
-                done(true)
-            },
             navigate = {},
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
@@ -479,7 +475,6 @@ class CoreParityTest {
         assertFalse(infoOff.isChecked)
         sw.performClick()
         assertEquals("light.turn_on light.desk", calls.last().toString())
-        ShadowLooper.idleMainLooper()
         val infoOn = android.view.accessibility.AccessibilityNodeInfo.obtain()
         sw.onInitializeAccessibilityNodeInfo(infoOn)
         assertTrue(infoOn.isChecked)
