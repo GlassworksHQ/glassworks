@@ -387,6 +387,15 @@ class MoreInfoUpdateTest {
     }
 
     @Test
+    fun anInstallFailureWithOnlyACodeShowsThatCode() {
+        val s = sheet("on", INSTALL)
+        s.button("Update").performClick()
+        ws.single { it.first.optString("type") == "call_service" }.second(false, null, JSONObject().put("code", "service_not_found"))
+        idle()
+        assertTrue(all(s).filterIsInstance<TextView>().any { it.visible() && "service_not_found" in it.text })
+    }
+
+    @Test
     fun theReleaseNotesAreAskedForOnceAndDrawn() {
         val s = sheet("on", INSTALL or RELEASE_NOTES)
         val asked = ws.filter { it.first.optString("type") == "update/release_notes" }
