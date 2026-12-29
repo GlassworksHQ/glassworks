@@ -3,6 +3,7 @@ dev/glassworks/shard/HomeAssistantImage (Ljava/lang/String;Ljava/lang/String;)V
 dev/glassworks/shard/OverlayOptions ()V
 dev/glassworks/shard/OverlayOptions (Ljava/lang/Long;ZZZLkotlin/jvm/functions/Function0;)V
 dev/glassworks/shard/OverlayOptions (Ljava/lang/Long;ZZZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+dev/glassworks/shard/PanelLight (Ljava/lang/Float;Ljava/lang/Long;)V
 dev/glassworks/shard/Peer (Ljava/lang/String;)V
 dev/glassworks/shard/Setting$Button (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 dev/glassworks/shard/Setting$Choice (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ldev/glassworks/shard/SettingEntity;)V

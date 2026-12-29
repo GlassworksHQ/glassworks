@@ -84,6 +84,7 @@ What a shard gets, from `ShardContext`:
 | `status` | One status line under the shard's name on the Shards page (`ShardStatus`: `OK`, `WORKING`, `PROBLEM`), at most 80 characters, cleared when it stops |
 | `diagnostics` | Structured, redacted diagnostics (`ShardDiagnostics.Snapshot`) contributed to the panel's Manage API (`apiVersion` 2), bounded and cleared when it stops |
 | `panel` | The panel's own UI: `listen` for its screen, presence, voice, keys, dashboard view, player and touch gestures, and wake the screen, show a dashboard view or start a voice turn |
+| `panel.roomLight` | Latest `lux` and `ageMillis` (`apiVersion` 2, in this checkout). No sensor returns null. A sensor awaiting a reading has two null fields. Zero lux means darkness. |
 
 The panel tells a shard what happens through `ShardEvent`s: the speaker or the microphone held by something else
 (`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected; and, for the kinds a shard
@@ -93,9 +94,9 @@ are open, and later SDKs add subclasses, so keep an `else` branch in every `when
 
 ## API versions
 
-`ShardSdk.API_VERSION` is 2. Glassworks 1.2 has 1. Version 2 added touch gestures, `fullScreen` and `mediaPlayers`; a shard that uses none
-of them sets `apiVersion = 1` in `shard { }` and runs on 1.2 too. Each SDK release that adds API raises it, and a shard's manifest names the one it needs.
-It isn't a constant: read at run time, it's the panel's, as `ShardContext.apiVersion` is.
+`ShardSdk.API_VERSION` is 2. Glassworks 1.2 has 1. Version 2 adds touch gestures, `fullScreen`, `mediaPlayers`,
+`diagnostics` and `panel.roomLight`. Set `apiVersion` in `shard { }` to the lowest version your shard needs.
+At run time, both `ShardSdk.API_VERSION` and `ShardContext.apiVersion` report the panel's version.
 A panel with an older SDK refuses to install a shard that needs a newer one, with a clear message, instead of crashing.
 
 The SDK only ever adds:

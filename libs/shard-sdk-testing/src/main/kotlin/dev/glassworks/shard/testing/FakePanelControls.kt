@@ -4,6 +4,7 @@ package dev.glassworks.shard.testing
 
 import dev.glassworks.shard.PanelControls
 import dev.glassworks.shard.PanelEventKind
+import dev.glassworks.shard.PanelLight
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -11,6 +12,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * as a panel does when the shard asks too often or something is in front. Safe from any thread.
  */
 public class FakePanelControls : PanelControls {
+    /** The light sensor's latest snapshot, or null for a panel without one. */
+    @Volatile override var roomLight: PanelLight? = null
+
     /** While false, every control refuses, as the panel does when it says no. */
     @Volatile public var allowed: Boolean = true
 

@@ -56,9 +56,11 @@ import dev.glassworks.radio.radioDefinition
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.MenuFixture
 import dev.glassworks.setup.ImprovFacts
+import dev.glassworks.setup.Networks
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPane
+import dev.glassworks.setup.WifiNetwork
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.ui.LightInPlace
@@ -507,6 +509,28 @@ class NotificationsMockups {
                 check(Themes.contrast(v.currentTextColor, bg) >= 4.5) { "$label on $ground" }
             }
         }
+    }
+
+    /** Wi-Fi setup appears after the alert. The same two views draw in their real elevation order. */
+    @Test fun criticalDuringWifiSetup() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val a = Mockup.activity()
+        val root = FrameLayout(a)
+        a.setContentView(root)
+        val overlay = NotificationOverlay(a, NotificationsHub(), images = null, now = { now })
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        val leak = entry("Water under the kitchen sink", "The leak sensor detected water.", Priority.CRITICAL)
+        overlay.update(NotificationsHub.State(cards = listOf(leak), list = listOf(leak)))
+        val setup = SetupOverlay(a, TestFrames.s1())
+        root.addView(setup, FrameLayout.LayoutParams(-1, -1))
+        setup.render(SetupOverlay.Model(
+            step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
+            haUrl = HA, haSource = "", panelIp = null, signedIn = true,
+            networks = Networks(listOf(WifiNetwork("Harbour", -48, true, "WPA2"), WifiNetwork("Lighthouse", -61, true, "WPA2"))),
+        ))
+        Mockup.layout(root)
+        Mockup.idle()
+        Mockup.save("critical-wifi", root)
     }
 
     @Test fun criticalAlerts() {
