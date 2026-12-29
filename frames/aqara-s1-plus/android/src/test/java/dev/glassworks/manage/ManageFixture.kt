@@ -30,8 +30,9 @@ class ManageFixture(
     shards: ManageShards? = null,
     /** The settings PIN; none by default. */
     pin: dev.glassworks.settings.PinLock? = null,
+    /** Where the panel keeps its files: another fixture's, for the panel after an app restart. */
+    val dir: File = Files.createTempDirectory("manage").toFile(),
 ) {
-    val dir: File = Files.createTempDirectory("manage").toFile()
     var now = 1_763_000_000_000L
     /** The server's monotonic clock, ms: tests move it past a question's five minutes. */
     var monoMs = 0L

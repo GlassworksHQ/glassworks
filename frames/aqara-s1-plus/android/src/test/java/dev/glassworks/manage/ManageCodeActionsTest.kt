@@ -64,11 +64,12 @@ class ManageCodeActionsTest {
     }
 
     @Test fun aStaleOrDemotedHaSessionIsRefusedForSensitiveActions() {
-        // Remembered session with no kept token (e.g. after an app restart).
+        // A session with no Home Assistant sign-in left to ask with: Continue is right there, no sign-out first.
         val old = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
         val stale = old.post("/settings", form(allow, token = old.csrf()))
         assertEquals(403, stale.status)
-        assertTrue(stale.text().contains("sign in with Home Assistant again"))
+        assertTrue(stale.text().contains("needs to confirm it's you") && stale.text().contains("action=\"/manage/ha\""))
+        assertTrue("and back to this page after", stale.text().contains("name=\"next\" value=\"/${section.id}\""))
         val staleCreds = old.post("/settings", mapOf("csrf" to old.csrf(), "section" to section.id, "key" to key(creds), "user" to "u", "password" to "p"))
         assertEquals(403, staleCreds.status)
         assertEquals(emptyList<String>(), runs)
