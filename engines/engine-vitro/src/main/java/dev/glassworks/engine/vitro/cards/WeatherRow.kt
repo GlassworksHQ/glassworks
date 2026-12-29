@@ -50,7 +50,8 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
     /** `ha-state-icon`, for a state HA has no weather picture or glyph for ("unavailable"). */
     internal val glyph = MdiIconView(ctx.context)
     internal val name = cutTextView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    internal val secondary = if (!EntityRowSupport.hasSecondaryLine(row)) null else
+    private val content = ContentLine.row(ctx, row)
+    internal val secondary = if (!(content?.visible ?: EntityRowSupport.hasSecondaryLine(row))) null else
         cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val labels = secondary?.let { TwoLineLabels(ctx, name, it, 0) }
     private val info: View = labels ?: name
@@ -119,6 +120,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         if (drawn) picture.setCondition(s!!.state) else glyph.setIcon(MdiIcons.resolveIconName(null, s), ctx.cardInk)
         name.setTextIfChanged(row.nameFor(s) ?: s?.displayName ?: row.entity)
         secondary?.let {
+            if (content != null) return@let content.bind(it, s)
             val spec = row.secondaryInfoSpec ?: row.secondaryInfo
             fun shown(st: EntityState?, now: Long) = EntityRowSupport.secondaryDisplay(st, spec, now, ctx.haConfig(), name.text.toString(), row.timeFormat)
             ctx.showRelativeOr(it, s, shown(s, ctx.now())?.text.orEmpty()) { st, now -> shown(st, now)?.takeIf { d -> d.tickMs != null }?.text }

@@ -178,6 +178,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** The zones this tile follows for its badge ([followZones]); declared before the first draw, in the constructor. */
     private val followedZones = HashSet<String>()
 
+    private val januaryContent = isTile && HaRelease.hasReported(HaChange.TILE_CONTENT, ctx.haConfig())
+    private val primary = if (januaryContent) EntityContent.tilePrimary(config.source)?.let { ContentLine(ctx, it) } else null
+    private val secondary = if (januaryContent) {
+        EntityContent.tileSecondary(config.source, config.entity.orEmpty().substringBefore('.'))?.let { ContentLine(ctx, it) }
+    } else null
+    private val hideState = if (januaryContent) secondary == null else config.raw.optBoolean("hide_state", false)
+
     /** The tile's `time_format`: how its `state-display` shows a timestamp (hui-tile-card.ts:279), or null. */
     private val timeFormat: String? = dev.glassworks.engine.vitro.data.HaTimestamp.format(config.raw.opt("time_format"))
 
@@ -186,7 +193,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      * draw again each second while on screen; null when it doesn't (or the state is hidden).
      */
     private val tileStateTicking: (EntityState, Long) -> String? = { s, now ->
-        if (config.raw.optBoolean("hide_state", false)) null
+        if (hideState) null
         else HaStateDisplay.of(s, HaStateDisplay.contentOf(config.raw.opt("state_content")), now, ctx.haConfig(), timeFormat = timeFormat).takeIf { it.tickMs != null }?.text
     }
 
@@ -599,7 +606,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
-            val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
+            val emptySecondary = fixedInfo && hideState
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
                 if (emptySecondary) 0 else tileSecondaryBoxPx(underPrimary = !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
@@ -650,6 +657,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist, and its
                     // features anew once it does ([featureResets]).
                     if (showEntityNotFound(missing)) {
+                        stopContent()
                         featureBinders.forEach { it(null) }
                         featureResets.forEach { it() }
                         return@observe
@@ -759,16 +767,20 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     private fun renderState(s: EntityState?) {
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
-        titleView.setTextIfChanged((config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty()).orNoLine())
+        if (januaryContent && s != null) {
+            if (primary == null) titleView.setTextIfChanged("") else primary.bind(titleView, s, paused || (isAttachedToWindow && !isShown))
+        } else {
+            titleView.setTextIfChanged((config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty()).orNoLine())
+        }
         // `name: ""` (or `" "`, or `[]`): ha-tile-info's empty primary (Mushroom's state-info `.primary`) is an element with no
         // text and no height, so the state sits alone in the middle; a fixed info height still reserves the primary's
         // 32 px.
         if (config.type != MUSHROOM_TEMPLATE) titleView.visibility = if (titleView.text.isNotEmpty()) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
-        val hideState = config.raw.optBoolean("hide_state", false)
         // A fixed info height keeps the empty secondary in the layout (0 px tall, its 2 px gap): see [buildTile].
         stateView.visibility = if (!hideState) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE
         fitStateLine()
         when {
+            januaryContent && s != null -> secondary?.bind(stateView, s, paused || (isAttachedToWindow && !isShown))
             // HA's <state-display>: the `state_content` parts (or the domain's own), joined by " · ". A relative time
             // ("In 3 hours") or a running timer is drawn again each second, while on screen.
             isTile && s != null -> ctx.showRelativeOr(
@@ -809,13 +821,29 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (pulsing && isAttachedToWindow && isShown && !paused) startPulse() else stopPulse()
     }
 
+    private fun stopContent() {
+        primary?.stop(titleView)
+        secondary?.stop(stateView)
+    }
+
+    private fun syncContent() {
+        if (!januaryContent) return
+        if (paused || !isShown) stopContent()
+        else config.entity?.let { ctx.store[it] }?.let {
+            primary?.bind(titleView, it)
+            secondary?.bind(stateView, it)
+        }
+    }
+
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        syncContent()
         if (pulsing || pulseAnimator != null) syncPulse()
     }
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        syncContent()
         featurePausers.forEach { it(paused) }
         if (pulsing || pulseAnimator != null) syncPulse()
     }
@@ -1088,7 +1116,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val first = !attachedBefore
         attachedBefore = true
         // The first time, only a line that counts on its own ("5 minutes ago") is drawn again, at the time it shows.
-        if (first && !TimestampText.isTicking(stateView)) return
+        if (first && !TimestampText.isTicking(stateView) && !TimestampText.isTicking(titleView)) return
         // Back on screen: the state line catches up and ticks again.
         if (mushroom == null) config.entity?.let { id -> ctx.store[id]?.let { guarded("tick") { renderState(it) } } }
     }
@@ -1192,6 +1220,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     override fun onDetachedFromWindow() {
+        stopContent()
         // Off screen the pulse stops (the icon shown whole) and starts again on attach; a blink just ends.
         pulseAnimator?.cancel()
         pulseAnimator = null

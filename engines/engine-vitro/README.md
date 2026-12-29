@@ -434,7 +434,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
 | `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
-| `TILE_CONTENT` | 2027.1 | Home Assistant draws views with tile `primary` or `secondary` content until Vitro supports those options | `compat/NewerCards.kt` |
+| `TILE_CONTENT` | 2027.1 | Tiles and entity rows read composed text, names, states and attributes. A tile’s `primary` and `secondary` and a row’s `secondary` override the old options | `cards/EntityContent.kt`, `cards/ContentLine.kt` |
 | `MASONRY_SIZE_ESTIMATES` | 2027.1 | Square grids count the final partial row, titled history graphs add the series and iframes use the parsed aspect ratio | `cards/CardStates.kt`, `StackCards.kt`, `HistoryGraphCard.kt`, `IframeCard.kt` |
 | `EMPTY_STATE_PLACEHOLDER` | 2027.1 | An empty state can show a dashed outline and less vertical padding | `cards/HomePlaceholderCards.kt` |
 | `ALERT_GRID_AND_WARNING` | 2027.1 | Alerts warn for a missing entity and fill fixed grid rows with a consistent vertical layout | `cards/AlertCard.kt` |

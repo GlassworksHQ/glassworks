@@ -1675,6 +1675,85 @@
         ],
         "note": "A domain HA has no row for gets its simple row (`_domain_not_found`, create-row-element.ts), and so it does here, whatever it is. A Home Assistant newer than rowConfig's `own` (2026.12) may have given one a row: the simple row is a fair guess until Vitro follows, and branches.mjs --check compares the table with each new frontend pin. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's, weather's is WeatherRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
       },
+      "entityContent": {
+        "anyOf": [
+          {
+            "values": [
+              false
+            ]
+          },
+          {
+            "pattern": "^"
+          },
+          {
+            "list": "@entityContentPart",
+            "array": true
+          }
+        ],
+        "note": "January ha-entity-content: false, an empty string and an empty list hide the line. A string is literal text."
+      },
+      "entityContentPart": {
+        "by": "type",
+        "cases": {
+          "name": {
+            "keys": {
+              "type": "any",
+              "name": {
+                "values": [
+                  "entity",
+                  "device",
+                  "parent_device",
+                  "area",
+                  "floor"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "state": {
+            "keys": {
+              "type": "any",
+              "state": {
+                "values": [
+                  "last_changed",
+                  "last_updated",
+                  "remaining_time",
+                  "install_status"
+                ]
+              }
+            }
+          },
+          "text": {
+            "keys": {
+              "type": "any",
+              "text": {
+                "pattern": "^"
+              }
+            },
+            "required": [
+              "text"
+            ]
+          },
+          "attribute": {
+            "keys": {
+              "type": "any",
+              "attribute": {
+                "pattern": "^"
+              }
+            },
+            "required": [
+              "attribute"
+            ]
+          },
+          "entity_id": {
+            "keys": {
+              "type": "any"
+            }
+          }
+        }
+      },
       "rowSecondaryInfo": {
         "list": "text",
         "note": "HA 2026.12 hui-generic-entity-row passes secondary_info straight to state-display after migrateSecondaryInfoConfig: legacy values, last_changed/last_updated/last_triggered, name parts (area_name, device_name, parent_device_name, floor_name), attribute names, empty string/list, and lists of them. device_class is the integration's translated name for the class (computeAttributeValueDisplay), as HaStateDisplay writes it."
@@ -1760,6 +1839,7 @@
           "name": "@name",
           "icon": "@optionalIcon",
           "secondary_info": "@rowSecondaryInfo",
+          "secondary": "@entityContent",
           "time_format": "@rowTimeFormat",
           "format": "@rowTimeFormat",
           "action_name": "text",
@@ -1854,6 +1934,7 @@
               "prefix": "text",
               "suffix": "text",
               "secondary_info": "@rowSecondaryInfo",
+              "secondary": "@entityContent",
               "time_format": "@rowTimeFormat",
               "format": "@rowTimeFormat",
               "tap_action": "@haAction",
@@ -1879,6 +1960,7 @@
               "name": "@name",
               "icon": "@optionalIcon",
               "secondary_info": "@rowSecondaryInfo",
+              "secondary": "@entityContent",
               "time_format": "@rowTimeFormat",
               "format": "@rowTimeFormat",
               "tap_action": "@haAction",
@@ -1904,6 +1986,7 @@
               "name": "@name",
               "icon": "@optionalIcon",
               "secondary_info": "@rowSecondaryInfo",
+              "secondary": "@entityContent",
               "time_format": "@rowTimeFormat",
               "format": "@rowTimeFormat",
               "tap_action": "@haAction",
@@ -8761,6 +8844,8 @@
             "note": "Compared with HA: climate and humidifier (their action badges), person (its zone badge), timer (the live countdown), update (its install status), and button, input_button and scene (their state as a relative time, as HA's state-display draws a timestamp domain) in tile-climate, tile-humidifier*, tile-person*, tile-timer*, tile-update*, tile-button-relative, tile-input-button-relative and tile-scene-*; device_tracker (a person's badge) in tile-device-tracker, valve (its position) in tile-valve, event, image, datetime and notify (relative times) in tile-timestamp-domains, and date, input_datetime (their date and time in words) and counter in tile-date-features and tile-action-features"
           },
           "color": "@cssColor",
+          "primary": "@entityContent",
+          "secondary": "@entityContent",
           "state_content": {
             "list": "@stateContent"
           },
