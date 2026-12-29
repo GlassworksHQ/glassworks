@@ -47,7 +47,7 @@ import { StarOnGitHub } from '../components/StarOnGitHub';
 import { usbPrefill } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
-import type { ApkFrom } from '../release/apk';
+import { isBetaRelease, type ApkFrom } from '../release/apk';
 import { cap, useLanguage, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
@@ -199,6 +199,7 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
       <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
       {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
+      {s.flow === 'install' && isBetaRelease(s.release) && <p className="small">{t('release.beta')}</p>}
       {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
       {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
       <div className="usb-options">

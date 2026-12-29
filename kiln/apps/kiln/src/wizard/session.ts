@@ -26,6 +26,8 @@ export interface SessionDeps {
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
   fetchAhead?: () => Promise<unknown>;
+  /** Checks whether the frame's release line is currently beta-only (no stable release yet, issue 4902); rejects when it can't tell. */
+  checkBeta?: () => Promise<boolean>;
   backups: {
     save: BackupStore['save'];
     original: BackupStore['original'];
@@ -62,6 +64,7 @@ export class Session extends StandardSession {
   private undoFiles?: Map<string, Uint8Array>;
   /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
+  private betaChecked = false;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -70,6 +73,19 @@ export class Session extends StandardSession {
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
+  }
+
+  /**
+   * Looks up whether the frame's release line only has betas, so Connect can note it quietly before starting. One
+   * answer is enough; a look-up that failed is tried again the next time Connect asks.
+   */
+  checkBeta(): void {
+    if (this.betaChecked || !this.d.checkBeta || this.s.releaseBeta !== undefined) return;
+    this.betaChecked = true;
+    void this.d.checkBeta().then(
+      (beta) => { if (!this.closed) this.dispatch({ type: 'release-beta', beta }); },
+      () => { this.betaChecked = false; },
+    );
   }
 
   private getFlow(key: AdbKey) {

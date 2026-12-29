@@ -1055,6 +1055,7 @@
   "release.error.body": "{why}. Nic nie zapisano, {device} bez zmian.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks dla {the.gen}",
+  "release.beta": "To jest wersja beta. Nie ma jeszcze gotowego wydania.",
   "recovery.label": "Jak przełączyć {name} w tryb odzyskiwania: {steps}. {button}",
   "recovery.step.screws": "Wykręć śruby",
   "recovery.step.cover": "Zdejmij tylną pokrywę",

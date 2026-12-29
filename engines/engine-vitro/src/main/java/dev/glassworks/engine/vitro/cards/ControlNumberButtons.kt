@@ -26,7 +26,8 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
  * [onStep] takes a tap's sign.
  */
 internal class ControlNumberButtons(private val ctx: VitroCardContext, private val onStep: (Int) -> Unit) : MirrorFrameLayout(ctx.context) {
-    private val value = textView(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+    private val fill = featureFill(ctx)
+    private val value = textView(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
         maxLines = 1
@@ -40,7 +41,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
     private var unitPart = ""
 
     init {
-        background = featureFill(ctx)
+        background = fill
         addView(value, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(minus, LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.START))
         addView(plus, LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.END))
@@ -54,7 +55,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         else HaText.ui("ui.components.number-buttons.decrement")
         VitroAccess.role(this, A11yRole.BUTTON)
         addView(
-            MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
+            MdiIconView(ctx.context).apply { setIcon(iconName, ctx.primaryInk) },
             LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.CENTER),
         )
         setGuardedClickListener { v -> if (v.isEnabled) onStep(sign) }
@@ -77,8 +78,11 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
         unitPart = if (unit.isEmpty()) "" else "${HaFormat.blankBeforeUnit(unit)}$unit"
         showValue()
         value.contentDescription = text?.let { "$name, $it$unitPart" } ?: name
-        val fg = if (disabled) disabledColor(ctx) else ctx.theme.primaryTextColor
-        value.setTextColor(underNumberFill(ctx, fg))
+        val base = ctx.featureDisabled
+        val backgroundColor = inkOpacity(base, 0.2f)
+        fill.setColor(backgroundColor)
+        val fg = if (disabled) base else ctx.primaryInk
+        value.setTextColor(underNumberFill(backgroundColor, fg))
         val at = v ?: 0.0
         for ((button, off) in listOf(minus to (disabled || (min != null && at <= min)), plus to (disabled || (max != null && at >= max)))) {
             button.alpha = if (off) 0.4f else 1f

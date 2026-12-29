@@ -155,7 +155,7 @@ internal fun FeatureHost.buildHumidifierToggleFeature(entityId: String): View {
                 ))
             }
             select.contentDescription = HaText.ui("ui.card.humidifier.state")
-            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
         }
     }
     return select
