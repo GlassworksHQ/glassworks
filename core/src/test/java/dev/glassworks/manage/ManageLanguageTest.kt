@@ -48,7 +48,7 @@ class ManageLanguageTest {
         val other = pages.log(status, viewer, listOf(LogEntry(0L, LogEntry.Level.INFO, "Gecko", "x")), LogEntry.Level.INFO, "")
         assertTrue(other, other.contains("""<b lang="en">Gecko</b>"""))
         assertTrue(pages.log(status, viewer, emptyList(), LogEntry.Level.INFO, "").contains("Noch keine Einträge."))
-        assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Hier kannst du sehen und ändern, wer das Panel verwalten darf."))
+        assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten darf und welche Sicherheitsaktionen es gibt."))
         assertTrue(pages.about(status, viewer).contains("Dieses Panel und seine Software."))
     }
 

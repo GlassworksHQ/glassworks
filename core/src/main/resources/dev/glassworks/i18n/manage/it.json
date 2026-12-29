@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Richieste dei client API in attesa",
   "manage.security.code": " · con il codice del pannello",
   "manage.security.current": "questo browser",
-  "manage.security.intro": "Controlla chi può gestire questo pannello e modifica le autorizzazioni di accesso.",
+  "manage.security.intro": "Chi può gestire questo pannello e quali azioni di sicurezza sono disponibili.",
   "manage.security.last": "Ultimo utilizzo {time}",
   "manage.security.os": "Un browser su {os}",
   "manage.security.remembered": "Ricordato fino a {date}",

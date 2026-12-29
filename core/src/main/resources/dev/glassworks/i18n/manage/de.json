@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Offene Anfragen von API-Clients",
   "manage.security.code": " · mit dem Code des Panels",
   "manage.security.current": "dieser Browser",
-  "manage.security.intro": "Hier kannst du sehen und ändern, wer das Panel verwalten darf.",
+  "manage.security.intro": "Wer dieses Panel verwalten darf und welche Sicherheitsaktionen es gibt.",
   "manage.security.last": "Zuletzt verwendet: {time}",
   "manage.security.os": "Ein Browser unter {os}",
   "manage.security.remembered": "Gemerkt bis {date}",

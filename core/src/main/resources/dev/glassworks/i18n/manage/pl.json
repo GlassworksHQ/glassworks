@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Oczekujące prośby klientów API",
   "manage.security.code": " · kodem panelu",
   "manage.security.current": "ta przeglądarka",
-  "manage.security.intro": "Sprawdź, kto może zarządzać tym panelem, i zmień uprawnienia dostępu.",
+  "manage.security.intro": "Kto może zarządzać tym panelem i jakie działania związane z bezpieczeństwem są dostępne.",
   "manage.security.last": "Ostatnio użyto {time}",
   "manage.security.os": "Przeglądarka na {os}",
   "manage.security.remembered": "Zapamiętana do {date}",

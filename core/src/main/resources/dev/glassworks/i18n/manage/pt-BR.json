@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Pedidos pendentes de clientes da API",
   "manage.security.code": " · com o código do painel",
   "manage.security.current": "este navegador",
-  "manage.security.intro": "Veja quem pode gerenciar este painel e altere as permissões de acesso.",
+  "manage.security.intro": "Quem pode gerenciar este painel e quais ações de segurança estão disponíveis.",
   "manage.security.last": "Última utilização {time}",
   "manage.security.os": "Um navegador no {os}",
   "manage.security.remembered": "Lembrado até {date}",

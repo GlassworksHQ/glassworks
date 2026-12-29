@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Väntande API-klienter",
   "manage.security.code": " · med panelens kod",
   "manage.security.current": "den här webbläsaren",
-  "manage.security.intro": "Se vem som kan hantera panelen och ändra åtkomsten.",
+  "manage.security.intro": "Vem som kan hantera panelen och vilka säkerhetsåtgärder som finns.",
   "manage.security.last": "Senast använd {time}",
   "manage.security.os": "En webbläsare på {os}",
   "manage.security.remembered": "Ihågkommen till {date}",

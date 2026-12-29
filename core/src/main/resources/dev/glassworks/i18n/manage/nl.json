@@ -485,7 +485,7 @@
   "manage.security.clientsPending": "Openstaande verzoeken van API-clients",
   "manage.security.code": " · met de code van het paneel",
   "manage.security.current": "deze browser",
-  "manage.security.intro": "Bekijk wie dit paneel kan beheren en pas de toegangsrechten aan.",
+  "manage.security.intro": "Wie dit paneel kan beheren en welke beveiligingsacties er zijn.",
   "manage.security.last": "Laatst gebruikt {time}",
   "manage.security.os": "Een browser op {os}",
   "manage.security.remembered": "Onthouden tot {date}",

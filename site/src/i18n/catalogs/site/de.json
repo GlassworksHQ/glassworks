@@ -551,7 +551,7 @@
   "blind.restart.right": "Nicht mal knapp. Vitro ist nach 2,8 Sekunden bedienbar, während GeckoView noch weitere 12,7 Sekunden lädt.",
   "blind.restart.wrong": "Du hast 15,5 Sekunden gewartet und trotzdem den Browser gewählt? Du hast eine Engelsgeduld.",
   "blind.scroll.stat": "~2,5× flüssiger auf dem Bildschirm · Seite neu gezeichnet mit 57,9 statt 3,6 fps (S1 Plus)",
-  "blind.restart.stat": "App-Neustart 5,6-mal so schnell · vom Start bis zur ersten Eingabe 2,8 statt 15,5 Sekunden (S1 Plus)",
+  "blind.restart.stat": "App-Neustart 5,6-mal so schnell · bedienbar nach 2,8 statt 15,5 Sekunden (S1 Plus)",
   "blind.label": "Blindtest-Spiel: Browser oder Vitro",
   "blind.title": "Browser oder Vitro?",
   "blind.progress": "Fortschritt",
