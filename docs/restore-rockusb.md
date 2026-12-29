@@ -4,7 +4,7 @@ Use this guide to restore stock boot software on a Rockchip (RockUSB) panel with
 
 > [!IMPORTANT]
 > **Nobody has run this full manual restore sequence end to end by hand.** Individual commands below are marked **`verified`**, **`read`**, or **`untested`** (using the definitions in [the research template](research/TEMPLATE.md)):
-> - **`verified`** — ran on that panel with its **stock** Loader, logged in this repository.
+> - **`verified`** — ran on that panel, with `rkdeveloptool`, on its **stock** Loader, with a log line in this repository.
 > - **`read`** — confirmed from disassembled U-Boot or source in this repository, not run directly under the stock Loader.
 > - **`untested`** — matches the addresses and protocol in our code, or ran only under Kiln's temporary loader / WebUSB rather than `rkdeveloptool` with the stock Loader.
 >
@@ -17,7 +17,10 @@ Try **Undo** in [Kiln](https://kiln.glassworks.dev) (Chrome or Edge) first. Kiln
 Use this manual guide when:
 
 - Kiln cannot run on your computer (for example, no Chrome or Edge, or WebUSB is blocked).
-- Kiln refused your backup file, or an install/undo stopped partway and you want to restore the saved images directly with `rkdeveloptool`.
+- An install or Undo stopped partway and you want to restore the saved images directly with `rkdeveloptool`.
+
+> [!WARNING]
+> **If Kiln refused your backup file, do not write it by hand.** Kiln refuses backups that are damaged, already patched, incomplete, or from another panel. Look for the backup `.zip` from your **first** install, or [open an issue](https://github.com/GlassworksHQ/glassworks/issues).
 
 ## Jump to your panel
 
@@ -51,7 +54,7 @@ Each panel has its own section with only its own addresses and commands, so you 
 > - **Never write U-Boot Copy B (LBA `20480` / `0x5000`).** Copy B stays untouched as the bootloader's stock fallback.
 > - **Never write the 4 MiB `uboot.img` file over Copy A (LBA `16384`).** That overwrites both copies at once. Write only the 2 MiB `uboot_a.img` file, and only on the five panels whose section lists `uboot_a`—never on the Dahua VTH5341G-W.
 > - **Never write `trust`, `vbmeta`, `misc`, `recovery`, `resource`, `kernel`, `dtbo`, `super`, `userdata`, or unit-unique partitions (`security`, `frp`, `keypart`, `STSN`, `stback`, `smatek`, `dhstorage`, `baseparameter`).**
-> - **Never run `rkdeveloptool rd 3` (warm MaskROM).** It wedges USB on the Shelly and SONOFF panels, and leaves DRAM initialized on the Dahua VTH5341G-W so a second MaskROM upload hangs.
+> - **Never run `rkdeveloptool rd 3` (warm MaskROM).** It wedged USB on the Shelly Wall Display XL (and was not attempted on the other Shelly or SONOFF panels), and on the Dahua VTH5341G-W it leaves DRAM initialized so a second MaskROM load hangs.
 
 ## Step 1 · Unpack and check your backup
 
@@ -89,7 +92,7 @@ shasum -a 256 -c SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
-**Windows (PowerShell)** (`verified` on synthetic backup; `untested` with real panel backup):
+**Windows (PowerShell)** (`untested` on a real panel backup; tested locally on a synthetic `SHA256SUMS`):
 
 ```powershell
 Get-Content SHA256SUMS | Where-Object { $_ -match '\S' } | ForEach-Object {
@@ -124,11 +127,11 @@ rkdeveloptool ppt
 
 Confirm all three before you write a single byte:
 
-1. `rkdeveloptool ld` lists one device in **`Loader`** mode (not `Maskrom`) with your panel's USB ID.
-2. `rkdeveloptool rci` matches your panel's chip ID (shown in your panel's section).
-3. `rkdeveloptool ppt` lists `boot` (and `uboot` on the five panels that restore Copy A) at the **exact** start LBA shown in your panel's table.
+1. **`rkdeveloptool ld`** lists one device in **`Loader`** mode (not `Maskrom`) with your panel's USB ID.
+2. **`rkdeveloptool rci`** prints 16 raw hex bytes, not a chip name—its **first four bytes** are the chip ID in reverse ASCII order (for example, `36 32 33 33` decodes backwards from ASCII `6`, `2`, `3`, `3` to `3326`). Check the first four bytes against your panel's section. Where `rci` has not been logged with `rkdeveloptool` on that panel, `ppt` is the deciding check; if `rci` prints something unexpected, stop and ask before writing.
+3. **`rkdeveloptool ppt`** prints each partition's start LBA as **eight hexadecimal digits without `0x`** (for example, `01  00004000  uboot`). Check that `boot` (and `uboot` on the five two-copy panels) appears at the exact 8-digit hex address listed in your panel's section.
 
-**If any of those three disagree, stop immediately.** Nothing has been written.
+**If `ld` does not show `Loader`, `ppt` disagrees, or `rci` looks unexpected, stop immediately.** Nothing has been written.
 
 ## About the 32 MiB read wall (`0xCC` filler)
 
@@ -150,7 +153,7 @@ What the bytes tell you:
 - **Not all `cc` (real code/data):** Kiln's temporary loader is still running in U-Boot Copy A (for example, because an earlier Kiln run stopped before restoring Copy A). Write `boot.img` **first**, read all of `boot` back and confirm its full SHA-256 matches `SHA256SUMS`, and **only then** write `uboot_a.img` to restore the stock loader.
 - **All `cc` (`cc cc cc cc …`):** The stock loader is running.
   - On **Shelly XL, X1i, X2i, and SONOFF NSPanel Pro (Gen 2)**, `boot` starts at 25 MiB (LBA `51200`) and spans 40 MiB, so only its **first 7 MiB** (`14336` sectors, `7,340,032` bytes) sits below 32 MiB. You can read back and verify those first 7 MiB, which confirms the `ANDROID!` header and the start of the kernel landed at the right address, **but there is no proven way to read back the remaining 33 MiB of `boot` with `rkdeveloptool` under the stock loader alone.** Do not try to patch U-Boot by hand just to read `boot` back; if you want a full byte-for-byte read-back of `boot`, use **Kiln's Undo** instead.
-  - On **SONOFF NSPanel Pro 120**, `boot` starts at 68 MiB (LBA `139264`), completely past the 32 MiB wall. **There is no proven way to read back any part of `boot` with `rkdeveloptool` under the stock loader alone.** Use **Kiln's Undo** whenever possible so `boot` is read back whole; if you must flash by hand under the stock loader, check that `rkdeveloptool wl` exits with status `0` and verify `uboot_a` and Copy B read back byte-for-byte.
+  - On **SONOFF NSPanel Pro 120**, `boot` starts at 68 MiB (LBA `139264`), completely past the 32 MiB wall. **There is no proven way to read back any part of `boot` with `rkdeveloptool` under the stock loader alone.** Use **Kiln's Undo** whenever possible so `boot` is read back whole; if you must flash by hand under the stock loader, check that the `boot.img` write exits with status `0` and verify `uboot_a` and Copy B read back byte-for-byte.
 - **Dahua VTH5341G-W** is different: its stock U-Boot Loader has **no 32 MiB read wall**, so reading back all 32 MiB of `boot` works directly in stock Loader.
 
 U-Boot Copy A (LBA `16384`, 8–10 MiB) and Copy B (LBA `20480`, 10–12 MiB) always sit well below 32 MiB, so reading back and checking both U-Boot copies always works.
@@ -200,7 +203,7 @@ Use the command for your operating system wherever a panel section asks you to c
 
 Writing `boot.img` (and `uboot_a.img`) restores the panel's boot software without touching `/data` (your apps and settings). Once the panel starts stock Android again:
 
-- If you restored directly in Loader without running *Remove Glassworks* first, Glassworks may still be installed or set as the home screen. Plug the panel in over USB and run **Undo** in Kiln so it cleanly re-enables the stock launcher and removes Glassworks (and on **SONOFF NSPanel Pro 120 / Gen 2**, switches the Zigbee radio back to stock NCP firmware if Thread or Zigbee router had been active).
+- If you restored directly in Loader without running *Remove Glassworks* first, Glassworks may still be installed or set as the home screen. Removing Glassworks cleanly—re-enabling the stock launcher, and on **SONOFF NSPanel Pro 120 / Gen 2** switching the Zigbee radio back to stock NCP firmware if Thread or Zigbee router had been active—needs **Undo** in Kiln on another computer with Chrome or Edge. There is no rush: the panel can wait until you have access to a computer that can run Kiln.
 - **Shelly Wall Display XL, X1i, and X2i:** Never factory-reset through Android Recovery (`misc`). Wiping `/data` outside Shelly's settings deletes `shellyCloudDeviceKey` and leaves Shelly's launcher stuck on its factory provisioning prompt. To start fresh, use **Factory reset** inside Shelly's own settings instead.
 
 ---
@@ -209,10 +212,12 @@ Writing `boot.img` (and `uboot_a.img`) restores the panel's boot software withou
 ## Shelly Wall Display XL
 
 - **Backup folder prefix:** `shelly-xl-backup-`
-- **USB Loader ID:** `2207:350a` · **Chip (`rci`):** `3566` or `3568` (RK3566)
+- **USB Loader ID (`ld`):** `2207:350a` (`Loader`)
+- **Chip bytes (`rci`):** expected first four bytes `36 36 35 33` (`3566`) or `38 36 35 33` (`3568`) — **derived** from `readChipInfo` (not logged with `rkdeveloptool` on this panel); `ppt` is the deciding check, and an unexpected `rci` means stop and ask
+- **Partition table (`ppt`):** look for `00004000` (`uboot`) and `0000c800` (`boot`)
 - **Enter Loader:** Detach the panel from its wall base, unplug USB-C, hold the **top end of the upper bezel button** (by the top LED) while plugging in a **USB-C to USB-A** data cable, and let go after ~2 seconds (screen stays dark). Full setup, Zadig/udev rules, and troubleshooting: [Shelly Wall Display XL README](../frames/shelly-wall-display-xl/README.md#one-time-setup-for-your-computer).
 
-Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ld`, `rci`, `ppt` are **`verified`** on stock Loader). Then write **only** these two parts, in this order:
+Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ld` and `ppt` are **`verified`** on stock Loader; `rci` is **`untested`**). Then write **only** these two parts, in this order:
 
 | Part | File | Start LBA | Sectors | Size |
 |---|---|---|---:|---:|
@@ -221,16 +226,21 @@ Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--e
 
 Run one command at a time:
 
-1. **Check whether the 32 MiB read wall is active** (`verified` on stock Loader):
+1. **Read U-Boot Copy B and confirm your backup matches this panel** (`verified` on stock Loader):
+   ```sh
+   rkdeveloptool rl 20480 4096 check_uboot_b_before.img
+   ```
+   Compare `check_uboot_b_before.img` against `uboot_a.img` (whole file; see [Comparing read-back files](#comparing-read-back-files)). **If they differ, stop immediately—nothing has been written.** Your backup's loader does not match the stock Copy B on this panel.
+2. **Check whether the 32 MiB read wall is active** (`verified` on stock Loader):
    ```sh
    rkdeveloptool rl 65536 16 probe_over32m.bin
    ```
-2. **Write `boot.img`** (`read` on stock Loader — U-Boot disassembly confirms no write limit at `blk_dwrite`; `wl 51200` itself ran under Kiln's unlocked loader):
+3. **Write `boot.img`** (`read` on stock Loader — U-Boot disassembly confirms no write limit at `blk_dwrite`; `wl 51200` itself ran under Kiln's unlocked loader):
    ```sh
    rkdeveloptool wl 51200 boot.img
    ```
-3. **Read back `boot` and compare:**
-   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`verified` in unlocked loader):
+4. **Read back `boot` and compare:**
+   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` on stock Loader; `verified` in unlocked loader):
      ```sh
      rkdeveloptool rl 51200 81920 check_boot.img
      ```
@@ -240,17 +250,17 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (see [Comparing read-back files](#comparing-read-back-files)). Remember this checks only the first 7 MiB of `boot`; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler).
-4. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader):
+5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-5. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`verified` on stock Loader):
+6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`verified` on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte. If either differs, stop—see [If a step fails](#if-a-step-fails).
-6. **Restart into stock Android** (`untested` on stock Loader; verified in unlocked loader):
+7. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
    ```sh
    rkdeveloptool rd
    ```
@@ -262,10 +272,12 @@ Run one command at a time:
 ## Shelly Wall Display X1i
 
 - **Backup folder prefix:** `shelly-x1i-backup-`
-- **USB Loader ID:** `2207:330d` · **Chip (`rci`):** `3326` (RK3326-S)
+- **USB Loader ID (`ld`):** `2207:330d` (`Loader`)
+- **Chip bytes (`rci`):** first four bytes `36 32 33 33` (reverse ASCII `3326` = RK3326-S; **`verified`** on stock Loader)
+- **Partition table (`ppt`):** look for `00004000` (`uboot`) and `0000c800` (`boot`)
 - **Enter Loader:** Detach the display from its power base, unplug USB-C, hold the **rear pinhole button** (just above the crossed-out bin icon) while plugging in a **USB-C to USB-A** data cable, and let go after ~2 seconds (screen stays dark). Full setup, Zadig/udev rules, and troubleshooting: [Shelly Wall Display X1i README](../frames/shelly-wall-display-x1i/README.md#one-time-setup-for-your-computer).
 
-Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ld`, `rci`, `ppt` are **`verified`** on stock Loader). Then write **only** these two parts, in this order:
+Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`rci` and `ppt` are **`verified`** on stock Loader; `ld` is **`untested`**). Then write **only** these two parts, in this order:
 
 | Part | File | Start LBA | Sectors | Size |
 |---|---|---|---:|---:|
@@ -274,16 +286,21 @@ Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--e
 
 Run one command at a time:
 
-1. **Check whether the 32 MiB read wall is active** (`verified` on stock Loader):
+1. **Read U-Boot Copy B and confirm your backup matches this panel** (`untested` as a 2 MiB read on X1i; full 4 MiB `uboot` read ran on stock Loader):
+   ```sh
+   rkdeveloptool rl 20480 4096 check_uboot_b_before.img
+   ```
+   Compare `check_uboot_b_before.img` against `uboot_a.img` (whole file; see [Comparing read-back files](#comparing-read-back-files)). **If they differ, stop immediately—nothing has been written.**
+2. **Check whether the 32 MiB read wall is active** (`untested` via `rkdeveloptool` on stock Loader; LBA 65536 probe ran on X1i without a logged `rkdeveloptool` command):
    ```sh
    rkdeveloptool rl 65536 16 probe_over32m.bin
    ```
-2. **Write `boot.img`** (`untested` on stock Loader; verified in Kiln's unlocked loader):
+3. **Write `boot.img`** (`untested` on stock Loader; ran in Kiln's unlocked loader):
    ```sh
    rkdeveloptool wl 51200 boot.img
    ```
-3. **Read back `boot` and compare:**
-   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`verified` in unlocked loader):
+4. **Read back `boot` and compare:**
+   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` on stock Loader; ran in unlocked loader):
      ```sh
      rkdeveloptool rl 51200 81920 check_boot.img
      ```
@@ -293,17 +310,17 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (checks only the first 7 MiB; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler)).
-4. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader):
+5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-5. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`verified` on stock Loader):
+6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two 2 MiB `rkdeveloptool rl` calls on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-6. **Restart into stock Android** (`untested` on stock Loader; verified in unlocked loader):
+7. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
    ```sh
    rkdeveloptool rd
    ```
@@ -314,7 +331,9 @@ Run one command at a time:
 ## Shelly Wall Display X2i
 
 - **Backup folder prefix:** `shelly-x2i-backup-`
-- **USB Loader ID:** `2207:330d` · **Chip (`rci`):** `3326` (RK3326-S)
+- **USB Loader ID (`ld`):** `2207:330d` (`Loader`)
+- **Chip bytes (`rci`):** first four bytes `36 32 33 33` (reverse ASCII `3326` = RK3326-S; **`verified`** on stock Loader)
+- **Partition table (`ppt`):** look for `00004000` (`uboot`) and `0000c800` (`boot`)
 - **Enter Loader:** Do **not** use the bottom pinhole (`G`)—it is a hardware reset only. Detach the display from its power base and use a **USB-C to USB-A** data cable:
   - If Android still runs and ADB is reachable: `adb reboot loader` (not `adb reboot bootloader`, which enters locked Fastboot).
   - If Android will not start (or on Shelly 2.8.6+): hold a **220 kΩ resistor** (220–270 kΩ) between the **`DOWN`** and **`GND`** pins on the rear 12-pin power-base connector while plugging in USB-C to USB-A, wait ~2 seconds, then remove the resistor.
@@ -329,16 +348,21 @@ Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--e
 
 Run one command at a time:
 
-1. **Check whether the 32 MiB read wall is active** (`verified` on stock Loader):
+1. **Read U-Boot Copy B and confirm your backup matches this panel** (`untested` as a 2 MiB read on X2i; full 4 MiB `uboot` read ran on stock Loader):
+   ```sh
+   rkdeveloptool rl 20480 4096 check_uboot_b_before.img
+   ```
+   Compare `check_uboot_b_before.img` against `uboot_a.img` (whole file; see [Comparing read-back files](#comparing-read-back-files)). **If they differ, stop immediately—nothing has been written.**
+2. **Check whether the 32 MiB read wall is active** (`untested` via `rkdeveloptool` on stock Loader; LBA 65536 probe ran on X2i without a logged `rkdeveloptool` command):
    ```sh
    rkdeveloptool rl 65536 16 probe_over32m.bin
    ```
-2. **Write `boot.img`** (`untested` on stock Loader; verified in Kiln's unlocked loader):
+3. **Write `boot.img`** (`untested` on stock Loader; ran in Kiln's unlocked loader):
    ```sh
    rkdeveloptool wl 51200 boot.img
    ```
-3. **Read back `boot` and compare:**
-   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`verified` in unlocked loader):
+4. **Read back `boot` and compare:**
+   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` on stock Loader; ran in unlocked loader):
      ```sh
      rkdeveloptool rl 51200 81920 check_boot.img
      ```
@@ -348,17 +372,17 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (checks only the first 7 MiB; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler)).
-4. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader):
+5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-5. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`verified` on stock Loader):
+6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two 2 MiB `rkdeveloptool rl` calls on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-6. **Restart into stock Android** (`untested` on stock Loader; verified in unlocked loader):
+7. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
    ```sh
    rkdeveloptool rd
    ```
@@ -372,12 +396,14 @@ Run one command at a time:
 > **Keep mains power disconnected while the case is open.** Detach the rear mains power box before removing the back cover, and power the open board only through the internal micro-USB cable from your computer.
 
 - **Backup folder prefix:** `nspanel-pro-120-backup-`
-- **USB Loader ID:** `2207:330d` · **Chip (`rci`):** `3326` (RK3326-S)
+- **USB Loader ID (`ld`):** `2207:330d` (`Loader`)
+- **Chip bytes (`rci`):** expected first four bytes `36 32 33 33` (reverse ASCII `3326` = RK3326-S; **not logged with `rkdeveloptool`** on this panel)—`ppt` is the deciding check, and an unexpected `rci` means stop and ask
+- **Partition table (`ppt`):** look for `00004000` (`uboot`) and `00022000` (`boot`)
 - **Enter Loader:**
-  - If Android still runs with ADB authorized: `adb reboot bootloader` (or `adb reboot loader`).
+  - If Android still runs with ADB authorized: `adb reboot bootloader`.
   - Cold entry (works even if Android will not start): disconnect all power and detach the rear mains power box, open the back cover (4 screws + clips), bridge the **`UBOOT`** and **`GND`** pads at lower left (leaving **`RST`** in the middle untouched) while plugging a **micro-USB to USB-A** data cable into the internal socket, and remove the bridge after 3–5 seconds (screen stays dark). Full setup, Zadig/udev rules, and troubleshooting: [SONOFF NSPanel Pro 120 README](../frames/sonoff-nspanel-pro-120/README.md#one-time-setup-for-your-computer).
 
-Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ppt` and `rfi` are **`verified`** on stock Loader via `rkdeveloptool`; `ld` and `rci` are **`untested`** via `rkdeveloptool` directly, verified via WebUSB). Then write **only** these two parts, in this order:
+Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ppt` is **`verified`** on stock Loader via `rkdeveloptool`; `ld` and `rci` are **`untested`** via `rkdeveloptool` directly). Then write **only** these two parts, in this order:
 
 | Part | File | Start LBA | Sectors | Size |
 |---|---|---|---:|---:|
@@ -389,32 +415,37 @@ Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--e
 
 Run one command at a time:
 
-1. **Check whether the 32 MiB read wall is active** (`untested` via `rkdeveloptool` on stock Loader; verified via WebUSB):
+1. **Read U-Boot Copy B and confirm your backup matches this panel** (`untested` as a 2 MiB read; full 4 MiB `rkdeveloptool rl 0x4000 0x2000` is `verified` on stock Loader):
+   ```sh
+   rkdeveloptool rl 20480 4096 check_uboot_b_before.img
+   ```
+   Compare `check_uboot_b_before.img` against `uboot_a.img` (whole file; see [Comparing read-back files](#comparing-read-back-files)). **If they differ, stop immediately—nothing has been written.**
+2. **Check whether the 32 MiB read wall is active** (`untested` via `rkdeveloptool` on stock Loader; ran via WebUSB):
    ```sh
    rkdeveloptool rl 65536 16 probe_over32m.bin
    ```
-2. **Write `boot.img`** (`untested` on stock Loader; verified in Kiln's unlocked loader):
+3. **Write `boot.img`** (`untested` on stock Loader; ran in Kiln's unlocked loader):
    ```sh
    rkdeveloptool wl 139264 boot.img
    ```
-3. **Read back `boot` and compare:**
-   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` via `rkdeveloptool`; verified via Kiln in unlocked loader):
+4. **Read back `boot` and compare:**
+   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` via `rkdeveloptool`; ran via Kiln in unlocked loader):
      ```sh
      rkdeveloptool rl 139264 65536 check_boot.img
      ```
      Compare `check_boot.img` against `boot.img` (whole file).
    - **If `probe_over32m.bin` WAS all `0xCC` (stock loader active):** On the NSPanel Pro 120, `boot` starts at 68 MiB (`139264`), completely past the 32 MiB wall, so **there is no proven way to read back `boot` with `rkdeveloptool` under the stock loader.** Check that the `boot.img` write above exited cleanly with status `0` (and use Kiln's Undo whenever possible for full read-back verification).
-4. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; verified via WebUSB):
+5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; ran via WebUSB):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-5. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two separate 2 MiB reads; full 4 MiB `rkdeveloptool rl 0x4000 0x2000` is `verified` on stock Loader):
+6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two separate 2 MiB reads; full 4 MiB `rkdeveloptool rl 0x4000 0x2000` is `verified` on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-6. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` verified via Kiln):
+7. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` ran via Kiln):
    ```sh
    rkdeveloptool rd
    ```
@@ -429,7 +460,9 @@ Run one command at a time:
 > **Keep mains power disconnected while the case is open.** Detach the display from its rear mains relay base before opening the cover, and power the open board only through the internal USB-C cable from your computer.
 
 - **Backup folder prefix:** `sonoff-gen2-backup-`
-- **USB Loader ID:** `2207:330d` · **Chip (`rci`):** `3326` (PX30-S)
+- **USB Loader ID (`ld`):** `2207:330d` (`Loader`)
+- **Chip bytes (`rci`):** expected first four bytes `36 32 33 33` (reverse ASCII `3326` = PX30-S; **not logged with `rkdeveloptool`** on this panel)—`ppt` is the deciding check, and an unexpected `rci` means stop and ask
+- **Partition table (`ppt`):** look for `00004000` (`uboot`) and `0000c800` (`boot`)
 - **Enter Loader:** Detach the display from the rear relay base, remove the 4 corner screws and back plate, loosen the 4 top board screws and unclip the two side clips to tilt the board slightly for the lower-right USB-C port, hold the internal **`UBOOT`** tactile button (lower of the two switches next to the Zigbee chip, below `RST`) while plugging in a **USB-C data cable**, and let go after ~2 seconds (screen stays dark). Full setup, Zadig/udev rules, and troubleshooting: [SONOFF NSPanel Pro (Gen 2) README](../frames/sonoff-nspanel-pro-gen2/README.md#one-time-setup-for-your-computer).
 
 Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ppt` is **`verified`** on stock Loader; `ld` and `rci` via `rkdeveloptool` are **`untested`**). Then write **only** these two parts, in this order:
@@ -441,16 +474,21 @@ Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--e
 
 Run one command at a time:
 
-1. **Check whether the 32 MiB read wall is active** (`untested` via `rkdeveloptool` on stock Loader; verified via `@glassworks/rockusb`):
+1. **Read U-Boot Copy B and confirm your backup matches this panel** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
+   ```sh
+   rkdeveloptool rl 20480 4096 check_uboot_b_before.img
+   ```
+   Compare `check_uboot_b_before.img` against `uboot_a.img` (whole file; see [Comparing read-back files](#comparing-read-back-files)). **If they differ, stop immediately—nothing has been written.**
+2. **Check whether the 32 MiB read wall is active** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
    ```sh
    rkdeveloptool rl 65536 16 probe_over32m.bin
    ```
-2. **Write `boot.img`** (`untested` on stock Loader; verified in Kiln's unlocked loader):
+3. **Write `boot.img`** (`untested` on stock Loader; ran in Kiln's unlocked loader):
    ```sh
    rkdeveloptool wl 51200 boot.img
    ```
-3. **Read back `boot` and compare:**
-   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` via `rkdeveloptool`; verified via Kiln in unlocked loader):
+4. **Read back `boot` and compare:**
+   - **If `probe_over32m.bin` was NOT all `0xCC` (temporary loader still active)** (`untested` via `rkdeveloptool`; ran via Kiln in unlocked loader):
      ```sh
      rkdeveloptool rl 51200 81920 check_boot.img
      ```
@@ -460,17 +498,17 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (checks only the first 7 MiB; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler)).
-4. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; verified via `@glassworks/rockusb`):
+5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-5. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` via `rkdeveloptool` on stock Loader; verified via `@glassworks/rockusb`):
+6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-6. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` verified via Kiln):
+7. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` ran via Kiln):
    ```sh
    rkdeveloptool rd
    ```
@@ -484,12 +522,14 @@ Run one command at a time:
 > Kiln **never modifies U-Boot** on the Dahua VTH5341G-W, and its stock U-Boot Loader has **no 32 MiB read wall**. You write **only `boot.img`** and can read all 32 MiB back to verify every byte. **Do not write `uboot.img`.**
 
 - **Backup folder prefix:** `dahua-vth5341g-backup-`
-- **USB Loader ID:** `2207:330d` · **Chip (`rci`):** `PX30` or `3326`
+- **USB Loader ID (`ld`):** `2207:330d` (`Loader`)
+- **Chip bytes (`rci`):** expected first four bytes `30 33 58 50` (`PX30`) or `36 32 33 33` (`3326`) — **derived** from `readChipInfo` (not logged with `rkdeveloptool` on this panel); `ppt` is the deciding check, and an unexpected `rci` means stop and ask
+- **Partition table (`ppt`):** look for `00022000` (`boot`)
 - **Enter stock U-Boot Loader:**
   - **If Android is still running (no cover removal needed):** connect Micro-USB (`J2`) and run `adb reboot loader` (or `adb shell svc power reboot loader`). The panel restarts straight into stock U-Boot RockUSB `Loader` (`2207:330d`).
   - **If Android will not start:** There is no external Loader button on this board; cold recovery goes through PX30 **MaskROM** (`TP1`–`TP2` bridged for ~2 s during PoE or 12 V DC cold boot, then **remove the bridge** before talking over USB—see [How it installs](../frames/dahua-vth5341g/README.md#how-it-installs)). Note that stock `px30_usbplug_v1.42.bin` in MaskROM has a 32 MiB read wall, and handing off from MaskROM into stock U-Boot Loader (`ResetDevice(6)`) using `rkdeveloptool` alone is **`untested`** in this repository. If Android will not start, prefer **Kiln's Undo** in Chrome or Edge first—Kiln loads unmodified `px30_ddr_333MHz_v2.12.bin` and `px30_usbplug_v1.42.bin` into RAM and hands off cleanly into stock U-Boot Loader without writing flash.
 
-Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (confirm `rkdeveloptool ld` shows **`Loader`**, not `Maskrom`). Then write **only** `boot`:
+Complete [Step 1](#step-1--unpack-and-check-your-backup) and [Step 2](#step-2--enter-loader-and-confirm-the-panel) first (`ld`, `rci`, and `ppt` via `rkdeveloptool` are **`untested`** on this panel; confirm `ld` shows **`Loader`**, not `Maskrom`). Then write **only** `boot`:
 
 | Part | File | Start LBA | Sectors | Size |
 |---|---|---|---:|---:|

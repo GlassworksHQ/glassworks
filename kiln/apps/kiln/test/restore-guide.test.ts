@@ -101,21 +101,23 @@ function panelSection(guide: string, id: string): string {
   return lines.slice(start, end).join('\n');
 }
 
-/** Parses `rkdeveloptool wl <lba> <file>` calls from a block of text (supports decimal or 0x hex LBA). */
-function parseWriteCommands(text: string): { lba: number; file: string }[] {
+/** Parses `rkdeveloptool wl <lba> <file>` calls from a block of text (supports decimal or 0x hex LBA), with match index. */
+function parseWriteCommands(text: string): { lba: number; file: string; index: number }[] {
   return [...text.matchAll(/\brkdeveloptool\s+wl\s+(0x[0-9a-f]+|\d+)\s+([A-Za-z0-9._-]+\.img)\b/gi)].map((m) => ({
     lba: Number.parseInt(m[1]!, m[1]!.toLowerCase().startsWith('0x') ? 16 : 10),
     file: m[2]!,
+    index: m.index ?? -1,
   }));
 }
 
-/** Parses `rkdeveloptool rl <lba> <sectors> <file>` calls from a block of text (supports decimal or 0x hex). */
-function parseReadCommands(text: string): { lba: number; sectors: number; file: string }[] {
+/** Parses `rkdeveloptool rl <lba> <sectors> <file>` calls from a block of text (supports decimal or 0x hex), with match index. */
+function parseReadCommands(text: string): { lba: number; sectors: number; file: string; index: number }[] {
   const num = (s: string) => Number.parseInt(s, s.toLowerCase().startsWith('0x') ? 16 : 10);
   return [...text.matchAll(/\brkdeveloptool\s+rl\s+(0x[0-9a-f]+|\d+)\s+(0x[0-9a-f]+|\d+)\s+([A-Za-z0-9._-]+)\b/gi)].map((m) => ({
     lba: num(m[1]!),
     sectors: num(m[2]!),
     file: m[3]!,
+    index: m.index ?? -1,
   }));
 }
 
@@ -210,35 +212,50 @@ describe('manual restore guide and installer.json undo links', () => {
 
     // Write commands in the panel section match exact restore order, LBAs, and filenames
     const guideWrites = parseWriteCommands(section);
-    expect(guideWrites, `${id}: guide rkdeveloptool wl commands`).toEqual(
+    expect(guideWrites.map(({ lba, file }) => ({ lba, file })), `${id}: guide rkdeveloptool wl commands`).toEqual(
       expected.map((e) => ({ lba: e.startLba, file: e.file })),
     );
 
-    // Read-back commands match the layout's LBAs and sector counts
-    const guideReads = parseReadCommands(section);
+    // ppt 8-digit hex LBA strings match layout
     const boot = expected.find((e) => e.part === 'boot')!;
-    expect(guideReads, `${id}: full boot read-back`).toContainEqual({ lba: boot.startLba, sectors: boot.sectors, file: 'check_boot.img' });
+    const pptHex = (n: number) => n.toString(16).padStart(8, '0');
+    expect(section, `${id}: ppt 8-hex-digit boot LBA`).toContain(`\`${pptHex(boot.startLba)}\``);
+
+    // Read-back commands match the layout's LBAs, sector counts, and pre-write / post-write ordering
+    const guideReads = parseReadCommands(section);
+    const readTriples = guideReads.map(({ lba, sectors, file }) => ({ lba, sectors, file }));
+    expect(readTriples, `${id}: full boot read-back`).toContainEqual({ lba: boot.startLba, sectors: boot.sectors, file: 'check_boot.img' });
     if ('loader' in layout) {
       const uboot = expected.find((e) => e.part === copyAName(layout))!;
-      expect(guideReads, `${id}: 32 MiB read-wall probe`).toContainEqual({
+      expect(section, `${id}: ppt 8-hex-digit uboot LBA`).toContain(`\`${pptHex(uboot.startLba)}\``);
+      const copyBLba = uboot.startLba + uboot.sectors;
+      const preCopyB = guideReads.find((r) => r.lba === copyBLba && r.sectors === uboot.sectors && r.file === 'check_uboot_b_before.img');
+      expect(preCopyB, `${id}: pre-write Copy B check (rl ${copyBLba} ${uboot.sectors} check_uboot_b_before.img)`).toBeDefined();
+      expect(preCopyB!.index, `${id}: pre-write Copy B check must come before the first wl`).toBeLessThan(guideWrites[0]!.index);
+      expect(readTriples, `${id}: 32 MiB read-wall probe`).toContainEqual({
         lba: layout.readWall.lba,
         sectors: layout.readWall.sectors,
         file: 'probe_over32m.bin',
       });
       if (boot.startLba < layout.readWall.lba) {
-        expect(guideReads, `${id}: boot head read-back below 32 MiB wall`).toContainEqual({
+        expect(readTriples, `${id}: boot head read-back below 32 MiB wall`).toContainEqual({
           lba: boot.startLba,
           sectors: layout.readWall.lba - boot.startLba,
           file: 'check_boot_head.img',
         });
       }
-      expect(guideReads, `${id}: Copy A read-back`).toContainEqual({ lba: uboot.startLba, sectors: uboot.sectors, file: 'check_uboot_a.img' });
-      expect(guideReads, `${id}: Copy B read-back`).toContainEqual({ lba: uboot.startLba + uboot.sectors, sectors: uboot.sectors, file: 'check_uboot_b.img' });
+      const ubootWrite = guideWrites.find((w) => w.file === uboot.file)!;
+      const postCopyA = guideReads.find((r) => r.lba === uboot.startLba && r.sectors === uboot.sectors && r.file === 'check_uboot_a.img');
+      const postCopyB = guideReads.find((r) => r.lba === copyBLba && r.sectors === uboot.sectors && r.file === 'check_uboot_b.img');
+      expect(postCopyA, `${id}: post-write Copy A read-back`).toBeDefined();
+      expect(postCopyB, `${id}: post-write Copy B read-back`).toBeDefined();
+      expect(postCopyA!.index, `${id}: Copy A read-back must come after writing ${uboot.file}`).toBeGreaterThan(ubootWrite.index);
+      expect(postCopyB!.index, `${id}: Copy B read-back must come after writing ${uboot.file}`).toBeGreaterThan(ubootWrite.index);
     }
 
     // installer.json words.help.undoCli matches the exact same write commands
     const undoCli = readInstaller(id)?.words?.help?.undoCli ?? '';
-    expect(parseWriteCommands(undoCli), `${id}: words.help.undoCli`).toEqual(
+    expect(parseWriteCommands(undoCli).map(({ lba, file }) => ({ lba, file })), `${id}: words.help.undoCli`).toEqual(
       expected.map((e) => ({ lba: e.startLba, file: e.file })),
     );
   });
