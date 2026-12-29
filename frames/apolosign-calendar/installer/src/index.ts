@@ -421,7 +421,7 @@ export async function undoApolosign(
 ): Promise<UsbUndoResult> {
   const result = await undoGeneric(shell, o);
   const left = await restoreVendorScreensaver(shell, o?.onStep);
-  return left.length > 0 ? { ...result, left } : result;
+  return left.length > 0 ? { ...result, left: [...(result.left ?? []), ...left] } : result;
 }
 
 /** The outside work each step stands on (kiln-core StepCredits): none, the app and Android's own tools only. */

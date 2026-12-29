@@ -423,6 +423,46 @@ describe('undo', () => {
     expect(p.admins).toEqual(new Set([LEGACY.admin]));
   });
 
+  it.each([undefined, 700])('leaves Play alone with APK version %s', async (installed) => {
+    const p = new FakeAndroid({ play: true, installed });
+    const log: string[] = [];
+    const result = await undoGeneric(p, { sleep: noSleep, onStep: step => log.push(step) });
+    expect(result.removed).toEqual(installed ? [GENERIC] : []);
+    expect(result.left).toEqual([{ what: 'google-play', why: 'manual' }]);
+    expect(log.join(' ')).not.toContain('Glassworks is not on this device');
+    expect(log.join(' ')).toContain('Google Play');
+    expect(p.cmds.filter(c => c.includes('dev.glassworks.play'))).toEqual(['pm list packages dev.glassworks.play']);
+    if (!installed) expect(p.cmds.filter(c => WRITES.test(c))).toEqual([]);
+  });
+
+  it('removes both supported APKs in order and ignores similar package names', async () => {
+    const p = new FakeAndroid({ installed: 700 });
+    const legacy = new FakeAndroid({ sdk: 25, installed: 600 });
+    const writes: string[] = [];
+    const result = await undoGeneric({
+      push: p.push.bind(p),
+      run: async cmd => {
+        if (cmd.startsWith('pm list packages')) return { code: 0, out: 'package:dev.glassworks.play.other\n' };
+        if (cmd.startsWith('pm uninstall')) writes.push(cmd);
+        return (cmd.includes(LEGACY.package) || !p.installed ? legacy : p).run(cmd);
+      },
+    }, { sleep: noSleep });
+    expect(result).toEqual({ removed: [GENERIC, LEGACY] });
+    expect(writes).toEqual([`pm uninstall ${GENERIC.package}`, `pm uninstall ${LEGACY.package}`]);
+    expect(legacy.installed).toBeUndefined();
+  });
+
+  it.each(['refused', 'disconnected'])('keeps the APK result if the Play check is %s', async (failure) => {
+    const p = new FakeAndroid({ installed: 700 });
+    const run = p.run.bind(p);
+    p.run = async cmd => {
+      if (!cmd.startsWith('pm list packages')) return run(cmd);
+      if (failure === 'disconnected') throw new Error('disconnected');
+      return { code: 1, out: 'Permission denied' };
+    };
+    expect(await undoGeneric(p, { sleep: noSleep })).toEqual({ removed: [GENERIC], left: [{ what: 'google-play', why: 'unknown' }] });
+  });
+
   it('with nothing installed, removes nothing', async () => {
     const p = new FakeAndroid({});
     expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([]);

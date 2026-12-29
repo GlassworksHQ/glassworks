@@ -10,7 +10,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { registry } from '../src/wizard/registry';
-import { android, ANDROID_BASE, ANDROID_DEMOS, AndroidActivity, type AndroidDemo, androidDemo, androidMode, AndroidSession, AndroidWizard, keptAndroid, SCREEN_LOCK_HELP, SCREEN_LOCK_LINE } from './android-frame';
+import { usbDemo } from '../src/device/usbDemo';
+import { android, androidSim, ANDROID_BASE, ANDROID_DEMOS, AndroidActivity, type AndroidDemo, androidDemo, androidMode, AndroidSession, AndroidWizard, keptAndroid, SCREEN_LOCK_HELP, SCREEN_LOCK_LINE } from './android-frame';
 import { Screens } from '../src/device/UsbPage';
 import { UsbSession } from '../src/device/usbSession';
 import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
@@ -194,6 +195,36 @@ describe('the screens', () => {
     expect(document.querySelector('.lede')?.textContent).toMatch(/Install via USB/); // the refusal says why itself, in the lede
     expect(rail()).toContain('Install:bad');
     expect(embers()).toEqual(['Try again']);
+  });
+
+  it.each([
+    ['undo-done-play', 'No supported Glassworks APK found', 0],
+    ['undo-done-mixed', 'Glassworks APK removed', 1],
+  ] as const)('%s tells the owner how to remove the Play app', async (demo, title, count) => {
+    const s = await show(demo, title);
+    expect(s.state.result).toMatchObject({ flow: 'undo', removed: expect.any(Array), left: [{ what: 'google-play', why: 'manual' }] });
+    expect(s.state.result?.flow === 'undo' && s.state.result.removed.length).toBe(count);
+    const result = count ? 'Android opens the home screen it had, or asks which one to use.' : 'Nothing was changed.';
+    expect(document.querySelector('.lede')?.textContent).toBe(`${result} Unplug it when you like.`);
+    expect(document.querySelector('.note')?.textContent).toContain('The Google Play version is still installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+  });
+
+  it.each([true, false])('reports both APKs removed, Play check failed: %s', async (unknown) => {
+    const frame = { ...android, undo: async () => ({
+      removed: [...android.apps],
+      left: unknown ? [{ what: 'google-play', why: 'unknown' as const }] : [],
+    }) };
+    const s = await usbDemo(frame, androidSim, 'undo-done', true);
+    render(<Screens session={s} />);
+    expect(heading()).toBe('Both Glassworks APKs removed');
+    expect(document.querySelector('.lede')?.textContent).toBe('Android opens the home screen it had, or asks which one to use. Unplug it when you like.');
+    if (unknown) expect(document.querySelector('.note')?.textContent).toContain('Kiln couldn’t check whether the Google Play version is installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+    else expect(document.body.textContent).not.toContain('Google Play');
+  });
+
+  it('scopes the empty result to the APKs Kiln checked', async () => {
+    await show('undo-done-empty', 'No supported Glassworks APK found');
+    expect(document.body.textContent).toContain('Nothing was changed.');
   });
 
   it('undo: the app removed, its device admin first', async () => {

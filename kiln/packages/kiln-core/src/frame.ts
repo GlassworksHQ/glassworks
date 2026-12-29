@@ -93,6 +93,21 @@ export interface AppSettings { locale?: string; timezone?: string; clock24: bool
  */
 export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[] }
 
+export interface GiveBackResult {
+  app: 'removed' | 'disabled' | 'running';
+  note: string;
+  inRecovery?: boolean;
+  /** A separate launcher enable step can fail or lose USB after the app is already gone. */
+  launcher?: 'enabled' | 'unconfirmed' | 'not-tried';
+  adminRetained?: boolean;
+}
+
+export class LauncherError extends Error {
+  constructor(readonly app: 'removed' | 'disabled', cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 /** The steps of the frame's real install only code can say, from its installer package (kiln.ts). */
 export interface FrameCode {
   recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
@@ -119,11 +134,15 @@ export interface FrameCode {
   updates(p: PanelShell, signal?: AbortSignal): Promise<{ state: string; log: string }>;
   /** Every state `updates` can give: each needs its `words.silent`. */
   updateStates: readonly string[];
+  /** Skipping Android also skips restoring the firmware of a separate controller. */
+  restoresControllerFirmwareOnRemoval?: boolean;
+  /** Display name when the recipe reports launcher enablement separately. */
+  undoLauncher?: string;
   /**
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
    */
-  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; inRecovery?: boolean }>;
+  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<GiveBackResult>;
 }
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
