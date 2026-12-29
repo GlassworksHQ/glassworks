@@ -156,7 +156,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
      */
     fun choose(option: String) {
         val id = eid ?: return
-        if (option == ctx.store[id]?.state) return
+        if (option.isEmpty() || option == ctx.store[id]?.state) return
         val domain = if (id.substringBefore('.') == "input_select") "input_select" else "select"
         call(domain, "select_option") { it.put("option", option) }
     }
