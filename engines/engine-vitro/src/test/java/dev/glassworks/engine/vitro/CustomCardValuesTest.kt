@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.CompiledAutoEntities
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
+import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -254,5 +255,46 @@ class CustomCardValuesTest {
         assertTrue(card.entityNotFoundView?.isShown == true)
         assertTrue(texts(card).isEmpty())
         assertFalse(card.performClick())
+    }
+
+    @Test fun nullPlayerAttributesStillProvideShuffleRepeatAndMute() = atDensities { host ->
+        val id = "media_player.desk"
+        store.applyCompressedEvent(JSONObject("""{"a":{"$id":{"s":"playing",
+            "a":{"shuffle":null,"repeat":null,"is_volume_muted":null}}}}"""))
+        val config = native("""{"type":"custom:mini-media-player","entity":"$id","hide":{"shuffle":false,"repeat":false}}""")
+        val card = MiniMediaPlayerCardView(controls(host), config)
+        show(host, card)
+        fun buttons(label: String) = all(card).filter { it.isShown && it.contentDescription?.toString() == label }
+        fun click(label: String, service: String, extra: Pair<String, Any>) {
+            calls.clear()
+            assertTrue(label, buttons(label).single().performClick())
+            assertCall("media_player.$service", id, extra)
+        }
+        click("Shuffle", "shuffle_set", "shuffle" to true)
+        click("Repeat", "repeat_set", "repeat" to "all")
+        click("Mute", "volume_mute", "is_volume_muted" to true)
+        store.putLocal(EntityState(id, "playing", emptyMap()))
+        idleMainLooper()
+        for (label in listOf("Shuffle", "Repeat", "Mute")) assertTrue(label, buttons(label).isEmpty())
+    }
+
+    @Test fun nullVolumeStartsAtZeroForVolumeStepsWhileMissingVolumeUsesTheRelativeCommand() {
+        val id = "media_player.desk"
+        val config = native("""{"type":"custom:mini-media-player","entity":"$id","volume_stateless":true,"volume_step":5}""")
+        store.putLocal(EntityState(id, "playing", mapOf("volume_level" to null)))
+        val card = MiniMediaPlayerCardView(controls(), config)
+        show(activity, card)
+        fun click(label: String) {
+            calls.clear()
+            assertTrue(all(card).single { it.isShown && it.contentDescription == label }.performClick())
+        }
+        click("Volume up")
+        assertCall("media_player.volume_set", id, "volume_level" to 0.05)
+        click("Volume down")
+        assertCall("media_player.volume_set", id, "volume_level" to 0.0)
+        store.putLocal(EntityState(id, "playing", emptyMap()))
+        idleMainLooper()
+        click("Volume up")
+        assertCall("media_player.volume_up", id)
     }
 }
