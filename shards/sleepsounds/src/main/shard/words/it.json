@@ -1,0 +1,5 @@
+{
+  "sleep.status.playing": "Riproduzione: {sound}",
+  "sleep.status.waiting": "In attesa dell’altoparlante",
+  "sleep.status.failed": "Il pannello non ha potuto riprodurre il suono"
+}

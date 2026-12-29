@@ -106,6 +106,8 @@ export interface SetupState {
     engine?: DashboardEngine;
     /** By dashboard label. -1 needs the frontend, 0 is native, positive counts cards in the browser. */
     compatibility?: Record<string, number>;
+    /** Picker index to up to three columns of six card symbols. Missing entries keep the generic art. */
+    outlines?: Record<number, string[]>;
   };
   /**
    * The panel's Zigbee/Thread radio. A frame without one (most Android devices) leaves it out; Kiln's phone setup
@@ -134,7 +136,7 @@ export interface SetupState {
   };
 }
 
-type Args = Record<string, string | readonly string[]>;
+type Args = Record<string, string | number | readonly string[]>;
 type Reply = { id: number; ok: boolean; state?: SetupState; error?: string; networks?: WifiNetwork[] };
 
 /** The panel answered and said no (`ok:false`), as opposed to not answering at all. Its message is the panel's. */
@@ -196,7 +198,10 @@ export class SetupChannel {
     });
   }
 
-  getState(): Promise<SetupState> { return this.request('state'); }
+  /** Older panels ignore the optional scroll hint. Zero is the first entry in ha.dashboards. */
+  getState(firstDashboard?: number): Promise<SetupState> {
+    return this.request('state', firstDashboard === undefined ? {} : { firstDashboard });
+  }
   setHa(url: string): Promise<SetupState> { return this.request('set_ha', { url }, 15_000); }
   /** Picks a Lovelace dashboard by its label from `state.ha.dashboards` (same origin; reloads in place). */
   setDashboard(dashboard: string, engine?: DashboardEngine): Promise<SetupState> {

@@ -1,0 +1,14 @@
+{
+  "wifi.title": "Gastwifi",
+  "wifi.scan": "Scan met je telefoon om verbinding te maken",
+  "wifi.none": "Vul eerst de netwerknaam in bij de instellingen van deze shard.",
+  "wifi.long": "De netwerknaam of het wachtwoord is te lang voor een QR-code. Controleer beide bij de instellingen van deze shard.",
+  "wifi.network": "Netwerknaam",
+  "wifi.password": "Wachtwoord",
+  "wifi.hidden": "Verborgen netwerk",
+  "wifi.hidden.detail": "Voor een netwerk dat zijn naam niet uitzendt.",
+  "wifi.readable": "Ook wachtwoord tonen",
+  "wifi.readable.detail": "Voor gasten die het moeten intypen. Iedereen bij het paneel kan het lezen.",
+  "wifi.try": "Op paneel bekijken",
+  "wifi.try.label": "Toon"
+}

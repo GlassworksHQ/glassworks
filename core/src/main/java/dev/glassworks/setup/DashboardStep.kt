@@ -29,7 +29,7 @@ data class DashboardChoices(
 )
 
 class DashboardStep(
-    private val choices: () -> DashboardChoices?,
+    private val choices: (Int?) -> DashboardChoices?,
     private val answered: () -> Boolean,
     private val markAnswered: () -> Unit,
     private val save: (dashboard: String, engine: String) -> String?,
@@ -59,6 +59,7 @@ class DashboardStep(
         private var engine: String? = null
         private var dashboard: String? = null
         private var problem: String? = null
+        private var requested: Int? = null
         private val sketch = DashboardSketch(context)
         private val list = SetupList(context)
 
@@ -93,11 +94,17 @@ class DashboardStep(
         override fun letGo() = sketch.letGo()
 
         override fun tick(current: Boolean) {
-            if (current && choices() != last) host.redraw()
+            if (current && choices(null) != last) host.redraw()
         }
 
         override fun bind(card: SetupCard, entered: Boolean) {
-            val options = choices()
+            val options = choices(requested)
+            requested = null
+            if (options != null && (entered || last?.dashboard != options.dashboard)) {
+                // The saved dashboard can resolve after sign-in, well below the first screen.
+                val index = options.dashboards.indexOf(options.dashboard)
+                if (index >= dev.glassworks.dashboard.CompatibilityChecks.MAX_DASHBOARDS) choices(index)
+            }
             if (entered || last == null || preview != host.preview) {
                 preview = host.preview
                 engine = null
@@ -143,8 +150,13 @@ class DashboardStep(
                 return
             }
 
-            list.rows(names.map { name ->
-                SetupList.Row(if (named(name)) LineIcon.BROWSER else LineIcon.HOME, name, picked = name == selected) { dashboard = name; problem = null; host.redraw() }
+            list.rows(names.mapIndexed { index, name ->
+                SetupList.Row(if (named(name)) LineIcon.BROWSER else LineIcon.HOME, name, picked = name == selected) {
+                    dashboard = name
+                    problem = null
+                    requested = index
+                    host.redraw()
+                }
             })
             card.title(T("onboarding.dashboard.title"))
             card.body(null)
@@ -156,7 +168,7 @@ class DashboardStep(
                     host.next()
                     return@primary
                 }
-                val now = choices()
+                val now = choices(null)
                 if (now == null || (selected !in now.dashboards && selected != now.dashboard)) {
                     host.redraw()
                     return@primary
