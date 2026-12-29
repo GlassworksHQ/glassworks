@@ -29,11 +29,15 @@ internal class HaPanels private constructor(
     fun yamlDashboard(path: String?) = key(path) in yaml
     fun panelTitle(path: String?) = titles[key(path)]
 
+    fun allowsTodo(admin: Boolean) = components["todo"] == "todo" &&
+        (admin || panel("todo")?.optBoolean("require_admin") != true)
+
     /** Only dashboards have lovelace/config. Home and its summaries have their own strategy routes. */
     fun frontendPanel(url: String): Boolean {
         val path = LovelaceParser.parseRoute(url).first ?: return false
         if (path == HomeDashboardStrategy.PANEL || path in StrategyPanels.ALL || path == "history" || path == "logbook") return false
         val component = components[path] ?: return false
+        if (path == "todo" && component == "todo") return false
         return component.isNotEmpty() && component != "lovelace"
     }
 
@@ -58,3 +62,6 @@ internal class HaPanels private constructor(
         }
     }
 }
+
+internal fun HaDashboardClient.todoAllowed() =
+    accessKnown() && panels()?.allowsTodo(currentUser.optBoolean("is_admin")) == true

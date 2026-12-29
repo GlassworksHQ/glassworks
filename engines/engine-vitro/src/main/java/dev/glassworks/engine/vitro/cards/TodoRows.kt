@@ -189,7 +189,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val row = when {
             modern -> TodoItemRow(ctx.context, item.completed)
             isMultiline(item) -> TodoItemRow(ctx.context, item.completed, oldLinePx = 21f * ctx.dp)
-            else -> LinearLayout(ctx.context)
+            else -> dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)
         }
         row.apply {
             orientation = LinearLayout.HORIZONTAL

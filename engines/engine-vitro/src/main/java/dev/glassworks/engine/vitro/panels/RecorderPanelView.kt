@@ -60,7 +60,7 @@ internal abstract class RecorderPanelView(
      */
     private val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
-) : LinearLayout(ctx.context) {
+) : NativePanelView(ctx) {
     internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
     private var saving = false
     private var deferredHandoff = false
@@ -84,7 +84,7 @@ internal abstract class RecorderPanelView(
     internal open val insetScroller: android.view.ViewGroup? get() = historyScroll
 
     /** Chrome views and loading state exposed internally for device parity (#2122). */
-    internal val isLoading: Boolean get() = loading
+    override val isLoading: Boolean get() = loading
     internal val toolbarChromeView: View get() = toolbarBarView
     internal val sourcesPaneView: View? get() = (main.getChildAt(0) as? SourcesPaneView)?.takeIf { it.isShown }
 
@@ -116,9 +116,9 @@ internal abstract class RecorderPanelView(
     private val showBack = query.back
     private var menuButton: View? = null
     private var toggle: (() -> Unit)? = null
-    internal val sidebarPath get() = if (query.isLogbook) "logbook" else "history"
+    override val sidebarPath get() = if (query.isLogbook) "logbook" else "history"
 
-    internal fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
+    override fun sidebar(owner: dev.glassworks.engine.vitro.ui.VitroView, docked: Boolean) {
         if (!showBack) menuButton?.visibility = if (docked) GONE else VISIBLE
         if (toggle == null) toggle = owner.sidebar::toggle
         val lp = layoutParams as FrameLayout.LayoutParams
@@ -160,7 +160,7 @@ internal abstract class RecorderPanelView(
     private val endRoom by lazy { insetScroller?.let { (it as? RoomyScrollView)?.endRoom ?: EndRoom(it) { scrollInset } } }
 
     /** What the app draws over the bottom edge ([dev.glassworks.engine.vitro.ui.BottomCover]): the last row scrolls clear of it. */
-    open fun applyBottomCover(area: android.graphics.Rect?) {
+    override fun applyBottomCover(area: android.graphics.Rect?) {
         endRoom?.cover(area)
     }
 
@@ -297,7 +297,7 @@ internal abstract class RecorderPanelView(
     private var detaching = false
 
     /** Stops the history subscription, drops answers still on their way, and stops following the targets. */
-    fun stop() {
+    override fun stop() {
         sourcesGeneration++
         saving = false
         deferredHandoff = false

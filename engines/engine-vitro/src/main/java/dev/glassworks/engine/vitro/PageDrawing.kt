@@ -9,6 +9,8 @@ import dev.glassworks.engine.Drawing
 import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
@@ -65,7 +67,7 @@ internal class PageDrawing(
 
     /** The native view has the page again. */
     fun native() {
-        if (frontendDrawn != null) {
+        if (frontendDrawn != null || drawing.shown !== nativeDrawn) {
             frontendDrawn = null
             publish()
         }
@@ -74,6 +76,10 @@ internal class PageDrawing(
     /** A new [drawing] from what the page shows now. Main thread. */
     fun publish() {
         val front = frontendDrawn
+        if (front == null && vitroView.nativePanel?.sidebarPath == "todo") {
+            drawing = Drawing(ViewDrawing(HaText.ui("panel.todo")))
+            return
+        }
         val index = if (front != null) frontendIndex else nativeIndex
         // A dashboard HA's frontend draws whole, or a page that isn't one, has no views of Vitro's to list.
         val dashboard = if (front != null && frontendIndex < 0) null else vitroView.dashboard

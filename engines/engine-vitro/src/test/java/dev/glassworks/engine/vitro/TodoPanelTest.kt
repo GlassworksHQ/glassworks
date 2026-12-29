@@ -1,0 +1,281 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.TodoItemRow
+import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaPanels
+import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.panels.TodoPanelView
+import dev.glassworks.engine.vitro.panels.TodoRoute
+import dev.glassworks.engine.vitro.panels.todoChoices
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class TodoPanelTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val originalLocale = HaLocale.current
+    private val moves = mutableListOf<String>()
+    private val web = mutableListOf<String>()
+    private val subscriptions = mutableListOf<String>()
+    private val calls = mutableListOf<JSONObject>()
+    private var events: ((JSONObject) -> Unit)? = null
+    private var answer: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+    private var remembered: String? = null
+    private var admin = false
+    private var version = "2026.12.0"
+    private lateinit var root: TodoPanelView
+    private val card get() = all(root).filterIsInstance<TodoListCardView>().single()
+    private val add get() = all(root).filterIsInstance<HaButton>().single { it.contentDescription == "Add item" }
+
+    private fun list(id: String, name: String, state: String = "1", features: Int = 127) =
+        store.putLocal(EntityState("todo.$id", state, mapOf("friendly_name" to name, "supported_features" to features)))
+
+    @Before fun setup() {
+        HaDisplay.reset()
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        list("garden", "Garden")
+        list("chores", "Chores")
+        store.markSnapshot(emptySet())
+    }
+
+    @After fun cleanup() {
+        if (::root.isInitialized) (root.parent as? ViewGroup)?.removeView(root)
+        HaDisplay.reset()
+        HaLocale.set(originalLocale, notify = false)
+    }
+
+    private fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun context() = VitroCardContext(
+        context = activity, store = store, haBase = FakeHaServer.BASE,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
+        haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
+        pageStorage = { JSONObject().put("selectedTodoEntity", remembered?.let { JSONObject.quote(it) }) },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        callService = { _, _, _, _ -> error("Unexpected service") },
+        callWs = { msg, done -> calls += msg; answer = done },
+        subscribeWs = { msg, event, _ ->
+            assertEquals("todo/item/subscribe", msg.getString("type"))
+            val id = msg.getString("entity_id")
+            subscriptions += id
+            events = event
+            event(JSONObject("""{"items":[{"uid":"one","summary":"Milk","status":"needs_action"}]}"""))
+            ({ subscriptions.remove(id); Unit })
+        },
+    )
+
+    private fun show(path: String = "/todo") {
+        val ctx = context()
+        root = TodoPanelView(ctx, checkNotNull(TodoRoute.parse(path)), { web += it }, { moves += it })
+        activity.setContentView(FrameLayout(activity).apply { addView(root) })
+        idle()
+        layout(960)
+    }
+
+    private fun layout(width: Int) {
+        val d = activity.resources.displayMetrics.density
+        root.measure(View.MeasureSpec.makeMeasureSpec((width * d).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((480 * d).toInt(), View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+    }
+
+    private fun click(label: String) {
+        all(root).first { it.isShown && it.contentDescription == label }.performClick()
+        idle()
+    }
+
+    @Test fun onlyListedAndPermittedTodoComponentsAndSupportedLinksAreNative() {
+        fun panels(component: String, admin: Boolean) = HaPanels.parse(JSONObject().put("success", true)
+            .put("result", JSONObject().put("todo", JSONObject().put("component_name", component).put("require_admin", admin))))!!
+        assertFalse(panels("todo", true).allowsTodo(false))
+        assertTrue(panels("todo", true).allowsTodo(true))
+        assertTrue(panels("todo", false).allowsTodo(false))
+        assertFalse(panels("custom", false).allowsTodo(true))
+        assertTrue(panels("custom", false).frontendPanel("/todo"))
+        assertFalse(panels("todo", false).frontendPanel("/todo"))
+        assertEquals(TodoRoute("todo.chores", true), TodoRoute.parse("/todo/?entity_id=todo%2Echores&add_item=true"))
+        assertNull(NativePanels.frontendReason("/todo", 480f))
+        for (url in listOf("/todo/sub", "/todo?entity_id=light.lamp", "/todo?entity_id=todo.a&entity_id=todo.b",
+            "/todo?more-info-entity-id=todo.a", "/todo#edit", "/todo?entity_id=%")) {
+            assertTrue(url, NativePanels.frontendReason(url, 960f) != null)
+        }
+    }
+
+    @Test fun pickerUsesRegistryNamesFromNovemberAndExcludesHiddenAndUnavailableOnly() {
+        list("backlog", "Backlog", "unknown")
+        list("offline", "Offline", "unavailable")
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"todo.garden","en":"Allotment"},{"ei":"todo.chores","hb":true}]}"""))
+        for (month in 10..12) {
+            version = "2026.$month.0"
+            val expected = if (month == 10) listOf("Backlog", "Garden") else listOf("Allotment", "Backlog")
+            assertEquals(expected, context().todoChoices().map { it.name })
+        }
+    }
+
+    @Test fun oneSubscriptionPerSelectionDraftRestoredAndNoListenersLeft() {
+        val before = store.anyListenerCount()
+        remembered = "todo.garden"
+        show()
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        assertEquals("todo", root.report.natives.single().path)
+        card.draft = "Beans"
+        click("Chores")
+        assertEquals(listOf("todo.chores"), subscriptions)
+        assertEquals("", card.draft)
+        click("Garden")
+        assertEquals("Beans", card.draft)
+        val same = card
+        list("garden", "Outdoor jobs", "unavailable")
+        idle()
+        assertSame(same, card)
+        assertFalse(add.isEnabled)
+        list("garden", "Outdoor jobs", features = 0)
+        idle()
+        assertFalse(card.addRowVisible)
+        assertEquals(View.GONE, add.visibility)
+        click("Menu")
+        assertEquals(listOf("/todo?entity_id=todo.garden"), web)
+        (root.parent as ViewGroup).removeView(root)
+        idle()
+        assertTrue(subscriptions.isEmpty())
+        assertEquals(before, store.anyListenerCount())
+        assertEquals(0, store.listenerCount("todo.garden"))
+        assertEquals(0, store.listenerCount(EntityStore.DISPLAY_KEY))
+        assertEquals(0, store.snapshotListenerCount())
+    }
+
+    @Test fun noListsLeavesAdminCreationAndNoItemControls() {
+        store.clear()
+        admin = true
+        show()
+        assertTrue(subscriptions.isEmpty())
+        assertEquals(View.GONE, add.visibility)
+        click("Create list")
+        assertEquals(listOf("/todo"), web)
+    }
+
+    @Test fun deepLinkWinsAndOpensTheCreateEditorOnceEvenAcrossNewSnapshots() {
+        remembered = "todo.garden"
+        show("/todo?entity_id=todo.chores&add_item=true")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        val editor = checkNotNull(card.editDialog).view!!
+        assertNull(editor.deleteButton)
+        assertFalse(editor.checkboxSlot.isEnabled)
+        editor.summaryField.editor.setText("Bread")
+        editor.descriptionField!!.editor.setText("Whole grain")
+        idle()
+        editor.saveButton.performClick()
+        editor.saveButton.performClick()
+        val call = calls.single()
+        assertEquals("todo", call.getString("domain"))
+        assertEquals("add_item", call.getString("service"))
+        val data = call.getJSONObject("service_data")
+        assertEquals(3, data.length())
+        assertEquals("todo.chores", data.getString("entity_id"))
+        assertEquals("Bread", data.getString("item"))
+        assertEquals("Whole grain", data.getString("description"))
+        answer!!(false, null, JSONObject().put("code", "disconnected"))
+        store.renotifyAll()
+        list("chores", "Tasks")
+        idle()
+        assertSame(editor, card.editDialog?.view)
+        assertEquals("Bread", editor.summaryField.editor.text.toString())
+        assertEquals(1, calls.size)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun editingWhileTheListChangesDoesNotResendOrOverwriteAnotherField() {
+        show()
+        all(card).filterIsInstance<TodoItemRow>().single().performClick()
+        val editor = card.editDialog!!.view!!
+        editor.summaryField.editor.setText("Oat milk")
+        idle()
+        editor.saveButton.performClick()
+        events!!(JSONObject("""{"items":[{"uid":"one","summary":"Milk","status":"completed"}]}"""))
+        list("chores", "Housework", "0")
+        idle()
+        answer!!(true, null, null)
+        idle()
+        val patch = calls.single().getJSONObject("service_data")
+        assertEquals("one", patch.getString("item"))
+        assertEquals("Oat milk", patch.getString("rename"))
+        assertFalse(patch.has("status"))
+        assertNull(card.editDialog)
+        assertTrue(all(card).any { it.contentDescription == "Completed menu" && it.isShown })
+    }
+
+    @Test fun selectedUnavailableListStaysAndReadOnlyLinksNeverCreate() {
+        list("garden", "Garden", "unavailable")
+        show("/todo?entity_id=todo.garden&add_item=true")
+        assertFalse(add.isEnabled)
+        assertNull(card.editDialog)
+        assertTrue(all(root).none { it.isShown && it.contentDescription == "Create list" })
+        root.accessChanged(false)
+        assertEquals(listOf("/todo?entity_id=todo.garden"), web)
+    }
+
+    @Test fun paneUsesActualContentWidthAndMirrorsWithoutReplacingTheCard() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (scale in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (lang in listOf("en", "he")) {
+                metrics.density = scale
+                HaLocale.set(FrontendLocale(language = lang), notify = false)
+                show()
+                val same = card
+                for (width in listOf(480, 750, 751, 1280)) {
+                    layout(width)
+                    assertSame(same, card)
+                    val wide = width > 750
+                    assertEquals(wide, all(root).any { it.isShown && it.contentDescription == "Garden" })
+                    val room = width - (if (wide) 250 else 0) - 16
+                    assertEquals(minOf(room, 500) * scale, card.width.toFloat(), 3f)
+                    val frame = add.parent as View
+                    assertEquals(lang == "he", add.left < frame.width / 2 - add.width / 2)
+                    assertTrue(add.isFocusable)
+                    assertTrue(add.bottom <= frame.height)
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+}

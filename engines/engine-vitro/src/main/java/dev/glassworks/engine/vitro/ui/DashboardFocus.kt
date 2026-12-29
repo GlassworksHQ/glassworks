@@ -86,12 +86,11 @@ internal fun VitroView.updateCamerasCovered() {
  */
 internal fun VitroView.blockDashboardFocus(block: Boolean) {
     val under = block || popUps.sheet != null
-    val mode = if (under) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
-    val a11y = if (under) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
-    // The page's parts: its backdrop, cards, pinned cards and status text, and a native History or Logbook panel.
-    for (v in insetViews + listOfNotNull(nativePanel)) {
-        (v as? ViewGroup)?.descendantFocusability = mode
-        v.importantForAccessibility = a11y
+    val panel = nativePanel
+    for (v in insetViews + listOfNotNull(panel)) {
+        val hidden = under || (panel != null && v !== panel)
+        (v as? ViewGroup)?.descendantFocusability = if (hidden) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
+        v.importantForAccessibility = if (hidden) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
     popUps.cover(block)
     val coverDock = under && !sidebar.open

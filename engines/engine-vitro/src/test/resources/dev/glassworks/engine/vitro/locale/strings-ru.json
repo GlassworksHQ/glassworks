@@ -426,6 +426,7 @@
  "ui.components.target-picker.type.devices": "Устройства",
  "ui.components.target-picker.type.entities": "Объекты",
  "ui.components.target-picker.type.labels": "Ярлыки",
+ "ui.components.todo.item.add": "Добавить элемент",
  "ui.components.todo.item.completed": "Завершено",
  "ui.components.todo.item.completed_time": "Завершено { datetime }",
  "ui.components.todo.item.confirm_delete.delete": "Удалить элемент",
