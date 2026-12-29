@@ -204,9 +204,9 @@ describe('the screens', () => {
     const s = await show(demo, title);
     expect(s.state.result).toMatchObject({ flow: 'undo', removed: expect.any(Array), left: [{ what: 'google-play', why: 'manual' }] });
     expect(s.state.result?.flow === 'undo' && s.state.result.removed.length).toBe(count);
-    expect(document.body.textContent).toContain('Google Play version is still installed');
-    expect(document.body.textContent).toContain('Settings → Apps → Glassworks → Uninstall');
-    expect(document.body.textContent).not.toContain('Android opens the home screen');
+    const result = count ? 'Android opens the home screen it had, or asks which one to use.' : 'Nothing was changed.';
+    expect(document.querySelector('.lede')?.textContent).toBe(`${result} Unplug it when you like.`);
+    expect(document.querySelector('.note')?.textContent).toContain('The Google Play version is still installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
   });
 
   it.each([true, false])('reports both APKs removed, Play check failed: %s', async (unknown) => {
@@ -217,8 +217,9 @@ describe('the screens', () => {
     const s = await usbDemo(frame, androidSim, 'undo-done', true);
     render(<Screens session={s} />);
     expect(heading()).toBe('Both Glassworks APKs removed');
-    expect(document.body.textContent?.includes('couldn’t check whether the Google Play version is installed')).toBe(unknown);
-    expect(document.body.textContent?.includes('Settings → Apps → Glassworks → Uninstall')).toBe(unknown);
+    expect(document.querySelector('.lede')?.textContent).toBe('Android opens the home screen it had, or asks which one to use. Unplug it when you like.');
+    if (unknown) expect(document.querySelector('.note')?.textContent).toContain('Kiln couldn’t check whether the Google Play version is installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+    else expect(document.body.textContent).not.toContain('Google Play');
   });
 
   it('scopes the empty result to the APKs Kiln checked', async () => {

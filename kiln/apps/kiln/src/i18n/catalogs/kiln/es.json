@@ -747,7 +747,7 @@
   "usb.undo.both": "Se eliminaron los dos APK de Glassworks",
   "usb.undo.play": "La versión de Google Play sigue instalada.",
   "usb.undo.playUnknown": "Kiln no pudo comprobar si está instalada la versión de Google Play.",
-  "usb.undo.uninstall": "Para eliminar la versión de Google Play, abre Ajustes → Aplicaciones → Glassworks → Desinstalar en Android.",
+  "usb.undo.uninstall": "Para eliminarla, abre Ajustes → Aplicaciones → Glassworks → Desinstalar en Android.",
   "usb.undo.home": "Android abre la pantalla de inicio que tenía, o pregunta cuál quieres usar.",
   "usb.undo.nothing": "No se ha cambiado nada.",
   "usb.undo.unplug": "Desconecta el cable cuando quieras.",
