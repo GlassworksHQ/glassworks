@@ -355,12 +355,15 @@ class BubbleSubButtonTest {
         fun near(css: Int, px: Int) = assertTrue("$css at $dp, got $px", kotlin.math.abs(css * dp - px) <= 1f)
         // A column stretches auto widths, but the inline slider wrapper has an explicit CSS width.
         fun slider(w: Int) = """{"entity":"light.lamp","sub_button_type":"slider","always_visible":true,"fill_width":false,"width":$w}"""
-        val column = show("""{"main":[{"buttons_layout":"column","justify_content":"space-between",
-            "group":[${slider(40)},${slider(80)}]}]}""")
-        val (narrow, wide) = column.subs()
-        near(40, narrow.width)
-        near(80, wide.width)
-        near(40, ParityViews.all(narrow).filterIsInstance<BubbleSliderFrame>().single().width)
+        for (align in listOf("space-between", "space-around", "end")) {
+            val column = show("""{"main":[{"buttons_layout":"column","justify_content":"$align",
+                "group":[${slider(40)},${slider(80)}]}]}""")
+            val (narrow, wide) = column.subs()
+            near(40, narrow.width)
+            near(80, wide.width)
+            near(if (align == "end") 40 else 0, narrow.left - wide.left)
+            near(40, ParityViews.all(narrow).filterIsInstance<BubbleSliderFrame>().single().width)
+        }
         val one = """{"icon":"mdi:home"}"""
         val two = """{"icon":"mdi:lamp"}"""
         for (width in listOf(150, 324, 498, 672)) {

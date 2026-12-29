@@ -170,9 +170,11 @@ internal class BubbleSubLayout(
         }
         if (g.column) {
             var at = y
+            // space-* is invalid for align-items. The default stretches only auto widths.
+            val align = g.justify?.takeUnless { it.startsWith("space") }
             for (b in of) {
-                val bw = if (b.fill || g.justify == null || g.justify.startsWith("space")) w else own(b)
-                boxes[b] = Box(x + spread(g.justify, w - bw, 1).first, at, bw, b.tall)
+                val bw = if (b.fill || (b.width == null && align == null)) w else own(b)
+                boxes[b] = Box(x + spread(align, w - bw, 1).first, at, bw, b.tall)
                 at += b.tall + GAP
             }
             return

@@ -447,6 +447,8 @@ internal class BubbleSliderFrame(
         wake = null
         if (immediate || since >= THROTTLE_MS) sendNow(s, p)
         else {
+            // An earlier refusal must not move the fill back while this release waits.
+            revision++
             waitingState = s
             waiting = p
             postDelayed(later, THROTTLE_MS - since)
@@ -463,8 +465,10 @@ internal class BubbleSliderFrame(
         }
         // A throttle delay or turn_on can span a mode change. Keep the range used for the gesture.
         val climate = s.domain == "climate"
-        val calls = slider.calls(if (climate) chosen else s, p, palette.isStateOn(s))
-        if (climate && !slider.acceptsTemperature(s, calls.last())) {
+        val numeric = s.domain == "number" || s.domain == "input_number"
+        val calls = slider.calls(if (climate || numeric) chosen else s, p, palette.isStateOn(s))
+        if ((climate && !slider.acceptsTemperature(s, calls.last())) ||
+            (numeric && !slider.acceptsNumber(chosen, s, calls.last()))) {
             discard()
             return giveUp()
         }
@@ -507,22 +511,22 @@ internal class BubbleSliderFrame(
     }
 
     private var wake: Wake? = null
-    private var sent = 0
+    private var revision = 0
     private val unanswered = guardedRunnable("slide") { giveUp() }
     private fun awaitNews() {
         removeCallbacks(unanswered)
         postDelayed(unanswered, ANSWER_MS)
     }
 
-    /** Sends [call]. Refused, or with nothing new from Home Assistant in a while, the slider goes back to what the entity has, unless another has gone out since. */
+    /** Only the latest edit can restore the entity reading on refusal or timeout. */
     private fun send(call: BubbleSlider.Call, then: ((Boolean, BubbleSliderFrame?) -> Unit)? = null) {
-        val turn = ++sent
+        val turn = ++revision
         val source = WeakReference(this)
         awaitNews()
         ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { ok ->
             val view = source.get()
             if (then != null) then(ok, view)
-            else if (!ok && view != null && turn == view.sent) view.giveUp()
+            else if (!ok && view != null && turn == view.revision) view.giveUp()
         }
     }
 

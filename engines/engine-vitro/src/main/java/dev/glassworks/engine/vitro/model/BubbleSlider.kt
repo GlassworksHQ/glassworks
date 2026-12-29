@@ -135,6 +135,18 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
             temperature <= (s.number("max_temp") ?: Double.POSITIVE_INFINITY)
     }
 
+    /** A delayed number must still fit the entity, even when the card overrides its limits or step. */
+    fun acceptsNumber(chosen: EntityState, current: EntityState, target: Call): Boolean {
+        if (chosen === current || (chosen.number("min") == current.number("min") &&
+            chosen.number("max") == current.number("max") && chosen.number("step") == current.number("step"))) return true
+        val value = target.data.getDouble("value")
+        val increment = current.number("step") ?: 1.0
+        if (value !in (current.number("min") ?: 0.0)..(current.number("max") ?: 100.0) ||
+            !increment.isFinite() || increment <= 0.0) return false
+        // Bubble's getAdjustedValue counts from zero. Compare decimals so 0.3 is on a 0.1 step.
+        return BigDecimal.valueOf(value).remainder(BigDecimal.valueOf(increment)).signum() == 0
+    }
+
     /** `updateEntity`: the calls that take the entity to [percentage]. A climate that is off is turned on first. */
     fun calls(s: EntityState, percentage: Double, on: Boolean): List<Call> {
         val low = min(s); val high = max(s)
