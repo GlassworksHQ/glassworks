@@ -90,22 +90,28 @@ internal object EnergyPanel {
 
     private val ENTITY_ID = Regex("[a-z0-9_]+\\.[a-z0-9_]+")
 
-    /** Upper bound on runtime entity subscriptions this Energy setup needs (entities + possible generated cost sensors). */
-    fun runtimeEntityCount(prefs: EnergyPrefs, co2Entities: Collection<String> = emptyList()): Int {
+    /** All known meter IDs for the generated page, including any cost sensors HA has assigned. */
+    fun runtimeEntities(prefs: EnergyPrefs, co2Entities: Collection<String>, info: EnergyInfo): Set<String> {
         val ids = LinkedHashSet<String>()
         fun add(id: String?) { if (id != null && ENTITY_ID.matches(id)) ids += id }
-        EnergyRequests.metadataIds(prefs, EnergyInfo.EMPTY).forEach(::add)
+        EnergyRequests.metadataIds(prefs, info).forEach(::add)
+        for (source in prefs.sources) if (source.type == "battery") {
+            EnergyStatIds.batteryFlowPowerIds(source)?.values?.forEach(::add)
+            add(source.stat("stat_soc"))
+            add(source.stat("entity_capacity"))
+        }
+        co2Entities.forEach(::add)
+        return ids
+    }
+
+    /** Upper bound on runtime entity subscriptions this Energy setup needs. */
+    fun runtimeEntityCount(prefs: EnergyPrefs, co2Entities: Collection<String> = emptyList()): Int {
         // Reserve space even for generated cost sensors HA might not create. A partial panel would lose live updates.
         var generatedCosts = 0
         fun hasPrice(raw: JSONObject, entityKey: String, numberKey: String) =
             !(raw.opt(entityKey) as? String).isNullOrEmpty() || (raw.opt(numberKey) as? Number) != null
         for (source in prefs.sources) {
             when (source.type) {
-                "battery" -> {
-                    EnergyStatIds.batteryFlowPowerIds(source)?.values?.forEach(::add)
-                    add(source.stat("stat_soc"))
-                    add(source.stat("entity_capacity"))
-                }
                 "grid" -> {
                     if (!source.stat("stat_energy_from").isNullOrEmpty() && source.stat("stat_cost").isNullOrEmpty() &&
                         hasPrice(source.raw, "entity_energy_price", "number_energy_price")) generatedCosts++
@@ -118,8 +124,7 @@ internal object EnergyPanel {
                 }
             }
         }
-        co2Entities.forEach(::add)
-        return ids.size + generatedCosts
+        return runtimeEntities(prefs, co2Entities, EnergyInfo.EMPTY).size + generatedCosts
     }
 
     /** Null gives the entire page to HA, including setup, unimplemented tabs, over-limit live sensors and missing translations. */

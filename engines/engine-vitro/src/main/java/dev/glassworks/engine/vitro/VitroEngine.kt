@@ -1749,7 +1749,7 @@ class VitroEngine(
             }
 
             override fun onDashboardEdited(urlPath: String?) = post { edited.updated(urlPath) }
-            override fun onEnergyPrefs(prefs: EnergyPrefs) = post { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs) }
+            override fun onEnergyPrefs(prefs: EnergyPrefs) = post { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
 
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")

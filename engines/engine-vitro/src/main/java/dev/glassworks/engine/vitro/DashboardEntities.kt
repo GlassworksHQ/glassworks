@@ -297,6 +297,11 @@ internal class DashboardEntities(
         main.postDelayed(runtimeResubscribeTask, RUNTIME_RESUBSCRIBE_MS)
     }
 
+    /** A generated panel can change meters without changing the view. Free their slots before following replacements. */
+    fun retainRuntime(ids: Set<String>) {
+        if (runtimeEntities.retainAll(ids)) subscribeSelected(replace = true)
+    }
+
     /** Called when `vitroView.sidebar.onEntitiesChanged` fires. */
     fun onSidebarEntitiesChanged() {
         if (dashboardEntitiesFor == null) {

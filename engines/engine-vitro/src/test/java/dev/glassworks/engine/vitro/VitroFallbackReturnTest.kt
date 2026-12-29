@@ -2541,6 +2541,36 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
+    @Test fun nowReplacesTheOldPowerSubscriptionAtTheRuntimeLimit() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val prefs = server.energyPrefs!!
+        val grid = prefs.getJSONArray("energy_sources").getJSONObject(0)
+        grid.put("stat_rate", "sensor.power_a")
+        val devices = prefs.getJSONArray("device_consumption")
+        repeat(127) { i ->
+            devices.put(JSONObject().put("stat_consumption", "sensor.meter_$i").put("stat_rate", "sensor.rate_$i"))
+        }
+        fun power(watts: Int) = JSONObject("""{"s":"$watts","a":{"unit_of_measurement":"W","device_class":"power"}}""")
+        server.initialEntities.put("sensor.power_a", power(400)).put("sensor.power_b", power(900))
+        val fb = RecordingEngine()
+        val view = vitroView(readyPage(fb, "$base/energy/now?historyBack=1&backPath=/home"))
+        fun hasPower(watts: Int) = all(view).filterIsInstance<TextView>().any {
+            it.isShown && it.text.toString().replace('\u00A0', ' ').replace('\u202F', ' ') == "$watts W"
+        }
+        fun subscribed() = server.commands("subscribe_entities").flatMap { command ->
+            val ids = command.getJSONArray("entity_ids")
+            (0 until ids.length()).map(ids::getString)
+        }.toSet()
+        awaitCondition("Now follows all 256 sensors", tick = { after(50) }) { hasPower(400) && subscribed().size == 256 }
+        grid.put("stat_rate", "sensor.power_b")
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("Now follows the replacement sensor", tick = { after(50) }) {
+            "sensor.power_b" in subscribed() && hasPower(900)
+        }
+        assertTrue(fb.opens.isEmpty())
+    }
+
     @Test fun numericEnergyPathOpensSummaryAndUpdatedPrefsRefreshNowWithoutRebuild() {
         gridMeter()
         server.energyPrefs!!.getJSONArray("energy_sources").getJSONObject(0).put("stat_rate", "sensor.power_a")

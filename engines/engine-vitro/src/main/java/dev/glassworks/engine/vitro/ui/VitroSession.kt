@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.energy.EnergyCollection
+import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -336,7 +337,7 @@ class VitroSession(
             // `config.unit_system.length === "km"`: a config without one is HA's imperial default.
             metricLength = { haConfig().optJSONObject("unit_system")?.optString("length") == "km" },
             withStates = ::withStates,
-            co2Entities = { HaDisplay.registry.filterValues { it.platform == "co2signal" }.keys.toList() },
+            co2Entities = ::co2Entities,
             // HA counts from Sunday, java.time from Monday.
             firstWeekday = { java.time.DayOfWeek.of((HaFormat.firstWeekdayIndex() + 6) % 7 + 1) },
             savedPreset = savedPreset?.invoke(),
@@ -345,8 +346,15 @@ class VitroSession(
             midnightRollover = key == EnergyPanel.NOW && pageUrl()?.let { LovelaceParser.parseRoute(it).first } == EnergyPanel.PANEL,
         ).also { energyCollections[key] = it }
 
-    /** Pushes fresh Energy preferences to open collections, refreshing active ones when settings changed. */
-    internal fun updateEnergyPrefs(prefs: EnergyPrefs) = energyCollections.values.forEach { it.applyPrefs(prefs) }
+    private fun co2Entities() = HaDisplay.registry.filterValues { it.platform == "co2signal" }.keys.toList()
+
+    /** Only the generated Energy panel owns all its runtime lookups. Its cards can stay mounted across a meter change. */
+    internal fun updateEnergyPrefs(prefs: EnergyPrefs, retainRuntime: (Set<String>) -> Unit) {
+        val collections = energyCollections.values
+        val info = collections.firstNotNullOfOrNull { it.state?.info } ?: EnergyInfo.EMPTY
+        retainRuntime(EnergyPanel.runtimeEntities(prefs, co2Entities(), info))
+        collections.forEach { it.applyPrefs(prefs) }
+    }
 
     /**
      * Runs [then] on the main thread once the store has each of [ids]' states or Home Assistant has said it has none:

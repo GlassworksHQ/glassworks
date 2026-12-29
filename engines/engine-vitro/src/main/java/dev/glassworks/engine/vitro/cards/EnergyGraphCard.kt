@@ -145,6 +145,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     override fun show(d: EnergyData) {
         val before = data
         if (kind != Kind.SOLAR || d.prefs.sources.none { it.type == "solar" && (it.raw.optJSONArray("config_entry_solar_forecast")?.length() ?: 0) > 0 }) {
+            // A previous meter's forecast can still arrive after this one has drawn.
+            asked++
             forecasts = null
             return draw(d)
         }

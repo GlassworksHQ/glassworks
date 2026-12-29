@@ -95,6 +95,8 @@ class EnergyChartsTest {
     private var units = mapOf<String, String>()
     private var currency = "USD"
     private var forecast: JSONObject? = null
+    private var holdForecast = false
+    private var releaseForecast: (() -> Unit)? = null
 
     private fun answer(msg: JSONObject, done: (Boolean, Any?, JSONObject?) -> Unit) {
         calls += msg
@@ -103,7 +105,8 @@ class EnergyChartsTest {
                 done(true, JSONObject().put("energy_sources", it).put("device_consumption", devices).put("device_consumption_water", JSONArray()).put("device_consumption_gas", JSONArray()), null)
             } ?: done(false, null, JSONObject().put("code", "not_found"))
             "energy/info" -> done(true, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", JSONArray()), null)
-            "energy/solar_forecast" -> done(forecast != null, forecast, null)
+            "energy/solar_forecast" -> if (holdForecast) releaseForecast = { done(forecast != null, forecast, null) }
+                else done(forecast != null, forecast, null)
             "recorder/get_statistics_metadata" -> done(true, JSONArray(growth.keys.map { JSONObject().put("statistic_id", it).put("statistics_unit_of_measurement", units[it] ?: "kWh") }), null)
             "recorder/statistics_during_period" -> if (refuse(msg)) done(false, null, JSONObject().put("code", "unknown_error")) else done(true, statistics(msg), null)
             else -> done(false, null, JSONObject().put("code", "unknown_command"))
@@ -1135,6 +1138,22 @@ class EnergyChartsTest {
     // ------------------------------------------------------------------ what they ask and say
 
     @Test
+    fun aLateForecastCannotRestoreThePreviousMeter() {
+        sources = JSONArray("""[{"type":"solar","stat_energy_from":"sensor.sun","config_entry_solar_forecast":["entry"]}]""")
+        holdForecast = true
+        val c = show(card("energy-solar-graph", ",title:'Solar'"))
+        val next = JSONObject("""{"energy_sources":[{"type":"solar","stat_energy_from":"sensor.garden"}]}""")
+        put("sensor.garden", "Garden")
+        growth = mapOf("sensor.garden" to listOf(4.0))
+        ctx.session.energyCollection("energy_lovelace").applyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs.parse(next))
+        idle()
+        assertTrue("replacement meter: ${texts(c)}", "4 kWh" in texts(c))
+        releaseForecast!!()
+        idle()
+        assertTrue("late reply: ${texts(c)}", "4 kWh" in texts(c))
+    }
+
+    @Test
     fun onlyAChartWithAForecastAsksForIt() {
         show(card("energy-solar-graph"))
         assertEquals(0, calls.count { it.getString("type") == "energy/solar_forecast" })
@@ -1227,7 +1246,11 @@ class EnergyChartsTest {
             show(c)
             val words = "There is no data to show. It can take up to 2 hours for new data to arrive after you configure your energy dashboard."
             assertTrue("live point suppresses no-data message", texts(c).none { it.replace('\n', ' ') == words })
-            assertTrue("live point produces a drawn chart scene", chart(c).builtScene != null)
+            val dayStart = Instant.parse("2026-11-11T23:00:00Z").toEpochMilli()
+            assertEquals(dayStart, serverCtx.session.energyCollection("energy_dashboard_now").start)
+            chart(c).performClick()
+            val point = tip().orEmpty()
+            assertTrue("the live point at server midnight: $point", "12:01 AM" in point && "0.5 kW" in point)
         } finally {
             dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("time_zone", prevTimeZone))
             java.util.TimeZone.setDefault(prevTz)
