@@ -221,15 +221,25 @@ class PictureSourceTest {
     @Test
     fun januaryKeepsTheGlanceIconColorWhenTapIsDisabled() {
         put("light.desk", "on")
+        put("light.wall", "on")
         val card = card("""{"type":"picture-glance","image":"${png(Color.BLACK)}","entities":[
-            {"entity":"light.desk","tap_action":{"action":"none"}}]}""", version = "2027.1.0")
-        val icon = icons(card).single()
-        assertEquals(Color.WHITE, icon.tintColor)
-        val button = icon.parent as View
-        assertTrue(!button.isClickable && !button.isFocusable)
+            {"entity":"light.desk","tap_action":{"action":"none"}},
+            {"entity":"light.wall","tap_action":{"action":"none"},"hold_action":{"action":"none"}}]}""", version = "2027.1.0")
+        dev.glassworks.engine.vitro.ui.VitroAccess.install(card)
+        dev.glassworks.engine.vitro.ui.VitroAccess.applyDefaults(card)
+        val (deskIcon, wallIcon) = icons(card)
+        assertEquals(Color.WHITE, deskIcon.tintColor)
+        assertEquals(Color.WHITE, wallIcon.tintColor)
+        val deskButton = deskIcon.parent as View
+        val wallButton = wallIcon.parent as View
+        // Default hold_action (more-info) keeps the icon reachable for TalkBack/remote; no actions at all leaves it inert.
+        assertTrue(!deskButton.isClickable && deskButton.isLongClickable && deskButton.isFocusable)
+        assertTrue(!wallButton.isClickable && !wallButton.isLongClickable && !wallButton.isFocusable)
         put("light.desk", "off")
+        put("light.wall", "off")
         idleMainLooper()
-        assertEquals(0xffa9a9a9.toInt(), icon.tintColor)
+        assertEquals(0xffa9a9a9.toInt(), deskIcon.tintColor)
+        assertEquals(0xffa9a9a9.toInt(), wallIcon.tintColor)
     }
 
     @Test
