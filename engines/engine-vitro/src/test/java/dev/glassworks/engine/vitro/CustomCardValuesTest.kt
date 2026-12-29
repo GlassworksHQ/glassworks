@@ -7,13 +7,16 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.CompiledAutoEntities
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
+import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -32,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
@@ -104,7 +108,7 @@ class CustomCardValuesTest {
     }
 
     private val calls = mutableListOf<Triple<String, JSONObject?, JSONObject?>>()
-    private fun controls() = testContext(activity, session = testSession(store, callService = { domain, service, data, target ->
+    private fun controls(host: Activity = activity) = testContext(host, session = testSession(store, callService = { domain, service, data, target ->
         calls += Triple("$domain.$service", data, target)
     }))
 
@@ -162,5 +166,56 @@ class CustomCardValuesTest {
         checkRows(setOf("sensor.b"), listOf("sensor.b", "sensor.c"))
         state("b", "1")
         checkRows(setOf("sensor.b"), listOf("sensor.c"))
+    }
+
+    private fun atDensities(check: (Activity) -> Unit) {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w800dp-h600dp-${dpi}dpi")
+            val controller = Robolectric.buildActivity(Activity::class.java).setup()
+            try {
+                check(controller.get())
+            } finally {
+                controller.pause().stop().destroy()
+            }
+        }
+    }
+
+    private fun show(host: Activity, card: View) {
+        host.setContentView(card)
+        idleMainLooper()
+        val width = Math.round(400 * host.resources.displayMetrics.density)
+        card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        card.layout(0, 0, width, card.measuredHeight)
+    }
+
+    @Test fun numberSliderPreviewsAndSendsMultiplesOfTheStepEvenWhenTheMinimumIsOffset() = atDensities { host ->
+        val id = "input_number.target"
+        store.putLocal(EntityState(id, "3", mapOf("min" to 1, "max" to 11, "step" to 2)))
+        val card = MushroomNumberCardView(controls(host), native("""{"type":"custom:mushroom-number-card",
+            "entity":"$id","display_mode":"slider"}"""))
+        show(host, card)
+        val slider = all(card).filterIsInstance<HaHorizontalSliderView>().single()
+        fun touch(action: Int, time: Long, fraction: Float) {
+            val event = MotionEvent.obtain(0L, time, action, fraction * slider.width, slider.height / 2f, 0)
+            try {
+                slider.onTouchEvent(event)
+            } finally {
+                event.recycle()
+            }
+        }
+        calls.clear()
+        touch(MotionEvent.ACTION_DOWN, 0, 0.47f)
+        touch(MotionEvent.ACTION_UP, 50, 0.47f)
+        assertCall("input_number.set_value", id, "value" to 6)
+        calls.clear()
+        touch(MotionEvent.ACTION_DOWN, 0, 0f)
+        touch(MotionEvent.ACTION_MOVE, 50, 0.47f)
+        assertTrue(texts(card).toString(), "6" in texts(card))
+        touch(MotionEvent.ACTION_UP, 100, 0.47f)
+        assertCall("input_number.set_value", id, "value" to 6)
+        calls.clear()
+        touch(MotionEvent.ACTION_DOWN, 0, 1f)
+        touch(MotionEvent.ACTION_UP, 50, 1f)
+        assertCall("input_number.set_value", id, "value" to 11)
     }
 }
