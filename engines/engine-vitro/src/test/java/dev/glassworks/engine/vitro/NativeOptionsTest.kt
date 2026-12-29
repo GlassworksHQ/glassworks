@@ -85,8 +85,8 @@ class NativeOptionsTest {
             // Another event on the same button still goes to HA's frontend.
             val card = view.getJSONArray("cards").getJSONObject(view.getJSONArray("cards").length() - 1)
             for (other in listOf(
-                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", "d1")),
-                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "edit_area").put("device_id", "d1")),
+                JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "assign_area").put("device_id", 7)),
                 JSONObject().put("action", "fire-dom-event").put("browser_mod", JSONObject().put("service", "browser_mod.popup")),
                 JSONObject().put("action", "fire-dom-event"),
                 JSONObject().put("action", "fire-dom-event").put("home_panel", JSONObject().put("type", "add_integration")).put("browser_mod", JSONObject()),
@@ -94,7 +94,7 @@ class NativeOptionsTest {
                 card.getJSONArray("buttons").getJSONObject(0).put("tap_action", other)
                 val (with, why) = route(view)
                 assertEquals("$name with $other: $why", "frontend", with)
-                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action") && "a `fire-dom-event`" in why)
+                assertTrue("$name with $other: $why", why!!.startsWith("`empty-state` `buttons[0].tap_action"))
             }
         }
     }

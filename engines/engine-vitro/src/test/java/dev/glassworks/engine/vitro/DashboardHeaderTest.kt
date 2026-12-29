@@ -353,6 +353,56 @@ class DashboardHeaderTest {
         check(rtl = true)
     }
 
+    @Test fun securityPencilAt1() = securityPencil(1f)
+    @Test @Config(qualifiers = "tvdpi") fun securityPencilAt133() = securityPencil(213 / 160f)
+    @Test @Config(qualifiers = "hdpi") fun securityPencilAt15() = securityPencil(1.5f)
+    @Test @Config(qualifiers = "xhdpi") fun securityPencilAt2() = securityPencil(2f)
+    @Test @Config(qualifiers = "420dpi") fun securityPencilAt2625() = securityPencil(2.625f)
+
+    /** ha-top-app-bar-fixed: 12 px, a 48 px button, 24 px to the title, in full screen too. From 480 px square to 1280 wide. */
+    private fun securityPencil(density: Float) {
+        val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+        val long = "Security and safety of the whole house, the garage and the garden shed"
+        try {
+            for (rtl in listOf(false, true)) for (admin in listOf(true, false)) for (fullScreen in listOf(true, false)) {
+                dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale.copy(language = if (rtl) "he" else "en"))
+                dashboard("""{"title":"Home"},{"title":"$long","path":"security","subview":true}""", admin = admin) {
+                    assertEquals(density, dp, 0.01f)
+                    drawnDashboard = { "security" }
+                    val user = JSONObject().put("id", "wall").put("is_admin", admin)
+                    useTestSession(testSession(store = store, haUser = { user }, pageUrl = { "http://192.0.2.10:8123/security?historyBack=1" }))
+                    hideHeader = fullScreen
+                    navigateToView("security")
+                    for (css in listOf(480, 800, 1280)) {
+                        measureAt((css * dp).roundToInt(), (480 * dp).roundToInt())
+                        val bar = ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+                        fun left(v: View) = IntArray(2).also(v::getLocationInWindow)[0] - IntArray(2).also(bar::getLocationInWindow)[0]
+                        fun end(v: View) = if (rtl) left(v) else bar.width - left(v) - v.width
+                        val pencil = ParityViews.all(bar).filterIsInstance<MdiIconView>().singleOrNull { it.icon == "mdi:pencil" }
+                        val case = "$css px, rtl $rtl, admin $admin, full screen $fullScreen"
+                        assertEquals(case, admin, pencil != null)
+                        if (pencil == null) {
+                            assertEquals(case, px(12f), end(bar.titleView))
+                            continue
+                        }
+                        assertEquals(case, listOf(px(48f), px(48f), px(12f)), listOf(pencil.width, pencil.height, end(pencil)))
+                        assertEquals("$case: the title gives way", px(12f) + px(48f) + px(24f), end(bar.titleView))
+                        assertTrue(case, pencil.isClickable && pencil.isFocusable && pencil.contentDescription == HeaderAction.EDIT_SECURITY.label)
+                        val icons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown }.toList()
+                        assertEquals("$case: Back and the pencil only", 2, icons.size)
+                        assertEquals("$case: on one line", 1, icons.map { v -> IntArray(2).also(v::getLocationInWindow)[1] }.distinct().size)
+                    }
+                    user.put("is_admin", !admin)
+                    userChanged()
+                    measureAt((480 * dp).roundToInt(), (480 * dp).roundToInt())
+                    assertEquals("the pencil follows the role", !admin, ParityViews.all(this).any { (it as? MdiIconView)?.icon == "mdi:pencil" })
+                }
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
+        }
+    }
+
     @Test
     fun energyHeaderFollowsHistoryBackAndMirrorsInRtlWithoutSupportsRtl() {
         val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current

@@ -14,8 +14,7 @@ import org.json.JSONObject
  * strategy config [config] makes, from the panel's `home` and `security` system data (`frontend/get_system_data`).
  *
  * Home lists the overview, a subview per area, Media players and Other devices. Vitro draws the starting view,
- * then the overview, areas and Media players. Non-admins also get Other devices ([NATIVE_VIEWS]).
- * Recovery mode, admins’ Other devices view and any view Vitro
+ * then those ([NATIVE_VIEWS]). Recovery mode and any view Vitro
  * cannot render in full go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
@@ -24,13 +23,23 @@ object HomeDashboardStrategy {
     const val TYPE = "home"
 
     /** A saved room or a queued tap may outlive the role that supplied its management links. */
-    internal fun requiresAreaAdmin(action: ActionConfig, url: String?): Boolean {
-        if (action.homePanelEvent != "add_integration" && action.navigationPath != "/home/other-devices" &&
+    internal fun requiresAdmin(action: ActionConfig, url: String?): Boolean {
+        if (action.homePanelEvent != "add_integration" && action.homePanelEvent != ASSIGN_AREA && action.navigationPath != "/home/other-devices" &&
             action.navigationPath?.startsWith("/config/") != true
         ) return false
         val (panel, view) = LovelaceParser.parseRoute(url ?: return false)
-        return panel == PANEL && view?.startsWith("areas-") == true
+        return panel == PANEL && (view == OTHER_DEVICES || view?.startsWith("areas-") == true)
     }
+
+    /** Other devices' path on the panel. */
+    const val OTHER_DEVICES = "other-devices"
+
+    /** The `home_panel` event HA's page answers with its device dialog, over the page ([assigns]). */
+    const val ASSIGN_AREA = "assign_area"
+
+    /** The device [action] gives an area on the Home panel ([pageUrl]), or null. Nothing else in HA's frontend listens for it. */
+    internal fun assigns(action: ActionConfig, pageUrl: String?): String? = action.homePanelDevice
+        ?.takeIf { action.homePanelEvent == ASSIGN_AREA && pageUrl != null && LovelaceParser.parseRoute(pageUrl).first == PANEL }
 
     /** True when [dashboard] is the Home panel's strategy config ([config]). */
     fun uses(dashboard: JSONObject?): Boolean = dashboard?.optJSONObject("strategy")?.optString("type") == TYPE
@@ -108,7 +117,7 @@ object HomeDashboardStrategy {
         homePanel?.let { devices.put("home_panel", it) }
         views.put(
             JSONObject().put("title", inputs.localize("ui.panel.lovelace.strategy.home.devices"))
-                .put("path", "other-devices").put("subview", true).put("strategy", devices).put("icon", "mdi:devices"),
+                .put("path", OTHER_DEVICES).put("subview", true).put("strategy", devices).put("icon", "mdi:devices"),
         )
         return JSONObject().put("views", views)
     }
@@ -122,7 +131,7 @@ object HomeDashboardStrategy {
      */
     fun viewStrategy(viewPath: String?): String = when {
         viewPath == "media-players" -> "home-media-players"
-        viewPath == "other-devices" -> "home-other-devices"
+        viewPath == OTHER_DEVICES -> "home-other-devices"
         viewPath?.startsWith("areas-") == true -> "home-area"
         else -> "home-overview"
     }
@@ -169,7 +178,7 @@ object HomeDashboardStrategy {
      * `showAddIntegrationDialog`. No URL opens that dialog without a brand or a domain (the integrations page's `/add`
      * just returns), so the tap opens the integrations page, whose "Add integration" opens it. Only on the Home panel
      * ([pageUrl] on [PANEL]): nothing else in HA's frontend listens for these events, so the tap does nothing there.
-     * `assign_area` isn't handled: an admin's whole view opens in HA's frontend.
+     * `assign_area` opens HA's own dialog in place ([assigns]).
      */
     fun eventPath(type: String?, pageUrl: String?): String? =
         ADD_INTEGRATION_PATH.takeIf { type == "add_integration" && pageUrl != null && LovelaceParser.parseRoute(pageUrl).first == PANEL }

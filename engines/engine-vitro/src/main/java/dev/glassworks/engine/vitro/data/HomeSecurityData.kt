@@ -7,7 +7,7 @@ package dev.glassworks.engine.vitro.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Home's `security` system data for one dashboard generation. Accessed under the generation lock. */
+/** Home's or Security's `security` system data for one dashboard generation. Accessed under the generation lock. */
 internal class HomeSecurityData {
     private var seen: Any? = null
     private var saved: JSONObject? = null

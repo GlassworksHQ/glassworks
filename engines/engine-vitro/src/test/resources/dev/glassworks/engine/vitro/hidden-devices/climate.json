@@ -1,0 +1,213 @@
+{
+ "areas": [
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": "ground",
+   "temperature_entity_id": "sensor.hall_t",
+   "humidity_entity_id": "sensor.hall_h"
+  },
+  {
+   "area_id": "garage",
+   "name": "Garage",
+   "floor_id": "ground",
+   "temperature_entity_id": "sensor.garage_t"
+  },
+  {
+   "area_id": "attic",
+   "name": "Attic"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0
+  }
+ ],
+ "devices": [],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.security.devices": "Devices",
+  "ui.panel.lovelace.strategy.security.other_devices": "Other devices",
+  "ui.panel.lovelace.strategy.security.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.security.active_alerts": "Active alerts",
+  "ui.panel.lovelace.strategy.security.activity": "Activity",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "panel": "climate",
+ "components": [],
+ "states": [
+  {
+   "entity_id": "sensor.hall_t",
+   "state": "21",
+   "attributes": {
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "sensor.hall_h",
+   "state": "40",
+   "attributes": {
+    "device_class": "humidity"
+   }
+  },
+  {
+   "entity_id": "sensor.garage_t",
+   "state": "9",
+   "attributes": {
+    "device_class": "temperature"
+   }
+  },
+  {
+   "entity_id": "climate.hall",
+   "state": "heat",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "fan.hall",
+   "state": "off",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "climate.attic",
+   "state": "off",
+   "attributes": {
+    "supported_features": 1
+   }
+  },
+  {
+   "entity_id": "humidifier.spare",
+   "state": "off",
+   "attributes": {}
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.hall_t",
+    "ai": "hall"
+   },
+   {
+    "ei": "sensor.hall_h",
+    "ai": "hall"
+   },
+   {
+    "ei": "sensor.garage_t",
+    "ai": "garage"
+   },
+   {
+    "ei": "climate.hall",
+    "ai": "hall"
+   },
+   {
+    "ei": "fan.hall",
+    "ai": "hall"
+   },
+   {
+    "ei": "climate.attic",
+    "ai": "attic"
+   },
+   {
+    "ei": "humidifier.spare"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "hidden": [
+  "sensor.hall_h",
+  "sensor.garage_t",
+  "fan.hall",
+  "humidifier.spare"
+ ],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.hall_t",
+      "name": "Temperature",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "climate.hall",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Attic",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-attic"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "climate.attic",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261223.0"
+}
