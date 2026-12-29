@@ -210,6 +210,7 @@ export async function readFirmwareVersion(
 /**
  * Reads every readable non-empty firmware property from `[...props, 'ro.build.display.id']`
  * (accepting only commands with exit code 0, each with its own short timeout).
+ * Retries a property once when `getprop` throws/times out or exits non-zero (empty exit 0 is not a failure).
  * Used during Undo so a backup captured from a fallback property still matches the same panel
  * when the preferred property is readable later.
  */
@@ -225,13 +226,17 @@ export async function readAllFirmwareVersions(
   for (const prop of candidates) {
     if (outer?.aborted) break;
     if (!/^[A-Za-z0-9._-]+$/.test(prop)) continue;
-    try {
-      const r = await panel.run(`getprop ${prop}`, propSignal(perPropMs, outer));
-      if (r.code !== 0) continue;
-      const val = r.out.replace(/\r/g, '').split('\n')[0]?.trim() ?? '';
-      if (val && val.toLowerCase() !== 'unknown' && !values.includes(val)) values.push(val);
-    } catch {
-      /* try next property */
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (outer?.aborted) break;
+      try {
+        const r = await panel.run(`getprop ${prop}`, propSignal(perPropMs, outer));
+        if (r.code !== 0) continue;
+        const val = r.out.replace(/\r/g, '').split('\n')[0]?.trim() ?? '';
+        if (val && val.toLowerCase() !== 'unknown' && !values.includes(val)) values.push(val);
+        break;
+      } catch {
+        /* failed or timed out: try once more, then move on */
+      }
     }
   }
   return values;

@@ -320,4 +320,34 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     const noHash: BackupMeta = { ...rec.meta, files: rec.meta.files.map((f) => ({ ...f, sha256: '' })) };
     expect(await store.file(noHash, 'vbmeta')).toBeUndefined();
   });
+
+  it('readAllFirmwareVersions retries once on throw or non-zero exit, never retries empty exit 0, and moves on after two failures', async () => {
+    const calls: string[] = [];
+    let throwOnce = true;
+    let nonZeroOnce = true;
+    const panel = {
+      run: async (cmd: string) => {
+        calls.push(cmd);
+        if (cmd === 'getprop persist.sys.ver') {
+          if (throwOnce) { throwOnce = false; throw new Error('timed out'); }
+          return { out: '4.6.20\n', code: 0 };
+        }
+        if (cmd === 'getprop ro.vendor.ver') {
+          if (nonZeroOnce) { nonZeroOnce = false; return { out: '', code: 1 }; }
+          return { out: 'vendor-4.6.20\n', code: 0 };
+        }
+        if (cmd === 'getprop ro.empty.prop') return { out: '\n', code: 0 };
+        if (cmd === 'getprop ro.always.fail') return { out: '', code: 1 };
+        if (cmd === 'getprop ro.build.display.id') return { out: 'BUILD-1\n', code: 0 };
+        return { out: '', code: 0 };
+      },
+    };
+    const versions = await readAllFirmwareVersions(panel, ['persist.sys.ver', 'ro.vendor.ver', 'ro.empty.prop', 'ro.always.fail']);
+    expect(versions).toEqual(['4.6.20', 'vendor-4.6.20', 'BUILD-1']);
+    expect(calls.filter((c) => c === 'getprop persist.sys.ver')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'getprop ro.vendor.ver')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'getprop ro.empty.prop')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'getprop ro.always.fail')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'getprop ro.build.display.id')).toHaveLength(1);
+  });
 });
