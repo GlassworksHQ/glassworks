@@ -14,14 +14,18 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HostViewport
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.wrapVisibility
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -172,5 +176,60 @@ class ScreenConditionsTest {
             resize(true)
             views.expect(View.VISIBLE)
         }
+    }
+
+    /** A `not` group combining `time` and `screen` follows 2026.12 (!(a && b)) and 2027.1 (!(a || b)). */
+    @Test fun notGroupWithTimeAndScreenRespectsReleaseSemantics() {
+        store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        val viewport = HostViewport(activity.resources).apply { resized(401, 600) } // 401 CSS px at mdpi (1x)
+
+        fun millisAt(hour: Int): Long = java.util.Calendar.getInstance(HaLocale.timeZone()).apply {
+            set(2026, java.util.Calendar.JUNE, 15, hour, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        fun contextAt(version: String, instant: Long): VitroCardContext {
+            val cfg = JSONObject().put("version", version)
+            return VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                haConfig = { cfg }, now = { instant },
+            ).also { it.session.viewport = viewport }
+        }
+
+        val noon = millisAt(12)
+        val evening = millisAt(20)
+        val daytime = VisibilityCondition.Time(after = 9 * 3600, before = 17 * 3600, weekdays = null)
+        val notTimeAndState = listOf(VisibilityCondition.Not(listOf(daytime, VisibilityCondition.State("light.desk", "on", null))))
+        val notTimeAndScreen = listOf(VisibilityCondition.Not(listOf(daytime, VisibilityCondition.Screen("(max-width: 400px)"))))
+
+        assertTrue(notTimeAndState.single().dependsOnTime())
+        assertTrue(notTimeAndScreen.single().dependsOnTime())
+        assertEquals(5L * 3600 * 1000 + 250L, VisibilityCondition.msUntilNextTimeBound(notTimeAndState, noon))
+        assertEquals(5L * 3600 * 1000 + 250L, VisibilityCondition.msUntilNextTimeBound(notTimeAndScreen, noon))
+
+        // At 12:00 (time=true) with light.desk=off (false) and 401 CSS px (max-width: 400px = false):
+        // 2026.12 negates AND -> !(true && false) = true; 2027.1 negates OR -> !(true || false) = false.
+        val ctx202612Noon = contextAt("2026.12.0", noon)
+        val ctx202701Noon = contextAt("2027.1.0", noon)
+        assertTrue("2026.12 not([time=true, state=false]) holds", ctx202612Noon.holds(notTimeAndState))
+        assertFalse("2027.1 not([time=true, state=false]) hides", ctx202701Noon.holds(notTimeAndState))
+        assertTrue("2026.12 not([time=true, screen=false]) holds at 401 CSS px", ctx202612Noon.holds(notTimeAndScreen))
+        assertFalse("2027.1 not([time=true, screen=false]) hides at 401 CSS px", ctx202701Noon.holds(notTimeAndScreen))
+
+        // At 20:00 (time=false) with light.desk=off (false) and 401 CSS px (false): both releases hold.
+        val ctx202612Eve = contextAt("2026.12.0", evening)
+        val ctx202701Eve = contextAt("2027.1.0", evening)
+        assertTrue("2026.12 not([time=false, state=false]) holds", ctx202612Eve.holds(notTimeAndState))
+        assertTrue("2027.1 not([time=false, state=false]) holds", ctx202701Eve.holds(notTimeAndState))
+        assertTrue("2026.12 not([time=false, screen=false]) holds at 401 CSS px", ctx202612Eve.holds(notTimeAndScreen))
+        assertTrue("2027.1 not([time=false, screen=false]) holds at 401 CSS px", ctx202701Eve.holds(notTimeAndScreen))
+
+        // Narrow to 400 CSS px (max-width: 400px = true) at 20:00 (time=false): 2026.12 holds, 2027.1 hides.
+        viewport.resized(400, 600)
+        assertTrue("2026.12 not([time=false, screen=true]) holds at 400 CSS px", ctx202612Eve.holds(notTimeAndScreen))
+        assertFalse("2027.1 not([time=false, screen=true]) hides at 400 CSS px", ctx202701Eve.holds(notTimeAndScreen))
     }
 }

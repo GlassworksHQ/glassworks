@@ -182,6 +182,8 @@ class BatchDAccessAndFeaturesTest {
             putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
             putLocal(EntityState("light.wall", "off", mapOf("friendly_name" to "Wall")))
             putLocal(EntityState("light.dbl", "off", mapOf("friendly_name" to "Double")))
+            putLocal(EntityState("light.hold", "off", mapOf("friendly_name" to "Hold")))
+            putLocal(EntityState("light.tapnone", "off", mapOf("friendly_name" to "TapNone")))
             putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
         }
         val json = """{
@@ -191,16 +193,20 @@ class BatchDAccessAndFeaturesTest {
                 {"entity": "light.desk", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}},
                 {"entity": "light.wall", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "none"}},
                 {"entity": "light.dbl", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "double_tap_action": {"action": "more-info"}},
+                {"entity": "light.hold", "tap_action": {"action": "none"}, "hold_action": {"action": "toggle"}},
+                {"entity": "light.tapnone", "tap_action": {"action": "none"}},
                 {"entity": "light.lamp"}
             ]
         }"""
-        val card = PictureCardView(ctx(store), LovelaceParser.parseCard(JSONObject(json))!!)
+        val card = PictureCardView(ctx(store, version = "2027.1.0"), LovelaceParser.parseCard(JSONObject(json))!!)
         mount(card)
 
         fun iconNamed(prefix: String) = all(card).single { it.contentDescription?.toString()?.startsWith(prefix) == true }
         val inert = iconNamed("Desk : ")
         val inertDoubleNone = iconNamed("Wall : ")
         val doubleOnly = iconNamed("Double : ")
+        val explicitHold = iconNamed("Hold : ")
+        val tapNoneOnly = iconNamed("TapNone : ")
         val active = iconNamed("Lamp : ")
 
         for (view in listOf(inert, inertDoubleNone)) {
@@ -210,6 +216,9 @@ class BatchDAccessAndFeaturesTest {
             assertFalse("inert icon is not an a11y control", VitroAccess.isControl(view))
         }
         assertTrue("double-tap-only icon stays clickable and focusable", doubleOnly.isClickable && doubleOnly.isFocusable)
+        assertTrue("explicit hold icon stays long-clickable and focusable on 2027.1", !explicitHold.isClickable && explicitHold.isLongClickable && explicitHold.isFocusable)
+        assertFalse("2027.1 tap_action: none without explicit hold stays unclickable", tapNoneOnly.isClickable)
+        assertFalse("2027.1 tap_action: none without explicit hold stays unfocusable", tapNoneOnly.isFocusable)
         assertTrue("active icon stays clickable and focusable", active.isClickable && active.isFocusable)
 
         // Subsequent state update must not re-enable focus/click on inert icons.
@@ -220,6 +229,14 @@ class BatchDAccessAndFeaturesTest {
         assertFalse("still not focusable after update", inert.isFocusable)
         assertFalse("double_tap_action: none still not clickable after update", inertDoubleNone.isClickable)
         assertFalse("double_tap_action: none still not focusable after update", inertDoubleNone.isFocusable)
+
+        // On 2026.12, default hold_action: more-info keeps tap_action: none focusable while explicit none stays inert.
+        val card202612 = PictureCardView(ctx(store, version = "2026.12.0"), LovelaceParser.parseCard(JSONObject(json))!!)
+        mount(card202612)
+        val decTapNone = all(card202612).single { it.contentDescription?.toString()?.startsWith("TapNone : ") == true }
+        val decInert = all(card202612).single { it.contentDescription?.toString()?.startsWith("Desk : ") == true }
+        assertTrue("2026.12 tap_action: none keeps default hold focusable", !decTapNone.isClickable && decTapNone.isLongClickable && decTapNone.isFocusable)
+        assertFalse("2026.12 explicit none stays inert", decInert.isClickable || decInert.isLongClickable || decInert.isFocusable)
     }
 
     // ---- p2 #7: steppers spinbutton role & keyboard shortcuts ----
