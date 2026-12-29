@@ -2,6 +2,7 @@
 // Only the Worker can call these methods. A receipt id is a lookup key, never a credential.
 import { DurableObject } from 'cloudflare:workers';
 import { redact } from '../../../tools/remote-bench/policy.mjs';
+import { reviewedLog } from '../../../tools/remote-bench/log-excerpt.mjs';
 import {
   describeReport,
   digest,
@@ -37,8 +38,9 @@ function prepare(input) {
   if (!validReport(input, reportFiles)) return;
   if (input.note !== undefined && !clean(input.note, 600)) return;
   if (input.contact !== undefined && (!clean(input.contact, 120) || input.contact.includes('\n'))) return;
-  const { frame, check, copy, note, contact } = input;
-  return { frame, check, copy, ...describeReport(input, reportWords), note, contact };
+  if (input.excerpt !== undefined && !reviewedLog(input.excerpt)) return;
+  const { frame, check, copy, note, contact, excerpt } = input;
+  return { frame, check, copy, ...describeReport(input, reportWords), note, contact, excerpt: excerpt?.text };
 }
 
 export class KilnInbox extends DurableObject {

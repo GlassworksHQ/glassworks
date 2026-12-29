@@ -168,6 +168,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Private Kiln reports.</b> Gather receives the details you preview, including any note or contact you add.
+            You can also choose to include up to 12 recent technical log lines. This is off by default. Kiln filters
+            likely private details locally. Review the excerpt and remove anything personal before including it.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
             from the receipt or it expires 24 hours after delivery, including replies and files. Incomplete uploads

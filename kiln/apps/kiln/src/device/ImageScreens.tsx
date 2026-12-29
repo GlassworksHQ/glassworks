@@ -4,6 +4,7 @@
 // the rest of Kiln (docs/design/kiln): one idea per screen, one ember button, the log one click away. What the device
 // is called and what only it needs said come from the frame (DeviceFrame `the`, `short`, `words`).
 import { Outcome } from '../components/Outcome';
+import { StoppedInstall } from '../report/CheckDetails';
 import { fmtSize, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { useContext, useMemo, useState } from 'react';
@@ -608,6 +609,7 @@ export function ImageError({ f, s, d = f.frame }: P) {
       {/* Back to the download, when the step that stopped can start over from it; Start over and the restore point are the rail's */}
       <Foot back={!s.wifiOnFailed && !f.inPlace && f.tryAgainLands() !== 'image' ? { run: () => f.retry() } : undefined} backLabel={t('image.error.backToDownload')}>
         <span className="links">
+          {!restoreOnly && !s.undo && !f.recipe.community && <StoppedInstall frame={f.frame.id} log={s.log} />}
           {s.flashFailed && !f.recipe.community && !f.inPlace && !s.noFill && <button type="button" className="btn ghost" onClick={() => f.retryWithoutFill()}>{t('image.error.noFill')}</button>}
           {s.wifiOnFailed && <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.connectAdb()}>{t('image.error.connectAgain')}</button>}
         </span>

@@ -429,6 +429,8 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'install', now: Date.now() - 30_000 });
       if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
       progress(0.55, 'backup', t('wizard.firing.backUp'), '');
+      dispatch({ type: 'log', line: '10:14:52 boot read twice, hashes match' });
+      dispatch({ type: 'log', line: `10:14:55 ${t('diagnosis.check.bootInspect')}` });
       dispatch({ type: 'log', line: `10:15:00 ${LOADER_PUT_BACK}` });
       dispatch({ type: 'fail', failure: {
         ...explain(new BootImageRefused(t('diagnosis.check.bootTail'),

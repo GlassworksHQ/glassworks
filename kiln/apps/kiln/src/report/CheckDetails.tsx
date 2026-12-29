@@ -6,6 +6,7 @@ import type { StandardSession } from '../standard/session';
 import type { Failure } from '../wizard/state';
 import { diagnosisReport, type Diagnosis, type StartupScreen } from '../wizard/diagnosis';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { LogReview } from './LogReview';
 import { ReceiptPanel } from './Receipt';
 import { gatherService } from './gatherService';
 import { HandoffError, newTicket, previewFacts, remember, submit, type Receipt, type Ticket } from './handoff';
@@ -19,11 +20,22 @@ interface Props {
   screen?: StartupScreen;
   primary?: boolean;
   localOnly?: boolean;
+  log?: readonly string[];
 }
-// Returning to the same failure reopens its receipt, not a second form. Discard with the attempt.
-const deliveries = new WeakMap<Failure, { ticket: Ticket; confirmed?: boolean }>();
+// The wizard, APK and image installers each own their failed attempt and dispose of it on retry.
+const deliveries = new WeakMap<object, { ticket: Ticket; confirmed?: boolean }>();
 
-function Review({ session, failure, screen, diagnosis, enabled }: Props & { diagnosis: Diagnosis; enabled: boolean }) {
+interface ReviewProps {
+  frame: string;
+  failure: object;
+  diagnosis: Diagnosis;
+  enabled: boolean;
+  log?: readonly string[];
+  session?: StandardSession;
+  screen?: StartupScreen;
+}
+
+function Review({ frame, session, failure, screen, diagnosis, enabled, log }: ReviewProps) {
   const t = useKilnT();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
@@ -33,9 +45,9 @@ function Review({ session, failure, screen, diagnosis, enabled }: Props & { diag
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
   const op = useRef<AbortController | null>(null);
-  const frame = session.standard.id;
-  const [source] = useState(() => (enabled ? session.reportEvidence : undefined));
-  const preview = enabled ? previewFacts(frame, diagnosis, screen, source, note, contact) : undefined;
+  const [source] = useState(() => (enabled ? session?.reportEvidence : undefined));
+  const [excerpt, setExcerpt] = useState('');
+  const preview = enabled ? previewFacts(frame, diagnosis, screen, source, note, contact, excerpt) : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);
   useEffect(
     () => () => {
@@ -81,6 +93,7 @@ function Review({ session, failure, screen, diagnosis, enabled }: Props & { diag
           <ReportPreview title={report.title} body={report.body} />
           {preview && (
             <>
+              {!!log?.length && <LogReview log={log} busy={busy} included={!!excerpt} change={setExcerpt} />}
               <details className={x.optional}>
                 <summary>{t('handoff.optional')}</summary>
                 <label>
@@ -121,7 +134,7 @@ function Review({ session, failure, screen, diagnosis, enabled }: Props & { diag
                   {t('handoff.contact')} · {preview.facts.contact}
                 </p>
               )}
-              <p className="small">{t('handoff.privacy')}</p>
+              <p className="small">{excerpt ? t('handoff.log.privacy') : t('handoff.privacy')}</p>
               {status !== undefined && (
                 <p role="alert" className="status err">
                   {status === 429 ? t('handoff.later') : t('handoff.error')}
@@ -152,22 +165,33 @@ function Review({ session, failure, screen, diagnosis, enabled }: Props & { diag
 }
 
 export function CheckDetails(props: Props) {
-  const t = useKilnT();
-  const { failure, primary, session, localOnly } = props;
+  const { failure, session, localOnly } = props;
   const service = gatherService();
   const enabled = !!service && !localOnly && (!session.simulated || service.startsWith('http://127.0.0.1:'));
   const check = failure.at === 1 ? 'connectStopped' : failure.at === 2 ? 'installStopped' : 'setupStopped';
-  const diagnosis = failure.diagnosis ?? { check };
+  const diagnosis: Diagnosis = failure.diagnosis ?? { check };
   if (!enabled && !failure.diagnosis) return null;
+  return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} />;
+}
+
+/** Flows without a wizard backup can submit the same private report, without any file capability. */
+export function StoppedInstall({ frame, log }: { frame: string; log: readonly string[] }) {
+  const service = gatherService();
+  if (!service || (service.startsWith('https:') && new URLSearchParams(location.search).has('demo'))) return null;
+  return <ReportButton frame={frame} failure={log} log={log} diagnosis={{ check: 'installStopped' }} enabled />;
+}
+
+function ReportButton({ primary, ...props }: ReviewProps & { primary?: boolean }) {
+  const t = useKilnT();
   return (
     <Dialog.Root>
       <Dialog.Trigger className={primary ? 'btn ember' : 'link'}>
-        {enabled ? t('handoff.trigger') : t('diagnosis.review')}
+        {props.enabled ? t('handoff.trigger') : t('diagnosis.review')}
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className={'sheet report ' + sheet.sheet}>
-          <Review {...props} diagnosis={diagnosis} enabled={enabled} />
+          <Review {...props} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

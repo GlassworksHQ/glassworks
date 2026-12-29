@@ -285,6 +285,12 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
           <details>
             <summary>{t('handoff.show')}</summary>
             <ReportPreview title={receipt.title} body={receipt.body} />
+            {receipt.excerpt && (
+              <>
+                <h4>{t('handoff.log.title')}</h4>
+                <pre className={x.logText}>{receipt.excerpt}</pre>
+              </>
+            )}
             {receipt.note && <p className={x.note}>{receipt.note}</p>}
             {receipt.contact && <p>{receipt.contact}</p>}
             <CopyReport title={receipt.title} body={receipt.body} />

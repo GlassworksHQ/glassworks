@@ -255,6 +255,7 @@ function display(r) {
     aside = part('aside', '', 'stack');
   const source = block('What Kiln observed');
   source.append(part('pre', r.body));
+  if (r.excerpt) source.append(part('h3', 'Reviewed log excerpt'), part('pre', r.excerpt));
   if (r.note) source.append(part('h3', 'Owner’s note'), part('p', r.note, 'body'));
   if (r.contact) source.append(part('h3', 'Contact'), part('p', r.contact, 'body'));
   facts.append(source);

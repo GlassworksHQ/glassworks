@@ -66,10 +66,21 @@ export function validReport(data, files) {
       'copy',
       'note',
       'contact',
+      'excerpt',
     ])
   )
     return false;
   const { frame, check, during, loader, header, asset, status, screen, copy } = data;
+  const { excerpt } = data;
+  if (
+    excerpt !== undefined &&
+    (!knownKeys(excerpt, ['reviewed', 'text']) ||
+      excerpt.reviewed !== true ||
+      typeof excerpt.text !== 'string' ||
+      !excerpt.text.length ||
+      excerpt.text.length > 1600)
+  )
+    return false;
   if (typeof frame !== 'string' || !Object.hasOwn(files, frame) || !checks.includes(check)) return false;
   if (during !== undefined && !steps.includes(during)) return false;
   if (loader !== undefined && !['restored', 'unconfirmed'].includes(loader)) return false;
@@ -95,7 +106,7 @@ export function validReport(data, files) {
   );
 }
 
-// Rebuild the preview from fixed catalog sentences on both sides. No exception messages or logs.
+// Rebuild the diagnosis from fixed catalog sentences. A reviewed log excerpt stays separate.
 export function describeReport(data, words) {
   const { frame, check, during, loader, header, asset, status, screen, copy } = data;
   const t = (id, args = {}) => words['diagnosis.' + id].replace(/\{(\w+)\}/g, (_, key) => String(args[key]));

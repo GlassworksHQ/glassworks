@@ -131,6 +131,44 @@ test('rejects invalid fields, raw logs, secrets and files unrelated to the selec
   assert.equal((await ok(c.owner())).reply.text, 'Try later.');
 });
 
+test('only a reviewed, bounded excerpt can reach the private detail view and receipt', async () => {
+  const c = client();
+  const text = 'Checking the boot image layout\nRead interrupted';
+  const data = { ...example, excerpt: { text, reviewed: true } };
+  for (const excerpt of [
+    text,
+    { text },
+    { text, reviewed: false },
+    { text, reviewed: true, raw: 'unreviewed' },
+    ...[
+      '',
+      'password=fictional',
+      'serial: example',
+      '192.0.2.4',
+      'user@example.invalid',
+      'https://example.invalid',
+      'Read\rerror',
+      '/Users/example/file',
+      'trace\u202edetails',
+      'x'.repeat(201),
+      Array(13).fill('read').join('\n'),
+      Array(12)
+        .fill('a '.repeat(85) + 'b')
+        .join('\n'),
+    ].map((value) => ({ reviewed: true, text: value })),
+  ])
+    assert.equal((await c.create({ ...example, excerpt })).status, 400);
+  const receipt = await ok(c.create(data));
+  assert.equal(receipt.excerpt, text);
+  assert.equal((await ok(c.create(data))).created, receipt.created);
+  assert.equal((await c.create(example)).status, 409);
+  assert.equal((await ok(c.team(receipt.id))).excerpt, text);
+  assert.equal((await ok(c.owner())).excerpt, text);
+  assert.ok(!(await ok(c.team())).some((row) => 'excerpt' in row || row.subject.includes('Read interrupted')));
+  assert.equal((await c.owner({ op: 'delete' })).status, 204);
+  assert.equal((await c.team(receipt.id)).status, 410);
+});
+
 test('temporary evidence only allows a local question and a reviewed, bounded answer', async () => {
   const c = client();
   const { id, expires } = await ok(c.create(example));

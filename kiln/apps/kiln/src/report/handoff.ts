@@ -4,6 +4,7 @@ import { gatherService } from './gatherService';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { toHex } from '@glassworks/kiln-core';
 import { redact } from '../../../../../tools/remote-bench/policy.mjs';
+import { reviewedLog } from '../../../../../tools/remote-bench/log-excerpt.mjs';
 import {
   describeReport,
   digest,
@@ -29,6 +30,7 @@ export function previewFacts(
   source: BootEvidence | undefined,
   note = '',
   contact = '',
+  excerpt = '',
 ) {
   if (!Object.hasOwn(INSTALLERS, frame)) return;
   const assets = Object.values(INSTALLERS[frame]?.flows ?? {}).flatMap((f) =>
@@ -44,6 +46,10 @@ export function previewFacts(
   if (screen && d.check === 'startup') facts.screen = screen;
   if (note.trim()) facts.note = redact(note.trim()).slice(0, 600);
   if (contact.trim()) facts.contact = redact(contact.trim()).slice(0, 120);
+  if (excerpt) {
+    facts.excerpt = { reviewed: true, text: excerpt };
+    if (!reviewedLog(facts.excerpt)) return;
+  }
   if (!validReport(facts, { [frame]: assets })) return;
   const report = describeReport({ ...facts, copy: 'none' }, en);
   if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
