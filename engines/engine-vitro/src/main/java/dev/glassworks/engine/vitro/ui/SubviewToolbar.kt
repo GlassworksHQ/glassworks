@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -55,7 +56,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     val size = if (panel) 20f else theme.headerSize(true)
     val title = TextView(context).apply {
         text = view.title
-        textSize = size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
         gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this@subviewBackRow)) Gravity.RIGHT else Gravity.LEFT

@@ -40,10 +40,7 @@ class HaPageStorageTest {
     fun reportsAreKeptInTheOrderTheyCame() {
         repeat(50) { HaPageStorage.putLater(app, ha, """{"n":"$it"}""") }
         HaPageStorage.putLater(app, ha, """{"n":"last"}""")
-        val deadline = System.currentTimeMillis() + 5_000
-        while (HaPageStorage.of(app).items(ha)?.optString("n") != "last" && System.currentTimeMillis() < deadline) Thread.sleep(10)
-        // An earlier report never lands after the last one.
-        Thread.sleep(200)
+        finishPageWrites()
         assertEquals("last", HaPageStorage.of(app).items(ha)!!.getString("n"))
     }
 
@@ -63,7 +60,7 @@ class HaPageStorageTest {
         assertNull(s.items(ha))
         // A report after the reset, as the page goes away or on its 5 s check, keeps nothing.
         HaPageStorage.putLater(app, ha, """{"late":"1"}""")
-        Thread.sleep(300)
+        finishPageWrites()
         assertNull(s.items(ha))
         assertTrue(app.getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE).all.isEmpty())
     }
@@ -110,8 +107,7 @@ class HaPageStorageTest {
         s.put(ha, """{"period":"today","dockedSidebar":"\"docked\""}""", at = 100)
         HaPageStorage.putLater(app, ha, """{"period":"this_year","dockedSidebar":"\"docked\""}""")
         HaPageStorage.changeLater(app, ha, "dockedSidebar", "\"auto\"")
-        val deadline = System.currentTimeMillis() + 5_000
-        while (s.items(ha)?.optString("dockedSidebar") != "\"auto\"" && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        finishPageWrites()
         assertEquals(listOf("this_year", "\"auto\""), listOf("period", "dockedSidebar").map { s.items(ha)!!.getString(it) })
         // Without a report nobody knows how old its first one's items are.
         s.clear(); HaPageStorage.closed = false

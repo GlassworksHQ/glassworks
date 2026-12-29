@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -176,7 +177,8 @@ class MediaControlCardTest {
         context = activity, haBase = FakeHaServer.BASE, store = store,
         haConfig = { haVersion?.let { JSONObject().put("version", it) } ?: JSONObject() },
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, callService = { d, sv, data, _ -> calls += "$d.$sv ${data ?: ""}" }, navigate = {}, openMoreInfo = {},
+        accessToken = { FakeHaServer.TOKEN }, callService = { d, sv, data, _ -> calls += "$d.$sv ${data ?: ""}" },
+        navigate = { calls += it }, openMoreInfo = { calls += "info:$it" },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
@@ -188,6 +190,28 @@ class MediaControlCardTest {
     }
     private fun texts(card: View) = all(card).filterIsInstance<TextView>().filter { shown(card, it) && it.text.isNotEmpty() }.map { it.text.toString() }
     private fun buttons(card: View) = all(card).filter { shown(card, it) && it.isClickable && it.contentDescription != null }.map { it.contentDescription.toString() }
+
+    @Test
+    fun browseOpensThePlayersLibraryAndOnlyTheMenuOpensDetails() {
+        val card = card(player("idle", MediaControlCardView.PLAY or MediaControlCardView.BROWSE_MEDIA))
+        all(card).single { it.contentDescription == "Browse media" }.performClick()
+        assertEquals(listOf("/media-browser/media_player.lounge"), calls)
+        all(card).single { it.contentDescription == "More info" }.performClick()
+        assertEquals(listOf("/media-browser/media_player.lounge", "info:media_player.lounge"), calls)
+    }
+
+    @Test
+    fun aPlayingSpeakerUsesTheLocalizedPauseLabel() {
+        val language = HaText.language
+        val previous = HaText.installed()
+        try {
+            HaText.install("es", mapOf("ui.card.media_player.media_pause" to "Pausar"))
+            val c = card(player("playing", 1))
+            assertTrue("Pausar" in buttons(c))
+        } finally {
+            if (language == null) HaText.reset() else HaText.install(language, previous)
+        }
+    }
 
     @Test
     fun anIdleSonosShowsPlayBrowseAndJoin() {

@@ -788,7 +788,7 @@ object LovelaceParser {
             cards = cards,
             badges = badges,
             subview = raw.optBoolean("subview", false),
-            backPath = raw.optString("back_path", "").ifEmpty { null },
+            backPath = raw.text("back_path"),
             strategy = hasStrategy(raw),
             raw = raw,
             sidebar = ViewSidebar.parse(raw.optJSONObject("sidebar"), ::parseSection),

@@ -1,9 +1,16 @@
 // The rules InstallFlow keeps whatever the recipe does, with a made-up recipe on simulated fastboot.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
-import { InstallFlow, restoreFromBackup, type BackupMeta, type BackupPlan, type FlowUi, type Recipe } from '../src';
+import {
+  BackupIntegrityError, BackupRefused, BackupStore, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
+  type BackupMeta, type BackupPlan, type FlowUi, type Recipe,
+} from '../src';
+import { installFakeIdb } from './fakeIdb';
+
+let restoreIdb: (() => void) | undefined;
+afterEach(() => { restoreIdb?.(); restoreIdb = undefined; vi.useRealTimers(); });
 
 /** The made-up frame marks a patched boot with 0xee in its first byte. */
 const MARK = 0xee;
@@ -128,13 +135,24 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     expect(u.flashed).toEqual([]);
   });
 
+  it.each(['boot', 'vbmeta'])('refuses, never skips, a check on %s when its data is gone after the first look', async (part) => {
+    const files = new Map([['boot', new Uint8Array(4096)], ['vbmeta', new Uint8Array(4096)]]);
+    let looks = 0;
+    const get = files.get.bind(files);
+    files.get = (p) => (p === part && ++looks > 1 ? undefined : get(p));
+    const withOurs: BackupPlan = { ...plan, ours: { vbmeta: { what: 'vbmeta', is: async () => false } } };
+    const refused = checkRestorable(withOurs, files);
+    await expect(refused).rejects.toBeInstanceOf(BackupRefused);
+    await expect(refused).rejects.toThrow(`this backup is missing ${part}`);
+  });
+
   it('asks the recipe whether boot is patched, for the backup and for undo', async () => {
     const t = run(recipe());
     expect((await t.install()).meta.bootWasPatched).toBe(false);
     const patched = new Uint8Array(4096); patched[0] = MARK;
     const u = new FakeUboot();
     await expect(restoreFromBackup(plan, new Fastboot(u), new Map([['boot', patched], ['vbmeta', new Uint8Array(4096)]]), () => {}))
-      .rejects.toThrow('this backup was taken after an earlier install, so please choose the backup from your first install');
+      .rejects.toThrow("this backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware");
     expect(u.flashed).toEqual([]);
   });
 
@@ -146,7 +164,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     it('undo refuses a backup whose part is ours, and writes nothing', async () => {
       const u = new FakeUboot();
       await expect(restoreFromBackup(withOurs, new Fastboot(u), new Map([['boot', new Uint8Array(4096)], ['vbmeta', ours]]), () => {}))
-        .rejects.toThrow('this backup\'s verified-boot data is already modified, so please choose the backup from your first install');
+        .rejects.toThrow("this backup's verified-boot data is already modified, so please choose the backup made before Glassworks was installed on your panel's current firmware");
       expect(u.flashed).toEqual([]);
       expect(u.rebooted).toBe(false);
     });
@@ -211,5 +229,64 @@ describe('InstallFlow.connectAdb', () => {
     }
     expect(closed).toBe(1);
     expect(logs.some((l) => /stopped answering.*connecting again/.test(l))).toBe(true);
+  });
+});
+
+describe('InstallFlow backup collision retry and post-save read-back verification', () => {
+  it('saves under the next free second id when two store instances save in the same second', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T10:15:30Z'));
+    const store1 = new BackupStore('two-tabs-db');
+    const store2 = new BackupStore('two-tabs-db');
+    const ui: FlowUi = { log: () => {}, progress: () => {}, partition: () => {}, ask: (_, action) => action() };
+    const mkFlow = (backups: BackupStore) => new InstallFlow(recipe(), {
+      asset: async () => new Uint8Array(0), hasAsset: async () => false, backups,
+      key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+      devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
+    }, ui);
+
+    const u1 = new FakeUboot(); u1.data('boot').fill(0x11);
+    const u2 = new FakeUboot(); u2.data('boot').fill(0x22);
+    const [r1, r2] = await Promise.all([
+      mkFlow(store1).install(new Fastboot(u1)),
+      mkFlow(store2).install(new Fastboot(u2)),
+    ]);
+
+    expect(r1.meta.id).not.toBe(r2.meta.id);
+    expect(r1.meta.id).toMatch(/^test-backup-\d{8}-\d{6}$/);
+    expect(r2.meta.id).toMatch(/^test-backup-\d{8}-\d{6}$/);
+    const all = await store1.originals();
+    expect(all).toHaveLength(2);
+    // Both backups remain intact with their own boot bytes
+    const byId = new Map(await Promise.all(all.map(async (m) => [m.id, (await store1.files(m)).find((f) => f.part === 'boot')!.data[0]] as const)));
+    expect(byId.get(r1.meta.id)).toBe(0x11);
+    expect(byId.get(r2.meta.id)).toBe(0x22);
+  });
+
+  it('stops before writing, puts the loader back, and never fires onBackupVerified when post-save read-back fails', async () => {
+    const uboot = new FakeUboot();
+    const logs: string[] = [];
+    let loaderRestored = false;
+    let verifiedCount = 0;
+    const flow = new InstallFlow(recipe({
+      restoreLoader: async () => { loaderRestored = true; },
+    }), {
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: {
+        save: async () => {},
+        original: async () => undefined,
+        files: async (meta) => { throw new BackupIntegrityError(`backup ${meta.id}'s boot does not match its checksum (damaged)`); },
+      },
+      onBackupVerified: () => { verifiedCount++; },
+      key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+      devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
+    }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+
+    await expect(flow.install(new Fastboot(uboot))).rejects.toBeInstanceOf(BackupIntegrityError);
+    expect(uboot.flashed).toEqual([]);
+    expect(loaderRestored).toBe(true);
+    expect(verifiedCount).toBe(0);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
   });
 });

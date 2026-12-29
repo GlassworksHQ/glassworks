@@ -29,11 +29,14 @@ class EditedDashboardsTest {
     /** The reads on their way, answered by the test. */
     private val reads = ArrayList<Pair<String?, (DashboardConfig?, Boolean) -> Unit>>()
     private val log = ArrayList<String>()
+    /** The failed dashboards the client was asked to read again. */
+    private val loads = ArrayList<String?>()
     private val waits = ArrayList<Pair<Long, () -> Unit>>()
     private var panelListed = true
     private val edited = EditedDashboards(
         listed = { panelListed },
         at = { at }, mine = { !visiting && it.startsWith(base) }, fetch = { path, done -> reads += path to done }, draws = { _, _ -> draws },
+        load = { loads += it }, release = { log += "released" },
         later = { ms, again -> waits += ms to again }, whenIdle = { log += "asked" }, again = { log += "again $it" }, takeBack = { log += "back $it" },
     )
 
@@ -45,6 +48,8 @@ class EditedDashboardsTest {
         edited.updated("energy")
         assertTrue("no Lovelace config read for Energy", reads.isEmpty())
         edited.reconnected(failed = true)
+        assertTrue("HA's page isn't asked before Energy is read", log.isEmpty())
+        assertTrue(edited.reread("energy", config))
         visiting = true
         edited.idle()
         assertEquals(listOf("asked"), log)
@@ -57,17 +62,23 @@ class EditedDashboardsTest {
     @Test fun aPanelLosingItsConnectionWhileWaitingForIdleNeedsFreshConfirmation() {
         at = "$base/light"
         edited.reconnected(failed = true)
+        edited.reread("light", config)
         panelListed = false
         edited.idle()
         edited.reconnected(failed = false)
         edited.updated("light")
         edited.idle()
-        assertEquals(listOf("asked"), log)
+        assertEquals(listOf("asked", "released"), log)
         assertTrue(reads.isEmpty())
+        assertEquals(listOf("light"), loads)
         panelListed = true
         edited.look()
+        assertEquals("read on the new connection", listOf("light", "light"), loads)
         edited.idle()
-        assertEquals(listOf("asked", "asked", "back $at"), log)
+        assertEquals("not from the old connection's answer", listOf("asked", "released"), log)
+        edited.reread("light", config)
+        edited.idle()
+        assertEquals(listOf("asked", "released", "asked", "back $at"), log)
     }
 
     @Test fun theConfigIsReadThenThePageIsAskedThenItGoesOnce() {
@@ -206,7 +217,9 @@ class EditedDashboardsTest {
         // Its config failed to read on the last connection: Vitro's client tries that again itself, more than once.
         edited.reconnected(failed = true)
         assertTrue(reads.isEmpty())
-        assertEquals(listOf("asked"), log)
+        assertEquals(listOf("one"), loads)
+        assertTrue(log.isEmpty())
+        edited.reread("one", config)
         edited.idle()
         assertEquals(listOf("asked", "back $base/one/a"), log)
         edited.forget()
@@ -223,16 +236,22 @@ class EditedDashboardsTest {
         // Not read: Home and HA's panels have no config HA would give ([HomeDashboardStrategy]).
         at = "$base/one/a?more-info-entity-id=light.a"
         edited.reconnected(failed = true)
-        assertTrue("a dialog is open", log.isEmpty())
+        assertTrue("a dialog is open", log.isEmpty() && loads.isEmpty())
         at = "$base/one/b"
         edited.look()
         edited.look()
+        assertEquals("one read at a time", listOf("one"), loads)
+        edited.reread("one", config)
+        edited.look()
+        assertEquals("the page can have loaded again", listOf("asked", "asked"), log)
+        log.clear()
         edited.reconnected(failed = false)
-        assertEquals(listOf("asked", "asked", "asked"), log)
+        assertEquals("again on the new connection", listOf("one", "one"), loads)
+        edited.reread("one", config)
         assertTrue(reads.isEmpty())
         edited.idle()
         edited.look()
-        assertEquals("once", listOf("asked", "asked", "asked", "back $base/one/b"), log)
+        assertEquals("once", listOf("released", "asked", "back $base/one/b"), log)
         log.clear()
         // The native view came back another way, or it's another Home Assistant: HA's next visit there is one of its own.
         for (gone in listOf(edited::nativeIsBack, edited::forget)) {
@@ -247,6 +266,43 @@ class EditedDashboardsTest {
         edited.reconnected(failed = true)
         edited.updated("one")
         assertEquals(listOf("one"), reads.map { it.first })
+        assertFalse("the edit's answer counts", edited.reread("one", config))
+    }
+
+    @Test fun oneThatFailsAgainOrIsStillHomeAssistantsKeepsItsPage() {
+        edited.reconnected(failed = true)
+        assertTrue(edited.failedAgain("one"))
+        edited.look()
+        edited.idle()
+        assertEquals("not asked, and read no more", listOf("released"), log)
+        assertEquals(listOf("one"), loads)
+        assertFalse("the native view's own failure", edited.failedAgain("one"))
+        // Read, and still nothing Vitro draws. A later change of it can be.
+        draws = false
+        edited.reconnected(failed = true)
+        assertTrue(edited.reread("one", config))
+        edited.idle()
+        assertEquals(listOf("released"), log)
+        draws = true
+        edited.reread("one", config)
+        edited.idle()
+        assertEquals(listOf("released", "asked", "back $at"), log)
+    }
+
+    @Test fun anotherDashboardInHomeAssistantsPageEndsTheRead() {
+        edited.reconnected(failed = true)
+        at = "$base/two/a"
+        edited.look()
+        assertEquals(listOf("released"), log)
+        assertFalse(edited.reread("one", config))
+        // HA sends this one to its Home panel: only the native view follows that.
+        edited.reconnected(failed = true)
+        edited.unread("one")
+        assertEquals(listOf("released"), log)
+        edited.unread("two")
+        edited.look()
+        edited.idle()
+        assertEquals(listOf("released", "asked", "asked", "back $at"), log)
     }
 
     @Test fun aDashboardHomeAssistantHasNoConfigForIsNotAskedAgain() {

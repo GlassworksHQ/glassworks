@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -224,7 +225,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private fun text(style: ResolvedTheme, size: Float, weight: Int) = TextView(context).apply {
         isSingleLine = true
         includeFontPadding = false
-        textSize = size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(style))
         setTextColor(style.headerText())
     }

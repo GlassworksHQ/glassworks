@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.device.ShownChars
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -127,6 +128,43 @@ class EntityRows3aTest {
         val dp = activity.resources.displayMetrics.density
         v.measure(View.MeasureSpec.makeMeasureSpec((wDp * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    @Test fun headerSwitchUsesTheDashboardsLanguage() {
+        val language = HaText.language
+        val previous = HaText.installed()
+        try {
+            HaText.install("es", mapOf("ui.panel.lovelace.editor.card.entities.toggle" to "Alternar entidades."))
+            put("light.a", "on")
+            put("light.b", "off")
+            val card = entities("\"light.a\"", "\"light.b\"", title = "Luces")
+            assertEquals("Alternar entidades", switches(card).first().contentDescription)
+        } finally {
+            if (language == null) HaText.reset() else HaText.install(language, previous)
+        }
+    }
+
+    @Test fun entitiesGapUsesSpecificThenSharedThenDefaultSpacing() {
+        put("sensor.a", "1")
+        put("sensor.b", "2")
+        put("sensor.c", "3")
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":["sensor.a","sensor.b","sensor.c"]}"""))
+        fun checkGap(expected: Float, vars: Map<String, String>) {
+            val c = ctx().apply { cardVars = vars }
+            val card = EntitiesCardView(c, cfg)
+            layout(card)
+            val rows = all(card).filterIsInstance<EntityRowView>()
+            assertEquals(3, rows.size)
+            assertEquals(c.px(expected), rows[1].top - rows[0].bottom)
+            card.setExternalRowFilter(booleanArrayOf(true, false, true))
+            layout(card)
+            assertEquals(c.px(expected), rows[2].top - rows[0].bottom)
+        }
+        val shared = mapOf("card-row-gap" to "4px")
+        checkGap(8f, emptyMap())
+        checkGap(4f, shared)
+        checkGap(0f, mapOf("entities-card-row-gap" to "0px"))
+        checkGap(2f, shared + ("entities-card-row-gap" to "2px"))
     }
 
     // ---- 1. secondary_info (HA 2026.12 state-display content & lists) ----

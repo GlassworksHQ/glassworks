@@ -790,8 +790,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     val timedBar = p as? CalendarBar
                     // FullCalendar drops a micro day's times, and says when an event starts only where its bar does.
                     timedBar?.timeShown = !micro && (cols == 1 || run != null && run[2] == 1)
-                    for (v in if (timedBar != null) listOfNotNull(timedBar.time, timedBar.title) else listOf(p as TextView)) if (v.textSize != textSize) {
-                        v.textSize = textSize
+                    for (v in if (timedBar != null) listOfNotNull(timedBar.time, timedBar.title) else listOf(p as TextView)) if (v.textSize != textSize * dp) {
+                        v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, textSize)
                         v.cssTypeface = VitroFonts.typeface(ctx.context, if (v === timedBar?.time) Inter.BOLD else Inter.REGULAR, textSize)
                     }
                     if (run == null) return@forEachIndexed
@@ -829,7 +829,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val text = if (micro) "+$n" else moreWords.moreLinkText(n)
                 if (m.text.toString() != text) m.text = text
                 // The link's text: 11 px on a 12 px line narrow, 12 on 16 wide (the classic theme's xxs and small text).
-                m.textSize = textSize
+                m.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, textSize)
                 m.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, textSize)
                 val lineH = exact(if (narrow) NARROW_LINK_LINE else LINK_LINE)
                 if (narrow) m.measure(exact(cell - 2f), lineH) else m.measure(any, lineH)
@@ -1165,7 +1165,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false, link: Boolean = false): TextView =
         (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) CalendarMoreLink(ctx.context) else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
-        textSize = scaled
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
         includeFontPadding = false

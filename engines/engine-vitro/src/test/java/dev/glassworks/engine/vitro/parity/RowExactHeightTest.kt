@@ -86,6 +86,11 @@ class RowExactHeightTest {
     @Test fun aGridAddsUpItsRowsUnlessOneCantBeTold() {
         // Three columns of (486 - 24) / 3 = 154 px, two of 237.
         val cases = listOf(
+            // hui-stack-card renders #root even for cards: []. A square grid's ::before sizes its first cell.
+            grid(3, false) to 0.0,
+            grid(3, true) to 154.0,
+            grid(2, true) to 237.0,
+            grid(2, true, card(300.0).apply { visibility = View.GONE }) to 237.0,
             grid(3, false, card(74.4), card(60.0), card(30.2), card(40.4)) to 74.4 + 12 + 40.4,
             grid(3, false, card(74.4), silent(70), card(30.2), card(40.4), silent(39)) to 74.4 + 12 + 40.4,
             grid(3, false, card(74.4), card(60.0), card(30.2), card(40.4), silent(40)) to Double.NaN,
@@ -100,11 +105,11 @@ class RowExactHeightTest {
             FrameLayout(activity).apply { addView(grid) }.pass()
             assertEquals(want, exact(grid), 1e-4)
         }
-        // With no cards there's no row to be as tall as a column: exact at any width, so what's under it stays exact.
-        for (square in listOf(false, true)) {
+        // Without an exact column width only the empty non-square grid knows its height.
+        for ((square, want) in listOf(false to 0f, true to Float.NaN)) {
             val grid = grid(2, square)
             FrameLayout(activity).apply { addView(grid) }.pass()
-            assertEquals("square $square", 0f, grid.exactHeightPx, 0f)
+            assertEquals("square $square", want, grid.exactHeightPx, 0f)
         }
     }
 

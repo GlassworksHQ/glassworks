@@ -16,7 +16,7 @@ import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
-import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.StateBadgeImage
 import dev.glassworks.engine.vitro.cards.RowBadgePicture
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.PictureFallback
@@ -244,8 +244,8 @@ class PictureFallbackTest {
         badge().bind(ctx(), "/api/brands/integration/hue/icon.png?token=a", corners = 0f)
         settle()
         assertEquals(listOf("/api/brands/integration/hue/dark_icon.png"), requests.toList())
-        assertEquals("https://brands.home-assistant.io/_/hue/dark_logo@2x.png", EntityRowSupport.darkBrandUrl("https://brands.home-assistant.io/_/hue/logo@2x.png"))
-        for (same in listOf("/local/icon.png", "/api/brands/integration/hue/dark_icon.png", "https://example.com/hue/icon.png")) assertEquals(same, EntityRowSupport.darkBrandUrl(same))
+        assertEquals("https://brands.home-assistant.io/_/hue/dark_logo@2x.png", StateBadgeImage.darkBrandUrl("https://brands.home-assistant.io/_/hue/logo@2x.png"))
+        for (same in listOf("/local/icon.png", "/api/brands/integration/hue/dark_icon.png", "https://example.com/hue/icon.png")) assertEquals(same, StateBadgeImage.darkBrandUrl(same))
     }
 
     @Test fun aRowWhosePictureDoesntLoadShowsItsIcon() {

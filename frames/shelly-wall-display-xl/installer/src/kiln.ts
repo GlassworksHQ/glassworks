@@ -21,6 +21,7 @@ const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: t
 export const code = {
   recipe: shellyXl,
   appId: XL_APP,
+  firmwareProps: ['ro.build.version.incremental'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
