@@ -16,7 +16,6 @@ import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.icons.IconSets
@@ -879,11 +878,10 @@ internal class EntityRowView(
          * weight, sized and set up as a TextView sets up its own. One for every row of a card.
          */
         fun paint(ctx: VitroCardContext): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            val dm = ctx.context.resources.displayMetrics
-            density = dm.density
-            val sp = ctx.scaledSp(14f)
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            density = ctx.dp
+            val size = ctx.scaledSp(14f)
+            textSize = size * density
+            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
             isElegantTextHeight = false
             color = ctx.cardInk
         }

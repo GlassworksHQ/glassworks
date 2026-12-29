@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -404,7 +405,7 @@ internal object EntityRowSupport {
                 }
             }.apply {
                 val scaled = ctx.scaledSp(14f)
-                textSize = scaled
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                 setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false

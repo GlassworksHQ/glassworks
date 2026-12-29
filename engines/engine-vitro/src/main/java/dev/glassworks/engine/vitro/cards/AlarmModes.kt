@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -204,7 +205,7 @@ private class AlarmModeLabel(private val ctx: VitroCardContext, private val valu
 
     private fun line() = TextView(context).apply {
         textLocale = locale
-        textSize = ctx.scaledSp(14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
         cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
         includeFontPadding = false
         gravity = Gravity.CENTER

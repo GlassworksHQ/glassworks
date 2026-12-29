@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -371,7 +372,7 @@ internal fun VitroView.buildSection(
     section.title?.let { title ->
         grid.addView(TextView(context).apply {
             text = title
-            textSize = 15f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 15f)
             setPadding(px(4f), 0, px(4f), 0)

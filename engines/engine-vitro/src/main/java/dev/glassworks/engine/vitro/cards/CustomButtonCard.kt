@@ -391,7 +391,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val st = card.with(decls, vars)
         tv.setTextColor(st.color)
         val sp = st.sizePx
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sp))
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(sp))
         tv.cssTypeface = VitroFonts.typeface(ctx.context, st.weight, ctx.scaledSp(sp), st.italic, st.family)
         tv.setCssLetterSpacing(st.letterSpacing?.let { ls ->
             if (ls.trim() == "normal") 0f else css.length(ls)?.let { it.px(sp, sp) / sp } ?: 0f

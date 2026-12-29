@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.TypedValue
 import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
@@ -139,7 +140,7 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         if (!buttons) return
         val sp = ctx.scaledSp(mod.fontSizeSp ?: 14f)
-        valueLabel.textSize = sp
+        valueLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
         valueLabel.cssTypeface = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, sp)
     }
 }

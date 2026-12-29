@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -173,7 +174,7 @@ internal object EntityRowControls {
         view: TextView? = null,
     ): TextView =
         (view ?: if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
-            textSize = ctx.scaledSp(cssPx)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(cssPx))
             setTextColor(color)
             pageFont(ctx, weight)
             includeFontPadding = false
@@ -745,7 +746,7 @@ internal object EntityRowControls {
         val input = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
-            textSize = ctx.scaledSp(14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
             pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             setTextColor(ctx.primaryInk)

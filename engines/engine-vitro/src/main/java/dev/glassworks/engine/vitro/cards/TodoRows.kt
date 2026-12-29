@@ -170,7 +170,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
 
     /** A text that wraps between words, as [todoLabel] is drawn. */
     private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
-        if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (modern) size * ctx.theme.fontScale else size)
         setTextColor(color)
         pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false

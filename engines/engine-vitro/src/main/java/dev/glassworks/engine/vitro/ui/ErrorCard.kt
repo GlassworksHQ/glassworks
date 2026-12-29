@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -78,7 +79,7 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  */
 internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
-        textSize = ctx.scaledSp(FONT)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(FONT))
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
     }
@@ -173,7 +174,7 @@ internal fun errorCardContent(
         // hui-error-card's `.title`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis` (hui-error-card.ts:117-121).
         GeckoCutText(ctx.context).apply {
             val size = ctx.scaledSp(14f)
-            textSize = size
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
             includeFontPadding = false

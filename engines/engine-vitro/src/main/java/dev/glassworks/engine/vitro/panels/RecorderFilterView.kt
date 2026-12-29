@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.panels
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -163,7 +164,7 @@ internal class RecorderFilterView(
             if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             // Center the input line and its placeholder without Android's outer font padding.
             includeFontPadding = false
-            textSize = 14f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setOnFocusChangeListener { _, focused ->

@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -96,7 +97,7 @@ internal object SpecialRows {
     ): TextView =
         view.apply {
             val sp = ctx.scaledSp(cssPx)
-            textSize = sp
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
             includeFontPadding = false
