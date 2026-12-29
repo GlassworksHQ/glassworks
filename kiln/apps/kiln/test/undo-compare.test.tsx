@@ -74,8 +74,8 @@ async function saveBackup(store: BackupStore, id: string, created: string, kerne
 async function blobToJsdomFile(blob: Blob, name: string): Promise<File> {
   const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
     const fr = new FileReader();
-    fr.onload = () => resolve(fr.result as ArrayBuffer);
-    fr.onerror = () => reject(fr.error);
+    fr.onload = () => { resolve(fr.result as ArrayBuffer); };
+    fr.onerror = () => { reject(fr.error); };
     fr.readAsArrayBuffer(blob);
   });
   return Object.assign(new File([bytes], name), { arrayBuffer: async () => bytes });

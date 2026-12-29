@@ -1247,7 +1247,7 @@ export function UndoRemove({ s, session, frame }: P) {
             <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {t('common.tryAgain')}
             </button>
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-factory', () => session.undoSwitchToFactory()); }}>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-factory', () => { session.undoSwitchToFactory(); }); }}>
               {t('undo.remove.toFactory')}
             </button>
           </>
@@ -1299,7 +1299,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   const [open, setOpen] = useState(false);
   const [anywayOpen, setAnywayOpen] = useState(false);
   const [os, setOs] = useState<ClientOs>('other');
-  const restoreAnyway = 'undoRestoreAnyway' in session ? () => (session as Session).undoRestoreAnyway() : undefined;
+  const restoreAnyway = 'undoRestoreAnyway' in session ? () => { (session as Session).undoRestoreAnyway(); } : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
   const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;

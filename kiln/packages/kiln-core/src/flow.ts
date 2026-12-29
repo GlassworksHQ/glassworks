@@ -482,7 +482,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       if (backupBoot) {
         // Always read installed boot even when an override was confirmed so an override for one panel
         // can never skip comparison on another panel. On USB read error, try once more, then fail cleanly.
-        const readOnce = () => fb.readPartition(bootPart, (done, total) => opts?.onCheckProgress?.(done, total));
+        const readOnce = () => fb.readPartition(bootPart, (done, total) => { opts?.onCheckProgress?.(done, total); });
         let installedBoot: Uint8Array;
         try {
           installedBoot = await readOnce();
