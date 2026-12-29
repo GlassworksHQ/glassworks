@@ -233,6 +233,7 @@ object HaAuth {
         write: Boolean = true,
         target: KioskPrefs = prefs,
         beforeRemove: ((StoredAuth) -> Boolean)? = null,
+        deliberate: Boolean = false,
     ): AuthChange {
         val read = runCatching { target.authState() }.getOrElse { AuthRead.Unavailable }
         val prev = (read as? AuthRead.Present)?.auth
@@ -247,7 +248,9 @@ object HaAuth {
         val had = read !is AuthRead.Absent
         if (next != null) {
             val replacing = beforeToken != null && beforeToken != next.refreshToken
-            if (write && !restored) target.auth = next
+            // Manage and the page's "Use another account" both come here. Neither credential
+            // carries a user id, so a new refresh token may belong to another person.
+            if (write && !restored) target.storeAuth(next, retire = prev != null && prev.refreshToken != next.refreshToken)
             if (!restored || replacing) {
                 target.dashboardsJson = ""
                 Dashboards.clear()
@@ -272,7 +275,8 @@ object HaAuth {
         val wasDenied = clearDeniedLocked()
         clearBackoffLocked()
         val cleared = try {
-            if (write) target.auth = null
+            // Deliberate sign-out clears the page even after expiry already removed the token.
+            if (write) target.storeAuth(null, retire = deliberate)
             true
         } catch (e: SignInNotStored) {
             AuthLog.w("${e.message}; it stays until the key store is back")
@@ -596,7 +600,8 @@ object HaAuth {
                 old?.takeIf { it.revokeWhenReplacedBy(auth, it.haBase) }?.let { Triple(it, net, h) }
             }
             if (home != null && homes != null && homes.current?.id != home) {
-                homes.keepSignIn(home, auth)
+                val old = homes.signIn(home)
+                homes.keepSignIn(home, auth, retire = old != null && old.refreshToken != auth.refreshToken)
                 homes.change(home) { it.copy(dashboards = "") }
                 null
             } else changeAuthLocked(auth, target = target)
@@ -615,7 +620,7 @@ object HaAuth {
 
     /** Clears the stored sign-in atomically under [homeLock] (first-run setup teardown). Returns `(cleared, oldAuth)`. */
     internal fun clearSignIn(how: String, target: KioskPrefs = prefs): Pair<Boolean, StoredAuth?> {
-        val change = synchronized(homeLock) { changeAuthLocked(next = null, target = target) }
+        val change = synchronized(homeLock) { changeAuthLocked(next = null, target = target, deliberate = true) }
         afterAuthChange(change)
         if (change.cleared) AuthLog.i(how)
         return change.cleared to change.old
@@ -1710,6 +1715,7 @@ object HaAuth {
                     next = null,
                     expectedEpoch = requestedEpoch,
                     beforeRemove = { old -> HomesMove.signedOutAsPanel(prefs, old) },
+                    deliberate = true,
                 )
                 c to (runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable } is AuthRead.Absent)
             }
@@ -1740,7 +1746,12 @@ object HaAuth {
             val cleared = when {
                 auth != null -> clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
                 requestedToken != null -> false // replaced or already cleared before this worker ran
-                else -> homes?.signInsReadable != false
+                else -> synchronized(homeLock) {
+                    // Also after expiry, but never retire a sign-in made while this worker waited.
+                    if (homes == null || was == null || !homes.signInsReadable || homes.signIn(home) != null ||
+                        (homes.current?.id == home && cache.generation() != requestedEpoch)) return@synchronized false
+                    runCatching { homes.keepSignIn(home, null, retire = true) }.isSuccess
+                }
             }
             val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
             done(cleared || noSignInLeft)
@@ -1796,12 +1807,12 @@ object HaAuth {
             if (homes.current?.id == home) {
                 if (expectedEpoch != null && cache.generation() != expectedEpoch) return false
                 if (asked) leftHome = home
-                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch)
+                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch, deliberate = asked)
                 openChange = change
                 return@synchronized change.cleared
             }
             try {
-                homes.keepSignIn(home, null)
+                homes.keepSignIn(home, null, retire = asked)
                 homes.change(home) { it.copy(dashboards = "") }
                 true
             } catch (e: SignInNotStored) {

@@ -23,6 +23,7 @@ import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
+import dev.glassworks.web.WebContexts
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
 
@@ -505,18 +506,31 @@ class KioskPrefs(
          * now). Throws [SignInNotStored] when it wasn't stored: a sign-in during a key store outage fails
          * where the person sees it (the sign-in page says the panel couldn't store it), not silently.
          */
-        set(v) {
-            homes?.let { h ->
-                // Signed in with no home there: its Home Assistant is the first one.
-                if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
-                h.current?.let { h.keepSignIn(it.id, v) }
-                return
-            }
-            val e = authSp.edit()
-            if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
-            else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
-            if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
+        set(v) = storeAuth(v, retire = false)
+
+    internal fun storeAuth(v: StoredAuth?, retire: Boolean) {
+        homes?.let { h ->
+            // Signed in with no home there: its Home Assistant is the first one.
+            if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
+            h.current?.let { h.keepSignIn(it.id, v, retire) }
+            return
         }
+        val e = authSp.edit()
+        val reset = if (retire) {
+            // A panel can borrow any Pocket home's space, including one at another home's host.
+            val lent = homesFile.lent
+            WebContexts.Rotation(appContext, authSp.raw, lent?.space.orEmpty(),
+                authSp.getString("ha_base", null) ?: haBase, homesFile.all.none { it.id != lent?.id })
+        } else null
+        reset?.save(e)
+        if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
+        else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
+        if (!e.commit()) {
+            reset?.rollback()
+            throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
+        }
+        reset?.saved()
+    }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
     val hasAuth: Boolean get() = authState() !is dev.glassworks.auth.AuthRead.Absent

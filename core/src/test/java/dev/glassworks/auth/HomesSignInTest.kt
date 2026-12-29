@@ -884,6 +884,7 @@ class HomesSignInTest {
         assertNotNull(id)
         assertTrue(HomesMove.toPocket(prefs))
         assertNull(homes.signIn(second))
+        assertEquals(id!!.substringAfter(':'), dev.glassworks.web.WebContexts.current(app, prefs.homeSpace))
         assertEquals("first", firstStorage.items(x.base)?.optString("tab"))
     }
 

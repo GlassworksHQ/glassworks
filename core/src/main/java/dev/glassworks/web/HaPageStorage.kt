@@ -144,7 +144,7 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
         private fun keyOf(space: String) = if (space.isEmpty()) KEY_COPY else "$KEY_COPY:$space"
 
         /** The open home's ([HaPageData.space]). */
-        fun of(context: Context): HaPageStorage = of(context, HaPageData.space)
+        fun of(context: Context): HaPageStorage = of(context, WebContexts.current(context, HaPageData.space))
 
         private fun of(context: Context, space: String) =
             HaPageStorage(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE), space)
@@ -170,9 +170,12 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
         private fun later(context: Context, write: (HaPageStorage) -> Unit) {
             if (closed) return
             val app = context.applicationContext
-            val space = HaPageData.space // the home it's from, which may be closed when it's written
+            val space = HaPageData.space
+            val id = WebContexts.current(app, space)
             // A report queued before a reset's [clear] runs before it; one that comes after it is dropped here.
-            writes.execute { if (!closed) runCatching { write(of(app, space)) } }
+            writes.execute {
+                if (!closed && id == WebContexts.current(app, space)) runCatching { write(of(app, id)) }
+            }
         }
 
         /**

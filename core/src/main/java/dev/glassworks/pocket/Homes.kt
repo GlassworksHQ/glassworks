@@ -22,6 +22,7 @@ import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.WebContexts
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -237,10 +238,13 @@ class Homes internal constructor(
     fun signIn(id: String): StoredAuth? = signIns()?.get(id)
 
     /** Keeps [auth] as the home [id]'s sign-in; null removes it. Throws [SignInNotStored] when that couldn't be saved. */
-    fun keepSignIn(id: String, auth: StoredAuth?) = synchronized(lock) {
+    fun keepSignIn(id: String, auth: StoredAuth?, retire: Boolean = false) = synchronized(lock) {
         val s = state()
         val kept = signIns()
         val home = s.home(id)
+        val reset = if (retire && home != null) {
+            WebContexts.Rotation(app, sp.raw, home.space, kept?.get(id)?.haBase ?: home.base, s.homes.size == 1)
+        } else null
         val saved = kept != null && home != null && when {
             // Another sign-in may be another Home Assistant's: every alternate has to prove itself again.
             auth != null -> {
@@ -253,9 +257,9 @@ class Homes internal constructor(
                     there != null -> home.movedTo(there, signedIn = true, replaced = null)
                     else -> home.unverified().copy(localOnly = false)
                 }.copy(used = true)
-                save(s.with(homes = s.homes.map { if (it.id == id) signed else it }), kept + (id to auth))
+                save(s.with(homes = s.homes.map { if (it.id == id) signed else it }), kept + (id to auth), reset = reset)
             }
-            id in kept -> save(s, kept - id)
+            id in kept || reset != null -> save(s, kept - id, reset = reset)
             else -> true
         }
         if (!saved) throw SignInNotStored(if (auth == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
@@ -317,7 +321,11 @@ class Homes internal constructor(
         val recent = if (s.recent.firstOrNull() == id) signedInBeside(id)?.let { listOf(it.id) + (left - it.id) } ?: left else left
         // What someone chose was the open one: with that gone it's nobody's choice any more.
         val picked = s.picked.takeIf { s.recent.firstOrNull() != id }
-        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }, picked = picked), if (id in kept) kept - id else null, gone = listOf(home.space))) return false
+        val reset = if (home.used) {
+            WebContexts.Rotation(app, sp.raw, home.space, kept[id]?.haBase ?: home.base, s.homes.size == 1)
+        } else null
+        val next = s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }, picked = picked)
+        if (!save(next, if (id in kept) kept - id else null, gone = listOf(home.space), reset = reset)) return false
         HaPageData.forgetSpace(app, home.space)
         true
     }
@@ -455,8 +463,12 @@ class Homes internal constructor(
     }
 
     /** [signIns] null leaves them as they are, [gone] joins [spacesGone] and [taken] leaves it. One commit for all of it. */
-    private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList(), taken: String? = null): Boolean {
+    private fun save(
+        s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList(),
+        taken: String? = null, reset: WebContexts.Rotation? = null,
+    ): Boolean {
         val e = sp.edit().putString(KEY_HOMES, encode(s))
+        reset?.save(e)
         if (taken != null || gone.any { it.isNotEmpty() }) e.putGone(this.gone + gone.filter { it.isNotEmpty() } - setOfNotNull(taken))
         when {
             signIns == null -> Unit
@@ -465,7 +477,11 @@ class Homes internal constructor(
                 for ((id, a) in signIns) put(id, JSONObject().put("ha_base", a.haBase).put("client_id", a.clientId).put("refresh_token", a.refreshToken))
             }.toString())
         }
-        if (!stored(e)) return false
+        if (!stored(e)) {
+            reset?.rollback()
+            return false
+        }
+        reset?.saved()
         // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
         if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }
         return true
