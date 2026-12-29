@@ -88,6 +88,8 @@ class DeviceParityReportTest {
         val stray: Double = 0.0,
         /** The width gate at the run's density ([ParityGates.widthTolerance]). */
         val widthTol: Double = ParityGates.MAX_WIDTH,
+        val colorsChecked: Int = 0,
+        val fadedNotChecked: Int = 0,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -161,6 +163,7 @@ class DeviceParityReportTest {
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
             .put("unmeasured", unmeasured)
+            .put("colorsChecked", colorsChecked).put("fadedNotChecked", fadedNotChecked)
             .apply {
                 if (chromePos != null) put("chromePos", chromePos).put("chromePosName", chromePosName ?: JSONObject.NULL)
                 if (chromeColor != null) put("chromeColor", chromeColor).put("chromeColorName", chromeColorName ?: JSONObject.NULL)
@@ -607,6 +610,9 @@ class DeviceParityReportTest {
                     val webSide = CutInk.Side(wpx, wb.width, wb.height, wr[0], wr[1])
                     val vitroSide = CutInk.Side(vpx, vb.width, vb.height, vr[0], vr[1])
                     val cuts = ParityGates.cutProblems(pairs) { CutInk.rows(it, webSide, vitroSide) }
+                    val colors = DeviceTextColor.check(weighed, webSide, vitroSide)
+                    val fadedNotChecked = lines.pairs.count { it.web.faded } - colors.faded
+                    if (fadedNotChecked > 0) notes += "Color not judged for $fadedNotChecked faded runs"
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
@@ -622,7 +628,8 @@ class DeviceParityReportTest {
                         )
                     } else null
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems } + rows + cuts + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT, widthTol = ParityGates.widthTolerance(density),
+                        pairs.flatMap { it.problems } + rows + cuts + colors.problems + (if (island) emptyList() else ChartTexts.problems(wd, vd, wr, vr, density, notes)), size, wt?.third ?: ParityGates.MAX_WEIGHT, widthTol = ParityGates.widthTolerance(density),
+                        colorsChecked = colors.checked, fadedNotChecked = fadedNotChecked,
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
@@ -903,6 +910,8 @@ class DeviceParityReportTest {
         // staleRule: whether a stale entry of a pull request's own case fails this run ("fail") or is only reported ("warn").
         File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS))
             .put("staleRule", if (staleFailsRun) "fail" else "warn").put("chartsNotJudged", cards.sumOf { ChartTexts.leftOut(it.notes) })
+            .put("colorsChecked", cards.sumOf { it.gates?.colorsChecked ?: 0 })
+            .put("fadedNotChecked", cards.sumOf { it.gates?.fadedNotChecked ?: 0 })
             .put("chartLabelsRebroken", cards.sumOf { ChartTexts.rebroken(it.notes) }).put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", c.unit).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
                 .put("device", c.gates?.json() ?: JSONObject.NULL).put("covered", c.covered).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
@@ -1397,6 +1406,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
                 cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
                 ov.overflow, ov.overflowSide, max(a.stray, b.stray), a.widthTol,
+                a.colorsChecked + b.colorsChecked, a.fadedNotChecked + b.fadedNotChecked,
             )
         }
 
