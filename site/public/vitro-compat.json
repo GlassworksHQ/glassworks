@@ -2814,7 +2814,9 @@
                 ]
               },
               "options": {
-                "list": "text"
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on options that aren't a list"
               }
             }
           },
@@ -3053,7 +3055,9 @@
                     "armed_custom_bypass",
                     "disarmed"
                   ]
-                }
+                },
+                "array": true,
+                "why": "HA's filterModes throws on modes that aren't a list"
               }
             }
           },
@@ -3250,7 +3254,9 @@
                     "shuffle",
                     "repeat"
                   ]
-                }
+                },
+                "array": true,
+                "why": "HA filters controls as a list and throws on anything else"
               },
               "hide_disabled_controls": {
                 "values": [
@@ -3309,7 +3315,9 @@
                     "locate",
                     "return_home"
                   ]
-                }
+                },
+                "array": true,
+                "why": "HA filters commands as a list and throws on anything else"
               }
             }
           }

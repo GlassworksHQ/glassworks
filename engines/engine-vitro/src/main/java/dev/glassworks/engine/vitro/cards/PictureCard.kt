@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -153,7 +155,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** The picture last asked for from an entity. Tests. */
     internal val pictureForTests: String? get() = latestPicture
 
-    /** Whether HA's camera placeholder shows in place of the picture. Tests. */
+    private val januaryImages = HaRelease.has(HaChange.PICTURE_IMAGE_FALLBACK, ctx.haConfig())
+    private val imageEntity = config.raw.text("image_entity").takeIf { config.type == "picture" || januaryImages && config.type == "picture-glance" }
     internal val placeholderShownForTests: Boolean get() = placeholder?.visibility == VISIBLE
 
     /**
@@ -161,7 +164,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its
      * ratio, else the last picture's height, else 16:9), and no picture is asked for until the camera is back.
      */
-    private val placeholder = cameraImage?.let { cameraPlaceholder(ctx) }
+    private val placeholder = when {
+        cameraImage != null -> cameraPlaceholder(ctx)
+        januaryImages && config.type == "picture" && imageEntity?.startsWith("image.") == true -> picturePlaceholder(ctx, "mdi:image-off-outline")
+        else -> null
+    }
     private var cameraUnavailable = false
 
     /** In place of a picture-entity's or picture-glance's picture that can't be loaded; hui-picture-card has a plain `<img>`. */
@@ -327,8 +334,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
 
         val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
-        // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
-        val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
         if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null && stateImages == null) {
             val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
             if (mediaImageEntity != null) {
@@ -401,7 +406,18 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
-        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, sized, map, { ownCardImage(config.type, it, staticImage) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        var fallback = staticImage
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, sized, map, { ownCardImage(config.type, it, fallback) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        if (glance && imageEntity != null && cameraImage == null) {
+            fun updateImage(s: EntityState?) {
+                if (staticImage == null && stateImages == null && showEntityNotFound(imageEntity, s)) return
+                fallback = glanceImage(s, staticImage, ctx.store)
+                if (byState != null) byState.update(ctx.store[eid.orEmpty()])
+                else if (ownImageEntity == null || ctx.store.isMissing(ownImageEntity)) showPicture(fallback)
+            }
+            observe(imageEntity, ::updateImage)
+            MediaSourceResolver.imageEntityId(staticImage)?.let { id -> observe(id) { updateImage(ctx.store[imageEntity]) } }
+        }
         if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
         if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
         if (config.entity == null) applyStateFilter(null)
@@ -438,19 +454,18 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     byState != null -> if (s != null || ctx.store.isMissing(eid)) byState.update(s)
                     // hui-image: the entity's picture while HA has the entity, else the card's `image`.
                     ownImageEntity != null -> showPicture(
-                        if (s == null && ctx.store.isMissing(ownImageEntity)) staticImage else imageEntityProxyUrl(ownImageEntity, s),
+                        if (s == null && ctx.store.isMissing(ownImageEntity)) fallback else imageEntityProxyUrl(ownImageEntity, s),
                     )
-                    staticImage == null -> showPicture(s?.entityPicture)
+                    staticImage == null && imageEntity == null -> showPicture(s?.entityPicture)
                 }
             }
         } else if (glance) {
-            // hui-picture-glance-card: an image-only card (no entity or camera_image) still binds configured
-            // tap/hold/double-tap actions on the card surface.
-            val hasTap = hasConfiguredAction(config.raw, "tap_action")
+            val defaultInfo = imageEntity != null && config.raw.actionOf("tap_action") == null
+            val hasTap = defaultInfo || hasConfiguredAction(config.raw, "tap_action")
             val hasHold = hasConfiguredAction(config.raw, "hold_action")
             val hasDouble = hasConfiguredAction(config.raw, "double_tap_action")
             if (hasTap || hasHold || hasDouble) {
-                bindHaActions(ctx, config.raw, entityId = null, defaultTap = "none", defaultHold = "none")
+                bindHaActions(ctx, config.raw, entityId = null, defaultTap = if (defaultInfo) "more-info" else "none", defaultHold = "none", moreInfoId = imageEntity)
                 isClickable = true
                 isFocusable = hasTap
                 applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
@@ -460,13 +475,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
     }
 
-    /**
-     * hui-picture-card's `image_entity`, `alt_text` and actions (frontend 20261125.6, hui-picture-card.ts): an image
-     * entity's picture (`computeImageUrl`, none without its `access_token`), a person's `entity_picture` (else the
-     * card's `image`), any other entity's the card's `image`; HA's warning while the entity doesn't exist; tap, hold
-     * and double-tap actions (`tap_action` defaults to `more-info` when `image_entity` is set, else `none`; #3354).
-     * The picture's `alt` is `alt_text`, else the entity's name.
-     */
+    /** A picture opens its image entity by default. The alt text falls back to its name (#3354). */
     private fun bindImageEntity(imageEntity: String?, staticImage: String?, showPicture: (String?) -> Unit) {
         val alt = config.raw.text("alt_text")
         val defaultTap = if (imageEntity != null) "more-info" else "none"
@@ -501,6 +510,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 "image" -> imageEntityProxyUrl(imageEntity, s)
                 "person" -> s?.entityPicture ?: staticImage
                 else -> staticImage
+            }
+            if (placeholder != null) {
+                val unavailable = s != null && pic == null
+                if (unavailable) imageAspect = null
+                placeholder.visibility = if (unavailable) VISIBLE else GONE
             }
             showPicture(pic)
         }
@@ -567,8 +581,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     return@observe
                 }
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
-                target.isClickable = true
-                target.isFocusable = true
+                val enabled = !januaryImages || entry.tapAction?.action != "none"
+                target.isClickable = enabled
+                target.isFocusable = enabled
                 val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
                 target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
@@ -646,7 +661,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         img.fitBox(ownShape = loaded && slotAspect == null && (height == naturalHeight || box == content), fitMode)
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
-        // Before any picture has loaded, hui-image's `.ratio` box, in a slot of any height too.
+        if (config.type == "picture") placeholder?.layoutParams?.height = MATCH_PARENT
         broken?.view?.layoutParams?.height = if (loaded || box != MATCH_PARENT) box else Math.round(inner / (slotAspect ?: PictureAspect.DEFAULT)).coerceAtLeast(1).takeIf { it < height - paddingTop - paddingBottom } ?: MATCH_PARENT
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }

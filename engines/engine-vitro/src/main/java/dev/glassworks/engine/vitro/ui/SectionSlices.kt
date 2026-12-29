@@ -274,6 +274,7 @@ internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
     "energy-compare" -> true
     // HA's administrator tiles hide for anyone else, and with `hide_empty` while they count none.
     "updates", "repairs", "discovered-devices" -> true
+    "home-summary" -> card.raw.optBoolean("hide_empty", false)
     "conditional" -> card.childCards.any(::mayHideItself)
     else -> false
 }

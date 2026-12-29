@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.filledErrorCard
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -246,6 +247,8 @@ private fun TileCardView.buildFeatureView(
         "counter-actions" -> buildCounterActionsFeature(cfg, entityId)
         "date-set" -> buildDateSetFeature(entityId)
         "timer-actions" -> buildTimerActionsFeature(cfg, entityId)
+        "time-set" -> if (HaRelease.has(HaChange.TILE_TIME_SET, ctx.haConfig())) buildTimeSet(cfg, entityId) else null
+        "timer-progress" -> if (HaRelease.has(HaChange.TILE_TIMER_PROGRESS, ctx.haConfig())) buildTimerProgress() else null
         "timer-presets" -> buildTimerPresetsFeature(cfg, entityId)
         "update-actions" -> buildUpdateActionsFeature(cfg, entityId)
         "lawn-mower-commands" -> buildLawnMowerCommandsFeature(cfg, entityId)
@@ -438,8 +441,12 @@ private fun TileCardView.buildFeatureView(
             slider
         }
         "light-color" -> {
-            val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
-            TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
+            if (!HaRelease.has(HaChange.LIGHT_COLOR_FEATURE, ctx.haConfig())) {
+                filledErrorCard(ctx)
+            } else {
+                val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
+                TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
+            }
         }
         "light-color-temp" -> {
             val bar = HaColorTempBarView(ctx) { kelvin ->
@@ -660,8 +667,7 @@ private fun TileCardView.buildFeatureView(
             holder
         }
         "media-player-playback" -> {
-            val controls = cfg.optJSONArray("controls")
-                ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in MEDIA_CONTROL_FEATURES } }
+            val controls = cfg.configuredStringList("controls")?.filter { it in MEDIA_CONTROL_FEATURES }
             val hideDisabled = cfg.optBoolean("hide_disabled_controls") == true
             val group = ButtonGroup(ctx, forWidth = ::playbackForWidth)
             featureBinders += { s ->
@@ -693,8 +699,7 @@ private fun TileCardView.buildFeatureView(
             group
         }
         "vacuum-commands" -> {
-            val commands = cfg.optJSONArray("commands")
-                ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in VACUUM_COMMAND_FEATURES } }
+            val commands = cfg.configuredStringList("commands")?.filter { it in VACUUM_COMMAND_FEATURES }
                 ?: VACUUM_DEFAULT_COMMANDS
             val group = ButtonGroup(ctx)
             featureBinders += { s ->

@@ -21,6 +21,12 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | Alerts or favorites somebody changes while the page is open | HA 2026.10 through 2026.12 read them once, when the page opens (read in `ha-panel-security.ts`, not tried) | They change on the open page | A wall panel can stay on this page for weeks, and an alert missing from it looks like nothing is wrong | #1893, `HaDashboardClientTest.securitySettingsChangedElsewhereReachTheOpenPage` |
 | The pencil's name for TalkBack | “Edit security and safety page” | “Edit” | Home Assistant keeps the long name in a translation file only this page loads. Vitro has the short one already, so the page opens without another download | #1893, `VitroFallbackReturnTest.anAdminEditsSecurityInHomeAssistantsDialogAndComesBackToTheNewSettings` |
 
+## Toggle actions
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A toggle on a custom domain or a state created without loading its integration, from 2027.1 | Uses the domain's `toggle` action if registered (read in `toggle-entity.ts`, not tried) | Uses Core's built-in list. A custom domain keeps its on or off command. A manually created state in a listed domain can receive a toggle even if its service is absent. | Fetching every service description on connection would slow startup on small panels. | #5254, `ToggleCommandsTest.januaryUsesCoreToggleOnlyForDomainsThatRegisterIt` |
+
 ## Questions before an action
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -35,6 +41,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A fast double tap on "Open door" | The second tap opens the door (read in the source, not tried) | The second tap counts once "Really open?" has been there for half a second. An earlier one does nothing, and the question stays | Nobody can have read it yet | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
 | "Done" after "Open door", on a lock that asks for a code | It says "Done" at once, also when the code is then cancelled (read in the source, not tried) | It says "Done" once the call went out. After a cancel it's "Open door" again | "Done" should mean the door was told to open | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
+| Timer progress on slower screens | The bar moves continuously between ticks unless reduced motion is on | The bar steps once a second on slower screens and stops while hidden | Keeps a running timer from redrawing the whole time | #5259, `TileTimerProgressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
 ## More Info navigation and Activity
@@ -55,6 +62,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | Small screens and large text | A 320 px dial and 48 px menu controls (read in the source) | The dial can shrink to the available width. Menus grow with their two lines | Both the dial and labels should fit | #1906, `MoreInfoClimateTest` |
 | Clearing a revealed code | No Android comparison | Masks the field before clearing it. Disables autofill and saved view state and asks the keyboard to skip personalized learning | Clearing a code must not expose it to accessibility services or leave it in Undo | #3886, `HaCodeDialogTest` |
 
+| Changing a temperature range on a tile | Sends both saved targets after a one-second delay, even if another panel changed one in the meantime | Keeps the end you changed and uses the latest value for the other end. If you changed both, it keeps both edits | Avoids undoing a change from another panel | #5267, `TileCoreFeaturesSlice4Test` |
 | Turning a thermostat, humidifier or water heater off right after pressing + or − | The one-second timer still fires and sends the target after Off, which can turn the device back on (read in `ha-state-control-climate-temperature.ts`, `ha-state-control-humidifier-humidity.ts`, and `ha-state-control-water_heater-temperature.ts`, not tried) | Drops the waiting press as soon as Off is picked or arrives from Home Assistant. Any other menu choice sends the waiting press first and then the menu choice | A device that was just turned off should not get a queued temperature or humidity command on top of Off | #1893, #1906, `MoreInfoClimateTest`, `MoreInfoHumidifierTest`, `MoreInfoWaterHeaterTest` |
 | Pressing + or − on a humidifier or water heater during a reconnect in 2026.10 | `willUpdate` overwrites the pending value before the one-second timer fires, so the timer sends Home Assistant's old reading (read in `ha-state-control-humidifier-humidity.ts` and `ha-state-control-water_heater-temperature.ts`, not tried) | Keeps and sends what the user pressed, even if Home Assistant delivers an older value or reconnects before the timer ends | What the user pressed should always be what gets sent | #1893, `MoreInfoHumidifierTest.octoberStillSendsWhatTheUserPressedAfterAReconnectSnapshot`, `MoreInfoWaterHeaterTest.octoberStillSendsWhatTheUserPressedAfterAReconnectSnapshot` |
 

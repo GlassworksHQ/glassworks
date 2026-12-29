@@ -181,6 +181,35 @@ class LightWhiteTest {
         assertTrue(!locked(caption, 5f))
     }
 
+    @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi") fun pickerAt1() = checkPicker()
+    @Test @Config(qualifiers = "w480dp-h800dp-port-tvdpi") fun pickerAt133() = checkPicker()
+    @Test @Config(qualifiers = "w480dp-h800dp-port-hdpi") fun pickerAt15() = checkPicker()
+    @Test @Config(qualifiers = "w480dp-h800dp-port-xhdpi") fun pickerAt2() = checkPicker()
+    @Test @Config(qualifiers = "w480dp-h800dp-port-420dpi") fun pickerAt2625() = checkPicker()
+
+    private fun checkPicker() {
+        fun View.origin() = IntArray(2).also(::getLocationInWindow)
+        for (mode in listOf("rgb", "rgbw", "rgbww")) {
+            val channels = listOf(64, 32, 0, 51, 102).take(mode.length)
+            val sheet = open(light("on", mode, "color_mode" to mode, "${mode}_color" to channels))
+            val wheel = sheet.wheel()
+            val left = sheet.surface.origin()[0]
+            val right = left + sheet.surface.width
+            val (x, y) = wheel.origin()
+            assertTrue(wheel.width > 0 && wheel.height > 0 && x >= left && x + wheel.width <= right)
+            val rows = sheet.sliders()
+            assertEquals(if (mode == "rgb") 0 else mode.length - 2, rows.size)
+            var bottom = y + wheel.height
+            for (row in rows) {
+                val (start, top) = row.origin()
+                assertTrue(row.width > 0 && start >= left && start + row.width <= right)
+                assertTrue(row.height > 0 && top >= bottom)
+                bottom = top + row.height
+            }
+            sheet.dismiss()
+        }
+    }
+
     @Test fun otherLightsHaveNoneAndTheyLeaveWithTheWheel() {
         for (mode in listOf("rgb", "hs", "xy")) assertTrue(open(light("on", mode, "color_mode" to mode, "rgb_color" to listOf(255, 0, 0))).sliders().isEmpty())
         val s = open(light("on", "rgbw", "color_mode" to "rgbw", "rgbw_color" to listOf(255, 0, 0, 0)))

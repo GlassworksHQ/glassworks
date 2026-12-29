@@ -37,10 +37,10 @@ object EntityFilterConfig {
         private val conditions: List<VisibilityCondition>?,
         private val filters: JSONArray?,
     ) {
-        fun matches(lookup: (String) -> EntityState?): Boolean {
+        fun matches(lookup: (String) -> EntityState?, january: Boolean = false): Boolean {
             val obj = lookup(entityId) ?: return false
             return when {
-                conditions != null -> conditions.all { it.evaluate(lookup) }
+                conditions != null -> conditions.all { it.evaluate(lookup, january = january) }
                 filters != null -> (0 until filters.length()).any { meets(obj, filters.opt(it)) }
                 else -> true
             }

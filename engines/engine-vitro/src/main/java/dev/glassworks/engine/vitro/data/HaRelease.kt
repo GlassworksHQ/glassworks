@@ -19,10 +19,12 @@ import org.json.JSONObject
  */
 object HaRelease {
     /** True when [version] is [year].[month] or later, or unknown. A beta of a release counts as that release. */
-    fun atLeast(version: String?, year: Int, month: Int): Boolean {
+    fun atLeast(version: String?, year: Int, month: Int): Boolean = atLeast(version, year, month, unknown = true)
+
+    private fun atLeast(version: String?, year: Int, month: Int, unknown: Boolean): Boolean {
         val parts = version.orEmpty().split('.')
-        val y = parts.getOrNull(0)?.toIntOrNull() ?: return true
-        val m = parts.getOrNull(1)?.toIntOrNull() ?: return true
+        val y = parts.getOrNull(0)?.toIntOrNull() ?: return unknown
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return unknown
         return y > year || (y == year && m >= month)
     }
 
@@ -33,15 +35,23 @@ object HaRelease {
     /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
     fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
 
+    /** A web handoff needs a known server. Before get_config, keep the native route. */
+    internal fun knownVersion(haConfig: JSONObject?): String? =
+        haConfig?.optString("version", "")?.takeIf { it.substringBefore('.').toIntOrNull() != null }
+
     /**
      * True when the HA is newer than the releases Vitro's lists of HA's card types were made from (2026.12 the newest):
      * a type missing from them may be a card that release added. Never for a config that doesn't say.
      */
     fun isPastLists(haConfig: JSONObject?): Boolean =
-        haConfig?.optString("version", "").orEmpty().let { v -> v.split('.').firstOrNull()?.toIntOrNull() != null && atLeast(v, 2027, 1) }
+        knownVersion(haConfig)?.let { atLeast(it, 2027, 1) } == true
 
     /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
     fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
+
+    /** A command keeps its previous behavior until the server reports a release. */
+    internal fun hasReported(change: HaChange, haConfig: JSONObject): Boolean =
+        atLeast(haConfig.optString("version", ""), change.year, change.month, unknown = false)
 
     /** [has] for HA's config (`get_config`). */
     fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
@@ -83,9 +93,6 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Themes on elements inherit list font tokens and set picture radii. */
     ELEMENT_PICTURE_RADII(2026, 11),
 
-    /** A theme applied below the root also sets the content gutter and the new cover color. */
-    ELEMENT_CONTENT_GUTTER(2026, 12),
-
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
@@ -115,6 +122,21 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Tapping the selected dashboard tab no longer scrolls to the top. */
     KEEP_SELECTED_TAB_SCROLL(2026, 11),
+
+    /** Sankey labels fit the zoomed boxes once, and the second tap zooms on touch-down. */
+    SANKEY_ZOOM_LABELS(2026, 11),
+
+    /** `target-temperature` honors `style: slider`; before, it always draws stepper buttons. */
+    TARGET_TEMPERATURE_SLIDER(2026, 11),
+
+    /** The `light-color` tile feature is registered; before, HA shows a configuration error card. */
+    LIGHT_COLOR_FEATURE(2026, 11),
+
+    /** `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does. */
+    TILE_ICON_GESTURE_ACTIONS(2026, 11),
+
+    /** A theme applied below the root also sets the content gutter and the new cover color. */
+    ELEMENT_CONTENT_GUTTER(2026, 12),
 
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
@@ -206,4 +228,43 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
+
+    /** `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the inherited feature color. */
+    BAR_GAUGE_THRESHOLDS(2026, 12),
+
+    /** Tiles draw primary and secondary content. */
+    TILE_CONTENT(2027, 1),
+
+    /** Empty-state cards can be placeholders. */
+    EMPTY_STATE_PLACEHOLDER(2027, 1),
+
+    /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
+    ROOM_LIGHT_TARGETS(2027, 1),
+
+    /** Home filters each summary, hides empty cards and keeps zero in the room temperature range. */
+    HOME_SUMMARY_FILTERS(2027, 1),
+
+    /** A timer tile can show the fraction of its duration remaining. */
+    TILE_TIMER_PROGRESS(2027, 1),
+
+    /** A tile can set the hour and minute of a time or date and time entity. */
+    TILE_TIME_SET(2027, 1),
+
+    /** A not group requires no matches, and a blank numeric reading no longer counts as zero. */
+    CONDITION_NONE_AND_BLANKS(2027, 1),
+
+    /** A tap uses the domain's toggle service where Core registers one. */
+    CORE_TOGGLE(2027, 1),
+
+    /** A dim RGB light takes the wheel's full color with the brightness percentage, without another channel adjustment. */
+    LIGHT_RGB_WHEEL(2027, 1),
+
+    /** Weather skips the default line when today’s high is already in the first daily slot. Unavailable cards fill the slot. */
+    WEATHER_FORECAST_HEADER(2027, 1),
+
+    /** An area image without a usable action falls back to the card action. */
+    AREA_IMAGE_ACTION(2027, 1),
+
+    /** An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. */
+    PICTURE_IMAGE_FALLBACK(2027, 1),
 }

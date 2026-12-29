@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * HA's home summaries (`strategies/home/helpers/home-summaries.ts`) and what `hui-home-summary-card.ts`
@@ -223,6 +224,22 @@ object HomeSummaries {
         charging(src, id)?.let { src[it]?.state } != "on"
     }
 
+    /** January applies these exclusions to the candidates, before counting and before deduplicating groups. */
+    class Exclusions(val hidden: Set<String>, val storage: Set<String> = emptySet()) {
+        fun allows(id: String, platform: String?) = id !in hidden && id !in storage && platform != "mobile_app"
+    }
+
+    fun ids(list: JSONArray?): Set<String> = if (list == null) emptySet() else
+        (0 until list.length()).mapNotNullTo(linkedSetOf()) { list.opt(it) as? String }
+
+    /** `getHomeBatteryStateOfChargeEntities` in HA's data/energy-battery.ts. */
+    fun homeBatteries(prefs: JSONObject?): Set<String> {
+        val sources = prefs?.optJSONArray("sources") ?: return emptySet()
+        return (0 until sources.length()).mapNotNullTo(hashSetOf()) { i ->
+            sources.optJSONObject(i)?.takeIf { it.opt("type") == "storage" }?.opt("stat_soc") as? String
+        }
+    }
+
     /**
      * The line under the summary's label (`_computeSummaryState`), or "" for none. [localize] fills HA's message (a
      * `count`, when given); [formatDegrees] writes a temperature with one decimal in the user's number format.
@@ -233,28 +250,33 @@ object HomeSummaries {
         src: Sources,
         localize: (key: String, count: Int?) -> String,
         formatDegrees: (Double) -> String,
+        exclusions: Exclusions? = null,
     ): String {
+        fun visible(id: String) = exclusions == null || id !in exclusions.hidden
         fun t(key: String, count: Int? = null) = localize(key, count)
         return when (summary) {
             "light" -> {
-                val on = groupsWithListedMembers(findEntities(src, LIGHT), src).count { src[it]?.state == "on" }
+                val on = groupsWithListedMembers(findEntities(src, LIGHT).filter(::visible), src).count { src[it]?.state == "on" }
                 if (on > 0) t("ui.card.home-summary.count_lights_on", on) else t("ui.card.home-summary.all_lights_off")
             }
             "climate" -> {
-                // `parseFloat(state) || NaN`: a sensor reading 0 counts as none, as in HA.
-                val values = src.areas.mapNotNull { it.temperatureEntityId }.map { jsParseFloat(src[it]?.state ?: "") }
-                    .filter { !it.isNaN() && it != 0.0 }
+                // Before January, HA used `parseFloat(state) || NaN` and discarded zero.
+                val values = src.areas.mapNotNull { it.temperatureEntityId }.filter(::visible)
+                    .map { jsParseFloat(src[it]?.state ?: "") }
+                    .filter { if (exclusions == null) !it.isNaN() && it != 0.0 else it.isFinite() }
                 if (values.isEmpty()) return ""
                 val min = formatDegrees(values.min())
                 val max = formatDegrees(values.max())
                 if (min == max) "$min°" else "$min - $max°"
             }
             "alerts" -> {
-                val n = alerts.count { alertActive(src, it.entity) }
+                val n = alerts.count {
+                    (exclusions == null || severity(it, src[it.entity]) == "alert") && alertActive(src, it.entity)
+                }
                 if (n > 0) t("ui.card.home-summary.count_active_alerts", n) else ""
             }
             "security" -> {
-                val entities = findEntities(src, SECURITY)
+                val entities = findEntities(src, SECURITY).filter(::visible)
                 val locks = entities.filter { it.substringBefore('.') == "lock" }
                 val alarms = entities.filter { it.substringBefore('.') == "alarm_control_panel" }
                 val disarmed = alarms.count { src[it]?.state == "disarmed" }
@@ -275,7 +297,9 @@ object HomeSummaries {
                 if (playing > 0) t("ui.card.home-summary.count_media_playing", playing) else t("ui.card.home-summary.no_media_playing")
             }
             "maintenance" -> {
-                val entities = findEntities(src, MAINTENANCE)
+                val entities = findEntities(src, MAINTENANCE).filter { id ->
+                    exclusions == null || exclusions.allows(id, src.entry(id)?.platform)
+                }
                 val low = lowBattery(src, entities).size
                 val problems = entities.count { src[it]?.attributes?.get("device_class") == "problem" && src[it]?.state == "on" }
                 val unavailable = entities.count { src[it]?.state == "unavailable" }

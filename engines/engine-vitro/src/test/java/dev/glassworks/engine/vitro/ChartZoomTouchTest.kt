@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.ChartZoomTouch
+import dev.glassworks.engine.vitro.cards.SankeyTouch
+import dev.glassworks.engine.vitro.cards.SankeyZoom
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +54,22 @@ class ChartZoomTouchTest {
             scroll.layout(0, 0, 1000, 600)
         }
 
+        fun sankey(): SankeyZoom {
+            val flow = SankeyZoom()
+            val touch = SankeyTouch(chart, 1f, flow, { true }, { error("unexpected double tap") }, { ends++ }) { _, _ -> taps++ }
+            chart.setOnTouchListener(touch)
+            chart.setOnGenericMotionListener(touch)
+            return flow
+        }
+
+        fun wheel(meta: Int, delta: Float): Boolean {
+            val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val coords = MotionEvent.PointerCoords().apply { x = 240f; y = 160f; setAxisValue(MotionEvent.AXIS_VSCROLL, delta) }
+            val e = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, arrayOf(props), arrayOf(coords), meta, 0,
+                1f, 1f, 0, 0, android.view.InputDevice.SOURCE_MOUSE, 0)
+            return chart.dispatchGenericMotionEvent(e).also { e.recycle() }
+        }
+
         val scrolled get() = scroll.scrollY
 
         fun send(action: Int, vararg at: Pair<Float, Float>, after: Long = 16) {
@@ -78,6 +96,59 @@ class ChartZoomTouchTest {
 
         fun secondFinger(first: Pair<Float, Float>, second: Pair<Float, Float>) = send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, second)
         fun secondFingerUp(first: Pair<Float, Float>, second: Pair<Float, Float>) = send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), first, second)
+    }
+
+    @Test fun aFlowLeavesOneFingerToThePageUntilZoomedAndKeepsAPinchUntilTheLastLift() {
+        val page = Page(false)
+        val flow = page.sankey()
+        page.send(MotionEvent.ACTION_DOWN, 450f to 200f)
+        page.secondFinger(450f to 200f, 550f to 200f)
+        page.send(MotionEvent.ACTION_MOVE, 400f to 100f, 600f to 100f)
+        assertEquals(1.1f, flow.scale, 0.0001f)
+        assertEquals(-50f, flow.x, 0.001f)
+        assertEquals(-10f, flow.y, 0.001f)
+        page.secondFingerUp(400f to 100f, 600f to 100f)
+        page.send(MotionEvent.ACTION_MOVE, 500f to 20f)
+        page.send(MotionEvent.ACTION_UP, 500f to 20f)
+        assertEquals(1, page.ends)
+        page.drag(500f to 350f, 600f to 50f)
+        assertEquals(50f, flow.x, 0.001f)
+        assertEquals(-310f, flow.y, 0.001f)
+        assertEquals(0, page.scrolled)
+        assertEquals(0, page.taps)
+        flow.reset()
+        page.drag(500f to 350f, 500f to 200f, up = false)
+        val before = page.scrolled
+        assertTrue(before > 0)
+        page.secondFinger(500f to 200f, 700f to 200f)
+        page.send(MotionEvent.ACTION_MOVE, 500f to 100f, 850f to 100f)
+        assertTrue(page.scrolled >= before)
+        assertFalse(flow.zoomed)
+    }
+
+    @Test fun aFlowLeavesTheWheelToThePageAndClampsModifiedWheelZoomAroundThePointer() {
+        val page = Page(false)
+        val flow = page.sankey()
+        assertFalse(page.wheel(0, 1f))
+        assertEquals(0, page.ends)
+        val ctrl = android.view.KeyEvent.META_CTRL_ON
+        assertTrue(page.wheel(ctrl, 1f))
+        assertEquals(1.1f, flow.scale, 0.001f)
+        assertTrue(page.wheel(android.view.KeyEvent.META_META_ON, 2f))
+        assertEquals(1.32f, flow.scale, 0.001f)
+        repeat(8) { page.wheel(ctrl, 4f) }
+        assertEquals(4f, flow.scale, 0f)
+        assertEquals(-720f, flow.x, 0.01f)
+        assertEquals(-480f, flow.y, 0.01f)
+        val changes = page.ends
+        page.wheel(ctrl, 1f)
+        assertFalse(page.wheel(0, -1f))
+        assertEquals(changes, page.ends)
+        flow.pan(15f, 20f)
+        repeat(8) { page.wheel(ctrl, -4f) }
+        assertEquals(1f, flow.scale, 0f)
+        assertEquals(0f, flow.x, 0f)
+        assertEquals(0f, flow.y, 0f)
     }
 
     private val part = ChartZoom(40.0, 60.0)

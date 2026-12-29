@@ -59,6 +59,7 @@ internal object HomeOverviewRead {
         val haConfig: JSONObject,
         val panels: Set<String>,
         val isAdmin: Boolean,
+        val settings: HomePanelSettings = HomePanelSettings(),
     )
 
     /**
@@ -197,6 +198,7 @@ internal object HomeOverviewRead {
             // The energy preferences HA couldn't read are none (`getEnergyPreferences(...).catch(() => undefined)`).
             energyPrefs = energyPrefs,
             isAdmin = known.isAdmin,
+            hidden = known.settings.hidden,
         )
         val views = dashboard.getJSONArray("views")
         fun expandView(i: Int, generated: JSONObject) {
@@ -205,7 +207,7 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        val areas = HomeAreaStrategy(inputs, attributes::get, HaRelease.has(HaChange.HOME_AREA_NAMES, known.haConfig))
+        val areas = HomeAreaStrategy(inputs, attributes::get, HaRelease.has(HaChange.HOME_AREA_NAMES, known.haConfig), known.settings.lights)
         for (i in 0 until views.length()) {
             val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
             when (config.optString("type")) {
@@ -219,6 +221,8 @@ internal object HomeOverviewRead {
         } catch (_: HomeOverviewStrategy.ConfigError) {
             return dashboard to null
         }
+        // January's card now follows the alert entities directly, including changes of severity.
+        if (inputs.hidden != null) return dashboard to null
         val alerts = Alerts(strategy, HomeOverviewStrategy.alertEntityIds(strategy),
             HomeOverviewStrategy.alertSeverities(strategy, inputs::hasState, inputs.deviceClass))
         return dashboard to alerts

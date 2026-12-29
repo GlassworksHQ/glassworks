@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.model.LightPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.MaintenancePanel
 import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
+import dev.glassworks.engine.vitro.model.RoomLights
 import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.theme.HaRootVars
@@ -68,6 +69,8 @@ internal class GeneratedDashboards(
 
     /** Bumped by every [start] and [stop]: a generation for an older one delivers nothing. */
     private var epoch = 0
+    /** Null until this generation has the initial settings for each panel it uses. */
+    private var settings: HomePanelSettings? = null
     private var unwatch: (() -> Unit)? = null
 
     /**
@@ -167,11 +170,11 @@ internal class GeneratedDashboards(
     private var alertsKnown = false
 
     /** The `security` system data the Home or Security panel has; under [lock]. */
-    private val security = SecuritySettings()
+    private var security = HomeSecurityData()
 
     /** The confirmed user or role changed: drop cached area, registry and security copies from the previous user. */
     fun userChanged() = lock.locked {
-        lastAreas = null; registries = null; security.clear(); delivered = null; homeRead = null
+        lastAreas = null; registries = null; security = HomeSecurityData(); delivered = null; homeRead = null
         shownPanel.clear()
     }
 
@@ -182,6 +185,7 @@ internal class GeneratedDashboards(
             alertIds = emptyList()
             alertStates.clear()
             alertsKnown = false
+            if (settings?.lights !== RoomLights.WholeArea) settings = null
             // The old Home or original-states watcher would hear the next connection's registries before its
             // dashboard and role are ready. The reconnect's refetch installs its own watcher.
             if (livePath in StrategyPanels.ALL) return
@@ -196,13 +200,13 @@ internal class GeneratedDashboards(
     }
 
     /**
-     * The config ([jsonContent]), panels, HA's strings ([HaText.version]) and the sensor classes' words the panel's last
+     * The config ([canonical]), panels, HA's strings ([HaText.version]) and the sensor classes' words the panel's last
      * generation read: [configChanged] with the same is none.
      */
     private var homeRead: Any? = null
 
     private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) =
-        listOf(jsonContent(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
+        listOf(canonical(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
 
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
@@ -272,8 +276,6 @@ internal class GeneratedDashboards(
     /** Whether [value], the `security` system data read or sent for generation [mine], differs from what the panel has. */
     private fun securityChanged(mine: Int, value: Any?): Boolean = lock.locked { epoch == mine && security.changed(value) }
 
-    private fun securityReadFailed(mine: Int): JSONObject = lock.locked { if (epoch == mine) security.readFailed() else JSONObject() }
-
     /**
      * Home Assistant's config, its panels or HA's strings changed (`core_config_updated`, `get_panels`, a language's
      * strings installed, the integrations' words arriving): the panel is generated again, as
@@ -308,11 +310,15 @@ internal class GeneratedDashboards(
         fetch: Int,
         urlPath: String?,
         raw: JSONObject,
+        haVersion: String,
         stillShown: () -> Boolean,
         deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit,
         fail: (String) -> Unit,
     ) {
         beforeStart?.invoke()
+        val home = HomeDashboardStrategy.uses(raw)
+        val followLights = HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, haVersion) && (home || StrategyPanels.of(raw, urlPath) == LightPanel.PANEL)
+        val preferences = HomePanelSettings.Feed(followLights, home && HaRelease.has(HaChange.HOME_SUMMARY_FILTERS, haVersion))
         var old: (() -> Unit)? = null
         lateinit var run: () -> Unit
         // Whether this answer still owns the generation, and the swap to it, are one step: a newer fetch's start can't
@@ -325,6 +331,7 @@ internal class GeneratedDashboards(
             running = false
             again = false
             delivered = null
+            settings = preferences.ready
             shownPanel.starting(StrategyPanels.of(raw, urlPath))
             dropped = false
             old = unwatch.also { unwatch = null }
@@ -332,7 +339,7 @@ internal class GeneratedDashboards(
             run = { generate(e, urlPath, raw, stillShown, deliver, fail) }
             livePath = urlPath
             liveRun = run
-            security.clear()
+            security = HomeSecurityData()
             homeRead = null
             generatedPaths += urlPath
             // Home and its summary panels also follow Home Assistant's config and panels (its start:
@@ -341,11 +348,29 @@ internal class GeneratedDashboards(
             e
         }
         old?.invoke()
-        val home = HomeDashboardStrategy.uses(raw)
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { reg -> registries = reg; run() }
-        val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { ev -> if (securityChanged(mine, ev.opt("value"))) run() }
-        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null, null); securityWatch.stop() }
+        val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { ev ->
+            if (securityChanged(mine, ev.opt("value"))) run()
+        }
+        val stopSettings = preferences.subscribe(transport) { key, event ->
+            val changed = lock.locked {
+                if (mine != epoch) return@locked false
+                val next = preferences.update(key, event) ?: return@locked false
+                if (settings == next) return@locked false
+                settings = next
+                true
+            }
+            if (changed) run()
+        }
+        val handle = {
+            if (onConfigChange === run) onConfigChange = null
+            feed()
+            if (sub >= 0) transport.unsubscribe(sub)
+            stopSettings()
+            followAlerts(null, null)
+            securityWatch.stop()
+        }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
         if (!keep) handle()
     }
@@ -364,12 +389,19 @@ internal class GeneratedDashboards(
             running = false
             again = false
             livePath = null
+            settings = null
             liveRun = null
             shownPanel.stop()
             unwatch.also { unwatch = null }
         }
         handle?.invoke()
         return handle != null
+    }
+
+    /** Recheck a visible control against the latest event, even when the UI still has an older generation. */
+    fun allowsRoomLights(ids: JSONArray): Boolean = lock.locked {
+        val current = settings?.lights as? RoomLights.Listed ?: return false
+        ids.length() > 0 && (0 until ids.length()).none { ids.optString(it) in current.hidden }
     }
 
     private fun generate(
@@ -385,13 +417,14 @@ internal class GeneratedDashboards(
         // Home and original-states depend on this connection's confirmed user role.
         val account = if (panel == null) access() else null
         if (panel == null && !overview && account == null) return
-        val read = lock.locked {
+        val (read, selected) = lock.locked {
             if (epoch != mine) return
+            val selection = settings ?: return
             if (running) { again = true; return }
             running = true
             energy?.cancel()
             energy = if (overview) HomeEnergy(transport.generation) else null
-            energy
+            energy to selection
         }
         // The panels deliver only a dashboard that changed: their generations follow more than the registries.
         val home = overview || panel != null
@@ -401,7 +434,7 @@ internal class GeneratedDashboards(
             val rerun = lock.locked {
                 if (epoch != mine || read?.active == false) return
                 running = false
-                same = text != null && text == delivered
+                same = selected !== settings || (text != null && text == delivered)
                 again.also { again = false }
             }
             when {
@@ -433,10 +466,10 @@ internal class GeneratedDashboards(
         }
         when {
             panel == EnergyPanel.PANEL && !EnergyPanelRead.hasWords() -> loadEnergyWords {
-                if (lock.locked { epoch == mine }) readPanel(panel, mine, ::finish)
+                if (lock.locked { epoch == mine }) readPanel(panel, mine, selected.lights, ::finish)
             }
-            panel != null -> readPanel(panel, mine, ::finish)
-            read != null -> readHome(mine, raw, read, account?.admin == true) { config, error -> inHomeOrder { finish(config, error) } }
+            panel != null -> readPanel(panel, mine, selected.lights, ::finish)
+            read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> inHomeOrder { finish(config, error) } }
             else -> read(account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
@@ -447,7 +480,7 @@ internal class GeneratedDashboards(
      * `hass.areas`, then the `home` strategy. An area list Home Assistant didn't give is the last one it did; with none
      * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
-    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, admin: Boolean, done: (JSONObject?, String?) -> Unit) {
+    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, admin: Boolean, selected: HomePanelSettings, done: (JSONObject?, String?) -> Unit) {
         val initial = core.current
         if (HomeOverviewRead.statusOnly(initial)) {
             val now = readNow(initial, panels())
@@ -473,7 +506,7 @@ internal class GeneratedDashboards(
                 if (okResult != null) {
                     securityChanged(mine, okResult.opt("value"))
                 } else if (res != null && !HaDashboardClient.isTransportError(res)) {
-                    val fallback = securityReadFailed(mine)
+                    val fallback = lock.locked { if (epoch == mine) security.readFailed() else JSONObject() }
                     synchronized(results) { results["securityFallback"] = fallback }
                 }
             }
@@ -489,7 +522,8 @@ internal class GeneratedDashboards(
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
-                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), admin)
+                val security = results["security"]?.optJSONObject("result")?.optJSONObject("value") ?: results["securityFallback"]
+                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), admin, selected.withSecurity(security))
                 val prefs = if (!HomeOverviewRead.statusOnly(config) && known.registries != null) read.start(transport, config) else null
                 HomeOverviewRead.expand(transport, HomeOverviewRead.dashboardFactory(raw, config, areas, results), known,
                     results.filterKeys { it in early }, prefs) { d, alerts ->
@@ -508,7 +542,7 @@ internal class GeneratedDashboards(
      * Wait for registries and check this user's panel list before and after the reads. A disconnect
      * waits for the next generation. A missing panel or a refused required read sends the whole page to HA.
      */
-    private fun readPanel(panel: String, mine: Int, done: (JSONObject?, String?) -> Unit) {
+    private fun readPanel(panel: String, mine: Int, lights: RoomLights, done: (JSONObject?, String?) -> Unit) {
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
         val isEnergy = panel == EnergyPanel.PANEL
@@ -567,7 +601,7 @@ internal class GeneratedDashboards(
                             MaintenancePanel.PANEL -> MaintenancePanel.dashboard(attributes, registries, localize, homePanel)
                             SecurityPanel.PANEL -> try {
                                 // A refused read leaves HA without a config: no alerts or favorites, until Home Assistant sends some.
-                                val data = if (unread != null) securityReadFailed(mine) else {
+                                val data = if (unread != null) lock.locked { if (epoch == mine) security.readFailed() else JSONObject() } else {
                                     val value = all["security"]?.optJSONObject("result")?.opt("value")
                                     securityChanged(mine, value)
                                     value as? JSONObject
@@ -579,7 +613,7 @@ internal class GeneratedDashboards(
                                 // HA's strategy shows its error card for malformed system data.
                                 return@settle done(null, "unknown_error")
                             }
-                            else -> LightPanel.dashboard(ids, registries, localize, homePanel)
+                            else -> LightPanel.dashboard(ids, registries, localize, homePanel, lights)
                         }
                         done(made, null)
                     }
