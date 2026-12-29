@@ -679,9 +679,9 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot back={null} busy={s.connecting}>
-          {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button>
+          {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => { void f.undoFlash(); }}>{t('common.tryAgain')}</button>
             : <Link className="btn ghost" href="/">{t('done.backToKiln')}</Link>}
-          <button type="button" className="btn ember" disabled={s.connecting} onClick={() => f.confirmUndoStartup()}>{t('image.undo.startup.confirm')}</button>
+          <button type="button" className="btn ember" disabled={s.connecting} onClick={() => { f.confirmUndoStartup(); }}>{t('image.undo.startup.confirm')}</button>
         </Foot>
         <Log s={s} />
       </section>
