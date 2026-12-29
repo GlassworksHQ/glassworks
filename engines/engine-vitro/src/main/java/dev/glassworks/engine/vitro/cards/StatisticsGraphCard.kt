@@ -85,7 +85,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
 
     /** The chart's default height in a card [width] device px wide, unrounded, device px. */
-    private fun exactChartPx(width: Float): Float = defaultChartHeight((width - drawnBorderAcrossPx) / ctx.dp - 32f) * ctx.dp
+    private fun exactChartPx(width: Float): Float = defaultChartHeight(contentWidthCss(width)) * ctx.dp
+
+    private fun contentWidthCss(width: Float) = (width - paddingLeft - paddingRight) / ctx.dp - 32f
 
     /** How far the legend's exact top is from its whole px: the card's, the title's line's, and its default chart's. */
     private fun legendFrom(): Float {
@@ -265,12 +267,12 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /**
      * The chart's width (CSS px) as HA lays it out in GeckoView: its own once laid out and shown, else the card's less
-     * its border ([CardSurface.borderPx], GeckoView's) and 16 px sides.
+     * its border and padding and .content's 16 px sides.
      * A hidden chart ("No statistics found.") keeps the width of its last layout, which a resize since has outdated.
      */
     private fun chartWidthCss(): Float? =
         chart.width.takeIf { it > 0 && chartBox.visibility != GONE }?.let { it / ctx.dp }
-            ?: width.takeIf { it > 0 }?.let { (it - drawnBorderAcrossPx) / ctx.dp - 32f }
+            ?: width.takeIf { it > 0 }?.let { contentWidthCss(it.toFloat()) }
 
     /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
     private fun defaultChartHeight(widthCss: Float): Float = min(max(widthCss / 2f, 200f), 350f)
@@ -286,9 +288,11 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w != oldw && lastInput != null) post(guardedRunnable("update") { prepare() })
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // The column can change width with just the card-mod padding.
+        val oldWidth = col.width
+        super.layoutCard(changed, left, top, right, bottom)
+        if (col.width != oldWidth && lastInput != null) post(guardedRunnable("update") { prepare() })
     }
 
     /**
@@ -336,7 +340,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     /**
      * Builds the chart's series and down-samples them as HA's chart does, on [GraphWork]'s thread: a `period:
      * 5minute` chart over weeks holds thousands of points per series. The paths are built on the main thread from
-     * what comes back. Without a width yet, [onSizeChanged] starts it.
+     * what comes back. Without a width yet, [layoutCard] starts it.
      */
     private fun prepare() {
         val input = lastInput ?: return
