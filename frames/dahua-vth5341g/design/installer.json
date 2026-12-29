@@ -65,8 +65,8 @@
       "linux": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#how-it-installs",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#dahua-vth5341g",
       "undoCli": "rkdeveloptool wl 0x22000 boot.img (from the backup, in U-Boot Loader)",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md"

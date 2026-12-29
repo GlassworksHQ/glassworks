@@ -1,5 +1,5 @@
 {
- "title": "A panel view with two cards side by side, each as tall as the view (#3904)",
+ "title": "A horizontal panel stack keeps both cards as tall as the view (#3904) and restores their rounded corners (#4541)",
  "frames": [
   "s1"
  ],

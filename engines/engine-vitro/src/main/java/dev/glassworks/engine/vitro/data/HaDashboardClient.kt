@@ -442,7 +442,8 @@ class HaDashboardClient(
 
     /** [callServiceWithOutcome] with HA's error object beside a refusal, for a dialog that shows it in place. */
     internal fun callServiceWithError(
-        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit,
+        domain: String, service: String, serviceData: JSONObject?, target: JSONObject?, expectedGen: Int? = null,
+        done: (ServiceCallOutcome, JSONObject?) -> Unit,
     ) {
         val msg = JSONObject().put("type", "call_service").put("domain", domain).put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
@@ -459,7 +460,7 @@ class HaDashboardClient(
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.
-        if (transport.request(msg) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
+        if (transport.request(msg, expectedGen = expectedGen) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
     }
 
     /**

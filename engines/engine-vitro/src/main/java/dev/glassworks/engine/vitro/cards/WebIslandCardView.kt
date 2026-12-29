@@ -759,7 +759,10 @@ class WebIslandCardView(
      * Shows or hides the island's page ([Page.setActive]): a page on a view that isn't on screen stops painting.
      * Main thread.
      */
-    override fun setShown(shown: Boolean) = viewport.setShown(shown)
+    override fun setShown(shown: Boolean) {
+        islandActions.shown = shown
+        viewport.setShown(shown)
+    }
 
     private fun activatePage(shown: Boolean) {
         if (shown == pageActive) return
@@ -948,6 +951,7 @@ class WebIslandCardView(
     internal val waitingForScript: Boolean get() = waitingError != null
 
     override fun onAttachedToWindow() {
+        islandActions.attached = !islandGone
         val wasDetached = attachedOnce
         attachedOnce = true
         // When returning from a detach, `markResyncPending()` (set on detach under `seedLock`) keeps both `catchUp`
@@ -973,6 +977,7 @@ class WebIslandCardView(
 
     override fun onDetachedFromWindow() {
         gestureAxis = AXIS_NONE
+        islandActions.attached = false
         loading?.detach()
         viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)

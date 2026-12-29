@@ -63,16 +63,20 @@ On the Aqara S1 Plus, Kiln (**Finish setting up**) and the command-line installe
 
 ## Undoing and restoring stock software
 
-Keep your first backup or restore point. Your recovery options depend on the device and how you installed Glassworks. On the [original Mirror](#lululemon-studio-mirror), a full image install permanently replaces lululemon’s software.
+Keep the backup or restore point made before Glassworks was installed on your device's current firmware. Your recovery options depend on the device and how you installed Glassworks. On the [original Mirror](#lululemon-studio-mirror), a full image install permanently replaces lululemon’s software.
 
 ### Aqara S1 Plus
 
-To return an Aqara S1 Plus to Aqara's stock software, open [Kiln's Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge with the backup `.zip` from your **first** install (Kiln also keeps a copy in your browser unless you cleared site data):
+To return an Aqara S1 Plus to Aqara's stock software, open [Kiln's Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge with the backup `.zip` made before Glassworks was installed on your panel's current firmware (Kiln also keeps a copy in your browser unless you cleared site data):
 
 - **Keep your settings** (the default): Re-enables Aqara's apps, launcher, keyboard, and radio services over USB while keeping your Wi-Fi configuration, removes or disables Glassworks, and restores the original partitions.
 - **Reset to Aqara factory settings:** Does the same when the panel's Android is running, restores your original `boot`, `vbmeta`, and boot splash partitions over USB recovery mode (FEL), verifying each write, and then has the panel erase itself on its next start. It comes back to Aqara's out-of-the-box setup on its own, and this works even if Android no longer starts.
 
 For full step-by-step instructions and command-line undo commands, see [Undo in the Aqara S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md#undo).
+
+### Rockchip panels (Shelly Wall Display, SONOFF NSPanel Pro, Dahua VTH5341G-W)
+
+Open your panel's **Undo** page in [Kiln](https://kiln.glassworks.dev) with the backup `.zip` made before Glassworks was installed on your panel's current firmware. If Kiln cannot run or you need to restore partitions directly with `rkdeveloptool`, see [Restore a Rockchip panel by hand](restore-rockusb.md).
 
 ### Generic Android tablets and phones
 

@@ -17,6 +17,7 @@ const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: t
 export const code = {
   recipe: sonoffGen2,
   appId: GEN2_APP,
+  firmwareProps: ['ro.build.display.id', 'ro.product.version'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
