@@ -772,6 +772,32 @@ class TodoOrderAndEditTest {
     // ---- #3620 follow-ups: minimal diff payload, exact feature gating, confirmed-UID clear, <= 1970 due dates ----
 
     @Test
+    fun renamingAnItemKeepsItsDueDayWhenServerTimeIsBehindTheDevice() {
+        val prev = HaLocale.deviceTimeZone
+        try {
+            HaLocale.deviceTimeZone = { TimeZone.getTimeZone("UTC") }
+            HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(timeZone = "server"), notify = false)
+            HaLocale.applyConfig(JSONObject().put("time_zone", "America/Los_Angeles"))
+            val item = TodoItem("u_day", "Old", false, due = "2026-03-08")
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", items = listOf(item))
+            descendants(card).filterIsInstance<TodoItemRow>().single().performClick()
+            idle()
+            val v = card.editDialog!!.view!!
+            val noon = java.time.Instant.parse("2026-03-08T19:00:00Z").toEpochMilli()
+            assertEquals(dev.glassworks.engine.vitro.data.HaFormat.formatDateNumeric(noon), v.dateField!!.text)
+            v.summaryField.editor.setText("New")
+            v.saveButton.performClick()
+            idle()
+            val data = wsCalls.single { it.optString("service") == "update_item" }.getJSONObject("service_data")
+            assertFalse(data.has("due_date"))
+            assertFalse(data.has("due_datetime"))
+        } finally {
+            HaLocale.reset()
+            HaLocale.deviceTimeZone = prev
+        }
+    }
+
+    @Test
     fun editDialogSendsOnlyChangedFieldsAndPreservesDstRepeatedHourDue() {
         val prevTz = HaLocale.deviceTimeZone
         // America/New_York falls back on 2026-11-01 at 02:00 EDT (-04:00) -> 01:00 EST (-05:00).
