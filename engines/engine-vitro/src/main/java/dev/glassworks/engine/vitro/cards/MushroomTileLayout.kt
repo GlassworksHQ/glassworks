@@ -296,8 +296,9 @@ internal fun TileCardView.buildMushroomTemplate() {
         else -> CssLinesColumn(ctx.context)
     }
     val labels = (column?.apply {
-        // placeInBorder and the row already place the whole pixels. Only the fraction enters the line boxes.
-        originPx = { ExactOrigin.fraction(exactTop()) }
+        // Wrapped lines need the page fraction at measure time. For single lines placeLabels
+        // snaps the baseline at layout, even if a parent changes the fraction without remeasuring.
+        if (multiline) originPx = { ExactOrigin.fraction(exactTop()) }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
     } ?: LinearLayout(ctx.context)).apply {
