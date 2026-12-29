@@ -63,20 +63,29 @@ On the Aqara S1 Plus, Kiln (**Finish setting up**) and the command-line installe
 
 ## Undoing and restoring stock software
 
-Keep the backup or restore point made before Glassworks was installed on your device's current firmware. Your recovery options depend on the device and how you installed Glassworks. On the [original Mirror](#lululemon-studio-mirror), a full image install permanently replaces lululemon’s software.
+Keep the backup or restore point made before Glassworks was installed on this device’s current stock firmware. If you restore the device and the manufacturer updates its software, keep the new backup from your next install. Your recovery options depend on your device and installation method. On the [original Mirror](#lululemon-studio-mirror), a full image install permanently replaces lululemon’s software.
+
+**Retiring a wall panel?** Restoring the device and removing its access to Home Assistant are separate steps. After Undo, check the ESPHome integration in Home Assistant and remove this panel’s entry if you no longer use it. Review **Security → Refresh tokens** in your Home Assistant profile for any remaining dashboard sign-in. Only revoke a token if you’re sure it belongs to this panel. [What a Glassworks reset clears and keeps](manage.md#sensitive-actions-and-panel-codes)
 
 ### Aqara S1 Plus
 
-To return an Aqara S1 Plus to Aqara's stock software, open [Kiln's Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge with the backup `.zip` made before Glassworks was installed on your panel's current firmware (Kiln also keeps a copy in your browser unless you cleared site data):
+To return an Aqara S1 Plus to Aqara’s stock software, open [Kiln’s Undo page](https://kiln.glassworks.dev/aqara-s1-plus/undo) in Chrome or Edge. Use this panel’s original backup for its current stock firmware. Kiln also keeps a copy in the browser unless you clear site data.
 
-- **Keep your settings** (the default): Re-enables Aqara's apps, launcher, keyboard, and radio services over USB while keeping your Wi-Fi configuration, removes or disables Glassworks, and restores the original partitions.
+> [!WARNING]
+> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. We’re working on a fix. Ask for help on [Discord](https://discord.gg/hHpf77fBMj) before you continue.
+
+Choose a restore option.
+
+- **Keep your settings** (the default) restores Aqara’s apps, launcher, keyboard, radio services and original partitions while keeping Wi-Fi. Kiln may disable Glassworks instead of removing it to keep the panel connected. The S1 Plus guide below explains how to remove it completely and reconnect Wi-Fi.
 - **Reset to Aqara factory settings:** Does the same when the panel's Android is running, restores your original `boot`, `vbmeta`, and boot splash partitions over USB recovery mode (FEL), verifying each write, and then has the panel erase itself on its next start. It comes back to Aqara's out-of-the-box setup on its own, and this works even if Android no longer starts.
 
 For full step-by-step instructions and command-line undo commands, see [Undo in the Aqara S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md#undo).
 
 ### Rockchip panels (Shelly Wall Display, SONOFF NSPanel Pro, Dahua VTH5341G-W)
 
-Open your panel's **Undo** page in [Kiln](https://kiln.glassworks.dev) with the backup `.zip` made before Glassworks was installed on your panel's current firmware. If Kiln cannot run or you need to restore partitions directly with `rkdeveloptool`, see [Restore a Rockchip panel by hand](restore-rockusb.md).
+Open your exact model’s **Undo** page in [Kiln](https://kiln.glassworks.dev). Choose the backup made on this panel before installing Glassworks on its current stock firmware.
+
+On Shelly Wall Display XL, Undo brings back the Shelly launcher and keeps your Wi-Fi and settings. To erase those too, use **Factory reset** in Shelly’s settings after restoring. If Kiln can’t run, see [Restore a Rockchip panel by hand](restore-rockusb.md).
 
 ### Generic Android tablets and phones
 

@@ -1,0 +1,5 @@
+{
+  "sleep.status.playing": "Speelt af: {sound}",
+  "sleep.status.waiting": "Wacht op de luidspreker",
+  "sleep.status.failed": "Het paneel kon het geluid niet afspelen"
+}

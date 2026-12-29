@@ -274,6 +274,49 @@ class LogbookPanelViewTest {
     }
 
     @Test
+    fun olderRowsStayPutUntilTheNewestRowComesBackIntoView() {
+        val v = panel()
+        val stream = subs.single()
+        stream.event(events(150), true)
+        settle(v)
+        val rows = list(v)
+        rows.scrollListBy(rows.height / 2)
+        val first = rows.firstVisiblePosition
+        assertTrue(first > 0)
+        val reading = rows.adapter.getItem(first)
+        for (seconds in listOf(0L, -1L)) {
+            stream.event(eventsAgo(seconds), false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(150, rows.count)
+            assertEquals(first, rows.firstVisiblePosition)
+            assertEquals(reading, rows.adapter.getItem(first))
+        }
+        rows.scrollListBy(-rows.height)
+        settle(v)
+        assertEquals(152, rows.count)
+        assertEquals(0, rows.firstVisiblePosition)
+        assertEquals(reading, rows.adapter.getItem(first + 2))
+    }
+
+    @Test
+    fun aReconnectDropsHeldActivityEvenWithACauseFilter() {
+        val v = panel(wide = true, causes = listOf("other"))
+        val stream = subs.single()
+        stream.event(events(100), true)
+        settle(v)
+        list(v).scrollListBy(list(v).height / 2)
+        assertTrue(list(v).firstVisiblePosition > 0)
+        stream.event(eventsAgo(0), false)
+        settle(v)
+        assertEquals(100, list(v).count)
+        stream.event(events(2), true)
+        settle(v)
+        settle(v)
+        assertEquals(2, list(v).count)
+        assertEquals(0, list(v).firstVisiblePosition)
+    }
+
+    @Test
     fun reconnectDiscardsAPostedSnapshotBeforeTheNewWorkerRuns() {
         val work = mutableListOf<Runnable>()
         val v = panel(worker = java.util.concurrent.Executor { work += it })
