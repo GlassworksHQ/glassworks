@@ -319,7 +319,7 @@ internal class LogbookRows(
         val row = LogbookRow(ctx.context, primaryCss, secondaryCss).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            minimumHeight = ctx.span(0f, 72f)
+            minimumHeight = kotlin.math.ceil(72f * AU_PER_CSS / GeckoSnap.perPx(ctx.dp)).toInt()
             isClickable = true
             VitroAccess.role(this, A11yRole.BUTTON)
             setGuardedClickListener { details.show(e, users()) }

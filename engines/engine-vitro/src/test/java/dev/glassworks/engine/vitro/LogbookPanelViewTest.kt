@@ -1076,10 +1076,12 @@ class LogbookPanelViewTest {
         val cause0 = twoLineTexts.single { it.text.toString().contains("Morning lights") }
         assertEquals("primary stays on 1 line at 2560 px", 1, primary0.layout.lineCount)
         assertEquals("cause stays on 1 line at 2560 px", 1, cause0.layout.lineCount)
-        assertEquals("72 CSS px row at 2.625x", 189, twoLineRow.height)
-        val header = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
-        val topFraction = header.fractionalHeight() - twoLineRow.top
-        val topAu = snap.au(topFraction, dp)
+        // The 112px bars and 38.4px day put this row at 392.35 device px.
+        val startAu = (112 + 16) * 60 + 14 * 96
+        val start = snap.snap(startAu, dp)
+        assertEquals(start, snap.topIn(twoLineRow, v))
+        assertEquals("72 CSS px at 23 au per device px", snap.snap(startAu + 72 * 60, dp) - start, twoLineRow.height)
+        val topAu = startAu - start * snap.perPx(dp)
         val borderAu = 60
         val padAu = 8 * 60
         val gapAu = 2 * 60
