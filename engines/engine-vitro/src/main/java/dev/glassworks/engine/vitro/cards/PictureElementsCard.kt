@@ -499,7 +499,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 else HaStateColor.badge(ink, s, stateColor) { rowBadgeTint(ink, s) }
             ink.onColors(icon) { icon.tintColor = tint(ctx.store[eid]) }
             val picCfg = EntityRowConfig(entity = eid, icon = el.icon)
-            val corners = EntityRowSupport.badgeCorners(ctx, eid)
+            val corners = StateBadgeImage.badgeCorners(ctx, eid)
             observe(eid) { s ->
                 // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: an
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state

@@ -5,10 +5,11 @@ import type { BrowserFacts, OnDevice, OnDeviceRole, UsbOnDevice } from '@glasswo
 import type { Line, Release, TabletScreen } from './model';
 
 /** `browser`: the role of the browser the demo shows, which the frame's sim maps to one of its fixtures (UsbSim `browsers`). */
-interface Demo { browser: OnDeviceRole; screen?: TabletScreen; release?: 'out' | 'none' | 'error' | 'loading' }
+interface Demo { browser: OnDeviceRole; screen?: TabletScreen; release?: 'out' | 'beta' | 'none' | 'error' | 'loading' }
 
 export const ON_DEVICE_DEMOS = {
   pixel: { browser: 'known' },
+  beta: { browser: 'known', release: 'beta' },
   galaxy: { browser: 'branded' },
   phone: { browser: 'phone' },
   unknown: { browser: 'unknown' },
@@ -17,6 +18,7 @@ export const ON_DEVICE_DEMOS = {
   lollipop: { browser: 'too-old' },
   computer: { browser: 'computer' },
   get: { browser: 'known', screen: 'get' },
+  'get-beta': { browser: 'known', screen: 'get', release: 'beta' },
   'get-unsure': { browser: 'unknown', screen: 'get' },
   'get-32bit': { browser: 'bits32', screen: 'get' },
   'get-legacy': { browser: 'legacy', screen: 'get' },
@@ -32,10 +34,14 @@ export const ON_DEVICE_DEMOS = {
 
 export type OnDeviceDemo = keyof typeof ON_DEVICE_DEMOS;
 
-const out = (line: Line): Release => ({
-  state: 'out', tag: `${line}-v1.0.0`, version: '1.0.0',
-  assets: ['arm64-v8a', 'armeabi-v7a'].map((abi) => `glassworks-${line}-${abi}-1.0.0.apk`),
-});
+const out = (line: Line, beta = false): Release => {
+  const version = beta ? '1.3.0-beta.1' : '1.0.0';
+  return {
+    state: 'out', tag: `${line}-v${version}`, version,
+    assets: ['arm64-v8a', 'armeabi-v7a'].map((abi) => `glassworks-${line}-${abi}-${version}.apk`),
+    ...(beta ? { beta: true } : {}),
+  };
+};
 
 export function onDeviceDemo(od: Pick<UsbOnDevice, 'identify'>, browsers: Partial<Record<OnDeviceRole, BrowserFacts>>, name: string): { on: OnDevice; screen?: TabletScreen; load: (line: Line) => Promise<Release> } | undefined {
   if (!Object.hasOwn(ON_DEVICE_DEMOS, name)) return undefined;
@@ -47,6 +53,6 @@ export function onDeviceDemo(od: Pick<UsbOnDevice, 'identify'>, browsers: Partia
     on: od.identify(facts),
     ...(d.screen ? { screen: d.screen } : {}),
     load: (line) => (release === 'loading' ? new Promise<Release>(() => {})
-      : Promise.resolve(release === 'out' ? out(line) : release === 'none' ? { state: 'none' } : { state: 'error', why: 'GitHub answered 502' })),
+      : Promise.resolve(release === 'out' ? out(line) : release === 'beta' ? out(line, true) : release === 'none' ? { state: 'none' } : { state: 'error', why: 'GitHub answered 502' })),
   };
 }

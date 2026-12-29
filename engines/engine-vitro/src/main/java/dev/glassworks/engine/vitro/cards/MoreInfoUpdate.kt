@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -35,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.UnderlinedCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -270,8 +272,8 @@ internal class MoreInfoUpdateView(
     private fun bindFooter(s: EntityState) {
         val attrs = s.attributes
         val installing = attrs["in_progress"] == true
-        val latest = attrs["latest_version"]?.toString()
-        val skipped = attrs["skipped_version"]?.toString()
+        val latest = attrs["latest_version"]?.toString()?.ifEmpty { null }
+        val skipped = attrs["skipped_version"]?.toString()?.ifEmpty { null }
         val latestSkipped = latest != null && skipped == latest
         if (s.state == "off" && skipped != null) {
             skip.setLabel(HaText.ui("ui.dialogs.more_info_control.update.clear_skipped"))
@@ -290,7 +292,7 @@ internal class MoreInfoUpdateView(
 
     private fun skipOrClear() {
         val s = ctx.store[entityId] ?: return
-        val service = if (s.state == "off" && s.attributes["skipped_version"] != null) "clear_skipped" else "skip"
+        val service = if (s.state == "off" && !s.attributes["skipped_version"]?.toString().isNullOrEmpty()) "clear_skipped" else "skip"
         ctx.callService("update", service, JSONObject().put("entity_id", entityId), null)
     }
 
@@ -298,29 +300,44 @@ internal class MoreInfoUpdateView(
     private fun startInstall() {
         val s = ctx.store[entityId] ?: return
         val data = JSONObject().put("entity_id", entityId)
-        val latest = s.attributes["latest_version"]?.toString()
+        val latest = s.attributes["latest_version"]?.toString()?.ifEmpty { null }
         if (s.supports(UpdateFeatures.SPECIFIC_VERSION) && latest != null) data.put("version", latest)
         installErrorText = null
         bindFooter(s)
         val msg = JSONObject().put("type", "call_service").put("domain", "update").put("service", "install").put("service_data", data)
         ctx.callWs(msg) { ok, _, err ->
+            if (!ok) ctx.main.post { installFailed(err) }
+        }
+    }
+
+    /** HA's _localizeInstallError uses the integration's exception before its raw message. */
+    private fun installFailed(msg: JSONObject?) {
+        val fallback = msg?.optString("message", "").orEmpty().ifEmpty { msg?.optString("code", "").orEmpty() }
+        val integration = msg?.optString("translation_domain", "").orEmpty()
+        val key = msg?.optString("translation_key", "").orEmpty()
+        if (integration.isEmpty() || key.isEmpty()) return showInstallFailure(fallback)
+        val request = JSONObject().put("type", "frontend/get_translations").put("category", "exceptions")
+            .put("integration", JSONArray().put(integration)).put("language", HaLocale.current.language)
+        ctx.callWs(request) { ok, result, _ ->
             ctx.main.post {
-                if (ok) return@post
-                val message = err?.optString("message")?.takeIf { it.isNotEmpty() } ?: err?.optString("code").orEmpty()
-                if (!shownInSheet()) {
-                    // `_isShown()` is false: the dialog closed, is closing, or shows its History tab. HA tells it in a
-                    // toast over the page, for 10 s. (Its Supervisor logs action is for a Supervisor update, which
-                    // HA's own dialog shows: MoreInfoRoute.)
-                    ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(
-                        HaText.ui("ui.dialogs.more_info_control.update.install_failed", "error" to message),
-                        durationMs = INSTALL_FAILED_TOAST_MS,
-                    ))
-                    return@post
-                }
-                installErrorText = message
-                ctx.store[entityId]?.let(::bindFooter)
+                val resources = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("resources")
+                val translated = resources?.optString(ServiceCallFailure.exceptionKey(integration, key), "")
+                showInstallFailure(if (translated.isNullOrEmpty()) fallback else ServiceCallFailure.message("update", "install", msg, translated))
             }
         }
+    }
+
+    private fun showInstallFailure(message: String) {
+        // The dialog can close or switch to History while the translation is loading.
+        if (!shownInSheet()) {
+            ctx.showToast(dev.glassworks.engine.vitro.ui.HaToast(
+                HaText.ui("ui.dialogs.more_info_control.update.install_failed", "error" to message),
+                durationMs = INSTALL_FAILED_TOAST_MS,
+            ))
+            return
+        }
+        installErrorText = message
+        ctx.store[entityId]?.let(::bindFooter)
     }
 
     /** Each message as HA's `ha-alert` of its severity, with its Markdown. */
@@ -419,7 +436,7 @@ internal class MoreInfoUpdateView(
                 }
                 return HaText.ui("ui.card.update.installing")
             }
-            val latest = attrs["latest_version"]?.toString()
+            val latest = attrs["latest_version"]?.toString()?.ifEmpty { null }
             if (s.state == "off" && latest != null && attrs["skipped_version"]?.toString() == latest) return latest
             return s.formattedState()
         }

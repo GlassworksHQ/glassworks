@@ -9,7 +9,7 @@ import { withAppStreams } from '../wizard/demo';
 import { UsbSession, type Device } from './usbSession';
 
 export const USB_DEMOS = [
-  'run', 'find', 'find-release', 'find-release-none', 'find-release-bad', 'undo-find', 'named', 'brand', 'debug', 'debug-generic', 'allow', 'installing', 'vendor', 'setup', 'setup-wifi', 'setup-ha', 'setup-panes', 'done', 'done-untested', 'done-old', 'done-refused', 'done-lock', 'done-32bit', 'undo-done', 'undo-done-left', 'error', 'own-frame',
+  'run', 'find', 'find-release', 'find-release-beta', 'find-release-none', 'find-release-bad', 'undo-find', 'named', 'brand', 'debug', 'debug-generic', 'allow', 'installing', 'vendor', 'setup', 'setup-wifi', 'setup-ha', 'setup-panes', 'done', 'done-untested', 'done-old', 'done-refused', 'done-lock', 'done-32bit', 'undo-done', 'undo-done-left', 'undo-done-play', 'undo-done-mixed', 'undo-done-empty', 'error', 'own-frame',
 ] as const;
 export type UsbDemo = (typeof USB_DEMOS)[number];
 
@@ -26,7 +26,7 @@ export async function usbDemo(frame: UsbFrame, sim: UsbSim, name: UsbDemo, fast 
     : d.device;
   // find-release…: the APK from a stand-in release of the frame's line (?apk=release); the first screen downloads it.
   // done-32bit: the release on a device whose ABI isn't the line's default, through to Done (issue 700)
-  const kind = ({ 'find-release': 'out', 'find-release-none': 'none', 'find-release-bad': 'bad', 'done-32bit': 'out' } as Partial<Record<UsbDemo, FakeRelease>>)[name];
+  const kind = ({ 'find-release': 'out', 'find-release-beta': 'beta', 'find-release-none': 'none', 'find-release-bad': 'bad', 'done-32bit': 'out' } as Partial<Record<UsbDemo, FakeRelease>>)[name];
   let standard: StandardSession | undefined;
   const s = new UsbSession({
     frame,
@@ -42,7 +42,7 @@ export async function usbDemo(frame: UsbFrame, sim: UsbSim, name: UsbDemo, fast 
   if (kind) await s.loadRelease();
   else await s.pickApk(d.apkName, d.apk);
   if (name === 'run' || name === 'find') return s;
-  if (name === 'undo-done' || name === 'undo-done-left' || name === 'undo-find') s.setFlow('undo');
+  if (name.startsWith('undo-')) s.setFlow('undo');
   if (name === 'undo-find') return s;
   await s.find();
   if (name === 'named' || name === 'brand') return s;

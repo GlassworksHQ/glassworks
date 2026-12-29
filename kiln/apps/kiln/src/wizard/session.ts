@@ -4,7 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupIntegrityError, BackupRefused, InstallFlow, backupContentKey, backupZip, checkRestorable,
+  BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -12,7 +12,7 @@ import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@gl
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
-import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -26,6 +26,8 @@ export interface SessionDeps {
   hasAsset(name: string): Promise<boolean>;
   /** The app from its release, fetched during the backup and checked before the first write (kiln-core FlowDeps). */
   fetchAhead?: () => Promise<unknown>;
+  /** Checks whether the frame's release line is currently beta-only (no stable release yet, issue 4902); rejects when it can't tell. */
+  checkBeta?: () => Promise<boolean>;
   backups: {
     save: BackupStore['save'];
     original: BackupStore['original'];
@@ -62,6 +64,7 @@ export class Session extends StandardSession {
   private undoFiles?: Map<string, Uint8Array>;
   /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
+  private betaChecked = false;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -70,6 +73,19 @@ export class Session extends StandardSession {
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
+  }
+
+  /**
+   * Looks up whether the frame's release line only has betas, so Connect can note it quietly before starting. One
+   * answer is enough; a look-up that failed is tried again the next time Connect asks.
+   */
+  checkBeta(): void {
+    if (this.betaChecked || !this.d.checkBeta || this.s.releaseBeta !== undefined) return;
+    this.betaChecked = true;
+    void this.d.checkBeta().then(
+      (beta) => { if (!this.closed) this.dispatch({ type: 'release-beta', beta }); },
+      () => { this.betaChecked = false; },
+    );
   }
 
   private getFlow(key: AdbKey) {
@@ -278,17 +294,11 @@ export class Session extends StandardSession {
     }, this.d.recipe.restoreLoader, wipe);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
-    const doneKind = this.s.undo.skipped && !this.s.undo.appsBack ? 'factory' : depth;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
-    this.dispatch({
-      type: 'done', done: {
-        title: t('undo.restored.title'),
-        body: this.d.frame.undo[doneKind].restored,
-      },
-    });
+    this.dispatch({ type: 'done', done: undoDone(this.s.undo, this.d.frame) });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
@@ -1240,6 +1250,7 @@ export class Session extends StandardSession {
       started = true;
       this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });
       const r = await this.d.frame.giveBack(panel, (s, d) => busy(s || d || ''));
+      const note = removalNote(r, this.d.frame);
       if (r.app === 'running') {
         // Still on: the give-back started on this panel, but isn't done. "factory" can go on.
         if (depth === 'factory') {
@@ -1247,13 +1258,19 @@ export class Session extends StandardSession {
           this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: wipes ? 'ok' : 'err', title: words.stillOn, sub } } });
           return;
         }
-        const sub = undoCanFactoryReset(this.d.frame) ? t('undo.stillOn.tryOrFactory', { note: r.note }) : t('undo.stillOn.tryAgain', { note: r.note });
-        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'err', title: words.stillOn, sub } } });
+        const sub = r.launcher ? note.sub : undoCanFactoryReset(this.d.frame)
+          ? t('undo.stillOn.tryOrFactory', { note: r.note }) : t('undo.stillOn.tryAgain', { note: r.note });
+        this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { ...note, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, note: { kind: 'ok', title: words.back, sub: r.note } } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
+      if (e instanceof LauncherError && this.d.frame.undoLauncher) {
+        const note = removalNote({ app: e.app, launcher: 'unconfirmed', note: e.message }, this.d.frame);
+        this.dispatch({ type: 'undo', patch: { note: { ...note, sub: t('undo.result.retry', { status: note.sub }, ['status']) } } });
+        return;
+      }
       // the reason is ours when nothing was picked, else the engine's (which stays English)
       const msg = notPicked(e) ? t('undo.noPanelPicked') : (e as Error).message;
       const sent = /[.!?]$/.test(msg.trim()) ? msg.trim() : `${msg.trim()}.`;
