@@ -81,9 +81,15 @@ class FakeApolosign extends FakeAndroid {
   }
 }
 
+const wroteScreensaver = (cmds: readonly string[]) =>
+  cmds.some((c) => c.startsWith('settings put secure screensaver_enabled ') || c === 'settings delete secure screensaver_enabled');
+const wroteOverlay = (cmds: readonly string[]) =>
+  cmds.some((c) => c.startsWith(`appops set ${VENDOR_SCREENSAVER_PKG} `));
+const deletedKey = (cmds: readonly string[], key: string) =>
+  cmds.includes(`settings delete secure ${key}`);
+
 describe('parseOverlayMode (AOSP Android 15/16 AppOpsService output)', () => {
   it.each<[string, OverlayMode | undefined]>([
-    ['No operations.\n', 'default'],
     ['No operations.\nDefault mode: default\n', 'default'],
     ['No operations.\nDefault mode: ignore\n', 'ignore'],
     ['No operations.\nDefault mode: allow\n', 'allow'],
@@ -94,8 +100,11 @@ describe('parseOverlayMode (AOSP Android 15/16 AppOpsService output)', () => {
     ['SYSTEM_ALERT_WINDOW: foreground\n', 'foreground'],
     ['SYSTEM_ALERT_WINDOW: allow; time=+2m10s ago; duration=+50ms\n', 'allow'],
     ['SYSTEM_ALERT_WINDOW: allow; time=+5s ago (running)\n', 'allow'],
-    ['SYSTEM_ALERT_WINDOW: allow (allowed)\n', 'allow'],
+    ['SYSTEM_ALERT_WINDOW: allow (running)\n', 'allow'],
     ['SYSTEM_ALERT_WINDOW: deny; rejectTime=+3s ago\n', 'deny'],
+    ['No operations.\n', undefined],
+    ['SYSTEM_ALERT_WINDOW: allow (allowed)\n', undefined],
+    ['SYSTEM_ALERT_WINDOW: allow (running) extra\n', undefined],
     ['Uid mode: SYSTEM_ALERT_WINDOW: allow\n', undefined],
     ['Uid mode: SYSTEM_ALERT_WINDOW: allow\nSYSTEM_ALERT_WINDOW: default\n', undefined],
     ['SYSTEM_ALERT_WINDOW: mode=9\n', undefined],
@@ -161,7 +170,7 @@ describe('apolosign-calendar installer', () => {
     expect(tablet.screensaverOverlay).toBe('allow');
   });
 
-  it.each<OverlayMode>(['allow', 'default', 'deny', 'ignore', 'foreground'])('restores overlay mode %s back after Undo', async (initial) => {
+  it.each<Exclude<OverlayMode, 'deny'>>(['allow', 'default', 'ignore', 'foreground'])('restores overlay mode %s back after Undo', async (initial) => {
     const tablet = new FakeApolosign();
     tablet.screensaverOverlay = initial;
     await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
@@ -169,12 +178,22 @@ describe('apolosign-calendar installer', () => {
     const res = await undoApolosign(tablet);
     expect(tablet.screensaverOverlay).toBe(initial);
     expect(tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
-    if (initial === 'deny') {
-      // deny with no saved record cannot be distinguished from an old pre-fix install, so Undo reports it honestly.
-      expect(res.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
-    } else {
-      expect(res.left).toBeUndefined();
-    }
+    expect(res.left).toBeUndefined();
+  });
+
+  it('leaves overlay mode deny untouched on install and reports unknown on Undo', async () => {
+    const tablet = new FakeApolosign();
+    tablet.screensaverOverlay = 'deny';
+    await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(tablet.screensaverOverlay).toBe('deny');
+    expect(tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+    expect(wroteOverlay(tablet.cmds)).toBe(false);
+
+    tablet.cmds.length = 0;
+    const res = await undoApolosign(tablet);
+    expect(tablet.screensaverOverlay).toBe('deny');
+    expect(wroteOverlay(tablet.cmds)).toBe(false);
+    expect(res.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
   });
 
   it('handles Android 15/16 "No operations.\\nDefault mode: default" and metadata lines on appops get', async () => {
@@ -223,6 +242,7 @@ describe('apolosign-calendar installer', () => {
       : orig(cmd);
     await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
+    expect(wroteScreensaver(tablet.cmds)).toBe(false);
     expect(tablet.screensaverOverlay).toBe('deny');
     expect(tablet.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
 
@@ -234,6 +254,64 @@ describe('apolosign-calendar installer', () => {
     await installApolosign(tablet2, { apk: fakeGenericApk(), handoff: false });
     expect(tablet2.secure.get('screensaver_enabled')).toBe('0');
     expect(tablet2.screensaverOverlay).toBe('allow');
+    expect(wroteOverlay(tablet2.cmds)).toBe(false);
+  });
+
+  it('changes nothing on install when reading the saved key fails, saved value is unrecognized while off, or current screensaver is an error or unrecognized', async () => {
+    // 1. Saved key fails to read -> neither setting changed.
+    const t1 = new FakeApolosign();
+    const orig1 = t1.run.bind(t1);
+    t1.run = async (cmd) => cmd.startsWith('settings get secure glassworks_prev_')
+      ? { out: 'SecurityException: denied\n', code: 255 }
+      : orig1(cmd);
+    await installApolosign(t1, { apk: fakeGenericApk(), handoff: false });
+    expect(t1.secure.get('screensaver_enabled')).toBe('1');
+    expect(t1.screensaverOverlay).toBe('allow');
+    expect(wroteScreensaver(t1.cmds)).toBe(false);
+    expect(wroteOverlay(t1.cmds)).toBe(false);
+
+    // 2. Saved value unrecognized ('garbage') while setting is already off -> untouched.
+    const t2 = new FakeApolosign();
+    t2.secure.set('screensaver_enabled', '0');
+    t2.secure.set(PREV_SCREENSAVER_KEY, 'garbage');
+    t2.screensaverOverlay = 'deny';
+    t2.secure.set(PREV_OVERLAY_KEY, 'garbage');
+    await installApolosign(t2, { apk: fakeGenericApk(), handoff: false });
+    expect(t2.secure.get(PREV_SCREENSAVER_KEY)).toBe('garbage');
+    expect(t2.secure.get(PREV_OVERLAY_KEY)).toBe('garbage');
+    expect(wroteScreensaver(t2.cmds)).toBe(false);
+    expect(wroteOverlay(t2.cmds)).toBe(false);
+
+    // 3. Saved value unrecognized ('garbage') while setting is not off -> overwritten with verified current, then turned off.
+    const t3 = new FakeApolosign();
+    t3.secure.set(PREV_SCREENSAVER_KEY, 'garbage');
+    t3.secure.set(PREV_OVERLAY_KEY, 'garbage');
+    await installApolosign(t3, { apk: fakeGenericApk(), handoff: false });
+    expect(t3.secure.get(PREV_SCREENSAVER_KEY)).toBe('1');
+    expect(t3.secure.get('screensaver_enabled')).toBe('0');
+    expect(t3.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+    expect(t3.screensaverOverlay).toBe('deny');
+
+    // 4. Current screensaver_enabled returns error -> screensaver untouched, overlay still works.
+    const t4 = new FakeApolosign();
+    const orig4 = t4.run.bind(t4);
+    t4.run = async (cmd) => cmd === 'settings get secure screensaver_enabled'
+      ? { out: 'SecurityException: denied\n', code: 255 }
+      : orig4(cmd);
+    await installApolosign(t4, { apk: fakeGenericApk(), handoff: false });
+    expect(t4.secure.get('screensaver_enabled')).toBe('1');
+    expect(t4.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
+    expect(wroteScreensaver(t4.cmds)).toBe(false);
+    expect(t4.screensaverOverlay).toBe('deny');
+
+    // 5. Current screensaver_enabled returns unrecognized '2' -> screensaver untouched, overlay still works.
+    const t5 = new FakeApolosign();
+    t5.secure.set('screensaver_enabled', '2');
+    await installApolosign(t5, { apk: fakeGenericApk(), handoff: false });
+    expect(t5.secure.get('screensaver_enabled')).toBe('2');
+    expect(t5.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
+    expect(wroteScreensaver(t5.cmds)).toBe(false);
+    expect(t5.screensaverOverlay).toBe('deny');
   });
 
   it('changes nothing when saving exits 0 but reads back differently', async () => {
@@ -245,26 +323,317 @@ describe('apolosign-calendar installer', () => {
     await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
+    expect(wroteScreensaver(tablet.cmds)).toBe(false);
+    expect(wroteOverlay(tablet.cmds)).toBe(false);
   });
 
   it.each([
+    'No operations.\n',
+    'SYSTEM_ALERT_WINDOW: allow (allowed)\n',
     'Uid mode: SYSTEM_ALERT_WINDOW: allow\n',
     'Uid mode: SYSTEM_ALERT_WINDOW: allow\nSYSTEM_ALERT_WINDOW: default\n',
     'SYSTEM_ALERT_WINDOW: mode=9\n',
     'No operations.\nDefault mode: mystery\n',
     'Error: No UID for com.elclcd.screensaver\n',
-  ])('leaves overlay untouched on unrecognized appops output: %j', async (raw) => {
+  ])('leaves overlay untouched on unrecognized appops output during install and reports unknown on Undo: %j', async (raw) => {
     const tablet = new FakeApolosign();
     tablet.overlayGetOut = raw;
     await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+    expect(wroteOverlay(tablet.cmds)).toBe(false);
     expect(tablet.secure.get('screensaver_enabled')).toBe('0');
 
-    // Undo restores screensaver_enabled cleanly and does not warn about the untouched overlay.
+    // Undo restores screensaver_enabled cleanly; for unrecognized overlay with nothing saved, Undo changes nothing and reports unknown.
+    tablet.cmds.length = 0;
     const res = await undoApolosign(tablet);
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
-    expect(res.left).toBeUndefined();
+    expect(wroteOverlay(tablet.cmds)).toBe(false);
+    expect(res.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
+  });
+
+  describe('Undo rule table (writes only when current is our "off" and saved is valid)', () => {
+    it('saved valid + current not our "off" (owner newer choice): leaves current untouched, removes copy, no note', async () => {
+      // Overlay: saved default, owner changed to allow. Screensaver: saved unset, owner changed to 1.
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, 'unset');
+      tablet.secure.set('screensaver_enabled', '1');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'default');
+      tablet.screensaverOverlay = 'allow';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toBeUndefined();
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(tablet.secure.get('screensaver_enabled')).toBe('1');
+      expect(tablet.screensaverOverlay).toBe('allow');
+      expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+    });
+
+    it('saved valid + current already equals saved: does not write setting, removes copy, no note', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, '1');
+      tablet.secure.set('screensaver_enabled', '1');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'allow');
+      tablet.screensaverOverlay = 'allow';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toBeUndefined();
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+    });
+
+    it('saved valid and already our "off" + current is our "off": does not write setting, removes copy, no note', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, '0');
+      tablet.secure.set('screensaver_enabled', '0');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'deny');
+      tablet.screensaverOverlay = 'deny';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toBeUndefined();
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(tablet.secure.get('screensaver_enabled')).toBe('0');
+      expect(tablet.screensaverOverlay).toBe('deny');
+      expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+    });
+
+    it('saved valid + current not understood (Uid mode / mode=9 / 2): changes nothing, keeps copy, unconfirmed', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, '1');
+      tablet.secure.set('screensaver_enabled', '2');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'allow');
+      tablet.overlayGetOut = 'Uid mode: SYSTEM_ALERT_WINDOW: allow\n';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unconfirmed' },
+        { what: 'screensaver-overlay', why: 'unconfirmed' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_OVERLAY_KEY)).toBe(false);
+      expect(tablet.secure.get(PREV_SCREENSAVER_KEY)).toBe('1');
+      expect(tablet.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+
+      // Also mode=9 for overlay.
+      const tablet2 = new FakeApolosign({ installed: 700 });
+      tablet2.secure.set(PREV_SCREENSAVER_KEY, '1');
+      tablet2.secure.set('screensaver_enabled', '0');
+      tablet2.secure.set(PREV_OVERLAY_KEY, 'allow');
+      tablet2.overlayGetOut = 'SYSTEM_ALERT_WINDOW: mode=9\n';
+      const res2 = await undoApolosign(tablet2);
+      expect(res2.left).toEqual([{ what: 'screensaver-overlay', why: 'unconfirmed' }]);
+      expect(wroteOverlay(tablet2.cmds)).toBe(false);
+      expect(tablet2.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+    });
+
+    it('saved valid + current read error: changes nothing, keeps copy, unconfirmed', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, '1');
+      tablet.secure.set('screensaver_enabled', '0');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'allow');
+      tablet.screensaverOverlay = 'deny';
+      const orig = tablet.run.bind(tablet);
+      tablet.run = async (cmd) => (cmd === 'settings get secure screensaver_enabled' || cmd === `appops get ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW`)
+        ? { out: 'SecurityException: denied\n', code: 255 }
+        : orig(cmd);
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unconfirmed' },
+        { what: 'screensaver-overlay', why: 'unconfirmed' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(tablet.secure.get(PREV_SCREENSAVER_KEY)).toBe('1');
+      expect(tablet.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+    });
+
+    it('saved not recognized (2 / garbage) + current our "off": changes nothing, keeps copy, unknown', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, '2');
+      tablet.secure.set('screensaver_enabled', '0');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'garbage');
+      tablet.screensaverOverlay = 'deny';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unknown' },
+        { what: 'screensaver-overlay', why: 'unknown' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_OVERLAY_KEY)).toBe(false);
+    });
+
+    it('saved not recognized + current not our "off": changes nothing, no note', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, '2');
+      tablet.secure.set('screensaver_enabled', '1');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'garbage');
+      tablet.screensaverOverlay = 'allow';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toBeUndefined();
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_OVERLAY_KEY)).toBe(false);
+    });
+
+    it('saved not recognized + current read error: changes nothing, unconfirmed', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, 'garbage');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'garbage');
+      const orig = tablet.run.bind(tablet);
+      tablet.run = async (cmd) => (cmd === 'settings get secure screensaver_enabled' || cmd === `appops get ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW`)
+        ? { out: 'SecurityException: denied\n', code: 255 }
+        : orig(cmd);
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unconfirmed' },
+        { what: 'screensaver-overlay', why: 'unconfirmed' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+    });
+
+    it('saved not recognized + current not understood: changes nothing, unknown', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set(PREV_SCREENSAVER_KEY, 'garbage');
+      tablet.secure.set('screensaver_enabled', '2');
+      tablet.secure.set(PREV_OVERLAY_KEY, 'garbage');
+      tablet.overlayGetOut = 'Uid mode: SYSTEM_ALERT_WINDOW: allow\n';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unknown' },
+        { what: 'screensaver-overlay', why: 'unknown' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+    });
+
+    it('saved none + current our "off" (0 / deny): changes nothing, unknown', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set('screensaver_enabled', '0');
+      tablet.screensaverOverlay = 'deny';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unknown' },
+        { what: 'screensaver-overlay', why: 'unknown' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+    });
+
+    it('saved none + current not our "off": changes nothing, no note', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set('screensaver_enabled', '1');
+      tablet.screensaverOverlay = 'allow';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toBeUndefined();
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+    });
+
+    it('saved none + current read error: changes nothing, unconfirmed', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      const orig = tablet.run.bind(tablet);
+      tablet.run = async (cmd) => (cmd === 'settings get secure screensaver_enabled' || cmd === `appops get ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW`)
+        ? { out: 'SecurityException: denied\n', code: 255 }
+        : orig(cmd);
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unconfirmed' },
+        { what: 'screensaver-overlay', why: 'unconfirmed' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+    });
+
+    it('saved none + current not understood (2 / Uid mode): changes nothing, unknown', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set('screensaver_enabled', '2');
+      tablet.overlayGetOut = 'Uid mode: SYSTEM_ALERT_WINDOW: allow\n';
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unknown' },
+        { what: 'screensaver-overlay', why: 'unknown' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+    });
+
+    it('saved key itself fails to read: changes nothing, unconfirmed', async () => {
+      const tablet = new FakeApolosign({ installed: 700 });
+      tablet.secure.set('screensaver_enabled', '0');
+      tablet.screensaverOverlay = 'deny';
+      const orig = tablet.run.bind(tablet);
+      tablet.run = async (cmd) => cmd.startsWith('settings get secure glassworks_prev_')
+        ? { out: 'SecurityException: denied\n', code: 255 }
+        : orig(cmd);
+
+      const res = await undoApolosign(tablet);
+      expect(res.left).toEqual([
+        { what: 'screensaver', why: 'unconfirmed' },
+        { what: 'screensaver-overlay', why: 'unconfirmed' },
+      ]);
+      expect(wroteScreensaver(tablet.cmds)).toBe(false);
+      expect(wroteOverlay(tablet.cmds)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_SCREENSAVER_KEY)).toBe(false);
+      expect(deletedKey(tablet.cmds, PREV_OVERLAY_KEY)).toBe(false);
+    });
+  });
+
+  it('removes a saved overlay copy quietly when the vendor screensaver app is gone, and reports unconfirmed on pm path error', async () => {
+    // App uninstalled after install -> saved overlay copy is removed, no note, second Undo is also quiet.
+    const gone = new FakeApolosign({ installed: 700 });
+    gone.hasVendorScreensaver = false;
+    gone.secure.set('screensaver_enabled', '0');
+    gone.secure.set(PREV_SCREENSAVER_KEY, '1');
+    gone.secure.set(PREV_OVERLAY_KEY, 'allow');
+
+    const first = await undoApolosign(gone);
+    expect(first.left).toBeUndefined();
+    expect(gone.secure.get('screensaver_enabled')).toBe('1');
+    expect(gone.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+    expect(wroteOverlay(gone.cmds)).toBe(false);
+
+    gone.cmds.length = 0;
+    const second = await undoApolosign(gone);
+    expect(second.left).toBeUndefined();
+    expect(wroteOverlay(gone.cmds)).toBe(false);
+    expect(deletedKey(gone.cmds, PREV_OVERLAY_KEY)).toBe(false);
+
+    // pm path errors -> unconfirmed, saved overlay copy kept.
+    const pmErr = new FakeApolosign({ installed: 700 });
+    pmErr.secure.set('screensaver_enabled', '0');
+    pmErr.secure.set(PREV_SCREENSAVER_KEY, '1');
+    pmErr.secure.set(PREV_OVERLAY_KEY, 'allow');
+    const orig = pmErr.run.bind(pmErr);
+    pmErr.run = async (cmd) => cmd === `pm path ${VENDOR_SCREENSAVER_PKG}`
+      ? { out: 'SecurityException: denied\n', code: 255 }
+      : orig(cmd);
+
+    const res = await undoApolosign(pmErr);
+    expect(res.left).toEqual([{ what: 'screensaver-overlay', why: 'unconfirmed' }]);
+    expect(pmErr.secure.get('screensaver_enabled')).toBe('1');
+    expect(pmErr.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+    expect(wroteOverlay(pmErr.cmds)).toBe(false);
   });
 
   it('keeps saved values when restore is refused, reports unconfirmed, and finishes on retry', async () => {
@@ -375,6 +744,7 @@ describe('apolosign-calendar installer', () => {
     expect(old1.secure.get('screensaver_enabled')).toBe('1');
     expect(old1.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
     expect(old1.screensaverOverlay).toBe('deny'); // NOT reset to 'default'
+    expect(wroteOverlay(old1.cmds)).toBe(false);
     expect(undone.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
 
     // New install after that Undo (while overlay is still 'deny') must not save 'deny' as the owner's.
@@ -466,7 +836,7 @@ describe('apolosign-calendar installer', () => {
     const absent = new FakeApolosign();
     absent.hasVendorScreensaver = false;
     await installApolosign(absent, { apk: fakeGenericApk(), handoff: false });
-    expect(absent.cmds.some((c) => c.startsWith(`appops set ${VENDOR_SCREENSAVER_PKG}`))).toBe(false);
+    expect(wroteOverlay(absent.cmds)).toBe(false);
     const undoneAbsent = await undoApolosign(absent);
     expect(undoneAbsent.left).toBeUndefined();
 
@@ -474,8 +844,12 @@ describe('apolosign-calendar installer', () => {
     refused.failScreensaverCommands = true;
     const installed = await installApolosign(refused, { apk: fakeGenericApk(), handoff: false });
     expect(installed.home.state).toBe('set');
-    const { removed } = await undoApolosign(refused);
+    const { removed, left } = await undoApolosign(refused);
     expect(removed.map((a) => a.package)).toEqual(['dev.glassworks.generic_android']);
+    expect(left).toEqual([
+      { what: 'screensaver', why: 'unconfirmed' },
+      { what: 'screensaver-overlay', why: 'unconfirmed' },
+    ]);
   });
 
   it('builds simulated Apolosign calendars for Kiln demos including undo-done and undo-done-left', async () => {

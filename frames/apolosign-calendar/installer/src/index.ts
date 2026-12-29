@@ -41,10 +41,10 @@ function parseScreensaverSetting(out: string): ScreensaverValue | undefined {
  * Parses `appops get <pkg> SYSTEM_ALERT_WINDOW` output from AOSP Android 15/16's `AppOpsService`.
  * Accepts only package-mode states that `appops set <pkg> SYSTEM_ALERT_WINDOW <mode>` can restore
  * exactly:
- * - `"No operations."` alone, or followed by `"Default mode: <mode>"` (returns that mode, or
- *   `'default'` when no `Default mode:` line is present).
+ * - `"No operations."` followed by `"Default mode: <mode>"` (AOSP 15/16 always prints both lines
+ *   for a named operation; bare `"No operations."` is rejected).
  * - A single `"SYSTEM_ALERT_WINDOW: <mode>"` line, optionally followed by access/reject metadata
- *   such as `; time=... ago`, `; rejectTime=... ago`, `; duration=...`, ` (running)`, or ` (allowed)`.
+ *   such as `; time=... ago`, `; rejectTime=... ago`, `; duration=...`, or ` (running)`.
  * Rejects any `"Uid mode:"` output (UID mode overrides package mode and is shared across a UID),
  * out-of-range `"mode=<n>"` values, errors, or unexpected extra lines.
  */
@@ -54,14 +54,14 @@ export function parseOverlayMode(out: string): OverlayMode | undefined {
   const first = lines.at(0);
   if (first === undefined) return undefined;
   if (first === 'No operations.') {
-    if (lines.length === 1) return 'default';
+    if (lines.length !== 2) return undefined;
     const second = lines.at(1);
     if (second === undefined) return undefined;
     const def = /^Default mode:\s*(allow|ignore|deny|default|foreground)$/.exec(second)?.at(1);
     return def !== undefined ? (def as OverlayMode) : undefined;
   }
   if (lines.length !== 1) return undefined;
-  const m = /^SYSTEM_ALERT_WINDOW:\s*(allow|ignore|deny|default|foreground)(?:$|;\s*[a-zA-Z]+=|\s+\([a-zA-Z]+\))/.exec(first)?.at(1);
+  const m = /^SYSTEM_ALERT_WINDOW:\s*(allow|ignore|deny|default|foreground)(?:$|;\s*[a-zA-Z]+=|\s+\(running\)$)/.exec(first)?.at(1);
   return m !== undefined ? (m as OverlayMode) : undefined;
 }
 
@@ -213,6 +213,13 @@ async function saveAndDisable<T extends string>(
   onStep?.(`Disabling ${spec.label}`, spec.formatDisabled(current.value));
 }
 
+async function removeSavedCopy<T extends string>(shell: PanelShell, spec: SettingSpec<T>): Promise<boolean> {
+  const del = await shell.run(`settings delete secure ${spec.backupKey}`);
+  if (del.code !== 0) return false;
+  const afterDel = await readSaved(shell, spec.backupKey, spec.allowed);
+  return afterDel.ok && afterDel.value === 'none';
+}
+
 async function restoreSetting<T extends string>(
   shell: PanelShell,
   spec: SettingSpec<T>,
@@ -223,40 +230,56 @@ async function restoreSetting<T extends string>(
     onStep?.(`Could not confirm restoring ${spec.label}`, `${saved.reason}; kept saved value`);
     return { what: spec.what, why: 'unconfirmed' };
   }
-  if (saved.value === 'invalid') {
-    onStep?.(`Leaving ${spec.label} as it is`, 'saved value was not recognized');
-    return { what: spec.what, why: 'unknown' };
-  }
   const current = await spec.readCurrent(shell);
-  if (saved.value === 'none') {
+  if (saved.value === 'none' || saved.value === 'invalid') {
     if (!current.ok) {
       if (current.kind === 'error') {
         onStep?.(`Could not check ${spec.label}`, current.reason);
         return { what: spec.what, why: 'unconfirmed' };
       }
-      // Unrecognized format (e.g. Uid mode) with nothing saved: install also left it untouched.
-      return undefined;
+      onStep?.(`Leaving ${spec.label} as it is`, current.reason);
+      return { what: spec.what, why: 'unknown' };
     }
     if (current.value === spec.offValue) {
-      onStep?.(`Leaving ${spec.label} as it is`, `currently ${spec.offValue} with no saved previous value`);
+      const reason = saved.value === 'invalid'
+        ? 'saved value was not recognized'
+        : `currently ${spec.offValue} with no saved previous value`;
+      onStep?.(`Leaving ${spec.label} as it is`, reason);
       return { what: spec.what, why: 'unknown' };
     }
     return undefined;
   }
-  // Valid saved value: restore unless already confirmed at the saved value, then read back before deleting the backup key.
-  if (!current.ok || current.value !== saved.value) {
-    const applied = await spec.applyValue(shell, saved.value);
-    if (!applied.ok) {
-      onStep?.(`Could not confirm restoring ${spec.label}`, `${applied.reason}; kept saved value`);
-      return { what: spec.what, why: 'unconfirmed' };
-    }
+  // Valid saved value: only write when current reads exactly our "off".
+  if (!current.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${current.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
   }
-  const del = await shell.run(`settings delete secure ${spec.backupKey}`);
-  let cleaned = false;
-  if (del.code === 0) {
-    const afterDel = await readSaved(shell, spec.backupKey, spec.allowed);
-    cleaned = afterDel.ok && afterDel.value === 'none';
+  if (current.value !== spec.offValue) {
+    const cleaned = await removeSavedCopy(shell, spec);
+    onStep?.(
+      `Keeping current ${spec.label}`,
+      cleaned
+        ? `already ${current.value} (removed saved value)`
+        : `already ${current.value} (saved key could not be removed)`,
+    );
+    return undefined;
   }
+  if (saved.value === spec.offValue) {
+    const cleaned = await removeSavedCopy(shell, spec);
+    onStep?.(
+      `Keeping current ${spec.label}`,
+      cleaned
+        ? `already ${spec.offValue} (removed saved value)`
+        : `already ${spec.offValue} (saved key could not be removed)`,
+    );
+    return undefined;
+  }
+  const applied = await spec.applyValue(shell, saved.value);
+  if (!applied.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${applied.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  const cleaned = await removeSavedCopy(shell, spec);
   onStep?.(
     `Restoring ${spec.label}`,
     cleaned ? spec.formatRestored(saved.value) : `${spec.formatRestored(saved.value)} (saved key could not be removed)`,
@@ -327,9 +350,10 @@ async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: strin
 }
 
 /**
- * Reverses `disableVendorScreensaver()` during Undo: restores each saved setting, confirms read-back,
- * and only then deletes its backup key. Never throws; returns any settings left as they are so Kiln
- * can tell the owner on the Done screen.
+ * Reverses `disableVendorScreensaver()` during Undo: writes a setting only when it currently reads
+ * our "off" and a valid prior value is saved, confirms read-back, and then deletes its backup key.
+ * A newer owner choice is kept (with the copy removed), and an unrecognized answer changes nothing.
+ * Never throws; returns any settings left as they are so Kiln can tell the owner on the Done screen.
  */
 async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
@@ -348,15 +372,14 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
       if (res) left.push(res);
     } else if (pkg === 'absent') {
       const saved = await readSaved(shell, OVERLAY_SPEC.backupKey, OVERLAY_SPEC.allowed);
-      if (!saved.ok) {
-        onStep?.(`Could not confirm restoring ${OVERLAY_SPEC.label}`, `${saved.reason}; kept saved value`);
-        left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
-      } else if (saved.value === 'invalid') {
-        onStep?.(`Leaving ${OVERLAY_SPEC.label} as it is`, 'saved value was not recognized');
-        left.push({ what: OVERLAY_SPEC.what, why: 'unknown' });
-      } else if (saved.value !== 'none') {
-        onStep?.(`Could not confirm restoring ${OVERLAY_SPEC.label}`, `${VENDOR_SCREENSAVER_PKG} not found; kept saved value`);
-        left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
+      if (saved.ok && saved.value !== 'none') {
+        const cleaned = await removeSavedCopy(shell, OVERLAY_SPEC);
+        onStep?.(
+          `Leaving ${OVERLAY_SPEC.label} as it is`,
+          cleaned
+            ? `${VENDOR_SCREENSAVER_PKG} is not installed (removed saved value)`
+            : `${VENDOR_SCREENSAVER_PKG} is not installed (saved key could not be removed)`,
+        );
       }
     } else {
       onStep?.(`Could not confirm restoring ${OVERLAY_SPEC.label}`, `${pkg.error}; kept saved value`);

@@ -64,10 +64,38 @@ describe('Apolosign Undo Done screen', () => {
     expect(document.querySelectorAll('.foot a, .foot button')).toHaveLength(1);
   });
 
+  it('shows the unconfirmed note cleanly through the real recipe when nothing was saved and reading fails', async () => {
+    const tablet = new FakeAndroid({ installed: 700, manufacturer: 'Electron', model: 'Apolosign Calendar', release: '16', sdk: 36, hardware: 'rk30board' });
+    const orig = tablet.run.bind(tablet);
+    tablet.run = async (cmd) => {
+      if (cmd === 'settings get secure glassworks_prev_screensaver_enabled') return { out: 'null\n', code: 0 };
+      if (cmd === 'settings get secure screensaver_enabled') return { out: 'SecurityException: denied\n', code: 255 };
+      if (cmd === 'pm path com.elclcd.screensaver') return { out: '', code: 1 };
+      if (cmd === 'settings get secure glassworks_prev_screensaver_overlay') return { out: 'null\n', code: 0 };
+      return orig(cmd);
+    };
+    const s = new UsbSession({
+      frame: apolosign,
+      findUsb: async () => ({ vendorId: 0x2207, productName: 'Apolosign Calendar' }),
+      connect: async () => tablet,
+    }, true);
+    s.setFlow('undo');
+    await s.find();
+    s.toSteps();
+    await s.connect();
+    render(<Screens session={s} />);
+    const note = document.querySelector('.note');
+    expect(note?.className).toBe('note info');
+    expect(note?.textContent).toBe(
+      "Kiln couldn't confirm that the calendar's screensaver setting is back to what it was. Try Undo again, or change it in the calendar's settings.",
+    );
+    expect(note?.textContent).not.toContain('kept what it saved');
+  });
+
   it('distinguishes unknown, unconfirmed, plural, and mixed cases honestly', async () => {
     await renderUndoWithLeft([{ what: 'screensaver-overlay', why: 'unconfirmed' }]);
     expect(document.querySelector('.note')?.textContent).toBe(
-      "Kiln couldn't confirm restoring the calendar's screensaver setting, so it kept what it saved. Run Undo again to finish, or change it in the calendar's settings.",
+      "Kiln couldn't confirm that the calendar's screensaver setting is back to what it was. Try Undo again, or change it in the calendar's settings.",
     );
     cleanup();
 
@@ -76,7 +104,7 @@ describe('Apolosign Undo Done screen', () => {
       { what: 'screensaver-overlay', why: 'unconfirmed' },
     ]);
     expect(document.querySelector('.note')?.textContent).toBe(
-      "Kiln couldn't confirm restoring the calendar's screensaver settings, so it kept what it saved. Run Undo again to finish, or change them in the calendar's settings.",
+      "Kiln couldn't confirm that the calendar's screensaver settings are back to what they were. Try Undo again, or change them in the calendar's settings.",
     );
     cleanup();
 
@@ -95,6 +123,6 @@ describe('Apolosign Undo Done screen', () => {
     ]);
     const mixed = document.querySelector('.note')?.textContent ?? '';
     expect(mixed).toContain("Kiln left the calendar's screensaver setting as it is");
-    expect(mixed).toContain("Kiln couldn't confirm restoring the calendar's screensaver setting");
+    expect(mixed).toContain("Kiln couldn't confirm that the calendar's screensaver setting is back to what it was.");
   });
 });

@@ -67,7 +67,7 @@ solved runtime device identification (`DeviceFrame.kt`):
 | Sensors | **Ambient light sensor** confirmed streaming (`160 lx`, brightness scale `10..255`); G-sensor auto-rotate; no proximity/ToF/mmWave sensor; thermal zones unreadable to unprivileged apps (`[unlisted]`) | Live 21.5" log (`#462`); specs | read |
 | Wireless & Audio | Wi-Fi 6 (802.11ax), Bluetooth 5.4, quad microphone array, dual 3 W speakers | Product specs | read |
 | RK3576 mic HAL quirk | Vendor audio HAL (`/vendor/lib64/hw/audio.primary.rk30board.so` + `/vendor/etc/rkaudio_effect_preprocess.json`) runs Rockchip ANR + downward expander on all built-in mic sources, zeroing quiet audio (< ~−50 dBFS) and limiting built-in mic wake-word range to ~1 m in quiet rooms; USB mics bypass via `audio.usb.default.so` | Live RK3576 Apolosign adb diagnosis (`jxlarrea/kiosk-satellite#1110`) | read |
-| Vendor screensaver overlay | `com.elclcd.screensaver` draws a full-screen `APPLICATION_OVERLAY` clock/agenda over Android dreams unless its Calendar Widget setting is set to `None` (`read`). Kiln's USB installer saves `screensaver_enabled` (including `unset` when `settings get` prints `null`) to `glassworks_prev_screensaver_enabled` and `com.elclcd.screensaver`'s package-level `SYSTEM_ALERT_WINDOW` mode to `glassworks_prev_screensaver_overlay`, verifies read-back before changing each setting, and only deletes a saved key on Undo after confirming the restore (`untested` on real Apolosign hardware). | Owner setup findings (`iT3E/tnwks-ops#1539`, `docs/apps/immichframe.md`); AOSP `AppOpsService.java`, `AppOpsManager.java`, `SettingsService.java` (`android-15.0.0_r32`, `android-16.0.0_r2`) | read / untested |
+| Vendor screensaver overlay | `com.elclcd.screensaver` draws a full-screen `APPLICATION_OVERLAY` clock/agenda over Android dreams unless its Calendar Widget setting is set to `None` (`read`). Kiln's USB installer saves `screensaver_enabled` (including `unset` when `settings get` prints `null`) to `glassworks_prev_screensaver_enabled` and `com.elclcd.screensaver`'s package-level `SYSTEM_ALERT_WINDOW` mode to `glassworks_prev_screensaver_overlay`, verifies read-back before changing each setting, and on Undo writes a setting only when it still reads our "off" value and a valid copy is saved—keeping any newer owner choice (and removing the saved copy), changing nothing on unrecognized output, and deleting a saved copy only after read-back confirms the restore (`untested` on real Apolosign hardware). | Owner setup findings (`iT3E/tnwks-ops#1539`, `docs/apps/immichframe.md`); AOSP `AppOpsService.java`, `AppOpsManager.java`, `SettingsService.java` (`android-15.0.0_r32`, `android-16.0.0_r2`) | read / untested |
 | Android 16 `adb install` restriction | On a 27" 4K (`2160 × 3840`) Apolosign running Android 16, `adb install` of a third-party APK failed with `INSTALL_FAILED_USER_RESTRICTED` despite no Android user restriction being set; on-device APK install (`/apolosign-calendar/tablet`) or Google Play is the fallback | Owner setup findings (`iT3E/tnwks-ops`, `docs/apps/immichframe.md`) | read |
 | Ports & buttons | DC-in, USB-C (ADB/data — some community reports note finicky USB-C ADB authorization, falling back to Wi-Fi ADB or on-device APK install), USB-A on select revisions; Power, Vol+, Vol− (`Vol+` on boot enters Android recovery) | Manuals; community reports | read |
 
@@ -84,16 +84,20 @@ solved runtime device identification (`DeviceFrame.kt`):
   install, Kiln attempts to suppress Android's screensaver (`screensaver_enabled=0`) and
   `com.elclcd.screensaver`'s `SYSTEM_ALERT_WINDOW` app-op (`deny`), but only after reading, recognizing,
   saving (`glassworks_prev_screensaver_enabled` / `glassworks_prev_screensaver_overlay`), and reading back
-  each prior value; on Undo, Kiln restores each saved value, confirms read-back, and only then deletes the
-  saved key (leaving any unknown or unconfirmed setting untouched and telling the owner on the Done screen).
+  each prior value. On Undo, Kiln writes a setting only when it reads our "off" (`0` / `deny`) and has a
+  valid saved value, confirms read-back, and then removes the saved copy; if the owner already changed a
+  setting away from our "off", Undo keeps the owner's newer choice and removes the copy, and any
+  unrecognized answer changes nothing (leaving unknown or unconfirmed cases untouched and telling the owner
+  on the Done screen).
   Per AOSP `AppOpsService.java` (`android-15.0.0_r32` lines 5776–5873; `android-16.0.0_r2` lines 5867–5964)
   and `AppOpsManager.java` (`MODE_NAMES`: `allow`, `ignore`, `deny`, `default`, `foreground`), `appops get`
   prints either `No operations.` + `Default mode: <mode>`, a package-mode `SYSTEM_ALERT_WINDOW: <mode>` line
   (optionally followed by `; time=…`, `; rejectTime=…`, `; duration=…`, or ` (running)`), or a `Uid mode:`
   line that overrides package mode (`read`). Kiln leaves the overlay permission alone whenever `appops get`
-  reports `Uid mode:` or any unrecognized output, because package-mode `appops set` cannot safely change or
-  restore a UID-level override. **Untested:** nobody has tried this screensaver save/restore flow on a real
-  Apolosign calendar yet; all behavior so far is verified only against AOSP source reading and simulated tests.
+  reports `Uid mode:`, bare `No operations.` without a `Default mode:` line, or any unrecognized output,
+  because package-mode `appops set` cannot safely change or restore a UID-level override or unknown state.
+  **Untested:** nobody has tried this screensaver save/restore flow on a real Apolosign calendar yet; all
+  behavior so far is verified only against AOSP source reading and simulated tests.
 
 ## Day-1 verification checklist (read-only first)
 
