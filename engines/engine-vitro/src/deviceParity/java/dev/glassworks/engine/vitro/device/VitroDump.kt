@@ -19,9 +19,9 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.DrawnText
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
-import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
@@ -1009,7 +1009,7 @@ object VitroDump {
     }
 
     /** Whether [t] is a line, or part of one, of a text its view reports itself: the same words on the same baseline. */
-    private fun isLineOf(reported: EntityRowView.DrawnText, t: CanvasTexts.Drawn): Boolean = (0 until reported.layout.lineCount).any { i ->
+    private fun isLineOf(reported: DrawnText, t: CanvasTexts.Drawn): Boolean = (0 until reported.layout.lineCount).any { i ->
         val l = reported.layout
         abs(reported.top + reported.lineShift(i) + l.getLineBaseline(i) - t.baseline) <= 2f &&
             readable(t.text) in readable(l.text.subSequence(l.getLineStart(i), l.getLineEnd(i)))

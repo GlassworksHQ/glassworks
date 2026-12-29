@@ -23,6 +23,21 @@ class BubbleSubLayoutTest {
     private val cases = JSONObject(javaClass.getResource("/dev/glassworks/engine/vitro/bubble-sub-buttons.json")!!.readText()).getJSONArray("cases")
         .let { a -> (0 until a.length()).map(a::getJSONObject) }
 
+    @Test fun aBottomRowUsesPixelsForAnAlignedMenuButPercentForTheSlider() {
+        fun widths(justify: String, width: Int): List<Float> {
+            val subs = BubbleSubButtons.of(JSONObject("""{"sub_button":{"bottom_layout":"rows","bottom":[
+              {"justify_content":"$justify","group":[
+                {"entity":"input_select.mode","content_layout":"icon-top","width":$width,"fill_width":false},
+                {"entity":"input_number.value","sub_button_type":"slider","always_visible":true,"width":50,"fill_width":false}
+              ]}]}}"""))!!
+            val layout = BubbleSubLayout(subs) { 36f }
+            layout.place(316f, 100f, null, 0f)
+            return layout.boxes.values.map { it.w }
+        }
+        assertEquals(listOf(60f, 150f), widths("center", 60))
+        assertEquals(listOf(116f, 150f), widths("space-between", 40))
+    }
+
     private fun JSONArray.floats() = (0 until length()).map { getDouble(it).toFloat() }
 
     @Test fun everyBoxStandsWhereBubblePutsIt() {
