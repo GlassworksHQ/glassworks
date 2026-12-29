@@ -84,6 +84,8 @@
 .gallery p { margin: 6px 0; }
 .gallery small { color: var(--muted); }
 .gallery img { width: 100%; height: auto; border-radius: var(--r-pane); object-fit: contain; background: var(--night); aspect-ratio: 3 / 2; }
+/* the shards' own artwork is wider than a dashboard */
+.shards img { aspect-ratio: 480 / 204; }
 @media (max-width: 820px) {
   .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .gallery div { grid-column: 1 / -1; }

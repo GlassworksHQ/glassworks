@@ -30,7 +30,7 @@ export function PanesPage({ lang }: { lang: string }) {
         features: Object.fromEntries(panesForDevice(f.id).map(p => [p.id, supportIn(lang, f, p.id)])),
       }))} />
       </ClientText>
-      <Link className={`${m.card} ${s.gallery}`} href={linkIn(lang, "/shards")}>
+      <Link className={`${m.card} ${s.gallery} ${s.shards}`} href={linkIn(lang, "/shards")}>
         <div>
           <h2>{t("nav.shards")} <span aria-hidden="true">→</span></h2>
           <p>{t("shards.lede")}</p>
