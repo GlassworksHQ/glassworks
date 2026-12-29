@@ -56,6 +56,21 @@ class ViewVisibilityTest {
     }
 
     @Test
+    fun theFirstMatchingPathOrIndexWinsEvenWhenTheTabIsHidden() {
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[
+            {"path":"kitchen","visible":false},{"path":"0"},{"path":"3"},{"path":"12"}
+        ]}"""))
+        assertEquals(0, dash.viewIndex("0", "u1"))
+        assertEquals(2, dash.viewIndex("3"))
+        assertEquals(3, dash.viewIndex("12"))
+        assertEquals(1, dash.viewIndex("1.0"))
+        assertEquals(2, dash.viewIndex("0x2"))
+        assertEquals(0, dash.viewIndex("1.5"))
+        assertEquals(0, dash.viewIndex("unknown"))
+        assertEquals(1, dash.viewIndex(null, "u1"))
+    }
+
+    @Test
     fun noViewPathOpensTheFirstViewVisibleToTheUser() {
         val dash = LovelaceParser.parseDashboard(
             JSONObject(

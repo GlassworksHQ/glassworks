@@ -104,6 +104,7 @@ internal class CoverRowButtons(
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT) }
             applyHaRipple(this, 999f, ctx.theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON)
+            ctx.onColors(icon) { icon.tintColor = ink() }
             addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener {
                 if (isEnabled) {
@@ -113,12 +114,14 @@ internal class CoverRowButtons(
             }
         }
 
+        private fun ink() = if (isEnabled) ctx.cardInk else ctx.disabledRowIcon()
+
         fun bind(supported: Boolean, enabled: Boolean, image: String, label: String) {
             // Both ha-cover-controls and ha-cover-tilt-controls use visibility:hidden for missing features.
             visibility = if (supported) View.VISIBLE else View.INVISIBLE
             isEnabled = supported && enabled
             contentDescription = label
-            icon.setIcon(image, if (isEnabled) ctx.theme.primaryTextColor else LightCardView.disabledButtonColor(ctx.theme))
+            icon.setIcon(image, ink())
         }
     }
 }
