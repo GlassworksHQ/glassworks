@@ -80,6 +80,9 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "$TOLGEE_CLI"
       - run: echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Publish English and fill in missing translations
+        id: publish
+        # One text that Tolgee protects must not stop the rest. The last step turns the run red.
+        continue-on-error: true
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
         run: python3 tools/i18n/tolgee.py publish
@@ -109,6 +112,11 @@ jobs:
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
         run: python3 tools/i18n/tolgee.py overwrite "$RUNNER_TEMP/tolgee/staged"
+      - name: Fail if something was not published
+        if: steps.publish.outcome == 'failure'
+        run: |
+          echo "::error::Not everything was published. See the step that publishes English."
+          exit 1
 
   # Reads from Tolgee and writes to neither side.
   dry-run:

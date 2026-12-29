@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,16 @@ class Configuration(unittest.TestCase):
         for command in ('tolgee.py publish', 'tolgee.py overwrite', '--apply', 'create-pull-request', 'tolgee push'):
             self.assertNotIn(command, dry_run)
         self.assertNotIn('tolgee.py overwrite', pull)
+
+    def test_a_text_that_cannot_be_published_stops_nothing_and_still_turns_the_run_red(self):
+        workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
+        steps = workflow.split('\n  push:\n', 2)[-1].split('\n  dry-run:\n')[0].split('\n      - ')
+        publish = next(step for step in steps if 'tolgee.py publish' in step)
+        self.assertIn('id: publish', publish)
+        self.assertIn('continue-on-error: true', publish)
+        self.assertIn("if: steps.publish.outcome == 'failure'", steps[-1])
+        self.assertIn('exit 1', steps[-1])
+        self.assertEqual(1, '\n'.join(steps).count('continue-on-error'))
 
     def test_workflow_puts_no_expression_into_a_shell_command(self):
         workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
@@ -193,6 +204,38 @@ class Pull(Sync):
         self.exported(title='{n, plural, other {# Versuch über}}')
         self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
 
+    def test_an_empty_form_that_tolgee_dropped_stays_in_git(self):
+        words = '{n, plural, =0 {} one {# Timer} other {# Wecker}}'
+        self.commit('en', title='{n, plural, =0 {} one {# timer} other {# timers}}')
+        self.commit(title=words)
+        self.exported('en', title='{n, plural, one {# timer} other {# timers}}')
+        self.exported(title='{n, plural, one {# Timer} other {# Wecker}}')
+        self.pull()
+        self.assertEqual({'demo.title': words}, self.words())
+        self.assertEqual([], [d for d in self.compare() if d.status != 'missing'])
+
+    def test_a_text_from_resolving_a_merge_is_gits(self):
+        self.commit(title='Anfang')
+        self.git('checkout', '-q', '-b', 'side')
+        self.commit(title='Dort')
+        self.git('checkout', '-q', '-')
+        self.commit(title='Hier')
+        self.git('merge', '-q', '--no-commit', '-s', 'ours', 'side')
+        self.commit(title='Beides')
+        self.commit(title='Danach')
+        self.exported(title='Beides')
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
+
+    def test_an_old_catalog_that_is_no_catalog_is_ignored(self):
+        self.commit(title='Alt')
+        for broken in ('[]', '"Alt"', 'null', '{'):
+            write(self.folder, 'de.json', broken)
+            self.git('add', '-A', '--', 'panes')
+            self.git('commit', '-qm', 'broken')
+        self.commit(title='Neu')
+        self.exported(title='Alt')
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
+
     def test_an_older_text_stays_out_after_english_changed(self):
         self.commit('en', title='Settings → Labs has the details.')
         self.commit(title='Details unter Einstellungen → Labor.')
@@ -272,8 +315,117 @@ class Pull(Sync):
             tolgee.catalogs(self.root)
 
 
+class FakeTolgee:
+    """Tolgee behind its CLI: [texts] by language, namespace and key. It keeps the [protected] ones, as the real one."""
+
+    def __init__(self, **texts):
+        self.texts = {('de', 'demo', f'demo.{key}'): text for key, text in texts.items()}
+        self.protected = set()
+        self.busy = 0
+        self.pushed = []
+
+    def run(self, command, **_):
+        languages = command[command.index('--languages') + 1:]
+        if 'pull' in command:
+            for tag, namespace, key in self.texts:
+                if tag in languages:
+                    file = Path(command[command.index('--path') + 1], namespace, f'{tag}.json')
+                    held = json.loads(file.read_text(encoding='utf-8')) if file.exists() else {}
+                    write(file.parent, file.name, held | {key: self.texts[tag, namespace, key]})
+            return self.answer()
+        if self.busy:
+            self.busy -= 1
+            return mock.Mock(returncode=1, stdout='API reported a server error. [status: 500, code: x]')
+        config = Path(command[command.index('--config') + 1])
+        kept = []
+        for file in json.loads(config.read_text(encoding='utf-8'))['push']['files']:
+            for key, text in json.loads((config.parent / file['path']).read_text(encoding='utf-8')).items():
+                where = file['language'], file['namespace'], key
+                if file['language'] not in languages:
+                    continue
+                self.pushed.append(where)
+                if where in self.protected:
+                    kept.append(f'{key} (namespace: {file["namespace"]}) {file["language"]}')
+                else:
+                    self.texts[where] = text
+        return self.answer(*(['', '🟡 Some translations cannot be updated:', *kept, ''] if kept else []))
+
+    def answer(self, *lines):
+        return mock.Mock(returncode=0, stdout='\n'.join([*lines, '✅ Done!']))
+
+    def overwrite(self, staged, meanwhile=lambda: None):
+        """Run overwrite on this Tolgee. [meanwhile] happens in each pause after a server error."""
+        out = io.StringIO()
+        with mock.patch.object(tolgee.subprocess, 'run', self.run), redirect_stdout(out), \
+                mock.patch.object(tolgee.time, 'sleep', side_effect=lambda _: meanwhile()):
+            return tolgee.overwrite(staged), out.getvalue()
+
+
 class Push(Sync):
     """What goes over Tolgee's text, and what never does."""
+
+    def older(self):
+        """Three texts Git has replaced, staged, and the Tolgee that still has the older ones."""
+        self.commit('en', title='Title', other='{n, plural, one {# other} other {# others}}', third='Third')
+        self.commit(title='Alt', other='{n, plural, one {# Alter} other {# Alte}}', third='Alt drei')
+        self.commit(title='Neu', other='Noch {n, plural, one {#} other {#}} da', third='Neu drei')
+        old = {'title': 'Alt', 'other': '{n, plural, one {# Alter} other {# Alte}}', 'third': 'Alt drei'}
+        self.exported('en', other='{n, plural, one {# other} other {# others}}')
+        self.exported(**old)
+        self.assertEqual({'replaced'}, set(self.statuses().values()))
+        self.staged()
+        return FakeTolgee(**old)
+
+    def held(self, server):
+        return {key.removeprefix('demo.'): text for (_, _, key), text in server.texts.items()}
+
+    def test_a_protected_text_stops_no_other_and_is_named(self):
+        server = self.older()
+        server.protected = {('de', 'demo', 'demo.title')}
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp, 'summary')
+            with mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}):
+                failed, log = server.overwrite(self.root / 'staged')
+            self.assertEqual(['texts that were not replaced: 1'], failed)
+            told = summary.read_text(encoding='utf-8')
+        self.assertEqual({'title': 'Alt', 'other': 'Noch {n, plural, one {#} other {#}} da', 'third': 'Neu drei'},
+                         self.held(server))
+        self.assertIn('Not replaced: 1\n  de demo.title in demo/de.json', log)
+        self.assertIn('Not replaced', told)
+        self.assertNotIn('third', told)
+
+    def test_a_text_tolgee_only_writes_differently_counts_as_replaced(self):
+        server = self.older()
+        answer, server.answer = server.answer, lambda *lines: (server.texts.update({
+            where: '{n, plural, other {Noch # da}}' for where, text in server.texts.items() if text.startswith('Noch')}),
+            answer(*lines))[1]
+        self.assertEqual([], server.overwrite(self.root / 'staged')[0])
+
+    def test_an_edit_since_the_comparison_is_left_alone(self):
+        server = self.older()
+        server.texts['de', 'demo', 'demo.title'] = 'Von der Community'
+        del server.texts['de', 'demo', 'demo.third']
+        failed, log = server.overwrite(self.root / 'staged')
+        self.assertEqual([], failed)
+        self.assertEqual([('de', 'demo', 'demo.other')], server.pushed)
+        self.assertEqual({'title': 'Von der Community', 'other': 'Noch {n, plural, one {#} other {#}} da'},
+                         self.held(server))
+        self.assertIn('Edited in Tolgee during this run: 2', log)
+
+    def test_an_edit_while_waiting_after_a_server_error_is_left_alone(self):
+        server = self.older()
+        server.busy = 1
+        failed, _ = server.overwrite(self.root / 'staged', lambda: server.texts.update(
+            {('de', 'demo', 'demo.title'): 'Von der Community'}))
+        self.assertEqual([], failed)
+        self.assertEqual({'title': 'Von der Community', 'other': 'Noch {n, plural, one {#} other {#}} da',
+                          'third': 'Neu drei'}, self.held(server))
+
+    def test_a_language_that_cannot_be_downloaded_is_not_overwritten(self):
+        server = self.older()
+        server.answer = lambda *_: mock.Mock(returncode=1, stdout='[status: 403]')
+        self.assertEqual(['de'], server.overwrite(self.root / 'staged')[0])
+        self.assertEqual([], server.pushed)
 
     def staged(self):
         folder = self.root / 'staged'
@@ -329,6 +481,7 @@ class Meaning(unittest.TestCase):
         for a, b in [('{n, plural, one {#} other {#}}', '{n, plural, other {#}}'),
                      ('a {n, plural, one {x} other {y}} b', '{n, plural,\n one {a x b}\n other {a y b}\n}'),
                      ('{n, plural, one {x} other {y}}', '{n, plural, other {y} one {x}}'),
+                     ('{n, plural, =0 {} one {x} other {y}}', '{n, plural, one {x} other {y}}'),
                      ('{ n }', '{n}'), ("don't", "don''t"), ("'{'x'}'", "'{x}'"), ('Plain', '{n, plural, other {Plain}}'),
                      ('{n, plural, =01 {x} other {y}}', '{n, plural, =1 {x} other {y}}')]:
             with self.subTest(a):
@@ -337,6 +490,9 @@ class Meaning(unittest.TestCase):
     def test_another_message(self):
         for a, b in [('{n, plural, one {x} other {y}}', '{n, plural, other {y}}'), ('{n}', '{m}'), ('Alt', 'alt'),
                      ('Alt', 'Alt '), ('{n, plural, one {x} other {y}}', '{m, plural, one {x} other {y}}'),
+                     # Tolgee drops an empty form of a key's own plural only, and never one that has words around it.
+                     ('{x, select, other {{n, plural, =0 {} other {b}}}}', '{x, select, other {{n, plural, other {b}}}}'),
+                     ('a {n, plural, =0 {} other {b}}', '{n, plural, other {a b}}'),
                      # `#` groups the digits and `{n}` does not.
                      ('{n, plural, other {#}}', '{n, plural, other {{n}}}'), ("'{n}'", '{n}'),
                      ('{n, plural, one {x} other {y}}', '{n, select, one {x} other {y}}'), ('{', '{ ')]:
@@ -397,10 +553,10 @@ class Retries(unittest.TestCase):
     def test_a_server_error_is_tried_again_after_a_pause_and_nothing_else_is(self):
         def push():
             return tolgee.run_cli('push')
-        self.assertEqual((True, ['tolgee push'] * 3, [15, 30]), self.run_with(push, self.ERROR % 500, self.ERROR % 503))
-        self.assertEqual((False, ['tolgee push'] * 4, [15, 30, 60]), self.run_with(push, *[self.ERROR % 500] * 9))
-        self.assertEqual((False, ['tolgee push'], []), self.run_with(push, self.ERROR % 403))
-        self.assertEqual((False, ['tolgee push'], []), self.run_with(push, 'Not authenticated'))
+        self.assertEqual(('done', ['tolgee push'] * 3, [15, 30]), self.run_with(push, self.ERROR % 500, self.ERROR % 503))
+        self.assertEqual(('busy', ['tolgee push'] * 4, [15, 30, 60]), self.run_with(push, *[self.ERROR % 500] * 9))
+        self.assertEqual(('failed', ['tolgee push'], []), self.run_with(push, self.ERROR % 403))
+        self.assertEqual(('failed', ['tolgee push'], []), self.run_with(push, 'Not authenticated'))
 
     def test_each_language_is_its_own_import_and_a_failure_costs_only_that_one(self):
         failed, calls, _ = self.run_with(lambda: tolgee.publish(REPO), '', '[status: 400]', '[status: 500]')
@@ -408,6 +564,18 @@ class Retries(unittest.TestCase):
         expected = [f'tolgee push --force-mode KEEP --languages {tag}'
                     for tag in ('de', 'fr', 'es', 'nl', 'it', 'pt-BR', 'pl', 'sv')]
         self.assertEqual(['tolgee push', expected[0], expected[1], *expected[1:]], calls)
+
+    def test_an_english_text_tolgee_protects_stops_no_translation_but_is_no_success(self):
+        def cli(command, **_):
+            calls.append(command)
+            return mock.Mock(returncode=0, stdout='🟡 Some translations cannot be updated:\ndemo.title en\n✅ Done!'
+                             if len(calls) == 1 else '✅ Done!')
+        calls = []
+        with mock.patch.object(tolgee.subprocess, 'run', cli), redirect_stdout(io.StringIO()):
+            failed = tolgee.publish(REPO)
+        self.assertEqual(9, len(calls))
+        self.assertEqual(1, len(failed))
+        self.assertIn('English', failed[0])
 
     def test_translations_wait_for_english(self):
         self.assertEqual((['en'], ['tolgee push'], []), self.run_with(lambda: tolgee.publish(REPO), '[status: 400]'))
