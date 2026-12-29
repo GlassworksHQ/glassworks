@@ -1,0 +1,45 @@
+{
+ "title": "Bare /energy/water deep link for a non-admin user: hamburger menu, Search and Assist, without Add or Edit.",
+ "frames": [],
+ "device_viewports": ["phone", "wide"],
+ "route": "native",
+ "panel": "/energy/water",
+ "chrome": {
+  "sidebar": "always_hidden"
+ },
+ "transition": {
+  "states": {
+   "sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}
+  }
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "sensor.hall_temperature": {"state": "20", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}},
+   "sensor.grid_import": {
+    "state": "1420.50",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh", "device_class": "energy", "friendly_name": "Grid import"}
+   },
+   "sensor.water_meter": {
+    "state": "512.40",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "m³", "device_class": "water", "friendly_name": "Water meter"}
+   }
+  },
+  "history": {
+   "sensor.grid_import": {"points": [["-20h", "1412.00"], ["-578m", "1413.20"], ["-458m", "1415.40"], ["-338m", "1417.10"], ["-218m", "1418.80"], ["-98m", "1419.90"], ["-38m", "1420.50"]]},
+   "sensor.water_meter": {"points": [["-20h", "511.20"], ["-578m", "511.35"], ["-458m", "511.60"], ["-338m", "511.85"], ["-218m", "512.05"], ["-98m", "512.25"], ["-38m", "512.40"]]}
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {"type": "grid", "stat_energy_from": "sensor.grid_import", "stat_cost": null, "entity_energy_price": null, "number_energy_price": null},
+    {"type": "water", "stat_energy_from": "sensor.water_meter", "stat_cost": null, "entity_energy_price": null, "number_energy_price": null}
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  },
+  "components": ["energy", "frontend", "sensor", "recorder", "lovelace", "conversation"]
+ }
+}

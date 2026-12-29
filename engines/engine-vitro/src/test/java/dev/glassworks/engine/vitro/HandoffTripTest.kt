@@ -631,25 +631,15 @@ class HandoffTripTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[$source],"device_consumption":[]}""")
         server.haConfig.put("state", "RUNNING")
         server.otherPanels = mapOf(panel to panel)
-        if (reconnect) {
-            val before = server.connectUrls.size
-            server.dropConnection()
-            server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
-            // Gas is still HA's to draw: its page, up all along, isn't loaded again.
-            awaitCondition("Energy read", tick = { after(50) }) { server.answered.contains("energy/get_prefs") }
-            repeat(10) { Thread.sleep(20); after(500) }
-            doc.says("frontendIdle")
-            uncovered("gas")
-            assertFalse("whenIdle" in doc.asked)
-            assertEquals(listOf(url), fp.loads.toList())
-            assertEquals(url, host.locations.last())
-            return
-        }
         // Home Assistant is slow right after its start: its page stays up until Vitro has the panel to show (#5149).
         val slow = if (panel == "energy") "energy/get_prefs" else "config/floor_registry/list"
         server.holdTypes += slow
         val before = server.commands(slow).size
-        notifyConfig()
+        if (reconnect) {
+            val connections = server.connectUrls.size
+            server.dropConnection()
+            server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > connections }
+        } else notifyConfig()
         awaitCondition("$panel read", tick = { after(50) }) { server.commands(slow).size > before }
         doc.says("frontendIdle")
         repeat(10) { Thread.sleep(20); after(500) }
@@ -657,7 +647,7 @@ class HandoffTripTest {
         assertFalse("whenIdle" in doc.asked)
         server.release(slow)
         awaitCondition("asked once $panel is read", tick = { after(50) }) { "whenIdle" in doc.asked }
-        if (panel == "energy") {
+        if (panel == "energy" && !reconnect) {
             frontend.onLocationChange("$base/energy/setup")
             repeat(10) { Thread.sleep(20); after(500) }
             uncovered("HA navigated to its wizard before the page was idle")
@@ -665,8 +655,10 @@ class HandoffTripTest {
         }
         doc.says("frontendIdle")
         // Never the dashboard before it.
-        assertEquals("on screen with its own view", if (panel == "energy") listOf("electricity") else listOf(null), native.dashboard?.views?.map { it.path })
+        val shown = when { panel != "energy" -> null; reconnect -> "gas"; else -> "electricity" }
+        assertEquals("on screen with its own view", listOf(shown), native.dashboard?.views?.map { it.path })
         vitroHasIt(panel)
+        assertEquals("HA's page was never loaded again", listOf(url), fp.loads.toList())
         assertEquals(url, host.locations.last())
     }
 

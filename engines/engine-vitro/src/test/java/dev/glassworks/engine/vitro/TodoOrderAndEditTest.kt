@@ -68,6 +68,9 @@ class TodoOrderAndEditTest {
     private val wsCalls = ArrayList<JSONObject>()
     private val navigations = ArrayList<String>()
     private var wsResult: (JSONObject) -> Triple<Boolean, Any?, JSONObject?> = { Triple(true, JSONObject(), null) }
+    private val pendingWs = ArrayList<() -> Unit>()
+    private var deferWs = false
+    private var onSubscribeEvent: ((JSONObject) -> Unit)? = null
 
     @Before
     fun reset() {
@@ -75,6 +78,9 @@ class TodoOrderAndEditTest {
         wsCalls.clear()
         navigations.clear()
         wsResult = { Triple(true, JSONObject(), null) }
+        pendingWs.clear()
+        deferWs = false
+        onSubscribeEvent = null
     }
 
     private fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -110,13 +116,16 @@ class TodoOrderAndEditTest {
             callWs = { msg, done ->
                 wsCalls += msg
                 val (ok, res, err) = wsResult(msg)
-                done(ok, res, err)
+                if (deferWs) pendingWs += { done(ok, res, err) } else done(ok, res, err)
             },
             navigate = { path -> navigations += path },
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
             subscribeTemplate = { _, _ -> {} },
-            subscribeWs = { _, _, _ -> ({}) },
+            subscribeWs = { msg, onEvent, _ ->
+                if (msg.optString("type") == "todo/item/subscribe") onSubscribeEvent = onEvent
+                ({})
+            },
             now = { 1_795_608_000_000L }, // 2026-11-26T12:00:00Z
         )
         val config: CardConfig = LovelaceParser.parseCard(JSONObject(configJson))
@@ -946,5 +955,61 @@ class TodoOrderAndEditTest {
             LocalDate.of(1969, 12, 31) to "23:00:00",
             TodoItemEditDialog.parseInitialDue("1969-12-31T23:00:00Z", ZoneId.of("UTC")),
         )
+    }
+
+    @Test
+    fun savingDescriptionAfterRemoteRenameKeepsNewTitleOnNextToggle() {
+        val initial = listOf(
+            TodoItem("u1", "Task A", completed = false, due = "2026-11-30", description = "Old note"),
+        )
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""", items = initial)
+        val row = descendants(card).filterIsInstance<TodoItemRow>().single()
+        assertTrue(row.performClick())
+        idle()
+
+        val dlg = card.editDialog!!
+        val v = dlg.view!!
+        v.descriptionField!!.editor.setText("New note")
+        idle()
+
+        deferWs = true
+        v.saveButton.performClick()
+        idle()
+        val saveCall = wsCalls.single { it.optString("service") == "update_item" }
+        val saveData = saveCall.getJSONObject("service_data")
+        assertFalse("description-only edit sends no rename", saveData.has("rename"))
+        assertEquals("New note", saveData.getString("description"))
+
+        // Before the save response arrives, another client renames Task A to Task B and changes due date.
+        val sub = requireNotNull(onSubscribeEvent)
+        sub(
+            JSONObject().put(
+                "items",
+                JSONArray().put(
+                    JSONObject()
+                        .put("uid", "u1")
+                        .put("summary", "Task B")
+                        .put("status", "needs_action")
+                        .put("due", "2026-12-01")
+                        .put("description", "Old note"),
+                ),
+            ),
+        )
+        idle()
+
+        // Save confirms: must merge only description, never restoring Task A or the old due date.
+        pendingWs.removeAt(0)()
+        idle()
+        val updatedRow = descendants(card).filterIsInstance<TodoItemRow>().single()
+        assertEquals("Task B", updatedRow.summary.text.toString())
+
+        // Checking the box next must send rename = Task B, never Task A.
+        wsCalls.clear()
+        val checkbox = updatedRow.getChildAt(0) as HaCheckbox
+        assertTrue(checkbox.performClick())
+        idle()
+        val toggleCall = wsCalls.single { it.optString("service") == "update_item" }
+        assertEquals("Task B", toggleCall.getJSONObject("service_data").getString("rename"))
+        assertEquals("completed", toggleCall.getJSONObject("service_data").getString("status"))
     }
 }

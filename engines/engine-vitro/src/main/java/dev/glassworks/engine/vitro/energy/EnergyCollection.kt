@@ -526,7 +526,12 @@ class EnergyCollection(
     private enum class Read { NOW, COMPARED, HOURLY_POWER }
 
     /** One of them: the part it's read for, without which that part is missing. */
-    private class Reading(val part: EnergyPart, val into: Read, val msg: JSONObject)
+    private class Reading(
+        val part: EnergyPart,
+        val into: Read,
+        val msg: JSONObject,
+        val replaces: List<String> = emptyList(),
+    )
 
     /**
      * `getEnergyData`'s requests that go out together, and the data once every one of them has answered, without the parts
@@ -554,7 +559,7 @@ class EnergyCollection(
         val waterIds = if (EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
         fun energy(to: Read, range: Pair<Long, Long?>) {
             if (energyIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.ENERGY), to, changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS })))
-            if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)))
+            if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)), replaces = gasIds.filterNotNull())
         }
         fun water(to: Read, range: Pair<Long, Long?>) {
             if (waterIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.WATER), to, changes(range, waterIds, mapOf("volume" to waterUnit)))
@@ -585,7 +590,11 @@ class EnergyCollection(
         var left = 0
         fun answered(what: Read): Map<String, List<StatisticValue>> {
             val out = LinkedHashMap<String, List<StatisticValue>>()
-            for ((i, read) in reads.withIndex()) if (read.into == what) answers[i]?.let { out += it }
+            for ((i, read) in reads.withIndex()) if (read.into == what) {
+                // A missing gas row in MJ or MWh must never leave the earlier kWh value on the chart.
+                for (id in read.replaces) out.remove(id)
+                answers[i]?.let { out += it }
+            }
             return out
         }
         fun data(missing: Set<EnergyPart>) = EnergyData(
