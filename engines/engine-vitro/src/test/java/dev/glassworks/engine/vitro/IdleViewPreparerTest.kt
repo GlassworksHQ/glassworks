@@ -690,7 +690,7 @@ class IdleViewPreparerTest {
         vv.setDashboard(dashboard(views), null)
 
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_500L)
-        assertEquals(setOf(1), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2, 3, 4), vv.viewCache.preparedViews)
         val buildsAfterFill = vv.idlePreparer.planBuilds
         assertEquals("Plan should be computed once before touches", 1, buildsAfterFill)
 
@@ -2157,7 +2157,7 @@ class IdleViewPreparerTest {
         assertEquals(links.size, vv.linkedViewIndices(dash, dash.views.first()).size)
         assertEquals((1..7).toList(), vv.idlePreparer.rankedCandidates(dash))
         idleMs(6_000)
-        assertEquals(setOf(1), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2, 3, 4), vv.viewCache.preparedViews)
     }
 
     @Test fun aChangeOfRoleDropsTheUnvisitedTreeEvenWhenTheIdIsUnchanged() {

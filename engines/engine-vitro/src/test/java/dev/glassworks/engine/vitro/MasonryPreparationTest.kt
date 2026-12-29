@@ -66,6 +66,14 @@ class MasonryPreparationTest {
         return LovelaceParser.parseDashboard(JSONObject(page))
     }
 
+    /** Home links to `room` and `hall`. Two tabs follow, and a subview nothing links to. */
+    private fun severalPages(pages: List<String>): DashboardConfig {
+        val links = listOf("room", "hall").joinToString { """{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/$it"}}""" }
+        val paths = listOf("tab-a", "tab-b", "room", "hall", "attic")
+        val views = paths.mapIndexed { i, path -> """{"path":"$path","subview":${i > 1},"cards":[${pages[i % pages.size]}]}""" }
+        return LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"home","cards":[$links]},${views.joinToString()}]}"""))
+    }
+
     private fun idle(ms: Long = 3_000) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
     @After fun resetProbe() {
@@ -175,21 +183,32 @@ class MasonryPreparationTest {
             owner.draw(canvas)
         }
 
+        /** The test window doesn't tell its views by itself that it's visible and laid out. */
+        fun seen() {
+            val root = activity.window.decorView
+            root.dispatchWindowVisibilityChanged(View.VISIBLE)
+            root.viewTreeObserver.dispatchOnGlobalLayout()
+        }
+
         fun drain() {
             while (frames.isNotEmpty()) frames.removeFirst().run()
         }
 
-        fun prepare() {
+        fun prepare(views: Int = 1) {
             idle()
-            drain()
-            idle(200)
+            repeat(views) {
+                drain()
+                idle(200)
+            }
             assertTrue(
                 "prepared views ${owner.viewCache.preparedViews}, route ${owner.fallbackReason(dash.views[1])}, calls $calls",
                 1 in owner.viewCache.preparedViews,
             )
             assertFalse(owner.idlePreparer.isScheduled)
             assertNull(owner.scheduler.building)
-            assertEquals(PreparedViewMemory(owner).estimateTreeBytes(1), owner.viewCache.preparedBytes[1])
+            for (index in owner.viewCache.preparedViews) {
+                assertEquals(PreparedViewMemory(owner).estimateTreeBytes(index), owner.viewCache.preparedBytes[index])
+            }
         }
 
         fun open() {
@@ -380,26 +399,84 @@ class MasonryPreparationTest {
             {"type":"entities","entities":["timer.oven","light.shelf"]},
             {"type":"clock","show_seconds":true}
         """
-        val run = Run(dashboard(cards), store, JSONObject("""{"version":"2027.1.0","components":["history"]}"""))
+        val run = Run(severalPages(listOf(cards)), store, JSONObject("""{"version":"2027.1.0","components":["history"]}"""))
         val owner = run.owner
         val asks = setOf("web", "service", "ws", "history", "state history", "template", "subscribe", "forecast", "entity", "all", "island", "frontend", "player", "image")
         val focus = activity.currentFocus
-        run.prepare()
+        run.prepare(views = 3)
+        run.seen()
         idle(5_000)
-        val tree = owner.viewCache.getValue(1)
-        val bar = checkNotNull(timerBar(tree))
+        assertEquals("both links, then the first tab", setOf(3, 4, 1), owner.viewCache.preparedViews)
+        val bars = owner.viewCache.preparedViews.associateWith { checkNotNull(timerBar(owner.viewCache.getValue(it))) }
         assertEquals(emptyList<String>(), run.calls.filter(asks::contains))
-        assertFalse(bar.ticking)
+        assertTrue(bars.values.none { it.ticking })
         assertTrue(owner.viewBackStack.isEmpty())
         assertSame(focus, activity.currentFocus)
 
-        run.open()
-        idle(500)
-        run.draw()
-        assertSame(tree, owner.viewCache[1])
-        assertTrue(bar.ticking)
-        assertTrue("asked ${run.calls}", run.calls.containsAll(listOf("template", "subscribe", "image")))
-        assertEquals(listOf(0), owner.viewBackStack.toList())
+        for ((n, path) in listOf("hall", "room", "tab-a").withIndex()) {
+            val index = owner.dashboard!!.views.indexOfFirst { it.path == path }
+            val tree = owner.viewCache.getValue(index)
+            run.calls.clear()
+            owner.navigateToView(path)
+            run.draw()
+            run.seen()
+            idle(500)
+            assertSame(path, tree, owner.viewCache[index])
+            assertEquals("only $path runs its clock", setOf(index), bars.filterValues { it.ticking }.keys)
+            assertTrue("$path asked ${run.calls}", run.calls.containsAll(listOf("template", "subscribe")))
+            assertEquals(n + 1, owner.viewBackStack.size)
+        }
+    }
+
+    /** Real mixed pages: how many wait, in which order they were built, and what they take after their last layout. */
+    @Test fun severalMixedPagesStayWithinEachMemoryTier() {
+        val views = fixture("lovelace").getJSONArray("views")
+        val pages = listOf(2, 4, 3, 6, 5).map { views.getJSONObject(it).getJSONArray("cards").join(",") }
+        val order = listOf(3, 4, 1, 2)
+        for ((total, most, limit) in listOf(Triple(1_024L, 2, 32L), Triple(2_048L, 3, 64L), Triple(4_096L, 4, 90L))) {
+            val store = EntityStore()
+            store.applyCompressedEvent(JSONObject().put("a", fixture("states")), snapshotScope = emptySet())
+            val run = Run(severalPages(pages), store)
+            val planner = run.owner.idlePreparer
+            planner.memoryInfo = { IdleViewPreparer.MemorySnapshot(1_024L shl 20, 128L shl 20, total shl 20, false) }
+            val built = mutableListOf<Int>()
+            planner.onTiming = { phase, index, _ -> if (phase == "buildView") built += index }
+            run.prepare(views = 6)
+            val waiting = run.owner.viewCache.preparedViews
+            val used = waiting.sumOf { PreparedViewMemory(run.owner).estimateTreeBytes(it) }
+            assertTrue("$total MB: ${waiting.size} views", waiting.size in 1..most)
+            assertTrue("$total MB: $used bytes", used <= limit shl 20)
+            assertEquals("$total MB: built $built", order.filter { it in built }, built.distinct())
+            assertTrue(run.owner.viewCache.unfinished.keys.none { it in waiting && run.owner.scheduler.building?.index == it })
+
+            // Android has little left: the views go, the least likely first, and none comes back.
+            val visible = run.owner.viewCache[0]
+            planner.memoryInfo = { IdleViewPreparer.MemorySnapshot(136L shl 20, 128L shl 20, total shl 20, false) }
+            planner.onNavigate(0, inPlace = false)
+            planner.onViewFinished(0)
+            repeat(6) { idle(200); run.drain() }
+            idle()
+            assertTrue("$total MB", run.owner.viewCache.preparedViews.isEmpty())
+            assertSame(visible, run.owner.viewCache[0])
+        }
+    }
+
+    @Test fun visitedPagesStayWhilePreparedOnesComeAndGo() {
+        val run = Run(severalPages(listOf("$simple,$heavy,$simple")))
+        val owner = run.owner
+        run.prepare(views = 3)
+        for (path in listOf("room", "hall")) {
+            owner.navigateToView(path)
+            run.draw()
+            idle(500)
+            run.drain()
+        }
+        val visited = listOf(0, 3, 4).associateWith { owner.viewCache.getValue(it) }
+        idle()
+        repeat(6) { run.drain(); idle(200) }
+        assertTrue("prepared ${owner.viewCache.preparedViews}", owner.viewCache.preparedViews.isNotEmpty())
+        for ((index, tree) in visited) assertSame("view $index", tree, owner.viewCache[index])
+        assertTrue(visited.keys.none { it in owner.viewCache.preparedViews })
     }
 
     @Test fun idleStopsUntilTheMixedTreeExpires() {
