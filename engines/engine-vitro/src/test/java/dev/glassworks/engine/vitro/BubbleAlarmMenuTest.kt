@@ -107,9 +107,14 @@ class BubbleAlarmMenuTest {
         MdiIcons.init(activity)
         panel()
         store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        showAlarmButton()
+    }
+
+    private fun showAlarmButton(stacked: Boolean = false) {
+        val layout = if (stacked) """, "content_layout":"icon-top", "show_name":true""" else ""
         val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""
             {"type":"custom:bubble-card","card_type":"button","entity":"light.desk",
-             "sub_button":[{"entity":"$id","select_attribute":"alarm_modes"}]}
+             "sub_button":[{"entity":"$id","select_attribute":"alarm_modes"$layout}]}
         """)))
         activity.setContentView(card)
         showWindow(activity.window.decorView)
@@ -142,6 +147,15 @@ class BubbleAlarmMenuTest {
         reply()
         key(KeyEvent.KEYCODE_0)
         expectedLength = 1
+    }
+
+    @Test fun stackedMenuStillAsksForTheAlarmsCode() {
+        showAlarmButton(stacked = true)
+        pick()
+        enter()
+        assertTrue(actions.isEmpty())
+        key(KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf("alarm_arm_away"), actions)
     }
 
     @Test fun aDismissedRowNeverCallsItsPickHandler() {

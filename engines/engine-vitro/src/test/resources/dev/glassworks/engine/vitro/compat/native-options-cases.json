@@ -996,6 +996,14 @@
       "card": { "type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{ "select_attribute": "alarm_modes" }] } },
     { "what": "an alarm sub-button in a standalone group", "route": "native",
       "card": { "type": "custom:bubble-card", "card_type": "sub-buttons", "sub_button": { "bottom": [{ "group": [{ "entity": "alarm_control_panel.test", "sub_button_type": "select", "select_attribute": "alarm_modes" }] }] } } },
+    { "what": "a stacked alarm menu uses the alarm keypad", "route": "native",
+      "card": { "type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [
+        { "entity": "alarm_control_panel.home", "select_attribute": "alarm_modes", "content_layout": "icon-top", "show_name": true }
+      ] } },
+    { "what": "a stacked menu cannot use a light as an alarm", "route": "island",
+      "card": { "type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [
+        { "select_attribute": "alarm_modes", "content_layout": "icon-top", "show_name": true }
+      ] } },
     { "what": "a menu of an alarm's modes", "route": "native",
       "card": { "type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{ "entity": "alarm_control_panel.home", "select_attribute": "alarm_modes" }] } },
     { "what": "a menu with no list", "route": "island", "reason": "`custom:bubble-card` `sub_button` isn't drawn natively: a sub-button's menu of a list this kind of entity doesn't have",
