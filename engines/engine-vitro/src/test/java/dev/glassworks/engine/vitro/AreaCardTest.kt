@@ -249,6 +249,18 @@ class AreaCardTest {
     }
 
     @Test
+    fun powerTotalRequiresAUnitOrStateClassEvenWhenTheStateParses() {
+        kitchen()
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+            .put(JSONObject().put("ei", "sensor.raw").put("ai", "kitchen"))
+            .put(JSONObject().put("ei", "sensor.meter").put("ai", "kitchen"))))
+        store.putLocal(EntityState("sensor.raw", "20", mapOf("device_class" to "power")))
+        store.putLocal(EntityState("sensor.meter", "80", mapOf("device_class" to "power", "unit_of_measurement" to "W")))
+        val card = card("""{"type":"area","area":"kitchen","sensor_classes":["power"]}""")
+        assertEquals("80 W", shownTexts(card).last().replace('\u00A0', ' '))
+    }
+
+    @Test
     fun sensorClassesShowTheMedianOfTheAreasSensorsByTheirOwnOrTheirDevicesArea() {
         kitchen()
         HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "dev1").put("name", "Hygrometer").put("area_id", "kitchen")))

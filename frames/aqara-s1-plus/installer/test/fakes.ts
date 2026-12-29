@@ -1,4 +1,5 @@
 // Test images in the S1's own formats, built here so no Aqara bytes are needed.
+import type { PanelShell } from '@glassworks/adb';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -44,4 +45,50 @@ export function bootResource(bmp: Uint8Array): Uint8Array {
   });
   entry(1, 'BOOTLOGOBMP', clusters[0]!, bmp.length);
   return img;
+}
+
+export class FakePanel implements PanelShell {
+  cmds: string[] = [];
+  pushed = new Map<string, Uint8Array>();
+  disabled = new Set<string>(['com.aqara.inhome.vassistant']); // 4.5.80 ships it disabled (state 2)
+  fail = new Set<string>();
+  async run(cmd: string) {
+    this.cmds.push(cmd);
+    if ([...this.fail].some((f) => cmd.startsWith(f))) return { out: 'Error', code: 1 };
+    if (cmd === 'getprop ro.product.model') return { out: 'Aqara S1 Plus\n', code: 0 };
+    if (cmd === 'getprop ro.build.version.sdk') return { out: '29\n', code: 0 };
+    if (cmd.startsWith('pm install')) return { out: 'Success\n', code: 0 };
+    if (cmd.startsWith('pm list packages -d ')) {
+      const p = cmd.slice(20);
+      return { out: this.disabled.has(p) ? `package:${p}\n` : '', code: 0 };
+    }
+    if (cmd === 'ime list -a -s') return { out: 'com.baidu.input_auto/.ImeService\nrkr.simplekeyboard.inputmethod/.latin.LatinIME\n', code: 0 };
+    if (cmd.startsWith('ip -4')) return { out: '', code: 1 }; // no wlan0 on a fresh panel
+    return { out: '', code: 0 };
+  }
+  async push(path: string, data: Uint8Array) { this.pushed.set(path, data); this.cmds.push(`push ${path}`); }
+}
+
+/** A panel with Glassworks installed as HOME and device admin (the app drops admin a moment after asked). */
+export class UndoPanel implements PanelShell {
+  cmds: string[] = [];
+  adminPolls = 0;
+  adminRemoveAsked = false;
+  home = 'sh.edm.s1kiosk/.MainActivity';
+  uninstallWorks = true;
+  homeFollows = true;
+  async run(cmd: string) {
+    this.cmds.push(cmd);
+    if (cmd.includes('--ez remove_admin true')) { this.adminRemoveAsked = true; return { out: '', code: 0 }; }
+    if (cmd === 'dumpsys device_policy') {
+      const active = !this.adminRemoveAsked || ++this.adminPolls < 3;
+      return { out: active ? 'Admin sh.edm.s1kiosk/.AdminReceiver\n' : 'no admins\n', code: 0 };
+    }
+    if (cmd.startsWith('cmd package set-home-activity com.aqara') && this.homeFollows) this.home = 'com.aqara.inhome.launcher/.MainActivity';
+    if (cmd === 'pm uninstall sh.edm.s1kiosk') return this.uninstallWorks && this.adminPolls >= 3 ? { out: 'Success\n', code: 0 } : { out: 'Failure [DELETE_FAILED_DEVICE_POLICY_MANAGER]\n', code: 1 };
+    if (cmd === 'pm list packages rkr.simplekeyboard.inputmethod') return { out: 'package:rkr.simplekeyboard.inputmethod\n', code: 0 };
+    if (cmd.startsWith('cmd package resolve-activity')) return { out: `priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.home}\n`, code: 0 };
+    return { out: '', code: 0 };
+  }
+  async push() {}
 }

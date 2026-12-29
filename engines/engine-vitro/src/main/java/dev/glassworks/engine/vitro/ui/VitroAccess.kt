@@ -83,12 +83,13 @@ internal object VitroAccess {
         label: CharSequence? = null,
         name: (() -> CharSequence?)? = null,
         stateDescription: CharSequence? = null,
+        actionLabel: ((hold: Boolean) -> String?)? = null,
         checked: (() -> Boolean)? = null,
     ) {
         if (label != null) view.contentDescription = label
         view.isFocusable = true
         declared += view
-        view.accessibilityDelegate = RoleDelegate(role, checked, name, stateDescription)
+        view.accessibilityDelegate = RoleDelegate(role, checked, name, stateDescription, actionLabel)
     }
 
     /**
@@ -227,11 +228,20 @@ internal object VitroAccess {
         val checked: (() -> Boolean)?,
         val name: (() -> CharSequence?)?,
         val stateDescription: CharSequence? = null,
+        val actionLabel: ((hold: Boolean) -> String?)? = null,
     ) : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
             info.className = role.className
             if (host.contentDescription.isNullOrBlank()) name?.invoke()?.takeIf { it.isNotBlank() }?.let { info.contentDescription = it }
+            if (actionLabel != null && info.isEnabled) {
+                if (info.isClickable) actionLabel(false)?.let {
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, it))
+                }
+                if (info.isLongClickable) actionLabel(true)?.let {
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, it))
+                }
+            }
             val on = checked?.invoke() ?: return
             info.isCheckable = true
             info.isChecked = on

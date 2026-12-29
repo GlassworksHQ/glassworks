@@ -1,0 +1,14 @@
+{
+  "wifi.title": "Gästwifi",
+  "wifi.scan": "Skanna med mobilkameran för att ansluta",
+  "wifi.none": "Ange först nätverksnamnet i shardens inställningar.",
+  "wifi.long": "Nätverksnamnet eller lösenordet är för långt för en QR-kod. Kontrollera båda i shardens inställningar.",
+  "wifi.network": "Nätverksnamn",
+  "wifi.password": "Lösenord",
+  "wifi.hidden": "Dolt nätverk",
+  "wifi.hidden.detail": "För nätverk som inte sänder ut sitt namn.",
+  "wifi.readable": "Visa även lösenordet",
+  "wifi.readable.detail": "För gäster som behöver skriva in det. Alla vid panelen kan läsa det.",
+  "wifi.try": "Visa på panelen",
+  "wifi.try.label": "Visa"
+}

@@ -1,0 +1,5 @@
+{
+  "sleep.status.playing": "Spelar: {sound}",
+  "sleep.status.waiting": "Väntar på högtalaren",
+  "sleep.status.failed": "Panelen kunde inte spela upp ljudet"
+}
