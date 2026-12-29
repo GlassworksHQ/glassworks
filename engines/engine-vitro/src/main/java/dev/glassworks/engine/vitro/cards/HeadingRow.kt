@@ -66,7 +66,11 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
     private val badgesRow = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        clipChildren = false
     }
+
+    // All entity badges use the same font. Its ink can extend beyond the CSS line.
+    var badgeTextHeight = 0
 
     /** `.badges`: its row laid out whole from the start, cut at its own bounds. */
     private val badges = object : ViewGroup(ctx.context) {
@@ -92,9 +96,21 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
          */
         override fun dispatchDraw(canvas: Canvas) {
             val w = width
-            if (w <= 0 || badgesRow.measuredWidth - w <= ctx.dp) return super.dispatchDraw(canvas)
+            if (w <= 0) return
+            if (badgesRow.measuredWidth <= w) return super.dispatchDraw(canvas)
+            // Clip a scrolling row horizontally, keeping the fade tall enough for the full glyphs.
+            val extra = ((badgeTextHeight - height).coerceAtLeast(0) + 1) / 2
+            val top = -extra.toFloat()
+            val bottom = (height + extra).toFloat()
+            val save = canvas.save()
+            canvas.clipRect(0f, top, w.toFloat(), bottom)
+            if (badgesRow.measuredWidth - w <= ctx.dp) {
+                super.dispatchDraw(canvas)
+                canvas.restoreToCount(save)
+                return
+            }
             val fade = minOf(w, ctx.px(16f)).toFloat()
-            val layer = canvas.saveLayer(0f, 0f, w.toFloat(), height.toFloat(), null)
+            canvas.saveLayer(0f, top, w.toFloat(), bottom, null)
             super.dispatchDraw(canvas)
             // `.scroll-fade-end:dir(rtl)`: `--scroll-fade-direction: to left`, so a right-to-left row fades on the left,
             // where it's cut (scroll-fade-controller.ts). The gradient follows the width: made once per width and side.
@@ -106,9 +122,9 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
                 fadeShaderRtl = rtl
             }
             fadePaint.shader = fadeShader
-            if (rtl) canvas.drawRect(0f, 0f, fade, height.toFloat(), fadePaint)
-            else canvas.drawRect(w - fade, 0f, w.toFloat(), height.toFloat(), fadePaint)
-            canvas.restoreToCount(layer)
+            if (rtl) canvas.drawRect(0f, top, fade, bottom, fadePaint)
+            else canvas.drawRect(w - fade, top, w.toFloat(), bottom, fadePaint)
+            canvas.restoreToCount(save)
         }
 
         /** The mask: only the faded stretch is drawn, keeping the layer's pixels in proportion to the gradient's alpha. */
@@ -117,7 +133,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         private var fadeShaderWidth = -1
         private var fadeShaderRtl = false
     }.apply {
-        clipChildren = true
+        clipChildren = false
         addView(badgesRow)
     }
     private val dp = ctx.dp

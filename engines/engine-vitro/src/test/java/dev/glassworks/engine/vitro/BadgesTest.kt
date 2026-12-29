@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -182,6 +185,71 @@ class BadgesTest {
                 assertEquals(34f * c.dp, hidden.exactHeightPx, 0.01f)
             }
         }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTallHeadingStateKeepsItsWholeDescenderCenteredOnTheCssLine() {
+        put("input_text.letter", "g")
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                for ((key, scale) in listOf("ha-heading-badge-font-size" to 1f, "ha-font-size-m" to 1f, "" to 1.3f)) {
+                    val vars = ctx.theme.vars - "ha-font-size-m"
+                    val theme = ctx.theme.copy(fontScale = scale, vars = if (key.isEmpty()) vars else vars + (key to "24px"))
+                    val c = testContext(controller.get(), store, theme)
+                    val heading = HeadingCardView(c, LovelaceParser.parseCard(JSONObject("""
+                        {"type":"heading","badges":[{"entity":"input_text.letter","show_icon":false}]}
+                    """)))
+                    heading.measure(View.MeasureSpec.makeMeasureSpec(c.px(200f), View.MeasureSpec.EXACTLY), 0)
+                    heading.layout(0, 0, heading.measuredWidth, heading.measuredHeight)
+                    val state = all(heading).filterIsInstance<TextView>().single { it.text.toString() == "g" }
+                    val item = state.parent as View
+                    val case = "$dpi $key scale $scale"
+                    assertEquals(case, Math.round(c.dp * 20f), item.height)
+                    assertEquals(case, (if (key.isEmpty()) 14f * scale else 24f) * c.dp, state.textSize, 0.05f)
+                    // Draw the same glyph without the badge's clipping. Compare the actual painted rows,
+                    // including the descender, relative to the center of the 20 CSS px flex item.
+                    val pad = c.px(16f)
+                    val y = generateSequence(item) { it.parent as? View }.takeWhile { it !== heading }.sumOf { it.top }
+                    fun ink(draw: (Canvas) -> Unit): IntRange {
+                        val bmp = Bitmap.createBitmap(heading.width + 2 * pad, heading.height + 2 * pad, Bitmap.Config.ARGB_8888)
+                        draw(Canvas(bmp).apply { translate(pad.toFloat(), pad.toFloat()) })
+                        val rows = (0 until bmp.height).filter { row -> (0 until bmp.width).any { Color.alpha(bmp.getPixel(it, row)) > 12 } }
+                        bmp.recycle()
+                        return rows.first()..rows.last()
+                    }
+                    val drawn = ink { heading.draw(it) }
+                    val expected = ink {
+                        it.translate(0f, y + (item.height - state.layout.height) / 2f)
+                        state.layout.draw(it)
+                    }
+                    assertEquals(case, expected.first.toDouble(), drawn.first.toDouble(), 1.0)
+                    assertEquals(case, expected.last.toDouble(), drawn.last.toDouble(), 1.0)
+                    assertEquals(case, expected.count(), drawn.count())
+                }
+            }
+        }
+    }
+
+    @Test fun missingHeadingBadgeReservesItsErrorLineUntilTheEntityReturns() {
+        store.markSnapshot(emptySet())
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + ("ha-heading-badge-line-height" to "38px"))
+        val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
+        val heading = HeadingCardView(c, LovelaceParser.parseCard(JSONObject("""
+            {"type":"heading","heading":"Entry","badges":[{"entity":"sensor.door","show_state":false}]}
+        """)))
+        show(heading)
+        fun height(css: Float) {
+            heading.measure(View.MeasureSpec.makeMeasureSpec(c.px(360f), View.MeasureSpec.EXACTLY), 0)
+            assertEquals(css * c.dp, heading.exactHeightPx, 0.01f)
+            assertEquals(Math.round(css * c.dp), heading.measuredHeight)
+        }
+        height(38f)
+        put("sensor.door", "open")
+        height(25.6f)
+        store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put("sensor.door")))
+        shadowOf(Looper.getMainLooper()).idle()
+        height(38f)
     }
 
     @Test fun aViewBadgeSaysWhatATileDoes() {

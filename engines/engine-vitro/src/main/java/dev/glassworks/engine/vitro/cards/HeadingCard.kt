@@ -54,7 +54,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
     private var rowCss = 0f
     private var minCss = 24f
-    private var rowView: View? = null
+    private var rowView: HeadingRow? = null
 
     /** ha-heading-badge's text, and an icon with no color of its own: `var(--ha-heading-badge-text-color, var(--secondary-text-color))`, as this card has them (#4408). */
     private var badgeColor: Int
@@ -99,6 +99,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         orientation = VERTICAL
         gravity = Gravity.BOTTOM
+        clipChildren = false
+        clipToPadding = false
         // hui-heading-card's `ha-card { min-height: 24px; justify-content: flex-end }`: with no heading, icon or
         // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
@@ -148,8 +150,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             val badgeHeight = shown.maxOfOrNull { i ->
                 if (badgeIsButton[i]) buttonSize else {
                     val badge = badgeConfigs.optJSONObject(i)
-                    maxOf(if (badge?.defaultOn("show_icon") != false) 16f else 0f,
-                        if (badge?.defaultOn("show_state") != false) entityLine else 0f)
+                    // A missing entity always shows both the alert icon and a dash.
+                    val missing = badge?.text("entity")?.let(ctx.store::isMissing) == true
+                    maxOf(if (missing || badge?.defaultOn("show_icon") != false) 16f else 0f,
+                        if (missing || badge?.defaultOn("show_state") != false) entityLine else 0f)
                 }
             } ?: 0f
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
@@ -198,6 +202,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             }
         }
         applyTitleLineBox()
+        fun refreshRowHeight() {
+            val height = rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) })
+            if (height != rowHeight) { applyRowHeight(height); applyTitleLineBox() }
+        }
         // `.content .heading { flex-shrink: 1; min-width: 0 }`: the title is what gives way, with an ellipsis.
         content.addView(hView, LayoutParams(0, WRAP_CONTENT, 1f))
         // HA's heading tap_action: `.content` (the icon, the heading and an ha-icon-next chevron after it) is one
@@ -225,7 +233,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 ?: badgeConfigs.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
             val view = when {
                 badge?.optString("type") == "button" -> buildButtonBadge(badge, buttonSize, badgeFont ?: ctx.pageSize(PageSize.S))
-                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { buildBadge(it, entityFont, entityLine) }
+                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { buildBadge(it, entityFont, entityLine, ::refreshRowHeight) }
             } ?: continue
             row.addBadge(view)
             if (badgeConditions[i].isNotEmpty()) conditional += i to view
@@ -235,8 +243,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             val checkBadges = {
                 conditional.forEach { (i, v) -> v.visibility = if (badgeShown(i)) VISIBLE else GONE }
                 row.restackBadges()
-                val height = rowHeightFor(badgeConfigs.indices().filter { badgeShown(it) })
-                if (height != rowHeight) { applyRowHeight(height); applyTitleLineBox() }
+                refreshRowHeight()
             }
             checkBadges()
             refreshers += checkBadges
@@ -256,7 +263,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
      * (`state`: the state color, a light's own; a theme or CSS color while active; none by default). It acts only on
      * its own `tap_action` and `hold_action` (none by default). An entity HA doesn't have is a red alert icon and "-".
      */
-    private fun buildBadge(cfg: JSONObject, fontSize: Float, line: Float): View {
+    private fun buildBadge(cfg: JSONObject, fontSize: Float, line: Float, refreshRowHeight: () -> Unit): View {
         val eid = cfg.optString("entity")
         val explicitIcon = cfg.text("icon")
         // `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?`: missing is the default (shown), a null hides it.
@@ -277,12 +284,23 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (fontSize > 0f) setCssLetterSpacing(ctx.spacingEm(0.1f, fontSize))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
         }
+        rowView?.badgeTextHeight = state.lineHeight
         // A flex row: from the right in a right-to-left page (#3027).
-        val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
+        val item = object : MirrorLinearLayout(ctx.context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // Center the natural text in the CSS line. Forcing TextView itself to the line height
+                // would top-align a taller font and clip its descenders.
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                val iconHeight = if (icon.visibility == GONE) 0 else icon.measuredHeight
+                val textHeight = if (state.visibility == GONE) 0 else (line * ctx.dp).roundToInt()
+                setMeasuredDimension(measuredWidth, maxOf(iconHeight, textHeight))
+            }
+        }.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
             addView(icon, LayoutParams(ctx.px(16f), ctx.px(16f)))
-            addView(state, LayoutParams(WRAP_CONTENT, (line * ctx.dp).roundToInt()))
+            addView(state, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         // ha-heading-badge's type: a button only with an action.
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
@@ -335,8 +353,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             icon.tintColor = if (s == null && ctx.store.isMissing(eid)) missingTint() else s?.let(::iconColor) ?: badgeColor
         }
         render(ctx.store[eid])
-        bind { ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } } }
-        refreshers += { render(ctx.store[eid]) }
+        fun refresh() {
+            val oldIcon = icon.visibility
+            val oldState = state.visibility
+            render(ctx.store[eid])
+            if (icon.visibility != oldIcon || state.visibility != oldState) refreshRowHeight()
+        }
+        bind { ctx.store.subscribe(eid) { ctx.main.post { refresh() } } }
+        refreshers += ::refresh
         return item
     }
 
