@@ -75,7 +75,7 @@
         "restored": "Seu painel está reiniciando com o software original da SONOFF e o eWeLink como tela inicial. Seus dados e configurações foram mantidos."
       },
       "giveBack": {
-        "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e devolve a tela inicial ao eWeLink antes de restaurar seu backup.",
+        "lede": "Mantenha o painel ligado e conectado para que o Kiln possa restaurar o rádio Zigbee e devolver a tela inicial ao eWeLink. Se você pular esta etapa, o Kiln só restaura o software de inicialização. O Kiln não faz mais alterações no Glassworks nem no rádio. Uma tentativa anterior pode já ter removido o app ou restaurado o rádio.",
         "giving": "Removendo o Glassworks",
         "back": "O Glassworks foi removido e o eWeLink voltou",
         "stillOn": "O eWeLink voltou, mas o Glassworks continua ativo"
