@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.coverPadding
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.haWarningColor
@@ -71,6 +72,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
     private val img: ImageView = PhotoView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
+    private var footer: View? = null
     private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
     private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE
     private val glanceOff = ctx.cssVarColor("ha-picture-icon-button-color") ?: GLANCE_INACTIVE
@@ -296,6 +298,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             bar.setBackgroundColor(barFill)
             bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            footer = bar
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type == "picture-glance") {
             // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, as tall as what's in it (48 px with icons,
@@ -318,6 +321,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
+            footer = bar
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
@@ -600,6 +604,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     override var changesInDefiniteHeight = false
         private set
+
+    // .footer and .box have left, right and bottom zero. Only the image stays in the content box.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        footer?.let { coverPadding(it) }
+    }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(widthMeasureSpec)

@@ -35,7 +35,10 @@ data class ViewBuildTag(
     val iconWebCards: List<dev.glassworks.engine.vitro.model.CardConfig> = emptyList(),
     /** Resolve the themes on cards produced by auto-entities after this view opened. */
     val cardTheme: ((ResolvedTheme, String, Map<String, String>) -> ResolvedTheme)? = null,
-)
+) {
+    /** Shared by sibling tiles only for the life of this build. Never holds a card or its context. */
+    internal var tileLines: dev.glassworks.engine.vitro.cards.TileInfoStyle.Lines? = null
+}
 
 /**
  * Where in the dashboard a card is being built: the Android [context] its views are made on (a [VitroFontContext]

@@ -139,6 +139,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     init {
         if (c.group) dropSurface()
+        clipToPadding = false // .mmp__bg and .mmp__container cover ha-card's padding.
         nameView.cssTypeface = VitroFonts.typeface(ctx.context, look.nameWeight, fontCss)
         art.backdropUrl = c.background
         addView(art)
@@ -575,8 +576,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val css = (ExactOrigin.exactWidthOf(this) ?: return Float.NaN) / ctx.dp
             val i = input ?: return Float.NaN
             // The layout the measure made, when the cell is as wide as its whole px.
-            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: MmpLayout(unit, borderCss, c.group, measurer).layout(i.at(css))).height * ctx.dp
+            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: playerLayout().layout(i.at(css))).height * ctx.dp
         }
+
+    private fun playerLayout() = MmpLayout(unit, borderCss, c.group, measurer, activeCardMod.paddingInsets)
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
@@ -592,8 +595,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             render(last)
         }
         val i = input ?: return setMeasuredDimension(wPx, 0)
-        val layout = MmpLayout(unit, borderCss, c.group, measurer)
-        val r = layout.layout(i.at(widthCss))
+        val r = playerLayout().layout(i.at(widthCss))
         result = r
         val hPx = px(r.height)
         for (k in 0 until childCount) {
@@ -604,9 +606,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // draws the name itself, clipped at its box ("Re" in the 12 px info of a 150 px card).
             if (v === nameView) nameView.fitName(b.w)
             if (v === more) more?.placedAt(b.x, b.y)
-            // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
-            // The media line's box is its text's width when it fits, and so are the times': rounded down, a last glyph
-            // would go to an ellipsis or the next line.
+            // Round media and time widths up so the last glyph stays on the line without an ellipsis.
             val w = if (v === mediaView || v === elapsedView || v === remainingView || v === durationView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
             // A short line that fits reads as the page's spans do, each part its own text with the " - " between
             // ("Evening Tide", "The Placeholder Trio"); only a line its box cuts is one run, as Gecko cuts it.
@@ -702,8 +702,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
         val border = borderCss
+        art.playerPadding = activeCardMod.paddingInsets
         art.playerTop = (r.player.y - border) * ctx.dp
-        // The player's box ends where the card does (`align-self: flex-end`), a px down in a card a px taller too.
+        // The player follows the bottom of the content box (`align-self: flex-end`) if the card gains a pixel.
         art.playerBottom = (r.player.bottom - border) * ctx.dp + (bottom - top - measuredHeight).coerceAtLeast(0)
         progress.radiusPx = radius
     }

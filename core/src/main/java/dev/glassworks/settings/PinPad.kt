@@ -64,6 +64,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private val heading = g.heading(BIG).apply { setLineSpacing(0f, 1.05f) }
     private val features = heading.fontFeatureSettings
     private val line = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
+    private val defaultLineBreak = line.breakStrategy
     private val dots = Dots()
 
     private val delete = Key(DELETE).apply {
@@ -310,6 +311,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private var outTop = 0
     /** The dots stand under the longest line there can be, so nothing moves when another takes its place. */
     private var lineHeight = 0
+    /** Vertical gap between [line] and [dots]; computed per layout pass (10..22 dp upright, 22 dp wide). */
+    private var dotsGap = 0
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -331,6 +334,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         dots.visibility = VISIBLE
         // On a small square there's no room for the words above the keys.
         wide = w >= h * 1.2f || small && w >= h * 0.9f
+        line.breakStrategy = if (!wide) android.text.Layout.BREAK_STRATEGY_BALANCED else defaultLineBreak
         val tight = small || least < px(600f)
         margin = if (wide) maxOf(px(if (small) 14f else 48f), (w - px(SPAN_DP)) / 2) else px(if (small) 14f else 20f)
         gapX = px(if (small) 8f else if (wide || !tight) 14f else 22f)
@@ -357,6 +361,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         }
         dots.measure(width, free)
         measureLine(width, textWidth)
+        val baseDotsGap = px(if (small) 10f else if (wide || heading.textSize >= BIG * dp) 22f else 10f)
+        dotsGap = baseDotsGap
         // Beside the keys of a small screen a long line gets smaller rather than push what's under it off the glass or over the lamp.
         var sp = if (tight) 14f else 16f
         while (wide && sp > LEAST && wordsTop(h) + dotsTop(0) + dots.measuredHeight + under() > h - px(FOOT_DP + 5f)) {
@@ -364,7 +370,13 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             size(line, sp)
             measureLine(width, textWidth)
         }
-        if (!wide) keySize = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+        if (!wide) {
+            keySize = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+            // Give upright layouts (including phones) up to 22 dp between the hint line and dots from spare room only, never from the keys.
+            val tall = 4 * keySize + 3 * gapY
+            val spare = (h - headTop() - headHeight() - px(10f) - tall - foot).coerceAtLeast(0)
+            dotsGap = baseDotsGap + minOf((px(22f) - baseDotsGap).coerceAtLeast(0), spare)
+        }
         val k = MeasureSpec.makeMeasureSpec(keySize, MeasureSpec.EXACTLY)
         keys.forEach { it.measure(k, k) }
         light.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
@@ -461,7 +473,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private fun measureLine(width: Int, px: Int) {
         line.measure(width, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         lineHeight = maxOf(line.measuredHeight, android.text.StaticLayout.Builder.obtain(longest, 0, longest.length, line.paint, px)
-            .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).build().height)
+            .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).setBreakStrategy(line.breakStrategy).build().height)
     }
 
     /** What stands under the dots beside the keys: the button that turns the PIN off. */
@@ -483,7 +495,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     /** The highest the words can start, above the keys. */
     private fun headTop() = if (between) outTop + (out.measuredHeight - heading.measuredHeight) / 2 else outBottom + px(6f)
     private fun lineTop(top: Int) = maxOf(top + heading.measuredHeight + px(if (small || !wide) 7f else 10f), if (wide) 0 else outBottom + px(2f))
-    private fun dotsTop(top: Int) = lineTop(top) + lineHeight + px(if (small) 10f else if (wide || heading.textSize >= BIG * dp) 22f else 10f)
+    private fun dotsTop(top: Int) = lineTop(top) + lineHeight + dotsGap
     private fun headHeight() = dotsTop(headTop()) + dots.measuredHeight - headTop()
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

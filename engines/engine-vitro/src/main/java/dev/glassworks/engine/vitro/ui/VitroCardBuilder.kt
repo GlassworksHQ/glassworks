@@ -535,9 +535,12 @@ internal fun VitroView.buildCardWithVars(
     val contained = contain(card, built, ctx)
     // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
     // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
-    val margin = stackMod.marginInsets?.takeUnless { islandStyles } ?: return contained
+    val margin = stackMod.marginInsets?.takeUnless { islandStyles }
+    // A section stack also needs the frame when only its padding or border runs past the cell.
+    val extendsCell = sectionStack(card.type, ctx) && built.paddingTop + built.paddingBottom > 0
+    if (margin == null && !extendsCell) return contained
     return marginFrame(context, card, contained, stackMod, ctx).apply {
-        setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
+        if (margin != null) setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }

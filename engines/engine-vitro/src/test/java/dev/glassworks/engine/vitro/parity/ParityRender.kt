@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
@@ -954,6 +955,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val cull = ScrollPath.cull
         ScrollPath.cull = false
         try {
+            // A tick during layout or capture must read the same instant as renderAt (#5118).
+            if (ref != null) VitroClock.freeze(ref.now)
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
             (ref?.json?.optJSONObject("locale") ?: case.device?.language)?.let(HaLocale::applyUserData)
@@ -969,6 +972,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             // Open device-only surfaces before their language, registry and animation settings are reset.
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing).also(whileShown)
         } finally {
+            if (ref != null) VitroClock.reset()
             ScrollPath.cull = cull
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
@@ -1467,9 +1471,17 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         dev.glassworks.engine.vitro.device.PopUpStep.open(view, hash.toString())
                         settle(view, ref, w, h)
                     }
+                    // island-shot.mjs fixes Date at ref.now. A frozen VitroClock would also inject the
+                    // device clock, advancing it 1 ms per read and changing the graph history requests.
+                    if (ref != null) VitroClock.reset()
                     val (shot, why) = ParityIslands.shoot(
                         view, frame.density, case.dark, ref,
-                        relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts,
+                        relayout = {
+                            // The pages have finished. Pin native clock cards again before the final layout.
+                            if (ref != null) VitroClock.freeze(ref.now)
+                            settle(view, ref, w, h)
+                        },
+                        bitmapAfter = ::draw, texts = islandTexts,
                     )
                     shot ?: error("${case.id}: islands: $why")
                 } finally {
