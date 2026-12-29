@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "18a4d3a053e6cc032149074acc4b8d040610427bb445145096417247fd628d26",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -835,7 +836,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    8
+   ],
+   "lh": 19.2
   },
   {
    "slot": 6,
@@ -848,7 +853,11 @@
    "size": 16,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    11
+   ],
+   "lh": 19.2
   },
   {
    "slot": 6,
@@ -1082,7 +1091,8 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 8
   },
   {
    "slot": 8,
@@ -1108,7 +1118,8 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 8
   },
   {
    "slot": 8,
@@ -1134,7 +1145,8 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 7
   },
   {
    "slot": 8,
@@ -1160,7 +1172,8 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 7
   },
   {
    "slot": 8,

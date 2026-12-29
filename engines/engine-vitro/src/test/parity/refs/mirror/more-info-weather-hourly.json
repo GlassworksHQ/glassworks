@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "addf448f88443be77198b3b447db347fda813732777ceff9347875a0af1d0008",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -240,7 +241,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    6
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -279,7 +284,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    6
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -318,7 +327,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -357,7 +370,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -396,7 +413,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -435,7 +456,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -474,7 +499,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -513,7 +542,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -552,7 +585,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -591,7 +628,11 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    5
+   ],
+   "lh": 18
   },
   {
    "slot": 0,

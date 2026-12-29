@@ -2,10 +2,10 @@
  "case": "s-row-button-icon-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a994c3a9624a7ab8399263569bb6088374df0ea05775f78cc2c75840f812baa4",
+ "pngSha256": "c6c3476c41bc37ed6b1aaf5f8eee2080d37443d1df9d657d8049751d05343a04",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

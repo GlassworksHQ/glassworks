@@ -4,8 +4,8 @@
  "source": "fakeha",
  "pngSha256": "98fa45f4ce7b9b7b545070ed5945e0b2c001eb849e697c6f2a788b0c8133c11e",
  "captureEnv": 5,
- "textRev": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -65,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "טמפרטורה נוכחית",
    "x": 424.19,
    "y": 92,
@@ -78,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "26 °C",
    "x": 455.81,
    "y": 112.8,
@@ -91,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "מקרר",
    "x": 461.03,
    "y": 275.08,
@@ -104,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "24",
    "x": 438.63,
    "y": 303.67,
@@ -117,6 +141,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": ".0",
    "x": 502.14,
    "y": 334.67,
@@ -130,6 +160,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "°C",
    "x": 502.14,
    "y": 311.11,
