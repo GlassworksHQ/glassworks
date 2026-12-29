@@ -47,7 +47,13 @@ internal fun VitroCardContext.runAction(action: ActionConfig, defaultEntityId: S
             ?.also { onResult?.invoke(true) }
             ?: missing("ui.panel.lovelace.cards.actions.no_url")
         // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
-        "fire-dom-event" -> HomeDashboardStrategy.assigns(action, pageUrl())?.let(assignArea)
+        "fire-dom-event" -> HomeDashboardStrategy.assigns(action, pageUrl())?.let { assignArea(it) }
             ?: HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
     }
+}
+
+/** HA's own dialog for the area of [deviceId], over its page ([PageControls]). Over the screensaver the tap only closes that. */
+private fun VitroCardContext.assignArea(deviceId: String) {
+    val open = if (scope.lookOnly) scope.wakes else scope.telling(CardScope.Opens.ADDRESS) { device: String -> session.page?.assignArea?.invoke(device) }
+    open(deviceId)
 }
