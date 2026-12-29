@@ -64,6 +64,26 @@ class WebContextsTest {
         assertTrue(clears.single().second.isEmpty())
     }
 
+    @Test fun anotherHomeAddedBeforeDispatchProtectsItsHosts() {
+        val homes = dev.glassworks.KioskPrefs(app).homesFile
+        checkNotNull(homes.add(origin, "manual"))
+        attach()
+        rotate("", alone = true)
+        checkNotNull(homes.add("https://other.example", "manual"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("" to emptySet<String>()), clears)
+    }
+
+    @Test fun aLateReportFromTheRetiredPageCannotRecreateItsCopy() {
+        val old = WebContexts.current(app, "")
+        rotate("")
+        finishPageWrites()
+        HaPageStorage.putLater(app, origin, """{"tab":"late"}""", source = old)
+        finishPageWrites()
+        assertNull(app.getSharedPreferences("ha_page_storage", 0).getString("copy", null))
+        assertNull(HaPageStorage.of(app).items(origin))
+    }
+
     @Test fun onlyTheFirstSignOutOfASoleDefaultHomeUsesHosts() {
         attach()
         rotate("")
