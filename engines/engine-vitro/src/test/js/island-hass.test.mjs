@@ -121,7 +121,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     replaceState(st, _title, url) { this.state = st; applyState(url); },
   };
   const sandbox = {
-    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError,
+    console, Promise, Intl, URL, JSON, Math, Object, Array, Map, Set, String, Number, Error, TypeError, Event,
     setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
     location: loc,
     history,
@@ -1070,6 +1070,213 @@ test('a url action opens as a native card\'s does, never in the card\'s own page
   for (const fn of page.listeners['hass-action'] || []) fn({ detail: { config: { entity: 'light.lounge', tap_action: action }, action: 'tap' } });
   assert.equal(opened, null, 'no window.open: it would load the site into the island');
   assert.deepEqual(page.sent('action'), [{ type: 'action', action, entity: 'light.lounge' }]);
+});
+
+function hassAction(page, config, gesture, node) {
+  for (const fn of page.listeners['hass-action']) {
+    fn({ detail: { config, action: gesture }, composedPath: () => [node], target: page.card() });
+  }
+}
+
+test('a disconnected island never replays service calls or gestures after a later Lock', async () => {
+  const page = await openPage({ card: plainCard });
+  const hass = page.hass();
+  const target = { entity_id: 'lock.front_door' };
+  const unlock = { type: 'call_service', domain: 'lock', service: 'unlock', target };
+  page.ws().drop();
+  const read = hass.callWS({ type: 'get_states' });
+  const failures = [
+    hass.callService('lock', 'unlock', {}, target),
+    hass.callWS(unlock),
+    hass.connection.sendMessagePromise(unlock),
+  ].map((p) => p.then(() => false, (err) => err.message));
+  hass.sendWS(unlock);
+  hass.connection.sendMessage(unlock);
+  for (const action of [
+    { action: 'perform-action', perform_action: 'lock.unlock', target },
+    { action: 'call-service', service: 'lock.unlock', target },
+    { action: 'toggle' },
+  ]) {
+    for (const confirmation of [false, true]) {
+      hassAction(page, { entity: target.entity_id, tap_action: { ...action, confirmation } }, 'tap');
+    }
+  }
+  // A native Lock could have run before this island got its socket back.
+  await tick(80);
+  await settle();
+  assert.equal(page.sockets.length, 2);
+  const sent = page.sent('callWs');
+  assert.deepEqual(sent.map((m) => m.msg.type), ['get_states']);
+  assert.deepEqual(page.sent('action'), []);
+  page.ws().push({ type: 'wsReply', id: sent[0].id, ok: true, result: [] });
+  assert.deepEqual(await read, []);
+  assert.deepEqual(await Promise.all(failures), Array(3).fill('Not connected'));
+
+  const tap_action = { action: 'perform-action', perform_action: 'lock.lock', target };
+  hassAction(page, { tap_action }, 'tap');
+  assert.deepEqual(page.sent('callWs').at(-1).msg, {
+    type: 'call_service', domain: 'lock', service: 'lock', service_data: {}, target,
+  });
+});
+
+test('a toggle always uses the card entity, even with confirmation and a different action entity', async () => {
+  const page = await openPage({ card: plainCard });
+  for (const [gesture, confirmation] of [['tap', true], ['hold', false], ['double_tap', { text: 'Open?' }]]) {
+    const action = { action: 'toggle', entity: 'lock.other', confirmation };
+    hassAction(page, { entity: 'lock.front', [gesture + '_action']: action }, gesture);
+    assert.deepEqual(page.sent('action').at(-1), {
+      type: 'action', action: { action: 'toggle', confirmation }, entity: 'lock.front',
+    });
+  }
+  hassAction(page, { tap_action: { action: 'toggle', entity: 'lock.other', confirmation: true } }, 'tap');
+  assert.equal(page.sent('action').length, 3);
+  assert.deepEqual(page.sent('callWs'), []);
+  hassAction(page, { entity: 'lock.front', tap_action: { action: 'more-info', entity: 'lock.other' } }, 'tap');
+  assert.deepEqual(page.sent('moreInfo'), [{ type: 'moreInfo', entity_id: 'lock.other' }]);
+});
+
+test('a button-card with a label template uses the domain toggle handler even without confirmation', async () => {
+  const page = await openPage({ card: plainCard });
+  for (const entity of ['light.desk', 'button.bell']) {
+    const action = { action: 'toggle' };
+    hassAction(page, { entity, name: '[[[ return entity.attributes.friendly_name ]]]', tap_action: action }, 'tap');
+    assert.deepEqual(page.sent('action').at(-1), { type: 'action', action, entity });
+  }
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+for (const type of ['javascript', 'multi-actions']) {
+  test(`button-card ${type} reaches the original node as ll-custom with the callback intact`, async () => {
+    const page = await openPage({ card: plainCard });
+    const node = new EventTarget();
+    const events = [];
+    node.addEventListener('ll-custom', (ev) => ev.detail.buttonCardCustomAction.callback(ev));
+    // button-card normalizes even a hold to a tap before firing hass-action.
+    const action = { action: 'fire-dom-event', buttonCardCustomAction: { type, callback: (ev) => events.push(ev) } };
+    hassAction(page, { tap_action: action }, 'tap', node);
+    assert.equal(events.length, 1);
+    const ev = events.pop();
+    assert.equal(ev.detail, action);
+    assert.ok(ev.bubbles && ev.composed && !ev.cancelable);
+    assert.deepEqual(page.sent('action'), []);
+    assert.deepEqual(page.sent('callWs'), []);
+  });
+}
+
+test('only an affirmative reply to this custom action fires it, once, on the original page', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail));
+  const confirmation = { text: 'Continue?', exemptions: [{ user: 'wall' }] };
+  const action = { action: 'fire-dom-event', confirmation, buttonCardCustomAction: { callback() {} } };
+  const hold = () => hassAction(page, { hold_action: action }, 'hold', node);
+  const reply = (id, ok) => page.ws().push({ type: 'domConfirmation', id, ok });
+  hold();
+  const first = page.sent('action')[0];
+  assert.deepEqual(first.action, { action: 'fire-dom-event', confirmation });
+  assert.ok(Number.isInteger(first.id));
+  assert.deepEqual(events, []);
+  reply(first.id, false);
+  hold();
+  const next = page.sent('action')[1];
+  reply(first.id, true);
+  assert.deepEqual(events, []);
+  reply(next.id, true);
+  reply(next.id, true);
+  assert.equal(events.length, 1);
+  assert.equal(events[0], action);
+  hold();
+  const last = page.sent('action')[2];
+  page.ws().drop();
+  reply(last.id, true);
+  assert.equal(events.length, 1);
+});
+
+async function customConfirmations() {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail.name));
+  const ask = (name) => {
+    const action = { action: 'fire-dom-event', confirmation: true, name };
+    hassAction(page, { tap_action: action }, 'tap', node);
+  };
+  const reply = (index, ok) => {
+    const { id } = page.sent('action')[index];
+    page.ws().push({ type: 'domConfirmation', id, ok });
+  };
+  return { page, events, ask, reply };
+}
+
+test('an unanswered custom confirmation does not block the next tap on a reused page', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('old');
+  // Native teardown can close a dialog without sending a reply to the kept island.
+  ask('new');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, true);
+  reply(1, true);
+  assert.deepEqual(events, ['new']);
+});
+
+test('a refused second custom confirmation leaves the first callback intact', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('first');
+  ask('second');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, false);
+  reply(0, true);
+  reply(0, true);
+  assert.deepEqual(events, ['first']);
+});
+
+test('a kept page drops the oldest unanswered custom confirmation after four requests', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  for (let i = 0; i < 5; i++) ask(i);
+  assert.equal(page.sent('action').length, 5);
+  reply(0, true);
+  reply(1, true);
+  reply(4, true);
+  assert.deepEqual(events, [1, 4]);
+});
+
+test('a custom confirmation cannot follow a change of account, connection or card', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const action = { action: 'fire-dom-event', confirmation: true };
+  let fired = false;
+  node.addEventListener('ll-custom', () => { fired = true; });
+  for (const change of [
+    () => page.ws().push({ type: 'auth', token: '', user: { id: 'other' } }),
+    () => page.ws().push({ type: 'conn', connected: true, epoch: 2 }),
+    () => { node.isConnected = false; },
+  ]) {
+    hassAction(page, { double_tap_action: action }, 'double_tap', node);
+    const { id } = page.sent('action').at(-1);
+    assert.ok(Number.isInteger(id));
+    change();
+    page.ws().push({ type: 'domConfirmation', id, ok: true });
+    assert.equal(fired, false);
+  }
+  assert.equal(page.sent('action').length, 3);
+});
+
+test('unknown gestures and actions never run the tap or interpret a service or callback', async () => {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  let fired = false;
+  node.addEventListener('ll-custom', () => { fired = true; });
+  const tap = { action: 'toggle' };
+  for (const gesture of [undefined, '', 'other']) {
+    hassAction(page, { entity: 'lock.front', tap_action: tap, other_action: tap }, gesture, node);
+  }
+  for (const action of ['javascript', 'multi-actions', 'none', 'unrecognized', undefined, ['toggle']]) {
+    hassAction(page, { entity: 'lock.front', tap_action: { action, confirmation: true, service: 'lock.unlock' } }, 'tap', node);
+  }
+  assert.deepEqual(page.sent('action'), []);
+  assert.deepEqual(page.sent('callWs'), []);
+  assert.equal(fired, false);
 });
 
 test('an assist action opens Vitro\'s Assist, on a tap, a hold and a double tap', async () => {
