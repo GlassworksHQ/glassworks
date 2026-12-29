@@ -69,7 +69,7 @@ export function fastboot(frame: KilnFrame): Fixture {
   stock.set('bootloader', bootResource(otherBootlogo().slice(0, logo.length)));
   stock.get('misc')!.fill(17, 2048);
   const patched = boot.slice();
-  patched[64] = 42;
+  patched[576] = 42; // the image id: the real patch changes it, and Undo's comparison leaves it out
   patched[patched.length - 1] = 42;
   const spl = makeSpl(4096);
   return {

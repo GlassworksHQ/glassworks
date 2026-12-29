@@ -5,6 +5,7 @@ import {
 import { Opcode, type RockUsbTransport } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildLoaderImage, buildUbootFit } from '@glassworks/rockusb/fakes';
 import { chipInfo } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
+import { demoBootImage } from '../../src/wizard/demo';
 import type { Fixture, Panel } from './panel';
 import { check, equal } from './recorder';
 
@@ -48,11 +49,14 @@ export async function rockusb(frame: KilnFrame): Promise<Fixture> {
   }
   for (const [name, part] of Object.entries(parts)) {
     if ('loader' in layout && name === layout.loader.part) continue;
-    stock.set(name, new Uint8Array(part.sectors * 512).fill(name.length));
+    const size = part.sectors * 512;
+    stock.set(name, name === 'boot' ? demoBootImage(size) : new Uint8Array(size).fill(name.length));
   }
   const boot = stock.get('boot')!;
   const patched = boot.slice();
-  patched.fill(42);
+  // Undo compares the boot header, kernel and DTB: like the real patch, change only the image id and what follows them.
+  patched[576] = 42;
+  patched.fill(42, 8192);
   const gpt = buildGpt(Object.entries(parts).map(([name, part]) => ({ name, ...part })));
   const recipe = () => ({
     ...factory({ layout, isPatched: async b => !equal(b, boot) }),

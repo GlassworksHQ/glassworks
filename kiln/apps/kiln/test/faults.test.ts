@@ -90,7 +90,7 @@ for (const [id, load] of Object.entries(KILN)) {
       }
     }
     if (id === 'shelly-wall-display-xl') {
-      known('#5179 saves and verifies the loader checkpoint before changing Copy A', /^missing checkpoint$/, async () => {
+      it('#5179 saves and verifies the loader checkpoint before changing Copy A', async () => {
         const clean = await run(frame, await fixture(frame), 'install');
         check(clean.checkpoint === true, 'missing checkpoint');
       });
