@@ -70,6 +70,8 @@ export class Session extends StandardSession {
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
    */
   private browserGroups: { primary: BackupMeta; members: BackupMeta[] }[] = [];
+  private readingBackup = false;
+  private waitingPick?: () => void;
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
@@ -174,6 +176,9 @@ export class Session extends StandardSession {
 
   override close(): void {
     super.close();
+    ++this.choice;
+    this.waitingPick?.();
+    this.waitingPick = undefined;
     this.rawDump = undefined;
     const loader = this.loader;
     this.loader = undefined;
@@ -441,7 +446,29 @@ export class Session extends StandardSession {
     return groups;
   }
 
+  // A full read can be 180 MB. The picker already shows the latest choice.
+  // Wake a superseded waiter so it can exit without ever loading its files.
   private async readGroup(
+    group: { primary: BackupMeta; members: BackupMeta[] },
+    mine: number,
+    checkRestorableToo: boolean,
+  ) {
+    if (this.readingBackup) {
+      this.waitingPick?.();
+      await new Promise<void>(resolve => { this.waitingPick = resolve; });
+    }
+    if (mine !== this.choice || this.closed) return { kind: 'stale' } as const;
+    this.readingBackup = true;
+    try {
+      return await this.readGroupMembers(group, mine, checkRestorableToo);
+    } finally {
+      this.readingBackup = false;
+      this.waitingPick?.();
+      this.waitingPick = undefined;
+    }
+  }
+
+  private async readGroupMembers(
     group: { primary: BackupMeta; members: BackupMeta[] },
     mine: number,
     checkRestorableToo: boolean,
