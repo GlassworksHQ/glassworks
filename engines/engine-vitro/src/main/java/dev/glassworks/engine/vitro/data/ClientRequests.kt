@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.LightPanel
 import org.json.JSONObject
 
 /**
@@ -15,6 +17,7 @@ import org.json.JSONObject
  */
 internal class ClientRequests(
     private val client: () -> HaDashboardClient?,
+    private val displayedPanel: () -> String?,
     private val onServiceCall: () -> Unit,
     private val onServiceUnavailable: (String, String) -> Unit,
 ) {
@@ -34,7 +37,19 @@ internal class ClientRequests(
         // Generations are local to one client. The transport checks the generation again under its queue lock.
         val pinned = expectedConnection as? Connection
         if (current != null && (expectedConnection == null || pinned?.client === current)) {
-            return current.callServiceWithError(domain, service, data, target, pinned?.generation, done)
+            // The previous room can still be on screen during a reconnect or until a finger lifts.
+            // Only the generated panels' room buttons (target) and desktop toggle groups (data) use this guard.
+            val power = domain == "light" && (service == "turn_on" || service == "turn_off")
+            val ids = if (power) (target ?: data)?.optJSONArray("entity_id") else null
+            val area = power && target?.has("area_id") == true
+            val room = (area || ids != null) &&
+                displayedPanel().let { it == HomeDashboardStrategy.PANEL || it == LightPanel.PANEL } &&
+                HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, current.haVersion)
+            if (!room) return current.callServiceWithError(domain, service, data, target, pinned?.generation, done)
+            val connection = pinned?.generation ?: current.connection
+            if (!area && ids != null && connection != null && current.allowsRoomLights(ids)) {
+                return current.callServiceWithError(domain, service, data, target, connection, done)
+            }
         }
         done(if (expectedConnection == null) ServiceCallOutcome.REFUSED else ServiceCallOutcome.UNKNOWN, null)
         onServiceUnavailable(domain, service)

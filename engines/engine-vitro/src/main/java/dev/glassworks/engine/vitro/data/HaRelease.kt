@@ -83,9 +83,6 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Themes on elements inherit list font tokens and set picture radii. */
     ELEMENT_PICTURE_RADII(2026, 11),
 
-    /** A theme applied below the root also sets the content gutter and the new cover color. */
-    ELEMENT_CONTENT_GUTTER(2026, 12),
-
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
@@ -115,6 +112,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Tapping the selected dashboard tab no longer scrolls to the top. */
     KEEP_SELECTED_TAB_SCROLL(2026, 11),
+
+    /** A theme applied below the root also sets the content gutter and the new cover color. */
+    ELEMENT_CONTENT_GUTTER(2026, 12),
 
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),
@@ -206,4 +206,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
+
+    /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
+    ROOM_LIGHT_TARGETS(2027, 1),
 }

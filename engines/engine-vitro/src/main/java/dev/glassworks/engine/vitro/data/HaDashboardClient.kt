@@ -406,6 +406,7 @@ class HaDashboardClient(
     fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
 
+    internal fun allowsRoomLights(ids: JSONArray) = metadata.allowsRoomLights(ids)
     /** Current entity-scope checks and pending-snapshot status ([HaEntitySync]). */
     internal fun coversEntity(id: String): Boolean = entities.coversEntity(id)
     internal fun coversAny(ids: Set<String>): Boolean = entities.coversAny(ids)

@@ -388,7 +388,6 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_DIAL_SYNC` | 2026.11 | Humidifier and water heater dials in More Info name the slider and keep a pending target while Home Assistant answers. Earlier releases follow incoming readings immediately. | `cards/MoreInfoDialColumn.kt` |
 | `LIGHT_GROUP_MEMBER_COLOR` | 2026.11 | A light group's members have a color slider while the group's More Info is in color mode; before, no control | `cards/MoreInfoMembers.kt` |
 | `ELEMENT_PICTURE_RADII` | 2026.11 | A local theme sets picture radii and inherits list item font declarations | `theme/ElementThemes.kt` |
-| `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
 | `HIDE_FIRST_SECTION_DIVIDER` | 2026.11 | An Entities card without a header hides its first section divider and the space above its label | `cards/EntityRowSupport.kt` |
 | `ASSIST_CHIP_LABEL_COLOR` | 2026.11 | An Entities button chip reads `--ha-assist-chip-label-text-color`. Earlier releases use `--md-assist-chip-label-text-color` | `cards/SpecialRows.kt` |
 | `STATE_BADGE_PICTURE_CORNERS` | 2026.11 | An entity's picture in a More Info row has the theme's picture corners (12 px); before, it's a circle | `cards/MoreInfoBadge.kt` |
@@ -401,6 +400,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_CAMERA_SNAPSHOT` | 2026.11 | The camera menu offers Download snapshot. Native panels show an unsupported notice and do not save an image. | `cards/MoreInfoActions.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
 | `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
+| `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
@@ -428,6 +428,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CONDITION_ERROR_SIBLINGS` | 2026.12 | A visibility condition that Home Assistant answers with an error (its entity is gone) leaves the card to the other branch of an `or`; before, it hid the card | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
+| `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
