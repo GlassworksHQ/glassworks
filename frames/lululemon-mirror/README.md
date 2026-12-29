@@ -90,6 +90,7 @@ These same credits are stored in [`design/frame.json`](design/frame.json) and di
 |---|---|
 | Dimensions | About 1336 × 536 × 43 mm (40-inch model) |
 | Processor | Qualcomm MSM8916 |
+| Memory | [1 GB RAM](research/mirror-android.md), [930 MB available to Android](clarity/web/report.md) |
 | Android | 6.0.1 (original stock software 1.x) |
 | Display | 40-inch 1080p portrait screen behind two-way mirror glass (no touchscreen). When idle, Glassworks turns its backlight off rather than the display, which [comes back with lines](research/display-sleep-lines.md) after Android's own screen off |
 | Camera & presence | 5 MP front camera (used for motion presence) |
@@ -180,7 +181,7 @@ If your Mirror already runs the Lemon Glass Panes image and you only want to ins
 | **Zigbee / Thread radio** | Not supported | No 802.15.4 radio hardware. |
 | **Time zone** | Not supported | Aqara S1 Plus only. |
 | **Wall base** | Not supported | Aqara S1 Plus only. |
-| **Relay** | Not supported | Shelly Wall Display XL only. |
+| **Relay** | Not supported | The Mirror has no built-in relay. |
 
 ## Research notes
 

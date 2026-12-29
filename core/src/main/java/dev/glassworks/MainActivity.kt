@@ -2754,6 +2754,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
         }
 
+        override fun onDashboardConnection(connected: Boolean) = offlineRelays.dashboardConnection(connected)
+
         override fun onPageStop(success: Boolean) {
             if (deniedShown) return
             if (webPageStarted) glassworks.afterFirstFrame.reached(if (success) "page loaded" else "page failed")

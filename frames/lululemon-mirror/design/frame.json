@@ -5,9 +5,9 @@
   "brand": "lululemon",
   "aka": "Originally sold as Mirror, by Mirror.co",
   "status": "stable",
-  "summary": "A full-length mirror with a 40-inch portrait screen behind it. The original version takes a new Android image over fastboot.",
+  "summary": "A full-length mirror with a 40-inch portrait screen. You can keep lululemon's system or replace it.",
   "tagline": "A 40-inch mirror with Android behind it.",
-  "notice": "Installing will erase lululemon's software, with no backup. This installer is for the original Qualcomm MSM8916 Mirror only. Do not use it on the NXP Mirror 1.1.",
+  "notice": "Installing on lululemon's system saves a restore point. The full image permanently replaces that system. Both options erase app data. This installer is for the original Qualcomm MSM8916 Mirror only. Do not use it on the NXP Mirror 1.1.",
   "legacy": "Legacy: frozen engine, your Home Assistant only",
   "kiln": "/lululemon-mirror",
   "model": {
@@ -331,12 +331,12 @@
       "detail": "Open it up and press a button to enter fastboot"
     },
     "reversible": {
-      "value": "yes",
+      "value": "partly",
       "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Lemon Glass Panes image"
     },
     "modifiesAndroid": {
       "value": "yes",
-      "detail": "System and userdata are replaced"
+      "detail": "The recommended install changes a few system files. The full image replaces the system."
     },
     "root": {
       "value": "unknown"
@@ -346,15 +346,15 @@
       "detail": "To reach the fastboot button"
     },
     "vendorApps": {
-      "value": "removed",
-      "detail": "With the rest of the stock software"
+      "value": "disabled",
+      "detail": "Hidden on the original system, removed with the full image."
     },
     "wipes": {
       "value": "yes"
     },
     "backup": {
       "value": "unavailable",
-      "detail": "There's no way to save the stock image first"
+      "detail": "Kiln can save the files it changes on the original system, but it cannot back up the whole system."
     },
     "updates": {
       "value": "ha"
