@@ -65,6 +65,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
      */
     internal class Scroller(context: android.content.Context) : ReachingScrollView(context) {
         var cull: ViewportCull? = null
+        var cancelRestore: (() -> Unit)? = null
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
