@@ -2,6 +2,12 @@
   "id": "dahua-vth5341g",
   "kind": "full",
   "name": "Dahua VTH5341G-W",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "attendance"] },
+    { "title": "Short Android connection", "steps": ["adb-started", "adb-version", "adb-platform"] },
+    { "title": "Stock system and audio", "steps": ["adb-started", "adb-version", "adb-platform", "adb-build", "adb-boot", "adb-lamy", "adb-services", "adb-home"] },
+    { "title": "Return to owner", "steps": ["attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state", "audio-test"] }
+  ],
   "brand": "Dahua",
   "aka": ["DHI-VTH5341G-W"],
   "status": "beta",

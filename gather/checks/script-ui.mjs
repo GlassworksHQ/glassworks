@@ -197,6 +197,29 @@ export function setupScript(check, el, show, paint) {
   review.onclick = report;
   function renderEvidence(position) {
     const count = check.questions.filter((id) => el(id)?.value.trim()).length;
+    if (!check.paths.length) {
+      const expected = check.questions.length;
+      const answers = [
+        ['copy-proof', 'Stock files'],
+        ['trial-stage', 'Kiln step'],
+        ['observed-state', 'Final state'],
+      ]
+        .filter(([id]) => check.questions.includes(id))
+        .map(([id, title]) => {
+          const value = el(id)?.value;
+          return [
+            !!value && !['Not checked', 'Unknown', 'Differ', 'Stopped'].includes(value),
+            title,
+            value || 'Unknown',
+          ];
+        });
+      paint(
+        [[count > 0, 'Your answers', count + ' of ' + expected], ...answers.slice(0, 2)],
+        position,
+        count / expected,
+      );
+      return;
+    }
     const usb = results.get('usb');
     const selected = usb?.some(([key]) => key === 'USB vendor/product') && el('appeared')?.value === 'Yes';
     const android = selected && usb.some(([key, value]) => key === 'ADB' && value === 'Connected');
