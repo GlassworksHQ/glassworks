@@ -305,7 +305,8 @@ class ManageServer(
     private fun drain() {
         val left = ArrayList<HaSignIn.Kept>()
         // A remembered browser's is on disk for the next start: ending it here would send its administrator to sign in again.
-        for (id in kept.keys.toCollection(ArrayList())) kept.remove(id)?.let { if (!sessions.keepsSealed(id)) left += it }
+        // It stays in [kept] too, for a sign-out that's still being answered to end.
+        for (id in kept.keys.toCollection(ArrayList())) if (!sessions.keepsSealed(id)) kept.remove(id)?.let(left::add)
         for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
         retryOrder.clear()
         if (left.isEmpty()) return

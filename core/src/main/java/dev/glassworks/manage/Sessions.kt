@@ -150,9 +150,12 @@ class SessionStore(
         saveOrDelete()
     }
 
-    /** Whether the session [id] gets its Home Assistant sign-in back after a restart. */
+    /** Whether the session [id] gets its Home Assistant sign-in back after a restart: not when it couldn't be written, now either. */
     @Synchronized
-    fun keepsSealed(id: String): Boolean = sessions.values.any { it.id == id && it.sealed != null && clock() < it.expiresMs }
+    fun keepsSealed(id: String): Boolean = sessions.values.any { it.id == id && it.sealed != null && clock() < it.expiresMs } && (saved || save())
+
+    /** Whether the file has what's in memory: the last write worked. */
+    private var saved = true
 
     private fun gave(s: Session, pin: String?) = pin == null || s.with != SignedInWith.PANEL_CODE || s.pin == pin
 
@@ -226,7 +229,9 @@ class SessionStore(
     }
 
     /** Writes the remembered sessions; false when the file couldn't be written. */
-    private fun save(): Boolean {
+    private fun save(): Boolean = write().also { saved = it }
+
+    private fun write(): Boolean {
         val f = file ?: return true
         val arr = JSONArray()
         // A session that dies with the browser needn't survive a restart either.

@@ -489,6 +489,33 @@ class ManageKeptSignInTest {
         assertEquals(listOf("REFRESH"), f.revoked)
     }
 
+    @Test fun aSignOutStillBeingAnsweredAsTheAppStopsEndsItInHomeAssistant() {
+        val b = signedIn()
+        val csrf = b.csrf()
+        f.server.stop()
+        assertTrue(f.revoked.isEmpty())
+        b.post("/manage/signout", mapOf("csrf" to csrf))
+        assertEquals(listOf("REFRESH"), f.revoked)
+    }
+
+    @Test fun oneThatCouldntBeSavedEndsWithTheApp() {
+        val blocked = java.io.File(f.dir, "sessions.json.tmp").apply { assertTrue(mkdirs()) }
+        signedIn()
+        f.server.stop()
+        assertEquals("no restart would find it", listOf("REFRESH"), f.revoked)
+        assertTrue(blocked.isDirectory)
+    }
+
+    @Test fun oneThatCouldBeSavedLaterStaysForTheRestart() {
+        val blocked = java.io.File(f.dir, "sessions.json.tmp").apply { assertTrue(mkdirs()) }
+        val before = signedIn()
+        assertTrue(blocked.delete())
+        f.server.stop()
+        assertTrue(f.revoked.isEmpty())
+        val (_, b) = restarted(before)
+        assertEquals(200, b.post(reboot, mapOf("csrf" to b.csrf())).status)
+    }
+
     @Test fun aSignInEndedInHomeAssistantDoesntComeBackAfterARestart() {
         val b = signedIn()
         assertEquals(200, b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf())).status)
