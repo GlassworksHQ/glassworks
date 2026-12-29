@@ -159,6 +159,22 @@ class IdleBlockTest {
         }
     }
 
+    /** A read Home Assistant refuses ends the block's wait at once since 2027.1, not after the 1.5 s a late one gets. */
+    @Test
+    fun anEntityThatCannotBeReadDoesNotHoldTheBlock() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.refuseEntityIds = setOf("sensor.garden")
+        ready()
+        val a = ask("glance")
+        val from = android.os.SystemClock.uptimeMillis()
+        awaitCondition("an answer", tick = { later(50) }) { a.times > 0 }
+        assertNull(a.problem)
+        assertTrue(a.view != null && !main.store.isMissing("sensor.garden"))
+        assertTrue("it waited ${android.os.SystemClock.uptimeMillis() - from} ms", android.os.SystemClock.uptimeMillis() - from < 1_000)
+        a.handle.close()
+    }
+
     /** 2027.1's Energy settings can hold what Vitro doesn't total: the block goes when they come, as a page's view does. */
     @Test
     fun aTableThatWouldLeaveOutHeatLeavesWithTheEnergySettings() {

@@ -169,8 +169,12 @@ internal class HaEntitySync(
     private fun subscribeGuest(guest: Guest, filter: Set<String>, gen: Int): Boolean {
         val msg = JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray(filter.toList()))
         val first = AtomicBoolean(true)
-        val id = transport.subscribeWithId(msg, onError = { _ ->
-            entitySubLock.locked { if (guest.gen == gen) guest.cover -= filter }
+        store.retry(filter, entityOwner)
+        val id = transport.subscribeWithId(msg, onError = { error ->
+            entitySubLock.locked {
+                if (guest.gen == gen) guest.cover -= filter
+                if (error != null && !closed.get() && guest.open && separateFailures()) recordFailure(filter, entityOwner) else null
+            }?.invoke()
         }) { subId, ev ->
             if (HaOversize.isStandIn(ev)) return@subscribeWithId oversizedGuest(guest, filter, gen, subId, first.get())
             storeWriteLock.locked {

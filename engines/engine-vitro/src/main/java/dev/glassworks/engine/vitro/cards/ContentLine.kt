@@ -31,7 +31,7 @@ internal class ContentLine(private val ctx: VitroCardContext, private val conten
         fun row(ctx: VitroCardContext, row: EntityRowConfig): ContentLine? {
             val raw = row.raw ?: return null
             if (row.isCustom || (!raw.has("secondary") && !raw.has("secondary_info"))) return null
-            if (!HaRelease.hasReported(HaChange.TILE_CONTENT, ctx.haConfig())) return null
+            if (!HaRelease.has(HaChange.TILE_CONTENT, ctx.haConfig())) return null
             return ContentLine(ctx, EntityContent.rowSecondary(raw))
         }
     }

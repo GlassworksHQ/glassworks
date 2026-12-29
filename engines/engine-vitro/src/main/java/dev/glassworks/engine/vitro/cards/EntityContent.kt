@@ -42,9 +42,16 @@ internal class EntityContent private constructor(private val parts: List<Part>, 
     }
 
     companion object {
-        fun tilePrimary(raw: JSONObject): EntityContent? =
-            if (raw.isNull("primary")) legacyName(raw.opt("name"), raw)
-            else read(raw.opt("primary"), raw)
+        /**
+         * tile-card-helpers.ts: an empty `primary` gives way to a `name`. Without one, ha-entity-content shows the entity's name
+         * only for a missing `primary`: an explicit null hides the line. An empty `secondary` is the old options' or the
+         * default line ([tileSecondary]), and an empty one of a row shows nothing ([rowSecondary]).
+         */
+        fun tilePrimary(raw: JSONObject): EntityContent? = when {
+            !raw.isNull("primary") -> read(raw.opt("primary"), raw)
+            raw.has("primary") && raw.isNull("name") -> null
+            else -> legacyName(raw.opt("name"), raw)
+        }
 
         fun tileSecondary(raw: JSONObject, domain: String): EntityContent? {
             if (!raw.isNull("secondary")) return read(raw.opt("secondary"), raw)

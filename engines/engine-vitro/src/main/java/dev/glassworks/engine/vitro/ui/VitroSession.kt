@@ -379,14 +379,14 @@ class VitroSession(
     }
 
     /**
-     * Runs [then] on the main thread once the store has each of [ids]' states or Home Assistant has said it has none:
+     * Runs [then] on the main thread once the store has each of [ids]' states, or Home Assistant has said it has none or failed to send it:
      * they join the entity subscription ([watchEntity]). A state that hasn't come in [STATES_WAIT_MS] is done without, and
      * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
      */
     internal fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
         // External statistics such as source:meter never have a state or a missing-entity snapshot.
         val entities = ids.filter(CoreRules::isCoreEntityId)
-        fun waiting() = entities.any { store[it] == null && !store.isMissing(it) }
+        fun waiting() = !entities.all(store::isSettled)
         // Even those with a state: a dialog may have brought it, and takes it along when it closes.
         entities.forEach(watchEntity)
         if (!waiting()) {

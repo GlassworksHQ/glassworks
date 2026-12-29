@@ -10,13 +10,17 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -45,7 +49,11 @@ class JanuaryLateAnswersTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private inner class Drawn(type: String?, cards: String, var version: String?) {
-        val store = EntityStore().apply { for (id in "abcde") putLocal(EntityState("sensor.$id", " ", emptyMap())) }
+        val store = EntityStore().apply {
+            putLocal(EntityState("climate.hall", "heat_cool", mapOf("supported_features" to 2, "min_temp" to 10.0, "max_temp" to 30.0,
+                "target_temp_low" to 20.0, "target_temp_high" to 24.0)))
+            for (id in "abcde") putLocal(EntityState("sensor.$id", " ", emptyMap()))
+        }
         val view = VitroView(activity, store, Color.BLACK).apply {
             useTestSession(haConfig = { config() })
             holdFirstBuildForStatesMs = 0
@@ -54,8 +62,11 @@ class JanuaryLateAnswersTest {
         fun config() = JSONObject().put("version", version)
 
         init {
+            // A page of its own: the last one's release set the duration format for the process.
+            HaLocale.reset()
+            HaLocale.applyConfig(version?.let { config() })
             activity.setContentView(view)
-            val config = JSONObject("""{"views":[{"cards":[$cards]}]}""")
+            val config = JSONObject(if (cards.startsWith("{\"views\"")) cards else """{"views":[{"cards":[$cards]}]}""")
             type?.let { config.getJSONArray("views").getJSONObject(0).put("type", it) }
             view.setDashboard(LovelaceParser.parseDashboard(config), null)
         }
@@ -70,10 +81,78 @@ class JanuaryLateAnswersTest {
         /** Each card with the column it's in. */
         fun columns() = cards().map { card -> card.cardType to generateSequence(card as View) { it.parent as? View }.takeWhile { it !== view }.sumOf { it.left } }
 
-        fun says(next: String) {
+        /** As the engine tells it: the formats first, then the config. How many times the view was built for it. */
+        fun says(next: String): Int {
+            var built = 0
+            val pages = view.viewCache[0]!!.parent as ViewGroup
+            pages.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+                override fun onChildViewAdded(parent: View, child: View) { if (view.viewCache.values.any { it === child }) built++ }
+                override fun onChildViewRemoved(parent: View, child: View) = Unit
+            })
             version = next
+            HaLocale.applyConfig(config())
+            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
             view.applyThemeConfig(config())
+            main.idle()
+            pages.setOnHierarchyChangeListener(null)
+            return built
         }
+
+        /** Every card's place and height. */
+        fun shape() = cards().map { card ->
+            val up = generateSequence(card as View) { it.parent as? View }.takeWhile { it !== view }.toList()
+            listOf(card.cardType, up.sumOf { it.left }, up.sumOf { it.top }, card.height, (card as? AlertCardView)?.cardBoxHeight)
+        }
+    }
+
+    @After fun reset() = HaLocale.reset()
+
+    /** Each of these cards decides by the release as it's made. One check rebuilds them all together, once. */
+    @Test fun oneRebuildCorrectsEveryCardThatWasDrawnForTheNewestRelease() {
+        val cards = """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature","style":"slider"}],"name":"Old","primary":"New"},
+            {"type":"empty-state","icon":"mdi:book","title":"Nothing here","placeholder":true},
+            {"type":"alert","entity":"sensor.a","vertical":true},
+            {"type":"grid","columns":3,"cards":[$item,$item,$item,$item]},$graph"""
+        val sections = """{"views":[{"type":"sections","max_columns":2,"sections":[{"cards":[$cards]}],"sidebar":{"sections":[{"cards":[$item,$graph]}]}}]}"""
+        val plain = """{"views":[{"type":"sidebar","cards":[$cards,$item,$item]}]}"""
+        for (dashboard in listOf(sections, plain)) {
+            for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+                val late = Drawn(null, dashboard, null)
+                val newest = late.shape()
+                val tile = late.cards().first { it.cardType == "tile" }
+                assertEquals(version, 1, late.says(version))
+                val right = Drawn(null, dashboard, version).shape()
+                assertEquals(version, right, late.shape())
+                assertNotEquals("the version changes the view", newest, right)
+                assertNotSame(tile, late.cards().first { it.cardType == "tile" })
+                assertEquals("the same release again", 0, late.says(version.dropLast(1) + "9"))
+            }
+            val late = Drawn(null, dashboard, null)
+            val before = late.shape()
+            val cardsBefore = late.cards()
+            assertEquals("drawn for it already", 0, late.says("2027.1.0"))
+            assertEquals(before, late.shape())
+            assertEquals(cardsBefore, late.cards())
+            assertEquals(before, Drawn(null, dashboard, "2027.1.0").shape())
+        }
+    }
+
+    /** `withStates` (the energy badges, the Logbook's details) waits three seconds for a state that's only late. */
+    @Test fun aReadThatFailedEndsTheWaitForStatesAtOnce() {
+        val store = EntityStore()
+        val session = testSession(store)
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.markSnapshot(setOf("sensor.other"), owner)
+        var done = 0
+        session.withStates(setOf("sensor.one"), then = { done++ }, late = { done += 10 })
+        main.idle()
+        assertEquals(0, done)
+        store.recordFailure(setOf("sensor.one"), owner)!!.invoke()
+        main.idle()
+        assertEquals(1, done)
+        main.idleFor(Duration.ofSeconds(5))
+        assertEquals(1, done)
     }
 
     @Test fun aViewDrawnBeforeTheVersionEndsUpLikeOneDrawnAfterIt() {
@@ -96,7 +175,7 @@ class JanuaryLateAnswersTest {
         val first = page.cards().single()
         page.says("2026.12.0")
         val second = page.cards().single()
-        assertNotSame(first, second)
+        assertNotSame("built for the newest release until then", first, second)
         for (same in listOf("2026.12.0", "2026.12.4")) {
             page.says(same)
             assertSame(same, second, page.cards().single())

@@ -198,7 +198,7 @@ internal class LogbookTimeline(
         // The dashboard may not watch it. Asked for the entities scrolled into view only; and even for one with a state: a
         // dialog may have brought it, and takes it along when it closes.
         ctx.watchEntity(entityId)
-        if (ctx.store.isAnswered(entityId)) return
+        if (ctx.store.isSettled(entityId)) return
         if (snapshot == null) snapshot = ctx.store.subscribeSnapshot {
             ctx.main.post {
                 snapshot?.invoke() ?: return@post

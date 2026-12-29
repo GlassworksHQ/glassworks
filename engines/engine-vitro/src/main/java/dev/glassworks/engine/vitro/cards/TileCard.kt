@@ -178,7 +178,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** The zones this tile follows for its badge ([followZones]); declared before the first draw, in the constructor. */
     private val followedZones = HashSet<String>()
 
-    private val januaryContent = isTile && HaRelease.hasReported(HaChange.TILE_CONTENT, ctx.haConfig())
+    private val januaryContent = isTile && HaRelease.has(HaChange.TILE_CONTENT, ctx.haConfig())
     private val primary = if (januaryContent) EntityContent.tilePrimary(config.source)?.let { ContentLine(ctx, it) } else null
     private val secondary = if (januaryContent) {
         EntityContent.tileSecondary(config.source, config.entity.orEmpty().substringBefore('.'))?.let { ContentLine(ctx, it) }

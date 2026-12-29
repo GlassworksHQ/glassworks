@@ -67,6 +67,13 @@ class EntityContentTest {
         assertEquals("Room North", primary("""{"name":[{"type":"entity"},{"type":"text","text":"North"}]}"""))
         assertEquals("  New  ", primary("""{"name":"old","primary":"  New  "}"""))
         assertEquals("old", primary("""{"name":"old","primary":null}"""))
+        // A null somebody wrote: each key as Home Assistant's own code reads it.
+        for (raw in listOf("""{"primary":null}""", """{"primary":null,"name":null}""", """{"primary":null,"hide_state":true}""")) assertNull(raw, primary(raw))
+        assertEquals("Room", primary("""{"name":null}"""))
+        assertEquals("Warm", secondary("""{"secondary":null}"""))
+        assertEquals("North", secondary("""{"secondary":null,"state_content":"label"}"""))
+        assertNull(secondary("""{"secondary":null,"hide_state":true}"""))
+        assertNull(row("""{"secondary":null,"secondary_info":"label"}"""))
         assertNull(secondary("""{"hide_state":true}"""))
         assertEquals("North", secondary("""{"hide_state":true,"secondary":[{"type":"attribute","attribute":"label"}]}"""))
         assertEquals("Warm", secondary("""{"state_content":[]}"""))

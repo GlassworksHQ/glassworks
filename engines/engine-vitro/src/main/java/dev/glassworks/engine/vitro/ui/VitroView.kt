@@ -152,7 +152,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     private var selectedTheme: ProfileTheme? = null
-    private var drawnRelease: Any? = null
+    private var drawnRelease = HaRelease.drawnBy(null)
     private var warningTheme: ProfileTheme? = null
     private var preferredDark: Boolean? = null
     private var effectiveDark = androidTheme.dark

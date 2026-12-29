@@ -221,7 +221,7 @@ internal class IdleBlock(
         var waited = 0L
         fun check() {
             if (closed || mine != reading) return
-            if (waited < STATES_WAIT_MS && ids.any { page.store[it] == null && !page.store.isMissing(it) }) {
+            if (waited < STATES_WAIT_MS && !ids.all(page.store::isSettled)) {
                 waited += STATES_CHECK_MS
                 page.mainHandler.postDelayed(::check, STATES_CHECK_MS)
                 return

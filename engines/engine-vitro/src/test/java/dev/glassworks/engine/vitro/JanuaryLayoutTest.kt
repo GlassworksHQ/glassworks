@@ -121,7 +121,8 @@ class JanuaryLayoutTest {
         assertEquals(4.0, size(iframe("\"75%\""), january), 0.0)
     }
 
-    @Test fun masonryWeightsDoNotStretchTheRenderedCards() {
+    /** A guard: the weights place the cards, and the cards are drawn as tall as before. */
+    @Test fun guardMasonryWeightsDoNotStretchTheRenderedCards() {
         val graphHeights = mutableSetOf<Int>()
         for (version in older + january) {
             val context = ctx(version)

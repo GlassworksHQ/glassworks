@@ -115,7 +115,6 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
             ctx.callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", entityId).put("temperature", t))
             bind(ctx.store[entityId])
         }
-        temperature.refresh = { live(temperature)?.let(::bindTemperatureDial) }
         temperature.onRangeCommit = commit@{ handle, low, high ->
             val s = live(temperature) ?: return@commit
             val limits = s.temperatureLimits()

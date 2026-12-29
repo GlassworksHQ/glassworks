@@ -88,9 +88,10 @@ class EntityContentLayoutTest {
         assertFalse("New" in row(""""secondary_info":"state","secondary":"New"""", "2026.12.0"))
     }
 
+    /** Before the version is known a tile is drawn for the newest release, as every other gate is. */
     @Test fun lateConfigRebuildsTilesEvenWhenTheJanuaryThemeAlreadyArrived() {
         store.putLocal(room)
-        for (previous in listOf(null, "2026.12.3")) {
+        for (previous in listOf(null, "2026.12.3")) for (next in listOf("2026.12.4", "2027.1.0")) {
             var config = JSONObject().put("version", previous)
             val page = VitroView(activity, store, 0).apply {
                 useTestSession(haConfig = { config })
@@ -108,14 +109,15 @@ class EntityContentLayoutTest {
                 page.layout(0, 0, 480, 800)
                 return ParityViews.all(page).filterIsInstance<TileCardView>().single()
             }
-            assertEquals("Old", current().titleView.text.toString())
-            page.setThemes(ThemeCatalog(haVersion = "2027.1.0"))
+            assertEquals(if (previous == null) "New" else "Old", current().titleView.text.toString())
+            page.setThemes(ThemeCatalog(haVersion = next))
             val old = current()
-            config = JSONObject().put("version", "2027.1.0")
+            config = JSONObject().put("version", next)
             page.applyThemeConfig(config)
             val updated = current()
-            assertEquals("New", updated.titleView.text.toString())
-            assertTrue(old !== updated)
+            val january = next == "2027.1.0"
+            assertEquals(if (january) "New" else "Old", updated.titleView.text.toString())
+            assertEquals("$previous then $next", (previous == null) != january, old !== updated)
             page.applyThemeConfig(JSONObject(config.toString()))
             assertTrue(updated === current())
         }

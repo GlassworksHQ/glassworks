@@ -165,10 +165,15 @@ class JanuarySidebarTest {
         selected("board")
     }
 
-    @Test fun nestedPathsStayOnTheSameHomeAssistantAndLegacyErrorsAreIgnored() {
+    @Test fun aNestedPathIsAPanelOnlyOnTheSameHomeAssistant() {
+        for (path in listOf("a", "a/b", "a/b-c/d")) assertEquals(path, SidebarPanel.of(path, JSONObject())?.path)
         for (path in listOf("/host/path", "a//b", "a/", "a/..", "a/%2e.", "a/b%2fc", "a/b%5Cc", "a/b?q", "a/b#fragment")) {
             assertNull(path, SidebarPanel.of(path, JSONObject()))
         }
+    }
+
+    /** A guard: these were ignored before 2027.1 too. */
+    @Test fun guardOldSidebarSettingsThatAreNoListsAreIgnored() {
         for (bad in listOf("{", "null", "{}", "false", "42", "\"not a list\"")) {
             val prefs = SidebarPreferences.read(null, null, null,
                 JSONObject().put("sidebarHiddenPanels", bad).put("sidebarPanelOrder", bad))
