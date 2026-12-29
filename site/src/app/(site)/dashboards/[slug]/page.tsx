@@ -23,8 +23,8 @@ async function dashboard({ params }: Props) {
 export async function generateMetadata(props: Props) {
   const d = await dashboard(props);
   return pageMetadata({
-    title: `${d.title} dashboard for Home Assistant`,
-    description: `${d.description} Preview the design and adapt the YAML in your browser.`,
+    title: d.searchTitle,
+    description: d.searchDescription,
     path: `/dashboards/${d.slug}`,
   });
 }
@@ -85,7 +85,19 @@ async function Dashboard(props: Props) {
       </p>
       <Tiles cols={3} className={m.trio}>
         <Tile label="Screen" value={d.screen} sub={rooms ? "One, two or three columns, depending on available space." : "Fixed landscape layout. It won’t fit a phone."} />
-        <Tile label="Home Assistant" value={d.cards} sub={rooms ? "Sections use view_columns to choose the layout. No HACS cards needed." : "Install button-card, mini-graph-card, mini-media-player and layout-card."} />
+        <Tile
+          label="Home Assistant"
+          value={d.cards}
+          sub={rooms ? "Sections use view_columns to choose the layout. No HACS cards needed." : (
+            <>
+              Install <a href="https://github.com/custom-cards/button-card">button-card</a>,{" "}
+              <a href="https://github.com/kalkih/mini-graph-card">mini-graph-card</a>,{" "}
+              <a href="https://github.com/kalkih/mini-media-player">mini-media-player</a> and{" "}
+              <a href="https://github.com/thomasloven/lovelace-layout-card">layout-card</a>.
+              We don’t know the oldest Home Assistant version that supports Lake House.
+            </>
+          )}
+        />
         <Tile label="Theme and helpers" value={rooms ? "Glassworks Uplight and Rooms canvas" : "Lake House and a mood dropdown"} sub={rooms ? "Lamp artwork, Time & Date and five template sensors." : "House artwork, Time & Date and two text template sensors."} />
       </Tiles>
       <ListCard id="use" className={s.setup} title="Use this dashboard" aside={<a href={source}>Source and setup ↗</a>}>
@@ -128,7 +140,7 @@ async function Dashboard(props: Props) {
           <p>
             The <Link prefetch={false} href="/vitro#vitro-check">Vitro checker</Link> expects {rooms ? "all five views" : "the scene and all four custom card types"} to
             render natively without a browser fallback. {rooms && "The creator also compared each view with Home Assistant in a browser. "}
-            The screenshots don’t tell us which Vitro version ran or whether it opened a browser. Check your edited YAML before trying it on a panel.
+            The pictures show Vitro on an Android emulator. Check your edited YAML before trying it on a panel.
           </p>
           <p><strong>Physical panels</strong> · No hardware results reported.</p>
           <p>To undo, remove only the new dashboard in Settings. Keep any themes, files or helpers used elsewhere.</p>
