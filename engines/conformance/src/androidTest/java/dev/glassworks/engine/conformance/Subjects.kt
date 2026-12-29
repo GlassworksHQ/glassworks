@@ -59,7 +59,11 @@ object Subjects {
     )
 
     /** The Gecko engine of this run, with the kiosk's helper extension, as the apps build it. */
-    private fun gecko(settings: () -> EngineSettings) = GeckoEngine(
+    private fun gecko(
+        space: (android.content.Context) -> GeckoEngine.Space? = { null },
+        settings: () -> EngineSettings,
+    ) = GeckoEngine(
+        space = space,
         settings = { settings() },
         extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
         logTag = "EngineContract",
@@ -70,6 +74,15 @@ object Subjects {
 
     /** GeckoView alone: what the apps run with Vitro off. */
     fun gecko(ha: FakeHomeAssistant) = Subject(gecko { settings(dashboard(ha)) }, geckoCapabilities, fallback = null)
+
+    fun storage(ha: FakeHomeAssistant, origin: String): Subject {
+        val engine = gecko(space = { context ->
+            val prefs = dev.glassworks.KioskPrefs(context)
+            val name = prefs.homes?.pageSpace ?: prefs.homeSpace
+            GeckoEngine.Space(name.ifEmpty { null }, prefs.homesFile.spacesGone, prefs.homesFile::spacesCleared)
+        }) { settings("$origin/lovelace/home", localOrigin = ha.origin) }
+        return Subject(engine, geckoCapabilities, fallback = null)
+    }
 
     /**
      * Vitro over this run's Gecko engine, as the apps build it with Vitro on (GenericApp.geckoSettings): both keep the
