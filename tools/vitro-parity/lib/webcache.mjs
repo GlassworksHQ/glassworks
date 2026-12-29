@@ -35,7 +35,7 @@ export const GLOBAL_INPUTS = [
   'tools/perf/haicons.json',
   'tools/vitro-parity/fakehome.py',
   'tools/vitro-parity/hacore-2026.11.3.json',
-  'tools/vitro-parity/hacore-2026.12.2.json',
+  'tools/vitro-parity/hacore-2026.12.4.json',
   'tools/vitro-parity/frontend_pin.py',
   'tools/vitro-parity/cards.json',
   'tools/vitro-parity/oracle_patches.py',
