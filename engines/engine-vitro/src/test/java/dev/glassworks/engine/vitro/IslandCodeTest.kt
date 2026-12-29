@@ -238,6 +238,27 @@ class IslandCodeTest {
         assertEquals(2, calls.size)
     }
 
+    @Test fun eachServiceInASequenceReportsOnlyItsOwnOutcome() {
+        store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        for ((i, kind) in listOf("toggle", "perform-action").withIndex()) {
+            val action = JSONObject().put("action", kind).put("perform_action", "light.turn_on")
+                .put("data", JSONObject().put("entity_id", "light.desk"))
+            val msg = JSONObject().put("type", "action").put("receipt", i + 1)
+                .put("entity", "light.desk").put("action", action)
+            actions.receive(msg, send)
+            idle()
+            assertEquals(i, replies.size)
+            answered!!(i == 1)
+            idle()
+            val reply = replies.last()
+            assertEquals("wsReply", reply.getString("type"))
+            assertEquals(i + 1, reply.getInt("id"))
+            assertEquals(i == 1, reply.getBoolean("ok"))
+        }
+        assertEquals(2, calls.size)
+        assertTrue(toasts.isEmpty())
+    }
+
     @Test fun successWaitsForHAAndIsSilentOnRefusal() {
         store.putLocal(EntityState("light.desk", "off", emptyMap()))
         var id = 0

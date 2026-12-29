@@ -1196,6 +1196,41 @@ test('protected button calls its own callback once and delays its notification u
   }
 });
 
+test('protected button waits for its custom action and the calls it makes', async () => {
+  const page = await protectedPage();
+  const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true, _config: { protect: {} } });
+  node.addEventListener('ll-custom', ev => ev.detail.buttonCardCustomAction.callback(ev));
+  const run = async (type, callback) => {
+    const { request, result } = askButton(page, 'invented', 'password', node);
+    const action = node._protectedAction.tap_action;
+    Object.assign(action, { action: 'fire-dom-event', buttonCardCustomAction: { type, callback } });
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    await tick();
+  };
+  await run('javascript', () => { page.hass().callService('light', 'turn_off', { entity_id: 'light.desk' }); });
+  assert.equal(page.sent('toast').length, 0);
+  const [service] = page.sent('callWs');
+  page.ws().push({ type: 'wsReply', id: service.id, ok: true });
+  await tick();
+  assert.equal(page.sent('toast').length, 1);
+  for (const ok of [false, true]) {
+    await run('multi-actions', async () => {
+      await Promise.resolve();
+      // button-card deletes protect on normalized children of the approved sequence.
+      hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle' } }, 'tap', node);
+    });
+    const toggle = page.sent('action').at(-1);
+    assert.ok(toggle.receipt);
+    assert.equal(page.sent('toast').length, 1);
+    page.ws().push({ type: 'wsReply', id: toggle.receipt, ok });
+    await tick();
+    assert.equal(page.sent('toast').length, ok ? 2 : 1);
+  }
+  await run('toast', () => {});
+  assert.equal(page.sent('toast').length, 3);
+});
+
 test('protected button fails closed for missing values, a mismatch and a superseded callback', async () => {
   const page = await protectedPage();
   for (const value of [null, '', false, {}, [], undefined, NaN]) await askButton(page, value).result;

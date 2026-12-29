@@ -79,20 +79,25 @@ private fun handleIslandAction(
 ) {
     val entity = (msg.opt("entity") as? String)?.takeIf { it.isNotEmpty() }
     val success = (msg.opt("success") as? String)?.takeIf { msg.has("protectedId") && it.isNotEmpty() }
+    // A normalized child of a protected multi-action has no confirmation of its own.
+    val receipt = msg.opt("receipt") as? Int
+    fun answered(ok: Boolean) {
+        if (receipt != null) send(JSONObject().put("type", "wsReply").put("id", receipt).put("ok", ok && current()))
+        if (ok && success != null && current()) ctx.showToast(HaToast(success))
+    }
+    if (receipt != null && (ctx.scope.lookOnly || !ctx.haConnected())) return answered(false)
     when (raw.opt("action")) {
         "toggle" -> {
-            if (entity == null || !CardRouter.isEntityId(entity)) return
+            if (entity == null || !CardRouter.isEntityId(entity)) return answered(false)
             confirm(ctx, ActionConfig("toggle", confirmation = ActionConfig.parseConfirmation(raw))) { ok ->
-                if (!ok || !current()) return@confirm
+                if (!ok || !current()) return@confirm answered(false)
                 // toggle-entity.ts reads the state at execution. Leave it unchanged until HA answers, even on a second tap.
-                val state = ctx.store[entity] ?: return@confirm
+                val state = ctx.store[entity] ?: return@confirm answered(false)
                 val service = ToggleCommands.toggleAction(state.domain, state.state in ToggleCommands.STATES_OFF)
                 val domain = if (state.domain == "group") "homeassistant" else state.domain
                 val data = JSONObject().put("entity_id", entity)
-                if (success == null) ctx.callService(domain, service, data, null)
-                else ctx.callServiceThen(domain, service, data, null) { accepted ->
-                    if (accepted && current()) ctx.showToast(HaToast(success))
-                }
+                if (success == null && receipt == null) ctx.callService(domain, service, data, null)
+                else ctx.callServiceThen(domain, service, data, null, ::answered)
             }
         }
         "fire-dom-event" -> {
@@ -105,13 +110,15 @@ private fun handleIslandAction(
         }
         "more-info", "navigate", "url", "assist", "call-service", "perform-action" -> {
             val action = ActionConfig.parse(raw)
-            if (!msg.has("protectedId")) return ctx.performAction(action, entity)
+            if (receipt == null && !msg.has("protectedId")) return ctx.performAction(action, entity)
+            if (ctx.scope.lookOnly) return answered(false)
             confirm(ctx, action) { ok ->
-                if (!ok || !current()) return@confirm
-                if (success == null) return@confirm ctx.runAction(action, entity)
+                if (!ok || !current()) return@confirm answered(false)
+                if (success == null && receipt == null) return@confirm ctx.runAction(action, entity)
                 val remote = action.action == "call-service" || action.action == "perform-action"
-                ctx.runAction(action, entity) {
-                    if (!remote || current()) ctx.showToast(HaToast(success))
+                ctx.runAction(action, entity) { accepted ->
+                    if (remote || receipt != null) answered(accepted)
+                    else if (accepted && success != null) ctx.showToast(HaToast(success))
                 }
             }
         }

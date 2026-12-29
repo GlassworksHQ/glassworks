@@ -2871,6 +2871,11 @@ function vitroAttributeName(stateObj, attr) {
 }
 
 function vitroCallWS(msg) {
+  const request = sendCallWS(msg);
+  if (collecting && msg?.type === 'call_service') collecting.push(request.then(() => true, () => false));
+  return request;
+}
+function sendCallWS(msg) {
   // Reads may wait for a new bridge. A service call could overtake a newer command from another card.
   if (msg?.type === 'call_service' && sock?.readyState !== WebSocket.OPEN) {
     return Promise.reject(new Error('Not connected'));
@@ -3842,6 +3847,9 @@ function settleCode(result) {
 function discardActions() {
   pendingDomActions.clear();
   codeVisit = {};
+  for (const [id, pending] of wsPending) {
+    if (pending.receipt) { wsPending.delete(id); pending.reject(); }
+  }
   settleCode('cancelled');
 }
 function requestCode(request, done) {
@@ -3918,9 +3926,40 @@ function keepAction(id, node, run) {
   }
 }
 
-function fireCustomAction(node, action) {
+// button-card's custom handler returns a promise for the sequence (including its delays),
+// but starts each service without awaiting it. Include those answers in the success notice.
+const sequences = new WeakMap();
+let collecting;
+function fireCustomAction(node, action, approved) {
   const event = new Event('ll-custom', { bubbles: true, composed: true });
   event.detail = action;
+  const custom = action.buttonCardCustomAction;
+  if (approved && typeof custom?.callback === 'function') {
+    const visit = codeVisit;
+    const calls = [];
+    let called = false;
+    const callback = async ev => {
+      if (called || visit !== codeVisit || sequences.has(node)) return;
+      called = true;
+      sequences.set(node, { visit, calls });
+      try {
+        const outer = collecting;
+        let result;
+        try {
+          collecting = calls;
+          result = custom.callback(ev);
+        } finally { collecting = outer; }
+        await result;
+        const accepted = (await Promise.all(calls)).every(Boolean);
+        if (accepted && approved.success && visit === codeVisit && node.isConnected) {
+          sendIfOpen({ type: 'toast', message: approved.success });
+        }
+      } catch {
+        // The card failed. Its exception can contain the source of a template.
+      } finally { sequences.delete(node); }
+    };
+    event.detail = { ...action, buttonCardCustomAction: { ...custom, callback } };
+  }
   node.dispatchEvent(event);
 }
 
@@ -3939,18 +3978,36 @@ function runAction(config, gesture, node) {
         // button-card normalizes an unprotected action to protect: {}. A declared
         // but empty PIN or password skips its helper and must not reach the panel.
         const p = action.protect;
-        if (node._config?.protect != null || p != null && (typeof p !== 'object' || Object.keys(p).length)) return;
+        const sequence = sequences.get(node);
+        if (sequence && !('protect' in action)) {
+          if (sequence.visit !== codeVisit) return;
+          if (['toggle', 'call-service', 'perform-action'].includes(action.action)) {
+            const receipt = wsId++;
+            const sent = sendIfOpen({ type: 'action', action, entity: config.entity || '', receipt });
+            sequence.calls.push(new Promise(resolve => {
+              if (!sent) return resolve(false);
+              wsPending.set(receipt, { sent: true, receipt: true, resolve: () => resolve(true), reject: () => resolve(false) });
+            }));
+            return;
+          }
+        } else if (node._config?.protect != null || p != null && (typeof p !== 'object' || Object.keys(p).length)) return;
       }
     } catch { return; }
   }
   if (action.action === 'fire-dom-event') {
     if (!node) return;
-    if (!action.confirmation) return fireCustomAction(node, action);
+    if (!action.confirmation) {
+      const outer = collecting;
+      try {
+        collecting = sequences.get(node)?.calls;
+        return fireCustomAction(node, action, approved);
+      } finally { collecting = outer; }
+    }
     if (!haConnected) return;
     const id = wsId++;
     const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
     if (sendIfOpen({ type: 'action', id, action: ask, protectedId: approved?.id })) {
-      keepAction(id, node, () => fireCustomAction(node, action));
+      keepAction(id, node, () => fireCustomAction(node, action, approved));
     }
     return;
   }
