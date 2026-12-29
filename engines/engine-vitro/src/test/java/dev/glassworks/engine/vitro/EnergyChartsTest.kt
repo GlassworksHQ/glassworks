@@ -713,7 +713,6 @@ class EnergyChartsTest {
         for ((mine, theirs) in boxes(116, 108, 3.1, 2.83, 2.35, 0.49, 0.38, 0.1) zip listOf(2181.7416724836658, 1569.906223820942, 1236.9647327276407, 247.48868967930673, 176.0497741849328, 59.87587427347534)) assertEquals(theirs, mine, 1e-9)
     }
 
-    /** ECharts makes room for the longest name as it's drawn, and 3 px, not for the width it may have at most. */
     @Test
     fun correctionsAloneDrawToTheLeftOfZero() {
         val devices = listOf(DeviceSlice("Oven", 0, -5.0, null, null), DeviceSlice("Car", 0, 0.0, null, null))
@@ -729,6 +728,7 @@ class EnergyChartsTest {
         assertNull(bars.at(zero + 1f, y))
     }
 
+    /** ECharts makes room for the longest name as it's drawn, and 3 px, not for the width it may have at most. */
     @Test
     fun theBarsStartBesideTheLongestName() {
         for (names in listOf(listOf("Car", "Heat pump energy"), listOf("Fridge", "Lights and everything else upstairs"))) {
