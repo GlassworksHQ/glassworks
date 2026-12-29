@@ -3,8 +3,10 @@
 // (LOADER_PUT_BACK) and clears inRecovery to false so the panel is back in Android and Connect doesn't
 // falsely claim it's restarting into recovery on its own.
 import { afterEach, describe, expect, it } from 'vitest';
-import { patchBootImage, type MagiskBinaries, type PatchInput } from '@glassworks/bootpatch';
+import { patchBootImage, withVbmetaFlags, type MagiskBinaries, type PatchInput } from '@glassworks/bootpatch';
 import { elf, pattern } from '@glassworks/bootpatch/synth';
+import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { bootResource, otherBootlogo } from '../../../../frames/aqara-s1-plus/installer/test/fakes';
 import {
   BackupStore, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, backupFile, type BackupMeta,
 } from '@glassworks/kiln-core';
@@ -13,6 +15,8 @@ import { SIM_LAYOUT, gen2Recipe, temporaryLoader } from '@glassworks/sonoff-nspa
 import { ARM64_BUSYBOX, ROOT_FILES, fakeGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
 import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
+import { demoBootImage } from '../src/wizard/demo';
+import { frame as s1PlusUi } from './s1-frame';
 import { Session } from '../src/wizard/session';
 
 let restoreIdb: (() => void) | undefined;
@@ -133,6 +137,81 @@ describe('Point 22 (real Gen 2 recipe with loader write and put-back)', () => {
     // Point 22: LOADER_PUT_BACK cleared inRecovery (panel is back in Android), while appsBack stays true!
     expect(session.store.state.undo.inRecovery).toBe(false);
     expect(session.store.state.undo.appsBack).toBe(true);
+    session.close();
+  });
+});
+
+describe('Round 3 Point 4 (real S1 recipe: "Use matching backup" prefers clean original over flags-3 copy)', () => {
+  it('offers the clean flags-0 backup rather than the newer flags-3 half-finished copy for the panel firmware', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-r3-p4-db');
+    const stockSplash = bootResource(otherBootlogo());
+    const makeBoot = (v: number) => { const b = demoBootImage(64 << 10); b[64] = v; return b; };
+    const makeVb = (seed: number, flags = 0) => {
+      const v = new Uint8Array(4096);
+      v.set(new TextEncoder().encode('AVB0'), 0);
+      v[256] = seed;
+      return flags ? withVbmetaFlags(v, flags) : v;
+    };
+    const save = async (id: string, created: string, firmware: string | undefined, boot: Uint8Array, vbmeta: Uint8Array) => {
+      const files = await Promise.all([
+        backupFile('boot', boot),
+        backupFile('vbmeta', vbmeta),
+        backupFile('bootloader', stockSplash),
+      ]);
+      const meta: BackupMeta = {
+        id, created, ...(firmware ? { firmware } : {}), bootWasPatched: false,
+        files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+      };
+      await store.save(meta, files);
+      return meta;
+    };
+
+    const boot46 = makeBoot(0x46);
+    const vb46 = makeVb(0x46, 0);
+    // Real-world case: the first install stopped after vbmeta (before Android booted, so firmware was never recorded).
+    // The second install finished and recorded firmware '4.6.20', leaving a flags-3 vbmeta copy.
+    const clean46 = await save('s1-backup-20261210-100000', '2026-12-10T10:00:00Z', undefined, boot46, vb46);
+    await save('s1-backup-20261210-100500', '2026-12-10T10:05:00Z', '4.6.20', boot46, withVbmetaFlags(vb46, 3));
+    const other45 = await save('s1-backup-20261220-164500', '2026-12-20T16:45:00Z', '4.5.80', makeBoot(0x45), makeVb(0x45, 0));
+
+    let giveBackCalled = false;
+    const session = new Session({
+      recipe: s1Plus,
+      frame: { ...s1PlusUi, recipe: s1Plus, giveBack: async () => { giveBackCalled = true; return { app: 'removed' as const, note: '' }; } },
+      requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({
+          run: async (cmd: string) => (cmd.startsWith('getprop ') ? { out: '4.6.20\n', code: 0 } : { out: '', code: 0 }),
+          push: async () => {},
+        }),
+      },
+    });
+
+    await session.openUndo();
+    await new Promise((r) => setTimeout(r));
+    expect(session.store.state.undo.selectedId).toBe(other45.id);
+    await session.undoContinue();
+    await session.undoRemove();
+
+    expect(giveBackCalled).toBe(false);
+    expect(session.store.state.undo.firmwareMismatch).toEqual({
+      panel: '4.6.20',
+      backup: '4.5.80',
+      matchingId: clean46.id,
+    });
+
+    await session.undoUseMatchingBackup(session.store.state.undo.firmwareMismatch!.matchingId!);
+    expect(session.store.state.undo.selectedId).toBe(clean46.id);
+    expect(session.store.state.undo.firmwareMismatch).toBeUndefined();
     session.close();
   });
 });

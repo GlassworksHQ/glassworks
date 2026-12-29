@@ -808,6 +808,28 @@ export class Session extends StandardSession {
    * Shows the deduplicated list from metadata right away, then reads and checks newest-first ONE AT A TIME,
    * stopping as soon as one backup is usable so at most one backup's bytes ever live in memory.
    */
+  private readGroupPart(
+    groups: { primary: BackupMeta; members: BackupMeta[] }[],
+    mine?: number,
+  ): (meta: BackupMeta, part: string) => Promise<Uint8Array | undefined> {
+    const groupOf = new Map(groups.map((g) => [g.primary, g]));
+    return async (meta, part) => {
+      if (!this.d.backups.file) return undefined;
+      const members = groupOf.get(meta)?.members ?? [meta];
+      for (const member of members) {
+        if (mine !== undefined && mine !== this.choice) return undefined;
+        try {
+          const f = await this.d.backups.file(member, part);
+          return f?.data;
+        } catch (e) {
+          if (e instanceof BackupIntegrityError) continue;
+          return undefined;
+        }
+      }
+      return undefined;
+    };
+  }
+
   private async loadBrowserBackups(
     groups: { primary: BackupMeta; members: BackupMeta[] }[],
     mine: number,
@@ -952,22 +974,7 @@ export class Session extends StandardSession {
         },
       });
     };
-    const groupOf = new Map(groups.map((g) => [g.primary, g]));
-    const readPart = async (meta: BackupMeta, part: string): Promise<Uint8Array | undefined> => {
-      if (!this.d.backups.file) return undefined;
-      const members = groupOf.get(meta)?.members ?? [meta];
-      for (const member of members) {
-        if (mine !== this.choice) return undefined;
-        try {
-          const f = await this.d.backups.file(member, part);
-          return f?.data;
-        } catch (e) {
-          if (e instanceof BackupIntegrityError) continue;
-          return undefined;
-        }
-      }
-      return undefined;
-    };
+    const readPart = this.readGroupPart(groups, mine);
     const plan = this.d.recipe.backup;
 
     // Show the list right away from metadata while checking the first candidate.
@@ -1435,9 +1442,24 @@ export class Session extends StandardSession {
               .filter((o) => o.problem === 'damaged' || o.problem === 'refused')
               .map((o) => o.id),
           );
-          const matching = this.browserGroups.find(
+          const matchIdx = this.browserGroups.findIndex(
             (g) => !badIds.has(g.primary.id) && g.primary.firmware && panelVersions.includes(g.primary.firmware),
-          )?.primary;
+          );
+          let matching = matchIdx >= 0 ? this.browserGroups[matchIdx]!.primary : undefined;
+          if (matching && this.d.recipe.backup.preferEarlier && this.d.backups.file) {
+            const older = this.browserGroups
+              .slice(matchIdx + 1)
+              .filter((g) => !badIds.has(g.primary.id))
+              .map((g) => g.primary);
+            if (older.length > 0) {
+              const preferred = await this.d.recipe.backup.preferEarlier({
+                candidate: matching,
+                older,
+                readPart: this.readGroupPart(this.browserGroups),
+              });
+              if (preferred[0]) matching = preferred[0];
+            }
+          }
           this.dispatch({
             type: 'undo',
             patch: {
