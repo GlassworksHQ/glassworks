@@ -135,7 +135,7 @@ function continueMoreInfo(request) {
     const live = (action._services ?? action.hass?.services)?.script?.[name]?.fields;
     if (!live || action._scriptData?.action !== "script." + name) return false;
     if (typeof json !== "string" || json.length > 16384 || new TextEncoder().encode(json).length > 16384) return true;
-    const data = JSON.parse(json);
+    const supplied = JSON.parse(json);
     const validKey = key => key.isWellFormed() && !["__proto__", "constructor", "prototype"].includes(key);
     let count = 0;
     function validValue(value, depth) {
@@ -144,9 +144,11 @@ function continueMoreInfo(request) {
       if (value === null || typeof value !== "object") return typeof value !== "number" || Number.isFinite(value);
       return Object.keys(value).every(key => validKey(key) && validValue(value[key], depth + 1));
     }
-    if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length > 64 || !validValue(data, 0)) return true;
-    for (const key of Object.keys(data)) {
-      if (!Object.prototype.hasOwnProperty.call(live, key)) delete data[key];
+    if (!supplied || typeof supplied !== "object" || Array.isArray(supplied) ||
+        Object.keys(supplied).length > 64 || !validValue(supplied, 0)) return true;
+    const data = Object.create(null);
+    for (const [key, value] of Object.entries(supplied)) {
+      if (Object.prototype.hasOwnProperty.call(live, key)) data[key] = value;
     }
     // Even an empty data object tells ha-service-control to skip field defaults.
     // The first render can populate defaults before delivery. more-info-script prefers that
