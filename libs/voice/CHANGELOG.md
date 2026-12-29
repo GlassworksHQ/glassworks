@@ -7,6 +7,11 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **An app can use a wake word for something of its own.** `VoiceAssistantController.wakeWordTaken` is asked before a
+  wake word starts a run. Return true, for example after stopping a ringing timer, and no run starts and nothing is
+  sent to Home Assistant.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

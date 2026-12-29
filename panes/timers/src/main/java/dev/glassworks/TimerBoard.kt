@@ -61,7 +61,7 @@ object TimerBoard {
     @Volatile var done: List<Done> = emptyList(); private set
 
     /**
-     * Called (on the thread that dismissed, the main thread for a tap) when the done screen is
+     * Called (on the thread that dismissed: the main thread for a tap, the microphone's for the wake word) when the done screen is
      * dismissed, so the remaining chimes can stop.
      */
     @Volatile var onDismissed: (() -> Unit)? = null
@@ -85,15 +85,23 @@ object TimerBoard {
 
     /** Clears the done list (tap, or [expire]); tells [onDismissed] if there was anything to clear. */
     fun dismissFinished() {
-        val had = synchronized(this) { done.isNotEmpty().also { done = emptyList() } }
-        if (had) onDismissed?.invoke()
+        clear { true }
     }
 
     /** Ends the done screen [DONE_HOLD_MS] after the last finish; true if it did. */
-    fun expire(now: Long = SystemClock.elapsedRealtime()): Boolean {
-        val last = done.lastOrNull() ?: return false
-        if (now - last.at < DONE_HOLD_MS) return false
-        dismissFinished()
+    fun expire(now: Long = SystemClock.elapsedRealtime()): Boolean = clear { now - it.at >= DONE_HOLD_MS }
+
+    /** [dismissFinished], unless the done screen's time is over ([expire] ends it); true if it did. Any thread. */
+    fun dismissInTime(now: Long = SystemClock.elapsedRealtime()): Boolean = clear { now - it.at < DONE_HOLD_MS }
+
+    /** Clears the done list if [which] says so of the last to finish. One step: of two callers, one clears it. */
+    private inline fun clear(which: (Done) -> Boolean): Boolean {
+        synchronized(this) {
+            val last = done.lastOrNull() ?: return false
+            if (!which(last)) return false
+            done = emptyList()
+        }
+        onDismissed?.invoke()
         return true
     }
 
