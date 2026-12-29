@@ -251,17 +251,22 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (see [Comparing read-back files](#comparing-read-back-files)). Remember this checks only the first 7 MiB of `boot`; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler).
-5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader with another image; writing the stock copy back ran under the temporary loader):
+5. **Read U-Boot Copy A and check whether it needs writing at all** (`verified` on stock Loader):
+   ```sh
+   rkdeveloptool rl 16384 4096 check_uboot_a_before.img
+   ```
+   Compare `check_uboot_a_before.img` against `uboot_a.img` (whole file). **If they match, Copy A is already the stock loader: skip steps 6 and 7 and go on to step 8.** If they differ, continue with step 6.
+6. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader with another image; writing the stock copy back ran under the temporary loader):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`verified` on stock Loader):
+7. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`verified` on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte. If either differs, stop—see [If a step fails](#if-a-step-fails).
-7. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
+8. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
    ```sh
    rkdeveloptool rd
    ```
@@ -311,17 +316,22 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (checks only the first 7 MiB; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler)).
-5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader with another image; writing the stock copy back ran under the temporary loader):
+5. **Read U-Boot Copy A and check whether it needs writing at all** (`untested` as a 2 MiB `rkdeveloptool rl` call on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
+   ```sh
+   rkdeveloptool rl 16384 4096 check_uboot_a_before.img
+   ```
+   Compare `check_uboot_a_before.img` against `uboot_a.img` (whole file). **If they match, Copy A is already the stock loader: skip steps 6 and 7 and go on to step 8.** If they differ, continue with step 6.
+6. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader with another image; writing the stock copy back ran under the temporary loader):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two 2 MiB `rkdeveloptool rl` calls on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
+7. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two 2 MiB `rkdeveloptool rl` calls on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-7. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
+8. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
    ```sh
    rkdeveloptool rd
    ```
@@ -373,17 +383,22 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (checks only the first 7 MiB; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler)).
-5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader with another image; writing the stock copy back ran under the temporary loader):
+5. **Read U-Boot Copy A and check whether it needs writing at all** (`untested` as a 2 MiB `rkdeveloptool rl` call on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
+   ```sh
+   rkdeveloptool rl 16384 4096 check_uboot_a_before.img
+   ```
+   Compare `check_uboot_a_before.img` against `uboot_a.img` (whole file). **If they match, Copy A is already the stock loader: skip steps 6 and 7 and go on to step 8.** If they differ, continue with step 6.
+6. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`verified` on stock Loader with another image; writing the stock copy back ran under the temporary loader):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two 2 MiB `rkdeveloptool rl` calls on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
+7. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two 2 MiB `rkdeveloptool rl` calls on stock Loader; full 4 MiB `uboot` read-back ran on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-7. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
+8. **Restart into stock Android** (`untested` on stock Loader; ran in unlocked loader):
    ```sh
    rkdeveloptool rd
    ```
@@ -436,17 +451,22 @@ Run one command at a time:
      ```
      Compare `check_boot.img` against `boot.img` (whole file).
    - **If `probe_over32m.bin` WAS all `0xCC` (stock loader active):** On the NSPanel Pro 120, `boot` starts at 68 MiB (`139264`), completely past the 32 MiB wall, so **there is no proven way to read back `boot` with `rkdeveloptool` under the stock loader.** Check that the `boot.img` write above exited cleanly with status `0` (and use Kiln's Undo whenever possible for full read-back verification).
-5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; ran via WebUSB):
+5. **Read U-Boot Copy A and check whether it needs writing at all** (`untested` as a separate 2 MiB read; full 4 MiB `rkdeveloptool rl 0x4000 0x2000` is `verified` on stock Loader):
+   ```sh
+   rkdeveloptool rl 16384 4096 check_uboot_a_before.img
+   ```
+   Compare `check_uboot_a_before.img` against `uboot_a.img` (whole file). **If they match, Copy A is already the stock loader: skip steps 6 and 7 and go on to step 8.** If they differ, continue with step 6.
+6. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; ran via WebUSB):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two separate 2 MiB reads; full 4 MiB `rkdeveloptool rl 0x4000 0x2000` is `verified` on stock Loader):
+7. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` as two separate 2 MiB reads; full 4 MiB `rkdeveloptool rl 0x4000 0x2000` is `verified` on stock Loader):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-7. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` ran via Kiln):
+8. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` ran via Kiln):
    ```sh
    rkdeveloptool rd
    ```
@@ -499,17 +519,22 @@ Run one command at a time:
      rkdeveloptool rl 51200 14336 check_boot_head.img
      ```
      Compare `check_boot_head.img` against the first `7,340,032` bytes of `boot.img` (checks only the first 7 MiB; see [About the 32 MiB read wall](#about-the-32-mib-read-wall-0xcc-filler)).
-5. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
+5. **Read U-Boot Copy A and check whether it needs writing at all** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
+   ```sh
+   rkdeveloptool rl 16384 4096 check_uboot_a_before.img
+   ```
+   Compare `check_uboot_a_before.img` against `uboot_a.img` (whole file). **If they match, Copy A is already the stock loader: skip steps 6 and 7 and go on to step 8.** If they differ, continue with step 6.
+6. **Write `uboot_a.img` (Copy A only — never `uboot.img`)** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
    ```sh
    rkdeveloptool wl 16384 uboot_a.img
    ```
-6. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
+7. **Read back both U-Boot copies and compare both against `uboot_a.img`** (`untested` via `rkdeveloptool` on stock Loader; ran via `@glassworks/rockusb`):
    ```sh
    rkdeveloptool rl 16384 4096 check_uboot_a.img
    rkdeveloptool rl 20480 4096 check_uboot_b.img
    ```
    Both `check_uboot_a.img` and `check_uboot_b.img` must match `uboot_a.img` byte-for-byte.
-7. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` ran via Kiln):
+8. **Restart into stock Android** (`untested` via `rkdeveloptool` on stock Loader; `reset(0)` ran via Kiln):
    ```sh
    rkdeveloptool rd
    ```

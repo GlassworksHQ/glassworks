@@ -277,6 +277,12 @@ describe('manual restore guide and installer.json undo links', () => {
         expect(headBootRead!.index, `${id}: check_boot_head.img under WAS all 0xCC`).toBeGreaterThan(wasAllCc);
       }
       const ubootWrite = guideWrites.find((w) => w.file === uboot.file)!;
+      // Copy A is read before it is written: a panel that already has the stock copy gets no needless flash write
+      const preCopyA = guideReads.find((r) => r.lba === uboot.startLba && r.sectors === uboot.sectors && r.file === 'check_uboot_a_before.img');
+      expect(preCopyA, `${id}: pre-write Copy A check (rl ${uboot.startLba} ${uboot.sectors} check_uboot_a_before.img)`).toBeDefined();
+      expect(preCopyA!.index, `${id}: pre-write Copy A check must come after reading boot back`).toBeGreaterThan(fullBootRead!.index);
+      expect(preCopyA!.index, `${id}: pre-write Copy A check must come before writing ${uboot.file}`).toBeLessThan(ubootWrite.index);
+      expect(section.slice(preCopyA!.index, ubootWrite.index), `${id}: says to skip the write when Copy A matches`).toContain('If they match');
       const postCopyA = guideReads.find((r) => r.lba === uboot.startLba && r.sectors === uboot.sectors && r.file === 'check_uboot_a.img');
       const postCopyB = guideReads.find((r) => r.lba === copyBLba && r.sectors === uboot.sectors && r.file === 'check_uboot_b.img');
       expect(postCopyA, `${id}: post-write Copy A read-back`).toBeDefined();
