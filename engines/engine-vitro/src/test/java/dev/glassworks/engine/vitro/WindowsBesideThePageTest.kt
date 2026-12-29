@@ -77,6 +77,9 @@ class WindowsBesideThePageTest {
         HaConfirmDialog.forget()
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         activity = controller.get()
+        // The to-do rows looked for here (TodoItemRow) are 2026.12's.
+        server.haVersion = "2026.12.4"
+        server.haConfig.put("version", server.haVersion)
         server.dashboardConfigs = mapOf("idle" to view("idle"), "wall-test" to view("living"), "web" to JSONObject("""{"strategy": {"type": "areas"}}"""))
         server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "idle", "title": "Idle", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
