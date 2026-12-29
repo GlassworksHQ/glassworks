@@ -580,6 +580,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val view = cfg.views.getOrNull(index) ?: return null
         if (!view.visibleTo(owner.currentUserId()) || !owner.canPrepare(view)) return null
         val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
+        // The app always sets onWebView. Only native-only test hosts skip this check for sections.
         val checkFallback = owner.onWebView != null || view.type == "masonry"
         if (checkFallback && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
         val verdict = owner.islands.scriptVerdict(view, owner.resourcesList)
