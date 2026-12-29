@@ -34,13 +34,13 @@ export function frame(data, id, kiln = null) {
 }
 const routed = (list) => {
   const route = kilnRoutes(list.map((entry) => entry.data));
-  return list.map(({ data, id }) => frame(data, id, route(data)));
+  return list.filter(({ data }) => data.kind !== 'tested').map(({ data, id }) => frame(data, id, route(data)));
 };
 const bundled = { sha: null, frames: routed(localFrames.map((data) => ({ data, id: data.id }))) };
 
 export async function catalog(isLocal, ctx, token) {
   if (isLocal) return bundled;
-  const key = new Request('https://gather.glassworks.dev/cache/catalog-v6');
+  const key = new Request('https://gather.glassworks.dev/cache/catalog-v7');
   let prior;
   try {
     const cached = await caches.default.match(key);

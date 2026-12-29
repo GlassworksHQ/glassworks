@@ -77,6 +77,9 @@ export function usbVersion(frame, device) {
   if (!id || !/^[A-Z]{2}\d[A-Z]\.\d{6}\.\d{3}$/.test(id)) return {};
   return { firmware: id };
 }
+export function usbVersionProp(frame) {
+  return frame === 'generic-android' ? 'ro.build.version.release' : 'ro.build.fingerprint';
+}
 export function firmwareProps(frame) {
   if (frame === 'lululemon-mirror-1.1') return ['vendor.mirror.version'];
   if (frame === 'sonoff-nspanel-pro-120') return ['ro.product.version'];
@@ -131,7 +134,12 @@ export const errors = {
   apkCopy: 'App copy',
   apkInstall: 'App installation',
   grants: 'Permission setup',
+  home: 'Home screen setup',
+  prefs: 'App settings',
   launch: 'App startup',
+  wrongFrame: 'Different supported panel',
+  unsupportedDevice: 'Unsupported device or ABI',
+  deviceCheck: 'Device check',
   other: 'Unclassified stop',
 };
 

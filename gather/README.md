@@ -120,7 +120,6 @@ range. No log text, device identifier, build fingerprint, account, receipt, URL,
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
 The application uses a shared rate limit for submissions and stores only counters in a separate database.
-Only groups with at least three matching contributions in a UTC week appear in the chart and table.
 The current week and preceding three are retained. Results can be sparse or biased by missing reports and
 retries. Do not treat them as a population failure rate.
 
