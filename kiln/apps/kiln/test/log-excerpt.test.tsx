@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { logExcerpt, reviewedLog } from '../../../../tools/remote-bench/log-excerpt.mjs';
+import { StoppedInstall } from '../src/report/CheckDetails';
+import { previewFacts } from '../src/report/handoff';
+
+const log = ['10:12:34 Connected', 'File /Users/example/private', 'Device serial: sample', '10:12:35 Read interrupted'];
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+it('limits recent lines, drops private-looking entries in full, strips timestamps and leaves the original alone', () => {
+  const snapshot = [...log];
+  expect(logExcerpt(log)).toEqual(['Connected', 'Read interrupted']);
+  expect(log).toEqual(snapshot);
+  const recent = logExcerpt(Array.from({ length: 42 }, (_, i) => 'Step ' + i));
+  expect(recent).toHaveLength(12);
+  expect(recent[0]).toBe('Step 30');
+  expect(recent.at(-1)).toBe('Step 41');
+  for (const raw of [
+    'mail@example.invalid',
+    'token=fictional',
+    'key value',
+    'session\nmore',
+    'network 192.0.2.1',
+    'a'.repeat(4096),
+  ])
+    expect(logExcerpt([raw])).toEqual([]);
+  const text = logExcerpt(Array(12).fill('読取 '.repeat(40))).join('\n');
+  expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(1600);
+  expect(reviewedLog({ text, reviewed: true })).toBe(true);
+});
+
+it('has no automatic excerpt and refuses a private-looking input even with a caller-provided opt-in', () => {
+  const facts = (excerpt?: string) =>
+    previewFacts('aqara-s1-plus', { check: 'installStopped' }, undefined, undefined, '', '', excerpt);
+  expect(facts()?.facts).not.toHaveProperty('excerpt');
+  expect(facts('Read interrupted')?.facts.excerpt).toEqual({ reviewed: true, text: 'Read interrupted' });
+  expect(facts('private: user@example.invalid')).toBeUndefined();
+});
+
+it('review is local, opt-in clears on removal or close and the public copy excludes the excerpt', async () => {
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
+  const send = vi.fn();
+  const copy = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('fetch', send);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copy } });
+  render(<StoppedInstall frame="generic-android" log={log} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const checked = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /Include these lines/ }).checked;
+  click('Review for Gather');
+  expect(screen.queryByText('Read interrupted')).toBeNull();
+  click('Review log excerpt');
+  expect(checked()).toBe(false);
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.queryByText(/Users|Device serial/)).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(checked()).toBe(true);
+  click('Remove line 1');
+  expect(checked()).toBe(false);
+  expect(dialog.queryByText('Connected')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: /Copy report/ }));
+  await vi.waitFor(() => expect(copy).toHaveBeenCalledOnce());
+  expect(copy.mock.calls[0]?.[0]).not.toContain('Read interrupted');
+  click('Close');
+  click('Review for Gather');
+  click('Review log excerpt');
+  expect(checked()).toBe(false);
+  click('Discard excerpt');
+  expect(screen.queryByText('Read interrupted')).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});

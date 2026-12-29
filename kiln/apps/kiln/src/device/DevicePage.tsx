@@ -5,6 +5,7 @@
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
 import { useDisplayFrame } from '../i18n/frameNames';
+import { StoppedInstall } from '../report/CheckDetails';
 import { Outcome } from '../components/Outcome';
 import { Panel, adbKeyFromPkcs8, loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
 import { Assets, fmtSize, webUsbDevices, type DeviceEntry, type DeviceFrame, type DevicePhase, type StepCredits } from '@glassworks/kiln-core';
@@ -543,7 +544,10 @@ function Failed({ s, session }: { s: AppState; session: AppSession }) {
       <h2 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h2>
       <p className="lede">{t('app.failed.lede')}</p>
       <pre className="raw">{s.error}</pre>
-      <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}><TroubleReport /></Foot>
+      <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}>
+        {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
+        <TroubleReport />
+      </Foot>
       <Log s={s} />
     </section>
   );
