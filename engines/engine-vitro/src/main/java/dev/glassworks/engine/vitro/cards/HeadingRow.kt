@@ -10,6 +10,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.Shader
 import android.view.Gravity
 import android.view.View
@@ -82,6 +83,8 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 
     /** `.badges`: its row laid out whole from the start, cut at its own bounds. */
     private val badges = object : ViewGroup(ctx.context) {
+        private var extra = 0
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             badgesRow.measure(unspecified, unspecified)
@@ -94,6 +97,10 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
             // `.badges-row` starts at the inline start: the right in a right-to-left page, cut on its left.
             val x = inlineLeft(pageRtl(this), r - l, 0, badgesRow.measuredWidth)
             badgesRow.layout(x, 0, x + badgesRow.measuredWidth, badgesRow.measuredHeight)
+            // The scrolling viewport clips at both ends. Put the clip on the view so visible bounds and
+            // drawing agree even when the heading lets a tall label reach above and below the line.
+            extra = ((badgeTextHeight - height).coerceAtLeast(0) + 1) / 2
+            clipBounds = if (badgesRow.width > width) Rect(0, -extra, width, height + extra) else null
         }
 
         /**
@@ -105,20 +112,11 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         override fun dispatchDraw(canvas: Canvas) {
             val w = width
             if (w <= 0) return
-            if (badgesRow.measuredWidth <= w) return super.dispatchDraw(canvas)
-            // Clip a scrolling row horizontally, keeping the fade tall enough for the full glyphs.
-            val extra = ((badgeTextHeight - height).coerceAtLeast(0) + 1) / 2
+            if (badgesRow.measuredWidth - w <= ctx.dp) return super.dispatchDraw(canvas)
             val top = -extra.toFloat()
             val bottom = (height + extra).toFloat()
-            val save = canvas.save()
-            canvas.clipRect(0f, top, w.toFloat(), bottom)
-            if (badgesRow.measuredWidth - w <= ctx.dp) {
-                super.dispatchDraw(canvas)
-                canvas.restoreToCount(save)
-                return
-            }
             val fade = minOf(w, ctx.px(16f)).toFloat()
-            canvas.saveLayer(0f, top, w.toFloat(), bottom, null)
+            val save = canvas.saveLayer(0f, top, w.toFloat(), bottom, null)
             super.dispatchDraw(canvas)
             // `.scroll-fade-end:dir(rtl)`: `--scroll-fade-direction: to left`, so a right-to-left row fades on the left,
             // where it's cut (scroll-fade-controller.ts). The gradient follows the width: made once per width and side.

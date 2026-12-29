@@ -235,6 +235,33 @@ class BadgesTest {
         }
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aScrollingHeadingClipsTheSameTextForDrawingAndVisibleBounds() {
+        val text = "Kitchen Pendant · On"
+        put("input_text.label", text)
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = testContext(controller.get(), store)
+                val card = HeadingCardView(c, LovelaceParser.parseCard(JSONObject("""
+                    {"type":"heading","heading":"Hall","badges":[{"entity":"input_text.label","show_icon":false}]}
+                """)))
+                // A ContainedCard lets a heading spill. Its scroller is what cuts the state at the end.
+                FrameLayout(c.context).apply { clipChildren = false; addView(card) }
+                val label = all(card).filterIsInstance<TextView>().single { it.text.toString() == text }
+                fun visibleWidth(dp: Float): Int {
+                    card.measure(View.MeasureSpec.makeMeasureSpec(c.px(dp), View.MeasureSpec.EXACTLY), 0)
+                    card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+                    return checkNotNull(dev.glassworks.engine.vitro.device.SlotClip.visibleRect(label, card)).width()
+                }
+                val narrow = visibleWidth(110f)
+                assertTrue("$dpi dpi, $narrow of ${label.width}", narrow in 1 until label.width)
+                assertEquals("$dpi dpi after widening", label.width, visibleWidth(400f))
+                assertEquals("$dpi dpi after shrinking", narrow, visibleWidth(110f))
+            }
+        }
+    }
+
     @Test fun aZeroMinimumButtonStillPlacesItsContentsAsOneBox() {
         val theme = ctx.theme.copy(vars = ctx.theme.vars + ("ha-heading-badge-size" to "0px"))
         val c = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme))
