@@ -162,7 +162,6 @@ internal class GeckoCenterRow(context: android.content.Context) : LinearLayout(c
 internal fun geckoCenter(from: Int, to: Int, size: Int, before: Int = 0, after: Int = 0): Int =
     from + before + Math.round((to - from - size - before - after) / 2f)
 
-internal fun VitroCardContext.playerInk() = colorOverride("text-primary-color") ?: theme.color("text-primary-color")
 internal fun VitroCardContext.playerAccent() = colorOverride("accent-color") ?: theme.accentColor
 
 /** Speaker count, with its own accent colors even when the player uses artwork colors. */
@@ -174,7 +173,7 @@ internal fun TextView.showGroupCount(ctx: VitroCardContext, count: Int): TextVie
     val fill = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ctx.px(10f).toFloat() }
     background = fill
     fun paintBadge() {
-        setTextColor(ctx.componentInk("text-accent-color") ?: ctx.playerInk())
+        setTextColor(ctx.componentInk("text-accent-color") ?: ctx.liveColor("text-primary-color"))
         fill.setColor(ctx.playerAccent())
     }
     paintBadge()

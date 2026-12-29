@@ -129,11 +129,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private lateinit var header: View
     private val toggles = ArrayList<Pair<String, FrameLayout>>()
 
-    private fun ink(key: String) = ctx.colorOverride(key) ?: ctx.theme.color(key)
     private val divider = ctx.theme.dividerColor
-    private val accentText get() = ink("ha-color-on-primary-normal")
-    private val toggleFill get() = ink("ha-color-fill-primary-normal-resting")
-    private val dimText get() = ink("disabled-text-color")
+    private val accentText get() = ctx.liveColor("ha-color-on-primary-normal")
+    private val toggleFill get() = ctx.liveColor("ha-color-fill-primary-normal-resting")
+    private val dimText get() = ctx.liveColor("disabled-text-color")
 
     /** FullCalendar's .ha-fc-table-header paints the table header fill over the card. */
     private val tableHeader = ctx.theme.color("table-header-background-color")
@@ -379,7 +378,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val on = v == view
             val r = ctx.px(16f).toFloat()
             b.background = GradientDrawable().apply {
-                setColor(if (on) ink("primary-color") else toggleFill)
+                setColor(if (on) ctx.liveColor("primary-color") else toggleFill)
                 val rtl = pageRtl(b)
                 cornerRadii = when {
                     (i == 0 && !rtl) || (i == toggles.size - 1 && rtl) -> floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)

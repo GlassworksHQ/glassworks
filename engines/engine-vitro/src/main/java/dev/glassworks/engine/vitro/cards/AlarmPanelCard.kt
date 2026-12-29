@@ -56,7 +56,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipText get() = ctx.colorOverride("text-primary-color") ?: ctx.theme.color("text-primary-color")
+    private val chipText get() = ctx.liveColor("text-primary-color")
     private val chipLabel = extLabel(ctx, 12.25f, chipText, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -92,7 +92,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
     private val clearIcon = MdiIconView(ctx.context)
     private val clearFill = keyShape()
-    private val clearRed get() = ctx.colorOverride("red-color") ?: ctx.theme.color("red-color")
+    private val clearRed get() = ctx.liveColor("red-color")
     private val clearRedFill = keyShape()
     private var clearKey: KeyFrame? = null
     private val armStates: List<String> = readStates(config.raw.optJSONArray("states"))

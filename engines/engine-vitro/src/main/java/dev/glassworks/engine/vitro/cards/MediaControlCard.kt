@@ -126,7 +126,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         ctx.onColors(player) {
             // The artwork owns both colors. Leave controls, gestures and playback progress in place.
             if (colors?.foreground == null) {
-                val fg = ctx.playerInk()
+                val fg = ctx.liveColor("text-primary-color")
                 stateIcon.tintColor = fg
                 moreIcon.tintColor = fg
                 paintLabels(fg)
@@ -231,7 +231,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     /** An `ha-icon-button`: a [sizeDp] circle with its ripple, the icon [iconDp] in the middle, as GeckoView snaps it. */
     private fun button(icon: MdiIconView, sizeDp: Float, iconDp: Float): FrameLayout = GeckoCenterFrame(ctx.context).apply {
         isClickable = true
-        ctx.onColors(icon) { if (colors?.foreground == null) icon.tintColor = ctx.playerInk() }
+        ctx.onColors(icon) { if (colors?.foreground == null) icon.tintColor = ctx.liveColor("text-primary-color") }
         addView(icon, LayoutParams(ctx.px(iconDp), ctx.px(iconDp), Gravity.CENTER))
         applyHaRipple(this, sizeDp / 2f * ctx.dp, ctx.theme.dark)
     }
@@ -257,7 +257,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         val art = if (image != null && image == colors?.url) colors else null
 
         // The artwork supplies both colors when present.
-        val fg = art?.foreground ?: ctx.playerInk()
+        val fg = art?.foreground ?: ctx.liveColor("text-primary-color")
         background.apply(
             color = art?.background ?: primary(),
             artwork = if (image != null && !off && !unavailableLook) art?.bitmap else null,
