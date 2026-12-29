@@ -1,0 +1,130 @@
+{
+ "title": "Bubble tap-to-open sub-button sliders, rtl (#3544)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "switch.lamp",
+    "sub_button": {
+     "main": [
+      {
+       "sub_button_type": "slider",
+       "entity": "input_number.gain",
+       "always_visible": false,
+       "show_background": true,
+       "tap_to_slide": true
+      },
+      {
+       "sub_button_type": "slider",
+       "entity": "light.desk",
+       "light_slider_type": "hue"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "switch.lamp",
+    "sub_button": {
+     "main": [
+      {
+       "sub_button_type": "slider",
+       "entity": "light.desk",
+       "light_slider_type": "white_temp",
+       "show_background": true
+      },
+      {
+       "sub_button_type": "slider",
+       "entity": "light.desk",
+       "light_slider_type": "saturation",
+       "show_background": false
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "switch.lamp",
+    "sub_button": {
+     "main": [
+      {
+       "sub_button_type": "slider",
+       "entity": "fan.desk",
+       "show_state": true
+      },
+      {
+       "sub_button_type": "slider",
+       "entity": "input_number.gain",
+       "show_name": true,
+       "icon": "mdi:tune",
+       "slider_live_update": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_number.gain": {
+    "state": "37",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 127,
+     "hs_color": [
+      120,
+      80
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   },
+   "fan.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Fan",
+     "percentage": 50,
+     "percentage_step": 25
+    }
+   },
+   "switch.lamp": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Lamp"
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

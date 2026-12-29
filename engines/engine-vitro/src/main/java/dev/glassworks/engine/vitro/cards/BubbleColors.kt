@@ -280,6 +280,9 @@ internal class BubbleColors private constructor(
         return color to if (lightHost && !light) 0.7f else 1f
     }
 
+    fun overlayRadius(large: Boolean, rowHeight: Float): Float = if (large) subButtonRadius()
+        else px("bubble-sub-slider-border-radius") ?: px("bubble-border-radius") ?: rowHeight / 2f
+
     fun subSliderBackground(): Int = paint("bubble-sub-slider-background-color") ?: plainBackground()
 
     private fun plainBackground(): Int =

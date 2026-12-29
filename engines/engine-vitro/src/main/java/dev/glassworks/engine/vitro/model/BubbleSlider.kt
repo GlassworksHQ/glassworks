@@ -147,10 +147,14 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
         return BigDecimal.valueOf(value).remainder(BigDecimal.valueOf(increment)).signum() == 0
     }
 
+    /** The value after Bubble applies the device step. Several finger positions can give the same request. */
+    fun adjusted(s: EntityState, percentage: Double, low: Double = min(s), high: Double = max(s)): Double =
+        maxOf(low, minOf(high, stepped(low + if (high > low) percentage / 100 * (high - low) else -low, step(s))))
+
     /** `updateEntity`: the calls that take the entity to [percentage]. A climate that is off is turned on first. */
     fun calls(s: EntityState, percentage: Double, on: Boolean): List<Call> {
         val low = min(s); val high = max(s)
-        val value = maxOf(low, minOf(high, stepped(low + if (high > low) percentage / 100 * (high - low) else -low, step(s))))
+        val value = adjusted(s, percentage, low, high)
         val at = if (high > low) clamp((value - low) / (high - low) * 100) else 0.0
         val within = if (ranged) value else at
         fun call(service: String, vararg data: Pair<String, Any>) = Call(domain, service, JSONObject().apply { data.forEach { (k, v) -> put(k, v) } })
