@@ -88,7 +88,9 @@ class HaReleaseTableTest {
     @Test
     fun eachChangeKeepsItsRelease() {
         val table = HaChange.values().associate { it.name to "${it.year}.${it.month}" }
-        val older = mapOf(
+        val otherReleases = mapOf(
+            "TILE_CONTENT" to "2027.1",
+            "EMPTY_STATE_PLACEHOLDER" to "2027.1",
             "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
@@ -113,10 +115,10 @@ class HaReleaseTableTest {
             "LIGHT_COLOR_FEATURE" to "2026.11",
             "TILE_ICON_GESTURE_ACTIONS" to "2026.11",
         )
-        val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
+        val expected = HaChange.values().associate { it.name to (otherReleases[it.name] ?: "2026.12") }
         assertEquals(expected, table)
         // No count of the rows: two branches that each add one merge without a conflict, and the sum is wrong.
-        assertEquals("listed here, but no longer in the table", emptySet<String>(), older.keys - table.keys)
+        assertEquals("listed here, but no longer in the table", emptySet<String>(), otherReleases.keys - table.keys)
     }
 
     @Test
