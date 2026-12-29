@@ -1,5 +1,4 @@
 {
-  "nav.overview": "Start",
   "nav.frames": "Enheter",
   "nav.panes": "Funktioner",
   "nav.shards": "Shards",
@@ -7,6 +6,8 @@
   "nav.docs": "Dokumentation",
   "nav.developers": "Utvecklare",
   "nav.blog": "Blogg",
+  "nav.guide": "Köpguide",
+  "nav.install.short": "Installera",
   "nav.language": "Språk",
   "nav.home": "Glassworks startsida",
   "nav.primary": "Huvudmeny",

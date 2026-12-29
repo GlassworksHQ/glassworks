@@ -1,5 +1,4 @@
 {
-  "nav.overview": "Inicio",
   "nav.frames": "Dispositivos",
   "nav.panes": "Funciones",
   "nav.shards": "Shards",
@@ -7,6 +6,8 @@
   "nav.docs": "Docs",
   "nav.developers": "Desarrollo",
   "nav.blog": "Blog",
+  "nav.guide": "Guía de compra",
+  "nav.install.short": "Instalar",
   "nav.language": "Idioma",
   "nav.home": "Página de inicio de Glassworks",
   "nav.primary": "Principal",

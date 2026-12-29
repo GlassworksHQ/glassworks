@@ -1,5 +1,4 @@
 {
-  "nav.overview": "Overview",
   "nav.frames": "Devices",
   "nav.panes": "Features",
   "nav.shards": "Shards",
@@ -7,6 +6,8 @@
   "nav.docs": "Docs",
   "nav.developers": "Developers",
   "nav.blog": "Blog",
+  "nav.guide": "Buying guide",
+  "nav.install.short": "Install",
   "nav.language": "Language",
   "nav.home": "Glassworks home",
   "nav.primary": "Primary",

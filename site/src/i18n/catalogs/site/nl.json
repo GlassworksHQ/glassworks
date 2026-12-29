@@ -1,5 +1,4 @@
 {
-  "nav.overview": "Overzicht",
   "nav.frames": "Apparaten",
   "nav.panes": "Functies",
   "nav.shards": "Shards",
@@ -7,6 +6,8 @@
   "nav.docs": "Docs",
   "nav.developers": "Developers",
   "nav.blog": "Blog",
+  "nav.guide": "Koopgids",
+  "nav.install.short": "Installeren",
   "nav.language": "Taal",
   "nav.home": "Startpagina van Glassworks",
   "nav.primary": "Hoofdnavigatie",

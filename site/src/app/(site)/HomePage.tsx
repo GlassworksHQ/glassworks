@@ -105,6 +105,9 @@ export async function HomePage({ lang }: { lang: string }) {
             <p className={s.sectionLede}>
               {t("home.devices.lede")}
             </p>
+            <div className={s.actions}>
+              <Link href={at("/buying-guide")} className={s.textLink}>{t("devices.guide")} →</Link>
+            </div>
           </div>
           <ClientText lang={lang} ns="card stage tier">
           <FrameGrid
@@ -363,6 +366,7 @@ export async function HomePage({ lang }: { lang: string }) {
             <PaneRows panes={panesIn(lang)} lang={lang} />
           </details>
           <div className={s.actions}>
+            <Link href={at("/dashboards")} className={s.textLink}>{t("gallery.title")} →</Link>
             <Link href={at("/shards")} className={s.textLink}>{t("home.panes.shards")}</Link>
             <Link href="/blueprints" className={s.textLink}>{t("home.panes.blueprints")}</Link>
             <Link href={at("/panes")} className={s.textLink}>{t("home.panes.guides")}</Link>

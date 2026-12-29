@@ -13,7 +13,6 @@ import { KILN, links } from "@/lib/links";
 import s from "./TopNav.module.css";
 
 const NAV = [
-  ["overview", "/"],
   ["frames", "/frames"],
   ["panes", "/panes"],
   ["shards", "/shards"],
