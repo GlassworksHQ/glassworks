@@ -47,14 +47,16 @@ object ClimatePanel {
         reg: HomeEntityFilters.Registries,
         localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
+        hidden: Set<String> = emptySet(),
     ): JSONObject {
-        val view = generate(entityIds, attributes, reg, localize, homePanel).put("subview", true).put("title", localize("panel.climate", emptyMap()))
+        val view = generate(entityIds, attributes, reg, localize, homePanel, hidden).put("subview", true).put("title", localize("panel.climate", emptyMap()))
         return JSONObject().put("views", JSONArray().put(view))
     }
 
     /**
      * `ClimateViewStrategy.generate` over `Object.keys(hass.states)` ([entityIds]) and each state's attributes
      * ([attributes]; null: no state), the registries, `hass.localize` and `hass.panels.home` ([homePanel]).
+     * [hidden]: the devices and area sensors an administrator hid on the panel (2027.1).
      */
     fun generate(
         entityIds: List<String>,
@@ -62,11 +64,12 @@ object ClimatePanel {
         reg: HomeEntityFilters.Registries,
         localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
+        hidden: Set<String> = emptySet(),
     ): JSONObject {
         val has: (String) -> Boolean = { attributes(it) != null }
         val deviceClass: (String) -> Any? = { attributes(it)?.let { a -> if (a.isNull("device_class")) null else a.opt("device_class") } }
         val hierarchy = HomeEntityFilters.hierarchy(reg)
-        val entities = HomeEntityFilters.findEntities(entityIds, FILTERS.map { HomeEntityFilters.filter(it, reg, deviceClass, has) })
+        val entities = HomeEntityFilters.findEntities(entityIds, FILTERS.map { HomeEntityFilters.filter(it, reg, deviceClass, has) }).filterNot(hidden::contains)
         val floorCount = hierarchy.floors.size + if (hierarchy.areas.isNotEmpty()) 1 else 0
         val sections = JSONArray()
         fun add(heading: JSONObject, cards: List<JSONObject>) {
@@ -77,7 +80,7 @@ object ClimatePanel {
         }
         fun heading(text: String) = JSONObject().put("type", "heading").put("heading", text)
         val areasKey = "ui.panel.lovelace.strategy.home.areas"
-        val areaCards = { areaIds: List<String> -> areaCards(areaIds, entities, reg, attributes, deviceClass, has, localize, homePanel) }
+        val areaCards = { areaIds: List<String> -> areaCards(areaIds, entities, reg, attributes, deviceClass, has, localize, homePanel, hidden) }
 
         for ((floorId, areaIds) in hierarchy.floors) {
             val floor = reg.floors.getValue(floorId)
@@ -106,6 +109,7 @@ object ClimatePanel {
         has: (String) -> Boolean,
         localize: (String, Map<String, String>) -> String,
         homePanel: Boolean,
+        hidden: Set<String>,
     ): List<JSONObject> {
         val cards = ArrayList<JSONObject>()
         for (areaId in areaIds) {
@@ -113,12 +117,12 @@ object ClimatePanel {
             val inArea = entities.filter(HomeEntityFilters.filter(HomeEntityFilters.EntityFilter(areas = setOf(area.id)), reg, deviceClass, has))
             val areaCards = ArrayList<JSONObject>()
             // The area's own sensors, with a trend graph and the sensor class's name (`|| "Temperature"`).
-            val temperature = area.temperatureEntityId?.takeIf(has)
+            val temperature = area.temperatureEntityId?.takeIf { has(it) && it !in hidden }
             if (temperature != null) {
                 areaCards += tile(temperature, attributes).put("name", localize("component.sensor.entity_component.temperature.name", emptyMap()).ifEmpty { "Temperature" })
                     .put("features", trendGraph())
             }
-            val humidity = area.humidityEntityId?.takeIf(has)
+            val humidity = area.humidityEntityId?.takeIf { has(it) && it !in hidden }
             if (humidity != null) {
                 areaCards += tile(humidity, attributes).put("name", localize("component.sensor.entity_component.humidity.name", emptyMap()).ifEmpty { "Humidity" })
                     .put("features", trendGraph())

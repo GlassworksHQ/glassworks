@@ -3604,6 +3604,82 @@ class HaDashboardClientTest {
         assertTrue(listener.failedConfigs.isEmpty())
     }
 
+    /** The newest page of [panel]: every entity on it, and what its activity follows. */
+    private fun shownOn(panel: String): Pair<List<String>, String> {
+        val view = listener.configs.last { it.first == panel }.second.views.single()
+        val tiles = view.sections.flatMap { it.cards }.mapNotNull { it.raw.opt("entity") as? String }
+        return tiles to view.sidebar?.sections.orEmpty().flatMap { it.cards }.firstOrNull { it.type == "logbook" }?.raw?.getJSONObject("target")?.toString().orEmpty()
+    }
+
+    private fun follows(panel: String) = server.commands("frontend/subscribe_system_data").filter { it.optString("key") == panel }
+
+    private fun hiddenHome(version: String) {
+        server.haVersion = version
+        server.haConfig.put("components", JSONArray().put("logbook").put("energy"))
+        server.otherPanels = mapOf("security" to "security", "climate" to "climate", "maintenance" to "maintenance")
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Lounge","temperature_entity_id":"sensor.lounge_t"},{"area_id":"shed","name":"Shed"}]""")
+        server.initialEntities = JSONObject("""{"lock.front":{"s":"locked","a":{}},"lock.shed":{"s":"locked","a":{}},"sensor.lounge_t":{"s":"21","a":{"device_class":"temperature"}},
+            "climate.lounge":{"s":"heat","a":{}},"fan.shed":{"s":"off","a":{}},"sensor.remote":{"s":"80","a":{"device_class":"battery"}},"sensor.keypad":{"s":"70","a":{"device_class":"battery"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"lock.front","ai":"lounge"},{"ei":"lock.shed","ai":"shed"},{"ei":"sensor.lounge_t","ai":"lounge"},
+            {"ei":"climate.lounge","ai":"lounge"},{"ei":"fan.shed","ai":"shed"},{"ei":"sensor.remote","ai":"shed"},{"ei":"sensor.keypad","ai":"lounge"}],"entity_categories":{}}""")
+        server.systemData["security"] = JSONObject("""{"favorite_entities":["lock.shed"],"alert_entities":[{"entity":"lock.shed"}],"hidden":["lock.shed"]}""")
+        server.systemData["climate"] = JSONObject("""{"hidden":["sensor.lounge_t","fan.shed"]}""")
+        server.systemData["maintenance"] = JSONObject("""{"hidden":["sensor.remote"]}""")
+    }
+
+    @Test
+    fun januarysHiddenDevicesAreGoneFromTheirPagesAndAChangeReachesTheOpenOne() {
+        hiddenHome("2027.1.0")
+        val c = connected()
+        fun edit(panel: String, hidden: String) {
+            val value = JSONObject(server.systemData.getValue(panel).toString()).put("hidden", JSONArray(hidden))
+            server.systemData[panel] = value
+            server.pushEvent(follows(panel).last().getInt("id"), JSONObject().put("value", value))
+        }
+        fun headings(panel: String) = listener.configs.last { it.first == panel }.second.views.single().sections.flatMap { it.cards }.mapNotNull { it.raw.opt("heading") }
+
+        c.fetchDashboard("security")
+        awaitCondition("Security") { listener.configs.any { it.first == "security" } && follows("security").isNotEmpty() }
+        assertEquals("the favorite stays, its area doesn't", listOf("lock.shed", "lock.front"), shownOn("security").first)
+        assertFalse("Shed" in headings("security"))
+        assertEquals("""{"entity_id":["lock.front"]}""", shownOn("security").second)
+        assertEquals(listOf("lock.shed"), securityAlerts())
+        c.roundTrip()
+        edit("security", """["lock.front"]""")
+        awaitCondition("the other lock hidden") { shownOn("security") == listOf("lock.shed", "lock.shed") to """{"entity_id":["lock.shed"]}""" }
+
+        c.fetchDashboard("climate")
+        awaitCondition("Climate") { listener.configs.any { it.first == "climate" } }
+        assertEquals(listOf("climate.lounge"), shownOn("climate").first)
+        assertFalse("an area with nothing left has no heading", "Shed" in headings("climate"))
+        edit("climate", "[]")
+        awaitCondition("all of it back") { shownOn("climate").first == listOf("sensor.lounge_t", "climate.lounge", "fan.shed") }
+
+        c.fetchDashboard("maintenance")
+        awaitCondition("Maintenance") { listener.configs.any { it.first == "maintenance" } }
+        assertEquals(listOf("sensor.keypad"), shownOn("maintenance").first)
+        edit("maintenance", """["sensor.keypad"]""")
+        awaitCondition("the other battery") { shownOn("maintenance").first == listOf("sensor.remote") }
+        assertEquals("Climate's ended with its page", 1, follows("climate").count { sub -> server.commands("unsubscribe_events").any { it.optInt("subscription") == sub.getInt("id") } })
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun beforeJanuaryAHiddenListChangesNothingAndAsksForNothing() {
+        hiddenHome("2026.12.2")
+        val c = connected()
+        val pages = mapOf("security" to listOf("lock.shed", "lock.front", "lock.shed"), "climate" to listOf("sensor.lounge_t", "climate.lounge", "fan.shed"),
+            "maintenance" to listOf("sensor.keypad", "sensor.remote"))
+        for ((panel, entities) in pages) {
+            val reads = server.commands("energy/get_prefs").size
+            c.fetchDashboard(panel)
+            awaitCondition(panel) { listener.configs.any { it.first == panel } }
+            assertEquals(panel, entities, shownOn(panel).first)
+            assertEquals(reads, server.commands("energy/get_prefs").size)
+        }
+        assertTrue(follows("climate").isEmpty() && follows("maintenance").isEmpty())
+    }
+
     private fun gridEnergy() {
         server.otherPanels = mapOf("energy" to "energy")
         server.haConfig.put("version", "2026.12.2").put("components", JSONArray().put("energy"))

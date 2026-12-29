@@ -68,8 +68,9 @@ object SecurityPanel {
         homePanel: Boolean,
         config: Config,
         logbook: Boolean,
+        hidden: Set<String> = emptySet(),
     ): JSONObject {
-        val view = generate(entityIds, attributes, reg, localize, homePanel, config, logbook)
+        val view = generate(entityIds, attributes, reg, localize, homePanel, config, logbook, hidden)
             .put("subview", true).put("title", localize("panel.security", emptyMap()))
         return JSONObject().put("views", JSONArray().put(view))
     }
@@ -78,6 +79,7 @@ object SecurityPanel {
      * `SecurityViewStrategy.generate` over `Object.keys(hass.states)` ([entityIds]) and each state's attributes
      * ([attributes]; null: no state), the registries, `hass.localize`, `hass.panels.home` ([homePanel]), the panel's
      * [config] and whether the logbook is loaded ([logbook], `isComponentLoaded(hass.config, "logbook")`).
+     * [hidden]: the devices an administrator hid on the panel (2027.1).
      */
     fun generate(
         entityIds: List<String>,
@@ -87,12 +89,14 @@ object SecurityPanel {
         homePanel: Boolean,
         config: Config,
         logbook: Boolean,
+        hidden: Set<String> = emptySet(),
     ): JSONObject {
         val has: (String) -> Boolean = { attributes(it) != null }
         val deviceClass: (String) -> Any? = { attributes(it)?.let { a -> if (a.isNull("device_class")) null else a.opt("device_class") } }
         val filters = HomeSummaries.SECURITY.map { HomeEntityFilters.filter(it.entityFilter, reg, deviceClass, has) }
         val hierarchy = HomeEntityFilters.hierarchy(reg)
-        val entities = HomeEntityFilters.findEntities(entityIds, filters)
+        // `findSecurityEntities(hass, config.hidden)`: for the areas and the activity. Favorites and alerts aren't filtered.
+        val entities = HomeEntityFilters.findEntities(entityIds, filters).filterNot(hidden::contains)
         val sections = JSONArray()
         fun text(key: String) = localize(key, emptyMap())
         fun heading(t: String) = JSONObject().put("type", "heading").put("heading", t)
