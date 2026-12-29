@@ -570,7 +570,7 @@ export class Session extends StandardSession {
       try {
         const candidates = await this.listOriginalCandidates();
         const groups = this.groupBrowserBackups(candidates);
-        const first = groups[0]?.primary;
+        const first = groups.at(0)?.primary;
         if (first) {
           this.browserGroups = groups;
           this.dispatch({ type: 'undo', patch: { hasBrowserBackups: true, inBrowser: t('undo.file.inBrowser', { id: first.id, count: first.files.length }) } });
@@ -601,7 +601,7 @@ export class Session extends StandardSession {
       return;
     }
     const groups = this.groupBrowserBackups(candidates);
-    const first = groups[0]?.primary;
+    const first = groups.at(0)?.primary;
     if (!first) {
       if (mine === this.choice) this.dispatch({ type: 'undo', patch: { checking: false, hasBrowserBackups: false } });
       return;
@@ -626,7 +626,7 @@ export class Session extends StandardSession {
     preferredId?: string,
     prev?: ReturnType<Session['snapshotActiveBackup']>,
   ) {
-    const newest = groups[0];
+    const newest = groups.at(0);
     if (!newest) {
       if (mine === this.choice) this.dispatch({ type: 'undo', patch: { ready: false, checking: false, checkingId: undefined } });
       return;
@@ -712,16 +712,15 @@ export class Session extends StandardSession {
       return;
     }
 
-    const options: UndoBackupOption[] = groups.map((g) => ({
-      id: g.primary.id,
-      created: g.primary.created,
-      firmware: g.primary.firmware,
-      fileCount: g.primary.files.length,
-    }));
-    const prefIdx = preferredId ? groups.findIndex((g) => g.primary.id === preferredId) : -1;
-    const order = prefIdx >= 0
-      ? [prefIdx, ...groups.map((_, i) => i).filter((i) => i !== prefIdx)]
-      : groups.map((_, i) => i);
+    // One entry per group: its place in the list (newest first) and its row, which gets the problem once one is found.
+    const entries = groups.map((group, at) => {
+      const { id, created, firmware, files } = group.primary;
+      const row: UndoBackupOption = { id, created, firmware, fileCount: files.length };
+      return { group, at, row };
+    });
+    const rows = () => entries.map((e) => e.row);
+    const kept = preferredId ? entries.find((e) => e.row.id === preferredId) : undefined;
+    const order = kept ? [kept, ...entries.filter((e) => e !== kept)] : entries;
 
     let skippedProblem: 'damaged' | 'unreadable' | 'refused' | undefined;
     const skippedNote = (problem: 'damaged' | 'unreadable' | 'refused') => (
@@ -755,7 +754,7 @@ export class Session extends StandardSession {
           selectedId: group.primary.id,
           selectedDate: group.primary.created,
           selectedFirmware: group.primary.firmware,
-          browserBackups: [...options],
+          browserBackups: rows(),
           autoPicked: true,
           fallbackNote,
           ready: true,
@@ -782,10 +781,6 @@ export class Session extends StandardSession {
       return undefined;
     };
     const plan = this.d.recipe.backup;
-    const mark = (at: number, problem: 'damaged' | 'unreadable' | 'refused') => {
-      const option = options[at];
-      if (option) options[at] = { ...option, problem };
-    };
 
     // Show the list right away from metadata while checking the first candidate.
     this.dispatch({
@@ -793,35 +788,34 @@ export class Session extends StandardSession {
       patch: {
         hasBrowserBackups: true,
         inBrowser: firstLabel,
-        browserBackups: [...options],
+        browserBackups: rows(),
         checking: true,
-        checkingId: (groups[prefIdx] ?? newest).primary.id,
+        checkingId: (kept?.group ?? newest).primary.id,
         ready: false,
         note: undefined,
       },
     });
 
-    for (const idx of order) {
+    for (const entry of order) {
       if (mine !== this.choice) return;
-      const group = groups[idx];
-      if (!group || options[idx]?.problem) continue;
-      this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: [...options] } });
+      if (entry.row.problem) continue;
+      const { group } = entry;
+      this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: rows() } });
 
       // Before doing a full backup read, let the frame's plan prefer a strictly older same-firmware copy
       // when this candidate shows signs of an unfinished install (reading only small parts).
-      if (idx !== prefIdx && plan.preferEarlier && this.d.backups.file) {
-        const older = groups
-          .slice(idx + 1)
-          .filter((_, off) => !options[idx + 1 + off]?.problem)
-          .map((g) => g.primary);
+      if (entry !== kept && plan.preferEarlier && this.d.backups.file) {
+        const older = entries
+          .filter((e) => e.at > entry.at && !e.row.problem)
+          .map((e) => e.group.primary);
         if (older.length > 0) {
           const preferred = await plan.preferEarlier({ candidate: group.primary, older, readPart });
           if (mine !== this.choice) return;
           for (const prefMeta of preferred) {
-            const pIdx = groups.findIndex((g) => g.primary.id === prefMeta.id);
-            const pGroup = groups[pIdx];
-            if (!pGroup || pIdx <= idx || options[pIdx]?.problem) continue;
-            this.dispatch({ type: 'undo', patch: { checkingId: pGroup.primary.id, browserBackups: [...options] } });
+            const earlier = entries.find((e) => e.at > entry.at && e.row.id === prefMeta.id);
+            if (!earlier || earlier.row.problem) continue;
+            const pGroup = earlier.group;
+            this.dispatch({ type: 'undo', patch: { checkingId: pGroup.primary.id, browserBackups: rows() } });
             const pRes = await this.readGroup(pGroup, mine, true);
             if (pRes.kind === 'stale' || mine !== this.choice) return;
             if (pRes.kind === 'ok') {
@@ -829,10 +823,10 @@ export class Session extends StandardSession {
               selectGroup(pGroup, pRes, fallbackNote);
               return;
             }
-            mark(pIdx, pRes.problem);
+            earlier.row = { ...earlier.row, problem: pRes.problem };
           }
           if (preferred.length > 0) {
-            this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: [...options] } });
+            this.dispatch({ type: 'undo', patch: { checkingId: group.primary.id, browserBackups: rows() } });
           }
         }
       }
@@ -843,11 +837,12 @@ export class Session extends StandardSession {
         selectGroup(group, res, skippedProblem ? skippedNote(skippedProblem) : undefined);
         return;
       }
-      mark(idx, res.problem);
+      entry.row = { ...entry.row, problem: res.problem };
       if (!skippedProblem) skippedProblem = res.problem;
     }
 
     if (mine !== this.choice) return;
+    const options = rows();
     const anyUnreadable = options.some((o) => o.problem === 'unreadable');
     const allRefused = options.every((o) => o.problem === 'refused');
     const title = anyUnreadable ? t('undo.browserBackup.title') : t('undo.backup.allDamaged.title');
@@ -858,7 +853,7 @@ export class Session extends StandardSession {
         : t('undo.backup.allDamaged.body');
     if (prev) {
       await this.restorePreviousBackup(prev, mine, {
-        browserBackups: [...options],
+        browserBackups: options,
         note: { kind: 'err', title, sub: t('undo.browserBackup.keepChosen'), usable: true },
       });
       return;
@@ -866,7 +861,7 @@ export class Session extends StandardSession {
     this.dispatch({
       type: 'undo',
       patch: {
-        browserBackups: [...options],
+        browserBackups: options,
         hasBrowserBackups: true,
         ready: false,
         checking: false,

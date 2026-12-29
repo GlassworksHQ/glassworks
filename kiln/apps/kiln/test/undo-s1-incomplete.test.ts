@@ -92,7 +92,7 @@ function makeFakeFastboot(initialParts: Map<string, Uint8Array>, failOnPart?: st
   };
 }
 
-function makeRealS1Session(store: BackupStore, fb?: InstallerLink) {
+function makeRealS1Session(store: BackupStore, fb?: InstallerLink, recipe = s1Plus) {
   const panel: PanelShell = {
     run: vi.fn(async () => ({ out: '', code: 0 })),
     push: vi.fn(async () => {}),
@@ -100,12 +100,12 @@ function makeRealS1Session(store: BackupStore, fb?: InstallerLink) {
   };
   const frame = {
     ...s1PlusUi,
-    recipe: s1Plus,
+    recipe,
     giveBack: async () => ({ app: 'removed' as const, note: 'Glassworks is removed.' }),
   };
   const fakeFel: LoaderDevice = { log: () => {}, close: async () => {} };
   const s = new Session({
-    recipe: s1Plus,
+    recipe,
     frame,
     requestFel: async () => fakeFel,
     asset: async () => new Uint8Array(0),
@@ -154,6 +154,28 @@ describe('Aqara S1 half-finished install backup preference (#5146 round 3 point 
     expect(s.store.state.undo.fallbackNote).toBe(SKIPPED_INCOMPLETE_NOTE);
     expect(filesSpy).toHaveBeenCalledTimes(1);
     expect(filesSpy).toHaveBeenCalledWith(expect.objectContaining({ id: orig.meta.id }));
+    s.close();
+  });
+
+  it('skips an earlier backup the recipe names when it is not in the list, or not earlier, and keeps the newest', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-r3-stray');
+    await saveS1Backup(store, 's1-backup-20261112-090000', '2026-11-12T09:00:00Z', {
+      boot: makeBoot(0x31), vbmeta: makeVbmeta(0x21), bootloader: stockSplash,
+    });
+    const newest = await saveS1Backup(store, 's1-backup-20261220-100000', '2026-12-20T10:00:00Z', {
+      boot: makeBoot(0x32), vbmeta: makeVbmeta(0x22), bootloader: stockSplash,
+    });
+    const preferEarlier = vi.fn(async ({ candidate }: { candidate: BackupMeta }) => [
+      { ...candidate, id: 's1-backup-not-in-the-list' }, candidate,
+    ]);
+    const { s } = makeRealS1Session(store, undefined, { ...s1Plus, backup: { ...s1Plus.backup, preferEarlier } });
+    await s.openUndo();
+
+    expect(preferEarlier).toHaveBeenCalledOnce();
+    expect(s.store.state.undo).toMatchObject({ selectedId: newest.meta.id, ready: true, checking: false });
+    expect(s.store.state.undo.fallbackNote).toBeUndefined();
+    expect(s.store.state.undo.browserBackups?.map((o) => o.problem)).toEqual([undefined, undefined]);
     s.close();
   });
 
