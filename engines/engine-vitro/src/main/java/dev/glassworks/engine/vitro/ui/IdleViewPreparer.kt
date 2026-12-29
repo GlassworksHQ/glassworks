@@ -406,7 +406,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
                 owner.keptViews.drop(index)
                 return false
             }
-            if (!memory.measure(index, budget)) return false
+            // A finished one was measured after its last layout, and nothing changes it while it waits.
+            if (!memory.measure(index, budget, again = index in owner.viewCache.unfinished)) return false
         }
         return true
     }

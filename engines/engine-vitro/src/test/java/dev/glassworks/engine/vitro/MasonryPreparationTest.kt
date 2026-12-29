@@ -444,10 +444,12 @@ class MasonryPreparationTest {
             run.prepare(views = 6)
             val waiting = run.owner.viewCache.preparedViews
             val used = waiting.sumOf { PreparedViewMemory(run.owner).estimateTreeBytes(it) }
+            assertEquals("$total MB: the sizes kept", used, waiting.sumOf { run.owner.viewCache.preparedBytes.getValue(it) })
             assertTrue("$total MB: ${waiting.size} views", waiting.size in 1..most)
             assertTrue("$total MB: $used bytes", used <= limit shl 20)
             assertEquals("$total MB: built $built", order.filter { it in built }, built.distinct())
-            assertTrue(run.owner.viewCache.unfinished.keys.none { it in waiting && run.owner.scheduler.building?.index == it })
+            assertNull("$total MB: nothing is being built any more", run.owner.scheduler.building)
+            assertFalse("$total MB", planner.isScheduled)
 
             // Android has little left: the views go, the least likely first, and none comes back.
             val visible = run.owner.viewCache[0]

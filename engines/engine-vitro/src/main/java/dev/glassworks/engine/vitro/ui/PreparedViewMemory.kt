@@ -25,10 +25,11 @@ internal class PreparedViewMemory(private val owner: VitroView) {
         return stay.size < budget.maxViews && used + minimum(next) <= budget.maxBytes
     }
 
-    fun measure(index: Int, budget: IdleViewPreparer.Budget): Boolean {
+    /** Drops [index] when the waiting views are over [budget] with it. [again]: walks its tree, not only its last size. */
+    fun measure(index: Int, budget: IdleViewPreparer.Budget, again: Boolean = true): Boolean {
         val cache = owner.viewCache
         if (index !in cache.preparedViews || index == owner.currentViewIndex) return false
-        val size = estimateTreeBytes(index)
+        val size = cache.preparedBytes[index]?.takeUnless { again } ?: estimateTreeBytes(index)
         cache.preparedBytes[index] = size
         val used = cache.preparedViews.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES }
         if (used <= budget.maxBytes && cache.preparedViews.size <= budget.maxViews) return true
