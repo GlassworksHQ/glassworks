@@ -1,6 +1,8 @@
 /* Kiln Uplight wizard shell: centered step rail in header, two-column desktop (words on ground, stage in light),
    naturally-scrolling phone layout with stage at top. Scoped to .page so LAN setup and PR 2 pages stay untouched. */
 .page {
+  /* Keep the illustration and sticky rail below dialogs portaled to the body, even on narrow screens. */
+  isolation: isolate;
   width: min(100%, 1280px);
   min-height: 100dvh;
   margin: 0 auto;

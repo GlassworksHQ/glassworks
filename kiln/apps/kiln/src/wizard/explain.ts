@@ -1,7 +1,8 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
-// the one most likely fix. Matched on the engine's messages, first match wins.
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+// the one most likely fix. Prefer the failed check to a guess based on an error's wording.
+import { BackupRefused, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
+import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
 
 interface Rule {
@@ -95,24 +96,33 @@ const cleanTips = (): [string, string][] => [
 export type Written = 'none' | 'maybe' | 'verified' | 'putBack';
 
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
-export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1): Failure {
+export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1, stop?: InstallStop): Failure {
   const raw = e instanceof Error ? e.message : String(e);
+  const diagnosis = diagnose(e, stop);
+  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
+    ? diagnosisAdvice(diagnosis) : undefined;
+  if (stop?.loader === 'unconfirmed') written = 'maybe';
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const rule = installed && named('NotFoundError')(e)
     ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
-    : rules().find((r) => r.test(e, raw));
+    : precise ?? rules().find((r) => r.test(e, raw));
   const known = earlier === 'written' || earlier === 'apps';
   const none = written === 'none' || written === 'putBack';
   const before = none && !installed && known;
   const unsure = none && !installed && earlier === 'unknown';
   const changed = !installed && (!none || known);
-  const said = e instanceof WipeRefused ? t('explain.said.wipeRefused')
+  const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
+    : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
+    : changed ? t('explain.title.writing') : t('explain.title.other');
+  const said = stop?.loader === 'unconfirmed' ? t('diagnosis.unconfirmed')
+    : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
     : before ? (earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.earlierApps'))
     : unsure ? t('explain.said.unsure')
+    : written === 'putBack' && stop?.loader === 'restored' ? t('diagnosis.restored')
     : written === 'putBack' ? t('explain.said.putBack')
     : t('explain.said.nothing');
   // a refused backup: the way on is another backup or undo by hand, not this one again.
@@ -124,14 +134,15 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : changed
       ? t('explain.fix.undo')
       : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
-  const connectHelp = !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
+  const connectHelp = !precise && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
-    title: rule?.title ?? (changed ? t('explain.title.writing') : t('explain.title.other')),
+    ...(diagnosis && { diagnosis }),
+    title: rule?.title ?? fallbackTitle,
     body: t('explain.body', { said, fix }, ['said', 'fix']),
     happened: said,
     fix,
     wrote: changed,
-    tips: changed ? writtenTips() : cleanTips(),
+    tips: changed ? writtenTips() : precise && diagnosis?.check !== 'bootMismatch' ? [] : cleanTips(),
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),

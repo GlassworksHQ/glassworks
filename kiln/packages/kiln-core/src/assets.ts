@@ -6,6 +6,19 @@ import { MAX_RETRY_AFTER_MS, STALL_MS, retryAfterMs } from './download';
 
 export { STALL_MS };
 
+/** An installer download can fail inside a recipe, even while the screen says "Preparing". */
+export class AssetError extends Error {
+  constructor(message: string, readonly check: 'assetDownload' | 'assetMismatch' | 'noRelease',
+    readonly asset?: string, readonly status?: number) {
+    super(message);
+  }
+}
+
+function downloadFailure(error: unknown, name: string): never {
+  if (error instanceof AssetError) throw error;
+  throw new AssetError(error instanceof Error ? error.message : String(error), 'assetDownload', name);
+}
+
 export interface AssetsOptions {
   /** No bytes (or no answer) for this long ends the download with an error; default STALL_MS. */
   stallMs?: number;
@@ -82,9 +95,9 @@ export class Assets<A extends string> {
       w.arm();
       const p = (async () => {
         const r = await w.race(this.f(`${this.base}manifest.json`, { cache: 'no-cache', signal: w.signal }));
-        if (!r.ok) throw new Error(`installer files are missing (manifest.json: HTTP ${r.status})`);
+        if (!r.ok) throw new AssetError(`installer files are missing (manifest.json: HTTP ${r.status})`, 'assetDownload', 'manifest.json', r.status);
         return JSON.parse(new TextDecoder().decode(await readAll(r, w))) as Manifest<A>;
-      })().finally(() => w.stop());
+      })().catch((e) => downloadFailure(e, 'manifest.json')).finally(() => w.stop());
       p.catch(() => { if (this.manifest === p) this.manifest = undefined; });
       this.manifest = p;
     }
@@ -99,7 +112,7 @@ export class Assets<A extends string> {
   get(name: A, onProgress?: (done: number, total: number) => void): Promise<Uint8Array> {
     let p = this.cache.get(name);
     if (!p) {
-      p = this.load(name, onProgress);
+      p = this.load(name, onProgress).catch((e) => downloadFailure(e, name));
       p.catch(() => this.cache.delete(name));
       this.cache.set(name, p);
     }
@@ -120,7 +133,7 @@ export class Assets<A extends string> {
       await (this.o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(got.wait);
     }
     const sha = toHex(await crypto.subtle.digest('SHA-256', out as Uint8Array<ArrayBuffer>));
-    if (sha !== entry.sha256) throw new Error(`${name} failed its SHA-256 check (got ${sha.slice(0, 16)}…): refusing to use it`);
+    if (sha !== entry.sha256) throw new AssetError(`${name} failed its SHA-256 check (got ${sha.slice(0, 16)}…): refusing to use it`, 'assetMismatch', name);
     return out;
   }
 
@@ -138,13 +151,13 @@ export class Assets<A extends string> {
         void r.body?.cancel().catch(() => {});
         return { wait: retryAfterMs(r.headers.get('retry-after')) ?? 1000 };
       }
-      if (!r.ok || !r.body) throw new Error(`could not download ${name} (HTTP ${r.status})`);
+      if (!r.ok || !r.body) throw new AssetError(`could not download ${name} (HTTP ${r.status})`, 'assetDownload', name, r.status);
       reader = r.body.getReader();
       for (;;) {
         const { done, value } = await w.race(reader.read());
         if (done) break;
         w.arm();
-        if (got + value.length > out.length) throw new Error(`${name} is larger than the manifest says`);
+        if (got + value.length > out.length) throw new AssetError(`${name} is larger than the manifest says`, 'assetMismatch', name);
         out.set(value, got);
         got += value.length;
         onProgress?.(got, entry.size);
@@ -155,7 +168,7 @@ export class Assets<A extends string> {
     } finally {
       w.stop();
     }
-    if (got !== entry.size) throw new Error(`${name}: got ${got} bytes, expected ${entry.size}`);
+    if (got !== entry.size) throw new AssetError(`${name}: got ${got} bytes, expected ${entry.size}`, 'assetMismatch', name);
     return out;
   }
 }

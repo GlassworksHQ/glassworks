@@ -12,10 +12,11 @@ import { madeFrom } from '../i18n/made';
 import type { useKilnT } from '../i18n/kiln';
 import type { useText } from '../i18n/I18n';
 import type { DoneState, WizardState } from './state';
+import { needsReview } from './diagnosis';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand' | 'review';
 export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
@@ -725,6 +726,8 @@ export function failureAdvice(
   } else if (copyRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
+  } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {
+    primaryAction = 'review';
   } else {
     primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
     secondaryUndo = wroteBeforeBackup && canUndo;

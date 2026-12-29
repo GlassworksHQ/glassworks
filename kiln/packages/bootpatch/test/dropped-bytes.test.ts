@@ -33,13 +33,17 @@ describe('bytes the repack would drop', () => {
   });
 
   it('refuses a non-zero byte between the last block and the vbmeta block', async () => {
-    await expect(patch(image({ tail: new Uint8Array([0, 0, 1]) }))).rejects.toThrow('unsupported');
+    const refused = patch(image({ tail: new Uint8Array([0, 0, 1]) }));
+    await expect(refused).rejects.toThrow('unsupported');
+    await expect(refused).rejects.toMatchObject({ reason: { kind: 'bootTail', version: 2, pageSize: 2048, region: 'afterBlocks' } });
   });
 
   it('refuses a non-zero byte between the vbmeta block and the footer', async () => {
     const b = image();
     b[b.length - 65] = 1;
-    await expect(patch(b)).rejects.toThrow('unsupported');
+    const refused = patch(b);
+    await expect(refused).rejects.toThrow('unsupported');
+    await expect(refused).rejects.toMatchObject({ reason: { kind: 'bootTail', region: 'beforeFooter' } });
   });
 
   it('refuses a non-zero byte at the end of an image without AVB data', async () => {
