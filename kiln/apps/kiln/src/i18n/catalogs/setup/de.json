@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Dieser Code hat nicht gepasst. Schau auf dein Panel und versuch es noch mal.",
   "lan.connectingNote": "Verbindung zum Panel wird hergestellt.",
   "lan.error.notClosed": "Deine Einstellungen sind gespeichert. Wir konnten nicht bestätigen, dass die Verbindung zum Panel getrennt wurde. Versuche es erneut, um die Einrichtung abzuschließen.",
+  "lan.savedProgress": "Das Panel hat alles behalten, was du bisher gespeichert hast. Mach hier weiter.",
   "setup.changedElsewhere": "Ein anderes Gerät hat diese Einstellung geändert. Wir haben die Änderung beibehalten.",
   "wifi.lan.joinNote": "Das Panel wechselt jetzt zu {ssid}. Diese Seite kann ihm nicht in ein anderes Netzwerk folgen. Mach deshalb auf dem Bildschirm des Panels weiter und verbinde dieses Gerät wieder mit deinem normalen WLAN.",
   "wifi.lan.stillOnHotspot": "Das WLAN zur Einrichtung des Panels ist noch aktiv, es ist also {ssid} nicht beigetreten. Prüfe Netzwerk und Passwort und versuche es erneut.",

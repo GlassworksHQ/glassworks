@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Ten kod nie pasuje. Sprawdź na panelu i spróbuj ponownie.",
   "lan.connectingNote": "Łączenie z panelem.",
   "lan.error.notClosed": "Ustawienia zostały zapisane. Nie udało się potwierdzić, czy ta przeglądarka rozłączyła się z panelem. Spróbuj ponownie, aby zakończyć.",
+  "lan.savedProgress": "Panel zachował wszystkie zapisane dotąd ustawienia. Kontynuuj od tego miejsca.",
   "setup.changedElsewhere": "Inne urządzenie zmieniło to ustawienie. Ta zmiana została zachowana.",
   "wifi.lan.joinNote": "Panel przełącza się teraz na {ssid}. Ta strona nie może za nim podążyć do innej sieci, więc kontynuuj na ekranie panelu i połącz to urządzenie z powrotem ze swoim zwykłym Wi-Fi.",
   "wifi.lan.stillOnHotspot": "Panel nadal ma włączone Wi-Fi konfiguracyjne, więc nie dołączył do {ssid}. Sprawdź sieć i hasło, a potem spróbuj ponownie.",

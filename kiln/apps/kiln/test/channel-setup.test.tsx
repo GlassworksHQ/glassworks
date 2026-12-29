@@ -7,6 +7,8 @@ import type { ByteStream } from '@glassworks/improv-serial';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ChannelSetup, type SetupSteps } from '../src/setup/channelSetup';
 import { HomeAssistant, Panes, Radio, RadioNext } from '../src/setup/steps';
+import { LanSession } from '../src/lan/lanSession';
+import { CODE, fakePanel } from './faults/lanPanel';
 import type { Setup } from '../src/wizard/state';
 
 afterEach(() => cleanup());
@@ -65,6 +67,23 @@ function controller(panel: ReturnType<typeof lanPanel>) {
 }
 
 describe('the setup steps over the LAN', () => {
+  it.each(['dashboard', 'panes'])('shows what is kept when the panel has no %s completion flag (#5290)', async step => {
+    const p = fakePanel({ online: true });
+    p.st.ha = { signedIn: true, url: 'http://homeassistant.local:8123' };
+    if (step === 'dashboard') p.st.ha.engine = 'vitro';
+    else p.st.panes = [{ id: 'assist', title: 'Voice', detail: '', on: true }];
+    const page = new LanSession(p);
+    await page.start();
+    await page.showCode();
+    await page.enterCode(CODE);
+    const view = page.state.view;
+    if (view.at !== 'setup' || view.setup.phase !== 'ha') throw new Error('Expected Home Assistant');
+    const ui = render(<HomeAssistant busy={false} steps={page} setup={view.setup} />);
+    expect(screen.getByText(/saved so far/)).toBeTruthy();
+    ui.unmount();
+    await page.finish();
+  });
+
   it('an unpaired browser reads the state, and is told to pair when it changes something', async () => {
     const panel = lanPanel();
     const c = controller(panel);

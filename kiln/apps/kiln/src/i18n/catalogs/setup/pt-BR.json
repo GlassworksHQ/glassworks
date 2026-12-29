@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Esse código não bateu. Olhe no painel e tente de novo.",
   "lan.connectingNote": "Conectando ao painel.",
   "lan.error.notClosed": "Suas configurações foram salvas. Não foi possível confirmar se este navegador se desconectou do painel. Tente novamente para concluir.",
+  "lan.savedProgress": "O painel manteve tudo o que você salvou até agora. Continue daqui.",
   "setup.changedElsewhere": "Outro dispositivo alterou esta configuração. Mantivemos a alteração.",
   "wifi.lan.joinNote": "O painel está mudando para a rede {ssid}. Esta página não consegue acompanhar a troca de rede. Continue na tela do painel e reconecte este dispositivo ao Wi-Fi de sempre.",
   "wifi.lan.stillOnHotspot": "O Wi-Fi de configuração do painel continua ativo, então o painel não se conectou à rede {ssid}. Confira a rede e a senha e tente novamente.",

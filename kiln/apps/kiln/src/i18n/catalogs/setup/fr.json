@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Ce code ne correspond pas. Vérifie sur ton panneau et réessaie.",
   "lan.connectingNote": "Connexion au panneau.",
   "lan.error.notClosed": "Tes réglages sont enregistrés. Impossible de confirmer que ce navigateur s’est déconnecté du panneau. Réessaie pour terminer.",
+  "lan.savedProgress": "Le panneau a gardé tout ce que tu as enregistré. Continue ici.",
   "setup.changedElsewhere": "Un autre appareil a modifié ce réglage. Sa modification a été conservée.",
   "wifi.lan.joinNote": "Le panneau passe sur le réseau {ssid}. Cette page ne peut pas le suivre sur un autre réseau. Continue sur l’écran du panneau et reconnecte cet appareil à ton Wi-Fi habituel.",
   "wifi.lan.stillOnHotspot": "Le panneau a toujours son Wi-Fi de configuration activé, donc il n’a pas rejoint {ssid}. Vérifie le réseau et le mot de passe, puis réessaie.",

@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Quel codice non corrisponde. Controlla sul pannello e riprova.",
   "lan.connectingNote": "Connessione al pannello.",
   "lan.error.notClosed": "Le impostazioni sono salvate. Non è stato possibile confermare la disconnessione di questo browser dal pannello. Riprova per terminare.",
+  "lan.savedProgress": "Il pannello ha mantenuto tutto ciò che hai salvato finora. Continua da qui.",
   "setup.changedElsewhere": "Un altro dispositivo ha modificato questa impostazione. La modifica è stata mantenuta.",
   "wifi.lan.joinNote": "Il pannello sta passando a {ssid}. Questa pagina non può seguirlo su un’altra rete. Prosegui sullo schermo del pannello e ricollega questo dispositivo al Wi-Fi abituale.",
   "wifi.lan.stillOnHotspot": "Il pannello ha ancora attivo il Wi-Fi di configurazione, quindi non si è connesso a {ssid}. Controlla la rete e la password, e riprova.",

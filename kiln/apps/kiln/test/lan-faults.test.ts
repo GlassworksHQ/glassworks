@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { address, LanRun, type Cut } from './faults/lan';
 import { CODE, fakePanel } from './faults/lanPanel';
 import { LanSession } from '../src/lan/lanSession';
-import { known } from './faults/known';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -36,20 +35,34 @@ async function replay(cut: Cut) {
 
 for (const [i, step] of clean.trace.entries()) {
   const at = i + 1;
-  const last = clean.saves[clean.savedAt[i]! - 1];
   for (const fault of ['close tab', 'restart', 'change Wi-Fi'] as const) {
-    const name = `LAN ${at} ${step} [${fault}]`;
-    const run = () => replay({ at, fault });
-    if (last === 'ha.set_dashboard') known(`#5290 ${name}`, /^resume panes returned to ha without explanation$/, run);
-    else if (last === 'panes.set') known(`#5290 ${name}`, /^resume radio returned to ha without explanation$/, run);
-    else if (last === 'set_radio') known(`#5290 ${name}`, /^resume radio-next returned to ha without explanation$/, run);
-    else it(name, run);
+    it(`LAN ${at} ${step} [${fault}]`, () => replay({ at, fault }));
   }
   const name = `LAN ${at} ${step} [lose reply]`;
   const run = () => replay({ at, fault: 'lose reply' });
   const op = step.split(' / ')[1]!;
   if (op === 'POST /setup/done' || clean.saves.includes(op)) it(name, run);
 }
+
+it.each([
+  { answered: false, mode: 'off', phase: 'radio' },
+  { answered: true, mode: 'zigbee_tcp', phase: 'radio-next' },
+  { answered: true, mode: 'off', phase: 'ha' },
+  { answered: undefined, mode: 'off', phase: 'ha' },
+])('#5290 signed in without a dashboard or panes choice, radio $mode answered $answered', async ({ answered, mode, phase }) => {
+  const p = fakePanel({ online: true });
+  Object.assign(p.st.ha, { url: address, signedIn: true });
+  Object.assign(p.st.radio, { answered, mode });
+  const page = new LanSession(p);
+  await page.start();
+  expect(page.state.view.at).toBe('pair');
+  await page.showCode();
+  await page.enterCode(CODE);
+  expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase } });
+  if (phase === 'ha') expect(page.state.view).toMatchObject({ setup: { note: expect.stringMatching(/saved/) } });
+  expect(p.asked.every(op => op === 'state')).toBe(true);
+  expect(p.paired).toBe(true);
+});
 
 async function twoBrowsers(dropFirstSave = false) {
   const a = fakePanel({ online: true });

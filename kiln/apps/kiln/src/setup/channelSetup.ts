@@ -221,7 +221,7 @@ export class ChannelSetup {
   }
 
   /** Home Assistant: the address (what the panel found), sign-in on the panel's own page. */
-  async homeAssistant(): Promise<void> {
+  async homeAssistant(note?: string): Promise<void> {
     if (this.d.has?.('home-assistant') === false) return this.shards();
     const g = this.gen;
     const c = await this.connect();
@@ -239,7 +239,7 @@ export class ChannelSetup {
       }
       this.haState(s, { note: cur.note, signingIn: cur.signingIn, busy: cur.busy, error: cur.error });
     };
-    this.haState(c.state!);
+    this.haState(c.state!, { note });
     clearInterval(this.haTimer);
     this.haTimer = setInterval(() => {
       if (!this.d.here() || this.d.phase().phase !== 'ha') { clearInterval(this.haTimer); return; }
@@ -256,8 +256,20 @@ export class ChannelSetup {
     const c = await this.connect();
     if (g !== this.gen) return;
     if (!c) { this.d.unreachable(); return; }
-    if (c.state?.online !== false) { await this.homeAssistant(); return; }
-    await this.scanWifi();
+    const st = c.state!;
+    if (st.online === false) return this.scanWifi();
+    if (!st.ha.signedIn) return this.homeAssistant();
+    // Dashboard and pane values can be defaults. Neither tells us whether
+    // the person answered that step. Only the radio has an explicit answer.
+    if (!hasDashboardChoice(st.ha) && !st.panes?.length) {
+      if (st.radio?.answered === false) return this.radio();
+      if (st.radio?.answered && st.radio.mode !== 'off') {
+        const plan = await this.followUp(st, st.radio.mode);
+        if (g !== this.gen || !this.d.here()) return;
+        if (plan) { this.d.show({ phase: 'radio-next', plan }); return; }
+      }
+    }
+    return this.homeAssistant(t('lan.savedProgress'));
   }
 
   /** The networks the panel sees, from a fresh scan. */
@@ -588,11 +600,14 @@ export class ChannelSetup {
         return;
       }
     }
-    const st = this.channel!.state!;
-    const app = mode === 'thread_router' ? await this.d.app().catch(() => undefined) : undefined;
+    const plan = await this.followUp(this.channel!.state!, mode);
     if (stale()) return;
-    const plan = radioPlan(mode, st.ip ?? this.ip ?? '<panel IP>', st.ha.url ?? '', st.radio.allowed, app ?? {});
     if (plan) { this.d.show({ phase: 'radio-next', plan }); return; }
     await this.d.done();
+  }
+
+  private async followUp(st: SetupState, mode: string) {
+    const app = mode === 'thread_router' ? await this.d.app().catch(() => undefined) : undefined;
+    return radioPlan(mode, st.ip ?? this.ip ?? '<panel IP>', st.ha.url ?? '', st.radio.allowed, app ?? {});
   }
 }

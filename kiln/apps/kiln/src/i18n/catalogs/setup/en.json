@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "That code didn't match. Check your panel and try again.",
   "lan.connectingNote": "Connecting to the panel.",
   "lan.error.notClosed": "Your settings are saved. We couldn't confirm that this browser disconnected from the panel. Try again to finish.",
+  "lan.savedProgress": "The panel kept everything you saved so far. Continue from here.",
   "setup.changedElsewhere": "Another device changed this setting. We kept its change.",
   "wifi.lan.joinNote": "The panel is switching to {ssid} now. This page can't follow it across networks, so continue on the panel's screen and reconnect this device to your regular Wi-Fi.",
   "wifi.lan.stillOnHotspot": "The panel still has its setup Wi-Fi up, so it didn't join {ssid}. Check the network and password, and try again.",

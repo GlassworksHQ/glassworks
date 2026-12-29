@@ -192,9 +192,6 @@ export class LanRun {
     }
     const expected = saved.includes('set_radio') ? 'radio-next' : saved.includes('panes.set') ? 'radio'
       : saved.includes('ha.set_dashboard') ? 'panes' : 'ha';
-    if (s.phase === 'ha' && expected !== 'ha' && !s.note && !s.error) {
-      throw new Error(`resume ${expected} returned to ha without explanation`);
-    }
-    check(s.phase === expected || (s.phase === 'ha' && (s.note || s.error)), `expected ${expected} after reconnect`);
+    check(s.phase === expected || (s.phase === 'ha' && s.note?.includes('saved')), `expected ${expected} or a saved progress note after reconnect`);
   }
 }

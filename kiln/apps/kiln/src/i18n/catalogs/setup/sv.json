@@ -45,6 +45,7 @@
   "lan.error.codeRefused": "Den koden stämde inte. Titta på panelen och försök igen.",
   "lan.connectingNote": "Ansluter till panelen.",
   "lan.error.notClosed": "Dina inställningar är sparade. Vi kunde inte bekräfta att webbläsaren kopplades från panelen. Försök igen för att slutföra.",
+  "lan.savedProgress": "Panelen har behållit allt du sparat hittills. Fortsätt här.",
   "setup.changedElsewhere": "En annan enhet ändrade den här inställningen. Vi behöll ändringen.",
   "wifi.lan.joinNote": "Panelen byter till {ssid} nu. Den här sidan kan inte följa med mellan nätverk, så fortsätt på panelens skärm och anslut den här enheten till ditt vanliga wifi igen.",
   "wifi.lan.stillOnHotspot": "Panelens wifi för konfiguration är fortfarande igång, så den anslöt inte till {ssid}. Kontrollera nätverket och lösenordet och försök igen.",
