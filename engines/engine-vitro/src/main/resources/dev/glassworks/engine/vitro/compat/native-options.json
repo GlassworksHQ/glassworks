@@ -1603,7 +1603,7 @@
         "attribute": "@bubbleSubAttribute",
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
-        "state_content": {"list": "@bubbleSubContent"},
+        "state_content": {"list": "@bubbleStateContent"},
         "show_background": "@bool",
         "state_background": "@bool",
         "light_background": "@bool",
@@ -1625,12 +1625,9 @@
       "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
       "why": "Bubble formats a forecast or a nested attribute its own way"
     },
-    "bubbleSubContent": {
-      "anyOf": [
-        {"values": ["last-changed", "last-updated", "last-triggered"]},
-        {"pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"}
-      ],
-      "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
+    "bubbleStateContent": {
+      "pattern": "^\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*$",
+      "why": "Bubble formats templates, nested attributes and forecasts itself"
     },
     "bubbleSubConditions": {"list": "@bubbleSubCondition"},
     "bubbleSubCondition": {
@@ -1667,7 +1664,7 @@
         "attribute": "@bubbleSubAttribute",
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
-        "state_content": {"list": "@bubbleSubContent"},
+        "state_content": {"list": "@bubbleStateContent"},
         "scrolling_effect": "@bool",
         "fill_width": "@bool",
         "width": {"range": [0, null], "exclusive": ["min"], "why": "Vitro reads a sub-button's width as a number"},
@@ -1748,6 +1745,7 @@
         "show_state": "@bool",
         "show_attribute": "@bool",
         "attribute": "@bubbleAttribute",
+        "state_content": {"list": "@bubbleStateContent"},
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
@@ -1913,6 +1911,7 @@
         "show_state": "@bool",
         "show_attribute": "@bool",
         "attribute": "@bubbleAttribute",
+        "state_content": {"list": "@bubbleStateContent"},
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
@@ -3569,7 +3568,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. Buttons, sliders, media players and pop-up headers share state_content with sub-buttons. Unsupported lists and styles outside bubbleStyles go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
@@ -3626,7 +3625,7 @@
           }
         },
         "media-player": {
-          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, state_content, button_type and sub-buttons that are menus or sliders.",
+          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and sub-buttons that are menus or sliders.",
           "keys": {
             "card_type": "any",
             "entity": {"entity": ["media_player"]},
@@ -3638,6 +3637,7 @@
             "show_state": "@bool",
             "show_attribute": "@bool",
             "attribute": "@bubbleAttribute",
+            "state_content": {"list": "@bubbleStateContent"},
             "show_last_changed": "@bool",
             "show_last_updated": "@bool",
             "scrolling_effect": "@bool",
@@ -3680,6 +3680,7 @@
             "show_state": "@bool",
             "show_attribute": "@bool",
             "attribute": "@bubbleAttribute",
+            "state_content": {"list": "@bubbleStateContent"},
             "show_last_changed": "@bool",
             "show_last_updated": "@bool",
             "use_accent_color": "@bool",
