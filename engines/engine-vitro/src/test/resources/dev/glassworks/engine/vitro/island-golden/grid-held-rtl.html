@@ -3815,7 +3815,7 @@ function settleCode(result) {
   if (result === 'cancelled') {
     try { sendIfOpen({ type: 'cancelCode', id: pending.id }); } catch {}
   }
-  pending.done(result);
+  pending.done(result, pending.id);
 }
 function discardActions() {
   pendingDomActions.clear();
@@ -3871,7 +3871,7 @@ window.__vitroCode = async (node, params, kind) => {
     const value = protect[kind];
     if (typeof answer !== 'function' || !(typeof value === 'string' && value.length || Number.isFinite(value))) return cancel();
     return new Promise(resolve => {
-      requestCode({ kind, expected: String(value) }, result => {
+      requestCode({ kind, expected: String(value) }, (result, id) => {
         try {
           if (!node.isConnected || node._protectedAction !== config || config.tap_action.protect !== protect ||
               protect[kind] !== value) return resolve(cancel());
@@ -3879,7 +3879,7 @@ window.__vitroCode = async (node, params, kind) => {
           else if (result === 'approved') {
             const success = protect.success_message;
             delete protect.success_message;
-            approvedPress = { config, node, success };
+            approvedPress = { config, node, success, id };
             try { answer(value); } finally { approvedPress = undefined; }
           } else cancel();
         } catch { cancel(); }
@@ -3927,14 +3927,16 @@ function runAction(config, gesture, node) {
     if (!haConnected) return;
     const id = wsId++;
     const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
-    if (sendIfOpen({ type: 'action', id, action: ask })) {
+    if (sendIfOpen({ type: 'action', id, action: ask, protectedId: approved?.id })) {
       keepAction(id, node, () => fireCustomAction(node, action));
     }
     return;
   }
   if (approved) {
     action = cleanAction(action);
-    if (action && haConnected) sendIfOpen({ type: 'action', action, entity: config.entity || '', success: approved.success });
+    if (action && !action.protect && haConnected) {
+      sendIfOpen({ type: 'action', action, entity: config.entity || '', protectedId: approved.id, success: approved.success });
+    }
     return;
   }
   if (action.action === 'toggle') {

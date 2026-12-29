@@ -311,28 +311,36 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         } else runAction(action, defaultEntityId)
     }
 
-    private fun runAction(action: ActionConfig, defaultEntityId: String?) {
+    /** After confirmation. A protected island can report success only when a local action ran or HA accepted a call. */
+    internal fun runAction(action: ActionConfig, defaultEntityId: String?, onSuccess: (() -> Unit)? = null) {
         if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.haUser().optBoolean("is_admin")) return
         // HA's handleAction tells in a toast when an action has nothing to act on.
         fun missing(key: String) = showToast(HaToast(HaText.ui(key)))
         when (action.action) {
             "none" -> Unit
             "toggle" -> defaultEntityId?.let(::toggleEntity) ?: missing("ui.panel.lovelace.cards.actions.no_entity_toggle")
-            "assist" -> { scope.beside?.opens?.invoke(CardScope.Opens.ASSIST); session.openAssist(action.startListening, action.pipelineId) }
+            "assist" -> {
+                scope.beside?.opens?.invoke(CardScope.Opens.ASSIST)
+                session.openAssist(action.startListening, action.pipelineId)
+                onSuccess?.invoke()
+            }
             // HA's handleAction: the action's own `entity`, else the card's.
-            "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
+            "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo)?.also { onSuccess?.invoke() }
+                ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
             "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }
-                ?.let(if (action.replace) navigateReplace else navigate)
+                ?.let(if (action.replace) navigateReplace else navigate)?.also { onSuccess?.invoke() }
                 ?: missing("ui.panel.lovelace.cards.actions.no_navigation_path")
             "call-service", "perform-action" -> {
                 val svc = action.service?.takeIf { it.isNotEmpty() } ?: return missing("ui.panel.lovelace.cards.actions.no_action")
                 val domain = svc.substringBefore('.', "")
                 val name = svc.substringAfter('.', "")
                 if (domain.isNotEmpty() && name.isNotEmpty()) {
-                    callService(domain, name, action.serviceData, action.target)
+                    if (onSuccess == null) callService(domain, name, action.serviceData, action.target)
+                    else callServiceThen(domain, name, action.serviceData, action.target) { if (it) onSuccess() }
                 }
             }
-            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate) ?: missing("ui.panel.lovelace.cards.actions.no_url")
+            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate)?.also { onSuccess?.invoke() }
+                ?: missing("ui.panel.lovelace.cards.actions.no_url")
             // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
             "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
         }

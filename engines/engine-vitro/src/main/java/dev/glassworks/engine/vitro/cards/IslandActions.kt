@@ -49,9 +49,13 @@ internal class IslandActions(private val ctx: VitroCardContext, private val send
             if (visit !== here) return@post
             ctx.guarded {
                 val url = ctx.pageUrl()
-                fun current() = visit === here && ctx.pageUrl() == url
+                val approval = if (msg.has("protectedId")) {
+                    codes.takeApproval(msg.opt("protectedId"), send) ?: return@guarded
+                } else null
+                fun current() = visit === here && ctx.pageUrl() == url && approval?.invoke() != false
                 when (msg.opt("type")) {
                     "action" -> {
+                        if (!current()) return@guarded
                         val raw = msg.optJSONObject("action") ?: return@guarded
                         val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return@guarded
                         handleIslandAction(ctx, action, msg, send, ::current)
@@ -74,13 +78,7 @@ private fun handleIslandAction(
     ctx: VitroCardContext, raw: JSONObject, msg: JSONObject, send: (JSONObject) -> Unit, current: () -> Boolean,
 ) {
     val entity = (msg.opt("entity") as? String)?.takeIf { it.isNotEmpty() }
-    val success = (msg.opt("success") as? String)?.takeIf { it.isNotEmpty() }
-    fun call(domain: String, service: String, data: JSONObject?, target: JSONObject?) {
-        if (success == null) ctx.callService(domain, service, data, target)
-        else ctx.callServiceThen(domain, service, data, target) { ok ->
-            if (ok && current()) ctx.showToast(HaToast(success))
-        }
-    }
+    val success = (msg.opt("success") as? String)?.takeIf { msg.has("protectedId") && it.isNotEmpty() }
     when (raw.opt("action")) {
         "toggle" -> {
             if (entity == null || !CardRouter.isEntityId(entity)) return
@@ -90,7 +88,11 @@ private fun handleIslandAction(
                 val state = ctx.store[entity] ?: return@confirm
                 val service = ToggleCommands.toggleAction(state.domain, state.state in ToggleCommands.STATES_OFF)
                 val domain = if (state.domain == "group") "homeassistant" else state.domain
-                call(domain, service, JSONObject().put("entity_id", entity), null)
+                val data = JSONObject().put("entity_id", entity)
+                if (success == null) ctx.callService(domain, service, data, null)
+                else ctx.callServiceThen(domain, service, data, null) { accepted ->
+                    if (accepted && current()) ctx.showToast(HaToast(success))
+                }
             }
         }
         "fire-dom-event" -> {
@@ -103,17 +105,13 @@ private fun handleIslandAction(
         }
         "more-info", "navigate", "url", "assist", "call-service", "perform-action" -> {
             val action = ActionConfig.parse(raw)
-            if (success == null || ctx.scope.lookOnly) return ctx.performAction(action, entity)
+            if (!msg.has("protectedId")) return ctx.performAction(action, entity)
             confirm(ctx, action) { ok ->
                 if (!ok || !current()) return@confirm
-                if (action.action == "call-service" || action.action == "perform-action") {
-                    val service = action.service ?: return@confirm
-                    val domain = service.substringBefore('.', "")
-                    val name = service.substringAfter('.', "")
-                    if (domain.isNotEmpty() && name.isNotEmpty()) call(domain, name, action.serviceData, action.target)
-                } else {
-                    ctx.performAction(action.copy(confirmation = null), entity)
-                    ctx.showToast(HaToast(success))
+                if (success == null) return@confirm ctx.runAction(action, entity)
+                val remote = action.action == "call-service" || action.action == "perform-action"
+                ctx.runAction(action, entity) {
+                    if (!remote || current()) ctx.showToast(HaToast(success))
                 }
             }
         }

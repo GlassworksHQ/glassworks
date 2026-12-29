@@ -15,6 +15,7 @@ private typealias Reply = (JSONObject) -> Unit
 /** One prompt per island. Only the newest document can ask, even while a previous socket is closing. */
 internal class IslandCodes(private val ctx: VitroCardContext, private val senders: Set<Reply>) {
     private var active: Prompt? = null
+    private var approved: Prompt? = null
     private val lastId = IdentityHashMap<Reply, Int>()
 
     fun connected(send: Reply) {
@@ -25,10 +26,22 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
         ctx.main.post {
             lastId.remove(send)
             if (active?.send === send) cancel()
+            if (approved?.send === send) approved = null
         }
     }
 
-    fun cancel() { active?.finish("cancelled") }
+    fun cancel() {
+        approved = null
+        active?.finish("cancelled")
+    }
+
+    /** The card may dispatch one native action synchronously from its approval callback. */
+    fun takeApproval(id: Any?, send: Reply): (() -> Boolean)? {
+        val prompt = approved ?: return null
+        if (prompt.id != id || prompt.send !== send) return null
+        approved = null
+        return prompt::live
+    }
 
     fun receive(msg: JSONObject, send: Reply, visible: () -> Boolean) {
         // Remove the evaluated configuration before posting. No message or data class holds it.
@@ -57,7 +70,11 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
     private inner class Prompt(
         val send: Reply, val id: Int, val visible: () -> Boolean, msg: JSONObject, var expected: String?,
     ) {
-        val epoch = msg.opt("epoch")
+        val epoch = when (val n = msg.opt("epoch")) {
+            is Int -> n.toLong()
+            is Long -> n
+            else -> null
+        }
         val user = ctx.session.knownUserId()
         val page = ctx.pageUrl()
         val kind = msg.opt("kind")
@@ -70,7 +87,7 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
         var unwatchToken: () -> Unit = {}
 
         fun live() = visible() && senders.lastOrNull() === send && ctx.pageUrl() == page &&
-            ctx.haConnected() && (epoch is Int || epoch is Long) && ctx.haConnectionEpoch() == (epoch as Number).toLong() &&
+            ctx.haConnected() && ctx.haConnectionEpoch() == epoch &&
             ctx.session.knownUserId() == user && !ctx.scope.lookOnly
 
         fun validAlarm(): Boolean {
@@ -89,6 +106,7 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
             unsubscribe()
             close?.invoke()
             close = null
+            if (result == "approved") approved = this
             if (senders.lastOrNull() === send) {
                 send(JSONObject().put("type", "codeResult").put("id", id).put("result", result))
             }

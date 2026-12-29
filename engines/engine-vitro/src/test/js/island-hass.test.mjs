@@ -1190,6 +1190,7 @@ test('protected button calls its own callback once and delays its notification u
     await result;
     assert.equal(page.sent('action').length, count + 1);
     assert.deepEqual(page.sent('toast'), []);
+    assert.equal(page.sent('action').at(-1).protectedId, request.id);
     assert.equal(page.sent('action').at(-1).success, 'Accepted');
     assert.ok(!JSON.stringify(page.sent('action')).includes(String(value)));
   }

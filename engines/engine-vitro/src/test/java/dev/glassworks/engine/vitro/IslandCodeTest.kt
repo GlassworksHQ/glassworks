@@ -105,6 +105,35 @@ class IslandCodeTest {
         assertTrue(calls.isEmpty())
     }
 
+    @Test fun pinApprovalIsForOneLiveSocketAndOneAction() {
+        actions.receive(request(1, "pin").put("expected", digits), send)
+        idle()
+        val view = HaCodeDialog.lastView!!
+        assertTrue(view.numeric)
+        view.codeInput.setText(digits)
+        view.press("submit")
+        idle()
+        assertEquals(0, view.codeInput.length())
+        assertEquals(listOf("approved"), results())
+        fun navigate(id: Int, socket: (JSONObject) -> Unit = send) {
+            actions.receive(JSONObject().put("type", "action").put("protectedId", id)
+                .put("action", JSONObject().put("action", "navigate").put("navigation_path", "/lovelace/desk")), socket)
+            idle()
+        }
+        navigate(2)
+        navigate(1) { fail("different socket") }
+        assertTrue(calls.isEmpty())
+        navigate(1)
+        navigate(1)
+        assertEquals(listOf("/lovelace/desk"), calls)
+        password(2)
+        HaCodeDialog.lastView!!.apply { codeInput.setText(sample); press("submit") }
+        idle()
+        epoch++
+        navigate(2)
+        assertEquals(1, calls.size)
+    }
+
     @Test fun cancelDetachDisconnectAndLateAnswersClearTheField() {
         for (i in 1..4) {
             password(i)
@@ -198,15 +227,33 @@ class IslandCodeTest {
         assertEquals(0, later.codeInput.length())
         later.press("submit")
         assertEquals(1, calls.size)
+        store.putLocal(EntityState(alarm, "armed_home", mapOf("code_format" to "number")))
+        ask(3)
+        HaCodeDialog.lastView!!.apply { codeInput.setText(digits); press("submit") }
+        idle()
+        answered!!(true)
+        answered!!(false)
+        idle()
+        assertEquals(listOf("failed", "cancelled", "accepted"), results())
+        assertEquals(2, calls.size)
     }
 
     @Test fun successWaitsForHAAndIsSilentOnRefusal() {
         store.putLocal(EntityState("light.desk", "off", emptyMap()))
+        var id = 0
+        fun approve() {
+            password(++id)
+            HaCodeDialog.lastView!!.apply { codeInput.setText(sample); press("submit") }
+            idle()
+        }
         fun run(kind: String) {
+            approve()
             val action = JSONObject().put("action", kind).put("perform_action", "light.turn_on")
                 .put("data", JSONObject().put("entity_id", "light.desk")).put("navigation_path", "/lovelace/home")
-            actions.receive(JSONObject().put("type", "action").put("success", "Done").put("action", action)
-                .put("entity", "light.desk"), send)
+            val msg = JSONObject().put("type", "action").put("success", "Done").put("action", action)
+                .put("entity", "light.desk").put("protectedId", id)
+            actions.receive(msg, send)
+            actions.receive(msg, send)
             idle()
         }
         run("toggle")
@@ -219,7 +266,12 @@ class IslandCodeTest {
         idle()
         assertEquals(listOf("Done"), toasts)
         run("navigate")
-        assertEquals(listOf("Done", "Done"), toasts)
+        approve()
+        actions.receive(JSONObject().put("type", "action").put("success", "Wrong").put("protectedId", id)
+            .put("action", JSONObject().put("action", "navigate").put("navigation_path", "//outside.invalid")), send)
+        idle()
+        assertEquals(2, toasts.count { it == "Done" })
+        assertFalse("Wrong" in toasts)
         assertEquals(listOf("light.turn_on light.desk", "light.turn_on light.desk", "/lovelace/home"), calls)
     }
 }
