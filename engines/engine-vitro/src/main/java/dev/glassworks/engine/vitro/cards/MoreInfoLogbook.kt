@@ -130,7 +130,7 @@ internal class MoreInfoLogbookView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!started) start()
+        if (!started && visibility == VISIBLE) start()
         viewTreeObserver.addOnScrollChangedListener(onScroll)
     }
 
@@ -138,6 +138,18 @@ internal class MoreInfoLogbookView(
         viewTreeObserver.removeOnScrollChangedListener(onScroll)
         stop()
         super.onDetachedFromWindow()
+    }
+
+    /** HA removes Activity while the entity has no state. An unavailable state still counts. */
+    fun statePresent(present: Boolean) {
+        if (present == (visibility == VISIBLE)) return
+        visibility = if (present) VISIBLE else GONE
+        if (!present) {
+            stop()
+            entries = null
+            error = null
+            render()
+        } else if (isAttachedToWindow) start()
     }
 
     /** Ends the subscription: the dialog closed, or shows something else. */
