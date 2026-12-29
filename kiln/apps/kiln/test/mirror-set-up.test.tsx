@@ -69,7 +69,7 @@ describe('the standard flow after the Mirror\'s image install', () => {
     expect(ss.store.state.setup.phase).toBe('wifi');
   });
 
-  it('then Wi-Fi, Home Assistant and Done, the S1\'s screens', async () => {
+  it('then Wi-Fi, the S1\'s screen, with nothing to do on the Mirror', async () => {
     const wifi = handTo();
     await imageDemo(mirrorEntry, 'flash-setup-wifi', true, {}, wifi.handOver);
     show(wifi.standard(), IMAGE);
@@ -77,7 +77,9 @@ describe('the standard flow after the Mirror\'s image install', () => {
     expect(screen.getByRole('heading', { name: 'Connect to Wi-Fi' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Home Net 5G/ })).toBeTruthy();
     expect(screen.queryByText(/on the panel/)).toBeNull(); // no touch: nothing to do on the Mirror
-    cleanup();
+  });
+
+  it('then Home Assistant, the S1\'s screen', async () => {
     const ha = handTo();
     await imageDemo(mirrorEntry, 'flash-setup-ha', true, {}, ha.handOver);
     show(ha.standard(), IMAGE);
