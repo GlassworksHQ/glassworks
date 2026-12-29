@@ -142,10 +142,12 @@ receipt id appears in a bookmark. Clearing site storage removes local access. A 
 checked in the original tab only. A verified original can be reopened from its exact browser backup
 after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
 
-**Share anonymous install stats with Gather** is off by default. Consent applies to future attempts in
-this browser and can be withdrawn from any installer screen. Each attempt sends at most one result.
+**Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
+picker or installer to stop sharing in this browser, including any result still pending. Clearing Kiln site
+data restores the default. Each eligible attempt sends at most one result.
 On success Kiln records the elapsed range through installation of the app, before optional dashboard
-setup. If available, Kiln uses Android's major version from the existing connection. Private support
+setup. Both outcomes include a recognized OS build or firmware version when available. Generic Android
+uses the Android major version. Kiln never sends a raw fingerprint or a free-form build string. Private support
 and anonymous counting have separate controls, endpoints and storage.
 
 ## Commands

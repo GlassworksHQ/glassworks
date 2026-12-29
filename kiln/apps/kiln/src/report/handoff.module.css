@@ -139,6 +139,16 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 6px 12px;
+  color: var(--muted);
+}
+.upfront {
+  margin-bottom: 20px;
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+.preference a {
+  font-size: 13px;
+  text-underline-offset: 3px;
 }
 .preference .consent {
   align-items: center;
@@ -150,19 +160,86 @@
   height: 16px;
   margin: 0;
 }
-.preference summary {
-  cursor: pointer;
+.preference .explain {
   font-size: 13px;
   color: var(--muted);
+  text-underline-offset: 3px;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
 }
-.preference details[open] {
-  flex: 1 1 100%;
+.stats {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
-.preference p {
+.samples {
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--well);
+  min-width: 0;
+  padding: 14px;
+}
+.sampleHead, .statsFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sampleHead {
+  color: var(--muted);
   font-size: 13px;
-  margin-top: 6px;
+}
+.sampleHead div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.sampleHead button {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 9px;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+.sampleHead button[aria-pressed='true'] {
+  border-color: var(--edge);
+  background: var(--glass);
+  color: var(--fg);
+}
+.samples pre {
+  font: 13px/1.6 var(--f-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+  margin: 14px 0;
+}
+.stats .samples p {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  font-size: 13px;
 }
 @media (max-width: 540px) {
+  .stats:global(.sheet.dialog) {
+    gap: 10px;
+    padding: 18px;
+  }
+  .stats:global(.sheet) p {
+    font-size: 13px;
+  }
+  .stats h3 {
+    margin-bottom: 0;
+  }
+  .samples {
+    padding: 12px;
+  }
+  .samples pre {
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 10px 0;
+  }
+  .sampleHead button {
+    padding-inline: 8px;
+  }
   .request,
   .result {
     padding: 12px;

@@ -291,7 +291,7 @@ export class AppSession {
       // starts from Connect: it holds no device any more
       const panel = this.panel;
       this.panel = undefined;
-      if (stats.active) await stats.readAndroid(panel);
+      if (stats.active) await stats.readBuild(panel);
       stats.success();
       this.set({ screen: 'pick', report: undefined, phases: [], result });
       this.d.handOver?.(panel, result);
