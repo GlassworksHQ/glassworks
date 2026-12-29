@@ -236,10 +236,11 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
     }
     val supportsPrev: Boolean get() = featureBit(16)
     val supportsNext: Boolean get() = featureBit(32)
-    val supportsShuffle: Boolean get() = "shuffle" in a && a["shuffle"] != null
-    val supportsRepeat: Boolean get() = "repeat" in a && a["repeat"] != null
-    val supportsMute: Boolean get() = "is_volume_muted" in a && a["is_volume_muted"] != null
-    val supportsVolumeSet: Boolean get() = "volume_level" in a && a["volume_level"] != null
+    // model.ts:223-237 tests for undefined. A present null still provides the control.
+    val supportsShuffle: Boolean get() = "shuffle" in a
+    val supportsRepeat: Boolean get() = "repeat" in a
+    val supportsMute: Boolean get() = "is_volume_muted" in a
+    val supportsVolumeSet: Boolean get() = "volume_level" in a
 
     /** model.ts:83-89 and 141-149: the group's members, for `speaker_group` (its count and `sync_volume`). */
     val group: List<String>

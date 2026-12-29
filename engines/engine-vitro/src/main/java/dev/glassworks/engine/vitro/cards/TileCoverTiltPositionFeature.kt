@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -175,6 +176,7 @@ internal class CoverTiltPositionSlider(
         ctx.dp,
         slide = { x ->
             shownPosition = xToPosition(x, width.toFloat())
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(shownPosition, "%"), SliderBubble.Track.CURSOR)
             invalidate()
         },
         drop = { x ->
@@ -276,7 +278,11 @@ internal class CoverTiltPositionSlider(
         slatPaint.color = CardSurface.withAlpha(accentColor, 0.60f)
         val rightToLeftGradient = flipModernDirection && !pageRtl(this)
         val origin = trackStart.toFloat()
-        val span = (if (exactWidth.isNaN()) w.toDouble() else exactWidth).toFloat()
+        val track = if (exactWidth.isNaN()) w else exactWidth.toFloat()
+        // At 1x WebRender scales the gradient line from a whole CSS-pixel source rectangle to the
+        // fractional destination (nsCSSGradientRenderer::BuildWebRenderDisplayItems). Only the stops move.
+        val source = track.roundToInt()
+        val span = if (ctx.dp == 1f && source > 0) track * (track / source) else track
         var i = 0
         while (i + 1 < slats.size) {
             val s0 = slats[i]
