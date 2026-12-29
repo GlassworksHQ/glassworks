@@ -16,10 +16,10 @@ export const metadata = pageMetadata({
   path: "/buying-guide",
 });
 
-function buildFrameAssets(): Record<string, FinderFrameAsset> {
-  const out: Record<string, FinderFrameAsset> = {};
+function buildFrameAssets(): Partial<Record<string, FinderFrameAsset>> {
+  const out: Partial<Record<string, FinderFrameAsset>> = {};
   for (const dev of GUIDE_DEVICES) {
-    if (out[dev.frameId]) continue;
+    if (dev.frameId in out) continue;
     const frame = frameById(dev.frameId);
     if (!frame) throw new Error(`buying-guide: unknown frame "${dev.frameId}" for "${dev.id}"`);
     out[dev.frameId] = {

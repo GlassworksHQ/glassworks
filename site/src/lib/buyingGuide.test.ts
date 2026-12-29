@@ -8,6 +8,7 @@ import {
   PLACES,
   REGIONS,
   REQUEST_DEVICE_ISSUE_URL,
+  deviceModelKey,
   evaluateAll,
   evaluateDevice,
   getJobOptions,
@@ -19,6 +20,7 @@ import {
   parseGuideHash,
   resolveDone,
   serializeGuideHash,
+  usesUsVariant,
   type BoxId,
   type GuideAnswers,
   type GuideDeviceId,
@@ -317,9 +319,11 @@ describe("key regional and hardware regressions", () => {
       "shelly-x2i",
       "shelly-xl",
     ]);
-    expect(t(`guide.verdict.${done.cards[0]!.ev.labelKey}`)).toBe("Made for your box");
-    expect(t(`guide.verdict.${done.cards[1]!.ev.labelKey}`)).toBe("Made for your box");
-    expect(t(`guide.verdict.${done.cards[2]!.ev.labelKey}`)).toBe("Might fit your box");
+    const [c0, c1, c2] = done.cards;
+    if (!c0 || !c1 || !c2) throw new Error("expected 5 UK 86 cards");
+    expect(t(`guide.verdict.${c0.ev.labelKey}`)).toBe("Made for your box");
+    expect(t(`guide.verdict.${c1.ev.labelKey}`)).toBe("Made for your box");
+    expect(t(`guide.verdict.${c2.ev.labelKey}`)).toBe("Might fit your box");
     expect(t("guide.device.aqara-s1-wall.depthLine")).toBe("Goes 30 mm into the wall, plus room for the wires.");
     expect(t("guide.device.sonoff-gen2.depthLine")).toBe("Goes 25.5 mm into the wall, plus room for the wires.");
   });
@@ -334,9 +338,12 @@ describe("key regional and hardware regressions", () => {
       "shelly-x2i",
       "aqara-s1-wall",
     ]);
-    expect(t(`guide.verdict.${done.cards[0]!.ev.labelKey}`)).toBe("Made for your box");
-    expect(t(`guide.verdict.${done.cards[4]!.ev.labelKey}`)).toBe("Might fit your box");
-    expect(done.cards[4]!.ev.extraTextKey).toBe("roundExtra");
+    const first = done.cards[0];
+    const last = done.cards[4];
+    if (!first || !last) throw new Error("expected 5 EU round cards");
+    expect(t(`guide.verdict.${first.ev.labelKey}`)).toBe("Made for your box");
+    expect(t(`guide.verdict.${last.ev.labelKey}`)).toBe("Might fit your box");
+    expect(last.ev.extraTextKey).toBe("roundExtra");
     expect(t("guide.device.shelly-x2i.card")).toContain("free to the right");
   });
 
@@ -374,8 +381,62 @@ describe("key regional and hardware regressions", () => {
     const caMirror = resolveDone({ region: "ca", place: "surface", job: "mirror" });
     expect(caMirror.cards.map((c) => c.dev.id)).toEqual(["lululemon-mirror"]);
 
-    const ukMirrorEval = evaluateDevice(GUIDE_DEVICES.find((d) => d.id === "lululemon-mirror")!, { region: "uk", place: "surface" });
+    const mirror = GUIDE_DEVICES.find((d) => d.id === "lululemon-mirror");
+    if (!mirror) throw new Error("missing lululemon-mirror");
+    const ukMirrorEval = evaluateDevice(mirror, { region: "uk", place: "surface" });
     expect(ukMirrorEval.status).toBe("out");
+  });
+
+  it("keeps card text, model number, and regional price aligned for every US/EU-split device across all regions × boxes", () => {
+    const splitDevices = GUIDE_DEVICES.filter((d) => d.hasUsCardText);
+    expect(splitDevices.length).toBeGreaterThanOrEqual(1);
+
+    const regions: RegionId[] = ["us", "ca", "eu", "uk", "au", "other"];
+    const boxes: BoxId[] = ["us1", "us2", "eu60", "86", "intercom", "unsure"];
+
+    for (const dev of splitDevices) {
+      for (const region of regions) {
+        for (const box of boxes) {
+          const ans: GuideAnswers = { region, place: "inwall", box, neutral: "yes" };
+          const ev = evaluateDevice(dev, ans);
+          if (ev.status !== "in") continue;
+
+          const modelKey = deviceModelKey(dev, ans);
+          const modelText = modelKey ? t(`guide.device.${dev.id}.models.${modelKey}`) : t(`guide.device.${dev.id}.models`);
+          const cardText = t(`guide.device.${dev.id}.${ev.cardTextKey}`);
+          const priceKey = marketInfo(dev, region).priceKey;
+
+          if (ev.cardTextKey === "usCard") {
+            expect(usesUsVariant(dev, ans), `${dev.id} ${region}/${box}`).toBe(true);
+            expect(modelKey, `${dev.id} ${region}/${box} must use US model key`).toBe("us");
+            expect(modelText, `${dev.id} ${region}/${box} model text`).toContain("US");
+            expect(modelText, `${dev.id} ${region}/${box} must not show EU model`).not.toContain("EU2");
+            expect(cardText, `${dev.id} ${region}/${box} card text`).toContain("US");
+            expect(priceKey, `${dev.id} ${region}/${box} price`).toBe(region === "us" ? "us350" : "check");
+          } else {
+            expect(usesUsVariant(dev, ans), `${dev.id} ${region}/${box}`).toBe(false);
+            expect(modelKey, `${dev.id} ${region}/${box} must not use US model key`).not.toBe("us");
+            expect(modelText, `${dev.id} ${region}/${box} model text`).toContain("SAWD-3A1XE10EU2");
+            expect(priceKey, `${dev.id} ${region}/${box} price`).toBe(region === "eu" ? "eu373" : "check");
+          }
+        }
+      }
+    }
+
+    // Explicitly verify Canada + US box and Other + US box resolve to US model with Check the price
+    const xl = splitDevices[0];
+    if (!xl) throw new Error("missing split device");
+    for (const ans of [
+      { region: "ca", place: "inwall", box: "us1", neutral: "yes", job: "switch" } as const,
+      { region: "other", place: "inwall", box: "us1", neutral: "yes", job: "switch" } as const,
+      { region: "other", place: "inwall", box: "us2", neutral: "yes", job: "switch" } as const,
+    ]) {
+      const ev = evaluateDevice(xl, ans);
+      expect(ev.status, JSON.stringify(ans)).toBe("in");
+      if (ev.status === "in") expect(ev.cardTextKey, JSON.stringify(ans)).toBe("usCard");
+      expect(deviceModelKey(xl, ans), JSON.stringify(ans)).toBe("us");
+      expect(marketInfo(xl, ans.region).priceKey, JSON.stringify(ans)).toBe("check");
+    }
   });
 
   it("Table route puts Any Android tablet first (Our pick) with Amazon Fire line, followed by Pixel Tablet", () => {
@@ -428,13 +489,15 @@ describe("key regional and hardware regressions", () => {
       const packed = [...packCircles(GUIDE_DEVICES, w, h).values()];
       expect(packed).toHaveLength(GUIDE_DEVICES.length);
       for (let i = 0; i < packed.length; i++) {
-        const a = packed[i]!;
+        const a = packed[i];
+        if (!a) continue;
         expect(a.x - a.r, `${label} ${a.id} left`).toBeGreaterThanOrEqual(-1);
         expect(a.x + a.r, `${label} ${a.id} right`).toBeLessThanOrEqual(w + 1);
         expect(a.y - a.r, `${label} ${a.id} top`).toBeGreaterThanOrEqual(-1);
         expect(a.y + a.r, `${label} ${a.id} bottom`).toBeLessThanOrEqual(h + 1);
         for (let j = i + 1; j < packed.length; j++) {
-          const b = packed[j]!;
+          const b = packed[j];
+          if (!b) continue;
           const dist = Math.hypot(b.x - a.x, b.y - a.y);
           expect(dist, `${label}: ${a.id}<->${b.id}`).toBeGreaterThanOrEqual(a.r + b.r - 1.5);
         }

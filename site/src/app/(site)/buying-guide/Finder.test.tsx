@@ -33,18 +33,24 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => root.unmount());
+  act(() => {
+    root.unmount();
+  });
   host.remove();
   vi.unstubAllGlobals();
 });
 
-const render = (node: ReactNode) => act(() => root.render(node));
+const render = (node: ReactNode) => {
+  act(() => {
+    root.render(node);
+  });
+};
 
 function clickRadio(value: string) {
   const input = host.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`);
-  expect(input, `radio ${value}`).not.toBeNull();
+  if (!input) throw new Error(`missing radio ${value}`);
   act(() => {
-    input!.click();
+    input.click();
   });
 }
 
@@ -72,24 +78,26 @@ describe("BuyingGuidePage", () => {
     expect(host.querySelectorAll("article[data-card-id]").length).toBe(1);
 
     // Chip goes back cleanly
-    const backChip = [...host.querySelectorAll<HTMLButtonElement>("nav button")].find((b) => b.textContent?.includes("On the wall"));
-    expect(backChip).toBeDefined();
+    const backChip = [...host.querySelectorAll<HTMLButtonElement>("nav button")].find((b) =>
+      String(b.textContent).includes("On the wall"),
+    );
+    if (!backChip) throw new Error("missing On the wall chip");
     act(() => {
-      backChip!.click();
+      backChip.click();
     });
     expect(host.textContent).toContain("Where do you want it?");
 
     // Fold-out under All panels has Echo Show, Nest Hub, Meta Portal, iPad and issue #2305 link
     const other = host.querySelector<HTMLDetailsElement>('[data-other-devices="true"]');
-    expect(other).not.toBeNull();
-    expect(other!.textContent).toContain("What about an Echo Show, Nest Hub, Meta Portal or iPad?");
-    expect(other!.textContent).toContain("Meta Portal:");
-    expect(other!.textContent).toContain("Echo Show:");
-    expect(other!.textContent).toContain("Nest Hub:");
-    expect(other!.textContent).toContain("iPad:");
-    const link = other!.querySelector<HTMLAnchorElement>(`a[href="${REQUEST_DEVICE_ISSUE_URL}"]`);
-    expect(link).not.toBeNull();
-    expect(link!.textContent).toBe("Tell us.");
+    if (!other) throw new Error("missing other-devices fold-out");
+    expect(other.textContent).toContain("What about an Echo Show, Nest Hub, Meta Portal or iPad?");
+    expect(other.textContent).toContain("Meta Portal:");
+    expect(other.textContent).toContain("Echo Show:");
+    expect(other.textContent).toContain("Nest Hub:");
+    expect(other.textContent).toContain("iPad:");
+    const link = other.querySelector<HTMLAnchorElement>(`a[href="${REQUEST_DEVICE_ISSUE_URL}"]`);
+    if (!link) throw new Error("missing issue #2305 link");
+    expect(link.textContent).toBe("Tell us.");
   });
 
   it("shows Any Android tablet first (with Amazon Fire note) and Google Pixel Tablet second on the table route", () => {
@@ -131,5 +139,34 @@ describe("BuyingGuidePage", () => {
     const otherDone = host.querySelector<HTMLElement>('[data-done="true"]');
     expect(otherDone?.textContent).not.toContain("Prices from December 29, 2026.");
     expect(otherDone?.textContent).toContain("Have an electrician do the wiring.");
+  });
+
+  it("shows the US box model prompt (and Check the price) in the Shelly XL dialog for Canada", () => {
+    window.history.replaceState(null, "", "/buying-guide#r=ca&p=inwall&b=us1&n=yes&j=switch");
+    render(
+      <ClientText lang="en" ns="guide">
+        <BuyingGuidePage />
+      </ClientText>,
+    );
+
+    const card = host.querySelector<HTMLElement>('article[data-card-id="shelly-xl"]');
+    if (!card) throw new Error("missing Shelly XL card");
+    expect(card.textContent).toContain("Ask Shelly which wall box the US version needs.");
+    expect(card.textContent).toContain("Check the price");
+    expect(card.textContent).not.toContain("$350");
+
+    const detailsBtn = [...card.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      String(b.textContent).includes("Details"),
+    );
+    if (!detailsBtn) throw new Error("missing Details button");
+    act(() => {
+      detailsBtn.click();
+    });
+
+    const dialog = host.querySelector<HTMLDialogElement>("dialog");
+    if (!dialog) throw new Error("missing details dialog");
+    expect(dialog.textContent).toContain("Ask Shelly for the US box model number");
+    expect(dialog.textContent).not.toContain("SAWD-3A1XE10EU2");
+    expect(dialog.textContent).not.toContain("$350");
   });
 });

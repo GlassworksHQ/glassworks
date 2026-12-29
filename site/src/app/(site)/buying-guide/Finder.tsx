@@ -11,6 +11,7 @@ import {
   PLACES,
   REGIONS,
   buildPositiveVerdict,
+  deviceModelKey,
   evaluateAll,
   evaluateDevice,
   getJobOptions,
@@ -23,6 +24,7 @@ import {
   parseGuideHash,
   resolveDone,
   serializeGuideHash,
+  usesUsVariant,
   type AnswerKey,
   type ChoiceOption,
   type GuideAnswers,
@@ -43,7 +45,7 @@ export type FinderFrameAsset = {
 };
 
 type Props = {
-  frames: Record<string, FinderFrameAsset>;
+  frames: Partial<Record<string, FinderFrameAsset>>;
   catalogContent: ReactNode;
   otherDevices: ReactNode;
 };
@@ -221,7 +223,9 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
       pendingFocusRef.current = false;
       headingRef.current?.focus({ preventScroll: true });
     }
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
   }, [mounted, positionOrbs]);
 
   useEffect(() => {
@@ -234,7 +238,10 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
     window.addEventListener("resize", schedule);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
     if (ro && wrapRef.current) ro.observe(wrapRef.current);
-    document.fonts?.ready?.then(schedule).catch(() => {});
+    const fonts = (document as { fonts?: FontFaceSet }).fonts;
+    if (fonts) {
+      void fonts.ready.then(schedule).catch(() => {});
+    }
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", schedule);
@@ -265,7 +272,8 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
           (next as Record<string, string>)[k] = value;
           break;
         }
-        if (ans[k]) (next as Record<string, string>)[k] = ans[k]!;
+        const existing = ans[k];
+        if (existing) (next as Record<string, string>)[k] = existing;
       }
       pendingFocusRef.current = true;
       writeHash(next);
@@ -279,7 +287,8 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
       const next: GuideAnswers = {};
       for (const k of GUIDE_KEYS) {
         if (k === key) break;
-        if (ans[k]) (next as Record<string, string>)[k] = ans[k]!;
+        const existing = ans[k];
+        if (existing) (next as Record<string, string>)[k] = existing;
       }
       pendingFocusRef.current = true;
       writeHash(next);
@@ -310,8 +319,8 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
   };
 
   const deviceModelText = (dev: GuideDevice): string => {
-    const m = marketInfo(dev, ans.region);
-    if (m.modelKey) return t(`guide.device.${dev.id}.models.${m.modelKey}`);
+    const modelKey = deviceModelKey(dev, ans);
+    if (modelKey) return t(`guide.device.${dev.id}.models.${modelKey}`);
     return t(`guide.device.${dev.id}.models`);
   };
 
@@ -385,19 +394,20 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
     }
     const prevSet = new Set(prevActiveIds);
     const newlyOut = evaluated.gone.filter((d) => prevSet.has(d.id));
-    const whys = [
+    const whys: string[] = [
       ...new Set(
         newlyOut
           .map((d) => {
             const ev = evaluated.results.get(d.id);
             return ev && ev.status === "out" ? ev.shortWhyKey : "";
           })
-          .filter(Boolean),
+          .filter((k): k is string => k.length > 0),
       ),
     ];
+    const singleWhy = whys.length === 1 ? whys[0] : undefined;
     return {
       lead: t("guide.count.many", { count: evaluated.active.length }),
-      tail: whys.length === 1 ? t(`guide.why.${whys[0]}`) : "",
+      tail: singleWhy ? t(`guide.why.${singleWhy}`) : "",
     };
   })();
 
@@ -429,14 +439,18 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         <div className={s.topbar}>
           <nav aria-label={t("guide.nav.answers")} className={s.crumbs}>
             {answeredKeys.map((k) => {
-              const label = chipText(k, ans[k]!);
+              const val = ans[k];
+              if (!val) return null;
+              const label = chipText(k, val);
               return (
                 <button
                   key={k}
                   type="button"
                   className={s.chip}
                   aria-label={t("guide.nav.change", { value: label })}
-                  onClick={() => goBackTo(k)}
+                  onClick={() => {
+                    goBackTo(k);
+                  }}
                 >
                   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M10 3.5L5.5 8 10 12.5" />
@@ -570,7 +584,13 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
                             </Link>
                           </div>
                           <div className={s.bar}>
-                            <button type="button" className={s.more} onClick={() => setInfoDevId(dev.id)}>
+                            <button
+                              type="button"
+                              className={s.more}
+                              onClick={() => {
+                                setInfoDevId(dev.id);
+                              }}
+                            >
                               {t("guide.card.details")}
                             </button>
                           </div>
@@ -581,10 +601,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
                     const m = marketInfo(dev, ans.region);
                     const showOurPick = idx === 0 && ev.clearFit;
                     const showDepth =
-                      ans.place === "inwall" &&
-                      !doneSummary.isInwallFallback &&
-                      dev.hasDepthLine &&
-                      !(dev.id === "shelly-xl" && (ans.region === "us" || ans.region === "ca"));
+                      ans.place === "inwall" && !doneSummary.isInwallFallback && dev.hasDepthLine && !usesUsVariant(dev, ans);
 
                     return (
                       <article key={dev.id} className={`${s.card} ${showOurPick ? s.cardBest : ""}`} data-card-id={dev.id}>
@@ -604,7 +621,13 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
                           <b>{t(`guide.price.${m.priceKey}`)}</b>
                         </div>
                         <div className={s.bar}>
-                          <button type="button" className={s.more} onClick={() => setInfoDevId(dev.id)}>
+                          <button
+                            type="button"
+                            className={s.more}
+                            onClick={() => {
+                              setInfoDevId(dev.id);
+                            }}
+                          >
                             {t("guide.card.details")}
                           </button>
                           <Link className={s.more} href={at(`/frames/${dev.frameId}`)}>
@@ -664,7 +687,9 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
                 data-state={isGone ? "gone" : isDocked ? "docked" : "active"}
                 aria-label={ariaLabel}
                 style={{ "--tint": dev.tint, "--delay": `${-(idx * 0.65).toFixed(2)}s` } as CSSProperties}
-                onClick={() => setInfoDevId(dev.id)}
+                onClick={() => {
+                  setInfoDevId(dev.id);
+                }}
               >
                 <div className={s.lens} aria-hidden="true">
                   <DeviceArtwork dev={dev} frame={frames[dev.frameId]} idSuffix="orb" label={devName} />
@@ -680,7 +705,14 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         </div>
       </div>
 
-      <details ref={catalogRef} className={s.fold} open onToggle={() => requestAnimationFrame(positionOrbs)}>
+      <details
+        ref={catalogRef}
+        className={s.fold}
+        open
+        onToggle={() => {
+          requestAnimationFrame(positionOrbs);
+        }}
+      >
         <summary>{t("guide.catalog.summary")}</summary>
         {catalogContent}
       </details>
@@ -691,7 +723,9 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         ref={dialogRef}
         className={s.dialog}
         aria-labelledby="guide-info-name"
-        onClose={() => setInfoDevId(null)}
+        onClose={() => {
+          setInfoDevId(null);
+        }}
         onClick={(e) => {
           if (e.target === dialogRef.current) setInfoDevId(null);
         }}

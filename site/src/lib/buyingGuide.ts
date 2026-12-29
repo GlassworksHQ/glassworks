@@ -40,7 +40,6 @@ export type GuideDeviceId =
 export type MarketEntry = {
   priceKey: string;
   noteKey?: string;
-  modelKey?: string;
 };
 
 export type GuideDevice = {
@@ -260,8 +259,8 @@ export const GUIDE_DEVICES: readonly GuideDevice[] = [
     hasDepthLine: true,
     hasUsCardText: true,
     markets: {
-      eu: { modelKey: "eu", priceKey: "eu373" },
-      us: { modelKey: "us", priceKey: "us350" },
+      eu: { priceKey: "eu373" },
+      us: { priceKey: "us350" },
     },
   },
   {
@@ -410,6 +409,22 @@ export function marketInfo(dev: GuideDevice, region?: RegionId): MarketEntry {
   return { priceKey: "check" };
 }
 
+/** True when a US/EU-split device (Shelly XL) should use its US variant for these answers. */
+export function usesUsVariant(dev: GuideDevice, ans: GuideAnswers): boolean {
+  if (!dev.hasUsCardText) return false;
+  if (ans.region === "us" || ans.region === "ca") return true;
+  if (ans.region === "other" && (ans.box === "us1" || ans.box === "us2")) return true;
+  return false;
+}
+
+/** Model-number variant key for a device under these answers, independent of regional pricing. */
+export function deviceModelKey(dev: GuideDevice, ans: GuideAnswers): "us" | "eu" | undefined {
+  if (!dev.hasUsCardText) return undefined;
+  if (usesUsVariant(dev, ans)) return "us";
+  if (ans.region === "eu") return "eu";
+  return undefined;
+}
+
 /** True when a market entry shows a concrete price rather than a placeholder. */
 export function isConcretePrice(priceKey: string): boolean {
   return !NON_PRICE_KEYS.has(priceKey);
@@ -486,7 +501,7 @@ export function buildPositiveVerdict(dev: GuideDevice, ans: GuideAnswers): Posit
           rank: 10,
         };
       }
-      if (r === "us" || r === "ca") {
+      if (usesUsVariant(dev, ans)) {
         return {
           status: "in",
           verdictKind: "warn",
@@ -646,7 +661,7 @@ export function evaluateDevice(dev: GuideDevice, ans: GuideAnswers): DeviceEvalu
         if (dev.id === "sonoff-gen2") {
           return { status: "out", reasonKey: "euUkNotUs", shortWhyKey: "sonoffGen2EuUk" };
         }
-        if (dev.id === "shelly-x1i" || dev.id === "shelly-x2i" || (dev.id === "shelly-xl" && r !== "us" && r !== "ca")) {
+        if (dev.id === "shelly-x1i" || dev.id === "shelly-x2i" || (dev.id === "shelly-xl" && !usesUsVariant(dev, ans))) {
           return { status: "out", reasonKey: "euNotUs", shortWhyKey: "shellyRoundBoxes" };
         }
         if (dev.id === "aqara-s1-wall") {
@@ -808,7 +823,8 @@ export function nextStep(ans: GuideAnswers): StepId {
 export type ResolvedCard = { dev: GuideDevice; ev: PositiveEvaluation };
 
 export function getTabletFallback(region?: RegionId): ResolvedCard[] {
-  const tab = GUIDE_DEVICES.find((d) => d.id === "any-android-tablet")!;
+  const tab = GUIDE_DEVICES.find((d) => d.id === "any-android-tablet");
+  if (!tab) throw new Error("buyingGuide: missing any-android-tablet");
   return [{ dev: tab, ev: buildPositiveVerdict(tab, { region, place: "table" }) }];
 }
 
@@ -900,7 +916,7 @@ export function packCircles(items: readonly GuideDevice[], width: number, height
   const nodes: PackedNode[] = items
     .map((d, idx) => ({
       id: d.id,
-      r: Math.max(minR, Math.min(maxR, weights[idx]! * k)),
+      r: Math.max(minR, Math.min(maxR, (weights[idx] ?? 1) * k)),
       x: 0,
       y: 0,
     }))
@@ -911,16 +927,18 @@ export function packCircles(items: readonly GuideDevice[], width: number, height
   const golden = 2.39996323;
   const aspect = Math.max(0.75, Math.min(1.65, width / Math.max(1, height)));
 
-  if (n === 1) {
-    nodes[0]!.x = cx;
-    nodes[0]!.y = cy;
-  } else if (n === 2) {
-    const gap = nodes[0]!.r + nodes[1]!.r + pad * 2;
+  const first = nodes[0];
+  const second = nodes[1];
+  if (n === 1 && first) {
+    first.x = cx;
+    first.y = cy;
+  } else if (n === 2 && first && second) {
+    const gap = first.r + second.r + pad * 2;
     const dx = Math.min(gap / 2, width * 0.28);
-    nodes[0]!.x = cx - dx;
-    nodes[0]!.y = cy;
-    nodes[1]!.x = cx + dx;
-    nodes[1]!.y = cy;
+    first.x = cx - dx;
+    first.y = cy;
+    second.x = cx + dx;
+    second.y = cy;
   } else {
     nodes.forEach((nd, i) => {
       const dist = i === 0 ? 0 : Math.sqrt(i) * (nd.r * 1.18);
@@ -933,9 +951,11 @@ export function packCircles(items: readonly GuideDevice[], width: number, height
   const relax = (iters: number, pullStrength: number) => {
     for (let iter = 0; iter < iters; iter++) {
       for (let i = 0; i < n; i++) {
+        const a = nodes[i];
+        if (!a) continue;
         for (let j = i + 1; j < n; j++) {
-          const a = nodes[i]!;
-          const b = nodes[j]!;
+          const b = nodes[j];
+          if (!b) continue;
           let dx = b.x - a.x;
           let dy = b.y - a.y;
           let dist = Math.hypot(dx, dy);
@@ -970,9 +990,11 @@ export function packCircles(items: readonly GuideDevice[], width: number, height
   const worstOverlap = () => {
     let worst = 0;
     for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      if (!a) continue;
       for (let j = i + 1; j < n; j++) {
-        const a = nodes[i]!;
-        const b = nodes[j]!;
+        const b = nodes[j];
+        if (!b) continue;
         const d = Math.hypot(b.x - a.x, b.y - a.y);
         worst = Math.max(worst, a.r + b.r + 2 - d);
       }
