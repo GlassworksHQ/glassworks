@@ -218,14 +218,14 @@ internal object CoreRules {
     }
 
     /** Core's `VALID_ENTITY_ID`: in lower case, with no `_` at either end of the domain or the name, and never two together. */
-    private fun isCoresId(v: String): Boolean =
+    fun isCoreEntityId(v: String): Boolean =
         isEntityId(v) && v.none { it in 'A'..'Z' } && v.first() != '_' && v.last() != '_' && "__" !in v && "_." !in v && "._" !in v
 
     /** `isEntityReference`: an entity's id, and no number. */
     fun namesAnEntity(v: String): Boolean = isEntityId(v) && VisibilityCondition.jsToNumber(v) == null
 
     /** Only an input helper's own state stands in for its name in core's `state` condition (`INPUT_ENTITY_ID`). */
-    fun isInput(v: Any?): Boolean = v is String && v.startsWith("input_") && isCoresId(v) && v.substringBefore('.') in INPUTS
+    fun isInput(v: Any?): Boolean = v is String && v.startsWith("input_") && isCoreEntityId(v) && v.substringBefore('.') in INPUTS
 
     /** `entity_ids_or_uuids`: a list, or one text with commas, in lower case; null for what isn't one (an id of core's registry can't be told). */
     fun entityIds(v: Any?): List<String>? {
@@ -234,7 +234,7 @@ internal object CoreRules {
             is List<*> -> v.map { it as? String ?: return null }
             else -> return null
         }
-        return each.map { it.lowercase(Locale.ROOT) }.takeIf { ids -> ids.all(::isCoresId) }
+        return each.map { it.lowercase(Locale.ROOT) }.takeIf { ids -> ids.all(::isCoreEntityId) }
     }
 
     /** A bound of core's `numeric_state`: a number as a [Double], an entity as its id, or null for what the schema turns down. */
