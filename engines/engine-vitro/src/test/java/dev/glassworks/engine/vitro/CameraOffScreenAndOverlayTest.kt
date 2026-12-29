@@ -176,7 +176,12 @@ class CameraOffScreenAndOverlayTest {
     }
 
     @Test
-    fun preparedCameraViewOpensOnlyItsVisibleStreamOnTheFirstFrame() {
+    fun preparedCameraViewOpensOnlyItsVisibleStreamOnTheFirstFrame() = preparedCameras(planned = false)
+
+    @Test
+    fun idlePlannerLeavesCameraSlotsEmptyUntilOpening() = preparedCameras(planned = true)
+
+    private fun preparedCameras(planned: Boolean) {
         val store = storeWith("camera.top", "camera.bottom")
         for (id in listOf("camera.top", "camera.bottom")) {
             CameraKnowledge.of(store).ask(id, { cb -> cb(true, caps) }) { _, _ -> }
@@ -194,13 +199,17 @@ class CameraOffScreenAndOverlayTest {
         val cards = JSONArray().put(live("camera.top"))
         repeat(16) { cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$it")) }
         cards.put(live("camera.bottom"))
-        val views = JSONArray().put(JSONObject("""{"path":"home","cards":[{"type":"tile","entity":"light.lamp"}]}"""))
-            .put(JSONObject().put("path", "cameras").put("cards", cards))
+        val home = JSONObject("""{"path":"home","cards":[{"type":"tile","entity":"light.lamp"}]}""")
+        if (planned) home.getJSONArray("cards").getJSONObject(0).put(
+            "tap_action", JSONObject("""{"action":"navigate","navigation_path":"/lovelace/cameras"}"""),
+        )
+        val views = JSONArray().put(home).put(JSONObject().put("path", "cameras").put("cards", cards))
         activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
         dev.glassworks.engine.vitro.showWindow(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), null)
-        vv.buildHiddenForTest(1)
+        if (!planned) vv.buildHiddenForTest(1)
         ShadowLooper.idleMainLooper(IdleViewPreparer.IDLE_DELAY_MS + 1500, TimeUnit.MILLISECONDS)
+        if (planned) assertNotNull(vv.viewCache.preparedNative[1]?.masonry)
         assertTrue(1 in vv.viewCache.preparedViews)
         assertFalse(1 in vv.viewCache.unfinished)
         assertTrue("Preparing the view opened a stream", made.isEmpty())
