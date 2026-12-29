@@ -2136,9 +2136,11 @@ class VitroFallbackReturnTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The Home panel's summary tile for [key] (`light`), as drawn on screen (a view kept off screen has its own). */
-    private fun summaryTile(page: Page, key: String): View = all(vitroView(page))
+    private fun summaryTiles(page: Page, key: String) = all(vitroView(page))
         .filterIsInstance<dev.glassworks.engine.vitro.cards.HomeSummaryCardView>()
         .filter { v -> v.isShown && v.javaClass.getDeclaredField("summary").also { it.isAccessible = true }.get(v) == key }
+
+    private fun summaryTile(page: Page, key: String): View = summaryTiles(page, key)
         .also { assertTrue("the $key summary is on screen", it.isNotEmpty()) }
         .first()
 
@@ -2450,6 +2452,29 @@ class VitroFallbackReturnTest {
     private fun gridMeter() {
         server.haConfig.put("version", "2026.12.2").put("components", org.json.JSONArray().put("energy"))
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
+    }
+
+    @Test fun solarOnlyOpensElectricityAndReturnsHome() = singleMeterFromHome("solar", "electricity")
+
+    @Test fun gasOnlyOpensGasAndReturnsHome() = singleMeterFromHome("gas", "gas")
+
+    @Test fun waterOnlyOpensWaterAndReturnsHome() = singleMeterFromHome("water", "water")
+
+    private fun singleMeterFromHome(source: String, tab: String) {
+        server.haConfig.put("version", "2026.12.2").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"$source","stat_energy_from":"sensor.meter"}],"device_consumption":[]}""")
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        // HA only builds Today's energy for grid import. A link from Home can still use the same route.
+        assertTrue("no grid import tile", summaryTiles(page, "energy").isEmpty())
+        view.cardContext(testTheme(), viewIndex = 0)!!.navigate("/energy?historyBack=1&backPath=/home")
+        awaitMain("only $tab opens") { view.dashboard?.views?.singleOrNull()?.path == tab }
+        assertEquals("$base/energy/$tab?historyBack=1&backPath=/home", host.locations.last())
+        assertEquals("Back", view.header.navigationView?.contentDescription)
+        view.header.navigationView!!.performClick()
+        awaitMain("Back from $tab returns to Home") { host.locations.last() == "$base/home/overview" }
+        assertTrue(fb.opens.isEmpty())
     }
 
     @Test fun todaysEnergyOpensElectricityWithAnArrowEvenInFullScreen() {

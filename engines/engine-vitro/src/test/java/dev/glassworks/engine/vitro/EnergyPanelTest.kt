@@ -336,6 +336,8 @@ class EnergyPanelTest {
     }
 
     @Test fun sourcesAloneAndDevicesAloneGenerateOnlyTheirOwnTabsAndCards() {
+        assertEquals(listOf("electricity"), tabs(prefs(solar)))
+        assertEquals(listOf("water"), tabs(prefs(waterEnergy)))
         // Single gas source: Gas tab only, no Combine option.
         val oneGas = EnergyPanelRead.generate(result(prefs(gasEnergy)), refused)!!.getJSONArray("views").items()
         assertEquals(listOf("gas"), oneGas.map { it.getString("path") })
