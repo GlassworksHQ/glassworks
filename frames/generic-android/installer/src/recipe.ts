@@ -127,6 +127,11 @@ export interface GenericOptions {
    * up next over the same USB (issue 621): it arms the setup page itself, at Done.
    */
   handoff?: boolean;
+  /**
+   * Optional frame-specific hook called right after the app is verified installed, granted, and started,
+   * and immediately before `setHome` runs (e.g. reversibly disabling an unprotected vendor launcher).
+   */
+  beforeSetHome?: (plan: Plan) => Promise<void>;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -480,6 +485,8 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   phase({ step: 'start' });
   r.step(`Start ${app.name}`);
   await startApp(r, o, app);
+
+  if (o.beforeSetHome) await o.beforeSetHome(plan);
 
   const home = await setHome(p, r, app, device.sdk, o);
 

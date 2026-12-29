@@ -1,0 +1,73 @@
+{
+  "$comment": "Kiln's install for Amazon Fire Tablets (Fire HD 8 10th/12th gen and Fire HD 10 9th/11th/13th gen) on the shared USB-debugging engine (kiln-core UsbFrame). Zero boot unlock, zero root: installs Glassworks for generic Android (matching arm64-v8a or armeabi-v7a at runtime), applies reversible Fire OS ADB tweaks, and restores everything cleanly on Undo.",
+  "route": "/amazon-fire-tablet",
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
+        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" }, "taps": ["allow-usb-debugging"] },
+        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["android-version", "abi", "own-frame"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": { "how": "remove-app" },
+  "onDevice": {
+    "route": "tablet",
+    "title": "From the Fire tablet",
+    "lines": { "generic": "generic-android", "legacy": "generic-android" },
+    "needs": {
+      "generic": "Fire OS 7 (Android 9) or Fire OS 8 (Android 11)",
+      "either": "Fire HD 8 (2020+) and Fire HD 10 (2019+) run Fire OS 7 or Fire OS 8. Some models run a 32-bit userspace even on 64-bit chips; download the matching APK below."
+    },
+    "why": "Install directly from Silk Browser on the Fire tablet when no computer is handy or if Windows WinUSB drivers are not set up."
+  },
+  "device": {
+    "name": "Amazon Fire Tablet",
+    "short": "Fire tablet",
+    "the": "the Fire tablet",
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Fire OS 7 (Android 9)",
+      "local": "Fire OS 7 (Android 9)",
+      "why": "Fire HD 8 (10th/12th gen) and Fire HD 10 (9th/11th/13th gen) ship with Fire OS 7 (API 28) or Fire OS 8 (API 30) and run the standard generic-android build."
+    },
+    "off": {
+      "title": "Kiln doesn't install on Amazon Fire Tablets publicly yet",
+      "follow": "https://github.com/GlassworksHQ/glassworks"
+    },
+    "picks": [],
+    "connect": {
+      "title": "Connect to your Fire tablet",
+      "body": "Plug a USB-C data cable into your Fire tablet with USB debugging turned on. On Windows, Chrome/Edge WebUSB needs the WinUSB driver bound to Amazon USB VID 0x1949 (for example via Zadig), or you can install straight from Silk Browser.",
+      "pick": "your Fire tablet"
+    },
+    "grants": {
+      "microphone": { "name": "Microphone", "without": "Assist won't be able to hear you" },
+      "camera": { "name": "Camera", "without": "the camera pane won't have a picture" },
+      "notifications": { "name": "Notifications", "without": "notification access stays off" },
+      "secure-settings": { "name": "Automatic location", "without": "the Bluetooth proxy can't turn Location on automatically" },
+      "overlay": { "name": "Show over other apps", "without": "pairing codes can't appear over other apps" },
+      "device-admin": { "name": "Turn the screen off", "without": "Glassworks can't turn the screen off automatically" },
+      "why": "Standard Generic Android runtime grants; Fire HD 8 and HD 10 models all include front cameras, microphones, speakers, and Bluetooth LE."
+    },
+    "screenLock": {
+      "line": "This Fire tablet has a lock screen passcode or PIN, so someone would need to unlock it whenever the screen turns off. Before turning on an idle timeout, open Settings → Security & Privacy → Lock Screen Passcode and turn it off.",
+      "help": "https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html"
+    },
+    "apk": {
+      "line": "generic-android",
+      "abi": "arm64-v8a",
+      "why": "Kiln fetches arm64-v8a initially and switches to armeabi-v7a from the same release whenever ro.product.cpu.abilist reports a 32-bit-only Fire OS userspace."
+    }
+  },
+  "picker": {
+    "needs": [
+      "A USB-C data cable (or install directly from Silk Browser)",
+      "USB debugging turned on in Device Options → Developer Options"
+    ],
+    "wayBack": "Zero boot unlock. 1-click Undo removes Glassworks and restores stock Fire OS packages and settings.",
+    "why": "The picker's What you'll need bar."
+  }
+}

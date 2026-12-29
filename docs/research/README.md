@@ -343,6 +343,12 @@ This page is the index of every note. Notes about one device live with its frame
 | [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, locked WebUSB fastboot RAM staging, and live RAM-only Magisk v31.1 (`arm64-v8a`, `u:r:magisk:s0`) + stock `vendor.keymaster-3-0-software` + authorized WebUSB ADB boot (`sys.boot_completed=1`, SELinux Enforcing, `/dev/block/ram0` `/data` leaving `mmcblk2p9` untouched) plus full live hardware recon (verified, 2026-12-12) |
 | [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Offline `super.img` recon: slot parity (`product_b` missing `AVBf` footer), `co.mirror.elevator` + `com.mirror.services` (`KioskController`) kiosk enforcer, unmodified AOSP `adbd`/`AdbDebuggingManager`, and `/product/media/bootanimation.zip` + `framework-res` RRO branding targets (read, 2026-12-12) |
 
+### Amazon Fire Tablet ([`frames/amazon-fire-tablet/`](../../frames/amazon-fire-tablet/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/amazon-fire-tablet/research/hardware.md) | Phase 0 hardware and Fire OS ADB research for Amazon Fire HD 8 (10th/12th gen: `KFONWI`, `KFRAWI`, `KFRAPWI`, `KFRASWI`) and Fire HD 10 (9th/11th/13th gen: `KFMAWI`, `KFTRWI`, `KFTRPWI`, `KFTUWI`): Fire OS 7/8 model matrix, 32-bit vs 64-bit userspace ABI split, Fire OS 7.3.2.2+ and 8.3.1.9+ protected package lockouts (`com.amazon.firelauncher`, `com.amazon.kindle.kso`, OTA updaters), reversible ADB tweak & Undo safety design, USB `0x1949` driver notes, and real-hardware verification checklist (read, untested) |
+
 ### Apolosign Digital Calendar ([`frames/apolosign-calendar/`](../../frames/apolosign-calendar/README.md#research-notes))
 
 | File | What's in it |

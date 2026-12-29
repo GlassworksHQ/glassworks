@@ -1,0 +1,200 @@
+{
+  "id": "amazon-fire-tablet",
+  "kind": "device",
+  "name": "Amazon Fire Tablet",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "adb-started", "adb-version", "adb-platform"] },
+    { "title": "App compatibility", "steps": ["adb-started", "adb-version", "adb-platform", "adb-build", "adb-boot", "adb-display", "adb-power", "adb-policy", "adb-features"] },
+    { "title": "Return to owner", "steps": ["attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state"] }
+  ],
+  "brand": "Amazon",
+  "aka": "Fire HD 8 (10th/12th gen) & Fire HD 10 (9th/11th/13th gen)",
+  "status": "beta",
+  "summary": "Budget 8\" and 10.1\" Fire HD tablets running Glassworks for generic Android over WebUSB ADB with reversible Fire OS tweaks.",
+  "tagline": "Budget 8\" & 10.1\" Fire HD wall tablets. No root.",
+  "notice": "Covers Fire HD 8 (10th gen 2020; 12th gen 2022/2024) and Fire HD 10 (9th gen 2019; 11th gen 2021; 13th gen 2023) on Fire OS 7–8. Not yet verified on a Glassworks bench unit. On Fire OS 7.3.2.2+ and 8.3.1.9+, Amazon protects com.amazon.firelauncher and com.amazon.kindle.kso from ADB disable; Kiln skips protected packages cleanly without failing.",
+  "kiln": "/amazon-fire-tablet",
+  "unverified": true,
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 246,
+      "height": 165,
+      "depth": 9,
+      "radius": 10
+    },
+    "bezel": 11,
+    "screen": {
+      "radius": 4
+    },
+    "sides": {
+      "dark": "#17181c",
+      "light": "#3f434d"
+    },
+    "finish": "glass",
+    "mount": "wall",
+    "parts": [
+      { "kind": "lens", "x": 123, "y": 5.5, "radius": 2 }
+    ]
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 1920,
+    "height": 1200
+  },
+  "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "Size",
+      "value": "8\" (202 × 137 × 9.6 mm) and 10.1\" (246 × 165 × 8.6 mm) models"
+    },
+    {
+      "label": "SoC",
+      "value": "MediaTek MT8168 / MT8169A (HD 8) or MT8183 / MT8186A (HD 10), 2–4 GB RAM"
+    },
+    {
+      "label": "Android",
+      "value": "Fire OS 7 (Android 9, API 28) or Fire OS 8 (Android 11, API 30); arm64-v8a or 32-bit armeabi-v7a userspace"
+    },
+    {
+      "label": "Screen",
+      "value": "1280 × 800 (HD 8) or 1920 × 1200 (HD 10) IPS touch LCD"
+    },
+    {
+      "label": "Radio",
+      "value": "Dual-band Wi-Fi (802.11ac), Bluetooth 5.0–5.3 LE"
+    },
+    {
+      "label": "Presence",
+      "value": "Ambient light sensor and front camera (2–5 MP); no dedicated radar/ToF sensor"
+    },
+    {
+      "label": "Audio",
+      "value": "Built-in microphone, dual stereo speakers"
+    },
+    {
+      "label": "Mount",
+      "value": "Third-party wall mounts or charging docks (USB-C; Qi wireless on Plus models)"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le", "camera"],
+  "panes": {
+    "assist": {
+      "support": "beta",
+      "note": "Has a built-in microphone. Untested on real Fire HD hardware."
+    },
+    "timers": {
+      "support": "beta",
+      "note": "Needs Assist."
+    },
+    "sendspin": {
+      "support": "beta",
+      "note": "Has dual stereo speakers."
+    },
+    "notifications": {
+      "support": "beta",
+      "note": "In Glassworks for generic Android."
+    },
+    "camera": {
+      "support": "beta",
+      "note": "Has a front-facing camera (2–5 MP). Sensor orientation and RAM headroom on 2 GB units still need bench verification."
+    },
+    "bluetooth-proxy": {
+      "support": "beta",
+      "note": "Has Bluetooth 5.0–5.3 LE. Without root, keyed on the ESPHome MAC."
+    },
+    "video": {
+      "support": "beta",
+      "note": "Has dual stereo speakers and an 8\" or 10.1\" IPS display."
+    },
+    "diagnostics": {
+      "support": "beta",
+      "note": "Standard Generic Android diagnostics."
+    },
+    "radio": {
+      "support": "no",
+      "note": "No Zigbee or Thread radio."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    },
+    "relay": {
+      "support": "no",
+      "note": "No built-in relay."
+    }
+  },
+  "install": {
+    "how": "Installs Glassworks for generic Android over WebUSB ADB with reversible Fire OS tweaks and 1-click Undo, or directly from Silk Browser with no computer.",
+    "compatibility": "Fire OS 7 (Android 9) and Fire OS 8 (Android 11); zero boot unlock."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "easy",
+      "detail": "Install over USB debugging in Chrome/Edge, or from Silk Browser"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "1-click Undo removes Glassworks and restores stock Fire OS packages and settings"
+    },
+    "modifiesAndroid": {
+      "value": "no"
+    },
+    "root": {
+      "value": "none"
+    },
+    "opensDevice": {
+      "value": "no"
+    },
+    "vendorApps": {
+      "value": "kept",
+      "detail": "Untouched on protected Fire OS 7.3.2.2+ / 8.3.x; firelauncher and KSO disabled reversibly only where ADB permits"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "none"
+    },
+    "updates": {
+      "value": "ha",
+      "detail": "Updates come from Home Assistant with a tap on the tablet (Fire OS 7/8 is below Android 12)"
+    }
+  },
+  "credits": [
+    {
+      "id": "fire-toolbox",
+      "who": {
+        "name": "Datastream33",
+        "href": "https://github.com/Datastream33"
+      },
+      "what": "Fire OS ADB research",
+      "project": {
+        "name": "Fire Toolbox (XDA)",
+        "href": "https://xdaforums.com/t/windows-linux-tool-fire-toolbox-v36-1.3889604/"
+      },
+      "uses": "Documented Fire OS 7.3.2.2+ and Fire OS 8.3.x protected-package boundaries (com.amazon.firelauncher, com.amazon.kindle.kso, OTA updaters) and LOCKSCREEN_AD_ENABLED behavior referenced in our research note and installer."
+    },
+    {
+      "id": "fire-tools",
+      "who": {
+        "name": "mrhaydendp",
+        "href": "https://github.com/mrhaydendp"
+      },
+      "what": "Fire OS ADB research",
+      "project": {
+        "name": "Fire-Tools",
+        "href": "https://github.com/mrhaydendp/fire-tools"
+      },
+      "licence": "GPL-3.0",
+      "uses": "Cross-platform open-source reference for Fire OS package names and ADB behavior documented in our research note; no code is copied or shipped."
+    }
+  ],
+  "release": {
+    "app": ["generic-android"]
+  }
+}

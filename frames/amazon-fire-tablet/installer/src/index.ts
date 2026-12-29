@@ -1,0 +1,635 @@
+// Amazon Fire Tablet installer recipe: guided, zero-boot-unlock WebUSB ADB wrapper around
+// @glassworks/generic-android-installer for Fire HD 8 (10th/12th gen) and Fire HD 10 (9th/11th/13th gen)
+// across Fire OS 7 (Android 9, API 28) and Fire OS 8 (Android 11, API 30).
+//
+// Safety invariants:
+// - Zero bootloader unlock, zero root, zero partition writes, OTA updater packages untouched.
+// - Every Fire OS setting and package tweak reads, validates, saves its prior state, and confirms
+//   read-back before changing anything.
+// - Protected packages on Fire OS 7.3.2.2+ / 8.3.1.9+ (com.amazon.firelauncher, com.amazon.kindle.kso)
+//   are detected cleanly, their tentative backup key is removed, and install continues honestly.
+// - Undo re-enables and verifies com.amazon.firelauncher BEFORE uninstalling Glassworks when Kiln
+//   disabled it, refusing to uninstall Glassworks if the stock launcher cannot be confirmed enabled.
+import type { PanelShell } from '@glassworks/adb';
+import { currentHome, installGeneric, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import type { StepCredits, UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
+
+const AMAZON_ADB_DOCS = {
+  title: 'Amazon: Connect to Fire Tablet through ADB',
+  href: 'https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html',
+};
+
+/** Amazon Lab126 USB Vendor ID. */
+export const AMAZON_USB_VID = 0x1949;
+
+/** Amazon's stock Fire OS Home launcher (protected from ADB disable on Fire OS 7.3.2.2+ and 8.3.1.9+). */
+export const FIRE_LAUNCHER_PKG = 'com.amazon.firelauncher';
+
+/** Amazon Kindle Special Offers lockscreen ad package (protected from ADB disable on Fire OS 7.3.2.2+ and 8.3.1.9+). */
+export const FIRE_KSO_PKG = 'com.amazon.kindle.kso';
+
+/** Amazon OTA packages that Kiln deliberately never disables or modifies. */
+export const FIRE_OTA_PKGS = [
+  'com.amazon.device.software.ota',
+  'com.amazon.device.software.ota.override',
+  'com.amazon.settings.systemupdates',
+  'com.amazon.kindle.otter.oobe.forced.ota',
+] as const;
+
+/** Backup keys in `settings secure` storing exact pre-Glassworks values for 1-click Undo. */
+export const PREV_SCREENSAVER_KEY = 'glassworks_prev_screensaver_enabled';
+export const PREV_STAY_AWAKE_KEY = 'glassworks_prev_stay_on_while_plugged_in';
+export const PREV_LOCKSCREEN_AD_KEY = 'glassworks_prev_lockscreen_ad_enabled';
+export const PREV_KSO_KEY = 'glassworks_prev_kso_state';
+export const PREV_FIRE_LAUNCHER_KEY = 'glassworks_prev_firelauncher_state';
+
+/** `Settings.Global.STAY_ON_WHILE_PLUGGED_IN`: AC (1) | USB (2) | Wireless (4) = 7 (covers Qi Plus docks). */
+export const STAY_AWAKE_TARGET = '7';
+
+/** Target Fire HD 8 & Fire HD 10 models covered by this frame, keyed by `ro.product.model`. */
+export const FIRE_MODELS: Readonly<Record<string, { name: string; codename: string; fireOs: 7 | 8 }>> = {
+  KFONWI: { name: 'Fire HD 8 (2020)', codename: 'onyx', fireOs: 7 },
+  KFRAWI: { name: 'Fire HD 8 (2022)', codename: 'raspite', fireOs: 8 },
+  KFRAPWI: { name: 'Fire HD 8 Plus / HD 8 3 GB (2022/2024)', codename: 'raspite', fireOs: 8 },
+  KFRASWI: { name: 'Fire HD 8 4 GB (2024)', codename: 'raspite', fireOs: 8 },
+  KFMAWI: { name: 'Fire HD 10 (2019)', codename: 'maverick', fireOs: 7 },
+  KFTRWI: { name: 'Fire HD 10 (2021)', codename: 'trona', fireOs: 7 },
+  KFTRPWI: { name: 'Fire HD 10 Plus (2021)', codename: 'trona', fireOs: 7 },
+  KFTUWI: { name: 'Fire HD 10 (2023)', codename: 'tungsten', fireOs: 8 },
+};
+
+const BINARY_VALUES = ['0', '1', 'unset'] as const;
+export type BinarySettingValue = (typeof BINARY_VALUES)[number];
+
+const STAY_AWAKE_VALUES = ['0', '1', '2', '3', '4', '5', '6', '7', 'unset'] as const;
+export type StayAwakeValue = (typeof STAY_AWAKE_VALUES)[number];
+
+const PACKAGE_BACKUP_VALUES = ['enabled'] as const;
+type PackageBackupValue = (typeof PACKAGE_BACKUP_VALUES)[number];
+
+type SettingsNamespace = 'secure' | 'global';
+type ReadResult<T> = { ok: true; value: T } | { ok: false; kind: 'error' | 'unknown'; reason: string };
+type SavedRead<T> = { ok: true; value: T | 'none' | 'invalid' } | { ok: false; reason: string };
+export type PackageState = 'enabled' | 'disabled' | 'absent';
+
+const firstLine = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
+
+function isAllowed<T extends string>(value: string, allowed: readonly T[]): value is T {
+  return (allowed as readonly string[]).includes(value);
+}
+
+/** Parses a 0/1 Android settings value; `null` represents an unset/deleted key (`SettingsService`). */
+export function parseBinarySetting(out: string): BinarySettingValue | undefined {
+  const v = out.trim();
+  if (v === '0' || v === '1') return v;
+  if (v === 'null') return 'unset';
+  return undefined;
+}
+
+/** Parses `settings get global stay_on_while_plugged_in` (3-bit mask 0..7 or `null` for unset). */
+export function parseStayAwakeSetting(out: string): StayAwakeValue | undefined {
+  const v = out.trim();
+  if (v === 'null') return 'unset';
+  if (/^[0-7]$/.test(v)) return v as StayAwakeValue;
+  return undefined;
+}
+
+/** Returns true when `pm disable-user` output indicates a Fire OS 7.3.2.2+ / 8.3.x protected package lockout. */
+export function isProtectedPackageError(out: string): boolean {
+  return /cannot disable a protected package|protected package|SecurityException|DELETE_FAILED_INTERNAL_ERROR/i.test(out);
+}
+
+function hasPackageLine(out: string, pkg: string): boolean {
+  return out.split(/\r?\n/).some((line) => line.trim() === `package:${pkg}`);
+}
+
+async function readSaved<T extends string>(shell: PanelShell, key: string, allowed: readonly T[]): Promise<SavedRead<T>> {
+  const res = await shell.run(`settings get secure ${key}`);
+  if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
+  const v = res.out.trim();
+  if (v === 'null') return { ok: true, value: 'none' };
+  if (isAllowed(v, allowed)) return { ok: true, value: v };
+  return { ok: true, value: 'invalid' };
+}
+
+async function writeAndVerifySaved<T extends string>(
+  shell: PanelShell,
+  key: string,
+  value: T,
+  allowed: readonly T[],
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!isAllowed(value, allowed)) return { ok: false, reason: 'unexpected value' };
+  const put = await shell.run(`settings put secure ${key} ${value}`);
+  if (put.code !== 0) return { ok: false, reason: firstLine(put.out) || `exit ${put.code}` };
+  const check = await readSaved(shell, key, allowed);
+  if (!check.ok) return { ok: false, reason: `could not verify saved value (${check.reason})` };
+  if (check.value !== value) return { ok: false, reason: `saved value read back as ${check.value}` };
+  return { ok: true };
+}
+
+async function removeSavedCopy<T extends string>(shell: PanelShell, key: string, allowed: readonly T[]): Promise<boolean> {
+  const del = await shell.run(`settings delete secure ${key}`);
+  if (del.code !== 0) return false;
+  const afterDel = await readSaved(shell, key, allowed);
+  return afterDel.ok && afterDel.value === 'none';
+}
+
+interface SettingSpec<T extends string> {
+  what: 'screensaver' | 'stay-awake' | 'lockscreen-ads';
+  label: string;
+  namespace: SettingsNamespace;
+  settingKey: string;
+  backupKey: string;
+  allowed: readonly T[];
+  targetValue: T;
+  parse: (out: string) => T | undefined;
+  formatApplied: (saved: T) => string;
+  formatRestored: (value: T) => string;
+}
+
+const SCREENSAVER_SPEC: SettingSpec<BinarySettingValue> = {
+  what: 'screensaver',
+  label: 'system screensaver',
+  namespace: 'secure',
+  settingKey: 'screensaver_enabled',
+  backupKey: PREV_SCREENSAVER_KEY,
+  allowed: BINARY_VALUES,
+  targetValue: '0',
+  parse: parseBinarySetting,
+  formatApplied: (saved) => `screensaver_enabled=0 (saved ${saved}, restored on Undo)`,
+  formatRestored: (v) => (v === 'unset' ? 'screensaver_enabled deleted (was unset)' : `screensaver_enabled=${v}`),
+};
+
+const STAY_AWAKE_SPEC: SettingSpec<StayAwakeValue> = {
+  what: 'stay-awake',
+  label: 'keep awake while plugged in',
+  namespace: 'global',
+  settingKey: 'stay_on_while_plugged_in',
+  backupKey: PREV_STAY_AWAKE_KEY,
+  allowed: STAY_AWAKE_VALUES,
+  targetValue: STAY_AWAKE_TARGET,
+  parse: parseStayAwakeSetting,
+  formatApplied: (saved) => `stay_on_while_plugged_in=${STAY_AWAKE_TARGET} (saved ${saved}, restored on Undo)`,
+  formatRestored: (v) => (v === 'unset' ? 'stay_on_while_plugged_in deleted (was unset)' : `stay_on_while_plugged_in=${v}`),
+};
+
+const LOCKSCREEN_AD_SPEC: SettingSpec<BinarySettingValue> = {
+  what: 'lockscreen-ads',
+  label: 'lockscreen ads flag',
+  namespace: 'global',
+  settingKey: 'LOCKSCREEN_AD_ENABLED',
+  backupKey: PREV_LOCKSCREEN_AD_KEY,
+  allowed: BINARY_VALUES,
+  targetValue: '0',
+  parse: parseBinarySetting,
+  formatApplied: (saved) => `LOCKSCREEN_AD_ENABLED=0 (saved ${saved}, restored on Undo)`,
+  formatRestored: (v) => (v === 'unset' ? 'LOCKSCREEN_AD_ENABLED deleted (was unset)' : `LOCKSCREEN_AD_ENABLED=${v}`),
+};
+
+async function readSetting<T extends string>(shell: PanelShell, spec: SettingSpec<T>): Promise<ReadResult<T>> {
+  const res = await shell.run(`settings get ${spec.namespace} ${spec.settingKey}`);
+  if (res.code !== 0) return { ok: false, kind: 'error', reason: firstLine(res.out) || `exit ${res.code}` };
+  const parsed = spec.parse(res.out);
+  if (parsed === undefined) return { ok: false, kind: 'unknown', reason: `unrecognized value (${firstLine(res.out) || 'empty'})` };
+  return { ok: true, value: parsed };
+}
+
+async function applySetting<T extends string>(shell: PanelShell, spec: SettingSpec<T>, value: T): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const cmd = value === 'unset'
+    ? `settings delete ${spec.namespace} ${spec.settingKey}`
+    : `settings put ${spec.namespace} ${spec.settingKey} ${value}`;
+  const res = await shell.run(cmd);
+  if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
+  const check = await readSetting(shell, spec);
+  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})` };
+  if (check.value !== value) return { ok: false, reason: `read back as ${check.value}` };
+  return { ok: true };
+}
+
+async function saveAndApplySetting<T extends string>(
+  shell: PanelShell,
+  spec: SettingSpec<T>,
+  onStep?: (step: string, detail?: string) => void,
+): Promise<void> {
+  const saved = await readSaved(shell, spec.backupKey, spec.allowed);
+  if (!saved.ok) {
+    onStep?.(`Leaving ${spec.label} as it is`, `skipped (${saved.reason})`);
+    return;
+  }
+  const current = await readSetting(shell, spec);
+  if (!current.ok) {
+    onStep?.(`Leaving ${spec.label} as it is`, `skipped (${current.reason})`);
+    return;
+  }
+  if (current.value === spec.targetValue) {
+    if (saved.value !== 'none' && saved.value !== 'invalid') {
+      onStep?.(`Keeping saved ${spec.label}`, `already ${spec.targetValue} (will restore ${saved.value} on Undo)`);
+    } else {
+      onStep?.(`Leaving ${spec.label} as it is`, `already ${spec.targetValue} with no saved value`);
+    }
+    return;
+  }
+  if (saved.value !== current.value) {
+    const wrote = await writeAndVerifySaved(shell, spec.backupKey, current.value, spec.allowed);
+    if (!wrote.ok) {
+      onStep?.(`Leaving ${spec.label} as it is`, `skipped (${wrote.reason})`);
+      return;
+    }
+  }
+  const applied = await applySetting(shell, spec, spec.targetValue);
+  if (!applied.ok) {
+    // If Fire OS refused the write and the setting stayed at its original value, remove any backup key we just created.
+    const after = await readSetting(shell, spec);
+    if (after.ok && after.value === current.value && saved.value === 'none') {
+      await removeSavedCopy(shell, spec.backupKey, spec.allowed);
+    }
+    onStep?.(`Leaving ${spec.label} as it is`, `not confirmed (${applied.reason})`);
+    return;
+  }
+  onStep?.(`Configuring ${spec.label}`, spec.formatApplied(current.value));
+}
+
+async function restoreSetting<T extends string>(
+  shell: PanelShell,
+  spec: SettingSpec<T>,
+  onStep?: (step: string, detail?: string) => void,
+): Promise<UsbUndoLeft | undefined> {
+  const saved = await readSaved(shell, spec.backupKey, spec.allowed);
+  if (!saved.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${saved.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  const current = await readSetting(shell, spec);
+  if (saved.value === 'none' || saved.value === 'invalid') {
+    if (!current.ok) {
+      if (current.kind === 'error') {
+        onStep?.(`Could not check ${spec.label}`, current.reason);
+        return { what: spec.what, why: 'unconfirmed' };
+      }
+      onStep?.(`Leaving ${spec.label} as it is`, current.reason);
+      return { what: spec.what, why: 'unknown' };
+    }
+    if (current.value === spec.targetValue) {
+      const reason = saved.value === 'invalid'
+        ? 'saved value was not recognized'
+        : `currently ${spec.targetValue} with no saved previous value`;
+      onStep?.(`Leaving ${spec.label} as it is`, reason);
+      return { what: spec.what, why: 'unknown' };
+    }
+    return undefined;
+  }
+  if (!current.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${current.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  if (current.value !== spec.targetValue || saved.value === spec.targetValue) {
+    const cleaned = await removeSavedCopy(shell, spec.backupKey, spec.allowed);
+    onStep?.(
+      `Keeping current ${spec.label}`,
+      cleaned
+        ? `already ${current.value} (removed saved value)`
+        : `already ${current.value} (saved key could not be removed)`,
+    );
+    return undefined;
+  }
+  const applied = await applySetting(shell, spec, saved.value);
+  if (!applied.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${applied.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  const cleaned = await removeSavedCopy(shell, spec.backupKey, spec.allowed);
+  onStep?.(
+    `Restoring ${spec.label}`,
+    cleaned ? spec.formatRestored(saved.value) : `${spec.formatRestored(saved.value)} (saved key could not be removed)`,
+  );
+  return undefined;
+}
+
+/**
+ * Reads a package's enabled/disabled/absent state via exact-line `pm list packages -e` / `-d`.
+ * Never relies on substring matching.
+ */
+export async function readPackageState(shell: PanelShell, pkg: string): Promise<ReadResult<PackageState>> {
+  const enabled = await shell.run(`pm list packages -e ${pkg}`);
+  if (enabled.code !== 0) return { ok: false, kind: 'error', reason: firstLine(enabled.out) || `exit ${enabled.code}` };
+  if (hasPackageLine(enabled.out, pkg)) return { ok: true, value: 'enabled' };
+  const disabled = await shell.run(`pm list packages -d ${pkg}`);
+  if (disabled.code !== 0) return { ok: false, kind: 'error', reason: firstLine(disabled.out) || `exit ${disabled.code}` };
+  if (hasPackageLine(disabled.out, pkg)) return { ok: true, value: 'disabled' };
+  return { ok: true, value: 'absent' };
+}
+
+interface PackageSpec {
+  what: 'firelauncher' | 'kso';
+  pkg: string;
+  label: string;
+  backupKey: string;
+}
+
+const FIRE_LAUNCHER_SPEC: PackageSpec = {
+  what: 'firelauncher',
+  pkg: FIRE_LAUNCHER_PKG,
+  label: 'Amazon Fire Launcher',
+  backupKey: PREV_FIRE_LAUNCHER_KEY,
+};
+
+const FIRE_KSO_SPEC: PackageSpec = {
+  what: 'kso',
+  pkg: FIRE_KSO_PKG,
+  label: 'Kindle Special Offers',
+  backupKey: PREV_KSO_KEY,
+};
+
+/**
+ * Attempts to reversibly disable a Fire OS system package (`com.amazon.firelauncher` or `com.amazon.kindle.kso`).
+ * Saves `enabled` and verifies read-back BEFORE issuing `pm disable-user --user 0`.
+ * On Fire OS 7.3.2.2+ and 8.3.1.9+ where Amazon protects the package, detects the refusal cleanly,
+ * removes the tentative backup key, logs honestly, and never throws.
+ */
+async function saveAndDisablePackage(
+  shell: PanelShell,
+  spec: PackageSpec,
+  onStep?: (step: string, detail?: string) => void,
+): Promise<'disabled' | 'protected' | 'skipped'> {
+  const saved = await readSaved(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
+  if (!saved.ok) {
+    onStep?.(`Leaving ${spec.label} as it is`, `skipped (${saved.reason})`);
+    return 'skipped';
+  }
+  const state = await readPackageState(shell, spec.pkg);
+  if (!state.ok) {
+    onStep?.(`Leaving ${spec.label} as it is`, `skipped (${state.reason})`);
+    return 'skipped';
+  }
+  if (state.value === 'absent') return 'skipped';
+  if (state.value === 'disabled') {
+    if (saved.value === 'enabled') {
+      onStep?.(`Keeping saved ${spec.label}`, `${spec.pkg} already disabled (will re-enable on Undo)`);
+    } else {
+      onStep?.(`Leaving ${spec.label} as it is`, `${spec.pkg} already disabled with no saved record`);
+    }
+    return 'disabled';
+  }
+  const wrote = await writeAndVerifySaved(shell, spec.backupKey, 'enabled', PACKAGE_BACKUP_VALUES);
+  if (!wrote.ok) {
+    onStep?.(`Leaving ${spec.label} as it is`, `skipped (${wrote.reason})`);
+    return 'skipped';
+  }
+  const res = await shell.run(`pm disable-user --user 0 ${spec.pkg}`);
+  const after = await readPackageState(shell, spec.pkg);
+  if (after.ok && after.value === 'disabled') {
+    onStep?.(`Disabling ${spec.label}`, `${spec.pkg} disabled (saved state, re-enabled on Undo)`);
+    return 'disabled';
+  }
+  // Package stayed enabled (or state unreadable): remove our tentative backup key when confirmed still enabled.
+  if (after.ok && after.value === 'enabled') {
+    await removeSavedCopy(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
+  }
+  if (isProtectedPackageError(res.out)) {
+    onStep?.(
+      `Leaving ${spec.label} enabled`,
+      `${spec.pkg} is protected on this Fire OS build (7.3.2.2+ / 8.3.x); continuing without disabling it`,
+    );
+    return 'protected';
+  }
+  const reason = firstLine(res.out) || (after.ok ? `still ${after.value}` : after.reason);
+  onStep?.(`Leaving ${spec.label} enabled`, `not disabled (${reason})`);
+  return 'skipped';
+}
+
+/**
+ * Re-enables a package previously disabled by Kiln, verifying it reads back as enabled before deleting
+ * the backup key. Never throws.
+ */
+async function restorePackage(
+  shell: PanelShell,
+  spec: PackageSpec,
+  onStep?: (step: string, detail?: string) => void,
+): Promise<UsbUndoLeft | undefined> {
+  const saved = await readSaved(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
+  if (!saved.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${saved.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  const state = await readPackageState(shell, spec.pkg);
+  if (saved.value === 'none' || saved.value === 'invalid') {
+    if (!state.ok) {
+      onStep?.(`Could not check ${spec.label}`, state.reason);
+      return { what: spec.what, why: 'unconfirmed' };
+    }
+    if (state.value === 'disabled') {
+      onStep?.(
+        `Leaving ${spec.label} as it is`,
+        saved.value === 'invalid' ? 'saved record was not recognized' : `${spec.pkg} is disabled with no saved record`,
+      );
+      return { what: spec.what, why: 'unknown' };
+    }
+    return undefined;
+  }
+  if (!state.ok) {
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${state.reason}; kept saved value`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  if (state.value === 'absent') {
+    const cleaned = await removeSavedCopy(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
+    onStep?.(
+      `Leaving ${spec.label} as it is`,
+      cleaned ? `${spec.pkg} is not installed (removed saved record)` : `${spec.pkg} is not installed (saved key could not be removed)`,
+    );
+    return undefined;
+  }
+  if (state.value === 'enabled') {
+    const cleaned = await removeSavedCopy(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
+    onStep?.(
+      `Keeping current ${spec.label}`,
+      cleaned ? `${spec.pkg} already enabled (removed saved record)` : `${spec.pkg} already enabled (saved key could not be removed)`,
+    );
+    return undefined;
+  }
+  const enabled = await shell.run(`pm enable ${spec.pkg}`);
+  const after = await readPackageState(shell, spec.pkg);
+  if (enabled.code !== 0 || !after.ok || after.value !== 'enabled') {
+    const reason = firstLine(enabled.out) || (after.ok ? `read back as ${after.value}` : after.reason);
+    onStep?.(`Could not confirm restoring ${spec.label}`, `${reason}; kept saved record`);
+    return { what: spec.what, why: 'unconfirmed' };
+  }
+  const cleaned = await removeSavedCopy(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
+  onStep?.(
+    `Restoring ${spec.label}`,
+    cleaned ? `${spec.pkg} enabled` : `${spec.pkg} enabled (saved key could not be removed)`,
+  );
+  return undefined;
+}
+
+/**
+ * Safety gate run BEFORE `undoGeneric` removes Glassworks: if Kiln previously disabled
+ * `com.amazon.firelauncher`, re-enable it and confirm read-back FIRST. Throws if the stock
+ * launcher cannot be confirmed enabled so Undo never leaves the tablet with zero launchers.
+ */
+async function ensureFireLauncherBeforeUninstall(
+  shell: PanelShell,
+  onStep?: (step: string, detail?: string) => void,
+): Promise<UsbUndoLeft | undefined> {
+  const saved = await readSaved(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
+  if (!saved.ok) {
+    throw new Error(
+      `Could not verify whether Kiln disabled ${FIRE_LAUNCHER_PKG} (${saved.reason}). `
+      + 'Keeping Glassworks installed so the Fire tablet is not left without a home screen. Reconnect and retry Undo.',
+    );
+  }
+  if (saved.value === 'enabled') {
+    const left = await restorePackage(shell, FIRE_LAUNCHER_SPEC, onStep);
+    if (left) {
+      throw new Error(
+        `Could not confirm that ${FIRE_LAUNCHER_PKG} is enabled again. `
+        + 'Keeping Glassworks installed so the Fire tablet is not left without a home screen. Reconnect and retry Undo.',
+      );
+    }
+    return undefined;
+  }
+  // No saved record from Kiln: check quietly without blocking an owner who used another launcher.
+  return restorePackage(shell, FIRE_LAUNCHER_SPEC, onStep);
+}
+
+/** How to turn on USB debugging on an Amazon Fire Tablet (Fire OS 7 & Fire OS 8). */
+export const FIRE_DEBUG_STEPS: UsbDebugSteps = {
+  unlock: {
+    path: ['Settings', 'Device Options', 'About Fire Tablet'],
+    tap: 'Serial Number',
+    note: 'Tap Serial Number seven times until Developer Options appears under Device Options.',
+  },
+  debugging: [
+    {
+      path: ['Settings', 'Device Options', 'Developer Options', 'USB debugging'],
+      when: 'Fire OS 7 and Fire OS 8',
+      note: 'Turn on Developer Options first, then Enable ADB / USB debugging. On Windows, Chrome/Edge WebUSB needs WinUSB bound to Amazon VID 0x1949 (e.g. via Zadig).',
+    },
+  ],
+  sources: [AMAZON_ADB_DOCS],
+};
+
+/** Identifies a Fire HD 8 / Fire HD 10 model from USB product name or `ro.product.model`. */
+export function identifyFireTablet(d?: { productName?: string; model?: string }): UsbIdentified {
+  const raw = (d?.model ?? d?.productName ?? '').trim();
+  const known = Object.hasOwn(FIRE_MODELS, raw) ? FIRE_MODELS[raw] : undefined;
+  return {
+    brand: { id: 'amazon', name: 'Amazon Fire' },
+    model: { name: known?.name ?? 'Amazon Fire Tablet', frame: 'amazon-fire-tablet' },
+    steps: FIRE_DEBUG_STEPS,
+    tested: true,
+    pick: false,
+  };
+}
+
+/** Read-only install plan, preserving the matched Fire HD 8 / HD 10 model identity. */
+export async function planFireTablet(shell: PanelShell, apk: Uint8Array): Promise<UsbPlan> {
+  const plan = await planInstall(shell, apk);
+  return { ...plan, identified: identifyFireTablet({ model: plan.device.model }) };
+}
+
+/**
+ * Applies reversible post-install Fire OS tweaks (screensaver, stay-awake on power/dock,
+ * lockscreen ad flag, and KSO package disable where unprotected). Each item is independent
+ * and never throws.
+ */
+async function applyFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<void> {
+  const apply = async <T extends string>(spec: SettingSpec<T>) => {
+    try {
+      await saveAndApplySetting(shell, spec, onStep);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'unexpected error';
+      onStep?.(`Leaving ${spec.label} as it is`, `skipped (${msg})`);
+    }
+  };
+  await apply(SCREENSAVER_SPEC);
+  await apply(STAY_AWAKE_SPEC);
+  await apply(LOCKSCREEN_AD_SPEC);
+  try {
+    await saveAndDisablePackage(shell, FIRE_KSO_SPEC, onStep);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'unexpected error';
+    onStep?.(`Leaving ${FIRE_KSO_SPEC.label} as it is`, `skipped (${msg})`);
+  }
+}
+
+/**
+ * Restores all post-install Fire OS tweaks during Undo (KSO package + screensaver + stay-awake +
+ * lockscreen ads flag). Never throws; returns any settings left untouched so Kiln can report them.
+ */
+async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<UsbUndoLeft[]> {
+  const left: UsbUndoLeft[] = [];
+  try {
+    const res = await restorePackage(shell, FIRE_KSO_SPEC, onStep);
+    if (res) left.push(res);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'unexpected error';
+    onStep?.(`Could not confirm restoring ${FIRE_KSO_SPEC.label}`, `${msg}; kept saved record`);
+    left.push({ what: FIRE_KSO_SPEC.what, why: 'unconfirmed' });
+  }
+  const restore = async <T extends string>(spec: SettingSpec<T>) => {
+    try {
+      const res = await restoreSetting(shell, spec, onStep);
+      if (res) left.push(res);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'unexpected error';
+      onStep?.(`Could not confirm restoring ${spec.label}`, `${msg}; kept saved value`);
+      left.push({ what: spec.what, why: 'unconfirmed' });
+    }
+  };
+  await restore(LOCKSCREEN_AD_SPEC);
+  await restore(STAY_AWAKE_SPEC);
+  await restore(SCREENSAVER_SPEC);
+  return left;
+}
+
+/**
+ * Installs Glassworks for generic Android on an Amazon Fire Tablet over WebUSB ADB:
+ * 1. Runs `installGeneric` (reads ABI dynamically, installs matching APK, grants permissions, starts app).
+ * 2. Immediately before `setHome`, attempts to reversibly disable `com.amazon.firelauncher` ONLY if
+ *    Glassworks is not already the resolved HOME activity (succeeds on pre-7.3.2.2 / pre-8.3.1.9;
+ *    gracefully skipped when Fire OS protects the launcher).
+ * 3. Applies reversible Fire OS tweaks (screensaver, stay-awake on power/dock, lockscreen ad flag, KSO).
+ */
+export async function installFireTablet(shell: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+  const installed = await installGeneric(shell, {
+    ...o,
+    beforeSetHome: async (plan) => {
+      try {
+        const home = await currentHome(shell, plan.device.sdk);
+        if (home && home.startsWith(`${plan.app.package}/`)) return;
+        await saveAndDisablePackage(shell, FIRE_LAUNCHER_SPEC, o.onStep);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'unexpected error';
+        o.onStep?.(`Leaving ${FIRE_LAUNCHER_SPEC.label} enabled`, `skipped (${msg})`);
+      }
+    },
+  });
+  await applyFireOsTweaks(shell, o.onStep);
+  return {
+    ...installed,
+    plan: { ...installed.plan, identified: identifyFireTablet({ model: installed.plan.device.model }) },
+  };
+}
+
+/**
+ * 1-click Undo back to stock Fire OS:
+ * 1. Re-enables and verifies `com.amazon.firelauncher` BEFORE uninstalling Glassworks if Kiln disabled it.
+ * 2. Drops Device Admin and uninstalls Glassworks (`undoGeneric`).
+ * 3. Restores `com.amazon.kindle.kso`, `LOCKSCREEN_AD_ENABLED`, `stay_on_while_plugged_in`, and
+ *    `screensaver_enabled`, reporting any unknown or unconfirmed items cleanly on the Done screen.
+ */
+export async function undoFireTablet(
+  shell: PanelShell,
+  o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
+): Promise<UsbUndoResult> {
+  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep);
+  const result = await undoGeneric(shell, o);
+  const postLeft = await restoreFireOsTweaks(shell, o?.onStep);
+  const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];
+  return allLeft.length > 0 ? { ...result, left: allLeft } : result;
+}
+
+/** Outside community research this frame stands on (matches frames/amazon-fire-tablet/design/frame.json `credits`). */
+export const credits: StepCredits = {
+  install: ['fire-toolbox', 'fire-tools'],
+};

@@ -491,16 +491,34 @@ function Working({ s }: { s: UsbState }) {
   );
 }
 
+const isScreensaverLeft = (x: UsbUndoLeft) => x.what === 'screensaver' || x.what === 'screensaver-overlay';
+
 function UndoLeftNote({ left }: { left: readonly UsbUndoLeft[] }) {
   const t = useKilnT();
   const dev = useDevice();
   const unknown = left.filter((x) => x.why === 'unknown');
   const unconfirmed = left.filter((x) => x.why === 'unconfirmed');
   const lines: string[] = [];
-  if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
-  else if (unknown.length > 1) lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
-  if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
-  else if (unconfirmed.length > 1) lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+  if (unknown.length > 0) {
+    if (unknown.every(isScreensaverLeft)) {
+      if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
+      else lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
+    } else if (unknown.length === 1) {
+      lines.push(t('usb.undo.leftSettingUnknown', { the: dev.the }));
+    } else {
+      lines.push(t('usb.undo.leftSettingUnknownPlural', { the: dev.the }));
+    }
+  }
+  if (unconfirmed.length > 0) {
+    if (unconfirmed.every(isScreensaverLeft)) {
+      if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
+      else lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+    } else if (unconfirmed.length === 1) {
+      lines.push(t('usb.undo.leftSettingUnconfirmed', { the: dev.the }));
+    } else {
+      lines.push(t('usb.undo.leftSettingUnconfirmedPlural', { the: dev.the }));
+    }
+  }
   if (lines.length === 0) return null;
   return (
     <Note tone="info">

@@ -156,7 +156,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     render(<Picker />);
     const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
     const groupOrder = [...ready.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
-    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Dahua', 'Apolosign', 'Android']);
+    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Dahua', 'Apolosign', 'Amazon', 'Android']);
 
     expect(radioNames('Aqara')).toEqual(['Aqara S1 Plus']);
     expect(radioNames('Shelly')).toEqual([
@@ -174,6 +174,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     ]);
     expect(radioNames('Dahua')).toEqual(['Dahua VTH5341G-W, Beta']);
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
+    expect(radioNames('Amazon')).toEqual(['Amazon Fire Tablet, Beta']);
     expect(radioNames('Android')).toEqual([
       'Any tablet or phone, Generic Android',
     ]);
@@ -200,13 +201,16 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       status: 'planned',
       kiln: undefined,
     };
+    const existingSoon = FRAMES.filter((f) => f.kind !== 'tested' && (f.status === 'planned' || f.status === 'development')).length;
     render(<Picker frames={[...FRAMES, fakeSoon]} />);
     expect(screen.getByRole('heading', { name: 'Coming soon' })).toBeTruthy();
     const soonGroup = screen.getByRole('radiogroup', { name: 'Coming soon' });
     const soonRadios = within(soonGroup).getAllByRole('radio');
-    expect(soonRadios).toHaveLength(1);
-    expect(soonRadios[0]).toHaveProperty('disabled', true);
-    expect(soonRadios[0]!.getAttribute('aria-label')).toContain("can't install from Kiln yet");
+    expect(soonRadios).toHaveLength(existingSoon + 1);
+    for (const radio of soonRadios) {
+      expect(radio).toHaveProperty('disabled', true);
+      expect(radio.getAttribute('aria-label')).toContain("can't install from Kiln yet");
+    }
   });
 
   it('keeps Android APK behind a quiet link on desktop for non-Android panels, opens on demand, closes on Escape, and shows inline for Android/tablets and without WebUSB', () => {
