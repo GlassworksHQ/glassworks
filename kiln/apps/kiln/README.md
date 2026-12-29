@@ -135,6 +135,28 @@ or file a public issue. The preview uses fixed check descriptions, published fra
 and bounded facts from this attempt. Never build it from logs, exception messages or a backup listing.
 Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
 
+On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
+The owner reviews the fields before sending anything. The report and follow-ups expire 24 hours after
+the first receipt. Reopen it from **Your private Gather reports** in the same browser. Only the public
+receipt id appears in a bookmark. Clearing site storage removes local access. A temporary copy can be
+checked in the original tab only. A verified original can be reopened from its exact browser backup
+after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
+
+On a stopped install, **Review log excerpt** offers up to 12 filtered technical log lines. Remove any
+personal details before checking **Include these lines with this private report**. The excerpt is off
+by default, expires with the report and never goes into the public issue form or install statistics.
+
+The private form accepts an optional GitHub username, email address or Discord name. Leave it blank
+to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
+
+**Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
+picker or installer to stop sharing in this browser, including any result still pending. Clearing Kiln site
+data restores the default. Each eligible attempt sends at most one result.
+On success Kiln records the elapsed range through installation of the app, before optional dashboard
+setup. Both outcomes include a recognized OS build or firmware version when available. Generic Android
+uses the Android major version. Kiln never sends a raw fingerprint or a free-form build string. Private support
+and anonymous counting have separate controls, endpoints and storage.
+
 ## Commands
 
 From the repo root, the npm workspace root:

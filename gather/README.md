@@ -37,6 +37,8 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Files in a private R2 bucket | [worker/src/transfer.mjs](worker/src/transfer.mjs), [artifacts.mjs](worker/src/artifacts.mjs) |
 | GitHub sign-in and the team's session list | [worker/src/auth.mjs](worker/src/auth.mjs) |
 | Install progress from Kiln | [worker/src/kiln.mjs](worker/src/kiln.mjs), [Gather.tsx](../kiln/apps/kiln/src/report/Gather.tsx) |
+| Private Kiln receipts and requested files | [worker/src/inbox.mjs](worker/src/inbox.mjs), [worker/src/handoff.mjs](worker/src/handoff.mjs) |
+| Anonymous install counts | [worker/src/install-stats.mjs](worker/src/install-stats.mjs) |
 | The page, in plain modules | [worker/public](worker/public) |
 | The owner's device panel, which is [Remote Bench](../tools/remote-bench/README.md)'s own client | [device-build.mjs](device-build.mjs) |
 | The AI's connector, an MCP server over stdio | [agent.mjs](agent.mjs), [wake.mjs](wake.mjs), [pairing.mjs](pairing.mjs) |
@@ -55,7 +57,8 @@ renews stored files in busy rooms, because the bucket deletes any object after a
   The AI gets Everyone, requests, results and shared files. Observers get the same without files.
 - **Never give up a seat on a guess.** A refused socket looks the same offline, during a deploy and after the end, so
   clients ask `/seat` and only stop on `410`.
-- **Kiln only tells.** In production it shares progress after the owner agrees, and accepts nothing back.
+- **Kiln keeps control of the installer.** A room can receive progress after the owner agrees. An inbox
+  request can name only a built-in check on a saved copy. It cannot run commands or open a device.
 
 "Read only" on an approval card means the command matched a closed list that can only read (`readsOnly`). Any other
 free-form command says its effects can't be known, and it voids earlier backups.
@@ -74,6 +77,50 @@ free-form command says its effects can't be known, and it voids earlier backups.
 | End the session | ✓ | ✓ | | |
 
 Any signed-in maintainer can join any session. Losing the GitHub role ends access within about five minutes.
+
+## Kiln inbox
+
+Open **Kiln inbox** in the maintainer workspace. The inbox uses the same GitHub role check as the
+workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
+private report. Room credentials, observers and public issue forms have no access.
+
+1. In Kiln the owner chooses **Review for Gather** and can add a note or contact. The server checks the
+   structured fields and rebuilds the summary from the same catalog as the preview. **Review log excerpt**
+   filters up to 12 recent lines locally. The owner can remove individual lines, then explicitly include
+   the remaining text. This defaults to off. The Worker rechecks the approved excerpt and shows it only
+   inside the private report, including to authorized agents. No file is sent with the report.
+2. Open the report and reply, or ask one question. A temporary copy can answer a boot layout
+   question locally while the tab remains open. A verified original from this attempt can also be compared
+   with a reference, identified by its boot checksum, or requested as a file. The owner can decline.
+3. If you request the original image, explain why the bytes are needed. Kiln checks it again and requires
+   separate permission. Gather checks the Android header, length and SHA-256 before making a complete
+   file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
+   uploads expire after 30 minutes without progress.
+4. The owner can delete a delivery early. The first receipt sets the 24-hour deadline for all follow-ups
+   and replies. The Worker denies expired reads even before cleanup. Delete any downloaded copies after
+   use. The service cannot recall them.
+
+For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
+[the temporary copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-loader-put-back)
+or [the saved copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-splash-logo).
+Use [the local inbox](http://127.0.0.1:8792/inbox) in a second browser. The demo supplies synthetic
+bytes. Never use real data on the unauthenticated loopback demo.
+
+### Shared installs
+
+This view shows four calendar weeks of anonymous counts. Sharing is on by default in hosted Kiln.
+Uncheck **Share anonymous install stats** to opt out in this browser. Clearing Kiln
+site data restores the default. Each result includes a published frame and, when recognized, its firmware
+version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
+stays unknown. The service validates these formats again. Select a frame to filter by version.
+Failures include a step, fixed reason and last confirmed milestone. Successes include an elapsed time
+range. No log text, device identifier, build fingerprint, account, receipt, URL, exact timestamp or duration is accepted.
+
+The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
+The application uses a shared rate limit for submissions and stores only counters in a separate database.
+Only groups with at least three matching contributions in a UTC week appear in the chart and table.
+The current week and preceding three are retained. Results can be sparse or biased by missing reports and
+retries. Do not treat them as a population failure rate.
 
 ## Scripts without a room
 

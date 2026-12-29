@@ -21,9 +21,8 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import dialog from '../components/DialogSheet.module.css';
-import { CopyReport, ReportPreview } from '../report/CopyReport';
-import { diagnosisReport, type Diagnosis, type StartupScreen } from './diagnosis';
+import { CheckDetails } from '../report/CheckDetails';
+import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
@@ -1240,29 +1239,6 @@ export function UndoRemove({ s, session, frame }: P) {
   );
 }
 
-/** Independent of Report a problem. Previewing or copying never opens a reporting route or touches USB. */
-function CheckDetails({ frame, diagnosis, primary, screen }: { frame: string; diagnosis: Diagnosis; primary?: boolean; screen?: StartupScreen }) {
-  const t = useKilnT();
-  const report = diagnosisReport(frame, diagnosis, screen);
-  return (
-    <Dialog.Root>
-      <Dialog.Trigger className={primary ? 'btn ember' : 'link'}>{t('diagnosis.review')}</Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`sheet report ${dialog.sheet}`}>
-          <Dialog.Title asChild><h3>{t('diagnosis.preview')}</h3></Dialog.Title>
-          <Dialog.Description>{t('diagnosis.privacy')}</Dialog.Description>
-          <ReportPreview {...report} />
-          <div className="report-foot">
-            <CopyReport {...report} primary />
-            <Dialog.Close className="link">{t('common.close')}</Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
 function StartupQuestion({ answer, choose }: { answer?: StartupScreen; choose: (answer?: StartupScreen) => void }) {
   const t = useKilnT();
   const help = answer === 'home' ? t('diagnosis.startup.homeHelp')
@@ -1400,7 +1376,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
                 <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
               ) : null
             ) : advice.primaryAction === 'review' && f.diagnosis ? (
-              <CheckDetails frame={session.standard.id} diagnosis={f.diagnosis} primary />
+              <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} primary />
             ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
@@ -1415,14 +1391,14 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
             {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
-            {startup && answer && f.diagnosis && <CheckDetails frame={session.standard.id} diagnosis={f.diagnosis} screen={answer} />}
+            {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} screen={answer} />}
             <span className={x.helpActions}>
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
             </span>
           </Foot>
         )}
         <Collapsible.Content className="more">
-          {f.diagnosis && advice.primaryAction !== 'review' && !(startup && answer) && <CheckDetails frame={session.standard.id} diagnosis={f.diagnosis} />}
+          {!f.pendingReset && advice.primaryAction !== 'review' && !(startup && answer) && <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} />}
           {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (

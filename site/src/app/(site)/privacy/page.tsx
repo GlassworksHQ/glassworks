@@ -6,7 +6,7 @@ import s from "./privacy.module.css";
 export const metadata = pageMetadata({
   title: "Privacy",
   description:
-    "What the Glassworks apps, Kiln and this site do with your data: it stays on your panel and your Home Assistant. No accounts, no analytics.",
+    "What stays on your Glassworks panel, how Kiln shares anonymous install statistics with Gather, how to opt out and what happens when you ask for help.",
   path: "/privacy",
 });
 
@@ -20,30 +20,28 @@ export default function PrivacyPage() {
         <h1 className={s.h1}>Privacy</h1>
         <p className={s.lede}>
           Glassworks turns a tablet or panel into a Home Assistant panel. What it sees and hears goes to your own Home
-          Assistant, on your network, and to the systems you choose to connect it to. None of it comes to us: we run no
-          servers that collect it, and there&rsquo;s no account with us.
+          Assistant, on your network, and to the systems you choose to connect it to. We don&rsquo;t receive that data.
+          Our browser installer, Kiln, shares <a href="#kiln-stats">anonymous install statistics</a> by default.
+          You can turn sharing off before installing.
         </p>
-        <p className={s.small}>Last updated December 24, 2026.</p>
+        <p className={s.small}>Last updated December 29, 2026.</p>
       </header>
 
       <section className={s.section}>
         <h2>What this covers</h2>
         <p>
-          The Glassworks apps (including <code>dev.glassworks.play</code> on Google Play), Glassworks Kiln at{" "}
-          <code>kiln.glassworks.dev</code>, and this site. Glassworks is an open-source project: everything below can be
-          checked in <a href={links.s1}>the source</a>.
+          This policy covers the Glassworks apps (including <code>dev.glassworks.play</code> on Google Play),
+          Kiln at <code>kiln.glassworks.dev</code>, support through <code>gather.glassworks.dev</code> and this site.
+          You can check how these features work in <a href={links.s1}>the source code</a>.
         </p>
       </section>
 
       <section className={s.section}>
         <h2>What we don&rsquo;t do</h2>
         <ul className={s.list}>
-          <li>
-            The apps don&rsquo;t collect personal data or send any to us. The only personal data that reaches services
-            we use is what you write in a Kiln report and the request logs our host keeps (both below).
-          </li>
-          <li>No analytics, advertising, tracking or crash reporting of our own, in the apps or on this site.</li>
-          <li>No accounts with us and no cloud service in between you and Home Assistant.</li>
+          <li>The panel apps don&rsquo;t send us usage analytics, personal data or crash reports.</li>
+          <li>You don&rsquo;t need an account with us. No Glassworks cloud service sits between your panel and Home Assistant.</li>
+          <li>We don&rsquo;t track you across sites, devices or installations.</li>
           <li>We don&rsquo;t sell personal data or share it for advertising.</li>
         </ul>
       </section>
@@ -120,22 +118,86 @@ export default function PrivacyPage() {
       </section>
 
       <section className={s.section}>
-        <h2>Kiln and this site</h2>
+        <h2>Kiln downloads and backups</h2>
         <p>
-          Kiln installs Glassworks from your browser, over USB. Backups it makes of your device stay on your computer.
+          Kiln installs Glassworks from your browser over USB. Backups stay on your computer unless you choose to share a file.
           Files it downloads come from their own sources, through Refract (<code>refract.glassworks.dev</code>), which
-          passes them on and stores nothing. If you send a report from Kiln, it becomes a public GitHub issue with only the
-          fields the form shows you; your address is kept only as a hash, in memory, for an hour, to stop spam.
+          passes them on and stores nothing.
+        </p>
+      </section>
+
+      <section id="kiln-stats" className={s.section}>
+        <h2>Anonymous install statistics</h2>
+        <p>
+          Sharing is <b>on by default</b> at <a href="https://kiln.glassworks.dev">kiln.glassworks.dev</a>.
+          Uncheck <b>Share anonymous install stats</b> on the device picker or installer to opt out.
+          You can still install and get help. Kiln remembers your choice in this browser. Clearing Kiln site data
+          resets it to the default.
         </p>
         <p>
-          This site and Kiln are hosted on Vercel, whose servers log requests (including IP addresses) for operating
-          and securing the service. We don&rsquo;t add analytics or cookies for tracking.
+          To help maintainers spot installation problems, Kiln sends Gather at most one result per eligible attempt.
+          It includes the device model, whether the install succeeded or stopped, and a recognized firmware version
+          or OS build when available. Generic Android uses the Android major version. Kiln may read a version over
+          an existing connection. An unrecognized build stays on your computer.
+        </p>
+        <ul className={s.list}>
+          <li>On success, Kiln includes an elapsed time range.</li>
+          <li>On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone.</li>
+        </ul>
+        <p>
+          These results contain no raw logs, files, account, contact details, device identifiers, report links or
+          exact times. The request sends no cookies or referring page. Like any network request, it exposes your IP
+          address to the host. Gather keeps only weekly counts in its statistics database, separate from support.
+        </p>
+        <p>
+          Gather keeps the current UTC calendar week and the previous three. Maintainers see only groups with at least
+          three matching results in a week. Opting out stops future submissions. We can&rsquo;t identify or remove an
+          individual contribution from a count.
+        </p>
+      </section>
+
+      <section className={s.section}>
+        <h2>Getting help</h2>
+        <p>
+          Sharing statistics never opens a support request. You decide separately whether to share a report or join a room.
+          Gather maintainers and coding agents they authorize can review private support material.
+        </p>
+        <ul className={s.list}>
+          <li>
+            <b>Private checks.</b> Sessionless Gather checks run locally. You review the results and decide what to send.
+          </li>
+          <li>
+            <b>Private Kiln reports.</b> Gather receives the details you preview, including any note or contact you add.
+            You can also choose to include up to 12 recent technical log lines. This is off by default. Kiln filters
+            likely private details locally. Review the excerpt and remove anything personal before including it.
+            No file goes with the initial report. You can decline a follow-up or separately approve a check result,
+            checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
+            from the receipt or it expires 24 hours after delivery, including replies and files. Incomplete uploads
+            expire after 30 minutes without progress.
+          </li>
+          <li>
+            <b>Live Gather rooms.</b> A room stores messages, files and results you share. Check the audience before
+            sending. Ending the room or leaving it idle for 24 hours deletes its history and files. Deleting a report
+            or room can&rsquo;t recall copies someone already downloaded.
+          </li>
+          <li>
+            <b>Public GitHub issues.</b> If you choose the public report form, the fields shown become public on GitHub.
+            To limit spam, Kiln&rsquo;s reporting service holds a hash of your IP address in memory for up to an hour.
+          </li>
+        </ul>
+      </section>
+
+      <section className={s.section}>
+        <h2>Hosting</h2>
+        <p>
+          Vercel hosts this site and Kiln. Cloudflare hosts Gather. These providers handle network requests,
+          including IP addresses, and may log them to operate and secure their services. We don&rsquo;t use tracking cookies.
         </p>
       </section>
 
       <section className={s.section}>
         <h2>Children</h2>
-        <p>Glassworks isn&rsquo;t directed at children, and doesn&rsquo;t knowingly collect data from anyone.</p>
+        <p>Glassworks isn&rsquo;t directed at children. We don&rsquo;t knowingly collect personal information from children.</p>
       </section>
 
       <section className={s.section}>
