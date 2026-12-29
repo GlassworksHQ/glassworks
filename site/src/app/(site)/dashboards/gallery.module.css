@@ -1,0 +1,99 @@
+.entry img,
+.previews img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-pane);
+  border: 1px solid var(--edge);
+}
+
+.entry img {
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  background: var(--night);
+  margin-bottom: 12px;
+}
+
+.entry h2 {
+  font-weight: 500;
+  font-size: 22px;
+}
+
+.entry p {
+  flex: 1;
+  margin-bottom: 10px;
+}
+
+.previews figure {
+  margin: 0;
+}
+
+.previews figcaption {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.rooms,
+.rooms > div {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+}
+
+.rooms {
+  grid-template-columns: 35fr 65fr;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+
+.body {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+
+.body:not(p) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.setup h2 {
+  scroll-margin-top: 108px;
+}
+
+ol.body {
+  padding-left: 20px;
+}
+
+.body a {
+  color: var(--ink-sky);
+}
+
+.setup > div:first-child,
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.files {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+
+.privacy {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.body summary {
+  cursor: pointer;
+  font-weight: 500;
+  padding-block: 4px;
+}

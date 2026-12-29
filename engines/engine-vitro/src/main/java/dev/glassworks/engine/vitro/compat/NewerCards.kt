@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 
 /**
@@ -34,6 +35,10 @@ internal object NewerCards {
         types.map { Option(HaChange.ENERGY_RESOURCES, it, "resource") { value -> value != resource } }
     }
 
+    /** What [NativeOptions] lists as native but Vitro only draws from a release on: before it, HA's page keeps the view. */
+    private val newKeys = listOf("hidden_entities", "hide_empty").map { Option(HaChange.HOME_SUMMARY_FILTERS, "home-summary", it) }
+    private val newFeatures = mapOf("time-set" to HaChange.TILE_TIME_SET, "timer-progress" to HaChange.TILE_TIMER_PROGRESS)
+
     fun decision(view: ViewConfig, haConfig: JSONObject?, energy: EnergyResources? = null): WebFallback.Decision? {
         val check = checkFor(haConfig, energy) ?: return null
         for (badge in view.badges) {
@@ -57,11 +62,12 @@ internal object NewerCards {
     private fun checkFor(haConfig: JSONObject?, energy: EnergyResources?): Check? {
         val version = HaRelease.knownVersion(haConfig) ?: return null
         val types = HaRelease.isPastLists(haConfig)
-        val options = pending.filter { HaRelease.has(it.since, version) }
-        return if (types || options.isNotEmpty() || energy != null) Check(types, options, energy) else null
+        val options = pending.filter { HaRelease.has(it.since, version) } + newKeys.filterNot { HaRelease.has(it.since, version) }
+        val features = newFeatures.filterValues { !HaRelease.has(it, version) }.keys
+        return if (types || options.isNotEmpty() || features.isNotEmpty() || energy != null) Check(types, options, features, energy) else null
     }
 
-    private class Check(val types: Boolean, val options: List<Option>, val energy: EnergyResources?) {
+    private class Check(val types: Boolean, val options: List<Option>, val features: Set<String>, val energy: EnergyResources?) {
         fun find(card: CardConfig): WebFallback.Decision? {
             if (card.drawsNothing) return null
             if (types && VitroSupport.isUnknownBuiltIn(card.type)) return WebFallback.unsupportedCard(card.type)
@@ -70,6 +76,12 @@ internal object NewerCards {
 
         fun settings(card: CardConfig): WebFallback.Decision? {
             if (energy?.affects(card) == true) return WebFallback.unsupportedCard(card.type)
+            if (features.isNotEmpty()) card.raw.optJSONArray("features")?.let { list ->
+                for (i in 0 until list.length()) {
+                    val type = list.optJSONObject(i)?.text("type")?.takeIf { it in features } ?: continue
+                    return WebFallback.Decision(NativeOptions.unsupportedFeature(card.type, type), card.type)
+                }
+            }
             for (option in options) {
                 if (option.type != card.type) continue
                 // False and empty content hide a line. Only a missing or null value leaves the legacy option in charge.

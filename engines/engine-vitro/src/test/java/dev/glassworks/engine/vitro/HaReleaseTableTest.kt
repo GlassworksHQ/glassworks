@@ -131,6 +131,7 @@ class HaReleaseTableTest {
             "PICTURE_IMAGE_FALLBACK" to "2027.1",
             "CLIMATE_RANGE_PUSH" to "2027.1",
             "ENERGY_RESOURCES" to "2027.1",
+            "COVER_OPEN_NO_STOP" to "2027.1",
             "DURATION_SPLIT" to "2027.1",
             "ENTITY_LOADING" to "2027.1",
         )

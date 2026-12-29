@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -17,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -82,18 +84,25 @@ class JanuaryLateAnswersTest {
         fun columns() = cards().map { card -> card.cardType to generateSequence(card as View) { it.parent as? View }.takeWhile { it !== view }.sumOf { it.left } }
 
         /** As the engine tells it: the formats first, then the config. How many times the view was built for it. */
-        fun says(next: String): Int {
+        fun says(next: String) = builds({
+            version = next
+            HaLocale.applyConfig(config())
+            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            view.applyThemeConfig(config())
+        })
+
+        /** How many times the view was built for [answers], each on its own turn of the main thread. */
+        fun builds(vararg answers: () -> Unit): Int {
             var built = 0
             val pages = view.viewCache[0]!!.parent as ViewGroup
             pages.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
                 override fun onChildViewAdded(parent: View, child: View) { if (view.viewCache.values.any { it === child }) built++ }
                 override fun onChildViewRemoved(parent: View, child: View) = Unit
             })
-            version = next
-            HaLocale.applyConfig(config())
-            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
-            view.applyThemeConfig(config())
-            main.idle()
+            for (answer in answers) {
+                answer()
+                main.idle()
+            }
             pages.setOnHierarchyChangeListener(null)
             return built
         }
@@ -201,6 +210,30 @@ class JanuaryLateAnswersTest {
         assertNotSame(second, third)
         page.says("2027.1.2")
         assertSame(third, page.cards().single())
+    }
+
+    /** Home Assistant's config and its themes are two answers, and both say the release. */
+    @Test fun anUpdateOfTheServerBuildsTheViewOnceWhicheverAnswerComesFirst() {
+        fun themes(version: String) = ThemeCatalog.parse(JSONObject(), version)
+        for (configFirst in listOf(true, false)) {
+            val page = Drawn(null, """{"type":"tile","entity":"climate.hall","name":"Old","primary":"New"}""", "2026.12.4")
+            page.view.setThemes(themes("2026.12.4"))
+            page.cards()
+            fun update(next: String): Int {
+                page.version = next
+                val config = { page.view.applyThemeConfig(page.config()) }
+                val catalog = { page.view.setThemes(themes(next)) }
+                return if (configFirst) page.builds(config, catalog) else page.builds(catalog, config)
+            }
+            fun name() = all(page.view).filterIsInstance<TextView>().map { it.text.toString() }.single { it in listOf("Old", "New") }
+            assertEquals("Old", name())
+            assertEquals("a patch draws nothing new", 0, update("2026.12.5"))
+            assertEquals("config first: $configFirst", 1, update("2027.1.0"))
+            assertEquals("New", name())
+            assertEquals("2027.1.0", page.view.themeCatalog.haVersion)
+            assertEquals("back to an older release", 1, update("2026.12.4"))
+            assertEquals("Old", name())
+        }
     }
 
     private val prefs = ArrayDeque<(JSONObject?) -> Unit>()

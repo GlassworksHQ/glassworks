@@ -1415,8 +1415,7 @@ internal class ThermostatDialView(
 
         /** `21.5` → `("21", ".5")`, with as many decimals as the step has (HA's `digits`); whole steps drop them. */
         fun splitTemp(v: Double, step: Double): Pair<String, String> {
-            // The step's decimals, or the value's own when it has more (a 30.25 maximum on a 0.5 step), up to 3.
-            val digits = maxOf(ClimateTargets.decimalsOf(step), minOf(ClimateTargets.decimalsOf(v), 3))
+            val digits = ClimateTargets.decimalsOf(step)
             if (digits == 0) return HaDisplay.formatFixed(v, 0) to ""
             // ha-big-number splits formatNumber's parts at the language's decimal mark.
             val text = HaDisplay.formatFixed(v, digits)

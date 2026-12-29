@@ -197,7 +197,8 @@ class JanuarySidebarTest {
                 // A 40 px avatar 4 px in, then 32 px 8 px in from 2026.11, each with 16 px after it.
                 val old = if (version.startsWith("2026.10")) 64 else 60
                 assertEquals(if (january) 0 else (old * dp).roundToInt() - (56 * dp).roundToInt(), delta)
-                assertEquals(january, all(owner.sidebar).any { it.tag == "board/lab" })
+                // Every supported release lists it; only its highlight is new.
+                row("board/lab")
                 assertEquals(user, row("profile").contentDescription)
             }
         }

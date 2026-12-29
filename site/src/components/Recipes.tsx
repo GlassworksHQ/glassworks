@@ -5,7 +5,7 @@ import type { DashboardRecipe } from "@/lib/recipes";
 import { manage as m } from "./Manage";
 import s from "./Recipes.module.css";
 
-function CopyPromptButton({ prompt }: { prompt: string }) {
+export function CopyPromptButton({ prompt }: { prompt: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   async function copy() {
